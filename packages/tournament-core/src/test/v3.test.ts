@@ -1,0 +1,207 @@
+import { describe, expect, it } from "vitest";
+import { decryptJson } from "@shared/crypto";
+import type {
+  MatchRecord,
+  MonthlyTournamentPrivateData,
+  PartsData,
+  PlayerRecord,
+  PrivateDataKeyDocument,
+  TournamentRecord,
+} from "@shared/types";
+import {
+  buildMonthlyTournamentData,
+  buildPublicPlayersData,
+  buildTournamentIndexData,
+  createInitialPartsData,
+  nextPartNameId,
+  validateBeyDefinitions,
+  validateCompletedMatch,
+  validatePartRegistration,
+  validatePlayer,
+} from "@core/index";
+
+const TEST_AES_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+function completedMatch(score1: number, score2: number): MatchRecord {
+  return {
+    "match-id": "m-001",
+    "player-1-management-id": "0001",
+    "player-2-management-id": "0002",
+    "player-1-score": score1,
+    "player-2-score": score2,
+    "round-name": "予選総当たり",
+    "group-name": "A",
+    "is-forfeit": false,
+    "match-order": 1,
+    status: "completed",
+    "created-at": "2026-08-17T00:00:00Z",
+    "updated-at": "2026-08-17T00:00:00Z",
+  };
+}
+
+function tournament(): TournamentRecord {
+  return {
+    "tournament-id": "t-0001",
+    "tournament-name": "テスト大会",
+    "held-on": "2026-08-17",
+    "participant-ids": ["0001", "0002", "0003", "0004"],
+    "preliminary-groups": { A: ["0001", "0002", "0003", "0004"] },
+    "group-janken-orders": {},
+    "confirmed-preliminary-rankings": {},
+    "preliminary-finalized-at": "2026-08-17T01:00:00Z",
+    "placement-player-ids": ["0001", "0002", "0003", "0004"],
+    "bey-entries": {
+      "0001": [{ parts: ["Lo-0001", "Ra-0001", "Bi-0001"] }],
+    },
+    "public-ratings": [
+      { "player-id": "0001", rating: 1510, "rating-change": 10 },
+    ],
+    "finalized-at": "2026-08-17T02:00:00Z",
+    "created-at": "2026-08-17T00:00:00Z",
+    "updated-at": "2026-08-17T02:00:00Z",
+    revision: 1,
+  };
+}
+
+function player(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  return {
+    "management-id": "0001",
+    "player-name": "テスト",
+    "is-anonymous": false,
+    "login-id": "",
+    "firebase-uid": "",
+    "is-active": true,
+    "created-at": "2026-08-17T00:00:00Z",
+    "updated-at": "2026-08-17T00:00:00Z",
+    ...overrides,
+  };
+}
+
+describe("v3.1 score validation", () => {
+  it("0〜10の異なる整数を受け付ける", () => {
+    expect(() => validateCompletedMatch(completedMatch(0, 10))).not.toThrow();
+    expect(() => validateCompletedMatch(completedMatch(10, 9))).not.toThrow();
+  });
+
+  it("同点と範囲外を拒否する", () => {
+    expect(() => validateCompletedMatch(completedMatch(4, 4))).toThrow("同点");
+    expect(() => validateCompletedMatch(completedMatch(11, 3))).toThrow("0〜10");
+  });
+});
+
+describe("v3.1 parts master", () => {
+  it("初期10種類と0001パーツを生成する", () => {
+    const data = createInitialPartsData();
+    expect(data.categories).toHaveLength(10);
+    expect(data.parts).toHaveLength(10);
+    expect(data.parts.at(0)?.["part-id"]).toBe("Lo-0001");
+    expect(data.parts.at(-1)?.["part-id"]).toBe("Bi-0001");
+  });
+
+  it("削除済みIDを再利用せず種類ごとの発行番号を進める", () => {
+    const data = createInitialPartsData();
+    const categories = data.categories.map((category) => {
+      return category["type-id"] === "Bi"
+        ? { ...category, "next-part-number": 5 }
+        : category;
+    });
+    const parts = [
+      ...data.parts,
+      { "part-id": "Bi-0003", "type-id": "Bi", "part-name-id": "0003", name: "テスト", enabled: true },
+    ];
+    expect(nextPartNameId(categories, parts, "Bi")).toBe("0005");
+  });
+
+  it("完全重複と種類ID衝突を拒否する", () => {
+    const data = createInitialPartsData();
+    expect(() => validatePartRegistration(
+      data.categories,
+      data.parts,
+      "ビット",
+      "Bi",
+      "FB(フリーボール)",
+    )).toThrow("すでに登録");
+    expect(() => validatePartRegistration(
+      data.categories,
+      data.parts,
+      "新種類",
+      "Bi",
+      "新パーツ",
+    )).toThrow("使用済み");
+  });
+
+  it("3ベイ間の同一パーツ重複と1ベイ内の種類重複を拒否する", () => {
+    const initial = createInitialPartsData();
+    const data: PartsData = {
+      ...initial,
+      parts: [
+        ...initial.parts,
+        { "part-id": "Bi-0002", "type-id": "Bi", "part-name-id": "0002", name: "別ビット", enabled: true },
+      ],
+    };
+    expect(() => validateBeyDefinitions([
+      { parts: ["Lo-0001"] },
+      { parts: ["Lo-0001"] },
+      { parts: ["Bi-0001"] },
+    ], data.parts, 3)).toThrow("重複登録");
+    expect(() => validateBeyDefinitions([
+      { parts: ["Bi-0001", "Bi-0002"] },
+      { parts: ["Lo-0001"] },
+      { parts: ["Ra-0001"] },
+    ], data.parts, 3)).toThrow("同じ種類");
+  });
+});
+
+describe("v3.1 player login draft", () => {
+  it("ログインIDの重複と不正文字を拒否する", () => {
+    const existing = player({ "login-id": "test-user" });
+    expect(() => validatePlayer(
+      player({ "management-id": "0002", "login-id": "test-user" }),
+      [existing],
+    )).toThrow("同じログインID");
+    expect(() => validatePlayer(
+      player({ "management-id": "0002", "login-id": "日本語ID" }),
+      [existing],
+    )).toThrow("半角英数字");
+  });
+});
+
+describe("v3.1 monthly static data", () => {
+  it("indexに月を持ち、月ファイルのスコアと採用ベイだけをまとめて暗号化する", async () => {
+    const bundle = { tournament: tournament(), matches: [completedMatch(7, 4)] };
+    const index = buildTournamentIndexData([bundle]);
+    expect(index.tournaments.at(0)?.month).toBe("2026-08");
+
+    const keyDocument: PrivateDataKeyDocument = {
+      "active-key-id": "private-v1",
+      keys: { "private-v1": TEST_AES_KEY },
+      "updated-at": "2026-08-17T00:00:00Z",
+    };
+    const monthly = await buildMonthlyTournamentData("2026-08", [bundle], keyDocument);
+    expect(monthly["private-data"]["key-id"]).toBe("private-v1");
+    expect(monthly.tournaments["t-0001"].matches.at(0)?.["player-1-id"]).toBe("0001");
+    expect(monthly.tournaments["t-0001"]).not.toHaveProperty("bey-entries");
+    expect(monthly.tournaments["t-0001"].matches.at(0)).not.toHaveProperty("player-1-score");
+
+    const decrypted = await decryptJson<MonthlyTournamentPrivateData>(
+      monthly["private-data"],
+      TEST_AES_KEY,
+    );
+    expect(decrypted.tournaments["t-0001"].results["m-001"]).toEqual([7, 4]);
+    expect(decrypted.tournaments["t-0001"]["bey-entries"]["0001"].at(0)?.parts)
+      .toEqual(["Lo-0001", "Ra-0001", "Bi-0001"]);
+  });
+
+  it("players.jsonには公開名と有効状態だけを出しログイン情報を含めない", () => {
+    const data = buildPublicPlayersData([
+      player({ "login-id": "secret-login", "firebase-uid": "secret-uid" }),
+    ]);
+    expect(data.players.at(0)).toEqual({
+      "player-id": "0001",
+      "public-name": "テスト",
+      "is-active": true,
+    });
+    expect(JSON.stringify(data)).not.toContain("secret-login");
+    expect(JSON.stringify(data)).not.toContain("secret-uid");
+  });
+});

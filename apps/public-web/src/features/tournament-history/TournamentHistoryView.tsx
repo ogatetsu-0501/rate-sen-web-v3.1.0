@@ -1,0 +1,95 @@
+import { useState } from "react";
+import type { MonthlyTournamentEntry, PublicTournamentIndexEntry } from "@shared/types";
+import { formatHeldOn } from "../../lib/date";
+import { loadTournamentDetail } from "../../lib/publicData";
+import type { TournamentHistoryViewProps } from "./types";
+
+function TournamentCard({
+  tournament,
+  playerNames,
+}: {
+  tournament: PublicTournamentIndexEntry;
+  playerNames: Map<string, string>;
+}) {
+  const [detail, setDetail] = useState<MonthlyTournamentEntry | null>(null);
+  const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+
+  async function loadDetail() {
+    if (detail || isLoading) {
+      return;
+    }
+    setIsLoading(true);
+    setError("");
+    try {
+      setDetail(await loadTournamentDetail(tournament.month, tournament["tournament-id"]));
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "大会詳細を取得できませんでした。");
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  return (
+    <article className="tournament-card">
+      <header className="tournament-card__header">
+        <div><p className="tournament-date">{formatHeldOn(tournament["held-on"])}</p><h2>{tournament["tournament-name"]}</h2></div>
+        <span className="tournament-mark" aria-hidden="true">R</span>
+      </header>
+
+      <ol className="placement-list">
+        {tournament["top-four"].map((playerId, index) => (
+          <li key={`${playerId}-${index}`}>
+            <span className={`placement-medal placement-medal--${index + 1}`}>{index + 1}</span>
+            <span className="placement-name">{playerNames.get(playerId) ?? playerId}</span>
+          </li>
+        ))}
+      </ol>
+
+      <details className="rating-change-details" onToggle={(event) => {
+        if (event.currentTarget.open) {
+          void loadDetail();
+        }
+      }}>
+        <summary>大会詳細 <span>{tournament["participant-ids"].length}名参加</span></summary>
+        <div className="tournament-participants">
+          <strong>参加者</strong>
+          <p>{tournament["participant-ids"].map((playerId) => playerNames.get(playerId) ?? playerId).join(" / ")}</p>
+        </div>
+        {isLoading && <p className="loading-state">レートを読み込み中…</p>}
+        {!!error && <p className="global-error" role="alert">{error}</p>}
+        {detail && (
+          <div className="table-scroll">
+            <table className="rating-change-table">
+              <thead><tr><th>選手</th><th>大会終了時レート</th><th>変動</th></tr></thead>
+              <tbody>{detail.ratings.map((rating) => (
+                <tr key={rating["player-id"]}>
+                  <th scope="row">{playerNames.get(rating["player-id"]) ?? rating["player-id"]}</th>
+                  <td>{rating.rating}</td>
+                  <td className={rating["rating-change"] >= 0 ? "rating-change-value rating-change-value--up" : "rating-change-value rating-change-value--down"}>
+                    {rating["rating-change"] > 0 ? `+${rating["rating-change"]}` : rating["rating-change"]}
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
+      </details>
+    </article>
+  );
+}
+
+/** 大会一覧はindex.json、詳細レートは大会を開いた時だけ該当月JSONから取得します。 */
+export function TournamentHistoryView({ tournaments, playerNames }: TournamentHistoryViewProps) {
+  return (
+    <section className="page-section" aria-labelledby="history-title">
+      <header className="page-heading">
+        <div><p className="eyebrow">TOURNAMENT ARCHIVE</p><h1 id="history-title">大会履歴</h1></div>
+        <p className="page-lead">開催日・参加者・ベスト4・各大会終了時点の登録ユーザーレートを確認できます。</p>
+      </header>
+      {!tournaments.length
+        ? <div className="data-panel empty-state"><p>確定済みの大会はまだありません。</p></div>
+        : <div className="tournament-list">{tournaments.map((tournament) => <TournamentCard key={tournament["tournament-id"]} tournament={tournament} playerNames={playerNames} />)}</div>}
+    </section>
+  );
+}

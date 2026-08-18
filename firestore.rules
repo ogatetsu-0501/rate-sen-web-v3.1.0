@@ -1,0 +1,52 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSignedInAs(accountId) {
+      return isSignedIn() && request.auth.uid == accountId;
+    }
+
+    function hasControlAccess() {
+      return isSignedIn()
+        && get(
+          /databases/$(database)/documents/control-users/$(request.auth.uid)
+        ).data.enabled == true;
+    }
+
+    function isEnabledCurrentAccount() {
+      return isSignedIn()
+        && get(
+          /databases/$(database)/documents/accounts/$(request.auth.uid)
+        ).data.enabled == true;
+    }
+
+    match /control-users/{accountId} {
+      allow read: if isSignedInAs(accountId);
+      allow write: if false;
+    }
+
+    match /players/{playerId} {
+      allow read, write: if hasControlAccess();
+    }
+
+    match /accounts/{accountId} {
+      allow read: if hasControlAccess()
+        || (isSignedInAs(accountId) && resource.data.enabled == true);
+      allow write: if hasControlAccess();
+    }
+
+    match /private-config/{documentId} {
+      allow read: if hasControlAccess()
+        || (documentId == 'private-data' && isEnabledCurrentAccount());
+      allow write: if hasControlAccess();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

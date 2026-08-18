@@ -1,0 +1,39 @@
+{
+  "name": "rate-sen-web",
+  "version": "3.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev:public": "vite --config vite.public.config.ts",
+    "dev:workspace": "vite --config vite.workspace.config.ts",
+    "build:public": "vite build --config vite.public.config.ts",
+    "build:workspace": "vite build --config vite.workspace.config.ts",
+    "build": "npm run verify:source && tsc --noEmit && npm run build:public && npm run build:workspace && node scripts/verify-build.mjs",
+    "test": "vitest run",
+    "test:rules": "firebase emulators:exec --only firestore \"vitest run --config vitest.rules.config.ts\"",
+    "lint": "tsc --noEmit && npm run verify:source",
+    "verify:source": "node scripts/verify-source-boundaries.mjs"
+  },
+  "dependencies": {
+    "firebase": "12.17.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "7.0.0",
+    "@testing-library/react": "16.3.2",
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.0.2",
+    "firebase-tools": "15.25.1",
+    "jsdom": "29.1.1",
+    "typescript": "5.9.3",
+    "vite": "8.0.13",
+    "vitest": "4.1.10",
+    "@firebase/rules-unit-testing": "5.0.1"
+  }
+}

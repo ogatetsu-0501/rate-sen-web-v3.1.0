@@ -1,0 +1,819 @@
+import { useEffect, useMemo, useState } from "react";
+import type { User } from "firebase/auth";
+import { PRELIMINARY_ROUND } from "@shared/constants";
+import { currentTimestamp } from "@shared/date";
+import type {
+  MatchRecord,
+  PartsData,
+  PendingLoginCredential,
+  PlayerRecord,
+  RatingState,
+  ScheduledMatch,
+  TournamentBeyEntries,
+  TournamentRecord,
+} from "@shared/types";
+import {
+  assignPreliminaryGroups,
+  buildPreliminarySchedule,
+  buildStaticDataFiles,
+  createInitialRatingState,
+  derivePlacements,
+  nextFinalsMatch,
+  recalculateRatings,
+} from "@core/index";
+import { BeyRegistrationView } from "@workspace/features/beys/BeyRegistrationView";
+import { ExportView } from "@workspace/features/export/ExportView";
+import { MatchEntryView } from "@workspace/features/matches/MatchEntryView";
+import { PartsView } from "@workspace/features/parts/PartsView";
+import { PlayersView } from "@workspace/features/players/PlayersView";
+import { PublishView } from "@workspace/features/publish/PublishView";
+import { TournamentsView } from "@workspace/features/tournaments/TournamentsView";
+import type { TournamentUpdateInput } from "@workspace/features/tournaments/types";
+import {
+  applyPlayersToFirebase,
+  ensurePrivateDataKeyDocument,
+  loadCommittedPlayers,
+  signOutWorkspace,
+} from "@workspace/lib/firebase";
+import { deployStaticDataToHosting } from "@workspace/lib/hostingPublisher";
+import {
+  isPartsDraftDirty,
+  loadPartsDraft,
+  markPartsDraftPublished,
+  savePartsDraft,
+} from "@workspace/lib/partsStore";
+import { loadPublishedWorkspaceData } from "@workspace/lib/publishedWorkspace";
+import { recalculateWorkspaceData } from "@workspace/lib/ratingWorkspace";
+import { loadWorkspaceDraft, saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
+import type {
+  TournamentBundle,
+  WorkspaceData,
+  WorkspacePageKey,
+} from "@workspace/types/workspaceType";
+
+interface WorkspaceShellProps {
+  user: User;
+}
+
+const EMPTY_DATA: WorkspaceData = {
+  players: [],
+  tournaments: [],
+  "rating-state": null,
+};
+
+function finalMatchKey(match: Pick<MatchRecord | ScheduledMatch,
+  "round-name" | "player-1-management-id" | "player-2-management-id"
+>): string {
+  const playerIds = [
+    match["player-1-management-id"],
+    match["player-2-management-id"],
+  ].sort();
+  return `${match["round-name"]}:${playerIds.join(":")}`;
+}
+
+function createPendingFinalMatch(
+  scheduledMatch: ScheduledMatch,
+  matches: MatchRecord[],
+): MatchRecord {
+  const timestamp = currentTimestamp();
+  const lastOrder = matches.reduce((largestOrder, match) => {
+    return Math.max(largestOrder, match["match-order"]);
+  }, 0);
+  return {
+    "match-id": `match-${crypto.randomUUID()}`,
+    "player-1-management-id": scheduledMatch["player-1-management-id"],
+    "player-2-management-id": scheduledMatch["player-2-management-id"],
+    "player-1-score": null,
+    "player-2-score": null,
+    "round-name": scheduledMatch["round-name"],
+    "group-name": "",
+    "is-forfeit": false,
+    "match-order": lastOrder + 1,
+    status: "pending",
+    "created-at": timestamp,
+    "updated-at": timestamp,
+  };
+}
+
+function finalizedBundlesAscending(tournaments: TournamentBundle[]): TournamentBundle[] {
+  return tournaments
+    .filter((bundle) => !!bundle.tournament["finalized-at"])
+    .sort((left, right) => {
+      return left.tournament["held-on"].localeCompare(right.tournament["held-on"])
+        || left.tournament["created-at"].localeCompare(right.tournament["created-at"]);
+    });
+}
+
+function replaceTournamentBundle(
+  data: WorkspaceData,
+  replacement: TournamentBundle,
+): WorkspaceData {
+  return {
+    ...data,
+    tournaments: data.tournaments.map((bundle) => {
+      return bundle.tournament["tournament-id"] === replacement.tournament["tournament-id"]
+        ? replacement
+        : bundle;
+    }),
+  };
+}
+
+function createPreliminaryMatches(
+  tournament: TournamentRecord,
+  timestamp: string,
+): MatchRecord[] {
+  return buildPreliminarySchedule(tournament).map((scheduledMatch) => ({
+    "match-id": `match-${crypto.randomUUID()}`,
+    "player-1-management-id": scheduledMatch["player-1-management-id"],
+    "player-2-management-id": scheduledMatch["player-2-management-id"],
+    "player-1-score": null,
+    "player-2-score": null,
+    "round-name": PRELIMINARY_ROUND,
+    "group-name": scheduledMatch["group-name"],
+    "is-forfeit": false,
+    "match-order": scheduledMatch["match-order"],
+    status: "pending",
+    "created-at": timestamp,
+    "updated-at": timestamp,
+  }));
+}
+
+function participantKey(playerIds: string[]): string {
+  return [...playerIds].sort().join(":");
+}
+
+function placementIdsForParticipants(
+  placementPlayerIds: string[],
+  participantIds: string[],
+): string[] {
+  return placementPlayerIds.filter((playerId) => participantIds.includes(playerId));
+}
+
+function playerSyncKey(player: PlayerRecord): string {
+  return JSON.stringify({
+    "management-id": player["management-id"],
+    "player-name": player["player-name"],
+    "is-anonymous": player["is-anonymous"],
+    "login-id": player["login-id"],
+    "firebase-uid": player["firebase-uid"],
+    "is-active": player["is-active"],
+    "created-at": player["created-at"],
+  });
+}
+
+function dirtyPlayerIds(
+  players: PlayerRecord[],
+  committedPlayers: PlayerRecord[],
+): string[] {
+  const committedById = new Map(
+    committedPlayers.map((player) => [player["management-id"], player]),
+  );
+  return players
+    .filter((player) => {
+      const committed = committedById.get(player["management-id"]);
+      return !committed || playerSyncKey(player) !== playerSyncKey(committed);
+    })
+    .map((player) => player["management-id"]);
+}
+
+function mergeCommittedAuthFields(
+  draftPlayers: PlayerRecord[],
+  committedPlayers: PlayerRecord[],
+): PlayerRecord[] {
+  const committedById = new Map(
+    committedPlayers.map((player) => [player["management-id"], player]),
+  );
+  const merged = draftPlayers.map((player) => {
+    const committed = committedById.get(player["management-id"]);
+    if (!committed) {
+      return player;
+    }
+    return {
+      ...player,
+      "firebase-uid": committed["firebase-uid"] || player["firebase-uid"],
+    };
+  });
+  const draftIds = new Set(merged.map((player) => player["management-id"]));
+  for (const committed of committedPlayers) {
+    if (!draftIds.has(committed["management-id"])) {
+      merged.push(committed);
+    }
+  }
+  return merged.sort((left, right) => {
+    return left["management-id"].localeCompare(right["management-id"]);
+  });
+}
+
+function statesBeforeTournament(
+  data: WorkspaceData,
+  targetTournamentId: string,
+): Record<string, RatingState> {
+  const finalized = finalizedBundlesAscending(data.tournaments);
+  const targetIndex = finalized.findIndex((bundle) => {
+    return bundle.tournament["tournament-id"] === targetTournamentId;
+  });
+  const previousBundles = targetIndex < 0 ? finalized : finalized.slice(0, targetIndex);
+  if (!previousBundles.length) {
+    return Object.fromEntries(data.players.map((player) => [
+      player["management-id"],
+      createInitialRatingState(),
+    ]));
+  }
+  const calculation = recalculateRatings(data.players, previousBundles);
+  return calculation["current-states"];
+}
+
+/** v3.1.0は大会運営を端末内、公開データを月別静的JSON、Firestoreを認証・選手・鍵に限定します。 */
+export function WorkspaceShell({ user }: WorkspaceShellProps) {
+  const [data, setData] = useState<WorkspaceData>(EMPTY_DATA);
+  const [committedPlayers, setCommittedPlayers] = useState<PlayerRecord[]>([]);
+  const [pendingCredentials, setPendingCredentials] = useState<PendingLoginCredential[]>([]);
+  const [partsData, setPartsData] = useState<PartsData | null>(null);
+  const [partsDirty, setPartsDirty] = useState(false);
+  const [currentPage, setCurrentPage] = useState<WorkspacePageKey>("players");
+  const [selectedTournamentId, setSelectedTournamentId] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+
+  async function refreshData() {
+    setError("");
+    setIsLoading(true);
+    try {
+      const [committed, loadedParts, localDraft] = await Promise.all([
+        loadCommittedPlayers(),
+        loadPartsDraft(),
+        loadWorkspaceDraft(),
+      ]);
+      setCommittedPlayers(committed);
+      setPartsData(loadedParts);
+      setPartsDirty(isPartsDraftDirty());
+
+      let loadedData: WorkspaceData;
+      if (localDraft) {
+        loadedData = {
+          ...localDraft,
+          players: mergeCommittedAuthFields(localDraft.players, committed),
+        };
+      } else {
+        let published: Pick<WorkspaceData, "tournaments" | "rating-state"> = {
+          tournaments: [],
+          "rating-state": null,
+        };
+        try {
+          const keyDocument = await ensurePrivateDataKeyDocument();
+          published = await loadPublishedWorkspaceData(keyDocument);
+        } catch {
+          // 初回セットアップではまだ静的データが無いため、空の大会状態から開始します。
+        }
+        loadedData = {
+          players: committed,
+          tournaments: published.tournaments,
+          "rating-state": published["rating-state"],
+        };
+        if (!loadedData["rating-state"]) {
+          loadedData = recalculateWorkspaceData(loadedData);
+        }
+      }
+
+      setData(loadedData);
+      if (!selectedTournamentId && loadedData.tournaments.length) {
+        setSelectedTournamentId(loadedData.tournaments[0].tournament["tournament-id"]);
+      }
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "データを取得できませんでした。");
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void refreshData();
+  }, []);
+
+  useEffect(() => {
+    if (isLoading) {
+      return;
+    }
+    void saveWorkspaceDraft(data).catch((caughtError) => {
+      setError(caughtError instanceof Error ? caughtError.message : "端末内へ自動保存できませんでした。");
+    });
+  }, [data, isLoading]);
+
+  const fallbackCalculation = useMemo(() => {
+    if (data["rating-state"]) {
+      return null;
+    }
+    return recalculateRatings(data.players, data.tournaments);
+  }, [data]);
+  const currentStates = data["rating-state"]?.players
+    ?? fallbackCalculation?.["current-states"]
+    ?? {};
+
+  const usedPartIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const bundle of data.tournaments) {
+      for (const beys of Object.values(bundle.tournament["bey-entries"] ?? {})) {
+        for (const bey of beys) {
+          for (const partId of bey.parts) {
+            ids.add(partId);
+          }
+        }
+      }
+    }
+    return ids;
+  }, [data.tournaments]);
+
+  const unsyncedPlayerIds = useMemo(() => {
+    return dirtyPlayerIds(data.players, committedPlayers);
+  }, [data.players, committedPlayers]);
+
+  async function runBusy(action: () => Promise<void>, successMessage: string) {
+    setError("");
+    setStatus("");
+    setIsBusy(true);
+    try {
+      await action();
+      setStatus(successMessage);
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "処理を完了できませんでした。");
+      throw caughtError;
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  function handleSavePlayerDraft(
+    player: PlayerRecord,
+    credential: PendingLoginCredential | null,
+  ) {
+    setData((currentData) => {
+      const hasExistingPlayer = currentData.players.some((candidate) => {
+        return candidate["management-id"] === player["management-id"];
+      });
+      const players = hasExistingPlayer
+        ? currentData.players.map((candidate) => {
+            return candidate["management-id"] === player["management-id"]
+              ? player
+              : candidate;
+          })
+        : [...currentData.players, player];
+      players.sort((left, right) => left["management-id"].localeCompare(right["management-id"]));
+      return recalculateWorkspaceData({ ...currentData, players });
+    });
+    setPendingCredentials((current) => {
+      const withoutPlayer = current.filter((item) => item["player-id"] !== player["management-id"]);
+      return credential ? [...withoutPlayer, credential] : withoutPlayer;
+    });
+    setStatus("選手変更を端末内へ保存しました。Firestoreにはまだ反映していません。");
+  }
+
+  async function handleApplyPlayers() {
+    if (!unsyncedPlayerIds.length) {
+      setStatus("Firestoreへ反映する選手変更はありません。");
+      return;
+    }
+    await runBusy(async () => {
+      const updatedPlayers = await applyPlayersToFirebase(
+        data.players,
+        committedPlayers,
+        unsyncedPlayerIds,
+        pendingCredentials,
+      );
+      setCommittedPlayers(updatedPlayers);
+      setPendingCredentials((current) => {
+        const syncedIds = new Set(unsyncedPlayerIds);
+        return current.filter((credential) => !syncedIds.has(credential["player-id"]));
+      });
+      setData((currentData) => recalculateWorkspaceData({
+        ...currentData,
+        players: updatedPlayers,
+      }));
+    }, `${unsyncedPlayerIds.length}件の選手変更をFirestoreへ反映しました。`);
+  }
+
+  async function handleCreateTournament(bundle: TournamentBundle) {
+    await runBusy(async () => {
+      setData((currentData) => ({
+        ...currentData,
+        tournaments: [bundle, ...currentData.tournaments],
+      }));
+      setSelectedTournamentId(bundle.tournament["tournament-id"]);
+      setCurrentPage("beys");
+    }, "大会・総当たり表・対戦順を端末内へ作成しました。次に採用ベイを登録してください。");
+  }
+
+  async function handleUpdateTournament(input: TournamentUpdateInput) {
+    const targetBundle = data.tournaments.find((bundle) => {
+      return bundle.tournament["tournament-id"] === input["tournament-id"];
+    });
+    if (!targetBundle) {
+      throw new Error("修正対象の大会が見つかりません。");
+    }
+
+    const participantsChanged = participantKey(targetBundle.tournament["participant-ids"])
+      !== participantKey(input["participant-ids"]);
+    const dateChanged = targetBundle.tournament["held-on"] !== input["held-on"];
+    let successMessage = "大会情報を端末内へ保存しました。";
+    if (participantsChanged) {
+      successMessage = "参加者を変更し、総当たり表・対戦順を再生成しました。採用ベイを確認してください。";
+    } else if (dateChanged && targetBundle.tournament["finalized-at"]) {
+      successMessage = "開催日を変更し、全確定大会のレートを再計算しました。";
+    }
+
+    await runBusy(async () => {
+      const timestamp = currentTimestamp();
+      const wasFinalized = !!targetBundle.tournament["finalized-at"];
+
+      if (participantsChanged) {
+        const groupingStates = wasFinalized
+          ? statesBeforeTournament(data, targetBundle.tournament["tournament-id"])
+          : currentStates;
+        const retainedBeyEntries: TournamentBeyEntries = {};
+        for (const playerId of input["participant-ids"]) {
+          const existingBeys = targetBundle.tournament["bey-entries"][playerId];
+          if (!existingBeys) {
+            continue;
+          }
+          retainedBeyEntries[playerId] = existingBeys.map((bey) => ({
+            parts: [...bey.parts],
+          }));
+        }
+        const resetTournament: TournamentRecord = {
+          ...targetBundle.tournament,
+          "tournament-name": input["tournament-name"],
+          "held-on": input["held-on"],
+          "participant-ids": [...input["participant-ids"]],
+          "preliminary-groups": assignPreliminaryGroups(
+            input["participant-ids"],
+            groupingStates,
+            input["tournament-id"],
+          ),
+          "group-janken-orders": {},
+          "confirmed-preliminary-rankings": {},
+          "preliminary-finalized-at": "",
+          "placement-player-ids": [],
+          "bey-entries": retainedBeyEntries,
+          "public-ratings": undefined,
+          "finalized-at": "",
+          "updated-at": timestamp,
+          revision: targetBundle.tournament.revision + 1,
+        };
+        const resetBundle: TournamentBundle = {
+          tournament: resetTournament,
+          matches: createPreliminaryMatches(resetTournament, timestamp),
+        };
+        let nextData = replaceTournamentBundle(data, resetBundle);
+        if (wasFinalized) {
+          nextData = recalculateWorkspaceData(nextData);
+        }
+        setData(nextData);
+        setSelectedTournamentId(resetTournament["tournament-id"]);
+        setCurrentPage("beys");
+        return;
+      }
+
+      const updatedTournament: TournamentRecord = {
+        ...targetBundle.tournament,
+        "tournament-name": input["tournament-name"],
+        "held-on": input["held-on"],
+        "participant-ids": [...input["participant-ids"]],
+        "placement-player-ids": placementIdsForParticipants(
+          input["placement-player-ids"],
+          input["participant-ids"],
+        ),
+        "updated-at": timestamp,
+        revision: targetBundle.tournament.revision + 1,
+      };
+      let nextData = replaceTournamentBundle(data, {
+        tournament: updatedTournament,
+        matches: targetBundle.matches,
+      });
+      if (wasFinalized && dateChanged) {
+        nextData = recalculateWorkspaceData(nextData);
+      }
+      setData(nextData);
+    }, successMessage);
+  }
+
+  async function handleSaveBeyTournament(tournament: TournamentRecord) {
+    await runBusy(async () => {
+      const existingBundle = data.tournaments.find((bundle) => {
+        return bundle.tournament["tournament-id"] === tournament["tournament-id"];
+      });
+      if (!existingBundle) {
+        throw new Error("大会が見つかりません。");
+      }
+      const updatedTournament: TournamentRecord = {
+        ...tournament,
+        "updated-at": currentTimestamp(),
+        revision: tournament.revision + 1,
+      };
+      setData((currentData) => replaceTournamentBundle(currentData, {
+        tournament: updatedTournament,
+        matches: existingBundle.matches,
+      }));
+    }, tournament["finalized-at"]
+      ? "採用ベイを修正しました。レート再計算は不要です。次回公開時に月別JSONへ反映します。"
+      : "採用ベイを端末内へ保存しました。");
+  }
+
+  async function handleDeleteTournament(bundle: TournamentBundle) {
+    await runBusy(async () => {
+      const wasFinalized = !!bundle.tournament["finalized-at"];
+      let nextData: WorkspaceData = {
+        ...data,
+        tournaments: data.tournaments.filter((candidate) => {
+          return candidate.tournament["tournament-id"] !== bundle.tournament["tournament-id"];
+        }),
+      };
+      if (wasFinalized) {
+        nextData = recalculateWorkspaceData(nextData);
+      }
+      setData(nextData);
+      if (selectedTournamentId === bundle.tournament["tournament-id"]) {
+        setSelectedTournamentId(nextData.tournaments.at(0)?.tournament["tournament-id"] ?? "");
+      }
+    }, bundle.tournament["finalized-at"]
+      ? "大会を削除し、全確定大会のレートを再計算しました。"
+      : "未確定大会を削除しました。");
+  }
+
+  function ensureNextFinalMatch(bundle: TournamentBundle): TournamentBundle {
+    const nextMatch = nextFinalsMatch(bundle.tournament, bundle.matches);
+    if (!nextMatch) {
+      return bundle;
+    }
+    const nextMatchKey = finalMatchKey(nextMatch);
+    const hasExistingMatch = bundle.matches.some((match) => finalMatchKey(match) === nextMatchKey);
+    if (hasExistingMatch) {
+      return bundle;
+    }
+    const pendingMatch = createPendingFinalMatch(nextMatch, bundle.matches);
+    return { ...bundle, matches: [...bundle.matches, pendingMatch] };
+  }
+
+  async function handleSaveMatch(tournamentId: string, match: MatchRecord) {
+    await runBusy(async () => {
+      const targetBundle = data.tournaments.find((bundle) => {
+        return bundle.tournament["tournament-id"] === tournamentId;
+      });
+      if (!targetBundle) {
+        throw new Error("大会が見つかりません。");
+      }
+      let updatedBundle: TournamentBundle = {
+        ...targetBundle,
+        matches: targetBundle.matches.map((candidate) => {
+          return candidate["match-id"] === match["match-id"] ? match : candidate;
+        }),
+      };
+
+      if (updatedBundle.tournament["finalized-at"]) {
+        const placements = derivePlacements(updatedBundle.matches);
+        updatedBundle = {
+          ...updatedBundle,
+          tournament: {
+            ...updatedBundle.tournament,
+            ...(placements.length === 4 ? { "placement-player-ids": placements } : {}),
+            "updated-at": currentTimestamp(),
+            revision: updatedBundle.tournament.revision + 1,
+          },
+        };
+        const nextData = recalculateWorkspaceData(replaceTournamentBundle(data, updatedBundle));
+        setData(nextData);
+        return;
+      }
+
+      if (!!updatedBundle.tournament["preliminary-finalized-at"]
+        && match["round-name"] !== PRELIMINARY_ROUND) {
+        updatedBundle = ensureNextFinalMatch(updatedBundle);
+      }
+      setData((currentData) => replaceTournamentBundle(currentData, updatedBundle));
+    }, data.tournaments.find((bundle) => bundle.tournament["tournament-id"] === tournamentId)?.tournament["finalized-at"]
+      ? "確定済み結果を修正し、全確定大会のレートを再計算しました。"
+      : "結果を端末内へ保存しました。");
+  }
+
+  async function handleFinalizePreliminary(tournament: TournamentRecord, matches: MatchRecord[]) {
+    await runBusy(async () => {
+      let updatedBundle: TournamentBundle = { tournament, matches };
+      updatedBundle = ensureNextFinalMatch(updatedBundle);
+      setData((currentData) => replaceTournamentBundle(currentData, updatedBundle));
+    }, "予選順位を確定し、決勝カードを作成しました。");
+  }
+
+  async function handleFinalizeTournament(bundle: TournamentBundle) {
+    await runBusy(async () => {
+      const placements = derivePlacements(bundle.matches);
+      if (placements.length !== 4) {
+        throw new Error("決勝と3位決定戦の結果を確認してください。");
+      }
+      const registeredBeyCount = bundle.tournament["participant-ids"].filter((playerId) => {
+        return !!bundle.tournament["bey-entries"][playerId]?.length;
+      }).length;
+      if (registeredBeyCount !== bundle.tournament["participant-ids"].length) {
+        throw new Error("参加者全員の採用ベイを登録してから大会を確定してください。");
+      }
+
+      const timestamp = currentTimestamp();
+      const finalizedTournament: TournamentRecord = {
+        ...bundle.tournament,
+        "placement-player-ids": placements,
+        "finalized-at": timestamp,
+        "updated-at": timestamp,
+        revision: bundle.tournament.revision + 1,
+      };
+      const nextData = recalculateWorkspaceData(replaceTournamentBundle(data, {
+        tournament: finalizedTournament,
+        matches: bundle.matches,
+      }));
+      setData(nextData);
+    }, "大会を確定し、レートを更新しました。スコアと採用ベイは公開時に月単位で暗号化されます。");
+  }
+
+  function handleSavePartsDraft(nextPartsData: PartsData) {
+    const saved = savePartsDraft(nextPartsData);
+    setPartsData(saved);
+    setPartsDirty(true);
+    setStatus("パーツ変更を端末内へ保存しました。公開サイトへの反映は「公開」から実行してください。");
+  }
+
+  async function handlePublishStaticData(
+    accessToken: string,
+    onProgress: (message: string) => void,
+  ) {
+    if (!partsData) {
+      throw new Error("パーツマスターを読み込めていません。");
+    }
+    if (unsyncedPlayerIds.length) {
+      throw new Error("選手変更をFirestoreへ反映してから公開してください。");
+    }
+    setIsBusy(true);
+    setError("");
+    try {
+      const publishData = data["rating-state"] ? data : recalculateWorkspaceData(data);
+      const ratingState = publishData["rating-state"];
+      if (!ratingState) {
+        throw new Error("レート状態を生成できませんでした。");
+      }
+      onProgress("共通復号鍵を確認しています…");
+      const keyDocument = await ensurePrivateDataKeyDocument();
+      onProgress("月別大会JSONを生成・暗号化しています…");
+      const files = await buildStaticDataFiles(
+        publishData.players,
+        publishData.tournaments,
+        partsData,
+        ratingState,
+        keyDocument,
+      );
+      await deployStaticDataToHosting(files, accessToken, onProgress);
+      markPartsDraftPublished();
+      setPartsDirty(false);
+      setData(publishData);
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  function openTournament(tournamentId: string) {
+    setSelectedTournamentId(tournamentId);
+    const bundle = data.tournaments.find((item) => {
+      return item.tournament["tournament-id"] === tournamentId;
+    });
+    const registeredCount = bundle?.tournament["participant-ids"].filter((playerId) => {
+      return !!bundle.tournament["bey-entries"][playerId]?.length;
+    }).length ?? 0;
+    const participantCount = bundle?.tournament["participant-ids"].length ?? 0;
+    setCurrentPage(registeredCount === participantCount ? "matches" : "beys");
+  }
+
+  function openResults(tournamentId: string) {
+    setSelectedTournamentId(tournamentId);
+    setCurrentPage("matches");
+  }
+
+  if (isLoading) {
+    return <main className="workspace-loading" role="status">読み込み中…</main>;
+  }
+  if (!partsData) {
+    return (
+      <main className="workspace-loading">
+        <div className="load-error-card" role="alert">
+          <strong>データを読み込めませんでした。</strong>
+          <span>{error || "パーツマスターを取得できませんでした。"}</span>
+          <button className="secondary-action" type="button" onClick={() => void refreshData()}>
+            再読み込み
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const finalizedCount = data.tournaments.filter((bundle) => !!bundle.tournament["finalized-at"]).length;
+
+  return (
+    <div className="workspace-shell">
+      <header className="workspace-header">
+        <div><span className="workspace-mark">W</span><strong>Workspace 3.1</strong></div>
+        <div className="header-actions">
+          <button type="button" onClick={() => void refreshData()}>再読込</button>
+          <button type="button" onClick={() => void signOutWorkspace()}>終了</button>
+        </div>
+      </header>
+
+      <nav className="workspace-nav workspace-nav--seven" aria-label="操作メニュー">
+        <button className={currentPage === "players" ? "active" : ""} type="button" onClick={() => setCurrentPage("players")}>選手</button>
+        <button className={currentPage === "parts" ? "active" : ""} type="button" onClick={() => setCurrentPage("parts")}>パーツ</button>
+        <button className={currentPage === "tournaments" ? "active" : ""} type="button" onClick={() => setCurrentPage("tournaments")}>大会</button>
+        <button className={currentPage === "beys" ? "active" : ""} type="button" onClick={() => setCurrentPage("beys")}>ベイ登録</button>
+        <button className={currentPage === "matches" ? "active" : ""} type="button" onClick={() => setCurrentPage("matches")}>結果</button>
+        <button className={currentPage === "export" ? "active" : ""} type="button" onClick={() => setCurrentPage("export")}>出力</button>
+        <button className={currentPage === "publish" ? "active" : ""} type="button" onClick={() => setCurrentPage("publish")}>公開</button>
+      </nav>
+
+      <main className="workspace-main">
+        {!!error && <p className="workspace-error" role="alert">{error}</p>}
+        {!!status && <p className="workspace-status" role="status">{status}</p>}
+
+        {currentPage === "players" && (
+          <PlayersView
+            players={data.players}
+            committedPlayers={committedPlayers}
+            pendingCredentials={pendingCredentials}
+            dirtyPlayerIds={unsyncedPlayerIds}
+            isBusy={isBusy}
+            onSaveDraft={handleSavePlayerDraft}
+            onApply={handleApplyPlayers}
+          />
+        )}
+        {currentPage === "parts" && (
+          <PartsView
+            partsData={partsData}
+            isDirty={partsDirty}
+            isBusy={isBusy}
+            usedPartIds={usedPartIds}
+            onSaveDraft={handleSavePartsDraft}
+          />
+        )}
+        {currentPage === "tournaments" && (
+          <TournamentsView
+            players={data.players}
+            tournaments={data.tournaments}
+            currentStates={currentStates}
+            isBusy={isBusy}
+            onCreate={handleCreateTournament}
+            onOpen={openTournament}
+            onDelete={handleDeleteTournament}
+            onUpdate={handleUpdateTournament}
+          />
+        )}
+        {currentPage === "beys" && (
+          <BeyRegistrationView
+            players={data.players}
+            tournaments={data.tournaments}
+            selectedTournamentId={selectedTournamentId}
+            partsData={partsData}
+            isBusy={isBusy}
+            onSelectTournament={setSelectedTournamentId}
+            onSaveTournament={handleSaveBeyTournament}
+            onOpenResults={openResults}
+          />
+        )}
+        {currentPage === "matches" && (
+          <MatchEntryView
+            players={data.players}
+            tournaments={data.tournaments}
+            selectedTournamentId={selectedTournamentId}
+            isBusy={isBusy}
+            onSelectTournament={setSelectedTournamentId}
+            onSaveMatch={handleSaveMatch}
+            onFinalizePreliminary={handleFinalizePreliminary}
+            onFinalizeTournament={handleFinalizeTournament}
+          />
+        )}
+        {currentPage === "export" && (
+          <ExportView
+            players={data.players}
+            tournaments={data.tournaments}
+            selectedTournamentId={selectedTournamentId}
+            onSelectTournament={setSelectedTournamentId}
+          />
+        )}
+        {currentPage === "publish" && (
+          <PublishView
+            isBusy={isBusy}
+            partsDirty={partsDirty}
+            finalizedTournamentCount={finalizedCount}
+            onPublish={handlePublishStaticData}
+          />
+        )}
+      </main>
+
+      <footer className="workspace-footer">
+        <span>{user.email?.split("@").at(0)}</span>
+        <span>端末内 = 大会作業 / Hosting = 月別正データ / Firestore = 認証・選手・鍵</span>
+      </footer>
+    </div>
+  );
+}

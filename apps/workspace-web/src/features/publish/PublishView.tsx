@@ -1,0 +1,69 @@
+import { requestHostingAccessToken } from "@workspace/lib/hostingPublisher";
+import { useState } from "react";
+
+interface PublishViewProps {
+  isBusy: boolean;
+  partsDirty: boolean;
+  finalizedTournamentCount: number;
+  onPublish: (accessToken: string, onProgress: (message: string) => void) => Promise<void>;
+}
+
+/** 端末内の大会正データとパーツ下書きから月別静的JSONを生成し、Hosting REST APIで公開します。 */
+export function PublishView({
+  isBusy,
+  partsDirty,
+  finalizedTournamentCount,
+  onPublish,
+}: PublishViewProps) {
+  const [progress, setProgress] = useState("");
+  const hasConfig = !!import.meta.env.VITE_DATA_HOSTING_SITE_ID
+    && !!import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID;
+
+  async function handlePublish() {
+    setProgress("公開準備中…");
+    try {
+      const accessToken = await requestHostingAccessToken();
+      await onPublish(accessToken, setProgress);
+      setProgress("公開が完了しました。");
+    } catch (caughtError) {
+      setProgress(caughtError instanceof Error ? caughtError.message : "公開できませんでした。");
+    }
+  }
+
+  return (
+    <section className="workspace-section" aria-labelledby="publish-title">
+      <header className="section-heading">
+        <div>
+          <p className="section-kicker">STATIC PUBLISH</p>
+          <h2 id="publish-title">公開</h2>
+        </div>
+        <span className="status-chip">{partsDirty ? "パーツ変更あり" : "パーツ変更なし"}</span>
+      </header>
+
+      <div className="editor-card publish-settings-card">
+        <h3>静的JSONを公開</h3>
+        <p>
+          rating-state・大会一覧・月別大会データ・パーツマスターをデータ専用Firebase Hostingへ公開します。
+          スコアと採用ベイは月単位でまとめて暗号化し、一般閲覧ではFirestoreを読みません。
+        </p>
+        <dl className="publish-summary">
+          <div><dt>確定済み大会</dt><dd>{finalizedTournamentCount}大会</dd></div>
+          <div><dt>データHosting</dt><dd>{import.meta.env.VITE_DATA_HOSTING_SITE_ID || "未設定"}</dd></div>
+          <div><dt>Google OAuth</dt><dd>{import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID ? "設定済み" : "未設定"}</dd></div>
+        </dl>
+        {!hasConfig && (
+          <p className="form-error">
+            .env.local に VITE_DATA_HOSTING_SITE_ID と VITE_GOOGLE_OAUTH_CLIENT_ID を設定してください。
+          </p>
+        )}
+        {!!progress && <p className="workspace-status" role="status">{progress}</p>}
+        <button className="primary-action" type="button" disabled={isBusy || !hasConfig} onClick={() => void handlePublish()}>
+          Googleで認可して公開
+        </button>
+        <p className="field-note">
+          Hosting書き込み用の固定トークンはブラウザへ保存しません。公開操作時だけGoogle OAuthの短時間アクセストークンを取得します。
+        </p>
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,278 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import type { PartCategory, PartEntry, PartsData } from "@shared/types";
+import { nextPartNameId, validatePartRegistration } from "@core/parts";
+
+interface PartsViewProps {
+  partsData: PartsData;
+  isDirty: boolean;
+  isBusy: boolean;
+  usedPartIds: Set<string>;
+  onSaveDraft: (partsData: PartsData) => void;
+}
+
+const NEW_CATEGORY_VALUE = "__new__";
+
+/** パーツ種類・パーツ名を静的parts.jsonの下書きとして編集します。 */
+export function PartsView({
+  partsData,
+  isDirty,
+  isBusy,
+  usedPartIds,
+  onSaveDraft,
+}: PartsViewProps) {
+  const [draft, setDraft] = useState(partsData);
+  const [selectedTypeId, setSelectedTypeId] = useState(partsData.categories.at(0)?.["type-id"] ?? NEW_CATEGORY_VALUE);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [newTypeId, setNewTypeId] = useState("");
+  const [partName, setPartName] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    setDraft(partsData);
+  }, [partsData]);
+
+  const sortedCategories = useMemo(() => {
+    return [...draft.categories].sort((left, right) => left["sort-order"] - right["sort-order"]);
+  }, [draft.categories]);
+  const suggestedParts = useMemo(() => {
+    if (selectedTypeId === NEW_CATEGORY_VALUE) {
+      return [];
+    }
+    return draft.parts
+      .filter((part) => part["type-id"] === selectedTypeId)
+      .sort((left, right) => left.name.localeCompare(right.name, "ja"));
+  }, [draft.parts, selectedTypeId]);
+
+  function addPart(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    try {
+      const isNewCategory = selectedTypeId === NEW_CATEGORY_VALUE;
+      const category = isNewCategory
+        ? null
+        : draft.categories.find((candidate) => candidate["type-id"] === selectedTypeId) ?? null;
+      const categoryName = isNewCategory ? newCategoryName.trim() : category?.name ?? "";
+      const typeId = isNewCategory ? newTypeId.trim() : category?.["type-id"] ?? "";
+      validatePartRegistration(draft.categories, draft.parts, categoryName, typeId, partName);
+
+      const partNameId = nextPartNameId(draft.categories, draft.parts, typeId);
+      const nextPart: PartEntry = {
+        "part-id": `${typeId}-${partNameId}`,
+        "type-id": typeId,
+        "part-name-id": partNameId,
+        name: partName.trim(),
+        enabled: true,
+      };
+      const issuedPartNumber = Number.parseInt(partNameId, 10);
+      let categories = draft.categories.map((candidate) => ({ ...candidate }));
+      if (isNewCategory) {
+        categories = [
+          ...categories,
+          {
+            "type-id": typeId,
+            name: categoryName,
+            "sort-order": Math.max(0, ...draft.categories.map((item) => item["sort-order"])) + 1,
+            enabled: true,
+            "next-part-number": issuedPartNumber + 1,
+          } satisfies PartCategory,
+        ];
+      } else {
+        categories = categories.map((candidate) => {
+          if (candidate["type-id"] !== typeId) {
+            return candidate;
+          }
+          return {
+            ...candidate,
+            "next-part-number": issuedPartNumber + 1,
+          };
+        });
+      }
+      setDraft({ ...draft, categories, parts: [...draft.parts, nextPart] });
+      setSelectedTypeId(typeId);
+      setNewCategoryName("");
+      setNewTypeId("");
+      setPartName("");
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "パーツを追加できませんでした。");
+    }
+  }
+
+  function updatePart(partId: string, values: Partial<PartEntry>) {
+    setDraft((current) => ({
+      ...current,
+      parts: current.parts.map((part) => part["part-id"] === partId ? { ...part, ...values } : part),
+    }));
+  }
+
+  function deletePart(part: PartEntry) {
+    if (usedPartIds.has(part["part-id"])) {
+      setError("大会で使用済みのパーツは物理削除できません。無効化してください。");
+      return;
+    }
+    setDraft((current) => ({
+      ...current,
+      parts: current.parts.filter((candidate) => candidate["part-id"] !== part["part-id"]),
+    }));
+  }
+
+  function moveCategory(typeId: string, direction: -1 | 1) {
+    const categories = [...sortedCategories];
+    const index = categories.findIndex((category) => category["type-id"] === typeId);
+    const targetIndex = index + direction;
+    const isOutside = index < 0 || targetIndex < 0 || targetIndex >= categories.length;
+    if (isOutside) {
+      return;
+    }
+    const current = categories[index];
+    categories[index] = categories[targetIndex];
+    categories[targetIndex] = current;
+    setDraft((value) => ({
+      ...value,
+      categories: categories.map((category, categoryIndex) => ({
+        ...category,
+        "sort-order": categoryIndex + 1,
+      })),
+    }));
+  }
+
+
+  function saveDraft() {
+    setError("");
+    const hasBlankPartName = draft.parts.some((part) => !part.name.trim());
+    if (hasBlankPartName) {
+      setError("パーツ名を空欄にはできません。");
+      return;
+    }
+    const duplicateKeys = new Set<string>();
+    const hasDuplicatePart = draft.parts.some((part) => {
+      const normalizedName = part.name.trim();
+      const key = `${part["type-id"]}::${normalizedName}`;
+      if (duplicateKeys.has(key)) {
+        return true;
+      }
+      duplicateKeys.add(key);
+      return false;
+    });
+    if (hasDuplicatePart) {
+      setError("同じ種類に同じパーツ名を複数登録できません。");
+      return;
+    }
+    onSaveDraft({
+      ...draft,
+      parts: draft.parts.map((part) => ({ ...part, name: part.name.trim() })),
+    });
+  }
+
+  return (
+    <section className="workspace-section" aria-labelledby="parts-title">
+      <header className="section-heading">
+        <div>
+          <p className="section-kicker">PARTS MASTER</p>
+          <h2 id="parts-title">パーツ</h2>
+        </div>
+        <span className="status-chip">{isDirty ? "公開待ち" : "公開済み"}</span>
+      </header>
+
+      <div className="split-layout">
+        <div className="editor-card">
+          <h3>種類の並び順</h3>
+          <div className="category-order-list">
+            {sortedCategories.map((category, index) => (
+              <div className="category-order-row" key={category["type-id"]}>
+                <span>{index + 1}</span>
+                <strong>{category.name}</strong>
+                <code>{category["type-id"]}</code>
+                <button type="button" disabled={!index} onClick={() => moveCategory(category["type-id"], -1)}>↑</button>
+                <button type="button" disabled={index === sortedCategories.length - 1} onClick={() => moveCategory(category["type-id"], 1)}>↓</button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <form className="editor-card" onSubmit={addPart}>
+          <h3>パーツ追加</h3>
+          <label>
+            <span>種類</span>
+            <select value={selectedTypeId} onChange={(event) => setSelectedTypeId(event.target.value)}>
+              {sortedCategories.map((category) => (
+                <option value={category["type-id"]} key={category["type-id"]}>{category.name} / {category["type-id"]}</option>
+              ))}
+              <option value={NEW_CATEGORY_VALUE}>＋ 新しい種類</option>
+            </select>
+          </label>
+          {selectedTypeId === NEW_CATEGORY_VALUE && (
+            <div className="form-grid">
+              <label>
+                <span>新しい種類</span>
+                <input value={newCategoryName} onChange={(event) => setNewCategoryName(event.target.value)} />
+              </label>
+              <label>
+                <span>種類ID</span>
+                <input value={newTypeId} onChange={(event) => setNewTypeId(event.target.value)} />
+              </label>
+            </div>
+          )}
+          <label>
+            <span>パーツ名</span>
+            <input
+              list="part-name-suggestions"
+              value={partName}
+              placeholder="入力すると候補を絞り込みます"
+              onChange={(event) => setPartName(event.target.value)}
+            />
+            <datalist id="part-name-suggestions">
+              {suggestedParts.map((part) => (
+                <option key={part["part-id"]} value={part.name}>{part["part-id"]}</option>
+              ))}
+            </datalist>
+          </label>
+          <p className="field-note">パーツ名IDは種類ごとの最大値+1で自動採番し、欠番は再利用しません。</p>
+          {!!error && <p className="form-error" role="alert">{error}</p>}
+          <button className="secondary-action" type="submit">パーツを下書きへ追加</button>
+        </form>
+      </div>
+
+      <div className="editor-card">
+        <div className="section-heading">
+          <h3>パーツ一覧</h3>
+          <button className="primary-action" type="button" disabled={isBusy} onClick={saveDraft}>
+            変更を保存
+          </button>
+        </div>
+        <div className="parts-table-scroll">
+          <table className="parts-table">
+            <thead>
+              <tr><th>種類</th><th>ID</th><th>パーツ名</th><th>状態</th><th>操作</th></tr>
+            </thead>
+            <tbody>
+              {sortedCategories.flatMap((category) => draft.parts
+                .filter((part) => part["type-id"] === category["type-id"])
+                .sort((left, right) => left["part-name-id"].localeCompare(right["part-name-id"]))
+                .map((part) => (
+                  <tr key={part["part-id"]}>
+                    <td>{category.name}</td>
+                    <td><code>{part["part-id"]}</code></td>
+                    <td>
+                      <input value={part.name} onChange={(event) => updatePart(part["part-id"], { name: event.target.value })} />
+                    </td>
+                    <td>
+                      <label className="inline-check">
+                        <input type="checkbox" checked={part.enabled} onChange={(event) => updatePart(part["part-id"], { enabled: event.target.checked })} />
+                        {part.enabled ? "有効" : "無効"}
+                      </label>
+                    </td>
+                    <td>
+                      <button className="danger-button" type="button" disabled={usedPartIds.has(part["part-id"])} onClick={() => deletePart(part)}>
+                        {usedPartIds.has(part["part-id"]) ? "使用済み" : "削除"}
+                      </button>
+                    </td>
+                  </tr>
+                ))) }
+            </tbody>
+          </table>
+        </div>
+        <p className="field-note">使用済みパーツは削除できません。名前変更はIDを維持するため、過去大会にも新しい名前が表示されます。</p>
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,58 @@
+import type { RankingViewProps } from "./types";
+
+function RatingChange({ value }: { value: number }) {
+  let symbol = "—";
+  let className = "rating-change rating-change--neutral";
+  if (value > 0) {
+    symbol = `↑ +${value}`;
+    className = "rating-change rating-change--up";
+  } else if (value < 0) {
+    symbol = `↓ ${value}`;
+    className = "rating-change rating-change--down";
+  }
+  return <span className={className}>{symbol}</span>;
+}
+
+/** rating-state.jsonを正本として組み立てた最新ランキングを表示します。 */
+export function RankingView({ ranking, playerNames }: RankingViewProps) {
+  const entries = ranking.map((entry, index) => ({ ...entry, rank: index + 1 }));
+  const podium = entries.slice(0, 3);
+  return (
+    <section className="page-section" aria-labelledby="ranking-title">
+      <header className="page-heading">
+        <div><p className="eyebrow">CURRENT STANDINGS</p><h1 id="ranking-title">レートランキング</h1></div>
+        <p className="page-lead">一般閲覧は静的JSONだけを読み、Firestore Readは発生しません。</p>
+      </header>
+
+      {!!podium.length && (
+        <div className="podium-grid" aria-label="上位3名">
+          {podium.map((entry) => (
+            <article className={`podium-card podium-card--${entry.rank}`} key={entry["player-id"]}>
+              <span className="podium-rank">{entry.rank}</span>
+              <div><p className="podium-name">{playerNames.get(entry["player-id"]) ?? entry["player-id"]}</p><p className="podium-rating">{entry.rating}</p></div>
+              <RatingChange value={entry["rating-change"]} />
+            </article>
+          ))}
+        </div>
+      )}
+
+      <div className="data-panel">
+        {!entries.length ? <div className="empty-state"><p>ランキングデータはまだありません。</p></div> : (
+          <div className="table-scroll">
+            <table className="ranking-table">
+              <thead><tr><th>順位</th><th>選手</th><th>レート</th><th>前回比</th></tr></thead>
+              <tbody>{entries.map((entry) => (
+                <tr key={entry["player-id"]}>
+                  <td><span className="rank-number">{entry.rank}</span></td>
+                  <th scope="row">{playerNames.get(entry["player-id"]) ?? entry["player-id"]}</th>
+                  <td className="rating-number">{entry.rating}</td>
+                  <td><RatingChange value={entry["rating-change"]} /></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

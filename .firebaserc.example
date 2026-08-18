@@ -1,0 +1,17 @@
+{
+  "projects": {
+    "default": "YOUR_FIREBASE_PROJECT_ID"
+  },
+  "targets": {
+    "YOUR_FIREBASE_PROJECT_ID": {
+      "hosting": {
+        "public-site": [
+          "YOUR_FIREBASE_PROJECT_ID"
+        ],
+        "workspace-site": [
+          "YOUR_NEUTRAL_SECONDARY_SITE_ID"
+        ]
+      }
+    }
+  }
+}

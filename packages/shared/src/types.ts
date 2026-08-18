@@ -1,0 +1,228 @@
+import type {
+  FINAL_ROUNDS,
+  PRELIMINARY_GROUPS,
+  PRELIMINARY_ROUND,
+} from "./constants";
+
+export type PreliminaryGroupName = (typeof PRELIMINARY_GROUPS)[number];
+export type FinalRoundName = (typeof FINAL_ROUNDS)[number];
+export type RoundName = typeof PRELIMINARY_ROUND | FinalRoundName;
+
+export interface BeyDefinition {
+  parts: string[];
+}
+
+export type TournamentBeyEntries = Record<string, BeyDefinition[]>;
+
+export interface EncryptedPayload {
+  "key-id": string;
+  iv: string;
+  ciphertext: string;
+}
+
+export interface PlayerRecord {
+  "management-id": string;
+  "player-name": string;
+  "is-anonymous": boolean;
+  "login-id": string;
+  "firebase-uid": string;
+  "is-active": boolean;
+  "created-at": string;
+  "updated-at": string;
+}
+
+export interface PublicTournamentRating {
+  "player-id": string;
+  rating: number;
+  "rating-change": number;
+}
+
+export interface TournamentRecord {
+  "tournament-id": string;
+  "tournament-name": string;
+  "held-on": string;
+  "participant-ids": string[];
+  "preliminary-groups": Partial<Record<PreliminaryGroupName, string[]>>;
+  "group-janken-orders": Partial<Record<PreliminaryGroupName, string[]>>;
+  "confirmed-preliminary-rankings": Partial<Record<PreliminaryGroupName, string[]>>;
+  "preliminary-finalized-at": string;
+  "placement-player-ids": string[];
+  "bey-entries": TournamentBeyEntries;
+  "public-ratings"?: PublicTournamentRating[];
+  "finalized-at": string;
+  "created-at": string;
+  "updated-at": string;
+  revision: number;
+}
+
+export interface MatchRecord {
+  "match-id": string;
+  "player-1-management-id": string;
+  "player-2-management-id": string;
+  "player-1-score": number | null;
+  "player-2-score": number | null;
+  "round-name": RoundName;
+  "group-name": PreliminaryGroupName | "";
+  "is-forfeit": boolean;
+  "match-order": number;
+  status: "pending" | "completed";
+  "created-at": string;
+  "updated-at": string;
+}
+
+export interface ScheduledMatch {
+  "player-1-management-id": string;
+  "player-2-management-id": string;
+  "round-name": RoundName;
+  "group-name": PreliminaryGroupName | "";
+  "match-order": number;
+}
+
+export interface RatingState {
+  rating: number;
+  deviation: number;
+  volatility: number;
+  "absence-count": number;
+}
+
+export interface PlayerTournamentRating {
+  "management-id": string;
+  before: RatingState;
+  after: RatingState;
+  "rating-change": number;
+}
+
+export interface TournamentRatingResult {
+  "tournament-id": string;
+  players: Record<string, PlayerTournamentRating>;
+}
+
+export interface RatingCalculation {
+  "current-states": Record<string, RatingState>;
+  "tournament-results": Record<string, TournamentRatingResult>;
+  snapshots: Record<string, Record<string, RatingState>>;
+}
+
+export interface RatingStateDocument {
+  version: number;
+  "last-tournament-id": string;
+  "updated-at": string;
+  players: Record<string, RatingState>;
+}
+
+export interface AccountRecord {
+  "player-id": string;
+  enabled: boolean;
+  "updated-at": string;
+}
+
+export interface PrivateDataKeyDocument {
+  "active-key-id": string;
+  keys: Record<string, string>;
+  "updated-at": string;
+}
+
+export interface PendingLoginCredential {
+  "player-id": string;
+  "login-id": string;
+  password: string;
+}
+
+export interface PartCategory {
+  "type-id": string;
+  name: string;
+  "sort-order": number;
+  enabled: boolean;
+  "next-part-number"?: number;
+}
+
+export interface PartEntry {
+  "part-id": string;
+  "type-id": string;
+  "part-name-id": string;
+  name: string;
+  enabled: boolean;
+}
+
+export interface PartsData {
+  version: number;
+  "updated-at": string;
+  categories: PartCategory[];
+  parts: PartEntry[];
+}
+
+export interface PublicPlayerEntry {
+  "player-id": string;
+  "public-name": string;
+  "is-active": boolean;
+}
+
+export interface PublicPlayersData {
+  version: number;
+  "generated-at": string;
+  players: PublicPlayerEntry[];
+}
+
+export interface PublicTournamentIndexEntry {
+  "tournament-id": string;
+  "tournament-name": string;
+  "held-on": string;
+  month: string;
+  "participant-ids": string[];
+  "top-four": string[];
+}
+
+export interface PublicTournamentIndexData {
+  version: number;
+  "generated-at": string;
+  tournaments: PublicTournamentIndexEntry[];
+}
+
+export interface PublicMatchEntry {
+  "match-id": string;
+  "player-1-id": string;
+  "player-2-id": string;
+  phase: "qualifying" | "final";
+  group: PreliminaryGroupName | "";
+  round: RoundName;
+  "match-order": number;
+  "is-forfeit": boolean;
+}
+
+export interface MonthlyTournamentEntry {
+  "tournament-name": string;
+  "held-on": string;
+  "participant-ids": string[];
+  "preliminary-groups": Partial<Record<PreliminaryGroupName, string[]>>;
+  "group-janken-orders": Partial<Record<PreliminaryGroupName, string[]>>;
+  "confirmed-preliminary-rankings": Partial<Record<PreliminaryGroupName, string[]>>;
+  "preliminary-finalized-at": string;
+  "placement-player-ids": string[];
+  matches: PublicMatchEntry[];
+  ratings: PublicTournamentRating[];
+  "finalized-at": string;
+  "created-at": string;
+  "updated-at": string;
+  revision: number;
+}
+
+export interface MonthlyTournamentPrivateEntry {
+  results: Record<string, [number, number]>;
+  "bey-entries": TournamentBeyEntries;
+}
+
+export interface MonthlyTournamentPrivateData {
+  tournaments: Record<string, MonthlyTournamentPrivateEntry>;
+}
+
+export interface MonthlyTournamentData {
+  version: number;
+  month: string;
+  "generated-at": string;
+  tournaments: Record<string, MonthlyTournamentEntry>;
+  "private-data": EncryptedPayload;
+}
+
+export interface StaticDataFiles {
+  [path: string]: string;
+}

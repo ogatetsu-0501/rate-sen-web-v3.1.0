@@ -1,0 +1,195 @@
+import {
+  ANONYMOUS_DISPLAY_NAME,
+  PRELIMINARY_ROUND,
+  STATIC_DATA_PATHS,
+} from "@shared/constants";
+import { encryptJson } from "@shared/crypto";
+import type {
+  MatchRecord,
+  MonthlyTournamentData,
+  MonthlyTournamentEntry,
+  MonthlyTournamentPrivateData,
+  PartsData,
+  PlayerRecord,
+  PrivateDataKeyDocument,
+  PublicPlayersData,
+  PublicTournamentIndexData,
+  RatingStateDocument,
+  StaticDataFiles,
+  TournamentRecord,
+} from "@shared/types";
+import type { TournamentWithMatches } from "./rating";
+
+function publicPlayerName(player: PlayerRecord): string {
+  return player["is-anonymous"] ? ANONYMOUS_DISPLAY_NAME : player["player-name"];
+}
+
+function latestTimestamp(values: string[]): string {
+  return values.filter((value) => !!value).sort().at(-1) ?? "";
+}
+
+function finalizedTournamentBundles(
+  tournaments: TournamentWithMatches[],
+): TournamentWithMatches[] {
+  return tournaments
+    .filter(({ tournament }) => !!tournament["finalized-at"])
+    .sort((left, right) => {
+      const dateDifference = left.tournament["held-on"].localeCompare(right.tournament["held-on"]);
+      return dateDifference || left.tournament["created-at"].localeCompare(right.tournament["created-at"]);
+    });
+}
+
+function tournamentMonth(tournament: TournamentRecord): string {
+  return tournament["held-on"].slice(0, 7);
+}
+
+function publicMatches(matches: MatchRecord[]): MonthlyTournamentEntry["matches"] {
+  return matches
+    .filter((match) => match.status === "completed")
+    .map((match) => ({
+      "match-id": match["match-id"],
+      "player-1-id": match["player-1-management-id"],
+      "player-2-id": match["player-2-management-id"],
+      phase: match["round-name"] === PRELIMINARY_ROUND ? "qualifying" : "final",
+      group: match["group-name"],
+      round: match["round-name"],
+      "match-order": match["match-order"],
+      "is-forfeit": match["is-forfeit"],
+    }));
+}
+
+function privateResults(matches: MatchRecord[]): Record<string, [number, number]> {
+  const results: Record<string, [number, number]> = {};
+  for (const match of matches) {
+    const player1Score = match["player-1-score"];
+    const player2Score = match["player-2-score"];
+    const hasScore = match.status === "completed"
+      && player1Score !== null
+      && player2Score !== null;
+    if (!hasScore) {
+      continue;
+    }
+    results[match["match-id"]] = [player1Score, player2Score];
+  }
+  return results;
+}
+
+/** 選手名の公開マスターを生成します。匿名設定はここだけに反映します。 */
+export function buildPublicPlayersData(players: PlayerRecord[]): PublicPlayersData {
+  return {
+    version: 1,
+    "generated-at": latestTimestamp(players.map((player) => player["updated-at"])),
+    players: players.map((player) => ({
+      "player-id": player["management-id"],
+      "public-name": publicPlayerName(player),
+      "is-active": player["is-active"],
+    })),
+  };
+}
+
+/** 大会一覧から月別ファイルへ辿る軽量インデックスを生成します。 */
+export function buildTournamentIndexData(
+  tournaments: TournamentWithMatches[],
+): PublicTournamentIndexData {
+  const finalized = finalizedTournamentBundles(tournaments).toReversed();
+  return {
+    version: 1,
+    "generated-at": latestTimestamp(finalized.map(({ tournament }) => tournament["finalized-at"])),
+    tournaments: finalized.map(({ tournament }) => ({
+      "tournament-id": tournament["tournament-id"],
+      "tournament-name": tournament["tournament-name"],
+      "held-on": tournament["held-on"],
+      month: tournamentMonth(tournament),
+      "participant-ids": [...tournament["participant-ids"]],
+      "top-four": [...tournament["placement-player-ids"]],
+    })),
+  };
+}
+
+function buildMonthlyPublicEntry(
+  tournament: TournamentRecord,
+  matches: MatchRecord[],
+): MonthlyTournamentEntry {
+  return {
+    "tournament-name": tournament["tournament-name"],
+    "held-on": tournament["held-on"],
+    "participant-ids": [...tournament["participant-ids"]],
+    "preliminary-groups": structuredClone(tournament["preliminary-groups"]),
+    "group-janken-orders": structuredClone(tournament["group-janken-orders"]),
+    "confirmed-preliminary-rankings": structuredClone(tournament["confirmed-preliminary-rankings"]),
+    "preliminary-finalized-at": tournament["preliminary-finalized-at"],
+    "placement-player-ids": [...tournament["placement-player-ids"]],
+    matches: publicMatches(matches),
+    ratings: [...(tournament["public-ratings"] ?? [])],
+    "finalized-at": tournament["finalized-at"],
+    "created-at": tournament["created-at"],
+    "updated-at": tournament["updated-at"],
+    revision: tournament.revision,
+  };
+}
+
+/**
+ * 月ごとに公開部分を平文、スコアと採用ベイだけを1つの共通鍵で暗号化します。
+ * 物理ファイルは月単位ですが、復号後も大会IDごとの論理構造を維持します。
+ */
+export async function buildMonthlyTournamentData(
+  month: string,
+  bundles: TournamentWithMatches[],
+  keyDocument: PrivateDataKeyDocument,
+): Promise<MonthlyTournamentData> {
+  const keyId = keyDocument["active-key-id"];
+  const key = keyDocument.keys[keyId];
+  if (!key) {
+    throw new Error(`暗号鍵 ${keyId} が見つかりません。`);
+  }
+
+  const tournaments: MonthlyTournamentData["tournaments"] = {};
+  const privateData: MonthlyTournamentPrivateData = { tournaments: {} };
+  for (const { tournament, matches } of bundles) {
+    tournaments[tournament["tournament-id"]] = buildMonthlyPublicEntry(tournament, matches);
+    privateData.tournaments[tournament["tournament-id"]] = {
+      results: privateResults(matches),
+      "bey-entries": structuredClone(tournament["bey-entries"]),
+    };
+  }
+
+  const generatedAt = latestTimestamp(bundles.map(({ tournament }) => tournament["updated-at"]));
+  return {
+    version: 1,
+    month,
+    "generated-at": generatedAt,
+    tournaments,
+    "private-data": await encryptJson(privateData, keyId, key),
+  };
+}
+
+/** データ専用Hostingへ置く静的JSONを生成します。 */
+export async function buildStaticDataFiles(
+  players: PlayerRecord[],
+  tournaments: TournamentWithMatches[],
+  partsData: PartsData,
+  ratingState: RatingStateDocument,
+  keyDocument: PrivateDataKeyDocument,
+): Promise<StaticDataFiles> {
+  const finalized = finalizedTournamentBundles(tournaments);
+  const files: StaticDataFiles = {
+    [STATIC_DATA_PATHS.players]: JSON.stringify(buildPublicPlayersData(players)),
+    [STATIC_DATA_PATHS.parts]: JSON.stringify(partsData),
+    [STATIC_DATA_PATHS.ratingState]: JSON.stringify(ratingState),
+    [STATIC_DATA_PATHS.tournamentIndex]: JSON.stringify(buildTournamentIndexData(tournaments)),
+  };
+
+  const bundlesByMonth = new Map<string, TournamentWithMatches[]>();
+  for (const bundle of finalized) {
+    const month = tournamentMonth(bundle.tournament);
+    const monthBundles = bundlesByMonth.get(month) ?? [];
+    monthBundles.push(bundle);
+    bundlesByMonth.set(month, monthBundles);
+  }
+
+  for (const [month, monthBundles] of bundlesByMonth) {
+    const monthlyData = await buildMonthlyTournamentData(month, monthBundles, keyDocument);
+    files[`/data/tournaments/${month}.json`] = JSON.stringify(monthlyData);
+  }
+  return files;
+}
