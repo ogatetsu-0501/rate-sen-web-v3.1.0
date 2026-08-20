@@ -8,17 +8,36 @@ export const BRAND_LOGO_PATH = "/brand/beyrate-brand.png";
 
 export const PAGE_LABELS: Record<PageKey, string> = {
   home: "トップ",
+  news: "お知らせ",
   ranking: "ランキング",
   "tournament-history": "大会履歴",
   "personal-results": "マイページ",
+  terms: "利用規約",
+  privacy: "プライバシーポリシー",
+  about: "このサイトについて",
+  contact: "お問い合わせ",
 };
 
 export const PAGE_ENGLISH_LABELS: Record<PageKey, string> = {
   home: "TOP",
+  news: "NEWS",
   ranking: "RANKING",
   "tournament-history": "TOURNAMENTS",
   "personal-results": "MY PAGE",
+  terms: "TERMS",
+  privacy: "PRIVACY",
+  about: "ABOUT",
+  contact: "CONTACT",
 };
 
-/** 公開サイトのメニューに表示する順番です。 */
-export const PAGE_KEYS: PageKey[] = ["home", "ranking", "tournament-history", "personal-results"];
+/** ハンバーガーメニューに表示する順番です。規約系ページはフッターから案内します。 */
+export const PAGE_KEYS: PageKey[] = ["home", "news", "ranking", "tournament-history", "personal-results"];
+
+/** URLハッシュから直接開ける全ページです。 */
+export const ALL_PAGE_KEYS: PageKey[] = [
+  ...PAGE_KEYS,
+  "terms",
+  "privacy",
+  "about",
+  "contact",
+];

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { User } from "firebase/auth";
-import { PRELIMINARY_ROUND } from "@shared/constants";
+import { PRELIMINARY_ROUND, STATIC_DATA_PATHS } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
+import { buildNoticesData, sortNotices } from "@shared/notices";
 import type {
   MatchRecord,
+  NoticeEntry,
   PartsData,
   PendingLoginCredential,
   PlayerRecord,
@@ -24,6 +26,8 @@ import {
 import { BeyRegistrationView } from "@workspace/features/beys/BeyRegistrationView";
 import { ExportView } from "@workspace/features/export/ExportView";
 import { MatchEntryView } from "@workspace/features/matches/MatchEntryView";
+import { NoticesView } from "@workspace/features/notices/NoticesView";
+import type { NoticeDraftInput } from "@workspace/features/notices/types";
 import { PartsView } from "@workspace/features/parts/PartsView";
 import { PlayersView } from "@workspace/features/players/PlayersView";
 import { PublishView } from "@workspace/features/publish/PublishView";
@@ -58,6 +62,7 @@ interface WorkspaceShellProps {
 const EMPTY_DATA: WorkspaceData = {
   players: [],
   tournaments: [],
+  notices: [],
   "rating-state": null,
 };
 
@@ -223,7 +228,7 @@ function statesBeforeTournament(
   return calculation["current-states"];
 }
 
-/** v3.5.0は大会運営を端末内、公開データを月別静的JSON、Firestoreを認証・選手・鍵に限定します。 */
+/** 大会・お知らせの編集は端末内、公開データはHosting、Firestoreは認証・選手・鍵に限定します。 */
 export function WorkspaceShell({ user }: WorkspaceShellProps) {
   const [data, setData] = useState<WorkspaceData>(EMPTY_DATA);
   const [committedPlayers, setCommittedPlayers] = useState<PlayerRecord[]>([]);
@@ -257,8 +262,9 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
           players: mergeCommittedAuthFields(localDraft.players, committed),
         };
       } else {
-        let published: Pick<WorkspaceData, "tournaments" | "rating-state"> = {
+        let published: Pick<WorkspaceData, "tournaments" | "notices" | "rating-state"> = {
           tournaments: [],
+          notices: [],
           "rating-state": null,
         };
         try {
@@ -270,6 +276,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
         loadedData = {
           players: committed,
           tournaments: published.tournaments,
+          notices: published.notices,
           "rating-state": published["rating-state"],
         };
         if (!loadedData["rating-state"]) {
@@ -666,6 +673,40 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
     setStatus("パーツ変更を端末内へ保存しました。公開サイトへの反映は「公開」から実行してください。");
   }
 
+  function handleSaveNotice(input: NoticeDraftInput) {
+    const timestamp = currentTimestamp();
+    setData((currentData) => {
+      const existing = currentData.notices.find((notice) => {
+        return notice["notice-id"] === input["notice-id"];
+      });
+      const notice: NoticeEntry = {
+        "notice-id": existing?.["notice-id"] || `notice-${crypto.randomUUID()}`,
+        "published-on": input["published-on"],
+        title: input.title,
+        url: input.url,
+        "created-at": existing?.["created-at"] || timestamp,
+        "updated-at": timestamp,
+      };
+      const nextNotices = existing
+        ? currentData.notices.map((candidate) => {
+            return candidate["notice-id"] === notice["notice-id"] ? notice : candidate;
+          })
+        : [...currentData.notices, notice];
+      return { ...currentData, notices: sortNotices(nextNotices) };
+    });
+    setStatus(input["notice-id"]
+      ? "お知らせの変更を端末内へ保存しました。公開から反映してください。"
+      : "お知らせを端末内へ追加しました。公開から反映してください。");
+  }
+
+  function handleDeleteNotice(noticeId: string) {
+    setData((currentData) => ({
+      ...currentData,
+      notices: currentData.notices.filter((notice) => notice["notice-id"] !== noticeId),
+    }));
+    setStatus("お知らせを端末内から削除しました。公開から反映してください。");
+  }
+
   async function handlePublishStaticData(
     accessToken: string,
     onProgress: (message: string) => void,
@@ -694,6 +735,8 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
         ratingState,
         keyDocument,
       );
+      files[STATIC_DATA_PATHS.notices] = JSON.stringify(buildNoticesData(publishData.notices));
+      onProgress("お知らせJSONを追加しています…");
       await deployStaticDataToHosting(files, accessToken, onProgress);
       markPartsDraftPublished();
       setPartsDirty(false);
@@ -742,20 +785,21 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
   return (
     <div className="workspace-shell">
       <header className="workspace-header">
-        <div><span className="workspace-mark">W</span><strong>Workspace 3.1</strong></div>
+        <div><span className="workspace-mark">W</span><strong>BEYRate Workspace 5.0</strong></div>
         <div className="header-actions">
           <button type="button" onClick={() => void refreshData()}>再読込</button>
           <button type="button" onClick={() => void signOutWorkspace()}>終了</button>
         </div>
       </header>
 
-      <nav className="workspace-nav workspace-nav--seven" aria-label="操作メニュー">
+      <nav className="workspace-nav workspace-nav--eight" aria-label="操作メニュー">
         <button className={currentPage === "players" ? "active" : ""} type="button" onClick={() => setCurrentPage("players")}>選手</button>
         <button className={currentPage === "parts" ? "active" : ""} type="button" onClick={() => setCurrentPage("parts")}>パーツ</button>
         <button className={currentPage === "tournaments" ? "active" : ""} type="button" onClick={() => setCurrentPage("tournaments")}>大会</button>
         <button className={currentPage === "beys" ? "active" : ""} type="button" onClick={() => setCurrentPage("beys")}>ベイ登録</button>
         <button className={currentPage === "matches" ? "active" : ""} type="button" onClick={() => setCurrentPage("matches")}>結果</button>
         <button className={currentPage === "export" ? "active" : ""} type="button" onClick={() => setCurrentPage("export")}>出力</button>
+        <button className={currentPage === "notices" ? "active" : ""} type="button" onClick={() => setCurrentPage("notices")}>お知らせ</button>
         <button className={currentPage === "publish" ? "active" : ""} type="button" onClick={() => setCurrentPage("publish")}>公開</button>
       </nav>
 
@@ -827,6 +871,14 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
             onSelectTournament={setSelectedTournamentId}
           />
         )}
+        {currentPage === "notices" && (
+          <NoticesView
+            notices={data.notices}
+            isBusy={isBusy}
+            onSave={handleSaveNotice}
+            onDelete={handleDeleteNotice}
+          />
+        )}
         {currentPage === "publish" && (
           <PublishView
             isBusy={isBusy}
@@ -839,7 +891,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
 
       <footer className="workspace-footer">
         <span>{user.email?.split("@").at(0)}</span>
-        <span>端末内 = 大会作業 / Hosting = 月別正データ / Firestore = 認証・選手・鍵</span>
+        <span>端末内 = 大会・お知らせ作業 / Hosting = 公開データ / Firestore = 認証・選手・鍵</span>
       </footer>
     </div>
   );

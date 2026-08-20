@@ -1,5 +1,14 @@
-/** ナビゲーションで利用する画面キーです。 */
-export type PageKey = "home" | "ranking" | "tournament-history" | "personal-results";
+/** ナビゲーションやフッターから表示できる公開画面キーです。 */
+export type PageKey =
+  | "home"
+  | "news"
+  | "ranking"
+  | "tournament-history"
+  | "personal-results"
+  | "terms"
+  | "privacy"
+  | "about"
+  | "contact";
 
 export interface NavigationProps {
   currentPage: PageKey;

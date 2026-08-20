@@ -1,13 +1,14 @@
 import type {
   MonthlyTournamentData,
   MonthlyTournamentEntry,
+  NoticesData,
   PartsData,
   PublicPlayersData,
   PublicTournamentIndexData,
   RatingStateDocument,
 } from "@shared/types";
 
-const CACHE_KEY = "rate-sen-static-public-data-v3.5";
+const CACHE_KEY = "rate-sen-static-public-data-v5";
 const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000;
 const monthlyCache = new Map<string, Promise<MonthlyTournamentData>>();
 
@@ -23,6 +24,7 @@ export interface PublicDataBundle {
   "rating-state": RatingStateDocument;
   parts: PartsData;
   tournaments: PublicTournamentIndexData;
+  notices: NoticesData;
 }
 
 interface PublicDataCache {
@@ -48,6 +50,7 @@ async function fetchJson<T>(path: string): Promise<T> {
   }
   return response.json() as Promise<T>;
 }
+
 
 export function readPublicDataCache(): PublicDataCache | null {
   try {
@@ -105,11 +108,12 @@ async function latestRatingChanges(
  */
 export async function refreshPublicData(): Promise<PublicDataBundle> {
   monthlyCache.clear();
-  const [players, ratingState, parts, tournaments] = await Promise.all([
+  const [players, ratingState, parts, tournaments, noticesData] = await Promise.all([
     fetchJson<PublicPlayersData>("/data/players.json"),
     fetchJson<RatingStateDocument>("/data/rating-state.json"),
     fetchJson<PartsData>("/data/parts.json"),
     fetchJson<PublicTournamentIndexData>("/data/tournaments/index.json"),
+    fetchJson<NoticesData>("/data/notices.json"),
   ]);
   const activePlayerIds = new Set(
     players.players
@@ -134,6 +138,7 @@ export async function refreshPublicData(): Promise<PublicDataBundle> {
     "rating-state": ratingState,
     parts,
     tournaments,
+    notices: noticesData,
   };
   localStorage.setItem(
     CACHE_KEY,

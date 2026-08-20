@@ -26,7 +26,19 @@ export async function loadWorkspaceDraft(): Promise<WorkspaceData | null> {
     return await new Promise<WorkspaceData | null>((resolve, reject) => {
       const transaction = database.transaction(STORE_NAME, "readonly");
       const request = transaction.objectStore(STORE_NAME).get(CURRENT_KEY);
-      request.addEventListener("success", () => resolve((request.result as WorkspaceData | undefined) ?? null));
+      request.addEventListener("success", () => {
+        const stored = request.result as Partial<WorkspaceData> | undefined;
+        if (!stored) {
+          resolve(null);
+          return;
+        }
+        resolve({
+          players: stored.players ?? [],
+          tournaments: stored.tournaments ?? [],
+          notices: Array.isArray(stored.notices) ? stored.notices : [],
+          "rating-state": stored["rating-state"] ?? null,
+        });
+      });
       request.addEventListener("error", () => reject(request.error ?? new Error("端末内データを読み込めませんでした。")));
     });
   } finally {

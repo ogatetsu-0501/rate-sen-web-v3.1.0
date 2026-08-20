@@ -1,5 +1,6 @@
 import type {
   MatchRecord,
+  NoticeEntry,
   PlayerRecord,
   RatingStateDocument,
   TournamentRecord,
@@ -13,7 +14,8 @@ export interface TournamentBundle {
 export interface WorkspaceData {
   players: PlayerRecord[];
   tournaments: TournamentBundle[];
+  notices: NoticeEntry[];
   "rating-state": RatingStateDocument | null;
 }
 
-export type WorkspacePageKey = "players" | "parts" | "tournaments" | "beys" | "matches" | "export" | "publish";
+export type WorkspacePageKey = "players" | "parts" | "tournaments" | "beys" | "matches" | "export" | "notices" | "publish";

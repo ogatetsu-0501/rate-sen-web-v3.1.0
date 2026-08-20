@@ -3,6 +3,7 @@ import type {
   MatchRecord,
   MonthlyTournamentData,
   MonthlyTournamentPrivateData,
+  NoticesData,
   PrivateDataKeyDocument,
   PublicTournamentIndexData,
   RatingStateDocument,
@@ -16,6 +17,18 @@ function dataSiteBaseUrl(): string {
 
 async function fetchJson<T>(path: string): Promise<T> {
   const response = await fetch(`${dataSiteBaseUrl()}${path}`, { cache: "no-store" });
+  if (!response.ok) {
+    throw new Error(`公開済みデータを取得できませんでした (${response.status})。`);
+  }
+  return response.json() as Promise<T>;
+}
+
+
+async function fetchOptionalJson<T>(path: string): Promise<T | null> {
+  const response = await fetch(`${dataSiteBaseUrl()}${path}`, { cache: "no-store" });
+  if (response.status === 404) {
+    return null;
+  }
   if (!response.ok) {
     throw new Error(`公開済みデータを取得できませんでした (${response.status})。`);
   }
@@ -75,10 +88,11 @@ function reconstructBundle(
 /** IndexedDBが空の端末では、公開済み月別JSONを復号して確定済み大会を復元できます。 */
 export async function loadPublishedWorkspaceData(
   keyDocument: PrivateDataKeyDocument,
-): Promise<Pick<WorkspaceData, "tournaments" | "rating-state">> {
-  const [indexData, ratingState] = await Promise.all([
+): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state">> {
+  const [indexData, ratingState, noticesData] = await Promise.all([
     fetchJson<PublicTournamentIndexData>("/data/tournaments/index.json"),
     fetchJson<RatingStateDocument>("/data/rating-state.json"),
+    fetchOptionalJson<NoticesData>("/data/notices.json"),
   ]);
   const months = [...new Set(indexData.tournaments.map((tournament) => tournament.month))];
   const monthlyFiles = await Promise.all(
@@ -115,5 +129,9 @@ export async function loadPublishedWorkspaceData(
     return right.tournament["held-on"].localeCompare(left.tournament["held-on"])
       || right.tournament["created-at"].localeCompare(left.tournament["created-at"]);
   });
-  return { tournaments, "rating-state": ratingState };
+  return {
+    tournaments,
+    notices: noticesData?.notices ?? [],
+    "rating-state": ratingState,
+  };
 }

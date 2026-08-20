@@ -156,6 +156,22 @@ export interface PartsData {
   parts: PartEntry[];
 }
 
+
+export interface NoticeEntry {
+  "notice-id": string;
+  "published-on": string;
+  title: string;
+  url: string;
+  "created-at": string;
+  "updated-at": string;
+}
+
+export interface NoticesData {
+  version: number;
+  "generated-at": string;
+  notices: NoticeEntry[];
+}
+
 export interface PublicPlayerEntry {
   "player-id": string;
   "public-name": string;

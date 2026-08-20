@@ -1076,3 +1076,54 @@ button { touch-action: manipulation; }
     flex: 1 1 150px;
   }
 }
+
+/* --------------------------------------------------------------------------
+   v5.0.0: お知らせ管理
+   -------------------------------------------------------------------------- */
+.workspace-nav--eight {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+.editor-card textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid #394150;
+  border-radius: 10px;
+  background: #0f1217;
+  color: #fff;
+  padding: 12px;
+  font: inherit;
+  line-height: 1.6;
+}
+
+.notice-title-field {
+  display: grid;
+  gap: 7px;
+  color: #bdc6d4;
+  font-size: 0.88rem;
+}
+
+.notice-new-button {
+  width: 100%;
+}
+
+.notice-record-title {
+  white-space: pre-line;
+}
+
+.notice-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.notice-editor-actions .primary-action,
+.notice-editor-actions .danger-button {
+  min-width: 160px;
+}
+
+@media (max-width: 1120px) {
+  .workspace-nav--eight {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}

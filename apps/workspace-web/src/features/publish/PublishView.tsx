@@ -43,7 +43,7 @@ export function PublishView({
       <div className="editor-card publish-settings-card">
         <h3>静的JSONを公開</h3>
         <p>
-          rating-state・大会一覧・月別大会データ・パーツマスターをデータ専用Firebase Hostingへ公開します。
+          rating-state・大会一覧・月別大会データ・パーツマスター・お知らせをデータ専用Firebase Hostingへ公開します。
           スコアと採用ベイは月単位でまとめて暗号化し、一般閲覧ではFirestoreを読みません。
         </p>
         <dl className="publish-summary">

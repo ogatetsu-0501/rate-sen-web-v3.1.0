@@ -41,4 +41,5 @@ export const STATIC_DATA_PATHS = {
   parts: "/data/parts.json",
   ratingState: "/data/rating-state.json",
   tournamentIndex: "/data/tournaments/index.json",
+  notices: "/data/notices.json",
 } as const;

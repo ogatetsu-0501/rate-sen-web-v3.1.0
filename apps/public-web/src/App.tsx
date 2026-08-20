@@ -1,13 +1,16 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import {
+  ALL_PAGE_KEYS,
   APP_NAME,
   BRAND_LOGO_PATH,
   PAGE_ENGLISH_LABELS,
   PAGE_LABELS,
 } from "./constants";
 import { HomeView } from "./features/home/HomeView";
+import { LegalView } from "./features/legal/LegalView";
 import { Navigation } from "./features/navigation/Navigation";
+import { NewsView } from "./features/news/NewsView";
 import type { PageKey } from "./features/navigation/types";
 import { RankingView } from "./features/ranking/RankingView";
 import { TournamentHistoryView } from "./features/tournament-history/TournamentHistoryView";
@@ -25,6 +28,7 @@ const EMPTY_PUBLIC_DATA: PublicDataBundle = {
   "rating-state": { version: 1, "last-tournament-id": "", "updated-at": "", players: {} },
   parts: { version: 1, "updated-at": "", categories: [], parts: [] },
   tournaments: { version: 1, "generated-at": "", tournaments: [] },
+  notices: { version: 1, "generated-at": "", notices: [] },
 };
 
 const PersonalResultsView = lazy(async () => {
@@ -35,10 +39,7 @@ const PersonalResultsView = lazy(async () => {
 /** URLハッシュから表示ページを決定します。 */
 function initialPage(): PageKey {
   const hashValue = window.location.hash.replace("#", "");
-  if (hashValue === "ranking" || hashValue === "tournament-history" || hashValue === "personal-results") {
-    return hashValue;
-  }
-  return "home";
+  return ALL_PAGE_KEYS.find((page) => page === hashValue) ?? "home";
 }
 
 /** 公開データは静的JSON、マイページはAuthと復号鍵の取得だけFirestoreを利用します。 */
@@ -107,6 +108,7 @@ export default function App() {
     function handleHashChange() {
       changePage(initialPage());
       setIsNavigationOpen(false);
+      window.scrollTo({ top: 0, behavior: "auto" });
     }
 
     window.addEventListener("hashchange", handleHashChange);
@@ -121,7 +123,16 @@ export default function App() {
 
   function renderCurrentPage() {
     if (currentPage === "home") {
-      return <HomeView animationKey={homeAnimationKey} />;
+      return (
+        <HomeView
+          animationKey={homeAnimationKey}
+          notices={publicData.notices.notices}
+          onOpenNews={() => handleNavigate("news")}
+        />
+      );
+    }
+    if (currentPage === "news") {
+      return <NewsView notices={publicData.notices.notices} />;
     }
     if (currentPage === "tournament-history") {
       return <TournamentHistoryView tournaments={publicData.tournaments.tournaments} playerNames={playerNames} />;
@@ -132,6 +143,9 @@ export default function App() {
           <PersonalResultsView firebaseError={firebaseError} publicData={publicData} />
         </Suspense>
       );
+    }
+    if (currentPage === "terms" || currentPage === "privacy" || currentPage === "about" || currentPage === "contact") {
+      return <LegalView page={currentPage} />;
     }
     return <RankingView ranking={publicData.ranking} playerNames={playerNames} />;
   }
@@ -157,7 +171,7 @@ export default function App() {
             <span>{PAGE_LABELS[currentPage]}</span>
           </div>
 
-          {!isNavigationOpen && currentPage !== "personal-results" && currentPage !== "home" && (
+          {!isNavigationOpen && (currentPage === "news" || currentPage === "ranking" || currentPage === "tournament-history") && (
             <button className="refresh-button" type="button" disabled={isRefreshing} onClick={() => void updatePublicData(true)}>
               <span aria-hidden="true">↻</span>
               <span className="refresh-button__label">{isRefreshing ? "SYNCING" : "SYNC"}</span>
@@ -188,8 +202,10 @@ export default function App() {
       />
 
       <main className="main-content">
-        {!!dataError && currentPage !== "personal-results" && currentPage !== "home" && <p className="global-error" role="alert">{dataError}</p>}
-        {isLoadingData && currentPage !== "personal-results" && currentPage !== "home"
+        {!!dataError && (currentPage === "ranking" || currentPage === "tournament-history" || currentPage === "news") && (
+          <p className="global-error" role="alert">{dataError}</p>
+        )}
+        {isLoadingData && (currentPage === "ranking" || currentPage === "tournament-history")
           ? <div className="data-panel loading-state" role="status">公開データを読み込んでいます…</div>
           : renderCurrentPage()}
       </main>
@@ -200,7 +216,13 @@ export default function App() {
             <strong>{APP_NAME}</strong>
             <span>RATING BATTLE</span>
           </div>
-          <p>Glicko-2 Rating System</p>
+          <nav className="site-footer__links" aria-label="サイト情報">
+            <a href="#terms">利用規約</a>
+            <a href="#privacy">プライバシーポリシー</a>
+            <a href="#about">このサイトについて</a>
+            <a href="#contact">お問い合わせ</a>
+          </nav>
+          <p>© 2026 BEYRate</p>
         </footer>
       )}
     </div>
