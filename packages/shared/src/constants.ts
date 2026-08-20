@@ -10,15 +10,13 @@ export const CONVERGENCE_EPSILON = 0.000001;
 export const RATING_SCALE = 173.7178;
 export const MAX_DEVIATION = 350;
 
-export const MIN_PARTICIPANTS = 4;
-export const MAX_PARTICIPANTS = 24;
-export const SINGLE_LEAGUE_MAX_PARTICIPANTS = 6;
-export const TWO_LEAGUE_MAX_PARTICIPANTS = 12;
+export const MIN_PARTICIPANTS = 2;
+export const MAX_PRELIMINARY_LEAGUES = 3;
+export const DEFAULT_PRELIMINARY_MATCH_COUNT = 6;
 export const PRELIMINARY_GROUPS = ["A", "B", "C"] as const;
 
 export const PRELIMINARY_ROUND = "予選総当たり";
 export const ZERO_ROUND = "0回戦";
-export const FIRST_ROUND = "1回戦";
 export const QUARTERFINAL_ROUND = "準々決勝";
 export const SEMIFINAL_ROUND = "準決勝";
 export const FINAL_ROUND = "決勝";
@@ -27,14 +25,12 @@ export const MAX_MATCH_SCORE = 10;
 
 export const FINAL_ROUNDS = [
   ZERO_ROUND,
-  FIRST_ROUND,
   QUARTERFINAL_ROUND,
   SEMIFINAL_ROUND,
   FINAL_ROUND,
   THIRD_PLACE_ROUND,
 ] as const;
 
-export const ROUND_OPTIONS = [PRELIMINARY_ROUND, ...FINAL_ROUNDS] as const;
 
 export const TOURNAMENT_BEY_COUNT = 3;
 export const PRIVATE_DATA_KEY_DOCUMENT_ID = "private-data";

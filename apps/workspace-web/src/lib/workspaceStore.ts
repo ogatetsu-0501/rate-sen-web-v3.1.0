@@ -1,6 +1,6 @@
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 
-const DATABASE_NAME = "rate-sen-workspace-v3.1";
+const DATABASE_NAME = "rate-sen-workspace-v3.5";
 const DATABASE_VERSION = 1;
 const STORE_NAME = "workspace-state";
 const CURRENT_KEY = "current";

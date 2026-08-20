@@ -45,6 +45,9 @@ function tournament(): TournamentRecord {
     "tournament-name": "テスト大会",
     "held-on": "2026-08-17",
     "participant-ids": ["0001", "0002", "0003", "0004"],
+    "preliminary-league-count": 1,
+    "preliminary-match-count": 2,
+    "finals-advance-mode": "standard",
     "preliminary-groups": { A: ["0001", "0002", "0003", "0004"] },
     "group-janken-orders": {},
     "confirmed-preliminary-rankings": {},
@@ -77,7 +80,7 @@ function player(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   };
 }
 
-describe("v3.1 score validation", () => {
+describe("v3.5 score validation", () => {
   it("0〜10の異なる整数を受け付ける", () => {
     expect(() => validateCompletedMatch(completedMatch(0, 10))).not.toThrow();
     expect(() => validateCompletedMatch(completedMatch(10, 9))).not.toThrow();
@@ -89,7 +92,7 @@ describe("v3.1 score validation", () => {
   });
 });
 
-describe("v3.1 parts master", () => {
+describe("v3.5 parts master", () => {
   it("初期10種類と0001パーツを生成する", () => {
     const data = createInitialPartsData();
     expect(data.categories).toHaveLength(10);
@@ -152,7 +155,7 @@ describe("v3.1 parts master", () => {
   });
 });
 
-describe("v3.1 player login draft", () => {
+describe("v3.5 player login draft", () => {
   it("ログインIDの重複と不正文字を拒否する", () => {
     const existing = player({ "login-id": "test-user" });
     expect(() => validatePlayer(
@@ -166,7 +169,7 @@ describe("v3.1 player login draft", () => {
   });
 });
 
-describe("v3.1 monthly static data", () => {
+describe("v3.5 monthly static data", () => {
   it("indexに月を持ち、月ファイルのスコアと採用ベイだけをまとめて暗号化する", async () => {
     const bundle = { tournament: tournament(), matches: [completedMatch(7, 4)] };
     const index = buildTournamentIndexData([bundle]);

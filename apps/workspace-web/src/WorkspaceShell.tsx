@@ -223,7 +223,7 @@ function statesBeforeTournament(
   return calculation["current-states"];
 }
 
-/** v3.1.0は大会運営を端末内、公開データを月別静的JSON、Firestoreを認証・選手・鍵に限定します。 */
+/** v3.5.0は大会運営を端末内、公開データを月別静的JSON、Firestoreを認証・選手・鍵に限定します。 */
 export function WorkspaceShell({ user }: WorkspaceShellProps) {
   const [data, setData] = useState<WorkspaceData>(EMPTY_DATA);
   const [committedPlayers, setCommittedPlayers] = useState<PlayerRecord[]>([]);
@@ -414,10 +414,20 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
 
     const participantsChanged = participantKey(targetBundle.tournament["participant-ids"])
       !== participantKey(input["participant-ids"]);
+    const leagueCountChanged = targetBundle.tournament["preliminary-league-count"]
+      !== input["preliminary-league-count"];
+    const matchCountChanged = targetBundle.tournament["preliminary-match-count"]
+      !== input["preliminary-match-count"];
+    const finalsModeChanged = targetBundle.tournament["finals-advance-mode"]
+      !== input["finals-advance-mode"];
+    const structureChanged = participantsChanged
+      || leagueCountChanged
+      || matchCountChanged
+      || finalsModeChanged;
     const dateChanged = targetBundle.tournament["held-on"] !== input["held-on"];
     let successMessage = "大会情報を端末内へ保存しました。";
-    if (participantsChanged) {
-      successMessage = "参加者を変更し、総当たり表・対戦順を再生成しました。採用ベイを確認してください。";
+    if (structureChanged) {
+      successMessage = "大会形式を変更し、リーグ・総当たり表・対戦順を再生成しました。採用ベイを確認してください。";
     } else if (dateChanged && targetBundle.tournament["finalized-at"]) {
       successMessage = "開催日を変更し、全確定大会のレートを再計算しました。";
     }
@@ -426,7 +436,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
       const timestamp = currentTimestamp();
       const wasFinalized = !!targetBundle.tournament["finalized-at"];
 
-      if (participantsChanged) {
+      if (structureChanged) {
         const groupingStates = wasFinalized
           ? statesBeforeTournament(data, targetBundle.tournament["tournament-id"])
           : currentStates;
@@ -445,10 +455,14 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
           "tournament-name": input["tournament-name"],
           "held-on": input["held-on"],
           "participant-ids": [...input["participant-ids"]],
+          "preliminary-league-count": input["preliminary-league-count"],
+          "preliminary-match-count": input["preliminary-match-count"],
+          "finals-advance-mode": input["finals-advance-mode"],
           "preliminary-groups": assignPreliminaryGroups(
             input["participant-ids"],
             groupingStates,
             input["tournament-id"],
+            input["preliminary-league-count"],
           ),
           "group-janken-orders": {},
           "confirmed-preliminary-rankings": {},
@@ -479,6 +493,9 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
         "tournament-name": input["tournament-name"],
         "held-on": input["held-on"],
         "participant-ids": [...input["participant-ids"]],
+        "preliminary-league-count": input["preliminary-league-count"],
+        "preliminary-match-count": input["preliminary-match-count"],
+        "finals-advance-mode": input["finals-advance-mode"],
         "placement-player-ids": placementIdsForParticipants(
           input["placement-player-ids"],
           input["participant-ids"],
@@ -570,12 +587,18 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
       };
 
       if (updatedBundle.tournament["finalized-at"]) {
-        const placements = derivePlacements(updatedBundle.matches);
+        const placements = derivePlacements(updatedBundle.tournament, updatedBundle.matches);
+        const expectedPlacementCount = Math.min(
+          4,
+          updatedBundle.tournament["participant-ids"].length,
+        );
         updatedBundle = {
           ...updatedBundle,
           tournament: {
             ...updatedBundle.tournament,
-            ...(placements.length === 4 ? { "placement-player-ids": placements } : {}),
+            ...(placements.length === expectedPlacementCount
+              ? { "placement-player-ids": placements }
+              : {}),
             "updated-at": currentTimestamp(),
             revision: updatedBundle.tournament.revision + 1,
           },
@@ -605,9 +628,13 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
 
   async function handleFinalizeTournament(bundle: TournamentBundle) {
     await runBusy(async () => {
-      const placements = derivePlacements(bundle.matches);
-      if (placements.length !== 4) {
-        throw new Error("決勝と3位決定戦の結果を確認してください。");
+      const placements = derivePlacements(bundle.tournament, bundle.matches);
+      const expectedPlacementCount = Math.min(
+        4,
+        bundle.tournament["participant-ids"].length,
+      );
+      if (placements.length !== expectedPlacementCount) {
+        throw new Error("決勝トーナメントの結果を確認してください。");
       }
       const registeredBeyCount = bundle.tournament["participant-ids"].filter((playerId) => {
         return !!bundle.tournament["bey-entries"][playerId]?.length;

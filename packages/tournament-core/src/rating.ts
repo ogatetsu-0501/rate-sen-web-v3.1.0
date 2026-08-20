@@ -1,4 +1,3 @@
-import { PRELIMINARY_ROUND } from "@shared/constants";
 import type {
   MatchRecord,
   PlayerRecord,
@@ -188,7 +187,3 @@ export function recalculateRatings(
   };
 }
 
-/** 予選カードだけを抽出する小さな補助関数です。 */
-export function preliminaryMatches(matches: MatchRecord[]): MatchRecord[] {
-  return matches.filter((match) => match["round-name"] === PRELIMINARY_ROUND);
-}

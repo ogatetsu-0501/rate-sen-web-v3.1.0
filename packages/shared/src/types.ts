@@ -5,6 +5,8 @@ import type {
 } from "./constants";
 
 export type PreliminaryGroupName = (typeof PRELIMINARY_GROUPS)[number];
+export type PreliminaryLeagueCount = 1 | 2 | 3;
+export type FinalsAdvanceMode = "standard" | "balanced";
 export type FinalRoundName = (typeof FINAL_ROUNDS)[number];
 export type RoundName = typeof PRELIMINARY_ROUND | FinalRoundName;
 
@@ -42,6 +44,9 @@ export interface TournamentRecord {
   "tournament-name": string;
   "held-on": string;
   "participant-ids": string[];
+  "preliminary-league-count": PreliminaryLeagueCount;
+  "preliminary-match-count": number;
+  "finals-advance-mode": FinalsAdvanceMode;
   "preliminary-groups": Partial<Record<PreliminaryGroupName, string[]>>;
   "group-janken-orders": Partial<Record<PreliminaryGroupName, string[]>>;
   "confirmed-preliminary-rankings": Partial<Record<PreliminaryGroupName, string[]>>;
@@ -193,6 +198,9 @@ export interface MonthlyTournamentEntry {
   "tournament-name": string;
   "held-on": string;
   "participant-ids": string[];
+  "preliminary-league-count": PreliminaryLeagueCount;
+  "preliminary-match-count": number;
+  "finals-advance-mode": FinalsAdvanceMode;
   "preliminary-groups": Partial<Record<PreliminaryGroupName, string[]>>;
   "group-janken-orders": Partial<Record<PreliminaryGroupName, string[]>>;
   "confirmed-preliminary-rankings": Partial<Record<PreliminaryGroupName, string[]>>;

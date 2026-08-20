@@ -1,20 +1,46 @@
 import { useEffect } from "react";
-import { APP_NAME, PAGE_KEYS, PAGE_LABELS } from "../../constants";
+import type { CSSProperties } from "react";
+import {
+  APP_NAME,
+  BRAND_LOGO_PATH,
+  PAGE_ENGLISH_LABELS,
+  PAGE_KEYS,
+  PAGE_LABELS,
+} from "../../constants";
 import type { NavigationProps, PageKey } from "./types";
 
-/** ハンバーガーメニューと画面切り替えを担当します。 */
+/**
+ * 画面全体を使うメニューを管理します。
+ * 開閉中は本文スクロールを止め、Escキーでも閉じられるようにします。
+ */
 export function Navigation({
   currentPage,
   isOpen,
+  isSignedIn,
   onClose,
   onNavigate,
 }: NavigationProps) {
   useEffect(() => {
-    document.body.classList.toggle("drawer-open", isOpen);
+    document.body.classList.toggle("navigation-open", isOpen);
+
+    if (!isOpen) {
+      return () => {
+        document.body.classList.remove("navigation-open");
+      };
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.body.classList.remove("drawer-open");
+      document.body.classList.remove("navigation-open");
+      window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, onClose]);
 
   function handleNavigate(page: PageKey) {
     onNavigate(page);
@@ -22,54 +48,55 @@ export function Navigation({
   }
 
   return (
-    <>
-      <button
-        className={`drawer-backdrop${isOpen ? " drawer-backdrop--visible" : ""}`}
-        type="button"
-        aria-label="メニューを閉じる"
-        tabIndex={isOpen ? 0 : -1}
-        onClick={onClose}
-      />
-      <aside className={`drawer${isOpen ? " drawer--open" : ""}`} aria-hidden={!isOpen}>
-        <div className="drawer__header">
-          <div className="brand-mark" aria-hidden="true">
-            R
-          </div>
-          <div>
-            <span className="drawer__brand">{APP_NAME}</span>
-            <span className="drawer__caption">RATING BATTLE</span>
-          </div>
-          <button className="icon-button drawer__close" type="button" onClick={onClose}>
-            <span aria-hidden="true">×</span>
-            <span className="sr-only">メニューを閉じる</span>
-          </button>
+    <aside
+      className={`navigation-overlay${isOpen ? " navigation-overlay--open" : ""}`}
+      aria-hidden={!isOpen}
+      aria-label="メインメニュー"
+    >
+      <div className="navigation-overlay__accent" aria-hidden="true" />
+      <div className="navigation-overlay__inner">
+        <div className="navigation-overlay__brand" aria-hidden="true">
+          <img className="navigation-overlay__brand-logo" src={BRAND_LOGO_PATH} alt="" />
         </div>
 
-        <nav aria-label="メインメニュー">
-          <ul className="drawer__nav">
-            {PAGE_KEYS.map((page) => {
-              const isCurrentPage = page === currentPage;
-              return (
-                <li key={page}>
-                  <button
-                    className={isCurrentPage ? "drawer__link drawer__link--active" : "drawer__link"}
-                    type="button"
-                    aria-current={isCurrentPage ? "page" : undefined}
-                    onClick={() => handleNavigate(page)}
-                  >
-                    <span className="drawer__link-dot" aria-hidden="true" />
-                    {PAGE_LABELS[page]}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+        <div className="navigation-overlay__heading">
+          <p>MENU</p>
+          <span>RATING BATTLE</span>
+        </div>
+
+        <nav className="navigation-menu" aria-label={`${APP_NAME} メインメニュー`}>
+          {PAGE_KEYS.map((page, index) => {
+            const isCurrentPage = page === currentPage;
+            const japaneseLabel = page === "personal-results" && !isSignedIn
+              ? "ログイン"
+              : PAGE_LABELS[page];
+
+            return (
+              <button
+                className={isCurrentPage ? "navigation-link navigation-link--active" : "navigation-link"}
+                type="button"
+                key={page}
+                aria-current={isCurrentPage ? "page" : undefined}
+                tabIndex={isOpen ? 0 : -1}
+                style={{ "--navigation-order": index } as CSSProperties}
+                onClick={() => handleNavigate(page)}
+              >
+                <span className="navigation-link__index" aria-hidden="true">0{index + 1}</span>
+                <span className="navigation-link__label">
+                  <strong>{PAGE_ENGLISH_LABELS[page]}</strong>
+                  <small>{japaneseLabel}</small>
+                </span>
+                <span className="navigation-link__arrow" aria-hidden="true">↗</span>
+              </button>
+            );
+          })}
         </nav>
 
-        <p className="drawer__note">
-          レートはGlicko-2を使い、1大会単位で更新しています。
-        </p>
-      </aside>
-    </>
+        <footer className="navigation-overlay__footer">
+          <p>CORE INTERFACE</p>
+          <p>BEYBLADE X</p>
+        </footer>
+      </div>
+    </aside>
   );
 }

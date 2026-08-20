@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import type { MatchRecord, ScheduledMatch, TournamentRecord } from "@shared/types";
 import {
+  availablePreliminaryMatchCounts,
   buildPreliminarySchedule,
   consecutiveMatchCount,
+  excludedPreliminaryPairKeys,
   nextPendingResultMatch,
   sortMatchesForResultEntry,
   sortPreliminaryMatchesForEntry,
 } from "@core/index";
-
 
 function asMatchRecord(match: ScheduledMatch, index: number): MatchRecord {
   return {
@@ -22,21 +23,27 @@ function asMatchRecord(match: ScheduledMatch, index: number): MatchRecord {
     "is-forfeit": false,
     "match-order": match["match-order"],
     status: "pending",
-    "created-at": "2026-08-07T00:00:00Z",
-    "updated-at": "2026-08-07T00:00:00Z",
+    "created-at": "2026-08-19T00:00:00Z",
+    "updated-at": "2026-08-19T00:00:00Z",
   };
 }
 
-function tournamentWithPlayers(playerCount: number): TournamentRecord {
+function tournamentWithPlayers(
+  playerCount: number,
+  matchCount = playerCount - 1,
+): TournamentRecord {
   const playerIds = Array.from(
     { length: playerCount },
     (_, index) => String(index + 1).padStart(4, "0"),
   );
   return {
-    "tournament-id": `test-${playerCount}`,
+    "tournament-id": `test-${playerCount}-${matchCount}`,
     "tournament-name": "テスト",
-    "held-on": "2026-08-07",
+    "held-on": "2026-08-19",
     "participant-ids": playerIds,
+    "preliminary-league-count": 1,
+    "preliminary-match-count": matchCount,
+    "finals-advance-mode": "standard",
     "preliminary-groups": { A: playerIds },
     "group-janken-orders": {},
     "confirmed-preliminary-rankings": {},
@@ -44,98 +51,108 @@ function tournamentWithPlayers(playerCount: number): TournamentRecord {
     "placement-player-ids": [],
     "bey-entries": {},
     "finalized-at": "",
-    "created-at": "2026-08-07T00:00:00Z",
-    "updated-at": "2026-08-07T00:00:00Z",
+    "created-at": "2026-08-19T00:00:00Z",
+    "updated-at": "2026-08-19T00:00:00Z",
     revision: 1,
   };
 }
 
+function pairKey(firstId: string, secondId: string): string {
+  return [firstId, secondId].sort().join(":");
+}
+
 describe("buildPreliminarySchedule", () => {
-  for (const playerCount of [4, 5, 6, 7, 8]) {
-    it(`${playerCount}人リーグのカードを過不足なく生成する`, () => {
-      const tournament = tournamentWithPlayers(playerCount);
-      const schedule = buildPreliminarySchedule(tournament);
-      const expectedCount = playerCount === 8
-        ? 24
-        : playerCount * (playerCount - 1) / 2;
-      expect(schedule).toHaveLength(expectedCount);
-      expect(schedule.every((match) => match["round-name"] === PRELIMINARY_ROUND)).toBe(true);
-      const pairKeys = schedule.map((match) => [
-        match["player-1-management-id"],
-        match["player-2-management-id"],
-      ].sort().join(":"));
-      expect(new Set(pairKeys).size).toBe(expectedCount);
-      expect(schedule.map((match) => match["match-order"]))
-        .toEqual(Array.from({ length: expectedCount }, (_, index) => index + 1));
-    });
-  }
+  it("2〜30人の全選択可能nで全員の試合数を完全に揃える", () => {
+    for (let playerCount = 2; playerCount <= 30; playerCount += 1) {
+      const matchCounts = availablePreliminaryMatchCounts(playerCount, 1);
+      for (const matchCount of matchCounts) {
+        const tournament = tournamentWithPlayers(playerCount, matchCount);
+        const schedule = buildPreliminarySchedule(tournament);
+        const expectedMatchCount = playerCount * matchCount / 2;
+        const counts = new Map<string, number>();
+        const pairKeys = new Set<string>();
 
-  it("4人は避けられない連戦を最小の2回に抑える", () => {
-    const schedule = buildPreliminarySchedule(tournamentWithPlayers(4));
-    expect(consecutiveMatchCount(schedule)).toBe(2);
-  });
+        for (const match of schedule) {
+          const player1Id = match["player-1-management-id"];
+          const player2Id = match["player-2-management-id"];
+          counts.set(player1Id, (counts.get(player1Id) ?? 0) + 1);
+          counts.set(player2Id, (counts.get(player2Id) ?? 0) + 1);
+          pairKeys.add(pairKey(player1Id, player2Id));
+        }
 
-  for (const playerCount of [5, 6, 7, 8]) {
-    it(`${playerCount}人では連戦を発生させない`, () => {
-      const schedule = buildPreliminarySchedule(tournamentWithPlayers(playerCount));
-      expect(consecutiveMatchCount(schedule)).toBe(0);
-    });
-  }
-  it("24人・8人×3リーグでも72カードを連戦0回で生成する", () => {
-    const playerIds = Array.from(
-      { length: 24 },
-      (_, index) => String(index + 1).padStart(4, "0"),
-    );
-    const tournament = tournamentWithPlayers(24);
-    tournament["preliminary-groups"] = {
-      A: playerIds.slice(0, 8),
-      B: playerIds.slice(8, 16),
-      C: playerIds.slice(16, 24),
-    };
-    const schedule = buildPreliminarySchedule(tournament);
-    expect(schedule).toHaveLength(72);
-    expect(consecutiveMatchCount(schedule)).toBe(0);
-    const pairKeys = schedule.map((match) => [
-      match["group-name"],
-      match["player-1-management-id"],
-      match["player-2-management-id"],
-    ].join(":"));
-    expect(new Set(pairKeys).size).toBe(72);
-  });
-
-  it("複数グループでは対戦番号を各グループごとに1から振る", () => {
-    const playerIds = Array.from(
-      { length: 12 },
-      (_, index) => String(index + 1).padStart(4, "0"),
-    );
-    const tournament = tournamentWithPlayers(12);
-    tournament["preliminary-groups"] = {
-      A: playerIds.slice(0, 4),
-      B: playerIds.slice(4, 8),
-      C: playerIds.slice(8, 12),
-    };
-    const schedule = buildPreliminarySchedule(tournament);
-
-    for (const groupName of ["A", "B", "C"] as const) {
-      const groupOrders = schedule
-        .filter((match) => match["group-name"] === groupName)
-        .map((match) => match["match-order"]);
-      expect(groupOrders).toEqual([1, 2, 3, 4, 5, 6]);
+        expect(schedule).toHaveLength(expectedMatchCount);
+        expect(pairKeys.size).toBe(expectedMatchCount);
+        expect([...counts.values()]).toHaveLength(playerCount);
+        expect([...counts.values()].every((count) => count === matchCount)).toBe(true);
+      }
     }
   });
 
+  it("8人では近い実力のカードを指定順で削る", () => {
+    const firstLayer = excludedPreliminaryPairKeys(8, 6);
+    expect(firstLayer).toEqual(new Set(["0:1", "2:3", "4:5", "6:7"]));
+
+    const secondLayer = excludedPreliminaryPairKeys(8, 5);
+    for (const key of ["0:1", "2:3", "4:5", "6:7", "0:2", "1:3", "4:6", "5:7"]) {
+      expect(secondLayer.has(key)).toBe(true);
+    }
+
+    const thirdLayer = excludedPreliminaryPairKeys(8, 4);
+    for (const key of ["0:3", "1:2", "4:7", "5:6"]) {
+      expect(thirdLayer.has(key)).toBe(true);
+    }
+  });
+
+  it("7人4試合では全員から近い2試合ずつを削る", () => {
+    expect(excludedPreliminaryPairKeys(7, 4)).toEqual(new Set([
+      "0:1",
+      "0:2",
+      "1:3",
+      "2:4",
+      "3:5",
+      "4:6",
+      "5:6",
+    ]));
+  });
+
+  it("6人と5人の2リーグでも共通n=4で全員4試合にする", () => {
+    const tournament = tournamentWithPlayers(11, 4);
+    const playerIds = tournament["participant-ids"];
+    tournament["preliminary-league-count"] = 2;
+    tournament["preliminary-groups"] = {
+      A: playerIds.slice(0, 6),
+      B: playerIds.slice(6),
+    };
+    const schedule = buildPreliminarySchedule(tournament);
+    expect(schedule).toHaveLength(22);
+
+    for (const playerId of playerIds) {
+      const count = schedule.filter((match) => {
+        return match["player-1-management-id"] === playerId
+          || match["player-2-management-id"] === playerId;
+      }).length;
+      expect(count).toBe(4);
+    }
+  });
+
+  it("4人完全総当たりは避けられない連戦を最小の2回に抑える", () => {
+    const schedule = buildPreliminarySchedule(tournamentWithPlayers(4, 3));
+    expect(consecutiveMatchCount(schedule)).toBe(2);
+  });
 });
 
-describe("sortPreliminaryMatchesForEntry", () => {
-  it("対戦順に関係なくA-B, A-C, A-D, B-C, B-D, C-Dの表順へ並べる", () => {
-    const tournament = tournamentWithPlayers(4);
+describe("result entry ordering", () => {
+  it("対戦順に関係なく総当たり表の読み順へ並べる", () => {
+    const tournament = tournamentWithPlayers(4, 3);
     const schedule = buildPreliminarySchedule(tournament);
-    const matches = schedule.map(asMatchRecord);
-    const orderedMatches = sortPreliminaryMatchesForEntry(tournament, matches);
-    const pairKeys = orderedMatches.map((match) => [
+    const orderedMatches = sortPreliminaryMatchesForEntry(
+      tournament,
+      schedule.map(asMatchRecord),
+    );
+    const pairKeys = orderedMatches.map((match) => pairKey(
       match["player-1-management-id"],
       match["player-2-management-id"],
-    ].sort().join(":"));
+    ));
 
     expect(pairKeys).toEqual([
       "0001:0002",
@@ -147,27 +164,8 @@ describe("sortPreliminaryMatchesForEntry", () => {
     ]);
   });
 
-  it("8人リーグでは除外カードを含めず24試合を表順へ並べる", () => {
-    const tournament = tournamentWithPlayers(8);
-    const schedule = buildPreliminarySchedule(tournament);
-    const orderedMatches = sortPreliminaryMatchesForEntry(
-      tournament,
-      schedule.map(asMatchRecord),
-    );
-    const pairKeys = orderedMatches.map((match) => [
-      match["player-1-management-id"],
-      match["player-2-management-id"],
-    ].sort().join(":"));
-
-    expect(orderedMatches).toHaveLength(24);
-    expect(pairKeys).not.toContain("0001:0002");
-    expect(pairKeys).not.toContain("0003:0004");
-    expect(pairKeys).not.toContain("0005:0006");
-    expect(pairKeys).not.toContain("0007:0008");
-    expect(pairKeys.at(0)).toBe("0001:0003");
-  });
   it("予選の後に生成された決勝カードは表順の後ろへ並べる", () => {
-    const tournament = tournamentWithPlayers(4);
+    const tournament = tournamentWithPlayers(4, 3);
     const preliminaryMatches = buildPreliminarySchedule(tournament).map(asMatchRecord);
     const finalMatch: MatchRecord = {
       ...preliminaryMatches[0],
@@ -186,7 +184,7 @@ describe("sortPreliminaryMatchesForEntry", () => {
   });
 
   it("保存した試合の次にある未入力試合を返す", () => {
-    const tournament = tournamentWithPlayers(4);
+    const tournament = tournamentWithPlayers(4, 3);
     const preliminaryMatches = buildPreliminarySchedule(tournament).map(asMatchRecord);
     const orderedMatches = sortPreliminaryMatchesForEntry(tournament, preliminaryMatches);
     const completedFirstMatch: MatchRecord = {
@@ -205,13 +203,10 @@ describe("sortPreliminaryMatchesForEntry", () => {
       matches,
       completedFirstMatch["match-id"],
     );
-    const nextPair = [
-      nextMatch?.["player-1-management-id"],
-      nextMatch?.["player-2-management-id"],
-    ].sort().join(":");
 
-    expect(nextPair).toBe("0001:0003");
+    expect(pairKey(
+      nextMatch?.["player-1-management-id"] ?? "",
+      nextMatch?.["player-2-management-id"] ?? "",
+    )).toBe("0001:0003");
   });
-
 });
-

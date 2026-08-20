@@ -34,7 +34,7 @@ function TournamentCard({
     <article className="tournament-card">
       <header className="tournament-card__header">
         <div><p className="tournament-date">{formatHeldOn(tournament["held-on"])}</p><h2>{tournament["tournament-name"]}</h2></div>
-        <span className="tournament-mark" aria-hidden="true">R</span>
+        <span className="tournament-mark" aria-hidden="true">RESULT</span>
       </header>
 
       <ol className="placement-list">
@@ -85,7 +85,7 @@ export function TournamentHistoryView({ tournaments, playerNames }: TournamentHi
     <section className="page-section" aria-labelledby="history-title">
       <header className="page-heading">
         <div><p className="eyebrow">TOURNAMENT ARCHIVE</p><h1 id="history-title">大会履歴</h1></div>
-        <p className="page-lead">開催日・参加者・ベスト4・各大会終了時点の登録ユーザーレートを確認できます。</p>
+        <p className="page-lead">これまでの大会結果をアーカイブ。ベスト4、参加者、大会終了時点のレート変動を確認できます。</p>
       </header>
       {!tournaments.length
         ? <div className="data-panel empty-state"><p>確定済みの大会はまだありません。</p></div>

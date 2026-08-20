@@ -295,8 +295,10 @@ export function MatchEntryView({
     return match.status === "completed";
   }).length;
   const completedCount = inputOrderedMatches.filter((match) => match.status === "completed").length;
-  const placements = derivePlacements(inputOrderedMatches);
-  const canFinalizeTournament = placements.length === 4 && !bundle.tournament["finalized-at"];
+  const placements = derivePlacements(bundle.tournament, inputOrderedMatches);
+  const expectedPlacementCount = Math.min(4, bundle.tournament["participant-ids"].length);
+  const canFinalizeTournament = placements.length === expectedPlacementCount
+    && !bundle.tournament["finalized-at"];
   const currentInputIndex = currentMatch
     ? inputOrderedMatches.findIndex((match) => match["match-id"] === currentMatch["match-id"])
     : -1;

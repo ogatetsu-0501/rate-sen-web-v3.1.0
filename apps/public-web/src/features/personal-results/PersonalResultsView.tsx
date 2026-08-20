@@ -242,7 +242,7 @@ export function PersonalResultsView({ firebaseError, publicData }: PersonalResul
       <section className="page-section" aria-labelledby="personal-title">
         <header className="page-heading">
           <div><p className="eyebrow">MEMBER LOGIN</p><h1 id="personal-title">ログイン</h1></div>
-          <p className="page-lead">スコアと採用ベイは有効な登録ユーザーだけ復号できます。</p>
+          <p className="page-lead">登録済みのログインIDで、自分の対戦結果と採用ベイの記録を確認できます。</p>
         </header>
         <div className="data-panel login-panel">
           <form className="login-form" onSubmit={handleSignIn}>

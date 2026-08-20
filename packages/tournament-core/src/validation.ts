@@ -1,9 +1,9 @@
 import {
-  MAX_PARTICIPANTS,
   MIN_PARTICIPANTS,
   MAX_MATCH_SCORE,
 } from "@shared/constants";
 import type { MatchRecord, PlayerRecord, TournamentRecord } from "@shared/types";
+import { availablePreliminaryMatchCounts } from "./league";
 
 /** 選手マスター入力を検証します。 */
 export function validatePlayer(
@@ -64,11 +64,24 @@ export function validateTournament(tournament: TournamentRecord): void {
   }
   const participantCount = tournament["participant-ids"].length;
   const isTooFew = participantCount < MIN_PARTICIPANTS;
-  const isTooMany = participantCount > MAX_PARTICIPANTS;
-  if (isTooFew || isTooMany) {
-    throw new Error(
-      `大会参加者は${MIN_PARTICIPANTS}〜${MAX_PARTICIPANTS}名にしてください。`,
-    );
+  if (isTooFew) {
+    throw new Error(`大会参加者は${MIN_PARTICIPANTS}名以上にしてください。`);
+  }
+
+  const availableMatchCounts = availablePreliminaryMatchCounts(
+    participantCount,
+    tournament["preliminary-league-count"],
+  );
+  const isUnavailableMatchCount = !availableMatchCounts.includes(
+    tournament["preliminary-match-count"],
+  );
+  if (isUnavailableMatchCount) {
+    throw new Error("この参加人数・リーグ数では、指定した予選試合数を全員同数にできません。");
+  }
+  const hasInvalidFinalsMode = tournament["preliminary-league-count"] === 1
+    && tournament["finals-advance-mode"] !== "standard";
+  if (hasInvalidFinalsMode) {
+    throw new Error("1リーグでは通常の決勝進出方式を使用してください。");
   }
 }
 

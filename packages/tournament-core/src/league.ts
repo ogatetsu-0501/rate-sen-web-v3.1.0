@@ -1,54 +1,18 @@
 import {
+  DEFAULT_PRELIMINARY_MATCH_COUNT,
   INITIAL_RATING,
-  MAX_PARTICIPANTS,
+  MAX_PRELIMINARY_LEAGUES,
   MIN_PARTICIPANTS,
   PRELIMINARY_GROUPS,
-  SINGLE_LEAGUE_MAX_PARTICIPANTS,
-  TWO_LEAGUE_MAX_PARTICIPANTS,
 } from "@shared/constants";
 import type {
   PreliminaryGroupName,
+  PreliminaryLeagueCount,
   RatingState,
   ScheduledMatch,
   TournamentRecord,
 } from "@shared/types";
 import { buildOptimizedPreliminarySchedule } from "./schedule";
-
-/** 参加人数から、確定済みの区分に従ってリーグ数を返します。 */
-export function leagueCountFor(participantCount: number): number {
-  const isTooFew = participantCount < MIN_PARTICIPANTS;
-  const isTooMany = participantCount > MAX_PARTICIPANTS;
-  if (isTooFew || isTooMany) {
-    throw new Error(
-      `大会参加者は${MIN_PARTICIPANTS}〜${MAX_PARTICIPANTS}名にしてください。`,
-    );
-  }
-  if (participantCount <= SINGLE_LEAGUE_MAX_PARTICIPANTS) {
-    return 1;
-  }
-  if (participantCount <= TWO_LEAGUE_MAX_PARTICIPANTS) {
-    return 2;
-  }
-  return 3;
-}
-
-function leagueCapacities(
-  participantCount: number,
-  leagueCount: number,
-): number[] {
-  const baseCapacity = Math.floor(participantCount / leagueCount);
-  const remainder = participantCount % leagueCount;
-  return Array.from(
-    { length: leagueCount },
-    (_, leagueIndex) => baseCapacity + (leagueIndex < remainder ? 1 : 0),
-  );
-}
-
-function splitCapacityIntoTiers(capacity: number): [number, number, number] {
-  const baseSize = Math.floor(capacity / 3);
-  const remainder = capacity % 3;
-  return [baseSize, baseSize + remainder, baseSize];
-}
 
 function ratingFor(
   playerId: string,
@@ -76,7 +40,7 @@ function createSeededRandom(seedText: string): () => number {
   };
 }
 
-function shuffleInPlace(values: string[], random: () => number): void {
+function shuffleInPlace<T>(values: T[], random: () => number): void {
   for (let index = values.length - 1; index > 0; index -= 1) {
     const targetIndex = Math.floor(random() * (index + 1));
     const currentValue = values[index];
@@ -85,61 +49,133 @@ function shuffleInPlace(values: string[], random: () => number): void {
   }
 }
 
-/** レート帯と隣接リーグ境界のランダム枠から予選組分けを作ります。 */
+/** 参加人数を指定リーグ数へ均等配分し、余りはA→B→Cの順に1人ずつ足します。 */
+export function leagueCapacitiesFor(
+  participantCount: number,
+  leagueCount: PreliminaryLeagueCount,
+): number[] {
+  const hasInvalidLeagueCount = leagueCount < 1 || leagueCount > MAX_PRELIMINARY_LEAGUES;
+  if (hasInvalidLeagueCount) {
+    throw new Error("予選リーグ数は1〜3にしてください。");
+  }
+  if (participantCount < 0) {
+    throw new Error("参加人数が不正です。");
+  }
+
+  const baseCapacity = Math.floor(participantCount / leagueCount);
+  const remainder = participantCount % leagueCount;
+  return Array.from(
+    { length: leagueCount },
+    (_, leagueIndex) => baseCapacity + (leagueIndex < remainder ? 1 : 0),
+  );
+}
+
+/** 全リーグで全員の試合数を完全に揃えられるnだけを返します。 */
+export function availablePreliminaryMatchCounts(
+  participantCount: number,
+  leagueCount: PreliminaryLeagueCount,
+): number[] {
+  const capacities = leagueCapacitiesFor(participantCount, leagueCount);
+  const smallestCapacity = Math.min(...capacities);
+  if (smallestCapacity < 2) {
+    return [];
+  }
+
+  const maxMatchCount = smallestCapacity - 1;
+  const values: number[] = [];
+  for (let matchCount = 1; matchCount <= maxMatchCount; matchCount += 1) {
+    const isValidForAllLeagues = capacities.every((capacity) => {
+      return (capacity * matchCount) % 2 === 0;
+    });
+    if (isValidForAllLeagues) {
+      values.push(matchCount);
+    }
+  }
+  return values;
+}
+
+/** 参加人数から選択可能な1〜3リーグだけを返します。 */
+export function availablePreliminaryLeagueCounts(
+  participantCount: number,
+): PreliminaryLeagueCount[] {
+  if (participantCount < MIN_PARTICIPANTS) {
+    return [];
+  }
+
+  return ([1, 2, 3] as const).filter((leagueCount) => {
+    return !!availablePreliminaryMatchCounts(participantCount, leagueCount).length;
+  });
+}
+
+/** デフォルト6試合。6が不可能なら6以下で最大の選択可能値を返します。 */
+export function defaultPreliminaryMatchCount(
+  participantCount: number,
+  leagueCount: PreliminaryLeagueCount,
+): number {
+  const availableValues = availablePreliminaryMatchCounts(participantCount, leagueCount);
+  const valuesAtOrBelowDefault = availableValues.filter((value) => {
+    return value <= DEFAULT_PRELIMINARY_MATCH_COUNT;
+  });
+  return valuesAtOrBelowDefault.at(-1) ?? availableValues.at(0) ?? 0;
+}
+
+/**
+ * レート降順に並べ、同レートは先にランダム化します。
+ * その後、各リーグ境界の2人だけを50%で入れ替えます。
+ */
 export function assignPreliminaryGroups(
   participantIds: string[],
   currentStates: Record<string, RatingState>,
   seedText: string,
+  leagueCount: PreliminaryLeagueCount,
 ): Partial<Record<PreliminaryGroupName, string[]>> {
-  const leagueCount = leagueCountFor(participantIds.length);
-  const capacities = leagueCapacities(participantIds.length, leagueCount);
+  const capacities = leagueCapacitiesFor(participantIds.length, leagueCount);
   const random = createSeededRandom(seedText);
-  const orderedPlayerIds = [...participantIds].sort((left, right) => {
-    const ratingDifference = ratingFor(right, currentStates) - ratingFor(left, currentStates);
-    if (ratingDifference) {
-      return ratingDifference;
-    }
-    return left.localeCompare(right);
-  });
-  const ratingOrder = new Map(
-    orderedPlayerIds.map((playerId, index) => [playerId, index]),
-  );
+  const playerIdsByRating = new Map<number, string[]>();
 
-  const tiersByLeague: string[][][] = [];
-  let offset = 0;
-  for (const capacity of capacities) {
-    const tierSizes = splitCapacityIntoTiers(capacity);
-    const leagueTiers: string[][] = [];
-    for (const tierSize of tierSizes) {
-      const nextOffset = offset + tierSize;
-      leagueTiers.push(orderedPlayerIds.slice(offset, nextOffset));
-      offset = nextOffset;
-    }
-    tiersByLeague.push(leagueTiers);
+  for (const playerId of participantIds) {
+    const rating = ratingFor(playerId, currentStates);
+    const sameRatingPlayerIds = playerIdsByRating.get(rating) ?? [];
+    sameRatingPlayerIds.push(playerId);
+    playerIdsByRating.set(rating, sameRatingPlayerIds);
   }
 
-  const assignments = tiersByLeague.map((leagueTiers) => [...leagueTiers[1]]);
-  assignments[0].push(...tiersByLeague[0][0]);
-  assignments.at(-1)?.push(...tiersByLeague.at(-1)![2]);
+  const orderedPlayerIds: string[] = [];
+  const ratings = [...playerIdsByRating.keys()].sort((left, right) => right - left);
+  for (const rating of ratings) {
+    const sameRatingPlayerIds = playerIdsByRating.get(rating) ?? [];
+    sameRatingPlayerIds.sort((left, right) => left.localeCompare(right));
+    shuffleInPlace(sameRatingPlayerIds, random);
+    orderedPlayerIds.push(...sameRatingPlayerIds);
+  }
 
-  for (let upperIndex = 0; upperIndex < leagueCount - 1; upperIndex += 1) {
+  const assignments: string[][] = [];
+  let offset = 0;
+  for (const capacity of capacities) {
+    const nextOffset = offset + capacity;
+    assignments.push(orderedPlayerIds.slice(offset, nextOffset));
+    offset = nextOffset;
+  }
+
+  // 境界にいる2人だけを抽選し、それ以外の順位順は維持します。
+  for (let upperIndex = 0; upperIndex < assignments.length - 1; upperIndex += 1) {
     const lowerIndex = upperIndex + 1;
-    const boundaryPlayers = [
-      ...tiersByLeague[upperIndex][2],
-      ...tiersByLeague[lowerIndex][0],
-    ];
-    shuffleInPlace(boundaryPlayers, random);
-    const upperRemaining = capacities[upperIndex] - assignments[upperIndex].length;
-    assignments[upperIndex].push(...boundaryPlayers.slice(0, upperRemaining));
-    assignments[lowerIndex].push(...boundaryPlayers.slice(upperRemaining));
+    const upperGroup = assignments[upperIndex];
+    const lowerGroup = assignments[lowerIndex];
+    const upperBoundaryPlayer = upperGroup.at(-1);
+    const lowerBoundaryPlayer = lowerGroup.at(0);
+    const hasBoundaryPlayers = !!upperBoundaryPlayer && !!lowerBoundaryPlayer;
+    const shouldSwap = hasBoundaryPlayers && random() < 0.5;
+    if (!shouldSwap) {
+      continue;
+    }
+    upperGroup[upperGroup.length - 1] = lowerBoundaryPlayer;
+    lowerGroup[0] = upperBoundaryPlayer;
   }
 
   const groups: Partial<Record<PreliminaryGroupName, string[]>> = {};
   for (let leagueIndex = 0; leagueIndex < assignments.length; leagueIndex += 1) {
-    const groupName = PRELIMINARY_GROUPS[leagueIndex];
-    groups[groupName] = assignments[leagueIndex].sort((left, right) => {
-      return (ratingOrder.get(left) ?? 0) - (ratingOrder.get(right) ?? 0);
-    });
+    groups[PRELIMINARY_GROUPS[leagueIndex]] = assignments[leagueIndex];
   }
   return groups;
 }

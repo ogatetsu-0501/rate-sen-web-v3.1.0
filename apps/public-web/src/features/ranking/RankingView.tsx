@@ -21,7 +21,7 @@ export function RankingView({ ranking, playerNames }: RankingViewProps) {
     <section className="page-section" aria-labelledby="ranking-title">
       <header className="page-heading">
         <div><p className="eyebrow">CURRENT STANDINGS</p><h1 id="ranking-title">レートランキング</h1></div>
-        <p className="page-lead">一般閲覧は静的JSONだけを読み、Firestore Readは発生しません。</p>
+        <p className="page-lead">大会結果をもとに算出した現在のレート順位です。上位3名と全体ランキングを確認できます。</p>
       </header>
 
       {!!podium.length && (

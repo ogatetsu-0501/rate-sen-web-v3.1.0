@@ -4,7 +4,7 @@ import {
   readPublicDataCache,
 } from "@public/lib/publicData";
 
-const CACHE_KEY = "rate-sen-static-public-data-v3.1";
+const CACHE_KEY = "rate-sen-static-public-data-v3.5";
 
 function setCache(cachedAt: number): void {
   localStorage.setItem(CACHE_KEY, JSON.stringify({

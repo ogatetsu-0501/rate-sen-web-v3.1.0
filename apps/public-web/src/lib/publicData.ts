@@ -7,7 +7,7 @@ import type {
   RatingStateDocument,
 } from "@shared/types";
 
-const CACHE_KEY = "rate-sen-static-public-data-v3.1";
+const CACHE_KEY = "rate-sen-static-public-data-v3.5";
 const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000;
 const monthlyCache = new Map<string, Promise<MonthlyTournamentData>>();
 
@@ -69,13 +69,18 @@ export function isPublicDataCacheFresh(cache: PublicDataCache): boolean {
   return Date.now() - cache["cached-at"] < cacheTtlMs();
 }
 
-/** 月別大会JSONは同じ画面内で重複取得しないようPromiseごとキャッシュします。 */
+/** 月別大会JSONは同じ画面内で重複取得せず、失敗したPromiseは再試行できるよう破棄します。 */
 export function loadMonthlyTournamentData(month: string): Promise<MonthlyTournamentData> {
   const existing = monthlyCache.get(month);
   if (existing) {
     return existing;
   }
-  const request = fetchJson<MonthlyTournamentData>(`/data/tournaments/${encodeURIComponent(month)}.json`);
+  const request = fetchJson<MonthlyTournamentData>(
+    `/data/tournaments/${encodeURIComponent(month)}.json`,
+  ).catch((error: unknown) => {
+    monthlyCache.delete(month);
+    throw error;
+  });
   monthlyCache.set(month, request);
   return request;
 }
