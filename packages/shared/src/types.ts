@@ -29,6 +29,8 @@ export interface PlayerRecord {
   "login-id": string;
   "firebase-uid": string;
   "is-active": boolean;
+  "is-rating-participant": boolean;
+  "is-login-enabled": boolean;
   "created-at": string;
   "updated-at": string;
 }

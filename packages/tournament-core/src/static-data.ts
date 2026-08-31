@@ -1,5 +1,5 @@
 import {
-  ANONYMOUS_DISPLAY_NAME,
+  ANONYMOUS_DISPLAY_PREFIX,
   PRELIMINARY_ROUND,
   STATIC_DATA_PATHS,
 } from "@shared/constants";
@@ -20,8 +20,18 @@ import type {
 } from "@shared/types";
 import type { TournamentWithMatches } from "./rating";
 
+function anonymousPlayerName(playerId: string): string {
+  const numericId = Number.parseInt(playerId, 10);
+  const displayId = Number.isNaN(numericId)
+    ? playerId
+    : String(numericId).padStart(3, "0");
+  return `${ANONYMOUS_DISPLAY_PREFIX}${displayId}`;
+}
+
 function publicPlayerName(player: PlayerRecord): string {
-  return player["is-anonymous"] ? ANONYMOUS_DISPLAY_NAME : player["player-name"];
+  return player["is-anonymous"]
+    ? anonymousPlayerName(player["management-id"])
+    : player["player-name"];
 }
 
 function latestTimestamp(values: string[]): string {
@@ -85,6 +95,45 @@ export function buildPublicPlayersData(players: PlayerRecord[]): PublicPlayersDa
       "is-active": player["is-active"],
     })),
   };
+}
+
+
+/** 公開ランキング対象の選手だけをrating-state.jsonへ残します。内部のレート計算結果は変更しません。 */
+export function buildPublicRatingStateData(
+  players: PlayerRecord[],
+  ratingState: RatingStateDocument,
+): RatingStateDocument {
+  const ratingParticipantIds = new Set(
+    players
+      .filter((player) => player["is-rating-participant"])
+      .map((player) => player["management-id"]),
+  );
+  return {
+    ...ratingState,
+    players: Object.fromEntries(
+      Object.entries(ratingState.players).filter(([playerId]) => ratingParticipantIds.has(playerId)),
+    ),
+  };
+}
+
+function ratingParticipantTournamentBundles(
+  players: PlayerRecord[],
+  tournaments: TournamentWithMatches[],
+): TournamentWithMatches[] {
+  const ratingParticipantIds = new Set(
+    players
+      .filter((player) => player["is-rating-participant"])
+      .map((player) => player["management-id"]),
+  );
+  return tournaments.map(({ tournament, matches }) => ({
+    tournament: {
+      ...tournament,
+      "public-ratings": (tournament["public-ratings"] ?? []).filter((rating) => {
+        return ratingParticipantIds.has(rating["player-id"]);
+      }),
+    },
+    matches,
+  }));
 }
 
 /** 大会一覧から月別ファイルへ辿る軽量インデックスを生成します。 */
@@ -174,11 +223,13 @@ export async function buildStaticDataFiles(
   ratingState: RatingStateDocument,
   keyDocument: PrivateDataKeyDocument,
 ): Promise<StaticDataFiles> {
-  const finalized = finalizedTournamentBundles(tournaments);
+  const publicRatingState = buildPublicRatingStateData(players, ratingState);
+  const ratingVisibleTournaments = ratingParticipantTournamentBundles(players, tournaments);
+  const finalized = finalizedTournamentBundles(ratingVisibleTournaments);
   const files: StaticDataFiles = {
     [STATIC_DATA_PATHS.players]: JSON.stringify(buildPublicPlayersData(players)),
     [STATIC_DATA_PATHS.parts]: JSON.stringify(partsData),
-    [STATIC_DATA_PATHS.ratingState]: JSON.stringify(ratingState),
+    [STATIC_DATA_PATHS.ratingState]: JSON.stringify(publicRatingState),
     [STATIC_DATA_PATHS.tournamentIndex]: JSON.stringify(buildTournamentIndexData(tournaments)),
   };
 

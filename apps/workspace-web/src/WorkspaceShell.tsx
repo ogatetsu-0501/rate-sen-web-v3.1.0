@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { User } from "firebase/auth";
-import { PRELIMINARY_ROUND, STATIC_DATA_PATHS } from "@shared/constants";
+import { PRELIMINARY_GROUPS, PRELIMINARY_ROUND, STATIC_DATA_PATHS } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import { buildNoticesData, sortNotices } from "@shared/notices";
 import type {
@@ -10,15 +10,15 @@ import type {
   PendingLoginCredential,
   PlayerRecord,
   RatingState,
+  RatingStateDocument,
   ScheduledMatch,
   TournamentBeyEntries,
   TournamentRecord,
 } from "@shared/types";
 import {
-  assignPreliminaryGroups,
   buildPreliminarySchedule,
+  buildPublicRatingStateData,
   buildStaticDataFiles,
-  createInitialRatingState,
   derivePlacements,
   nextFinalsMatch,
   recalculateRatings,
@@ -46,7 +46,10 @@ import {
   markPartsDraftPublished,
   savePartsDraft,
 } from "@workspace/lib/partsStore";
-import { loadPublishedWorkspaceData } from "@workspace/lib/publishedWorkspace";
+import {
+  loadPublishedRatingState,
+  loadPublishedWorkspaceData,
+} from "@workspace/lib/publishedWorkspace";
 import { recalculateWorkspaceData } from "@workspace/lib/ratingWorkspace";
 import { loadWorkspaceDraft, saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
 import type {
@@ -162,6 +165,8 @@ function playerSyncKey(player: PlayerRecord): string {
     "login-id": player["login-id"],
     "firebase-uid": player["firebase-uid"],
     "is-active": player["is-active"],
+    "is-rating-participant": player["is-rating-participant"],
+    "is-login-enabled": player["is-login-enabled"],
     "created-at": player["created-at"],
   });
 }
@@ -173,12 +178,18 @@ function dirtyPlayerIds(
   const committedById = new Map(
     committedPlayers.map((player) => [player["management-id"], player]),
   );
-  return players
+  const currentPlayerIds = new Set(players.map((player) => player["management-id"]));
+  const changedIds = players
     .filter((player) => {
       const committed = committedById.get(player["management-id"]);
       return !committed || playerSyncKey(player) !== playerSyncKey(committed);
     })
     .map((player) => player["management-id"]);
+  const deletedIds = committedPlayers
+    .filter((player) => !currentPlayerIds.has(player["management-id"]))
+    .map((player) => player["management-id"]);
+
+  return [...new Set([...changedIds, ...deletedIds])].sort();
 }
 
 function mergeCommittedAuthFields(
@@ -191,11 +202,17 @@ function mergeCommittedAuthFields(
   const merged = draftPlayers.map((player) => {
     const committed = committedById.get(player["management-id"]);
     if (!committed) {
-      return player;
+      return {
+        ...player,
+        "is-rating-participant": player["is-rating-participant"] !== false,
+        "is-login-enabled": player["is-login-enabled"] !== false,
+      };
     }
     return {
       ...player,
       "firebase-uid": committed["firebase-uid"] || player["firebase-uid"],
+      "is-rating-participant": player["is-rating-participant"] !== false,
+      "is-login-enabled": player["is-login-enabled"] ?? committed["is-login-enabled"],
     };
   });
   const draftIds = new Set(merged.map((player) => player["management-id"]));
@@ -209,29 +226,12 @@ function mergeCommittedAuthFields(
   });
 }
 
-function statesBeforeTournament(
-  data: WorkspaceData,
-  targetTournamentId: string,
-): Record<string, RatingState> {
-  const finalized = finalizedBundlesAscending(data.tournaments);
-  const targetIndex = finalized.findIndex((bundle) => {
-    return bundle.tournament["tournament-id"] === targetTournamentId;
-  });
-  const previousBundles = targetIndex < 0 ? finalized : finalized.slice(0, targetIndex);
-  if (!previousBundles.length) {
-    return Object.fromEntries(data.players.map((player) => [
-      player["management-id"],
-      createInitialRatingState(),
-    ]));
-  }
-  const calculation = recalculateRatings(data.players, previousBundles);
-  return calculation["current-states"];
-}
 
 /** 大会・お知らせの編集は端末内、公開データはHosting、Firestoreは認証・選手・鍵に限定します。 */
 export function WorkspaceShell({ user }: WorkspaceShellProps) {
   const [data, setData] = useState<WorkspaceData>(EMPTY_DATA);
   const [committedPlayers, setCommittedPlayers] = useState<PlayerRecord[]>([]);
+  const [publishedRatingState, setPublishedRatingState] = useState<RatingStateDocument | null>(null);
   const [pendingCredentials, setPendingCredentials] = useState<PendingLoginCredential[]>([]);
   const [partsData, setPartsData] = useState<PartsData | null>(null);
   const [partsDirty, setPartsDirty] = useState(false);
@@ -246,12 +246,14 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
     setError("");
     setIsLoading(true);
     try {
-      const [committed, loadedParts, localDraft] = await Promise.all([
+      const [committed, loadedParts, localDraft, currentPublishedRatingState] = await Promise.all([
         loadCommittedPlayers(),
         loadPartsDraft(),
         loadWorkspaceDraft(),
+        loadPublishedRatingState().catch(() => null),
       ]);
       setCommittedPlayers(committed);
+      setPublishedRatingState(currentPublishedRatingState);
       setPartsData(loadedParts);
       setPartsDirty(isPartsDraftDirty());
 
@@ -314,7 +316,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
     }
     return recalculateRatings(data.players, data.tournaments);
   }, [data]);
-  const currentStates = data["rating-state"]?.players
+  const currentRatingStates: Record<string, RatingState> = data["rating-state"]?.players
     ?? fallbackCalculation?.["current-states"]
     ?? {};
 
@@ -335,6 +337,16 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
   const unsyncedPlayerIds = useMemo(() => {
     return dirtyPlayerIds(data.players, committedPlayers);
   }, [data.players, committedPlayers]);
+
+  const protectedPlayerIds = useMemo(() => {
+    const playerIds = new Set<string>();
+    for (const bundle of data.tournaments) {
+      for (const playerId of bundle.tournament["participant-ids"]) {
+        playerIds.add(playerId);
+      }
+    }
+    return playerIds;
+  }, [data.tournaments]);
 
   async function runBusy(action: () => Promise<void>, successMessage: string) {
     setError("");
@@ -376,6 +388,36 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
     setStatus("選手変更を端末内へ保存しました。Firestoreにはまだ反映していません。");
   }
 
+  function handleDeletePlayerDraft(playerId: string) {
+    if (protectedPlayerIds.has(playerId)) {
+      setError("過去大会への参加履歴がある選手は削除できません。大会参加候補から外す設定で対応してください。");
+      return;
+    }
+    const target = data.players.find((player) => player["management-id"] === playerId);
+    if (!target) {
+      return;
+    }
+    if (!!target["firebase-uid"]) {
+      setError("ログインアカウント発行済みの選手は削除できません。ログイン無効化で対応してください。");
+      return;
+    }
+
+    const wasCommitted = committedPlayers.some((player) => {
+      return player["management-id"] === playerId;
+    });
+    setData((currentData) => recalculateWorkspaceData({
+      ...currentData,
+      players: currentData.players.filter((player) => player["management-id"] !== playerId),
+    }));
+    setPendingCredentials((current) => {
+      return current.filter((credential) => credential["player-id"] !== playerId);
+    });
+    setError("");
+    setStatus(wasCommitted
+      ? `${target["player-name"]} を削除予定にしました。「Firestoreに反映」でクラウド側も削除されます。公開JSONは次の「公開」で更新されます。`
+      : `${target["player-name"]} を端末内の下書きから削除しました。`);
+  }
+
   async function handleApplyPlayers() {
     if (!unsyncedPlayerIds.length) {
       setStatus("Firestoreへ反映する選手変更はありません。");
@@ -387,6 +429,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
         committedPlayers,
         unsyncedPlayerIds,
         pendingCredentials,
+        protectedPlayerIds,
       );
       setCommittedPlayers(updatedPlayers);
       setPendingCredentials((current) => {
@@ -427,10 +470,15 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
       !== input["preliminary-match-count"];
     const finalsModeChanged = targetBundle.tournament["finals-advance-mode"]
       !== input["finals-advance-mode"];
+    const groupAssignmentsChanged = PRELIMINARY_GROUPS.some((groupName) => {
+      return (targetBundle.tournament["preliminary-groups"][groupName] ?? []).join(":")
+        !== (input["preliminary-groups"][groupName] ?? []).join(":");
+    });
     const structureChanged = participantsChanged
       || leagueCountChanged
       || matchCountChanged
-      || finalsModeChanged;
+      || finalsModeChanged
+      || groupAssignmentsChanged;
     const dateChanged = targetBundle.tournament["held-on"] !== input["held-on"];
     let successMessage = "大会情報を端末内へ保存しました。";
     if (structureChanged) {
@@ -444,9 +492,6 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
       const wasFinalized = !!targetBundle.tournament["finalized-at"];
 
       if (structureChanged) {
-        const groupingStates = wasFinalized
-          ? statesBeforeTournament(data, targetBundle.tournament["tournament-id"])
-          : currentStates;
         const retainedBeyEntries: TournamentBeyEntries = {};
         for (const playerId of input["participant-ids"]) {
           const existingBeys = targetBundle.tournament["bey-entries"][playerId];
@@ -465,11 +510,11 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
           "preliminary-league-count": input["preliminary-league-count"],
           "preliminary-match-count": input["preliminary-match-count"],
           "finals-advance-mode": input["finals-advance-mode"],
-          "preliminary-groups": assignPreliminaryGroups(
-            input["participant-ids"],
-            groupingStates,
-            input["tournament-id"],
-            input["preliminary-league-count"],
+          "preliminary-groups": Object.fromEntries(
+            PRELIMINARY_GROUPS.map((groupName) => [
+              groupName,
+              [...(input["preliminary-groups"][groupName] ?? [])],
+            ]),
           ),
           "group-janken-orders": {},
           "confirmed-preliminary-rankings": {},
@@ -740,6 +785,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
       await deployStaticDataToHosting(files, accessToken, onProgress);
       markPartsDraftPublished();
       setPartsDirty(false);
+      setPublishedRatingState(buildPublicRatingStateData(publishData.players, ratingState));
       setData(publishData);
     } finally {
       setIsBusy(false);
@@ -785,7 +831,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
   return (
     <div className="workspace-shell">
       <header className="workspace-header">
-        <div><span className="workspace-mark">W</span><strong>BEYRate Workspace 5.0</strong></div>
+        <div><span className="workspace-mark">W</span><strong>BEYRate Workspace 5.4</strong></div>
         <div className="header-actions">
           <button type="button" onClick={() => void refreshData()}>再読込</button>
           <button type="button" onClick={() => void signOutWorkspace()}>終了</button>
@@ -813,8 +859,11 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
             committedPlayers={committedPlayers}
             pendingCredentials={pendingCredentials}
             dirtyPlayerIds={unsyncedPlayerIds}
+            protectedPlayerIds={protectedPlayerIds}
+            publishedRatingState={publishedRatingState}
             isBusy={isBusy}
             onSaveDraft={handleSavePlayerDraft}
+            onDeleteDraft={handleDeletePlayerDraft}
             onApply={handleApplyPlayers}
           />
         )}
@@ -830,8 +879,8 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
         {currentPage === "tournaments" && (
           <TournamentsView
             players={data.players}
+            ratingStates={currentRatingStates}
             tournaments={data.tournaments}
-            currentStates={currentStates}
             isBusy={isBusy}
             onCreate={handleCreateTournament}
             onOpen={openTournament}
@@ -865,7 +914,6 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
         )}
         {currentPage === "export" && (
           <ExportView
-            players={data.players}
             tournaments={data.tournaments}
             selectedTournamentId={selectedTournamentId}
             onSelectTournament={setSelectedTournamentId}

@@ -15,6 +15,8 @@ function emptyPlayer(players: PlayerRecord[]): PlayerRecord {
     "login-id": "",
     "firebase-uid": "",
     "is-active": true,
+    "is-rating-participant": true,
+    "is-login-enabled": true,
     "created-at": timestamp,
     "updated-at": timestamp,
   };
@@ -36,8 +38,11 @@ export function PlayersView({
   committedPlayers,
   pendingCredentials,
   dirtyPlayerIds,
+  protectedPlayerIds,
+  publishedRatingState,
   isBusy,
   onSaveDraft,
+  onDeleteDraft,
   onApply,
 }: PlayersViewProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
@@ -50,6 +55,14 @@ export function PlayersView({
   const committedById = useMemo(() => new Map(
     committedPlayers.map((player) => [player["management-id"], player]),
   ), [committedPlayers]);
+  const publishedRankById = useMemo(() => {
+    const entries = Object.entries(publishedRatingState?.players ?? {}).sort(
+      ([leftId, leftState], [rightId, rightState]) => {
+        return rightState.rating - leftState.rating || leftId.localeCompare(rightId);
+      },
+    );
+    return new Map(entries.map(([playerId], index) => [playerId, index + 1]));
+  }, [publishedRatingState]);
 
   useEffect(() => {
     if (!selectedPlayerId) {
@@ -125,6 +138,46 @@ export function PlayersView({
   const issuedAccount = !!draft["firebase-uid"];
   const committedPlayer = committedById.get(draft["management-id"]);
   const isNewPlayer = !committedPlayer;
+  const selectedPlayer = players.find((player) => {
+    return player["management-id"] === draft["management-id"];
+  });
+  const hasTournamentHistory = protectedPlayerIds.has(draft["management-id"]);
+  const canDeletePlayer = !hasTournamentHistory && !issuedAccount;
+  let deleteUnavailableReason = "";
+  if (hasTournamentHistory) {
+    deleteUnavailableReason = "過去大会への参加履歴があるため削除できません。";
+  } else if (issuedAccount) {
+    deleteUnavailableReason = "ログインアカウント発行済みのため削除できません。";
+  }
+  const publishedRating = publishedRatingState?.players[draft["management-id"]];
+  const publishedRank = publishedRankById.get(draft["management-id"]);
+
+  function handleDeleteDraft() {
+    if (!selectedPlayer) {
+      return;
+    }
+    if (hasTournamentHistory) {
+      setError("過去大会への参加履歴がある選手は削除できません。大会参加候補から外す設定で対応してください。");
+      return;
+    }
+    if (issuedAccount) {
+      setError("ログインアカウント発行済みの選手は削除できません。ログイン無効化で対応してください。");
+      return;
+    }
+
+    const cloudMessage = committedPlayer
+      ? "次に「Firestoreに反映」を実行すると、Firestoreのplayersからも削除されます。公開JSONは次の「公開」で更新されます。"
+      : "まだFirestoreへ反映していない選手なので、端末内の下書きだけを削除します。";
+    const confirmed = window.confirm(
+      `${selectedPlayer["player-name"]}（${selectedPlayer["management-id"]}）を削除しますか？\n\n${cloudMessage}`,
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    onDeleteDraft(selectedPlayer["management-id"]);
+    resetForNewPlayer();
+  }
 
   return (
     <section className="workspace-section" aria-labelledby="players-title">
@@ -174,8 +227,12 @@ export function PlayersView({
                 <strong>{player["player-name"]}</strong>
                 <small>
                   {player["is-anonymous"] ? "匿名公開" : "通常公開"}
-                  {player["is-active"] ? " / 有効" : " / 無効"}
-                  {player["firebase-uid"] ? " / ログイン発行済" : ""}
+                  {player["is-active"] ? " / 大会候補" : " / 大会対象外"}
+                  {player["is-rating-participant"] ? " / レート公開" : " / レート対象外"}
+                  {player["firebase-uid"] ? ` / ログイン${player["is-login-enabled"] ? "有効" : "無効"}` : ""}
+                  {publishedRatingState?.players[player["management-id"]]
+                    ? ` / R ${publishedRatingState.players[player["management-id"]].rating.toFixed(1)}`
+                    : ""}
                 </small>
               </button>
             ))
@@ -209,7 +266,7 @@ export function PlayersView({
                 "is-anonymous": event.target.checked,
               })}
             />
-            <span>公開画面では「匿名」と表示する</span>
+            <span>公開画面では「ユーザー001」のように匿名ID表示する</span>
           </label>
           <label className="check-field">
             <input
@@ -220,8 +277,39 @@ export function PlayersView({
                 "is-active": event.target.checked,
               })}
             />
-            <span>大会参加候補・ログイン権限を有効にする</span>
+            <span>大会参加候補として有効にする</span>
           </label>
+          <label className="check-field">
+            <input
+              type="checkbox"
+              checked={draft["is-rating-participant"]}
+              onChange={(event) => setDraft({
+                ...draft,
+                "is-rating-participant": event.target.checked,
+              })}
+            />
+            <span>レーティング参加ユーザーとして公開する</span>
+          </label>
+
+          <section className="player-rating-card" aria-labelledby="player-rating-title">
+            <div className="player-rating-card__heading">
+              <div>
+                <span className="field-label" id="player-rating-title">公開中レート</span>
+                <small>/data/rating-state.json の現在公開されている値です。</small>
+              </div>
+              {!!publishedRank && <span className="status-chip">#{publishedRank}</span>}
+            </div>
+            {publishedRating ? (
+              <dl className="player-rating-grid">
+                <div><dt>Rating</dt><dd>{publishedRating.rating.toFixed(1)}</dd></div>
+                <div><dt>RD</dt><dd>{publishedRating.deviation.toFixed(1)}</dd></div>
+                <div><dt>Volatility</dt><dd>{publishedRating.volatility.toFixed(4)}</dd></div>
+                <div><dt>欠席回数</dt><dd>{publishedRating["absence-count"]}</dd></div>
+              </dl>
+            ) : (
+              <p className="field-note">公開中のrating-state.jsonには、この選手のレート情報がありません。</p>
+            )}
+          </section>
 
           <section className="login-account-card" aria-labelledby="login-account-title">
             <div className="login-account-card__heading">
@@ -231,6 +319,20 @@ export function PlayersView({
               </div>
               {issuedAccount && <span className="status-chip">発行済み</span>}
             </div>
+
+            {issuedAccount && (
+              <label className="check-field">
+                <input
+                  type="checkbox"
+                  checked={draft["is-login-enabled"]}
+                  onChange={(event) => setDraft({
+                    ...draft,
+                    "is-login-enabled": event.target.checked,
+                  })}
+                />
+                <span>BEYRateログインを有効にする</span>
+              </label>
+            )}
 
             {!issuedAccount && (
               <label className="check-field">
@@ -301,9 +403,32 @@ export function PlayersView({
           </section>
 
           {!!error && <p className="form-error" role="alert">{error}</p>}
-          <button className="primary-action" type="submit" disabled={isBusy}>
-            {isNewPlayer ? "端末内に追加" : "変更を端末内に保存"}
-          </button>
+          <div className="player-editor-actions">
+            <button className="primary-action" type="submit" disabled={isBusy}>
+              {isNewPlayer ? "端末内に追加" : "変更を端末内に保存"}
+            </button>
+            {!!selectedPlayer && (
+              <button
+                className="danger-button"
+                type="button"
+                disabled={isBusy || !canDeletePlayer}
+                title={deleteUnavailableReason}
+                onClick={handleDeleteDraft}
+              >
+                選手を削除
+              </button>
+            )}
+          </div>
+          {!!selectedPlayer && hasTournamentHistory && (
+            <p className="field-note field-note--warning">
+              過去大会への参加履歴があるため、この選手は削除できません。必要な場合は大会参加候補から外してください。
+            </p>
+          )}
+          {!!selectedPlayer && !hasTournamentHistory && issuedAccount && (
+            <p className="field-note field-note--warning">
+              ログインアカウント発行済みのため、この選手は削除できません。利用を止める場合は「BEYRateログインを有効にする」をOFFにしてください。
+            </p>
+          )}
         </form>
       </div>
     </section>

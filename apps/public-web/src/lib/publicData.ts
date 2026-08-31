@@ -115,14 +115,8 @@ export async function refreshPublicData(): Promise<PublicDataBundle> {
     fetchJson<PublicTournamentIndexData>("/data/tournaments/index.json"),
     fetchJson<NoticesData>("/data/notices.json"),
   ]);
-  const activePlayerIds = new Set(
-    players.players
-      .filter((player) => player["is-active"])
-      .map((player) => player["player-id"]),
-  );
   const changes = await latestRatingChanges(tournaments);
   const ranking: DerivedRankingEntry[] = Object.entries(ratingState.players)
-    .filter(([playerId]) => activePlayerIds.has(playerId))
     .sort(([leftId, left], [rightId, right]) => {
       return right.rating - left.rating || leftId.localeCompare(rightId);
     })

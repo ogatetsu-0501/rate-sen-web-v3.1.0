@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   SETTLE_PINNED_ROTATION_OPTIONS,
   advancePinnedRotation,
@@ -13,6 +13,7 @@ import {
   timelineProgress,
   type PinnedRotationBody,
 } from "./openingPhysics";
+import { OPENING_CROP_LAYOUT } from "./openingCropLayout";
 
 const OPENING_DURATION_MS = 5400;
 const BASE_DROP_END_MS = 360;
@@ -33,23 +34,81 @@ const FINAL_REVEAL_END_MS = 4900;
 const SOURCE_CANVAS_SIZE = 1536;
 
 const LAYER_PATHS = {
-  "letter-b": "/brand/opening-v4/letter-b.png",
-  "letter-e-left": "/brand/opening-v4/letter-e-left.png",
-  "y-placeholder": "/brand/opening-v4/y-placeholder.png",
-  "letter-r": "/brand/opening-v4/letter-r.png",
-  "letter-a": "/brand/opening-v4/letter-a.png",
-  "letter-t": "/brand/opening-v4/letter-t.png",
-  "letter-e-right": "/brand/opening-v4/letter-e-right.png",
-  "y-split": "/brand/opening-v4/y-split.png",
-  hood: "/brand/opening-v4/hood.png",
-  eyes: "/brand/opening-v4/eyes.png",
-  frame: "/brand/opening-v4/frame.png",
-  "decoration-under-y": "/brand/opening-v4/decoration-under-y.png",
-  "letter-l-accent": "/brand/opening-v4/letter-l-accent.png",
-  "right-accent": "/brand/opening-v4/right-accent.png",
-  "center-accent": "/brand/opening-v4/center-accent.png",
-  "lightning-big": "/brand/opening-v4/lightning-big.png",
+  "letter-b": "/brand/opening-v4-trimmed/letter-b.png",
+  "letter-e-left": "/brand/opening-v4-trimmed/letter-e-left.png",
+  "y-placeholder": "/brand/opening-v4-trimmed/y-placeholder.png",
+  "letter-r": "/brand/opening-v4-trimmed/letter-r.png",
+  "letter-a": "/brand/opening-v4-trimmed/letter-a.png",
+  "letter-t": "/brand/opening-v4-trimmed/letter-t.png",
+  "letter-e-right": "/brand/opening-v4-trimmed/letter-e-right.png",
+  "y-split": "/brand/opening-v4-trimmed/y-split.png",
+  hood: "/brand/opening-v4-trimmed/hood.png",
+  eyes: "/brand/opening-v4-trimmed/eyes.png",
+  frame: "/brand/opening-v4-trimmed/frame.png",
+  "decoration-under-y": "/brand/opening-v4-trimmed/decoration-under-y.png",
+  "letter-l-accent": "/brand/opening-v4-trimmed/letter-l-accent.png",
+  "right-accent": "/brand/opening-v4-trimmed/right-accent.png",
+  "center-accent": "/brand/opening-v4-trimmed/center-accent.png",
+  "lightning-big": "/brand/opening-v4-trimmed/lightning-big.png",
 } as const;
+
+type OpeningLayerKey = keyof typeof LAYER_PATHS;
+
+interface CroppedOpeningLayerProps {
+  layerKey: OpeningLayerKey;
+  className: string;
+  style?: CSSProperties;
+}
+
+/**
+ * 透明余白を除去したPNGを、
+ * 元キャンバス上と同じ位置・回転中心へ配置します。
+ *
+ * wrapper自体もcrop矩形まで小さくすることで、
+ * 画像デコードメモリだけでなく、
+ * transform時のGPU合成面積も削減します。
+ */
+const CroppedOpeningLayer = forwardRef<
+  HTMLDivElement,
+  CroppedOpeningLayerProps
+>(
+  function CroppedOpeningLayer(
+    {
+      layerKey,
+      className,
+      style,
+    },
+    ref,
+  ) {
+    const crop =
+      OPENING_CROP_LAYOUT[layerKey];
+
+    return (
+      <div
+        ref={ref}
+        className={className}
+        data-opening-layer={layerKey}
+        style={{
+          ...style,
+          left: `${crop.left}%`,
+          top: `${crop.top}%`,
+          width: `${crop.width}%`,
+          height: `${crop.height}%`,
+          transformOrigin:
+            `${crop.originX}% ${crop.originY}%`,
+        }}
+      >
+        <img
+          className="top-opening__crop-image"
+          src={LAYER_PATHS[layerKey]}
+          alt=""
+          decoding="async"
+          draggable={false}
+        />
+      </div>
+    );
+  },
+);
 
 type PinnedLetterKey = "letter-b" | "letter-e-left" | "letter-r" | "letter-a" | "letter-t" | "letter-e-right";
 
@@ -174,20 +233,22 @@ function setLayerOpacity(element: HTMLElement | null, opacity: number): void {
 /** TOPページへ入った時だけ再生するフルスクリーンのロゴ演出です。 */
 export function TopOpeningAnimation() {
   const [isVisible, setIsVisible] = useState(true);
+  const [isOpeningReady, setIsOpeningReady] = useState(false);
+  const [loadingProgress, setLoadingProgress] = useState(0);
   const stageRef = useRef<HTMLDivElement>(null);
   const visualRef = useRef<HTMLDivElement>(null);
   const baseDropRef = useRef<HTMLDivElement>(null);
   const effectsCanvasRef = useRef<HTMLCanvasElement>(null);
   const rightImpactFlashRef = useRef<HTMLDivElement>(null);
   const splitYMotionRef = useRef<HTMLDivElement>(null);
-  const splitYFaceRef = useRef<HTMLImageElement>(null);
+  const splitYFaceRef = useRef<HTMLDivElement>(null);
   const splitYThicknessRef = useRef<HTMLDivElement>(null);
-  const placeholderYRef = useRef<HTMLImageElement>(null);
-  const hoodRef = useRef<HTMLImageElement>(null);
-  const eyesRef = useRef<HTMLImageElement>(null);
-  const lightningBigRef = useRef<HTMLImageElement>(null);
-  const accessoryRefs = useRef<Array<HTMLImageElement | null>>([]);
-  const pinnedLetterRefs = useRef<Record<PinnedLetterKey, HTMLImageElement | null>>({
+  const placeholderYRef = useRef<HTMLDivElement>(null);
+  const hoodRef = useRef<HTMLDivElement>(null);
+  const eyesRef = useRef<HTMLDivElement>(null);
+  const lightningBigRef = useRef<HTMLDivElement>(null);
+  const accessoryRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const pinnedLetterRefs = useRef<Record<PinnedLetterKey, HTMLDivElement | null>>({
     "letter-b": null,
     "letter-e-left": null,
     "letter-r": null,
@@ -231,12 +292,58 @@ const activeRightImpactFlashElement: HTMLDivElement = rightImpactFlashElement;
     const collided = new Set<string>();
     const particles: EffectParticle[] = [];
     let animationFrameId = 0;
+    let isCancelled = false;
     let startTimestamp = 0;
     let previousTimestamp = 0;
     let lastTravelSparkTimestamp = 0;
     let hasAppliedLandingImpulse = false;
     let hasSpawnedLightningSmoke = false;
     let placeholderCollisionElapsedMs = -1;
+
+    /**
+     * OPで使用する画像をすべて読み込み、ブラウザでデコードできる状態になるまで待ちます。
+     * 2000px級のレイヤーが多いスマートフォンでも、後半装飾だけ未デコードのまま
+     * タイムラインが進んでしまうことを防ぎます。
+     */
+    async function waitForOpeningImages(): Promise<void> {
+      const images = Array.from(
+        activeStageElement.querySelectorAll<HTMLImageElement>(".top-opening__crop-image"),
+      );
+      const totalImages = images.length;
+      let completedImages = 0;
+
+      if (!totalImages) {
+        setLoadingProgress(100);
+        return;
+      }
+
+      setLoadingProgress(0);
+
+      await Promise.all(
+        images.map(async (image) => {
+          if (!image.complete) {
+            await new Promise<void>((resolve) => {
+              image.addEventListener("load", () => resolve(), { once: true });
+              image.addEventListener("error", () => resolve(), { once: true });
+            });
+          }
+
+          if (!!image.decode && image.naturalWidth > 0) {
+            try {
+              await image.decode();
+            } catch {
+              // Safari等では表示可能な画像でもdecode()が失敗することがあります。
+              // 読み込み自体が完了していれば、OPを停止させず描画へ進みます。
+            }
+          }
+
+          completedImages += 1;
+          if (!isCancelled) {
+            setLoadingProgress(Math.round((completedImages / totalImages) * 100));
+          }
+        }),
+      );
+    }
 
     function resizeCanvas(): CanvasRenderingContext2D | null {
       const rect = activeStageElement.getBoundingClientRect();
@@ -620,7 +727,7 @@ function updateRightImpact(elapsedMs: number): void {
 
       if (elapsedMs < LIGHTNING_DROP_START_MS) {
         element.style.opacity = "0";
-        element.style.transform = "translateY(-132%) scaleY(1.12)";
+        element.style.transform = `translateY(${-132 * OPENING_CROP_LAYOUT["lightning-big"].translatePercentMultiplierY}%) scaleY(1.12)`;
         element.style.filter = "none";
         return;
       }
@@ -630,7 +737,7 @@ function updateRightImpact(elapsedMs: number): void {
         const fadeProgress = Math.min(1, progress * 2.25);
         const stretch = 1.12 - progress * 0.12;
         element.style.opacity = `${fadeProgress}`;
-        element.style.transform = `translateY(${-132 * (1 - progress)}%) scaleY(${stretch})`;
+        element.style.transform = `translateY(${-132 * OPENING_CROP_LAYOUT["lightning-big"].translatePercentMultiplierY * (1 - progress)}%) scaleY(${stretch})`;
         element.style.filter = "none";
         return;
       }
@@ -655,11 +762,11 @@ function updateRightImpact(elapsedMs: number): void {
       const eyesProgress = easeOutCubic(timelineProgress(elapsedMs, 2860, 3100));
       if (hoodRef.current) {
         hoodRef.current.style.opacity = `${hoodProgress}`;
-        hoodRef.current.style.transform = `translateY(${6 * (1 - hoodProgress)}%)`;
+        hoodRef.current.style.transform = `translateY(${6 * OPENING_CROP_LAYOUT.hood.translatePercentMultiplierY * (1 - hoodProgress)}%)`;
       }
       if (eyesRef.current) {
         eyesRef.current.style.opacity = `${eyesProgress}`;
-        eyesRef.current.style.transform = `translateY(${5 * (1 - eyesProgress)}%)`;
+        eyesRef.current.style.transform = `translateY(${5 * OPENING_CROP_LAYOUT.eyes.translatePercentMultiplierY * (1 - eyesProgress)}%)`;
       }
     }
 
@@ -831,9 +938,32 @@ function updateRightImpact(elapsedMs: number): void {
       animationFrameId = window.requestAnimationFrame(renderFrame);
     }
 
-    animationFrameId = window.requestAnimationFrame(renderFrame);
+    /**
+     * 画像のデコード完了後にNOW LOADING表示を閉じ、次の描画フレームから
+     * タイムラインを0msとして開始します。読み込み時間はOPの尺に含めません。
+     */
+    async function prepareAndStartOpening(): Promise<void> {
+      await waitForOpeningImages();
+      if (isCancelled) {
+        return;
+      }
+
+      setIsOpeningReady(true);
+
+      window.requestAnimationFrame(() => {
+        if (isCancelled) {
+          return;
+        }
+        startTimestamp = 0;
+        previousTimestamp = 0;
+        animationFrameId = window.requestAnimationFrame(renderFrame);
+      });
+    }
+
+    void prepareAndStartOpening();
 
     return () => {
+      isCancelled = true;
       window.cancelAnimationFrame(animationFrameId);
       document.body.classList.remove("top-opening-active");
     };
@@ -844,108 +974,97 @@ function updateRightImpact(elapsedMs: number): void {
   }
 
   return (
-    <div className="top-opening" role="presentation" aria-hidden="true">
+    <div
+      className={`top-opening${isOpeningReady ? " top-opening--ready" : ""}`}
+      role="presentation"
+      aria-hidden="true"
+    >
+      <div className="top-opening__loading">
+        <div className="top-opening__loading-spinner">
+          <span className="top-opening__loading-core" />
+        </div>
+        <p className="top-opening__loading-label">NOW LOADING...</p>
+        <p className="top-opening__loading-progress">{loadingProgress}%</p>
+        <div className="top-opening__loading-meter">
+          <span style={{ width: `${loadingProgress}%` }} />
+        </div>
+      </div>
+
       <div className="top-opening__stage" ref={stageRef}>
         <div className="top-opening__visual" ref={visualRef}>
-          <img
+          <CroppedOpeningLayer layerKey="lightning-big"
             ref={lightningBigRef}
             className="top-opening__layer top-opening__lightning-big"
-            src={LAYER_PATHS["lightning-big"]}
-            alt=""
           />
           <div className="top-opening__base-drop" ref={baseDropRef}>
-            <img
+            <CroppedOpeningLayer layerKey="letter-b"
               ref={(element) => { pinnedLetterRefs.current["letter-b"] = element; }}
               className="top-opening__layer top-opening__letter"
               style={{ transformOrigin: "23.4375% 39.3229%" }}
-              src={LAYER_PATHS["letter-b"]}
-              alt=""
-            />
-            <img
+          />
+            <CroppedOpeningLayer layerKey="letter-e-left"
               ref={(element) => { pinnedLetterRefs.current["letter-e-left"] = element; }}
               className="top-opening__layer top-opening__letter"
               style={{ transformOrigin: "36.7839% 39.3229%" }}
-              src={LAYER_PATHS["letter-e-left"]}
-              alt=""
-            />
-            <img
+          />
+            <CroppedOpeningLayer layerKey="y-placeholder"
               ref={placeholderYRef}
               className="top-opening__layer top-opening__placeholder-y"
-              src={LAYER_PATHS["y-placeholder"]}
-              alt=""
-            />
-            <img
+          />
+            <CroppedOpeningLayer layerKey="letter-r"
               ref={(element) => { pinnedLetterRefs.current["letter-r"] = element; }}
               className="top-opening__layer top-opening__letter"
               style={{ transformOrigin: "67.1224% 39.388%" }}
-              src={LAYER_PATHS["letter-r"]}
-              alt=""
-            />
-            <img
+          />
+            <CroppedOpeningLayer layerKey="letter-a"
               ref={(element) => { pinnedLetterRefs.current["letter-a"] = element; }}
               className="top-opening__layer top-opening__letter"
               style={{ transformOrigin: "67.1875% 44.0104%" }}
-              src={LAYER_PATHS["letter-a"]}
-              alt=""
-            />
-            <img
+          />
+            <CroppedOpeningLayer layerKey="letter-t"
               ref={(element) => { pinnedLetterRefs.current["letter-t"] = element; }}
               className="top-opening__layer top-opening__letter"
               style={{ transformOrigin: "77.6693% 40.5599%" }}
-              src={LAYER_PATHS["letter-t"]}
-              alt=""
-            />
-            <img
+          />
+            <CroppedOpeningLayer layerKey="letter-e-right"
               ref={(element) => { pinnedLetterRefs.current["letter-e-right"] = element; }}
               className="top-opening__layer top-opening__letter"
               style={{ transformOrigin: "83.9193% 43.75%" }}
-              src={LAYER_PATHS["letter-e-right"]}
-              alt=""
-            />
+          />
           </div>
 
           <div className="top-opening__split-y-motion" ref={splitYMotionRef}>
             <div className="top-opening__split-y-thickness" ref={splitYThicknessRef} />
-            <img
+            <CroppedOpeningLayer layerKey="y-split"
               ref={splitYFaceRef}
               className="top-opening__layer top-opening__split-y-face"
-              src={LAYER_PATHS["y-split"]}
-              alt=""
-            />
+          />
           </div>
 
-          <img ref={hoodRef} className="top-opening__layer top-opening__hood" src={LAYER_PATHS.hood} alt="" />
-          <img ref={eyesRef} className="top-opening__layer top-opening__eyes" src={LAYER_PATHS.eyes} alt="" />
+          <CroppedOpeningLayer layerKey="hood" ref={hoodRef} className="top-opening__layer top-opening__hood"
+          />
+          <CroppedOpeningLayer layerKey="eyes" ref={eyesRef} className="top-opening__layer top-opening__eyes"
+          />
 
-          <img
+          <CroppedOpeningLayer layerKey="frame"
             ref={(element) => { accessoryRefs.current[0] = element; }}
             className="top-opening__layer top-opening__accessory"
-            src={LAYER_PATHS.frame}
-            alt=""
           />
-          <img
+          <CroppedOpeningLayer layerKey="decoration-under-y"
             ref={(element) => { accessoryRefs.current[1] = element; }}
             className="top-opening__layer top-opening__accessory"
-            src={LAYER_PATHS["decoration-under-y"]}
-            alt=""
           />
-          <img
+          <CroppedOpeningLayer layerKey="letter-l-accent"
             ref={(element) => { accessoryRefs.current[2] = element; }}
             className="top-opening__layer top-opening__accessory"
-            src={LAYER_PATHS["letter-l-accent"]}
-            alt=""
           />
-          <img
+          <CroppedOpeningLayer layerKey="right-accent"
             ref={(element) => { accessoryRefs.current[3] = element; }}
             className="top-opening__layer top-opening__accessory"
-            src={LAYER_PATHS["right-accent"]}
-            alt=""
           />
-          <img
+          <CroppedOpeningLayer layerKey="center-accent"
             ref={(element) => { accessoryRefs.current[4] = element; }}
             className="top-opening__layer top-opening__accessory"
-            src={LAYER_PATHS["center-accent"]}
-            alt=""
           />
 
           <canvas

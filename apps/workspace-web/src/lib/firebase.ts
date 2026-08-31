@@ -127,13 +127,20 @@ export async function loadCommittedPlayers(): Promise<PlayerRecord[]> {
        * v3.0.xの選手ドキュメントには user-id が残っているため、初回だけlogin-idへ読み替えます。
        * 3.1.0でFirestoreへ反映した後はlogin-idへ統一されます。
        */
+      const isActive = stored["is-active"] !== false;
+      const hasLoginEnabledField = typeof stored["is-login-enabled"] === "boolean";
+      const isLoginEnabled = hasLoginEnabledField
+        ? !!stored["is-login-enabled"]
+        : isActive;
       return {
         "management-id": String(stored["management-id"] ?? ""),
         "player-name": String(stored["player-name"] ?? ""),
         "is-anonymous": !!stored["is-anonymous"],
         "login-id": String(stored["login-id"] ?? stored["user-id"] ?? ""),
         "firebase-uid": String(stored["firebase-uid"] ?? ""),
-        "is-active": stored["is-active"] !== false,
+        "is-active": isActive,
+        "is-rating-participant": stored["is-rating-participant"] !== false,
+        "is-login-enabled": isLoginEnabled,
         "created-at": String(stored["created-at"] ?? currentTimestamp()),
         "updated-at": String(stored["updated-at"] ?? currentTimestamp()),
       } satisfies PlayerRecord;
@@ -189,6 +196,7 @@ export async function applyPlayersToFirebase(
   committedPlayers: PlayerRecord[],
   dirtyPlayerIds: string[],
   credentials: PendingLoginCredential[],
+  protectedPlayerIds: Set<string>,
 ): Promise<PlayerRecord[]> {
   const { database } = getWorkspaceFirebaseClients();
   const committedById = new Map(
@@ -196,6 +204,11 @@ export async function applyPlayersToFirebase(
   );
   const credentialsById = credentialByPlayerId(credentials);
   const dirtyIdSet = new Set(dirtyPlayerIds);
+  const currentPlayerIds = new Set(players.map((player) => player["management-id"]));
+  const deletedPlayers = committedPlayers.filter((player) => {
+    return dirtyIdSet.has(player["management-id"])
+      && !currentPlayerIds.has(player["management-id"]);
+  });
   const timestamp = currentTimestamp();
   const updatedPlayers: PlayerRecord[] = [];
 
@@ -233,6 +246,21 @@ export async function applyPlayersToFirebase(
   }
 
   const batch = writeBatch(database);
+
+  /*
+   * 過去大会参加者とAuth発行済み選手はUI側で削除禁止ですが、
+   * Firestore反映側でも二重に検証し、誤った物理削除を防ぎます。
+   */
+  for (const player of deletedPlayers) {
+    if (protectedPlayerIds.has(player["management-id"])) {
+      throw new Error(`${player["player-name"]} は過去大会への参加履歴があるため削除できません。`);
+    }
+    if (!!player["firebase-uid"]) {
+      throw new Error(`${player["player-name"]} はログインアカウント発行済みのため削除できません。`);
+    }
+    batch.delete(doc(database, "players", player["management-id"]));
+  }
+
   for (const player of updatedPlayers) {
     if (!dirtyIdSet.has(player["management-id"])) {
       continue;
@@ -243,7 +271,7 @@ export async function applyPlayersToFirebase(
     }
     const account: AccountRecord = {
       "player-id": player["management-id"],
-      enabled: player["is-active"],
+      enabled: player["is-login-enabled"],
       "updated-at": timestamp,
     };
     batch.set(doc(database, "accounts", player["firebase-uid"]), account);

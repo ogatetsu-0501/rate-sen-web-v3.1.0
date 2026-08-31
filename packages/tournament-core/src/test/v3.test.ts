@@ -11,6 +11,8 @@ import type {
 import {
   buildMonthlyTournamentData,
   buildPublicPlayersData,
+  buildPublicRatingStateData,
+  buildStaticDataFiles,
   buildTournamentIndexData,
   createInitialPartsData,
   nextPartNameId,
@@ -74,6 +76,8 @@ function player(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
     "login-id": "",
     "firebase-uid": "",
     "is-active": true,
+    "is-rating-participant": true,
+    "is-login-enabled": true,
     "created-at": "2026-08-17T00:00:00Z",
     "updated-at": "2026-08-17T00:00:00Z",
     ...overrides,
@@ -206,5 +210,66 @@ describe("v3.5 monthly static data", () => {
     });
     expect(JSON.stringify(data)).not.toContain("secret-login");
     expect(JSON.stringify(data)).not.toContain("secret-uid");
+  });
+
+  it("匿名希望者はユーザー+3桁IDの公開名でplayers.jsonへ出力する", () => {
+    const data = buildPublicPlayersData([
+      player({ "management-id": "0001", "is-anonymous": true }),
+    ]);
+    expect(data.players.at(0)?.["public-name"]).toBe("ユーザー001");
+  });
+
+  it("レーティング公開対象外の選手はrating-state.json用データから除外する", () => {
+    const ratingState = {
+      version: 1,
+      "last-tournament-id": "t-0001",
+      "updated-at": "2026-08-17T02:00:00Z",
+      players: {
+        "0001": { rating: 1510, deviation: 300, volatility: 0.06, "absence-count": 0 },
+        "0002": { rating: 1490, deviation: 300, volatility: 0.06, "absence-count": 0 },
+      },
+    };
+    const data = buildPublicRatingStateData([
+      player({ "management-id": "0001" }),
+      player({ "management-id": "0002", "is-rating-participant": false }),
+    ], ratingState);
+    expect(Object.keys(data.players)).toEqual(["0001"]);
+  });
+
+  it("レーティング公開対象外の選手は月別大会JSONのratingsからも除外する", async () => {
+    const sourceTournament = tournament();
+    sourceTournament["public-ratings"] = [
+      { "player-id": "0001", rating: 1510, "rating-change": 10 },
+      { "player-id": "0002", rating: 1490, "rating-change": -10 },
+    ];
+    const ratingState = {
+      version: 1,
+      "last-tournament-id": "t-0001",
+      "updated-at": "2026-08-17T02:00:00Z",
+      players: {
+        "0001": { rating: 1510, deviation: 300, volatility: 0.06, "absence-count": 0 },
+        "0002": { rating: 1490, deviation: 300, volatility: 0.06, "absence-count": 0 },
+      },
+    };
+    const keyDocument: PrivateDataKeyDocument = {
+      "active-key-id": "private-v1",
+      keys: { "private-v1": TEST_AES_KEY },
+      "updated-at": "2026-08-17T00:00:00Z",
+    };
+    const files = await buildStaticDataFiles(
+      [
+        player({ "management-id": "0001" }),
+        player({ "management-id": "0002", "is-rating-participant": false }),
+      ],
+      [{ tournament: sourceTournament, matches: [completedMatch(7, 4)] }],
+      createInitialPartsData(),
+      ratingState,
+      keyDocument,
+    );
+    const monthly = JSON.parse(files["/data/tournaments/2026-08.json"] ?? "{}") as {
+      tournaments: Record<string, { ratings: Array<{ "player-id": string }> }>;
+    };
+    expect(monthly.tournaments["t-0001"].ratings.map((rating) => rating["player-id"]))
+      .toEqual(["0001"]);
   });
 });

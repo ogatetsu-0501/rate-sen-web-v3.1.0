@@ -3604,6 +3604,126 @@ body.top-opening-active .home-page > :not(.top-opening) {
   width: min(92vw, 86vh, 900px);
   aspect-ratio: 1;
   isolation: isolate;
+  visibility: hidden;
+  opacity: 0;
+}
+
+/*
+ * 全画像のデコードが完了するまではロゴ本体を描画せず、
+ * NOW LOADING表示だけを見せます。準備完了後は同じフレームからOPへ切り替えます。
+ */
+.top-opening--ready .top-opening__stage {
+  visibility: visible;
+  opacity: 1;
+}
+
+.top-opening__loading {
+  position: absolute;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px;
+  background: #000;
+}
+
+.top-opening--ready .top-opening__loading {
+  display: none;
+}
+
+/* メカニカルな切り欠きを持つ回転リングです。 */
+.top-opening__loading-spinner {
+  position: relative;
+  width: 76px;
+  aspect-ratio: 1;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  filter: drop-shadow(0 0 8px rgb(255 157 0 / 0.28));
+  animation: top-opening-loader-spin 0.8s steps(12, end) infinite;
+}
+
+.top-opening__loading-spinner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    #ff9d00 0deg 8deg,
+    transparent 8deg 20deg
+  );
+  -webkit-mask: radial-gradient(circle, transparent 0 54%, #000 56% 100%);
+  mask: radial-gradient(circle, transparent 0 54%, #000 56% 100%);
+}
+
+.top-opening__loading-spinner::after {
+  content: "";
+  position: absolute;
+  inset: 17px;
+  border: 1px solid rgb(255 255 255 / 0.24);
+  border-radius: 50%;
+}
+
+.top-opening__loading-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 17px;
+  height: 17px;
+  border: 2px solid #ff9d00;
+  background: rgb(255 157 0 / 0.08);
+  transform: translate(-50%, -50%) rotate(45deg);
+  box-shadow: inset 0 0 0 3px #000, 0 0 8px rgb(255 157 0 / 0.2);
+}
+
+.top-opening__loading-label,
+.top-opening__loading-progress {
+  margin: 0;
+  font-family: "Arial Narrow", "Roboto Condensed", sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.top-opening__loading-label {
+  color: #ff9d00;
+  font-size: clamp(0.9rem, 2.8vw, 1.05rem);
+}
+
+.top-opening__loading-progress {
+  min-width: 4ch;
+  color: #fff;
+  font-size: clamp(1.45rem, 6vw, 2rem);
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.top-opening__loading-meter {
+  position: relative;
+  width: min(240px, 62vw);
+  height: 6px;
+  margin-top: 4px;
+  overflow: hidden;
+  border: 1px solid rgb(255 157 0 / 0.48);
+  background: rgb(255 255 255 / 0.04);
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 100%, 8px 100%);
+}
+
+.top-opening__loading-meter > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #ff9d00, #ffd178);
+  box-shadow: 0 0 10px rgb(255 157 0 / 0.42);
+  transition: width 80ms linear;
+}
+
+@keyframes top-opening-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .top-opening__visual,
@@ -3628,13 +3748,26 @@ body.top-opening-active .home-page > :not(.top-opening) {
 
 .top-opening__layer {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
   user-select: none;
   pointer-events: none;
   will-change: transform, opacity;
+}
+
+/*
+ * PNG側の透明余白は物理的に削除済みです。
+ * wrapperもcrop矩形そのもののサイズにし、
+ * 不要なGPU合成面積を増やさないようにします。
+ */
+.top-opening__crop-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  max-width: none;
+  object-fit: fill;
+  user-select: none;
+  pointer-events: none;
 }
 
 .top-opening__letter {
@@ -3702,7 +3835,7 @@ body.top-opening-active .home-page > :not(.top-opening) {
 .top-opening__lightning-big {
   z-index: 0;
   opacity: 0;
-  transform: translateY(-132%) scaleY(1.12);
+  transform: translateY(-271.604916%) scaleY(1.12);
   filter: none;
 }
 
@@ -3740,7 +3873,7 @@ body.top-opening-active .home-page > :not(.top-opening) {
 
 @media (max-width: 760px) {
   .top-opening__stage {
-    width: min(124vw, 88vh);
+    width: min(calc(100vw - 24px), 88dvh, 900px);
   }
 }
 
@@ -4088,5 +4221,28 @@ body.top-opening-active .home-page > :not(.top-opening) {
 
   .site-footer__links {
     justify-content: flex-start;
+  }
+}
+
+
+/* v5.2.0: スマホのランキング見出しを意図した2行に固定します。 */
+.ranking-title {
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+
+.ranking-title__mobile-break {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .ranking-title {
+    font-size: clamp(3rem, 12vw, 4.8rem);
+    line-height: 0.94;
+    letter-spacing: 0.01em;
+  }
+
+  .ranking-title__mobile-break {
+    display: block;
   }
 }

@@ -35,6 +35,11 @@ async function fetchOptionalJson<T>(path: string): Promise<T | null> {
   return response.json() as Promise<T>;
 }
 
+/** 選手画面の確認用に、公開中のrating-state.jsonだけをキャッシュ無しで取得します。 */
+export async function loadPublishedRatingState(): Promise<RatingStateDocument> {
+  return fetchJson<RatingStateDocument>("/data/rating-state.json");
+}
+
 function reconstructBundle(
   tournamentId: string,
   monthlyData: MonthlyTournamentData,

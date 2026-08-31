@@ -1,0 +1,697 @@
+{
+  "version": 1,
+  "padding_px": 8,
+  "canvas_sizes": [
+    {
+      "width": 2000,
+      "height": 2000
+    }
+  ],
+  "implementation_note": "推奨実装: cropped img自体をフルキャンバス扱いにせず、100% x 100% のwrapperを残す。crop_percentでimgを元位置へ配置し、既存のrotate/translate/scaleはwrapperへ掛ける。これにより元キャンバス基準のtransform-originと% translateをそのまま維持できる。",
+  "summary": {
+    "layer_count": 16,
+    "decoded_memory_before_bytes": 256000000,
+    "decoded_memory_after_bytes": 15009316,
+    "decoded_memory_before_mib": 244.14,
+    "decoded_memory_after_mib": 14.31,
+    "decoded_memory_reduction_percent": 94.14,
+    "file_size_before_bytes": 1296776,
+    "file_size_after_bytes": 56592,
+    "file_size_reduction_percent": 95.64,
+    "all_reconstruction_checks_ok": true
+  },
+  "layers": {
+    "center-accent": {
+      "key": "center-accent",
+      "source_file": "apps/public-web/public/brand/opening-v4/center-accent.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/center-accent.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 869,
+        "top": 1115,
+        "right": 938,
+        "bottom": 1327,
+        "width": 69,
+        "height": 212
+      },
+      "crop_percent": {
+        "left": 43.45,
+        "top": 55.75,
+        "right": 46.9,
+        "bottom": 66.35,
+        "width": 3.45,
+        "height": 10.6
+      },
+      "stage_transform_origin_percent": {
+        "x": 50.0,
+        "y": 50.0
+      },
+      "cropped_transform_origin_percent": {
+        "x": 189.855072,
+        "y": -54.245283
+      },
+      "translate_percent_multiplier": {
+        "x": 28.985507,
+        "y": 9.433962
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 58512,
+      "decoded_memory_reduction_percent": 99.63,
+      "file_size_before_bytes": 79122,
+      "file_size_after_bytes": 719,
+      "file_size_reduction_percent": 99.09,
+      "visible_pixel_reconstruction_ok": true
+    },
+    "decoration-under-y": {
+      "key": "decoration-under-y",
+      "source_file": "apps/public-web/public/brand/opening-v4/decoration-under-y.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/decoration-under-y.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 758,
+        "top": 1105,
+        "right": 1077,
+        "bottom": 1345,
+        "width": 319,
+        "height": 240
+      },
+      "crop_percent": {
+        "left": 37.9,
+        "top": 55.25,
+        "right": 53.85,
+        "bottom": 67.25,
+        "width": 15.95,
+        "height": 12.0
+      },
+      "stage_transform_origin_percent": {
+        "x": 50.0,
+        "y": 50.0
+      },
+      "cropped_transform_origin_percent": {
+        "x": 75.862069,
+        "y": -43.75
+      },
+      "translate_percent_multiplier": {
+        "x": 6.269592,
+        "y": 8.333333
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 306240,
+      "decoded_memory_reduction_percent": 98.09,
+      "file_size_before_bytes": 79146,
+      "file_size_after_bytes": 2499,
+      "file_size_reduction_percent": 96.84,
+      "visible_pixel_reconstruction_ok": true
+    },
+    "eyes": {
+      "key": "eyes",
+      "source_file": "apps/public-web/public/brand/opening-v4/eyes.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/eyes.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 768,
+        "top": 904,
+        "right": 1003,
+        "bottom": 975,
+        "width": 235,
+        "height": 71
+      },
+      "crop_percent": {
+        "left": 38.4,
+        "top": 45.2,
+        "right": 50.15,
+        "bottom": 48.75,
+        "width": 11.75,
+        "height": 3.55
+      },
+      "stage_transform_origin_percent": {
+        "x": 50.0,
+        "y": 50.0
+      },
+      "cropped_transform_origin_percent": {
+        "x": 98.723404,
+        "y": 135.211268
+      },
+      "translate_percent_multiplier": {
+        "x": 8.510638,
+        "y": 28.169014
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 66740,
+      "decoded_memory_reduction_percent": 99.58,
+      "file_size_before_bytes": 78774,
+      "file_size_after_bytes": 732,
+      "file_size_reduction_percent": 99.07,
+      "visible_pixel_reconstruction_ok": true
+    },
+    "frame": {
+      "key": "frame",
+      "source_file": "apps/public-web/public/brand/opening-v4/frame.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/frame.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 55,
+        "top": 405,
+        "right": 1945,
+        "bottom": 1595,
+        "width": 1890,
+        "height": 1190
+      },
+      "crop_percent": {
+        "left": 2.75,
+        "top": 20.25,
+        "right": 97.25,
+        "bottom": 79.75,
+        "width": 94.5,
+        "height": 59.5
+      },
+      "stage_transform_origin_percent": {
+        "x": 50.0,
+        "y": 50.0
+      },
+      "cropped_transform_origin_percent": {
+        "x": 50.0,
+        "y": 50.0
+      },
+      "translate_percent_multiplier": {
+        "x": 1.058201,
+        "y": 1.680672
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 8996400,
+      "decoded_memory_reduction_percent": 43.77,
+      "file_size_before_bytes": 88984,
+      "file_size_after_bytes": 18415,
+      "file_size_reduction_percent": 79.31,
+      "visible_pixel_reconstruction_ok": true
+    },
+    "hood": {
+      "key": "hood",
+      "source_file": "apps/public-web/public/brand/opening-v4/hood.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/hood.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 652,
+        "top": 546,
+        "right": 1120,
+        "bottom": 1070,
+        "width": 468,
+        "height": 524
+      },
+      "crop_percent": {
+        "left": 32.6,
+        "top": 27.3,
+        "right": 56.0,
+        "bottom": 53.5,
+        "width": 23.4,
+        "height": 26.2
+      },
+      "stage_transform_origin_percent": {
+        "x": 50.0,
+        "y": 50.0
+      },
+      "cropped_transform_origin_percent": {
+        "x": 74.358974,
+        "y": 86.641221
+      },
+      "translate_percent_multiplier": {
+        "x": 4.273504,
+        "y": 3.816794
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 980928,
+      "decoded_memory_reduction_percent": 93.87,
+      "file_size_before_bytes": 102041,
+      "file_size_after_bytes": 12950,
+      "file_size_reduction_percent": 87.31,
+      "visible_pixel_reconstruction_ok": true
+    },
+    "letter-a": {
+      "key": "letter-a",
+      "source_file": "apps/public-web/public/brand/opening-v4/letter-a.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/letter-a.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 1339,
+        "top": 875,
+        "right": 1531,
+        "bottom": 1130,
+        "width": 192,
+        "height": 255
+      },
+      "crop_percent": {
+        "left": 66.95,
+        "top": 43.75,
+        "right": 76.55,
+        "bottom": 56.5,
+        "width": 9.6,
+        "height": 12.75
+      },
+      "stage_transform_origin_percent": {
+        "x": 67.1875,
+        "y": 44.0104
+      },
+      "cropped_transform_origin_percent": {
+        "x": 2.473958,
+        "y": 2.042353
+      },
+      "translate_percent_multiplier": {
+        "x": 10.416667,
+        "y": 7.843137
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 195840,
+      "decoded_memory_reduction_percent": 98.78,
+      "file_size_before_bytes": 76875,
+      "file_size_after_bytes": 901,
+      "file_size_reduction_percent": 98.83,
+      "visible_pixel_reconstruction_ok": true
+    },
+    "letter-b": {
+      "key": "letter-b",
+      "source_file": "apps/public-web/public/brand/opening-v4/letter-b.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/letter-b.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 216,
+        "top": 783,
+        "right": 476,
+        "bottom": 1130,
+        "width": 260,
+        "height": 347
+      },
+      "crop_percent": {
+        "left": 10.8,
+        "top": 39.15,
+        "right": 23.8,
+        "bottom": 56.5,
+        "width": 13.0,
+        "height": 17.35
+      },
+      "stage_transform_origin_percent": {
+        "x": 23.4375,
+        "y": 39.3229
+      },
+      "cropped_transform_origin_percent": {
+        "x": 97.211538,
+        "y": 0.996542
+      },
+      "translate_percent_multiplier": {
+        "x": 7.692308,
+        "y": 5.763689
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 360880,
+      "decoded_memory_reduction_percent": 97.74,
+      "file_size_before_bytes": 77697,
+      "file_size_after_bytes": 1326,
+      "file_size_reduction_percent": 98.29,
+      "visible_pixel_reconstruction_ok": true
+    },
+    "letter-e-left": {
+      "key": "letter-e-left",
+      "source_file": "apps/public-web/public/brand/opening-v4/letter-e-left.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/letter-e-left.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 497,
+        "top": 783,
+        "right": 739,
+        "bottom": 1130,
+        "width": 242,
+        "height": 347
+      },
+      "crop_percent": {
+        "left": 24.85,
+        "top": 39.15,
+        "right": 36.95,
+        "bottom": 56.5,
+        "width": 12.1,
+        "height": 17.35
+      },
+      "stage_transform_origin_percent": {
+        "x": 36.7839,
+        "y": 39.3229
+      },
+      "cropped_transform_origin_percent": {
+        "x": 98.627273,
+        "y": 0.996542
+      },
+      "translate_percent_multiplier": {
+        "x": 8.264463,
+        "y": 5.763689
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 335896,
+      "decoded_memory_reduction_percent": 97.9,
+      "file_size_before_bytes": 76036,
+      "file_size_after_bytes": 934,
+      "file_size_reduction_percent": 98.77,
+      "visible_pixel_reconstruction_ok": true
+    },
+    "letter-e-right": {
+      "key": "letter-e-right",
+      "source_file": "apps/public-web/public/brand/opening-v4/letter-e-right.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/letter-e-right.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 1678,
+        "top": 875,
+        "right": 1860,
+        "bottom": 1130,
+        "width": 182,
+        "height": 255
+      },
+      "crop_percent": {
+        "left": 83.9,
+        "top": 43.75,
+        "right": 93.0,
+        "bottom": 56.5,
+        "width": 9.1,
+        "height": 12.75
+      },
+      "stage_transform_origin_percent": {
+        "x": 83.9193,
+        "y": 43.75
+      },
+      "cropped_transform_origin_percent": {
+        "x": 0.212088,
+        "y": 0.0
+      },
+      "translate_percent_multiplier": {
+        "x": 10.989011,
+        "y": 7.843137
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 185640,
+      "decoded_memory_reduction_percent": 98.84,
+      "file_size_before_bytes": 76907,
+      "file_size_after_bytes": 843,
+      "file_size_reduction_percent": 98.9,
+      "visible_pixel_reconstruction_ok": true
+    },
+    "letter-l-accent": {
+      "key": "letter-l-accent",
+      "source_file": "apps/public-web/public/brand/opening-v4/letter-l-accent.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/letter-l-accent.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 1081,
+        "top": 782,
+        "right": 1164,
+        "bottom": 1130,
+        "width": 83,
+        "height": 348
+      },
+      "crop_percent": {
+        "left": 54.05,
+        "top": 39.1,
+        "right": 58.2,
+        "bottom": 56.5,
+        "width": 4.15,
+        "height": 17.4
+      },
+      "stage_transform_origin_percent": {
+        "x": 50.0,
+        "y": 50.0
+      },
+      "cropped_transform_origin_percent": {
+        "x": -97.590361,
+        "y": 62.643678
+      },
+      "translate_percent_multiplier": {
+        "x": 24.096386,
+        "y": 5.747126
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 115536,
+      "decoded_memory_reduction_percent": 99.28,
+      "file_size_before_bytes": 77273,
+      "file_size_after_bytes": 548,
+      "file_size_reduction_percent": 99.29,
+      "visible_pixel_reconstruction_ok": true
+    },
+    "letter-r": {
+      "key": "letter-r",
+      "source_file": "apps/public-web/public/brand/opening-v4/letter-r.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/letter-r.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 1081,
+        "top": 782,
+        "right": 1348,
+        "bottom": 1130,
+        "width": 267,
+        "height": 348
+      },
+      "crop_percent": {
+        "left": 54.05,
+        "top": 39.1,
+        "right": 67.4,
+        "bottom": 56.5,
+        "width": 13.35,
+        "height": 17.4
+      },
+      "stage_transform_origin_percent": {
+        "x": 67.1224,
+        "y": 39.388
+      },
+      "cropped_transform_origin_percent": {
+        "x": 97.920599,
+        "y": 1.655172
+      },
+      "translate_percent_multiplier": {
+        "x": 7.490637,
+        "y": 5.747126
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 371664,
+      "decoded_memory_reduction_percent": 97.68,
+      "file_size_before_bytes": 77239,
+      "file_size_after_bytes": 1357,
+      "file_size_reduction_percent": 98.24,
+      "visible_pixel_reconstruction_ok": true
+    },
+    "letter-t": {
+      "key": "letter-t",
+      "source_file": "apps/public-web/public/brand/opening-v4/letter-t.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/letter-t.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 1548,
+        "top": 804,
+        "right": 1690,
+        "bottom": 1130,
+        "width": 142,
+        "height": 326
+      },
+      "crop_percent": {
+        "left": 77.4,
+        "top": 40.2,
+        "right": 84.5,
+        "bottom": 56.5,
+        "width": 7.1,
+        "height": 16.3
+      },
+      "stage_transform_origin_percent": {
+        "x": 77.6693,
+        "y": 40.5599
+      },
+      "cropped_transform_origin_percent": {
+        "x": 3.792958,
+        "y": 2.207975
+      },
+      "translate_percent_multiplier": {
+        "x": 14.084507,
+        "y": 6.134969
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 185168,
+      "decoded_memory_reduction_percent": 98.84,
+      "file_size_before_bytes": 76801,
+      "file_size_after_bytes": 902,
+      "file_size_reduction_percent": 98.83,
+      "visible_pixel_reconstruction_ok": true
+    },
+    "lightning-big": {
+      "key": "lightning-big",
+      "source_file": "apps/public-web/public/brand/opening-v4/lightning-big.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/lightning-big.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 1565,
+        "top": 279,
+        "right": 1884,
+        "bottom": 1251,
+        "width": 319,
+        "height": 972
+      },
+      "crop_percent": {
+        "left": 78.25,
+        "top": 13.95,
+        "right": 94.2,
+        "bottom": 62.55,
+        "width": 15.95,
+        "height": 48.6
+      },
+      "stage_transform_origin_percent": {
+        "x": 50.0,
+        "y": 50.0
+      },
+      "cropped_transform_origin_percent": {
+        "x": -177.115987,
+        "y": 74.176955
+      },
+      "translate_percent_multiplier": {
+        "x": 6.269592,
+        "y": 2.057613
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 1240272,
+      "decoded_memory_reduction_percent": 92.25,
+      "file_size_before_bytes": 86274,
+      "file_size_after_bytes": 5257,
+      "file_size_reduction_percent": 93.91,
+      "visible_pixel_reconstruction_ok": true
+    },
+    "right-accent": {
+      "key": "right-accent",
+      "source_file": "apps/public-web/public/brand/opening-v4/right-accent.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/right-accent.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 1571,
+        "top": 892,
+        "right": 1684,
+        "bottom": 1112,
+        "width": 113,
+        "height": 220
+      },
+      "crop_percent": {
+        "left": 78.55,
+        "top": 44.6,
+        "right": 84.2,
+        "bottom": 55.6,
+        "width": 5.65,
+        "height": 11.0
+      },
+      "stage_transform_origin_percent": {
+        "x": 50.0,
+        "y": 50.0
+      },
+      "cropped_transform_origin_percent": {
+        "x": -505.309735,
+        "y": 49.090909
+      },
+      "translate_percent_multiplier": {
+        "x": 17.699115,
+        "y": 9.090909
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 99440,
+      "decoded_memory_reduction_percent": 99.38,
+      "file_size_before_bytes": 78824,
+      "file_size_after_bytes": 632,
+      "file_size_reduction_percent": 99.2,
+      "visible_pixel_reconstruction_ok": true
+    },
+    "y-placeholder": {
+      "key": "y-placeholder",
+      "source_file": "apps/public-web/public/brand/opening-v4/y-placeholder.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/y-placeholder.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 734,
+        "top": 783,
+        "right": 1038,
+        "bottom": 1130,
+        "width": 304,
+        "height": 347
+      },
+      "crop_percent": {
+        "left": 36.7,
+        "top": 39.15,
+        "right": 51.9,
+        "bottom": 56.5,
+        "width": 15.2,
+        "height": 17.35
+      },
+      "stage_transform_origin_percent": {
+        "x": 44.3359,
+        "y": 47.6563
+      },
+      "cropped_transform_origin_percent": {
+        "x": 50.236184,
+        "y": 49.027666
+      },
+      "translate_percent_multiplier": {
+        "x": 6.578947,
+        "y": 5.763689
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 421952,
+      "decoded_memory_reduction_percent": 97.36,
+      "file_size_before_bytes": 79849,
+      "file_size_after_bytes": 3079,
+      "file_size_reduction_percent": 96.14,
+      "visible_pixel_reconstruction_ok": true
+    },
+    "y-split": {
+      "key": "y-split",
+      "source_file": "apps/public-web/public/brand/opening-v4/y-split.png",
+      "output_file": "apps/public-web/public/brand/opening-v4-trimmed/y-split.png",
+      "source_width": 2000,
+      "source_height": 2000,
+      "crop": {
+        "left": 657,
+        "top": 733,
+        "right": 1115,
+        "bottom": 1327,
+        "width": 458,
+        "height": 594
+      },
+      "crop_percent": {
+        "left": 32.85,
+        "top": 36.65,
+        "right": 55.75,
+        "bottom": 66.35,
+        "width": 22.9,
+        "height": 29.7
+      },
+      "stage_transform_origin_percent": {
+        "x": 44.2708,
+        "y": 51.4974
+      },
+      "cropped_transform_origin_percent": {
+        "x": 49.872489,
+        "y": 49.991246
+      },
+      "translate_percent_multiplier": {
+        "x": 4.366812,
+        "y": 3.367003
+      },
+      "decoded_memory_before_bytes": 16000000,
+      "decoded_memory_after_bytes": 1088208,
+      "decoded_memory_reduction_percent": 93.2,
+      "file_size_before_bytes": 84934,
+      "file_size_after_bytes": 5498,
+      "file_size_reduction_percent": 93.53,
+      "visible_pixel_reconstruction_ok": true
+    }
+  }
+}
