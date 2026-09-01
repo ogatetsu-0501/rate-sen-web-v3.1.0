@@ -36,6 +36,11 @@ const PersonalResultsView = lazy(async () => {
   return { default: module.PersonalResultsView };
 });
 
+const ToolsView = lazy(async () => {
+  const module = await import("./features/tools/ToolsView");
+  return { default: module.ToolsView };
+});
+
 /** URLハッシュから表示ページを決定します。 */
 function initialPage(): PageKey {
   const hashValue = window.location.hash.replace("#", "");
@@ -136,6 +141,13 @@ export default function App() {
     }
     if (currentPage === "tournament-history") {
       return <TournamentHistoryView tournaments={publicData.tournaments.tournaments} playerNames={playerNames} />;
+    }
+    if (currentPage === "tools") {
+      return (
+        <Suspense fallback={<div className="data-panel loading-state" role="status">ツールを準備しています…</div>}>
+          <ToolsView />
+        </Suspense>
+      );
     }
     if (currentPage === "personal-results") {
       return (

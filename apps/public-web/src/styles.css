@@ -4246,3 +4246,52 @@ body.top-opening-active .home-page > :not(.top-opening) {
     display: block;
   }
 }
+
+/* --------------------------------------------------------------------------
+   v5.5.4: モバイルナビゲーションの縦スクロール対応
+   本文は固定したまま、画面高に収まらないメニューだけをスクロール可能にします。
+   CLOSEボタンはヘッダー側にあるため、従来どおり画面上部に残ります。
+   -------------------------------------------------------------------------- */
+@media (max-width: 960px) {
+  .navigation-overlay {
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .navigation-overlay__inner {
+    height: 100dvh;
+    max-height: 100dvh;
+    box-sizing: border-box;
+    overflow-x: clip;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* 画面高が低い端末では、デザインを崩さない範囲で項目を少し詰めます。 */
+@media (max-width: 680px) and (max-height: 760px) {
+  .navigation-overlay__inner {
+    gap: 14px;
+    padding-top: 84px;
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+
+  .navigation-overlay__heading {
+    gap: 4px;
+    padding-bottom: 12px;
+  }
+
+  .navigation-link {
+    min-height: 76px;
+  }
+
+  .navigation-link__label {
+    gap: 3px;
+  }
+
+  .navigation-link__label strong {
+    font-size: clamp(1.85rem, 10vw, 2.75rem);
+  }
+}

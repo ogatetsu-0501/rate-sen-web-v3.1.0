@@ -24,6 +24,10 @@ import {
   buildBlankLeagueTemplates,
   createEmptyGroupAssignments,
 } from "./blankTournamentTemplate";
+import {
+  participantSlotLabel,
+  preliminaryLeagueDisplayName,
+} from "./preliminaryDisplay";
 import type { TournamentUpdateInput } from "./types";
 
 interface TournamentsViewProps {
@@ -70,7 +74,10 @@ function formatCapacityPreview(
   }
   const capacities = leagueCapacitiesFor(participantCount, leagueCount);
   return capacities
-    .map((capacity, index) => `${String.fromCharCode(65 + index)} ${capacity}名`)
+    .map((capacity, index) => {
+      const groupName = PRELIMINARY_GROUPS[index];
+      return `${preliminaryLeagueDisplayName(leagueCount, groupName)} ${capacity}名`;
+    })
     .join(" / ");
 }
 
@@ -365,7 +372,7 @@ export function TournamentsView({
       || uniqueEditAssignedPlayerIds.size !== editParticipantIds.length
       || editParticipantIds.some((playerId) => !uniqueEditAssignedPlayerIds.has(playerId));
     if (hasIncompleteEditAssignments) {
-      setError("参加者をA1/A2…の全ての枠へ1人ずつ配置してください。");
+      setError("参加者をA/B/C…の全ての枠へ1人ずつ配置してください。");
       return;
     }
 
@@ -439,7 +446,7 @@ export function TournamentsView({
       || uniqueAssignedPlayerIds.size !== participantCount
       || participantIds.some((playerId) => !uniqueAssignedPlayerIds.has(playerId));
     if (hasIncompleteAssignments) {
-      setError("選択した参加者をA1/A2…の全ての枠へ1人ずつ配置してください。");
+      setError("選択した参加者をA/B/C…の全ての枠へ1人ずつ配置してください。");
       return;
     }
 
@@ -638,7 +645,7 @@ export function TournamentsView({
               <legend>グループ配置</legend>
               <div className="group-assignment-heading">
                 <p className="field-note">
-                  現在レート順を基準に、同レートとリーグ境界だけを抽選してA1/A2…へ配置します。抽選後も各枠は手動変更できます。
+                  現在レート順を基準に、同レートとリーグ境界だけを抽選してA/B/C…へ配置します。抽選後も各枠は手動変更できます。
                 </p>
                 <button
                   className="secondary-action"
@@ -656,10 +663,10 @@ export function TournamentsView({
                   }
                   return (
                     <div className="group-assignment-card" key={groupName}>
-                      <h4>{groupName}グループ</h4>
+                      <h4>{preliminaryLeagueDisplayName(leagueCount, groupName)}</h4>
                       {slots.map((assignedPlayerId, slotIndex) => (
                         <label key={`${groupName}-${slotIndex + 1}`}>
-                          <span>{groupName}{slotIndex + 1}</span>
+                          <span>{participantSlotLabel(slotIndex)}</span>
                           <select
                             value={assignedPlayerId}
                             onChange={(event) => assignPlayerToGroupSlot(
@@ -719,7 +726,7 @@ export function TournamentsView({
               <p className="section-kicker">BLANK SHEETS</p>
               <h3>空欄の総当たり表</h3>
               <p className="field-note">
-                人名欄は空欄です。参加者を選ぶ前に印刷でき、A1/A2…の枠番号に合わせて現地で名前を書き込めます。
+                人名欄は空欄です。参加者を選ぶ前に印刷でき、A/B/C…の枠記号に合わせて現地で名前を書き込めます。
               </p>
             </div>
             <button className="primary-action" type="button" onClick={printBlankLeagueSheets}>
@@ -732,6 +739,7 @@ export function TournamentsView({
                 tournamentName={name.trim()}
                 heldOn={heldOn}
                 groupName={template.groupName}
+                leagueCount={leagueCount}
                 playerIds={template.playerIds}
                 matches={template.matches}
                 key={template.groupName}
@@ -823,7 +831,7 @@ export function TournamentsView({
             <legend>グループ配置</legend>
             <div className="group-assignment-heading">
               <p className="field-note">
-                大会作成時と同じ境界抽選でA1/A2…へ再配置できます。配置を変えると対戦構造を再生成します。
+                大会作成時と同じ境界抽選でA/B/C…へ再配置できます。配置を変えると対戦構造を再生成します。
               </p>
               <button
                 className="secondary-action"
@@ -841,10 +849,10 @@ export function TournamentsView({
                 }
                 return (
                   <div className="group-assignment-card" key={groupName}>
-                    <h4>{groupName}グループ</h4>
+                    <h4>{preliminaryLeagueDisplayName(editLeagueCount, groupName)}</h4>
                     {slots.map((assignedPlayerId, slotIndex) => (
                       <label key={`edit-${groupName}-${slotIndex + 1}`}>
-                        <span>{groupName}{slotIndex + 1}</span>
+                        <span>{participantSlotLabel(slotIndex)}</span>
                         <select
                           value={assignedPlayerId}
                           onChange={(event) => assignEditPlayerToGroupSlot(

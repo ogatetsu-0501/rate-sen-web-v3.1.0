@@ -1,13 +1,19 @@
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import type {
   PreliminaryGroupName,
+  PreliminaryLeagueCount,
   ScheduledMatch,
 } from "@shared/types";
+import {
+  participantSlotLabel,
+  preliminaryLeagueDisplayName,
+} from "@workspace/features/tournaments/preliminaryDisplay";
 
 interface LeagueSheetProps {
   tournamentName: string;
   heldOn: string;
   groupName: PreliminaryGroupName;
+  leagueCount: PreliminaryLeagueCount;
   playerIds: string[];
   matches: ScheduledMatch[];
 }
@@ -30,22 +36,22 @@ function matchupKey(player1Id: string, player2Id: string): string {
 }
 
 function slotLabel(
-  groupName: PreliminaryGroupName,
   playerIds: string[],
   playerId: string,
 ): string {
   const playerIndex = playerIds.indexOf(playerId);
-  return `${groupName}${playerIndex + 1}`;
+  return participantSlotLabel(playerIndex);
 }
 
 /**
  * 1リーグをA4横1枚で印刷します。
- * 運営現場で参加者名を書き込めるよう、名前は印字せずA1/A2…の枠番号だけ表示します。
+ * 運営現場で参加者名を書き込めるよう、名前は印字せずA/B/C…の枠記号だけ表示します。
  */
 export function LeagueSheet({
   tournamentName,
   heldOn,
   groupName,
+  leagueCount,
   playerIds,
   matches,
 }: LeagueSheetProps) {
@@ -71,7 +77,7 @@ export function LeagueSheet({
           <h3>{tournamentName || "大会名"}</h3>
           <p>{heldOn || "開催日"}</p>
         </div>
-        <strong>{groupName}グループ</strong>
+        <strong>{preliminaryLeagueDisplayName(leagueCount, groupName)}</strong>
       </header>
 
       <div className="league-sheet__body">
@@ -92,7 +98,7 @@ export function LeagueSheet({
                 {playerIds.map((playerId) => (
                   <th className="league-sheet__opponent-name" key={playerId}>
                     <span className="league-sheet__slot-label">
-                      {slotLabel(groupName, playerIds, playerId)}
+                      {slotLabel(playerIds, playerId)}
                     </span>
                     <span className="league-sheet__name-write-space" aria-hidden="true" />
                   </th>
@@ -117,14 +123,19 @@ export function LeagueSheet({
                 <tr key={rowPlayerId}>
                   <th className="league-sheet__row-name">
                     <span className="league-sheet__slot-label">
-                      {slotLabel(groupName, playerIds, rowPlayerId)}
+                      {slotLabel(playerIds, rowPlayerId)}
                     </span>
                     <span className="league-sheet__name-write-space" aria-hidden="true" />
                   </th>
                   {playerIds.map((columnPlayerId) => {
+                    // セルごとの行側・列側記号を先に確定し、表示方向を一貫させます。
                     const isSelf = rowPlayerId === columnPlayerId;
                     const match = matchesByPair.get(matchupKey(rowPlayerId, columnPlayerId));
                     const hasMatch = !isSelf && !!match;
+                    const rowLabel = slotLabel(playerIds, rowPlayerId);
+                    const columnLabel = slotLabel(playerIds, columnPlayerId);
+                    const scoreGuideLabel = `( ${rowLabel} - ${columnLabel} )`;
+
                     return (
                       <td
                         className={hasMatch
@@ -135,21 +146,52 @@ export function LeagueSheet({
                         {hasMatch ? (
                           <>
                             <span className="league-sheet__order-number">{match["match-order"]}</span>
-                            <span className="league-sheet__mark-space" aria-hidden="true" />
-                            <span className="league-sheet__score-area" aria-label="得失点記入欄">
+                            <span className="league-sheet__entry-guide" aria-hidden="true">
+                              <span className="league-sheet__result-owner">{rowLabel}</span>
+
+                              {/*
+                                元の得失点SVGと同じ 280:56 の比率で描画します。
+                                セル横幅100%・セル縦幅50%の枠へSVGを収めることで、
+                                横幅か縦幅半分の先に到達した側を基準に等比縮尺されます。
+                              */}
                               <svg
-                                className="league-sheet__score-space"
-                                viewBox="0 0 82 44"
+                                className="league-sheet__score-guide"
+                                data-score-guide={scoreGuideLabel}
                                 preserveAspectRatio="xMidYMid meet"
-                                aria-hidden="true"
+                                viewBox="0 0 280 56"
                               >
+                                <text className="league-sheet__score-guide-mark" x="24" y="28">(</text>
                                 <text
-                                  x="41"
-                                  y="22"
+                                  className="league-sheet__score-guide-label"
                                   textAnchor="middle"
-                                  dominantBaseline="middle"
+                                  x="88"
+                                  y="28"
                                 >
-                                  ( - )
+                                  {rowLabel}
+                                </text>
+                                <text
+                                  className="league-sheet__score-guide-mark"
+                                  textAnchor="middle"
+                                  x="140"
+                                  y="28"
+                                >
+                                  -
+                                </text>
+                                <text
+                                  className="league-sheet__score-guide-label"
+                                  textAnchor="middle"
+                                  x="192"
+                                  y="28"
+                                >
+                                  {columnLabel}
+                                </text>
+                                <text
+                                  className="league-sheet__score-guide-mark"
+                                  textAnchor="end"
+                                  x="256"
+                                  y="28"
+                                >
+                                  )
                                 </text>
                               </svg>
                             </span>
@@ -179,11 +221,11 @@ export function LeagueSheet({
               <li key={`${groupName}-${match["match-order"]}-${matchIndex}`}>
                 <span className="league-sheet__schedule-order">{match["match-order"]}</span>
                 <span className="league-sheet__schedule-player">
-                  {slotLabel(groupName, playerIds, match["player-1-management-id"])}
+                  {slotLabel(playerIds, match["player-1-management-id"])}
                 </span>
                 <b>vs</b>
                 <span className="league-sheet__schedule-player">
-                  {slotLabel(groupName, playerIds, match["player-2-management-id"])}
+                  {slotLabel(playerIds, match["player-2-management-id"])}
                 </span>
               </li>
             ))}

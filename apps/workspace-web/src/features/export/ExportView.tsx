@@ -59,8 +59,8 @@ export function ExportView({
             </button>
           </div>
           <p className="print-note no-print">
-            人名欄は空欄です。A1/A2…の枠へ現地で名前を書き込んでください。
-            1リーグにつきA4横1枚で、右側の対戦順も同じ枠番号で表示します。
+            人名欄は空欄です。A/B/C…の枠へ現地で名前を書き込んでください。
+            1リーグにつきA4横1枚で、右側の対戦順も同じ枠記号で表示します。
             連戦回数: {consecutiveMatchCount(preliminaryMatches)}
           </p>
 
@@ -75,6 +75,7 @@ export function ExportView({
                   tournamentName={bundle.tournament["tournament-name"]}
                   heldOn={bundle.tournament["held-on"]}
                   groupName={groupName}
+                  leagueCount={bundle.tournament["preliminary-league-count"]}
                   playerIds={playerIds}
                   matches={bundle.matches}
                   key={groupName}

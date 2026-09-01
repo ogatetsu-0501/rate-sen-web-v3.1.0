@@ -22,6 +22,7 @@ import {
   validatePreliminaryResultsComplete,
 } from "@core/index";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
+import { preliminaryLeagueDisplayName } from "@workspace/features/tournaments/preliminaryDisplay";
 
 interface MatchEntryViewProps {
   players: PlayerRecord[];
@@ -330,8 +331,10 @@ export function MatchEntryView({
         <div className="match-list-panel">
           {inputOrderedMatches.map((match, index) => {
             const isPreliminary = match["round-name"] === PRELIMINARY_ROUND;
-            const contextLabel = isPreliminary
-              ? `${match["group-name"]}グループ`
+            const groupName = match["group-name"];
+            const hasGroupName = !!groupName;
+            const contextLabel = isPreliminary && hasGroupName
+              ? preliminaryLeagueDisplayName(bundle.tournament["preliminary-league-count"], groupName)
               : match["round-name"];
             return (
               <button
@@ -369,7 +372,10 @@ export function MatchEntryView({
             <div className="score-card__meta">
               <span>入力 {currentInputIndex + 1}/{inputOrderedMatches.length}</span>
               <strong>{currentMatch["group-name"]
-                ? `${currentMatch["group-name"]}グループ・対戦順 #${currentMatch["match-order"]}`
+                ? `${preliminaryLeagueDisplayName(
+                    bundle.tournament["preliminary-league-count"],
+                    currentMatch["group-name"],
+                  )}・対戦順 #${currentMatch["match-order"]}`
                 : currentMatch["round-name"]}</strong>
             </div>
 
@@ -447,7 +453,7 @@ export function MatchEntryView({
             const standings = calculateGroupStandings(bundle.tournament, bundle.matches, groupName);
             return (
               <article className="standings-card" key={groupName}>
-                <h3>{groupName}グループ</h3>
+                <h3>{preliminaryLeagueDisplayName(bundle.tournament["preliminary-league-count"], groupName)}</h3>
                 <ol>
                   {standings.map((standing) => (
                     <li key={standing["management-id"]}>
@@ -491,7 +497,7 @@ export function MatchEntryView({
               }
               return (
                 <div className="janken-group" key={groupName}>
-                  <h3>{groupName}グループ</h3>
+                  <h3>{preliminaryLeagueDisplayName(bundle.tournament["preliminary-league-count"], groupName)}</h3>
                   {playerIds.map((playerId, index) => (
                     <div className="janken-row" key={playerId}>
                       <span>{index + 1}</span>

@@ -310,7 +310,8 @@ button { touch-action: manipulation; }
 .league-sheet__header > strong { color: #f2c94c; font-size: 1.05rem; }
 .league-sheet__body {
   display: grid;
-  grid-template-columns: minmax(720px, 1fr) minmax(250px, 0.32fr);
+  /* 対戦順は中身に必要な幅だけ使い、残りを総当たり表へ渡します。 */
+  grid-template-columns: minmax(720px, 1fr) max-content;
   align-items: stretch;
   min-width: 1000px;
 }
@@ -370,31 +371,46 @@ button { touch-action: manipulation; }
 .league-sheet__disabled-mark { font-size: 1rem; }
 .league-sheet__summary-cell { background: #10141a; }
 .league-sheet__schedule {
+  width: max-content;
+  min-width: 0;
   border-left: 1px solid #303744;
   padding: 12px;
   background: #10141a;
 }
 .league-sheet__schedule-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
+  /* 見出しを縦に積み、横幅を対戦行より不必要に広げないようにします。 */
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 2px;
   margin-bottom: 8px;
 }
 .league-sheet__schedule-heading h4 { margin: 0; font-size: 1rem; }
 .league-sheet__schedule-heading span { color: #8793a4; font-size: 0.72rem; }
-.league-sheet__schedule ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+.league-sheet__schedule ol {
+  width: max-content;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 3px;
+}
 .league-sheet__schedule li {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto minmax(0, 1fr);
+  /* 試合番号だけ最低限の桁幅を取り、A vs B は内容幅のまま表示します。 */
+  grid-template-columns: 2.5ch max-content max-content max-content;
   align-items: center;
   gap: 4px;
   min-height: 24px;
   border-bottom: 1px solid #27303b;
   font-size: 0.72rem;
 }
-.league-sheet__schedule-order { color: #f2c94c; font-weight: 900; }
-.league-sheet__schedule-player { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.league-sheet__schedule-order {
+  color: #f2c94c;
+  font-weight: 900;
+  text-align: right;
+}
+.league-sheet__schedule-player { white-space: nowrap; }
 .league-sheet__schedule li b { color: #697587; font-size: 0.62rem; }
 
 @media (max-width: 820px) {
@@ -450,7 +466,8 @@ button { touch-action: manipulation; }
   .league-sheet__header p { color: #000; font-size: 8pt; }
   .league-sheet__header > strong { color: #000; font-size: 11pt; }
   .league-sheet__body {
-    grid-template-columns: minmax(0, 1fr) 72mm;
+    /* 印刷時も対戦順は内容幅だけにして、総当たり表を最大限広げます。 */
+    grid-template-columns: minmax(0, 1fr) max-content;
     gap: 3mm;
     min-width: 0;
     height: 183mm;
@@ -489,7 +506,7 @@ button { touch-action: manipulation; }
   .league-sheet__schedule-heading span { color: #000; font-size: 6.5pt; }
   .league-sheet__schedule ol { gap: 0; }
   .league-sheet__schedule li {
-    grid-template-columns: 7mm minmax(0, 1fr) 5mm minmax(0, 1fr);
+    grid-template-columns: 3ch max-content max-content max-content;
     gap: 0.7mm;
     min-height: 6.4mm;
     border-bottom: 0.2mm solid #999;
@@ -1417,7 +1434,7 @@ button { touch-action: manipulation; }
 /* --------------------------------------------------------------------------
    v5.4.2: 印刷帳票のA4横固定・枠番号位置・抽選UI
    A4本体を297mm×210mmで固定し、その内側5mmを安全余白として使います。
-   ヘッダー行/列のA1…は右上、得失点記入欄はセル幅いっぱいに広げます。
+   ヘッダー行/列のA/B/C…は右上、得失点記入欄はセル幅いっぱいに広げます。
    -------------------------------------------------------------------------- */
 .group-assignment-heading {
   display: flex;
@@ -1473,9 +1490,9 @@ button { touch-action: manipulation; }
 }
 
 /*
- * 得失点欄はセル横幅100%×セル縦幅50%の領域を使います。
- * SVG内の文字自体もviewBox近くまで大きくして、横幅と半分の縦幅の
- * どちらか先に当たる側を上限として自動的に収まるようにします。
+ * 得失点欄の「(      -      )」は1枚のSVG画像として扱います。
+ * 画像の表示領域をセル横幅100%・セル縦幅50%に固定し、object-fit: containで
+ * 「横幅」または「縦幅の半分」の先に制限へ到達する側まで等比拡大します。
  */
 .league-sheet__score-area {
   position: absolute;
@@ -1487,16 +1504,12 @@ button { touch-action: manipulation; }
 }
 
 .league-sheet__score-space {
+  display: block;
   width: 100%;
   height: 50%;
-  overflow: visible;
-}
-
-.league-sheet__score-space text {
-  fill: currentColor;
-  font-family: inherit;
-  font-size: 44px;
-  font-weight: 700;
+  object-fit: contain;
+  object-position: center;
+  filter: invert(1);
 }
 
 @media (max-width: 820px) {
@@ -1512,7 +1525,7 @@ button { touch-action: manipulation; }
 
 @page {
   size: 297mm 210mm;
-  margin: 0;
+  margin: 2mm;
 }
 
 @media print {
@@ -1534,33 +1547,34 @@ button { touch-action: manipulation; }
   }
 
   /*
-   * A4横297mm×210mmの内側に、296mm×209mmの帳票を1枚だけ置きます。
-   * プリンタ/PDFドライバの丸め誤差で1pxだけ次ページへ送られることを避けるため、
-   * 四辺に0.5mmの安全域を残します。
+   * A4横の物理サイズをページ側へ任せ、帳票は印刷可能領域より1mmだけ低くします。
+   * 「ほぼ210mmの要素 + break-after」の組み合わせはChrome系印刷で丸め誤差により
+   * 空白ページを作ることがあるため、改ページは2枚目以降のbreak-beforeで行います。
    */
   .league-sheet {
     box-sizing: border-box;
-    width: 296mm;
-    height: 209mm;
-    max-height: 209mm;
+    width: 100%;
+    height: 205mm;
+    max-height: 205mm;
     display: grid;
     grid-template-rows: 14mm minmax(0, 1fr);
-    margin: 0.5mm auto;
-    padding: 5mm;
+    margin: 0;
+    padding: 3mm;
     overflow: hidden;
     break-inside: avoid-page;
     page-break-inside: avoid;
-    break-after: page;
-    page-break-after: always;
+    break-after: auto;
+    page-break-after: auto;
     border: 0;
     border-radius: 0;
     background: #fff;
     color: #000;
   }
 
-  .league-sheet:last-child {
-    break-after: auto;
-    page-break-after: auto;
+  .league-sheets > .league-sheet + .league-sheet,
+  body.print-blank-league-template .blank-league-template__sheets > .league-sheet + .league-sheet {
+    break-before: page;
+    page-break-before: always;
   }
 
   .league-sheet__header {
@@ -1627,11 +1641,82 @@ button { touch-action: manipulation; }
   .league-sheet__score-space {
     width: 100%;
     height: 50%;
+    object-fit: contain;
+    object-position: center;
+    filter: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   v5.5.1: 総当たり表の記入方向ガイド
+   上段は○×を書く対象、下段は薄い参加者記号と濃い括弧・ハイフンで得失点の左右を示します。
+   -------------------------------------------------------------------------- */
+.league-sheet__entry-guide {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  align-items: stretch;
+  justify-items: stretch;
+  pointer-events: none;
+}
+
+.league-sheet__result-owner {
+  align-self: end;
+  justify-self: center;
+  padding-bottom: 3px;
+  color: #d7dde6;
+  font-size: 0.82rem;
+  font-weight: 900;
+  line-height: 1;
+  opacity: 0.28;
+}
+
+/*
+ * 下段ガイドは、元の score-slot.svg と同じ 280:56 の比率を使います。
+ * セルの下半分（高さ50%）と横幅100%の両方を上限にし、
+ * preserveAspectRatio="meet" で先に上限へ達した側に合わせて等比縮尺します。
+ */
+.league-sheet__score-guide {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 800;
+}
+
+.league-sheet__score-guide-label,
+.league-sheet__score-guide-mark {
+  dominant-baseline: middle;
+}
+
+.league-sheet__score-guide-label {
+  fill: #d7dde6;
+  font-size: 40px;
+  opacity: 0.28;
+}
+
+.league-sheet__score-guide-mark {
+  fill: #68717e;
+  font-size: 46px;
+  opacity: 0.78;
+}
+
+@media print {
+  .league-sheet__result-owner {
+    padding-bottom: 0.8mm;
+    color: #d9d9d9;
+    font-size: 7pt;
+    opacity: 1;
   }
 
-  .league-sheet__score-space text {
-    fill: #000;
-    font-size: 44px;
-    font-weight: 700;
+  .league-sheet__score-guide-label {
+    fill: #d9d9d9;
+    opacity: 1;
+  }
+
+  .league-sheet__score-guide-mark {
+    fill: #7a7a7a;
+    opacity: 1;
   }
 }

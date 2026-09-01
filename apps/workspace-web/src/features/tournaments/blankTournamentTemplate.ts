@@ -79,7 +79,7 @@ export function buildBlankLeagueTemplates(
   });
 }
 
-/** 手動配置用に、各グループのA1/A2…枠を空文字で作ります。 */
+/** 手動配置用に、各リーグのA/B/C…枠数ぶん空文字を作ります。 */
 export function createEmptyGroupAssignments(
   participantCount: number,
   leagueCount: PreliminaryLeagueCount,

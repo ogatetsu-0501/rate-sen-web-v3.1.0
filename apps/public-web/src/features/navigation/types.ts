@@ -5,6 +5,7 @@ export type PageKey =
   | "ranking"
   | "tournament-history"
   | "personal-results"
+  | "tools"
   | "terms"
   | "privacy"
   | "about"
