@@ -130,6 +130,10 @@ function createPreliminaryMatches(
   tournament: TournamentRecord,
   timestamp: string,
 ): MatchRecord[] {
+  const tournamentFormat = tournament["tournament-format"] ?? "league-and-tournament";
+  if (tournamentFormat === "tournament-only") {
+    return [];
+  }
   return buildPreliminarySchedule(tournament).map((scheduledMatch) => ({
     "match-id": `match-${crypto.randomUUID()}`,
     "player-1-management-id": scheduledMatch["player-1-management-id"],
@@ -445,13 +449,17 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
 
   async function handleCreateTournament(bundle: TournamentBundle) {
     await runBusy(async () => {
+      const tournamentFormat = bundle.tournament["tournament-format"] ?? "league-and-tournament";
+      const createdBundle = tournamentFormat === "tournament-only"
+        ? ensureNextFinalMatch(bundle)
+        : bundle;
       setData((currentData) => ({
         ...currentData,
-        tournaments: [bundle, ...currentData.tournaments],
+        tournaments: [createdBundle, ...currentData.tournaments],
       }));
-      setSelectedTournamentId(bundle.tournament["tournament-id"]);
+      setSelectedTournamentId(createdBundle.tournament["tournament-id"]);
       setCurrentPage("beys");
-    }, "大会・総当たり表・対戦順を端末内へ作成しました。次に採用ベイを登録してください。");
+    }, "大会の対戦構造を端末内へ作成しました。次に採用ベイを登録してください。");
   }
 
   async function handleUpdateTournament(input: TournamentUpdateInput) {
@@ -464,6 +472,10 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
 
     const participantsChanged = participantKey(targetBundle.tournament["participant-ids"])
       !== participantKey(input["participant-ids"]);
+    const currentTournamentFormat = targetBundle.tournament["tournament-format"] ?? "league-and-tournament";
+    const formatChanged = currentTournamentFormat !== input["tournament-format"];
+    const seedChanged = (targetBundle.tournament["tournament-seed-player-ids"] ?? []).join(":")
+      !== input["tournament-seed-player-ids"].join(":");
     const leagueCountChanged = targetBundle.tournament["preliminary-league-count"]
       !== input["preliminary-league-count"];
     const matchCountChanged = targetBundle.tournament["preliminary-match-count"]
@@ -474,7 +486,9 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
       return (targetBundle.tournament["preliminary-groups"][groupName] ?? []).join(":")
         !== (input["preliminary-groups"][groupName] ?? []).join(":");
     });
-    const structureChanged = participantsChanged
+    const structureChanged = formatChanged
+      || seedChanged
+      || participantsChanged
       || leagueCountChanged
       || matchCountChanged
       || finalsModeChanged
@@ -482,7 +496,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
     const dateChanged = targetBundle.tournament["held-on"] !== input["held-on"];
     let successMessage = "大会情報を端末内へ保存しました。";
     if (structureChanged) {
-      successMessage = "大会形式を変更し、リーグ・総当たり表・対戦順を再生成しました。採用ベイを確認してください。";
+      successMessage = "大会形式を変更し、対戦構造を再生成しました。採用ベイを確認してください。";
     } else if (dateChanged && targetBundle.tournament["finalized-at"]) {
       successMessage = "開催日を変更し、全確定大会のレートを再計算しました。";
     }
@@ -507,8 +521,11 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
           "tournament-name": input["tournament-name"],
           "held-on": input["held-on"],
           "participant-ids": [...input["participant-ids"]],
+          "tournament-format": input["tournament-format"],
+          "tournament-seed-player-ids": [...input["tournament-seed-player-ids"]],
           "preliminary-league-count": input["preliminary-league-count"],
           "preliminary-match-count": input["preliminary-match-count"],
+          "grants-next-placement-rating-protection": input["grants-next-placement-rating-protection"],
           "finals-advance-mode": input["finals-advance-mode"],
           "preliminary-groups": Object.fromEntries(
             PRELIMINARY_GROUPS.map((groupName) => [
@@ -526,10 +543,13 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
           "updated-at": timestamp,
           revision: targetBundle.tournament.revision + 1,
         };
-        const resetBundle: TournamentBundle = {
+        const baseResetBundle: TournamentBundle = {
           tournament: resetTournament,
           matches: createPreliminaryMatches(resetTournament, timestamp),
         };
+        const resetBundle = input["tournament-format"] === "tournament-only"
+          ? ensureNextFinalMatch(baseResetBundle)
+          : baseResetBundle;
         let nextData = replaceTournamentBundle(data, resetBundle);
         if (wasFinalized) {
           nextData = recalculateWorkspaceData(nextData);
@@ -545,8 +565,11 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
         "tournament-name": input["tournament-name"],
         "held-on": input["held-on"],
         "participant-ids": [...input["participant-ids"]],
+        "tournament-format": input["tournament-format"],
+        "tournament-seed-player-ids": [...input["tournament-seed-player-ids"]],
         "preliminary-league-count": input["preliminary-league-count"],
         "preliminary-match-count": input["preliminary-match-count"],
+        "grants-next-placement-rating-protection": input["grants-next-placement-rating-protection"],
         "finals-advance-mode": input["finals-advance-mode"],
         "placement-player-ids": placementIdsForParticipants(
           input["placement-player-ids"],
@@ -660,8 +683,10 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
         return;
       }
 
-      if (!!updatedBundle.tournament["preliminary-finalized-at"]
-        && match["round-name"] !== PRELIMINARY_ROUND) {
+      const tournamentFormat = updatedBundle.tournament["tournament-format"] ?? "league-and-tournament";
+      const canAdvanceFinalTournament = tournamentFormat === "tournament-only"
+        || !!updatedBundle.tournament["preliminary-finalized-at"];
+      if (canAdvanceFinalTournament && match["round-name"] !== PRELIMINARY_ROUND) {
         updatedBundle = ensureNextFinalMatch(updatedBundle);
       }
       setData((currentData) => replaceTournamentBundle(currentData, updatedBundle));
@@ -671,11 +696,15 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
   }
 
   async function handleFinalizePreliminary(tournament: TournamentRecord, matches: MatchRecord[]) {
+    const tournamentFormat = tournament["tournament-format"] ?? "league-and-tournament";
+    const successMessage = tournamentFormat === "league-only"
+      ? "総当たり順位を確定しました。大会順位を確認して確定してください。"
+      : "予選順位を確定し、決勝カードを作成しました。";
     await runBusy(async () => {
       let updatedBundle: TournamentBundle = { tournament, matches };
       updatedBundle = ensureNextFinalMatch(updatedBundle);
       setData((currentData) => replaceTournamentBundle(currentData, updatedBundle));
-    }, "予選順位を確定し、決勝カードを作成しました。");
+    }, successMessage);
   }
 
   async function handleFinalizeTournament(bundle: TournamentBundle) {
@@ -914,6 +943,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
         )}
         {currentPage === "export" && (
           <ExportView
+            players={data.players}
             tournaments={data.tournaments}
             selectedTournamentId={selectedTournamentId}
             onSelectTournament={setSelectedTournamentId}

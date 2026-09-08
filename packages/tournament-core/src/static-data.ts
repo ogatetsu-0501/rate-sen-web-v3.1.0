@@ -163,6 +163,8 @@ function buildMonthlyPublicEntry(
     "tournament-name": tournament["tournament-name"],
     "held-on": tournament["held-on"],
     "participant-ids": [...tournament["participant-ids"]],
+    "tournament-format": tournament["tournament-format"] ?? "league-and-tournament",
+    "tournament-seed-player-ids": [...(tournament["tournament-seed-player-ids"] ?? [])],
     "preliminary-league-count": tournament["preliminary-league-count"],
     "preliminary-match-count": tournament["preliminary-match-count"],
     "finals-advance-mode": tournament["finals-advance-mode"],
@@ -181,7 +183,7 @@ function buildMonthlyPublicEntry(
 }
 
 /**
- * 月ごとに公開部分を平文、スコアと採用ベイだけを1つの共通鍵で暗号化します。
+ * 月ごとに公開部分を平文、スコア・採用ベイ・運営専用設定を1つの共通鍵で暗号化します。
  * 物理ファイルは月単位ですが、復号後も大会IDごとの論理構造を維持します。
  */
 export async function buildMonthlyTournamentData(
@@ -202,6 +204,7 @@ export async function buildMonthlyTournamentData(
     privateData.tournaments[tournament["tournament-id"]] = {
       results: privateResults(matches),
       "bey-entries": structuredClone(tournament["bey-entries"]),
+      "grants-next-placement-rating-protection": !!tournament["grants-next-placement-rating-protection"],
     };
   }
 

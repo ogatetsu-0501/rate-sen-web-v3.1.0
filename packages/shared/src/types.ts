@@ -7,6 +7,7 @@ import type {
 export type PreliminaryGroupName = (typeof PRELIMINARY_GROUPS)[number];
 export type PreliminaryLeagueCount = 1 | 2 | 3;
 export type FinalsAdvanceMode = "standard" | "balanced";
+export type TournamentFormat = "league-and-tournament" | "league-only" | "tournament-only";
 export type FinalRoundName = (typeof FINAL_ROUNDS)[number];
 export type RoundName = typeof PRELIMINARY_ROUND | FinalRoundName;
 
@@ -46,8 +47,11 @@ export interface TournamentRecord {
   "tournament-name": string;
   "held-on": string;
   "participant-ids": string[];
+  "tournament-format"?: TournamentFormat;
+  "tournament-seed-player-ids"?: string[];
   "preliminary-league-count": PreliminaryLeagueCount;
   "preliminary-match-count": number;
+  "grants-next-placement-rating-protection"?: boolean;
   "finals-advance-mode": FinalsAdvanceMode;
   "preliminary-groups": Partial<Record<PreliminaryGroupName, string[]>>;
   "group-janken-orders": Partial<Record<PreliminaryGroupName, string[]>>;
@@ -216,6 +220,8 @@ export interface MonthlyTournamentEntry {
   "tournament-name": string;
   "held-on": string;
   "participant-ids": string[];
+  "tournament-format"?: TournamentFormat;
+  "tournament-seed-player-ids"?: string[];
   "preliminary-league-count": PreliminaryLeagueCount;
   "preliminary-match-count": number;
   "finals-advance-mode": FinalsAdvanceMode;
@@ -235,6 +241,7 @@ export interface MonthlyTournamentEntry {
 export interface MonthlyTournamentPrivateEntry {
   results: Record<string, [number, number]>;
   "bey-entries": TournamentBeyEntries;
+  "grants-next-placement-rating-protection"?: boolean;
 }
 
 export interface MonthlyTournamentPrivateData {

@@ -1,6 +1,7 @@
 import {
-  MIN_PARTICIPANTS,
   MAX_MATCH_SCORE,
+  MAX_TOURNAMENT_ONLY_PARTICIPANTS,
+  MIN_PARTICIPANTS,
 } from "@shared/constants";
 import type { MatchRecord, PlayerRecord, TournamentRecord } from "@shared/types";
 import { availablePreliminaryMatchCounts } from "./league";
@@ -66,6 +67,29 @@ export function validateTournament(tournament: TournamentRecord): void {
   const isTooFew = participantCount < MIN_PARTICIPANTS;
   if (isTooFew) {
     throw new Error(`大会参加者は${MIN_PARTICIPANTS}名以上にしてください。`);
+  }
+
+  const tournamentFormat = tournament["tournament-format"] ?? "league-and-tournament";
+  const isTournamentOnly = tournamentFormat === "tournament-only";
+  const isLeagueOnly = tournamentFormat === "league-only";
+
+  if (isTournamentOnly) {
+    const isTooManyTournamentParticipants = participantCount > MAX_TOURNAMENT_ONLY_PARTICIPANTS;
+    if (isTooManyTournamentParticipants) {
+      throw new Error(`トーナメントのみの大会は${MAX_TOURNAMENT_ONLY_PARTICIPANTS}名以下にしてください。`);
+    }
+    const seedPlayerIds = tournament["tournament-seed-player-ids"] ?? [];
+    const hasInvalidSeeds = seedPlayerIds.length !== participantCount
+      || new Set(seedPlayerIds).size !== participantCount
+      || tournament["participant-ids"].some((playerId) => !seedPlayerIds.includes(playerId));
+    if (hasInvalidSeeds) {
+      throw new Error("トーナメントのシード配置を参加者全員分設定してください。");
+    }
+    return;
+  }
+
+  if (isLeagueOnly && tournament["preliminary-league-count"] !== 1) {
+    throw new Error("総当たりのみの大会は1リーグで開催してください。");
   }
 
   const availableMatchCounts = availablePreliminaryMatchCounts(

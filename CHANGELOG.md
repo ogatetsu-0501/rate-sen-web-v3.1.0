@@ -1,13 +1,13 @@
-# 対戦順レスポンシブ幅パッチ
+# rate-sen-web v5.5.7 追加パッチ
 
-## 変更内容
-- 対戦順の列を固定 `250px` / `72mm` で確保する実装を廃止
-- CSS Grid の `max-content` を使い、対戦行の内容に必要な幅だけ確保
-- 対戦行は `試合番号 + A + vs + B` の内容幅でレイアウト
-- 「対戦順」と「○試合」は縦配置に変更し、見出しが右列を不必要に広げないよう調整
-- 右列が縮んだ分、総当たり表が自動的に広がる
-- 公開版・管理者版、画面・印刷の両方を同じ方針に統一
+## 対象
+- v5.5.6 参加者名簿パッチ適用済み環境
+
+## 修正内容
+- 参加者名簿の列見出しを `出欠` から `出欠確認` に変更
+- 既存テスト `ParticipantRosterSheet.test.tsx` の期待値と画面表示を一致
 
 ## 変更ファイル
-- `apps/workspace-web/src/styles.css`
-- `apps/public-web/src/features/tools/styles.css`
+- `apps/workspace-web/src/features/export/ParticipantRosterSheet.tsx`
+- `package.json`
+- `package-lock.json`

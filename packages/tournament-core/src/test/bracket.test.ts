@@ -5,7 +5,7 @@ import type {
   PreliminaryLeagueCount,
   TournamentRecord,
 } from "@shared/types";
-import { nextFinalsMatch } from "@core/index";
+import { derivePlacements, nextFinalsMatch } from "@core/index";
 
 function tournament(
   groups: Partial<Record<"A" | "B" | "C", string[]>>,
@@ -109,5 +109,73 @@ describe("finals bracket", () => {
 
     const afterZero = [completed("0回戦", "C3", "B3")];
     expect(pair(nextFinalsMatch(target, afterZero))).toBe("A1:C3");
+  });
+});
+
+
+describe("tournament-only seeded bracket", () => {
+  function seededTournament(seedIds: string[]): TournamentRecord {
+    return {
+      "tournament-id": "t-seeded",
+      "tournament-name": "シード大会",
+      "held-on": "2026-09-08",
+      "participant-ids": [...seedIds],
+      "tournament-format": "tournament-only",
+      "tournament-seed-player-ids": [...seedIds],
+      "preliminary-league-count": 1,
+      "preliminary-match-count": 0,
+      "finals-advance-mode": "standard",
+      "preliminary-groups": {},
+      "group-janken-orders": {},
+      "confirmed-preliminary-rankings": {},
+      "preliminary-finalized-at": "",
+      "placement-player-ids": [],
+      "bey-entries": {},
+      "finalized-at": "",
+      "created-at": "2026-09-08T00:00:00Z",
+      "updated-at": "2026-09-08T00:00:00Z",
+      revision: 1,
+    };
+  }
+
+  it("8人では上位シード同士が後半まで当たらない", () => {
+    const target = seededTournament(["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"]);
+    const matches: MatchRecord[] = [];
+
+    expect(pair(nextFinalsMatch(target, matches))).toBe("S1:S8");
+    matches.push(completed("準々決勝", "S1", "S8"));
+    expect(pair(nextFinalsMatch(target, matches))).toBe("S4:S5");
+    matches.push(completed("準々決勝", "S4", "S5"));
+    expect(pair(nextFinalsMatch(target, matches))).toBe("S2:S7");
+    matches.push(completed("準々決勝", "S2", "S7"));
+    expect(pair(nextFinalsMatch(target, matches))).toBe("S3:S6");
+    matches.push(completed("準々決勝", "S3", "S6"));
+
+    expect(pair(nextFinalsMatch(target, matches))).toBe("S1:S4");
+    matches.push(completed("準決勝", "S1", "S4"));
+    expect(pair(nextFinalsMatch(target, matches))).toBe("S2:S3");
+    matches.push(completed("準決勝", "S2", "S3"));
+
+    expect(pair(nextFinalsMatch(target, matches))).toBe("S4:S3");
+    matches.push(completed("3位決定戦", "S4", "S3"));
+    expect(pair(nextFinalsMatch(target, matches))).toBe("S1:S2");
+  });
+
+  it("3人大会はBYEを処理し、準決勝敗者を3位にする", () => {
+    const target = seededTournament(["S1", "S2", "S3"]);
+    const matches = [
+      completed("準決勝", "S2", "S3"),
+      completed("決勝", "S1", "S2"),
+    ];
+    expect(derivePlacements(target, matches)).toEqual(["S1", "S2", "S3"]);
+  });
+});
+
+describe("league-only placements", () => {
+  it("1リーグの確定順位をそのまま最終順位にする", () => {
+    const target = tournament({ A: ["A1", "A2", "A3", "A4", "A5"] }, 1);
+    target["tournament-format"] = "league-only";
+    expect(derivePlacements(target, [])).toEqual(["A1", "A2", "A3", "A4"]);
+    expect(nextFinalsMatch(target, [])).toBeNull();
   });
 });

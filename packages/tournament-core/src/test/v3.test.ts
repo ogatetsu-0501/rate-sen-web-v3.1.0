@@ -174,8 +174,10 @@ describe("v3.5 player login draft", () => {
 });
 
 describe("v3.5 monthly static data", () => {
-  it("indexに月を持ち、月ファイルのスコアと採用ベイだけをまとめて暗号化する", async () => {
-    const bundle = { tournament: tournament(), matches: [completedMatch(7, 4)] };
+  it("indexに月を持ち、月ファイルのスコア・採用ベイ・運営設定だけをまとめて暗号化する", async () => {
+    const sourceTournament = tournament();
+    sourceTournament["grants-next-placement-rating-protection"] = true;
+    const bundle = { tournament: sourceTournament, matches: [completedMatch(7, 4)] };
     const index = buildTournamentIndexData([bundle]);
     expect(index.tournaments.at(0)?.month).toBe("2026-08");
 
@@ -188,6 +190,7 @@ describe("v3.5 monthly static data", () => {
     expect(monthly["private-data"]["key-id"]).toBe("private-v1");
     expect(monthly.tournaments["t-0001"].matches.at(0)?.["player-1-id"]).toBe("0001");
     expect(monthly.tournaments["t-0001"]).not.toHaveProperty("bey-entries");
+    expect(monthly.tournaments["t-0001"]).not.toHaveProperty("grants-next-placement-rating-protection");
     expect(monthly.tournaments["t-0001"].matches.at(0)).not.toHaveProperty("player-1-score");
 
     const decrypted = await decryptJson<MonthlyTournamentPrivateData>(
@@ -197,6 +200,8 @@ describe("v3.5 monthly static data", () => {
     expect(decrypted.tournaments["t-0001"].results["m-001"]).toEqual([7, 4]);
     expect(decrypted.tournaments["t-0001"]["bey-entries"]["0001"].at(0)?.parts)
       .toEqual(["Lo-0001", "Ra-0001", "Bi-0001"]);
+    expect(decrypted.tournaments["t-0001"]["grants-next-placement-rating-protection"])
+      .toBe(true);
   });
 
   it("players.jsonには公開名と有効状態だけを出しログイン情報を含めない", () => {

@@ -7,6 +7,7 @@ import type {
   PlayerRecord,
   PreliminaryLeagueCount,
   RatingState,
+  TournamentFormat,
   TournamentRecord,
 } from "@shared/types";
 import {
@@ -16,6 +17,8 @@ import {
   buildPreliminarySchedule,
   defaultPreliminaryMatchCount,
   leagueCapacitiesFor,
+  preliminaryAssignmentRatingStates,
+  seedTournamentPlayers,
   validateTournament,
 } from "@core/index";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
@@ -42,6 +45,12 @@ interface TournamentsViewProps {
 }
 
 const LEAGUE_COUNT_OPTIONS: PreliminaryLeagueCount[] = [1, 2, 3];
+
+const TOURNAMENT_FORMAT_LABELS: Record<TournamentFormat, string> = {
+  "league-and-tournament": "総当たり＋トーナメント",
+  "league-only": "総当たりのみ",
+  "tournament-only": "トーナメントのみ",
+};
 
 function createTournamentId(heldOn: string): string {
   const datePart = heldOn.replaceAll("-", "") || "undated";
@@ -81,6 +90,17 @@ function formatCapacityPreview(
     .join(" / ");
 }
 
+
+function tournamentStructureLabel(tournament: TournamentRecord): string {
+  const tournamentFormat = tournament["tournament-format"] ?? "league-and-tournament";
+  if (tournamentFormat === "tournament-only") {
+    return "トーナメントのみ";
+  }
+  if (tournamentFormat === "league-only") {
+    return `総当たりのみ / ${tournament["preliminary-match-count"]}試合`;
+  }
+  return `${tournament["preliminary-league-count"]}リーグ / ${tournament["preliminary-match-count"]}試合 / 決勝あり`;
+}
 /** 大会作成、参加者選択、リーグ編成・試合数・決勝方式の設定を行います。 */
 export function TournamentsView({
   players,
@@ -99,9 +119,11 @@ export function TournamentsView({
   const [groupAssignments, setGroupAssignments] = useState(() => {
     return createEmptyGroupAssignments(0, 1);
   });
+  const [tournamentFormat, setTournamentFormat] = useState<TournamentFormat>("league-and-tournament");
   const [leagueCount, setLeagueCount] = useState<PreliminaryLeagueCount>(1);
   const [matchCount, setMatchCount] = useState(0);
   const [finalsMode, setFinalsMode] = useState<FinalsAdvanceMode>("standard");
+  const [grantsNextPlacementRatingProtection, setGrantsNextPlacementRatingProtection] = useState(false);
   const [error, setError] = useState("");
 
   const [editTournamentId, setEditTournamentId] = useState("");
@@ -111,34 +133,61 @@ export function TournamentsView({
   const [editGroupAssignments, setEditGroupAssignments] = useState(() => {
     return createEmptyGroupAssignments(0, 1);
   });
+  const [editTournamentFormat, setEditTournamentFormat] = useState<TournamentFormat>("league-and-tournament");
+  const [editTournamentSeedPlayerIds, setEditTournamentSeedPlayerIds] = useState<string[]>([]);
   const [editLeagueCount, setEditLeagueCount] = useState<PreliminaryLeagueCount>(1);
   const [editMatchCount, setEditMatchCount] = useState(0);
   const [editFinalsMode, setEditFinalsMode] = useState<FinalsAdvanceMode>("standard");
+  const [editGrantsNextPlacementRatingProtection, setEditGrantsNextPlacementRatingProtection] = useState(false);
   const [editPlacements, setEditPlacements] = useState<string[]>(["", "", "", ""]);
 
   const activePlayers = useMemo(() => {
     return players.filter((player) => player["is-active"]);
   }, [players]);
+  const hasPreliminary = tournamentFormat !== "tournament-only";
+  const hasFinalTournament = tournamentFormat !== "league-only";
+  const editHasPreliminary = editTournamentFormat !== "tournament-only";
+  const editHasFinalTournament = editTournamentFormat !== "league-only";
+
   const availableLeagueCounts = useMemo(() => {
+    if (!hasPreliminary) {
+      return [];
+    }
+    if (tournamentFormat === "league-only") {
+      return [1] as PreliminaryLeagueCount[];
+    }
     return availablePreliminaryLeagueCounts(participantCount);
-  }, [participantCount]);
+  }, [hasPreliminary, participantCount, tournamentFormat]);
   const availableMatchCounts = useMemo(() => {
-    return availablePreliminaryMatchCounts(participantCount, leagueCount);
-  }, [participantCount, leagueCount]);
+    return hasPreliminary
+      ? availablePreliminaryMatchCounts(participantCount, leagueCount)
+      : [];
+  }, [hasPreliminary, participantCount, leagueCount]);
   const editAvailableLeagueCounts = useMemo(() => {
+    if (!editHasPreliminary) {
+      return [];
+    }
+    if (editTournamentFormat === "league-only") {
+      return [1] as PreliminaryLeagueCount[];
+    }
     return availablePreliminaryLeagueCounts(editParticipantIds.length);
-  }, [editParticipantIds.length]);
+  }, [editHasPreliminary, editParticipantIds.length, editTournamentFormat]);
   const editAvailableMatchCounts = useMemo(() => {
-    return availablePreliminaryMatchCounts(editParticipantIds.length, editLeagueCount);
-  }, [editParticipantIds.length, editLeagueCount]);
+    return editHasPreliminary
+      ? availablePreliminaryMatchCounts(editParticipantIds.length, editLeagueCount)
+      : [];
+  }, [editHasPreliminary, editParticipantIds.length, editLeagueCount]);
   const blankLeagueTemplates = useMemo(() => {
+    if (!hasPreliminary) {
+      return [];
+    }
     return buildBlankLeagueTemplates(
       participantCount,
       leagueCount,
       matchCount,
       normalizedFinalsMode(leagueCount, finalsMode),
     );
-  }, [participantCount, leagueCount, matchCount, finalsMode]);
+  }, [hasPreliminary, participantCount, leagueCount, matchCount, finalsMode]);
 
   const assignedPlayerIds = useMemo(() => {
     return PRELIMINARY_GROUPS.flatMap((groupName) => {
@@ -160,6 +209,8 @@ export function TournamentsView({
     setEditName(target.tournament["tournament-name"]);
     setEditHeldOn(target.tournament["held-on"]);
     setEditParticipantIds([...target.tournament["participant-ids"]]);
+    setEditTournamentFormat(target.tournament["tournament-format"] ?? "league-and-tournament");
+    setEditTournamentSeedPlayerIds([...(target.tournament["tournament-seed-player-ids"] ?? [])]);
     setEditGroupAssignments(Object.fromEntries(
       PRELIMINARY_GROUPS.map((groupName) => [
         groupName,
@@ -169,6 +220,9 @@ export function TournamentsView({
     setEditLeagueCount(target.tournament["preliminary-league-count"]);
     setEditMatchCount(target.tournament["preliminary-match-count"]);
     setEditFinalsMode(target.tournament["finals-advance-mode"]);
+    setEditGrantsNextPlacementRatingProtection(
+      !!target.tournament["grants-next-placement-rating-protection"],
+    );
     setEditPlacements(Array.from({ length: 4 }, (_, index) => {
       return target.tournament["placement-player-ids"][index] ?? "";
     }));
@@ -196,11 +250,22 @@ export function TournamentsView({
     }
   }
 
-  function updateCreateFormat(nextParticipantCount: number, requestedLeagueCount = leagueCount) {
-    const selectedLeagueCount = nextLeagueCount(
-      nextParticipantCount,
-      requestedLeagueCount,
-    );
+  function updateCreateFormat(
+    nextParticipantCount: number,
+    requestedLeagueCount = leagueCount,
+    requestedFormat = tournamentFormat,
+  ) {
+    if (requestedFormat === "tournament-only") {
+      setLeagueCount(1);
+      setMatchCount(0);
+      setFinalsMode("standard");
+      setGroupAssignments({});
+      return;
+    }
+
+    const selectedLeagueCount = requestedFormat === "league-only"
+      ? 1
+      : nextLeagueCount(nextParticipantCount, requestedLeagueCount);
     setLeagueCount(selectedLeagueCount);
     setMatchCount(defaultPreliminaryMatchCount(
       nextParticipantCount,
@@ -208,6 +273,12 @@ export function TournamentsView({
     ));
     setFinalsMode((current) => normalizedFinalsMode(selectedLeagueCount, current));
     setGroupAssignments(createEmptyGroupAssignments(nextParticipantCount, selectedLeagueCount));
+  }
+
+  function changeTournamentFormat(nextFormat: TournamentFormat) {
+    setTournamentFormat(nextFormat);
+    updateCreateFormat(participantCount, leagueCount, nextFormat);
+    setError("");
   }
 
   function changeParticipantCount(nextParticipantCount: number) {
@@ -223,17 +294,36 @@ export function TournamentsView({
   function updateEditFormat(
     nextParticipantIds: string[],
     requestedLeagueCount = editLeagueCount,
+    requestedFormat = editTournamentFormat,
   ) {
-    const selectedLeagueCount = nextLeagueCount(
-      nextParticipantIds.length,
-      requestedLeagueCount,
-    );
+    if (requestedFormat === "tournament-only") {
+      setEditLeagueCount(1);
+      setEditMatchCount(0);
+      setEditFinalsMode("standard");
+      setEditGroupAssignments({});
+      return;
+    }
+
+    const selectedLeagueCount = requestedFormat === "league-only"
+      ? 1
+      : nextLeagueCount(nextParticipantIds.length, requestedLeagueCount);
     setEditLeagueCount(selectedLeagueCount);
     setEditMatchCount(defaultPreliminaryMatchCount(
       nextParticipantIds.length,
       selectedLeagueCount,
     ));
     setEditFinalsMode((current) => normalizedFinalsMode(selectedLeagueCount, current));
+    setEditGroupAssignments(createEmptyGroupAssignments(
+      nextParticipantIds.length,
+      selectedLeagueCount,
+    ));
+  }
+
+  function changeEditTournamentFormat(nextFormat: TournamentFormat) {
+    setEditTournamentFormat(nextFormat);
+    setEditTournamentSeedPlayerIds([]);
+    updateEditFormat(editParticipantIds, editLeagueCount, nextFormat);
+    setError("");
   }
 
   function toggleParticipant(playerId: string) {
@@ -246,7 +336,9 @@ export function TournamentsView({
       ? participantIds.filter((candidateId) => candidateId !== playerId)
       : [...participantIds, playerId];
     setParticipantIds(nextParticipantIds);
-    setGroupAssignments(createEmptyGroupAssignments(participantCount, leagueCount));
+    setGroupAssignments(hasPreliminary
+      ? createEmptyGroupAssignments(participantCount, leagueCount)
+      : {});
     setError("");
   }
 
@@ -264,7 +356,7 @@ export function TournamentsView({
   }
 
   /**
-   * 参加者は現在レート降順を基準に配置し、同レートとリーグ境界だけを抽選します。
+   * 参加者は組み分け用レート降順を基準に配置し、同レートとリーグ境界だけを抽選します。
    * ボタンを押した時だけ新しいseedを作るため、表示後に勝手に再抽選されません。
    */
   function drawGroupAssignments() {
@@ -272,9 +364,19 @@ export function TournamentsView({
       setError(`参加者を${participantCount}名選択してから抽選してください。`);
       return;
     }
-    setGroupAssignments(assignPreliminaryGroups(
+    const assignmentRatingStates = preliminaryAssignmentRatingStates(
       participantIds,
       ratingStates,
+      tournaments.map((bundle) => bundle.tournament),
+      {
+        "tournament-id": "",
+        "held-on": heldOn,
+        "created-at": currentTimestamp(),
+      },
+    );
+    setGroupAssignments(assignPreliminaryGroups(
+      participantIds,
+      assignmentRatingStates,
       `create-draw:${heldOn}:${crypto.randomUUID()}`,
       leagueCount,
     ));
@@ -294,13 +396,12 @@ export function TournamentsView({
     const nextParticipantIds = editParticipantIds.includes(playerId)
       ? editParticipantIds.filter((candidateId) => candidateId !== playerId)
       : [...editParticipantIds, playerId];
-    const selectedLeagueCount = nextLeagueCount(nextParticipantIds.length, editLeagueCount);
+    const selectedLeagueCount = editTournamentFormat === "league-only"
+      ? 1
+      : nextLeagueCount(nextParticipantIds.length, editLeagueCount);
     setEditParticipantIds(nextParticipantIds);
+    setEditTournamentSeedPlayerIds([]);
     updateEditFormat(nextParticipantIds, selectedLeagueCount);
-    setEditGroupAssignments(createEmptyGroupAssignments(
-      nextParticipantIds.length,
-      selectedLeagueCount,
-    ));
   }
 
   function changeLeagueCount(nextLeagueCount: PreliminaryLeagueCount) {
@@ -338,9 +439,22 @@ export function TournamentsView({
     if (!editParticipantIds.length) {
       return;
     }
-    setEditGroupAssignments(assignPreliminaryGroups(
+    if (!editBundle) {
+      return;
+    }
+    const assignmentRatingStates = preliminaryAssignmentRatingStates(
       editParticipantIds,
       ratingStates,
+      tournaments.map((bundle) => bundle.tournament),
+      {
+        "tournament-id": editTournamentId,
+        "held-on": editHeldOn,
+        "created-at": editBundle.tournament["created-at"],
+      },
+    );
+    setEditGroupAssignments(assignPreliminaryGroups(
+      editParticipantIds,
+      assignmentRatingStates,
       `edit-draw:${editTournamentId}:${crypto.randomUUID()}`,
       editLeagueCount,
     ));
@@ -353,6 +467,7 @@ export function TournamentsView({
       return;
     }
     setError("");
+
     const placementPlayerIds = editPlacements.filter((playerId) => !!playerId);
     const hasDuplicatePlacement = new Set(placementPlayerIds).size !== placementPlayerIds.length;
     if (hasDuplicatePlacement) {
@@ -368,47 +483,93 @@ export function TournamentsView({
     }
 
     const uniqueEditAssignedPlayerIds = new Set(editAssignedPlayerIds);
-    const hasIncompleteEditAssignments = editAssignedPlayerIds.length !== editParticipantIds.length
+    const hasIncompleteEditAssignments = editHasPreliminary && (
+      editAssignedPlayerIds.length !== editParticipantIds.length
       || uniqueEditAssignedPlayerIds.size !== editParticipantIds.length
-      || editParticipantIds.some((playerId) => !uniqueEditAssignedPlayerIds.has(playerId));
+      || editParticipantIds.some((playerId) => !uniqueEditAssignedPlayerIds.has(playerId))
+    );
     if (hasIncompleteEditAssignments) {
       setError("参加者をA/B/C…の全ての枠へ1人ずつ配置してください。");
       return;
     }
 
-    const nextFinalsMode = normalizedFinalsMode(editLeagueCount, editFinalsMode);
+    const oldParticipantKey = [...editBundle.tournament["participant-ids"]].sort().join(":");
+    const nextParticipantKey = [...editParticipantIds].sort().join(":");
+    const participantsChanged = oldParticipantKey !== nextParticipantKey;
+    const currentTournamentFormat = editBundle.tournament["tournament-format"] ?? "league-and-tournament";
+    const formatChanged = currentTournamentFormat !== editTournamentFormat;
+    const dateChanged = editBundle.tournament["held-on"] !== editHeldOn;
+
+    const nextFinalsMode = editHasFinalTournament
+      ? normalizedFinalsMode(editLeagueCount, editFinalsMode)
+      : "standard";
+    const currentSeedPlayerIds = editTournamentSeedPlayerIds;
+    const hasValidCurrentSeeds = currentSeedPlayerIds.length === editParticipantIds.length
+      && new Set(currentSeedPlayerIds).size === editParticipantIds.length
+      && editParticipantIds.every((playerId) => currentSeedPlayerIds.includes(playerId));
+    const shouldReseedTournament = editTournamentFormat === "tournament-only"
+      && (formatChanged || participantsChanged || dateChanged || !hasValidCurrentSeeds);
+
+    let nextTournamentSeedPlayerIds: string[] = [];
+    if (editTournamentFormat === "tournament-only") {
+      if (shouldReseedTournament) {
+        const assignmentRatingStates = preliminaryAssignmentRatingStates(
+          editParticipantIds,
+          ratingStates,
+          tournaments.map((bundle) => bundle.tournament),
+          {
+            "tournament-id": editTournamentId,
+            "held-on": editHeldOn,
+            "created-at": editBundle.tournament["created-at"],
+          },
+        );
+        nextTournamentSeedPlayerIds = seedTournamentPlayers(
+          editParticipantIds,
+          assignmentRatingStates,
+          `edit-tournament-seed:${editTournamentId}:${crypto.randomUUID()}`,
+        );
+      } else {
+        nextTournamentSeedPlayerIds = [...currentSeedPlayerIds];
+      }
+    }
+
     const nextTournament: TournamentRecord = {
       ...editBundle.tournament,
       "tournament-name": editName.trim(),
       "held-on": editHeldOn,
       "participant-ids": editParticipantIds,
+      "tournament-format": editTournamentFormat,
+      "tournament-seed-player-ids": nextTournamentSeedPlayerIds,
       "preliminary-league-count": editLeagueCount,
-      "preliminary-match-count": editMatchCount,
-      "preliminary-groups": editGroupAssignments,
+      "preliminary-match-count": editHasPreliminary ? editMatchCount : 0,
+      "grants-next-placement-rating-protection": editGrantsNextPlacementRatingProtection,
+      "preliminary-groups": editHasPreliminary ? editGroupAssignments : {},
       "finals-advance-mode": nextFinalsMode,
       "placement-player-ids": placementPlayerIds,
     };
 
     try {
       validateTournament(nextTournament);
-      const oldParticipantKey = [...editBundle.tournament["participant-ids"]].sort().join(":");
-      const nextParticipantKey = [...editParticipantIds].sort().join(":");
-      const participantsChanged = oldParticipantKey !== nextParticipantKey;
       const leagueCountChanged = editBundle.tournament["preliminary-league-count"] !== editLeagueCount;
-      const matchCountChanged = editBundle.tournament["preliminary-match-count"] !== editMatchCount;
+      const matchCountChanged = editBundle.tournament["preliminary-match-count"]
+        !== nextTournament["preliminary-match-count"];
       const finalsModeChanged = editBundle.tournament["finals-advance-mode"] !== nextFinalsMode;
       const groupAssignmentsChanged = PRELIMINARY_GROUPS.some((groupName) => {
         return (editBundle.tournament["preliminary-groups"][groupName] ?? []).join(":")
-          !== (editGroupAssignments[groupName] ?? []).join(":");
+          !== (nextTournament["preliminary-groups"][groupName] ?? []).join(":");
       });
-      const structureChanged = participantsChanged
+      const seedChanged = (editBundle.tournament["tournament-seed-player-ids"] ?? []).join(":")
+        !== nextTournamentSeedPlayerIds.join(":");
+      const structureChanged = formatChanged
+        || participantsChanged
         || leagueCountChanged
         || matchCountChanged
         || finalsModeChanged
-        || groupAssignmentsChanged;
+        || groupAssignmentsChanged
+        || seedChanged;
       if (structureChanged) {
         const shouldReset = window.confirm(
-          "大会形式を変更するとリーグ・総当たり表・対戦順・入力済み結果・順位確定・決勝を再生成します。確定済み大会は一度未確定へ戻り、公開対象から外してレートを再計算します。続けますか？",
+          "大会形式を変更すると対戦構造・入力済み結果・順位確定を再生成します。確定済み大会は一度未確定へ戻り、公開対象から外してレートを再計算します。続けますか？",
         );
         if (!shouldReset) {
           return;
@@ -419,9 +580,12 @@ export function TournamentsView({
         "tournament-name": editName.trim(),
         "held-on": editHeldOn,
         "participant-ids": editParticipantIds,
+        "tournament-format": editTournamentFormat,
+        "tournament-seed-player-ids": nextTournamentSeedPlayerIds,
         "preliminary-league-count": editLeagueCount,
-        "preliminary-match-count": editMatchCount,
-        "preliminary-groups": editGroupAssignments,
+        "preliminary-match-count": nextTournament["preliminary-match-count"],
+        "grants-next-placement-rating-protection": editGrantsNextPlacementRatingProtection,
+        "preliminary-groups": nextTournament["preliminary-groups"],
         "finals-advance-mode": nextFinalsMode,
         "placement-player-ids": placementPlayerIds,
       });
@@ -442,23 +606,46 @@ export function TournamentsView({
       return;
     }
     const uniqueAssignedPlayerIds = new Set(assignedPlayerIds);
-    const hasIncompleteAssignments = assignedPlayerIds.length !== participantCount
+    const hasIncompleteAssignments = hasPreliminary && (
+      assignedPlayerIds.length !== participantCount
       || uniqueAssignedPlayerIds.size !== participantCount
-      || participantIds.some((playerId) => !uniqueAssignedPlayerIds.has(playerId));
+      || participantIds.some((playerId) => !uniqueAssignedPlayerIds.has(playerId))
+    );
     if (hasIncompleteAssignments) {
       setError("選択した参加者をA/B/C…の全ての枠へ1人ずつ配置してください。");
       return;
     }
+
+    const assignmentRatingStates = preliminaryAssignmentRatingStates(
+      participantIds,
+      ratingStates,
+      tournaments.map((bundle) => bundle.tournament),
+      {
+        "tournament-id": tournamentId,
+        "held-on": heldOn,
+        "created-at": timestamp,
+      },
+    );
+    const tournamentSeedPlayerIds = tournamentFormat === "tournament-only"
+      ? seedTournamentPlayers(
+          participantIds,
+          assignmentRatingStates,
+          `tournament-seed:${tournamentId}:${crypto.randomUUID()}`,
+        )
+      : [];
 
     const tournament: TournamentRecord = {
       "tournament-id": tournamentId,
       "tournament-name": name.trim(),
       "held-on": heldOn,
       "participant-ids": participantIds,
+      "tournament-format": tournamentFormat,
+      "tournament-seed-player-ids": tournamentSeedPlayerIds,
       "preliminary-league-count": leagueCount,
-      "preliminary-match-count": matchCount,
-      "finals-advance-mode": nextFinalsMode,
-      "preliminary-groups": groupAssignments,
+      "preliminary-match-count": hasPreliminary ? matchCount : 0,
+      "grants-next-placement-rating-protection": grantsNextPlacementRatingProtection,
+      "finals-advance-mode": hasFinalTournament ? nextFinalsMode : "standard",
+      "preliminary-groups": hasPreliminary ? groupAssignments : {},
       "group-janken-orders": {},
       "confirmed-preliminary-rankings": {},
       "preliminary-finalized-at": "",
@@ -472,7 +659,7 @@ export function TournamentsView({
 
     try {
       validateTournament(tournament);
-      const schedule = buildPreliminarySchedule(tournament);
+      const schedule = hasPreliminary ? buildPreliminarySchedule(tournament) : [];
       const matches: MatchRecord[] = schedule.map((scheduledMatch) => ({
         "match-id": `match-${crypto.randomUUID()}`,
         "player-1-management-id": scheduledMatch["player-1-management-id"],
@@ -492,9 +679,11 @@ export function TournamentsView({
       setParticipantCount(0);
       setParticipantIds([]);
       setGroupAssignments(createEmptyGroupAssignments(0, 1));
+      setTournamentFormat("league-and-tournament");
       setLeagueCount(1);
       setMatchCount(0);
       setFinalsMode("standard");
+      setGrantsNextPlacementRatingProtection(false);
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "作成できませんでした。");
     }
@@ -524,7 +713,7 @@ export function TournamentsView({
                   <span>{bundle.tournament["held-on"]}</span>
                   <strong>{bundle.tournament["tournament-name"]}</strong>
                   <small>
-                    {bundle.tournament["participant-ids"].length}名 / {bundle.tournament["preliminary-league-count"]}リーグ / {bundle.tournament["preliminary-match-count"]}試合 / {
+                    {bundle.tournament["participant-ids"].length}名 / {tournamentStructureLabel(bundle.tournament)} / {
                       bundle.tournament["finalized-at"] ? "確定" : "入力中"
                     }
                   </small>
@@ -578,50 +767,86 @@ export function TournamentsView({
               />
             </label>
             <label>
-              <span>予選リーグ数</span>
+              <span>大会形式</span>
               <select
-                value={leagueCount}
-                onChange={(event) => changeLeagueCount(Number(event.target.value) as PreliminaryLeagueCount)}
+                value={tournamentFormat}
+                onChange={(event) => changeTournamentFormat(event.target.value as TournamentFormat)}
               >
-                {LEAGUE_COUNT_OPTIONS.map((value) => (
-                  <option
-                    value={value}
-                    key={value}
-                    disabled={!availableLeagueCounts.includes(value)}
-                  >
-                    {value}リーグ
-                  </option>
+                {Object.entries(TOURNAMENT_FORMAT_LABELS).map(([value, label]) => (
+                  <option value={value} key={value}>{label}</option>
                 ))}
               </select>
             </label>
-            <label>
-              <span>1人あたり予選試合数</span>
-              <select
-                value={matchCount}
-                disabled={!availableMatchCounts.length}
-                onChange={(event) => setMatchCount(Number(event.target.value))}
-              >
-                {!availableMatchCounts.length && <option value={0}>選択不可</option>}
-                {availableMatchCounts.map((value) => (
-                  <option value={value} key={value}>{value}試合</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span>決勝進出方式</span>
-              <select
-                value={normalizedFinalsMode(leagueCount, finalsMode)}
-                disabled={leagueCount === 1}
-                onChange={(event) => setFinalsMode(event.target.value as FinalsAdvanceMode)}
-              >
-                <option value="standard">通常</option>
-                <option value="balanced">均等人数勝ち上がり</option>
-              </select>
-            </label>
+            {hasPreliminary && (
+              <label>
+                <span>予選リーグ数</span>
+                <select
+                  value={leagueCount}
+                  disabled={tournamentFormat === "league-only"}
+                  onChange={(event) => changeLeagueCount(Number(event.target.value) as PreliminaryLeagueCount)}
+                >
+                  {LEAGUE_COUNT_OPTIONS.map((value) => (
+                    <option
+                      value={value}
+                      key={value}
+                      disabled={!availableLeagueCounts.includes(value)}
+                    >
+                      {value}リーグ
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {hasPreliminary && (
+              <label>
+                <span>1人あたり予選試合数</span>
+                <select
+                  value={matchCount}
+                  disabled={!availableMatchCounts.length}
+                  onChange={(event) => setMatchCount(Number(event.target.value))}
+                >
+                  {!availableMatchCounts.length && <option value={0}>選択不可</option>}
+                  {availableMatchCounts.map((value) => (
+                    <option value={value} key={value}>{value}試合</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {hasPreliminary && hasFinalTournament && (
+              <label>
+                <span>決勝進出方式</span>
+                <select
+                  value={normalizedFinalsMode(leagueCount, finalsMode)}
+                  disabled={leagueCount === 1}
+                  onChange={(event) => setFinalsMode(event.target.value as FinalsAdvanceMode)}
+                >
+                  <option value="standard">通常</option>
+                  <option value="balanced">均等人数勝ち上がり</option>
+                </select>
+              </label>
+            )}
           </div>
+          <label className="tournament-setting-option">
+            <input
+              type="checkbox"
+              checked={grantsNextPlacementRatingProtection}
+              onChange={(event) => setGrantsNextPlacementRatingProtection(event.target.checked)}
+            />
+            <span>次回組み分けレート保護</span>
+          </label>
           <p className="field-note">
-            {formatCapacityPreview(participantCount, leagueCount)}。試合数は全リーグで全員同数にできる値だけ選べます。
+            ONの場合、この大会で開催前よりレートが下がった参加者は、次に参加する大会の自動組み分けで1回だけ開催前レートを使います。実レート・総当たり表・印刷物には表示しません。
           </p>
+          {hasPreliminary ? (
+            <p className="field-note">
+              {formatCapacityPreview(participantCount, leagueCount)}。試合数は全リーグで全員同数にできる値だけ選べます。
+              {tournamentFormat === "league-only" ? " 総当たり順位をそのまま最終順位にします。" : ""}
+            </p>
+          ) : (
+            <p className="field-note">
+              参加者を組み分け用レートの高い順にシードし、1位と2位は決勝まで、1〜4位は準決勝まで当たらない配置にします。最大32名です。
+            </p>
+          )}
 
           <fieldset className="participant-fieldset">
             <legend>参加者（{participantIds.length} / {participantCount || 0}名）</legend>
@@ -640,12 +865,12 @@ export function TournamentsView({
             </div>
           </fieldset>
 
-          {participantCount > 0 && participantIds.length === participantCount && (
+          {hasPreliminary && participantCount > 0 && participantIds.length === participantCount && (
             <fieldset className="group-assignment-fieldset">
               <legend>グループ配置</legend>
               <div className="group-assignment-heading">
                 <p className="field-note">
-                  現在レート順を基準に、同レートとリーグ境界だけを抽選してA/B/C…へ配置します。抽選後も各枠は手動変更できます。
+                  現在レートを基準に、保護対象者だけ次回組み分け用レートを適用し、同レートとリーグ境界だけを抽選してA/B/C…へ配置します。抽選後も各枠は手動変更できます。
                 </p>
                 <button
                   className="secondary-action"
@@ -709,12 +934,12 @@ export function TournamentsView({
             disabled={
               isBusy
               || participantCount < 2
-              || !matchCount
               || participantIds.length !== participantCount
-              || assignedPlayerIds.length !== participantCount
+              || (hasPreliminary && !matchCount)
+              || (hasPreliminary && assignedPlayerIds.length !== participantCount)
             }
           >
-            {isBusy ? "作成中…" : "配置を確定して大会を作成"}
+            {isBusy ? "作成中…" : hasPreliminary ? "配置を確定して大会を作成" : "シードを確定して大会を作成"}
           </button>
         </form>
       </div>
@@ -768,50 +993,86 @@ export function TournamentsView({
             <label><span>大会名</span><input value={editName} onChange={(event) => setEditName(event.target.value)} /></label>
             <label><span>開催日</span><input type="date" value={editHeldOn} onChange={(event) => setEditHeldOn(event.target.value)} /></label>
             <label>
-              <span>予選リーグ数</span>
+              <span>大会形式</span>
               <select
-                value={editLeagueCount}
-                onChange={(event) => changeEditLeagueCount(Number(event.target.value) as PreliminaryLeagueCount)}
+                value={editTournamentFormat}
+                onChange={(event) => changeEditTournamentFormat(event.target.value as TournamentFormat)}
               >
-                {LEAGUE_COUNT_OPTIONS.map((value) => (
-                  <option
-                    value={value}
-                    key={value}
-                    disabled={!editAvailableLeagueCounts.includes(value)}
-                  >
-                    {value}リーグ
-                  </option>
+                {Object.entries(TOURNAMENT_FORMAT_LABELS).map(([value, label]) => (
+                  <option value={value} key={value}>{label}</option>
                 ))}
               </select>
             </label>
-            <label>
-              <span>1人あたり予選試合数</span>
-              <select
-                value={editMatchCount}
-                disabled={!editAvailableMatchCounts.length}
-                onChange={(event) => setEditMatchCount(Number(event.target.value))}
-              >
-                {!editAvailableMatchCounts.length && <option value={0}>選択不可</option>}
-                {editAvailableMatchCounts.map((value) => (
-                  <option value={value} key={value}>{value}試合</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span>決勝進出方式</span>
-              <select
-                value={normalizedFinalsMode(editLeagueCount, editFinalsMode)}
-                disabled={editLeagueCount === 1}
-                onChange={(event) => setEditFinalsMode(event.target.value as FinalsAdvanceMode)}
-              >
-                <option value="standard">通常</option>
-                <option value="balanced">均等人数勝ち上がり</option>
-              </select>
-            </label>
+            {editHasPreliminary && (
+              <label>
+                <span>予選リーグ数</span>
+                <select
+                  value={editLeagueCount}
+                  disabled={editTournamentFormat === "league-only"}
+                  onChange={(event) => changeEditLeagueCount(Number(event.target.value) as PreliminaryLeagueCount)}
+                >
+                  {LEAGUE_COUNT_OPTIONS.map((value) => (
+                    <option
+                      value={value}
+                      key={value}
+                      disabled={!editAvailableLeagueCounts.includes(value)}
+                    >
+                      {value}リーグ
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {editHasPreliminary && (
+              <label>
+                <span>1人あたり予選試合数</span>
+                <select
+                  value={editMatchCount}
+                  disabled={!editAvailableMatchCounts.length}
+                  onChange={(event) => setEditMatchCount(Number(event.target.value))}
+                >
+                  {!editAvailableMatchCounts.length && <option value={0}>選択不可</option>}
+                  {editAvailableMatchCounts.map((value) => (
+                    <option value={value} key={value}>{value}試合</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {editHasPreliminary && editHasFinalTournament && (
+              <label>
+                <span>決勝進出方式</span>
+                <select
+                  value={normalizedFinalsMode(editLeagueCount, editFinalsMode)}
+                  disabled={editLeagueCount === 1}
+                  onChange={(event) => setEditFinalsMode(event.target.value as FinalsAdvanceMode)}
+                >
+                  <option value="standard">通常</option>
+                  <option value="balanced">均等人数勝ち上がり</option>
+                </select>
+              </label>
+            )}
           </div>
+          <label className="tournament-setting-option">
+            <input
+              type="checkbox"
+              checked={editGrantsNextPlacementRatingProtection}
+              onChange={(event) => setEditGrantsNextPlacementRatingProtection(event.target.checked)}
+            />
+            <span>次回組み分けレート保護</span>
+          </label>
           <p className="field-note">
-            {formatCapacityPreview(editParticipantIds.length, editLeagueCount)}。大会形式を変えると対戦構造を再生成します。
+            ONの場合、この大会で開催前よりレートが下がった参加者は、次に参加する大会の自動組み分けで1回だけ開催前レートを使います。実レート・総当たり表・印刷物には表示しません。
           </p>
+          {editHasPreliminary ? (
+            <p className="field-note">
+              {formatCapacityPreview(editParticipantIds.length, editLeagueCount)}。大会形式を変えると対戦構造を再生成します。
+              {editTournamentFormat === "league-only" ? " 総当たり順位をそのまま最終順位にします。" : ""}
+            </p>
+          ) : (
+            <p className="field-note">
+              レート順のシード配置です。参加者または開催日を変更した場合は、保存時に組み分け用レートからシードを再計算します。
+            </p>
+          )}
           <fieldset className="participant-fieldset">
             <legend>参加者（{editParticipantIds.length}名）</legend>
             <div className="participant-grid">
@@ -827,11 +1088,12 @@ export function TournamentsView({
               ))}
             </div>
           </fieldset>
+          {editHasPreliminary && (
           <fieldset className="group-assignment-fieldset">
             <legend>グループ配置</legend>
             <div className="group-assignment-heading">
               <p className="field-note">
-                大会作成時と同じ境界抽選でA/B/C…へ再配置できます。配置を変えると対戦構造を再生成します。
+                大会作成時と同じ組み分けレート・境界抽選でA/B/C…へ再配置できます。配置を変えると対戦構造を再生成します。
               </p>
               <button
                 className="secondary-action"
@@ -886,6 +1148,23 @@ export function TournamentsView({
               })}
             </div>
           </fieldset>
+          )}
+          {!editHasPreliminary && (
+            <fieldset className="participant-fieldset">
+              <legend>トーナメントシード</legend>
+              {!!editTournamentSeedPlayerIds.length ? (
+                <ol>
+                  {editTournamentSeedPlayerIds.map((playerId, index) => (
+                    <li key={playerId}>
+                      {index + 1}位シード｜{players.find((player) => player["management-id"] === playerId)?.["player-name"] ?? playerId}
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="field-note">保存時にレート順でシードを作成します。</p>
+              )}
+            </fieldset>
+          )}
           <fieldset className="placement-fieldset">
             <legend>ベスト4（必要な場合だけ修正）</legend>
             <div className="form-grid form-grid--four">
@@ -910,7 +1189,7 @@ export function TournamentsView({
             </div>
           </fieldset>
           <p className="field-note">
-            参加者・グループ配置・リーグ数・予選試合数・決勝方式を変更すると大会を未確定へ戻して対戦構造を再生成します。
+            大会形式・参加者・組み分け・試合数など対戦構造に関わる設定を変更すると、大会を未確定へ戻して対戦を再生成します。
           </p>
           {!!error && <p className="form-error" role="alert">{error}</p>}
           <button className="primary-action" type="submit" disabled={isBusy}>大会情報を保存</button>

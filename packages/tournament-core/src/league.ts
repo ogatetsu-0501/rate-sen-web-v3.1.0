@@ -12,6 +12,7 @@ import type {
   ScheduledMatch,
   TournamentRecord,
 } from "@shared/types";
+import { createInitialRatingState } from "./glicko2";
 import { buildOptimizedPreliminarySchedule } from "./schedule";
 
 function ratingFor(
@@ -19,6 +20,86 @@ function ratingFor(
   currentStates: Record<string, RatingState>,
 ): number {
   return currentStates[playerId]?.rating ?? INITIAL_RATING;
+}
+
+function compareTournamentOrder(
+  left: Pick<TournamentRecord, "tournament-id" | "held-on" | "created-at">,
+  right: Pick<TournamentRecord, "tournament-id" | "held-on" | "created-at">,
+): number {
+  return left["held-on"].localeCompare(right["held-on"])
+    || left["created-at"].localeCompare(right["created-at"])
+    || left["tournament-id"].localeCompare(right["tournament-id"]);
+}
+
+function protectedRatingGrantedBy(
+  tournament: TournamentRecord,
+  playerId: string,
+): number | null {
+  const grantsProtection = !!tournament["grants-next-placement-rating-protection"]
+    && !!tournament["finalized-at"]
+    && tournament["participant-ids"].includes(playerId);
+  if (!grantsProtection) {
+    return null;
+  }
+
+  const ratingResult = tournament["public-ratings"]?.find((rating) => {
+    return rating["player-id"] === playerId;
+  });
+  const hasRatingDrop = !!ratingResult && ratingResult["rating-change"] < 0;
+  if (!hasRatingDrop) {
+    return null;
+  }
+
+  return Math.round((ratingResult.rating - ratingResult["rating-change"]) * 10) / 10;
+}
+
+/**
+ * 次回組み分けレート保護を反映した、リーグ配置専用のレート状態を返します。
+ * 保護大会の次に参加した大会で1回だけ消費され、実レート自体は変更しません。
+ */
+export function preliminaryAssignmentRatingStates(
+  participantIds: string[],
+  currentStates: Record<string, RatingState>,
+  tournaments: TournamentRecord[],
+  targetTournament: Pick<TournamentRecord, "tournament-id" | "held-on" | "created-at">,
+): Record<string, RatingState> {
+  const targetTournamentId = targetTournament["tournament-id"];
+  const previousTournaments = tournaments
+    .filter((tournament) => {
+      const isTargetTournament = !!targetTournamentId
+        && tournament["tournament-id"] === targetTournamentId;
+      return !isTargetTournament && compareTournamentOrder(tournament, targetTournament) < 0;
+    })
+    .toSorted(compareTournamentOrder);
+
+  const nextStates = { ...currentStates };
+  for (const playerId of participantIds) {
+    let protectedRating: number | null = null;
+
+    for (const tournament of previousTournaments) {
+      const isParticipant = tournament["participant-ids"].includes(playerId);
+      if (!isParticipant) {
+        continue;
+      }
+
+      // 参加した時点で、それ以前に付与された1回分の保護は消費します。
+      protectedRating = protectedRatingGrantedBy(tournament, playerId);
+    }
+
+    if (protectedRating === null) {
+      continue;
+    }
+
+    const currentState = currentStates[playerId];
+    const currentRating = currentState?.rating ?? INITIAL_RATING;
+    const placementRating = Math.max(currentRating, protectedRating);
+    nextStates[playerId] = {
+      ...(currentState ?? createInitialRatingState()),
+      rating: placementRating,
+    };
+  }
+
+  return nextStates;
 }
 
 function hashString(value: string): number {
@@ -47,6 +128,33 @@ function shuffleInPlace<T>(values: T[], random: () => number): void {
     values[index] = values[targetIndex];
     values[targetIndex] = currentValue;
   }
+}
+
+/** レート降順に並べ、同レートだけseed付きで抽選した選手IDを返します。 */
+export function seedTournamentPlayers(
+  participantIds: string[],
+  currentStates: Record<string, RatingState>,
+  seedText: string,
+): string[] {
+  const random = createSeededRandom(seedText);
+  const playerIdsByRating = new Map<number, string[]>();
+
+  for (const playerId of participantIds) {
+    const rating = ratingFor(playerId, currentStates);
+    const sameRatingPlayerIds = playerIdsByRating.get(rating) ?? [];
+    sameRatingPlayerIds.push(playerId);
+    playerIdsByRating.set(rating, sameRatingPlayerIds);
+  }
+
+  const orderedPlayerIds: string[] = [];
+  const ratings = [...playerIdsByRating.keys()].sort((left, right) => right - left);
+  for (const rating of ratings) {
+    const sameRatingPlayerIds = playerIdsByRating.get(rating) ?? [];
+    sameRatingPlayerIds.sort((left, right) => left.localeCompare(right));
+    shuffleInPlace(sameRatingPlayerIds, random);
+    orderedPlayerIds.push(...sameRatingPlayerIds);
+  }
+  return orderedPlayerIds;
 }
 
 /** 参加人数を指定リーグ数へ均等配分し、余りはA→B→Cの順に1人ずつ足します。 */
@@ -130,24 +238,12 @@ export function assignPreliminaryGroups(
   leagueCount: PreliminaryLeagueCount,
 ): Partial<Record<PreliminaryGroupName, string[]>> {
   const capacities = leagueCapacitiesFor(participantIds.length, leagueCount);
-  const random = createSeededRandom(seedText);
-  const playerIdsByRating = new Map<number, string[]>();
-
-  for (const playerId of participantIds) {
-    const rating = ratingFor(playerId, currentStates);
-    const sameRatingPlayerIds = playerIdsByRating.get(rating) ?? [];
-    sameRatingPlayerIds.push(playerId);
-    playerIdsByRating.set(rating, sameRatingPlayerIds);
-  }
-
-  const orderedPlayerIds: string[] = [];
-  const ratings = [...playerIdsByRating.keys()].sort((left, right) => right - left);
-  for (const rating of ratings) {
-    const sameRatingPlayerIds = playerIdsByRating.get(rating) ?? [];
-    sameRatingPlayerIds.sort((left, right) => left.localeCompare(right));
-    shuffleInPlace(sameRatingPlayerIds, random);
-    orderedPlayerIds.push(...sameRatingPlayerIds);
-  }
+  const random = createSeededRandom(`${seedText}:boundary`);
+  const orderedPlayerIds = seedTournamentPlayers(
+    participantIds,
+    currentStates,
+    `${seedText}:rating-tie`,
+  );
 
   const assignments: string[][] = [];
   let offset = 0;

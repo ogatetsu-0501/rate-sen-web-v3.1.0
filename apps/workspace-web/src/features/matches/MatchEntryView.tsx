@@ -17,6 +17,8 @@ import {
   derivePlacements,
   nextPendingResultMatch,
   sortMatchesForResultEntry,
+  tournamentFormatOf,
+  tournamentHasPreliminary,
   unresolvedJankenGroups,
   validateCompletedMatch,
   validatePreliminaryResultsComplete,
@@ -289,6 +291,9 @@ export function MatchEntryView({
     );
   }
 
+  const tournamentFormat = tournamentFormatOf(bundle.tournament);
+  const hasPreliminary = tournamentHasPreliminary(bundle.tournament);
+
   const preliminaryMatches = inputOrderedMatches.filter((match) => {
     return match["round-name"] === PRELIMINARY_ROUND;
   });
@@ -429,21 +434,23 @@ export function MatchEntryView({
         )}
       </div>
 
-      <div className="workflow-panel">
-        <div>
-          <strong>予選</strong>
-          <span>{completedPreliminaryCount}/{preliminaryMatches.length}試合</span>
+      {hasPreliminary && (
+        <div className="workflow-panel">
+          <div>
+            <strong>{tournamentFormat === "league-only" ? "総当たり" : "予選"}</strong>
+            <span>{completedPreliminaryCount}/{preliminaryMatches.length}試合</span>
+          </div>
+          {!bundle.tournament["preliminary-finalized-at"] ? (
+            <button className="secondary-action" type="button" disabled={isBusy} onClick={openPreliminaryFinalization}>
+              {tournamentFormat === "league-only" ? "総当たり順位を確認・確定" : "予選順位を確認・確定"}
+            </button>
+          ) : (
+            <span className="complete-label">順位確定済み</span>
+          )}
         </div>
-        {!bundle.tournament["preliminary-finalized-at"] ? (
-          <button className="secondary-action" type="button" disabled={isBusy} onClick={openPreliminaryFinalization}>
-            予選順位を確認・確定
-          </button>
-        ) : (
-          <span className="complete-label">順位確定済み</span>
-        )}
-      </div>
+      )}
 
-      {!!bundle.tournament["preliminary-finalized-at"] && (
+      {hasPreliminary && !!bundle.tournament["preliminary-finalized-at"] && (
         <div className="standings-grid">
           {PRELIMINARY_GROUPS.map((groupName) => {
             const groupPlayers = bundle.tournament["preliminary-groups"][groupName] ?? [];

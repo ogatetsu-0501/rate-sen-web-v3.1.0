@@ -2,15 +2,19 @@ import {
   FINAL_ROUND,
   PRELIMINARY_GROUPS,
   QUARTERFINAL_ROUND,
+  ROUND_OF_16,
+  ROUND_OF_32,
   SEMIFINAL_ROUND,
   THIRD_PLACE_ROUND,
   ZERO_ROUND,
 } from "@shared/constants";
 import type {
+  FinalRoundName,
   MatchRecord,
   PreliminaryGroupName,
   RoundName,
   ScheduledMatch,
+  TournamentFormat,
   TournamentRecord,
 } from "@shared/types";
 
@@ -25,8 +29,22 @@ interface QuarterfinalResolution {
   "next-match": ScheduledMatch | null;
 }
 
+interface FinalsResolution {
+  "next-match": ScheduledMatch | null;
+  placements: string[];
+}
+
 function playerAt(playerIds: string[], index: number): string | null {
   return playerIds[index] ?? null;
+}
+
+/** 旧データは従来どおり「総当たり＋トーナメント」として扱います。 */
+export function tournamentFormatOf(tournament: TournamentRecord): TournamentFormat {
+  return tournament["tournament-format"] ?? "league-and-tournament";
+}
+
+export function tournamentHasPreliminary(tournament: TournamentRecord): boolean {
+  return tournamentFormatOf(tournament) !== "tournament-only";
 }
 
 function completedMatch(
@@ -226,13 +244,11 @@ function quarterfinalResolution(
   return threeLeagueQuarterfinals(tournament, matches);
 }
 
-function resolveFinalRounds(
+/** 従来の「予選→8人決勝」の決勝進行をそのまま維持します。 */
+function resolvePreliminaryFinals(
   tournament: TournamentRecord,
   matches: MatchRecord[],
-): {
-  "next-match": ScheduledMatch | null;
-  placements: string[];
-} {
+): FinalsResolution {
   const quarterfinals = quarterfinalResolution(tournament, matches);
   if (quarterfinals["next-match"]) {
     return { "next-match": quarterfinals["next-match"], placements: [] };
@@ -276,24 +292,156 @@ function resolveFinalRounds(
   return { "next-match": null, placements: [...new Set(placements)] };
 }
 
-/** 予選確定後、決勝トーナメントの次カードを返します。空欄はBYEとして進めます。 */
+function nextPowerOfTwo(value: number): number {
+  let size = 2;
+  while (size < value) {
+    size *= 2;
+  }
+  return size;
+}
+
+/**
+ * 1位と2位を反対側、1〜4位を別々の山へ置く標準的なシード順です。
+ * 例: 8枠なら 1-8 / 4-5 / 2-7 / 3-6 になります。
+ */
+function standardSeedSlotOrder(bracketSize: number): number[] {
+  let seedOrder = [1, 2];
+  for (let size = 4; size <= bracketSize; size *= 2) {
+    seedOrder = seedOrder.flatMap((seed) => [seed, size + 1 - seed]);
+  }
+  return seedOrder;
+}
+
+function pairValues(values: Array<string | null>): Array<[string | null, string | null]> {
+  const pairs: Array<[string | null, string | null]> = [];
+  for (let index = 0; index < values.length; index += 2) {
+    pairs.push([values[index] ?? null, values[index + 1] ?? null]);
+  }
+  return pairs;
+}
+
+function eliminationRoundNames(bracketSize: number): FinalRoundName[] {
+  if (bracketSize >= 32) {
+    return [ROUND_OF_32, ROUND_OF_16, QUARTERFINAL_ROUND, SEMIFINAL_ROUND];
+  }
+  if (bracketSize >= 16) {
+    return [ROUND_OF_16, QUARTERFINAL_ROUND, SEMIFINAL_ROUND];
+  }
+  if (bracketSize >= 8) {
+    return [QUARTERFINAL_ROUND, SEMIFINAL_ROUND];
+  }
+  if (bracketSize >= 4) {
+    return [SEMIFINAL_ROUND];
+  }
+  return [];
+}
+
+function tournamentOnlySeedIds(tournament: TournamentRecord): string[] {
+  const storedSeedIds = tournament["tournament-seed-player-ids"] ?? [];
+  const participantIds = tournament["participant-ids"];
+  const isStoredSeedValid = storedSeedIds.length === participantIds.length
+    && new Set(storedSeedIds).size === participantIds.length
+    && participantIds.every((playerId) => storedSeedIds.includes(playerId));
+  return isStoredSeedValid ? storedSeedIds : participantIds;
+}
+
+/** 2〜32人のレートシード式シングルエリミネーションを解決します。 */
+function resolveSeededTournamentOnly(
+  tournament: TournamentRecord,
+  matches: MatchRecord[],
+): FinalsResolution {
+  const seedIds = tournamentOnlySeedIds(tournament);
+  const bracketSize = nextPowerOfTwo(seedIds.length);
+  const seedSlotOrder = standardSeedSlotOrder(bracketSize);
+  const initialSlots = seedSlotOrder.map((seedNumber) => {
+    return seedIds[seedNumber - 1] ?? null;
+  });
+
+  let matchups = pairValues(initialSlots);
+  let semifinalLosers: Array<string | null> = [];
+
+  for (const roundName of eliminationRoundNames(bracketSize)) {
+    const roundResult = resolveRound(matches, roundName, matchups);
+    if (roundResult["next-match"]) {
+      return { "next-match": roundResult["next-match"], placements: [] };
+    }
+    if (roundName === SEMIFINAL_ROUND) {
+      semifinalLosers = roundResult.losers;
+    }
+    matchups = pairValues(roundResult.winners);
+  }
+
+  // 2人大会では初期カードがそのまま決勝になります。
+  const semifinalLoserIds = semifinalLosers.filter(
+    (playerId): playerId is string => !!playerId,
+  );
+
+  let thirdPlaceIds: string[] = [];
+  if (semifinalLoserIds.length >= 2) {
+    const thirdPlaceResult = resolveRound(matches, THIRD_PLACE_ROUND, [[
+      semifinalLoserIds[0],
+      semifinalLoserIds[1],
+    ]]);
+    if (thirdPlaceResult["next-match"]) {
+      return { "next-match": thirdPlaceResult["next-match"], placements: [] };
+    }
+    thirdPlaceIds = [thirdPlaceResult.winners[0], thirdPlaceResult.losers[0]]
+      .filter((playerId): playerId is string => !!playerId);
+  } else if (semifinalLoserIds.length === 1) {
+    // 3人大会では片側がBYEなので、唯一の準決勝敗者を3位とします。
+    thirdPlaceIds = [semifinalLoserIds[0]];
+  }
+
+  const finalResult = resolveRound(matches, FINAL_ROUND, matchups);
+  if (finalResult["next-match"]) {
+    return { "next-match": finalResult["next-match"], placements: [] };
+  }
+
+  const placements = [
+    finalResult.winners[0],
+    finalResult.losers[0],
+    ...thirdPlaceIds,
+  ].filter((playerId): playerId is string => !!playerId);
+  return { "next-match": null, placements: [...new Set(placements)] };
+}
+
+function leagueOnlyPlacements(tournament: TournamentRecord): string[] {
+  const rankings = rankingsFor(tournament, PRELIMINARY_GROUPS[0]);
+  return rankings.slice(0, Math.min(4, tournament["participant-ids"].length));
+}
+
+/** 次に入力すべきトーナメントカードを返します。リーグのみ大会では常にnullです。 */
 export function nextFinalsMatch(
   tournament: TournamentRecord,
   matches: MatchRecord[],
 ): ScheduledMatch | null {
+  const tournamentFormat = tournamentFormatOf(tournament);
+  if (tournamentFormat === "league-only") {
+    return null;
+  }
+  if (tournamentFormat === "tournament-only") {
+    return resolveSeededTournamentOnly(tournament, matches)["next-match"];
+  }
   if (!tournament["preliminary-finalized-at"]) {
     return null;
   }
-  return resolveFinalRounds(tournament, matches)["next-match"];
+  return resolvePreliminaryFinals(tournament, matches)["next-match"];
 }
 
-/** 決勝トーナメントの結果とBYEから、存在する範囲の1〜4位を返します。 */
+/** 大会形式ごとに、確定可能な1〜4位を返します。 */
 export function derivePlacements(
   tournament: TournamentRecord,
   matches: MatchRecord[],
 ): string[] {
+  const tournamentFormat = tournamentFormatOf(tournament);
+  if (tournamentFormat === "tournament-only") {
+    return resolveSeededTournamentOnly(tournament, matches).placements;
+  }
   if (!tournament["preliminary-finalized-at"]) {
     return [];
   }
-  return resolveFinalRounds(tournament, matches).placements;
+  if (tournamentFormat === "league-only") {
+    return leagueOnlyPlacements(tournament);
+  }
+  return resolvePreliminaryFinals(tournament, matches).placements;
 }
