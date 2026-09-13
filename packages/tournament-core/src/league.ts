@@ -211,7 +211,8 @@ export function availablePreliminaryLeagueCounts(
   }
 
   return ([1, 2, 3] as const).filter((leagueCount) => {
-    return !!availablePreliminaryMatchCounts(participantCount, leagueCount).length;
+    const capacities = leagueCapacitiesFor(participantCount, leagueCount);
+    return capacities.every((capacity) => capacity >= 2);
   });
 }
 
@@ -225,6 +226,32 @@ export function defaultPreliminaryMatchCount(
     return value <= DEFAULT_PRELIMINARY_MATCH_COUNT;
   });
   return valuesAtOrBelowDefault.at(-1) ?? availableValues.at(0) ?? 0;
+}
+
+
+/** リーグ人数別試合数設定で使うkebab-caseキーを返します。 */
+export function preliminaryLeagueSizeKey(playerCount: number): string {
+  return `size-${playerCount}`;
+}
+
+/** 指定リーグ人数で選べる1人あたり試合数を返します。 */
+export function availablePreliminaryMatchCountsForLeagueSize(playerCount: number): number[] {
+  return availablePreliminaryMatchCounts(playerCount, 1);
+}
+
+/** 指定リーグ人数の既定試合数を返します。 */
+export function defaultPreliminaryMatchCountForLeagueSize(playerCount: number): number {
+  return defaultPreliminaryMatchCount(playerCount, 1);
+}
+
+/** 大会設定から、このリーグ人数で使う試合数を解決します。旧データは単一設定へフォールバックします。 */
+export function preliminaryMatchCountForLeagueSize(
+  tournament: TournamentRecord,
+  playerCount: number,
+): number {
+  const key = preliminaryLeagueSizeKey(playerCount);
+  return tournament["preliminary-match-counts-by-league-size"]?.[key]
+    ?? tournament["preliminary-match-count"];
 }
 
 /**
@@ -276,7 +303,7 @@ export function assignPreliminaryGroups(
   return groups;
 }
 
-/** 大会の全予選カードを、各グループ内で連戦が少ない順序にして返します。 */
+/** 大会の全予選カードを、連戦回避を最優先し、その次に消化試合数が均等になる順序で返します。 */
 export function buildPreliminarySchedule(
   tournament: TournamentRecord,
 ): ScheduledMatch[] {

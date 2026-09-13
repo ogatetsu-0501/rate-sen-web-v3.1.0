@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import packageJson from "../../../package.json";
 import type { User } from "firebase/auth";
 import { PRELIMINARY_GROUPS, PRELIMINARY_ROUND, STATIC_DATA_PATHS } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
@@ -43,7 +44,9 @@ import { deployStaticDataToHosting } from "@workspace/lib/hostingPublisher";
 import {
   isPartsDraftDirty,
   loadPartsDraft,
+  loadPublishedPartsData,
   markPartsDraftPublished,
+  replacePartsDraftFromPublished,
   savePartsDraft,
 } from "@workspace/lib/partsStore";
 import {
@@ -479,7 +482,9 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
     const leagueCountChanged = targetBundle.tournament["preliminary-league-count"]
       !== input["preliminary-league-count"];
     const matchCountChanged = targetBundle.tournament["preliminary-match-count"]
-      !== input["preliminary-match-count"];
+      !== input["preliminary-match-count"]
+      || JSON.stringify(targetBundle.tournament["preliminary-match-counts-by-league-size"] ?? {})
+        !== JSON.stringify(input["preliminary-match-counts-by-league-size"]);
     const finalsModeChanged = targetBundle.tournament["finals-advance-mode"]
       !== input["finals-advance-mode"];
     const groupAssignmentsChanged = PRELIMINARY_GROUPS.some((groupName) => {
@@ -525,6 +530,9 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
           "tournament-seed-player-ids": [...input["tournament-seed-player-ids"]],
           "preliminary-league-count": input["preliminary-league-count"],
           "preliminary-match-count": input["preliminary-match-count"],
+          "preliminary-match-counts-by-league-size": structuredClone(
+            input["preliminary-match-counts-by-league-size"],
+          ),
           "grants-next-placement-rating-protection": input["grants-next-placement-rating-protection"],
           "finals-advance-mode": input["finals-advance-mode"],
           "preliminary-groups": Object.fromEntries(
@@ -569,6 +577,9 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
         "tournament-seed-player-ids": [...input["tournament-seed-player-ids"]],
         "preliminary-league-count": input["preliminary-league-count"],
         "preliminary-match-count": input["preliminary-match-count"],
+        "preliminary-match-counts-by-league-size": structuredClone(
+          input["preliminary-match-counts-by-league-size"],
+        ),
         "grants-next-placement-rating-protection": input["grants-next-placement-rating-protection"],
         "finals-advance-mode": input["finals-advance-mode"],
         "placement-player-ids": placementIdsForParticipants(
@@ -781,6 +792,39 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
     setStatus("お知らせを端末内から削除しました。公開から反映してください。");
   }
 
+  async function handleRestoreTerminalDataFromCloud() {
+    const shouldRestore = window.confirm(
+      "端末内の大会・お知らせ・選手・パーツ下書きを、現在公開中の静的JSONとFirestoreの内容で置き換えます。端末だけにある未公開変更は失われます。続けますか？",
+    );
+    if (!shouldRestore) {
+      return;
+    }
+
+    await runBusy(async () => {
+      const [committed, keyDocument, publishedParts] = await Promise.all([
+        loadCommittedPlayers(),
+        ensurePrivateDataKeyDocument(),
+        loadPublishedPartsData(),
+      ]);
+      const published = await loadPublishedWorkspaceData(keyDocument);
+      const restoredData: WorkspaceData = {
+        players: committed,
+        tournaments: published.tournaments,
+        notices: published.notices,
+        "rating-state": published["rating-state"],
+      };
+
+      replacePartsDraftFromPublished(publishedParts);
+      setCommittedPlayers(committed);
+      setPublishedRatingState(published["rating-state"]);
+      setPartsData(publishedParts);
+      setPartsDirty(false);
+      setPendingCredentials([]);
+      setData(restoredData);
+      setSelectedTournamentId(restoredData.tournaments.at(0)?.tournament["tournament-id"] ?? "");
+    }, "静的JSONとFirestoreから端末保存データを復元しました。");
+  }
+
   async function handlePublishStaticData(
     accessToken: string,
     onProgress: (message: string) => void,
@@ -860,8 +904,9 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
   return (
     <div className="workspace-shell">
       <header className="workspace-header">
-        <div><span className="workspace-mark">W</span><strong>BEYRate Workspace 5.4</strong></div>
+        <div><span className="workspace-mark">W</span><strong>BEYRate Workspace {packageJson.version}</strong></div>
         <div className="header-actions">
+          <button type="button" disabled={isBusy} onClick={() => void handleRestoreTerminalDataFromCloud()}>クラウドから端末復元</button>
           <button type="button" onClick={() => void refreshData()}>再読込</button>
           <button type="button" onClick={() => void signOutWorkspace()}>終了</button>
         </div>
@@ -942,12 +987,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
           />
         )}
         {currentPage === "export" && (
-          <ExportView
-            players={data.players}
-            tournaments={data.tournaments}
-            selectedTournamentId={selectedTournamentId}
-            onSelectTournament={setSelectedTournamentId}
-          />
+          <ExportView players={data.players} />
         )}
         {currentPage === "notices" && (
           <NoticesView

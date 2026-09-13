@@ -1,19 +1,9 @@
 import { PRELIMINARY_ROUND } from "@shared/constants";
-import type {
-  PreliminaryGroupName,
-  PreliminaryLeagueCount,
-  ScheduledMatch,
-} from "@shared/types";
-import {
-  participantSlotLabel,
-  preliminaryLeagueDisplayName,
-} from "@workspace/features/tournaments/preliminaryDisplay";
+import type { PreliminaryGroupName, ScheduledMatch } from "@shared/types";
+import { participantSlotLabel } from "@workspace/features/tournaments/preliminaryDisplay";
 
 interface LeagueSheetProps {
-  tournamentName: string;
-  heldOn: string;
-  groupName: PreliminaryGroupName;
-  leagueCount: PreliminaryLeagueCount;
+  groupName?: PreliminaryGroupName;
   playerIds: string[];
   matches: ScheduledMatch[];
 }
@@ -48,10 +38,7 @@ function slotLabel(
  * 運営現場で参加者名を書き込めるよう、名前は印字せずA/B/C…の枠記号だけ表示します。
  */
 export function LeagueSheet({
-  tournamentName,
-  heldOn,
-  groupName,
-  leagueCount,
+  groupName = "A",
   playerIds,
   matches,
 }: LeagueSheetProps) {
@@ -73,11 +60,7 @@ export function LeagueSheet({
   return (
     <article className="league-sheet" data-player-count={playerIds.length}>
       <header className="league-sheet__header">
-        <div>
-          <h3>{tournamentName || "大会名"}</h3>
-          <p>{heldOn || "開催日"}</p>
-        </div>
-        <strong>{preliminaryLeagueDisplayName(leagueCount, groupName)}</strong>
+        <h3>BeyRate</h3>
       </header>
 
       <div className="league-sheet__body">

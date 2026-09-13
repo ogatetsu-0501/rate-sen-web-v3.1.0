@@ -1,0 +1,160 @@
+import type {
+  FinalsAdvanceMode,
+  PreliminaryLeagueCount,
+  TournamentFormat,
+  TournamentRecord,
+} from "@shared/types";
+import type { TournamentBracketSpec } from "./types";
+
+
+export const TOURNAMENT_BRACKET_SPEC_LABELS: Record<TournamentBracketSpec, string> = {
+  "one-league-standard": "1リーグ・上位8人",
+  "two-league-standard": "2リーグ・通常",
+  "two-league-balanced": "2リーグ・均等",
+  "three-league-standard": "3リーグ・通常",
+  "three-league-balanced": "3リーグ・均等",
+  seeded: "シード式（S1〜）",
+};
+
+export interface TournamentBracketMatchTemplate {
+  "match-label": string;
+  slots: [string, string];
+}
+
+export interface TournamentBracketRoundTemplate {
+  "round-label": string;
+  matches: TournamentBracketMatchTemplate[];
+}
+
+export interface TournamentBracketTemplate {
+  rounds: TournamentBracketRoundTemplate[];
+  "third-place-slots": [string, string] | null;
+}
+
+function nextPowerOfTwo(value: number): number {
+  let size = 2;
+  while (size < value) {
+    size *= 2;
+  }
+  return size;
+}
+
+function standardSeedSlotOrder(bracketSize: number): number[] {
+  let seedOrder = [1, 2];
+  for (let size = 4; size <= bracketSize; size *= 2) {
+    seedOrder = seedOrder.flatMap((seed) => [seed, size + 1 - seed]);
+  }
+  return seedOrder;
+}
+
+function pairLabels(labels: string[], roundLabel: string): TournamentBracketRoundTemplate {
+  const matches: TournamentBracketMatchTemplate[] = [];
+  for (let index = 0; index < labels.length; index += 2) {
+    matches.push({
+      "match-label": `${roundLabel}${matches.length + 1}`,
+      slots: [labels[index] ?? "", labels[index + 1] ?? ""],
+    });
+  }
+  return { "round-label": roundLabel, matches };
+}
+
+function nextWinnerLabels(matchCount: number): string[] {
+  return Array.from({ length: matchCount }, (_, index) => `勝者${index + 1}`);
+}
+
+function seededTournamentTemplate(participantCount: number): TournamentBracketTemplate {
+  const bracketSize = nextPowerOfTwo(participantCount);
+  const seedOrder = standardSeedSlotOrder(bracketSize);
+  const firstLabels = seedOrder.map((seed) => seed <= participantCount ? `S${seed}` : "BYE");
+  const rounds: TournamentBracketRoundTemplate[] = [];
+  let labels = firstLabels;
+  let roundNumber = 1;
+
+  while (labels.length >= 2) {
+    const roundLabel = labels.length === 2 ? "決勝" : `R${roundNumber}`;
+    const round = pairLabels(labels, roundLabel);
+    rounds.push(round);
+    if (labels.length === 2) {
+      break;
+    }
+    labels = nextWinnerLabels(round.matches.length);
+    roundNumber += 1;
+  }
+
+  return {
+    rounds,
+    "third-place-slots": participantCount >= 4 ? ["準決勝1敗者", "準決勝2敗者"] : null,
+  };
+}
+
+function preliminaryFirstRounds(
+  leagueCount: PreliminaryLeagueCount,
+  finalsMode: FinalsAdvanceMode,
+): TournamentBracketRoundTemplate[] {
+  if (leagueCount === 1) {
+    return [pairLabels(["A1", "A8", "A4", "A5", "A2", "A7", "A3", "A6"], "準々決勝")];
+  }
+
+  if (leagueCount === 2) {
+    const labels = finalsMode === "balanced"
+      ? ["A1", "B4", "A4", "B1", "A2", "B3", "A3", "B2"]
+      : ["A1", "B2", "A4", "A5", "A2", "B1", "A3", "A6"];
+    return [pairLabels(labels, "準々決勝")];
+  }
+
+  if (finalsMode === "balanced") {
+    return [
+      pairLabels(["C3", "B3"], "予備戦"),
+      pairLabels(["A1", "予備戦1勝者", "B2", "A2", "C1", "A3", "C2", "B1"], "準々決勝"),
+    ];
+  }
+
+  return [
+    pairLabels(["B3", "C3", "A6", "B1", "A5", "C1", "C2", "B2"], "予備戦"),
+    pairLabels(["A1", "予備戦1勝者", "A4", "予備戦2勝者", "A3", "予備戦3勝者", "A2", "予備戦4勝者"], "準々決勝"),
+  ];
+}
+
+function appendFinalRounds(rounds: TournamentBracketRoundTemplate[]): TournamentBracketTemplate {
+  rounds.push(
+    pairLabels(["準々決勝1勝者", "準々決勝2勝者", "準々決勝3勝者", "準々決勝4勝者"], "準決勝"),
+    pairLabels(["準決勝1勝者", "準決勝2勝者"], "決勝"),
+  );
+  return { rounds, "third-place-slots": ["準決勝1敗者", "準決勝2敗者"] };
+}
+
+/** 印刷用の空欄トーナメント表構造を返します。 */
+export function buildTournamentBracketTemplate(tournament: TournamentRecord): TournamentBracketTemplate | null {
+  const format: TournamentFormat = tournament["tournament-format"] ?? "league-and-tournament";
+  if (format === "league-only") {
+    return null;
+  }
+  if (format === "tournament-only") {
+    return seededTournamentTemplate(tournament["participant-ids"].length);
+  }
+
+  return appendFinalRounds(preliminaryFirstRounds(
+    tournament["preliminary-league-count"],
+    tournament["finals-advance-mode"],
+  ));
+}
+
+
+/** 大会データとは独立して、選択した仕様から印刷用トーナメント表を作ります。 */
+export function buildTournamentBracketTemplateForSpec(
+  spec: TournamentBracketSpec,
+  seededParticipantCount: number,
+): TournamentBracketTemplate {
+  if (spec === "seeded") {
+    const normalizedParticipantCount = Math.min(32, Math.max(2, Math.floor(seededParticipantCount)));
+    return seededTournamentTemplate(normalizedParticipantCount);
+  }
+
+  if (spec === "one-league-standard") {
+    return appendFinalRounds(preliminaryFirstRounds(1, "standard"));
+  }
+
+  const leagueCount: PreliminaryLeagueCount = spec.startsWith("two-") ? 2 : 3;
+  const finalsMode: FinalsAdvanceMode = spec.endsWith("balanced") ? "balanced" : "standard";
+  return appendFinalRounds(preliminaryFirstRounds(leagueCount, finalsMode));
+}

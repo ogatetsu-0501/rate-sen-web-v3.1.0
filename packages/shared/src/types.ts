@@ -8,6 +8,7 @@ export type PreliminaryGroupName = (typeof PRELIMINARY_GROUPS)[number];
 export type PreliminaryLeagueCount = 1 | 2 | 3;
 export type FinalsAdvanceMode = "standard" | "balanced";
 export type TournamentFormat = "league-and-tournament" | "league-only" | "tournament-only";
+export type PreliminaryMatchCountsByLeagueSize = Record<string, number>;
 export type FinalRoundName = (typeof FINAL_ROUNDS)[number];
 export type RoundName = typeof PRELIMINARY_ROUND | FinalRoundName;
 
@@ -51,6 +52,7 @@ export interface TournamentRecord {
   "tournament-seed-player-ids"?: string[];
   "preliminary-league-count": PreliminaryLeagueCount;
   "preliminary-match-count": number;
+  "preliminary-match-counts-by-league-size"?: PreliminaryMatchCountsByLeagueSize;
   "grants-next-placement-rating-protection"?: boolean;
   "finals-advance-mode": FinalsAdvanceMode;
   "preliminary-groups": Partial<Record<PreliminaryGroupName, string[]>>;
@@ -224,6 +226,7 @@ export interface MonthlyTournamentEntry {
   "tournament-seed-player-ids"?: string[];
   "preliminary-league-count": PreliminaryLeagueCount;
   "preliminary-match-count": number;
+  "preliminary-match-counts-by-league-size"?: PreliminaryMatchCountsByLeagueSize;
   "finals-advance-mode": FinalsAdvanceMode;
   "preliminary-groups": Partial<Record<PreliminaryGroupName, string[]>>;
   "group-janken-orders": Partial<Record<PreliminaryGroupName, string[]>>;

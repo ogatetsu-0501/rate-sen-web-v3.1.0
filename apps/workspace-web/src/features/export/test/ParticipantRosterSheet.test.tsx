@@ -3,11 +3,9 @@ import { describe, expect, it } from "vitest";
 import { ParticipantRosterSheet } from "../ParticipantRosterSheet";
 
 describe("ParticipantRosterSheet", () => {
-  it("受付に必要な列と12桁のブレーダーID記入欄を表示する", () => {
+  it("大会情報なしで受付に必要な列と12桁のブレーダーID記入欄を表示する", () => {
     const { container } = render(
       <ParticipantRosterSheet
-        tournamentName="交流会"
-        heldOn="2026-09-12"
         participants={[
           { "management-id": "p-1", "player-name": "アルファ" },
           { "management-id": "p-2", "player-name": "ベータ" },
@@ -17,6 +15,7 @@ describe("ParticipantRosterSheet", () => {
     );
 
     expect(screen.getByText("参加者名簿")).toBeInTheDocument();
+    expect(screen.getByText("BeyRate")).toBeInTheDocument();
     expect(screen.getByText("ブレーダーネーム")).toBeInTheDocument();
     expect(screen.getByText("匿名希望")).toBeInTheDocument();
     expect(screen.getByText("出欠確認")).toBeInTheDocument();

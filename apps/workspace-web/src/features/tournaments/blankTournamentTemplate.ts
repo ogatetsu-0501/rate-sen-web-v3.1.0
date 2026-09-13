@@ -5,6 +5,7 @@ import type {
   FinalsAdvanceMode,
   PreliminaryGroupName,
   PreliminaryLeagueCount,
+  PreliminaryMatchCountsByLeagueSize,
   ScheduledMatch,
   TournamentRecord,
 } from "@shared/types";
@@ -28,9 +29,10 @@ export function buildBlankLeagueTemplates(
   participantCount: number,
   leagueCount: PreliminaryLeagueCount,
   matchCount: number,
+  matchCountsByLeagueSize: PreliminaryMatchCountsByLeagueSize,
   finalsMode: FinalsAdvanceMode,
 ): BlankLeagueTemplate[] {
-  if (!participantCount || !matchCount) {
+  if (!participantCount) {
     return [];
   }
 
@@ -56,6 +58,7 @@ export function buildBlankLeagueTemplates(
     "participant-ids": participantIds,
     "preliminary-league-count": leagueCount,
     "preliminary-match-count": matchCount,
+    "preliminary-match-counts-by-league-size": structuredClone(matchCountsByLeagueSize),
     "finals-advance-mode": leagueCount === 1 ? "standard" : finalsMode,
     "preliminary-groups": groups,
     "group-janken-orders": {},

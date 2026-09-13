@@ -1187,6 +1187,13 @@ button { touch-action: manipulation; }
   margin: 0;
 }
 
+.blank-league-template__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
 .group-assignment-fieldset {
   margin: 18px 0 0;
   padding: 16px;
@@ -2022,7 +2029,8 @@ button { touch-action: manipulation; }
   }
 
   body.print-participant-roster .participant-roster-table {
-    height: 255mm;
+    height: auto;
+    max-height: 250mm;
   }
 
   body.print-participant-roster .participant-roster-table th,
@@ -2057,5 +2065,510 @@ button { touch-action: manipulation; }
     min-width: 48mm;
     min-height: 4.8mm;
     border-bottom: 0.25mm solid #777;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   v5.5.8: A4横帳票の安全余白と1ページ収まり
+   Chrome系の印刷ダイアログが持つ余白と帳票の固定205mm高が重なると、
+   最下段だけ次ページへ送られるため、四辺に安全余白を確保して高さを抑えます。
+   -------------------------------------------------------------------------- */
+@page {
+  size: A4 landscape;
+  margin: 6mm;
+}
+
+@media print {
+  .league-sheet {
+    box-sizing: border-box;
+    width: calc(100% - 4mm);
+    height: 186mm;
+    max-height: 186mm;
+    grid-template-rows: 12mm minmax(0, 1fr);
+    margin: 0 auto;
+    padding: 4mm;
+    overflow: hidden;
+  }
+
+  .league-sheet__header {
+    padding-bottom: 1.5mm;
+  }
+
+  .league-sheet__body,
+  .league-sheet__table-wrap,
+  .league-sheet__schedule {
+    min-height: 0;
+    max-height: 100%;
+  }
+
+  .league-sheet__table-wrap {
+    height: 100%;
+  }
+
+  .league-sheet__table {
+    height: 100%;
+  }
+
+  /* 対戦数が増えても右欄自身の高さでページを押し広げないようにします。 */
+  .league-sheet__schedule {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .league-sheet__schedule-heading {
+    flex: 0 0 auto;
+  }
+
+  .league-sheet__schedule ol {
+    min-height: 0;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+  }
+
+  .league-sheet__schedule li {
+    min-height: 0;
+    flex: 1 1 0;
+    font-size: 6.2pt;
+    line-height: 1;
+  }
+}
+
+
+/* --------------------------------------------------------------------------
+   v5.5.9: 帳票ごとの印刷切り替えとトーナメント表
+   -------------------------------------------------------------------------- */
+.tournament-bracket-sheet {
+  box-sizing: border-box;
+  width: min(100%, 1180px);
+  margin: 18px auto 0;
+  padding: 16px;
+  border: 1px solid #c9ced6;
+  border-radius: 8px;
+  background: #fff;
+  color: #111;
+}
+
+.tournament-bracket-sheet__header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.tournament-bracket-sheet__header h3,
+.tournament-bracket-sheet__header strong,
+.tournament-bracket-round h4,
+.tournament-bracket-third-place h4 {
+  margin: 0;
+}
+
+.tournament-bracket-sheet__header h3 {
+  font-size: 1.2rem;
+}
+
+.tournament-bracket-sheet__header strong {
+  font-size: 1rem;
+}
+
+.tournament-bracket-sheet__rounds {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(150px, 1fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.tournament-bracket-round {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+}
+
+.tournament-bracket-round h4,
+.tournament-bracket-third-place h4 {
+  margin-bottom: 7px;
+  color: #596273;
+  font-size: 0.75rem;
+  font-weight: 900;
+  text-align: center;
+}
+
+.tournament-bracket-round__matches {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 8px;
+  min-height: 0;
+}
+
+.tournament-bracket-match {
+  position: relative;
+  display: grid;
+  gap: 2px;
+}
+
+.tournament-bracket-round:not(:last-child) .tournament-bracket-match::after {
+  position: absolute;
+  top: 50%;
+  right: -18px;
+  width: 18px;
+  border-top: 1px solid #8a929e;
+  content: "";
+}
+
+.tournament-bracket-slot {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  min-height: 34px;
+  border: 1px solid #20242b;
+  background: #fff;
+}
+
+.tournament-bracket-slot__hint {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  z-index: 1;
+  color: #c6cbd2;
+  font-size: 0.58rem;
+  font-weight: 900;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.tournament-bracket-slot__name {
+  min-width: 0;
+  border-right: 1px solid #20242b;
+}
+
+.tournament-bracket-slot__score {
+  display: block;
+}
+
+.tournament-bracket-third-place {
+  width: min(300px, 40%);
+  margin: 14px auto 0;
+}
+
+@media print {
+  /* 通常印刷では、選択していない帳票を混在させません。 */
+  body.print-league-sheets .participant-roster-sheets,
+  body.print-league-sheets .tournament-bracket-sheet,
+  body.print-tournament-bracket .participant-roster-sheets,
+  body.print-tournament-bracket .league-sheets {
+    display: none !important;
+  }
+
+  body.print-league-sheets .workspace-section > * {
+    display: none !important;
+  }
+
+  body.print-league-sheets .workspace-section > .league-sheets {
+    display: block !important;
+  }
+
+  body.print-tournament-bracket .workspace-section > * {
+    display: none !important;
+  }
+
+  body.print-tournament-bracket .workspace-section > .tournament-bracket-sheet {
+    display: grid !important;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet {
+    box-sizing: border-box;
+    width: calc(100% - 4mm);
+    height: 186mm;
+    margin: 0 auto;
+    padding: 4mm;
+    overflow: hidden;
+    grid-template-rows: 10mm minmax(0, 1fr) auto;
+    border: 0;
+    border-radius: 0;
+    break-inside: avoid-page;
+    page-break-inside: avoid;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet__header {
+    margin: 0;
+    padding: 0 0 1.5mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet__header h3 {
+    font-size: 12pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet__header strong {
+    font-size: 9pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet__rounds {
+    min-height: 0;
+    height: 100%;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 4mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-round h4,
+  body.print-tournament-bracket .tournament-bracket-third-place h4 {
+    margin-bottom: 1mm;
+    color: #000;
+    font-size: 6.5pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-round__matches {
+    gap: 1mm;
+    height: 100%;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-slot {
+    min-height: 0;
+    height: 7.2mm;
+    grid-template-columns: minmax(0, 1fr) 8mm;
+    border: 0.3mm solid #000;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-slot__hint {
+    top: 0.6mm;
+    left: 1mm;
+    color: #c7c7c7;
+    font-size: 5.2pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet[data-max-match-count="8"] .tournament-bracket-slot {
+    height: 5.8mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet[data-max-match-count="16"] .tournament-bracket-slot {
+    height: 4mm;
+    grid-template-columns: minmax(0, 1fr) 6mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet[data-max-match-count="16"] .tournament-bracket-slot__hint {
+    top: 0.35mm;
+    font-size: 4pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-slot__name {
+    border-right: 0.3mm solid #000;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-round:not(:last-child) .tournament-bracket-match::after {
+    right: -4mm;
+    width: 4mm;
+    border-top: 0.3mm solid #777;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-third-place {
+    width: 54mm;
+    margin: 2mm auto 0;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   v5.5.11: 大会非依存の帳票出力と印刷安全域
+   総当たり・トーナメント・名簿をそれぞれ独立して作成します。
+   -------------------------------------------------------------------------- */
+.export-independent-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.export-tool-card--wide {
+  grid-column: 1 / -1;
+}
+
+.export-league-configs {
+  display: grid;
+  gap: 8px;
+}
+
+.export-league-config {
+  display: grid;
+  grid-template-columns: minmax(72px, auto) minmax(150px, 1fr) minmax(180px, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid #2d3541;
+  border-radius: 10px;
+  background: #10141a;
+}
+
+.export-league-config > strong {
+  align-self: center;
+  color: #f2c94c;
+  font-size: 0.84rem;
+}
+
+.export-league-config label,
+.export-roster-toolbar {
+  min-width: 0;
+}
+
+.export-league-config label {
+  display: grid;
+  gap: 5px;
+}
+
+.export-league-config label > span,
+.export-selected-count {
+  color: #aeb8c6;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.export-league-config select,
+.export-tool-card__select input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid #3a4351;
+  border-radius: 9px;
+  background: #10141a;
+  color: #eef2f7;
+}
+
+.export-tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.compact-action {
+  min-height: 42px;
+  padding: 0 12px;
+}
+
+.export-roster-toolbar {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.export-roster-toolbar .export-tool-card__select {
+  width: min(260px, 100%);
+}
+
+.export-roster-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  max-height: 330px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid #303744;
+  border-radius: 10px;
+  background: #0f1319;
+}
+
+.export-roster-player {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: #141920;
+  cursor: pointer;
+}
+
+.export-roster-player input {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+}
+
+.export-roster-player span {
+  overflow: hidden;
+  color: #dce3ed;
+  font-size: 0.84rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .export-independent-tools,
+  .export-roster-picker {
+    grid-template-columns: 1fr;
+  }
+
+  .export-tool-card--wide {
+    grid-column: auto;
+  }
+
+  .export-league-config {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .export-league-config > strong,
+  .export-league-config .danger-button {
+    grid-column: 1 / -1;
+  }
+
+  .export-roster-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+@media print {
+  /* A4縦の印刷可能領域より左右2mmずつ内側へ収め、右端の欠けを防ぎます。 */
+  body.print-participant-roster,
+  body.print-participant-roster .workspace-main,
+  body.print-participant-roster .workspace-section {
+    width: auto !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  body.print-participant-roster .participant-roster-sheet {
+    width: calc(100% - 4mm);
+    max-width: calc(100% - 4mm);
+    height: 281mm;
+    max-height: 281mm;
+    margin: 0 auto;
+    padding: 4mm;
+  }
+
+  body.print-participant-roster .participant-roster-table {
+    width: 100%;
+    max-width: 100%;
+    table-layout: fixed;
+  }
+
+  body.print-participant-roster .participant-roster-table__id-write-space {
+    min-width: 0;
+  }
+
+  /* トーナメント表も印刷可能領域へ余裕を持って収め、空白2ページ目を防ぎます。 */
+  body.print-tournament-bracket,
+  body.print-tournament-bracket .workspace-main,
+  body.print-tournament-bracket .workspace-section {
+    width: auto !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet {
+    width: calc(100% - 4mm);
+    max-width: calc(100% - 4mm);
+    height: 182mm;
+    max-height: 182mm;
+    margin: 0 auto;
   }
 }

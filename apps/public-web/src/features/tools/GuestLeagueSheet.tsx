@@ -36,11 +36,7 @@ export function GuestLeagueSheet({
   return (
     <article className="guest-league-sheet" data-player-count={participantIds.length}>
       <header className="guest-league-sheet__header">
-        <div>
-          <h3>{title.trim() || "大会名"}</h3>
-          <p>{heldOn || "開催日"}</p>
-        </div>
-        <strong>総当たり表</strong>
+        <h3>BeyRate</h3>
       </header>
 
       <div className="guest-league-sheet__body">

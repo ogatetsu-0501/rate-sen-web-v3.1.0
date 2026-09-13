@@ -84,6 +84,26 @@ export function savePartsDraft(partsData: PartsData): PartsData {
   return updated;
 }
 
+
+/** 公開中のparts.jsonだけをキャッシュ無しで取得します。端末復旧時に使用します。 */
+export async function loadPublishedPartsData(): Promise<PartsData> {
+  const response = await fetch(`${dataSiteBaseUrl()}/data/parts.json`, { cache: "no-store" });
+  if (!response.ok) {
+    throw new Error(`公開済みパーツデータを取得できませんでした (${response.status})。`);
+  }
+  const parsed: unknown = await response.json();
+  if (!isPartsData(parsed)) {
+    throw new Error("公開済みパーツデータの形式が不正です。");
+  }
+  return normalizePartsData(parsed);
+}
+
+/** 公開済みパーツデータで端末下書きを置き換え、未公開変更なしの状態にします。 */
+export function replacePartsDraftFromPublished(partsData: PartsData): void {
+  localStorage.setItem(PARTS_DRAFT_KEY, JSON.stringify(partsData));
+  localStorage.setItem(PARTS_DIRTY_KEY, "false");
+}
+
 export function isPartsDraftDirty(): boolean {
   return localStorage.getItem(PARTS_DIRTY_KEY) === "true";
 }

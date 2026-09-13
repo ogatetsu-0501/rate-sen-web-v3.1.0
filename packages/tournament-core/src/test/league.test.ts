@@ -5,6 +5,7 @@ import {
   availablePreliminaryLeagueCounts,
   availablePreliminaryMatchCounts,
   defaultPreliminaryMatchCount,
+  defaultPreliminaryMatchCountForLeagueSize,
   leagueCapacitiesFor,
   preliminaryAssignmentRatingStates,
   seedTournamentPlayers,
@@ -78,12 +79,22 @@ describe("league settings", () => {
     expect(defaultPreliminaryMatchCount(11, 2)).toBe(4);
   });
 
+  it("リーグ人数別の初期値は実現可能な6試合以下の最大値にする", () => {
+    expect(defaultPreliminaryMatchCountForLeagueSize(2)).toBe(1);
+    expect(defaultPreliminaryMatchCountForLeagueSize(3)).toBe(2);
+    expect(defaultPreliminaryMatchCountForLeagueSize(4)).toBe(3);
+    expect(defaultPreliminaryMatchCountForLeagueSize(5)).toBe(4);
+    expect(defaultPreliminaryMatchCountForLeagueSize(6)).toBe(5);
+    expect(defaultPreliminaryMatchCountForLeagueSize(7)).toBe(6);
+    expect(defaultPreliminaryMatchCountForLeagueSize(8)).toBe(6);
+  });
+
   it("全リーグで共通nを選べるリーグ数だけ選択可能にする", () => {
     expect(availablePreliminaryLeagueCounts(2)).toEqual([1]);
     expect(availablePreliminaryLeagueCounts(4)).toEqual([1, 2]);
-    expect(availablePreliminaryLeagueCounts(5)).toEqual([1]);
+    expect(availablePreliminaryLeagueCounts(5)).toEqual([1, 2]);
     expect(availablePreliminaryLeagueCounts(6)).toEqual([1, 2, 3]);
-    expect(availablePreliminaryLeagueCounts(7)).toEqual([1, 2]);
+    expect(availablePreliminaryLeagueCounts(7)).toEqual([1, 2, 3]);
   });
 });
 

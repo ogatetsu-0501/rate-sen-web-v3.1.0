@@ -61,6 +61,32 @@ function pairKey(firstId: string, secondId: string): string {
   return [firstId, secondId].sort().join(":");
 }
 
+/** 対戦順を先頭から消化したとき、選手間の消化試合数差が最大いくつになるか返します。 */
+function maximumProgressMatchCountSpread(schedule: ScheduledMatch[]): number {
+  const playerIds = new Set<string>();
+  for (const match of schedule) {
+    playerIds.add(match["player-1-management-id"]);
+    playerIds.add(match["player-2-management-id"]);
+  }
+
+  const counts = new Map([...playerIds].map((playerId) => [playerId, 0]));
+  let maximumSpread = 0;
+  for (const match of schedule) {
+    const matchPlayerIds = [
+      match["player-1-management-id"],
+      match["player-2-management-id"],
+    ];
+    for (const playerId of matchPlayerIds) {
+      counts.set(playerId, (counts.get(playerId) ?? 0) + 1);
+    }
+
+    const values = [...counts.values()];
+    const spread = Math.max(...values) - Math.min(...values);
+    maximumSpread = Math.max(maximumSpread, spread);
+  }
+  return maximumSpread;
+}
+
 describe("buildPreliminarySchedule", () => {
   it("2〜30人の全選択可能nで全員の試合数を完全に揃える", () => {
     for (let playerCount = 2; playerCount <= 30; playerCount += 1) {
@@ -135,7 +161,28 @@ describe("buildPreliminarySchedule", () => {
     }
   });
 
-  it("4人完全総当たりは避けられない連戦を最小の2回に抑える", () => {
+  it("8人6試合は連戦0を最優先し、その中で全員の消化試合数差を1以内に保つ", () => {
+    const schedule = buildPreliminarySchedule(tournamentWithPlayers(8, 6));
+
+    expect(consecutiveMatchCount(schedule)).toBe(0);
+    expect(maximumProgressMatchCountSpread(schedule)).toBeLessThanOrEqual(1);
+  });
+
+  it("10人6試合の大きい表でも連戦0と消化試合数差1以内を両立する", () => {
+    const schedule = buildPreliminarySchedule(tournamentWithPlayers(10, 6));
+
+    expect(consecutiveMatchCount(schedule)).toBe(0);
+    expect(maximumProgressMatchCountSpread(schedule)).toBeLessThanOrEqual(1);
+  });
+
+  it("9人4試合でも連戦0を維持しながら消化試合数差1以内で進める", () => {
+    const schedule = buildPreliminarySchedule(tournamentWithPlayers(9, 4));
+
+    expect(consecutiveMatchCount(schedule)).toBe(0);
+    expect(maximumProgressMatchCountSpread(schedule)).toBeLessThanOrEqual(1);
+  });
+
+  it("4人完全総当たりは均等化より連戦回避を優先し、避けられない2回だけに抑える", () => {
     const schedule = buildPreliminarySchedule(tournamentWithPlayers(4, 3));
     expect(consecutiveMatchCount(schedule)).toBe(2);
   });
@@ -209,4 +256,41 @@ describe("result entry ordering", () => {
       nextMatch?.["player-2-management-id"] ?? "",
     )).toBe("0001:0003");
   });
+});
+
+it("リーグ人数ごとに異なる試合数で予選カードを生成する", () => {
+  const tournament = tournamentWithPlayers(11, 4);
+  tournament["preliminary-groups"] = {
+    A: tournament["participant-ids"].slice(0, 6),
+    B: tournament["participant-ids"].slice(6),
+  };
+  tournament["preliminary-match-counts-by-league-size"] = {
+    "size-6": 5,
+    "size-5": 4,
+  };
+
+  const matches = buildPreliminarySchedule(tournament);
+  const aMatches = matches.filter((match) => match["group-name"] === "A");
+  const bMatches = matches.filter((match) => match["group-name"] === "B");
+
+  expect(aMatches).toHaveLength(15);
+  expect(bMatches).toHaveLength(10);
+});
+
+
+it("5人を3人・2人に分け、それぞれ2試合・1試合で生成できる", () => {
+  const tournament = tournamentWithPlayers(5, 2);
+  tournament["preliminary-league-count"] = 2;
+  tournament["preliminary-groups"] = {
+    A: tournament["participant-ids"].slice(0, 3),
+    B: tournament["participant-ids"].slice(3),
+  };
+  tournament["preliminary-match-counts-by-league-size"] = {
+    "size-3": 2,
+    "size-2": 1,
+  };
+
+  const matches = buildPreliminarySchedule(tournament);
+  expect(matches.filter((match) => match["group-name"] === "A")).toHaveLength(3);
+  expect(matches.filter((match) => match["group-name"] === "B")).toHaveLength(1);
 });

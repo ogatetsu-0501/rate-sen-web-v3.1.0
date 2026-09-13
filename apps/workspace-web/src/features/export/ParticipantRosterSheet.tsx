@@ -1,12 +1,10 @@
 import { buildParticipantRosterPages } from "./participantRoster";
 import type { ParticipantRosterSheetProps } from "./types";
 
-const ROSTER_BODY_HEIGHT_MM = 245;
+const ROSTER_BODY_HEIGHT_MM = 238;
 
-/** A4縦で印刷する受付用の参加者名簿です。 */
+/** A4縦で印刷する受付用の参加者名簿です。大会データには依存しません。 */
 export function ParticipantRosterSheet({
-  tournamentName,
-  heldOn,
   participants,
   rowsPerPage,
 }: ParticipantRosterSheetProps) {
@@ -20,8 +18,7 @@ export function ParticipantRosterSheet({
           <header className="participant-roster-sheet__header">
             <div>
               <p className="participant-roster-sheet__kicker">参加者名簿</p>
-              <h3>{tournamentName || "大会名"}</h3>
-              <span>{heldOn || "開催日"}</span>
+              <h3>BeyRate</h3>
             </div>
             <div className="participant-roster-sheet__page-info">
               <strong>{participants.length}名</strong>

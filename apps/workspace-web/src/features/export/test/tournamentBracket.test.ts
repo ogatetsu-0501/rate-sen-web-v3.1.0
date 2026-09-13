@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import type { TournamentRecord } from "@shared/types";
+import {
+  buildTournamentBracketTemplate,
+  buildTournamentBracketTemplateForSpec,
+} from "../tournamentBracket";
+
+function tournament(overrides: Partial<TournamentRecord> = {}): TournamentRecord {
+  return {
+    "tournament-id": "test",
+    "tournament-name": "test",
+    "held-on": "2026-09-13",
+    "participant-ids": Array.from({ length: 16 }, (_, index) => `p${index + 1}`),
+    "tournament-format": "league-and-tournament",
+    "tournament-seed-player-ids": [],
+    "preliminary-league-count": 3,
+    "preliminary-match-count": 4,
+    "preliminary-match-counts-by-league-size": {},
+    "finals-advance-mode": "standard",
+    "preliminary-groups": {},
+    "group-janken-orders": {},
+    "confirmed-preliminary-rankings": {},
+    "preliminary-finalized-at": "",
+    "placement-player-ids": [],
+    "bey-entries": {},
+    "finalized-at": "",
+    "created-at": "",
+    "updated-at": "",
+    revision: 1,
+    ...overrides,
+  };
+}
+
+describe("buildTournamentBracketTemplate", () => {
+  it("3リーグ通常方式では予備戦枠にA/B/C順位ガイドを配置する", () => {
+    const template = buildTournamentBracketTemplate(tournament());
+    expect(template?.rounds[0]?.matches[0]?.slots).toEqual(["B3", "C3"]);
+    expect(template?.rounds[0]?.matches[1]?.slots).toEqual(["A6", "B1"]);
+    expect(template?.rounds[1]?.matches[0]?.slots).toEqual(["A1", "予備戦1勝者"]);
+  });
+
+  it("トーナメントのみ8人では1位と2位シードを別の山へ置く", () => {
+    const template = buildTournamentBracketTemplate(tournament({
+      "tournament-format": "tournament-only",
+      "participant-ids": Array.from({ length: 8 }, (_, index) => `p${index + 1}`),
+      "preliminary-league-count": 1,
+    }));
+    const firstRoundSlots = template?.rounds[0]?.matches.flatMap((match) => match.slots);
+    expect(firstRoundSlots).toEqual(["S1", "S8", "S4", "S5", "S2", "S7", "S3", "S6"]);
+  });
+});
+
+describe("buildTournamentBracketTemplateForSpec", () => {
+  it("大会を作成せず3リーグ通常仕様を選べる", () => {
+    const template = buildTournamentBracketTemplateForSpec("three-league-standard", 16);
+    expect(template.rounds[0]?.matches[0]?.slots).toEqual(["B3", "C3"]);
+    expect(template.rounds[1]?.matches[0]?.slots).toEqual(["A1", "予備戦1勝者"]);
+  });
+
+  it("シード式は選択人数に合わせてS1から配置する", () => {
+    const template = buildTournamentBracketTemplateForSpec("seeded", 8);
+    const firstRoundSlots = template.rounds[0]?.matches.flatMap((match) => match.slots);
+    expect(firstRoundSlots).toEqual(["S1", "S8", "S4", "S5", "S2", "S7", "S3", "S6"]);
+  });
+});

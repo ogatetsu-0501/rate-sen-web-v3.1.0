@@ -167,6 +167,9 @@ function buildMonthlyPublicEntry(
     "tournament-seed-player-ids": [...(tournament["tournament-seed-player-ids"] ?? [])],
     "preliminary-league-count": tournament["preliminary-league-count"],
     "preliminary-match-count": tournament["preliminary-match-count"],
+    "preliminary-match-counts-by-league-size": structuredClone(
+      tournament["preliminary-match-counts-by-league-size"] ?? {},
+    ),
     "finals-advance-mode": tournament["finals-advance-mode"],
     "preliminary-groups": structuredClone(tournament["preliminary-groups"]),
     "group-janken-orders": structuredClone(tournament["group-janken-orders"]),

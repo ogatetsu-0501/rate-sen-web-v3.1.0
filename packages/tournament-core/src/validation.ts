@@ -4,7 +4,11 @@ import {
   MIN_PARTICIPANTS,
 } from "@shared/constants";
 import type { MatchRecord, PlayerRecord, TournamentRecord } from "@shared/types";
-import { availablePreliminaryMatchCounts } from "./league";
+import {
+  availablePreliminaryMatchCounts,
+  leagueCapacitiesFor,
+  preliminaryLeagueSizeKey,
+} from "./league";
 
 /** 選手マスター入力を検証します。 */
 export function validatePlayer(
@@ -92,15 +96,19 @@ export function validateTournament(tournament: TournamentRecord): void {
     throw new Error("総当たりのみの大会は1リーグで開催してください。");
   }
 
-  const availableMatchCounts = availablePreliminaryMatchCounts(
+  const capacities = leagueCapacitiesFor(
     participantCount,
     tournament["preliminary-league-count"],
   );
-  const isUnavailableMatchCount = !availableMatchCounts.includes(
-    tournament["preliminary-match-count"],
-  );
-  if (isUnavailableMatchCount) {
-    throw new Error("この参加人数・リーグ数では、指定した予選試合数を全員同数にできません。");
+  const uniqueCapacities = [...new Set(capacities)];
+  for (const capacity of uniqueCapacities) {
+    const availableMatchCounts = availablePreliminaryMatchCounts(capacity, 1);
+    const sizeKey = preliminaryLeagueSizeKey(capacity);
+    const configuredMatchCount = tournament["preliminary-match-counts-by-league-size"]?.[sizeKey]
+      ?? tournament["preliminary-match-count"];
+    if (!availableMatchCounts.includes(configuredMatchCount)) {
+      throw new Error(`${capacity}人リーグでは、指定した予選試合数を全員同数にできません。`);
+    }
   }
   const hasInvalidFinalsMode = tournament["preliminary-league-count"] === 1
     && tournament["finals-advance-mode"] !== "standard";

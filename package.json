@@ -1,6 +1,6 @@
 {
   "name": "rate-sen-web",
-  "version": "5.5.7",
+  "version": "5.5.13",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:rules": "firebase emulators:exec --only firestore \"vitest run --config vitest.rules.config.ts\"",
     "lint": "tsc --noEmit && npm run verify:source",
-    "verify:source": "node scripts/verify-source-boundaries.mjs"
+    "verify:source": "node scripts/verify-source-boundaries.mjs",
+    "deploy:hosting": "npm run build && firebase deploy --only hosting:public-site,hosting:workspace-site"
   },
   "dependencies": {
     "firebase": "12.17.0",

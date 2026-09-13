@@ -15,7 +15,7 @@ describe("blankTournamentTemplate", () => {
   });
 
   it("11人2リーグ4試合の対戦順を人数だけで生成できる", () => {
-    const templates = buildBlankLeagueTemplates(11, 2, 4, "standard");
+    const templates = buildBlankLeagueTemplates(11, 2, 4, { "size-6": 4, "size-5": 4 }, "standard");
     expect(templates).toHaveLength(2);
     expect(templates[0]?.playerIds).toHaveLength(6);
     expect(templates[1]?.playerIds).toHaveLength(5);

@@ -1,33 +1,42 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ScheduledMatch } from "@shared/types";
 import { LeagueSheet } from "../LeagueSheet";
 
-const MATCHES: ScheduledMatch[] = [
-  {
+function matchForGroup(groupName: "A" | "B"): ScheduledMatch {
+  return {
     "player-1-management-id": "player-a",
     "player-2-management-id": "player-b",
     "round-name": "予選総当たり",
-    "group-name": "B",
+    "group-name": groupName,
     "match-order": 1,
-  },
-];
+  };
+}
 
 describe("LeagueSheet", () => {
-  it("管理者版もA/B表記とセルごとの記入方向ガイドを表示する", () => {
+  it("大会情報に依存せずA/B表記とセルごとの記入方向ガイドを表示する", () => {
     const { container } = render(
       <LeagueSheet
-        tournamentName="テスト大会"
-        heldOn="2026-09-01"
-        groupName="B"
-        leagueCount={3}
         playerIds={["player-a", "player-b"]}
-        matches={MATCHES}
+        matches={[matchForGroup("A")]}
       />,
     );
 
-    expect(screen.getByText("レギュラーリーグ")).toBeInTheDocument();
+    expect(screen.getByText("BeyRate")).toBeInTheDocument();
     expect(container.querySelector('[data-score-guide="( A - B )"]')).toBeInTheDocument();
     expect(container.querySelector('[data-score-guide="( B - A )"]')).toBeInTheDocument();
+  });
+
+  it("既存の大会画面では指定グループの対戦順だけを表示する", () => {
+    const { container } = render(
+      <LeagueSheet
+        groupName="B"
+        playerIds={["player-a", "player-b"]}
+        matches={[matchForGroup("A"), matchForGroup("B")]}
+      />,
+    );
+
+    // このテストで描画した帳票だけを対象にし、他テストのDOMに影響されないようにします。
+    expect(within(container).getByText("1試合")).toBeInTheDocument();
   });
 });

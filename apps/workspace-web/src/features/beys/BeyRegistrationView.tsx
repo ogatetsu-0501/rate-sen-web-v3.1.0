@@ -15,6 +15,8 @@ interface BeyRegistrationViewProps {
   onOpenResults: (tournamentId: string) => void;
 }
 
+const ALL_PART_TYPES = "all-parts";
+
 function blankBeys(): BeyDefinition[] {
   return Array.from({ length: TOURNAMENT_BEY_COUNT }, () => ({ parts: [] }));
 }
@@ -53,12 +55,17 @@ export function BeyRegistrationView({
   }, [bundle, selectedPlayerId]);
 
   useEffect(() => {
+    // 選手を切り替えたら、その選手の登録内容を読み込み、パーツ検索は「すべて」から始めます。
     if (!bundle || !selectedPlayerId) {
       setBeys(blankBeys());
+      setCategoryByBey({});
+      setPartSearchByBey({});
       return;
     }
     const registered = bundle.tournament["bey-entries"][selectedPlayerId];
     setBeys(registered ? registered.map((bey) => ({ parts: [...bey.parts] })) : blankBeys());
+    setCategoryByBey({});
+    setPartSearchByBey({});
   }, [bundle, selectedPlayerId]);
 
   if (!tournaments.length) {
@@ -80,12 +87,15 @@ export function BeyRegistrationView({
 
   function addPart(beyIndex: number) {
     setError("");
-    const typeId = categoryByBey[beyIndex] ?? categories.at(0)?.["type-id"] ?? "";
+    const selectedTypeId = categoryByBey[beyIndex] ?? ALL_PART_TYPES;
     const search = (partSearchByBey[beyIndex] ?? "").trim();
-    const candidates = partsData.parts.filter((part) => part.enabled && part["type-id"] === typeId);
+    const hasTypeFilter = selectedTypeId !== ALL_PART_TYPES;
+    const candidates = partsData.parts.filter((part) => {
+      return part.enabled && (!hasTypeFilter || part["type-id"] === selectedTypeId);
+    });
     const selectedPart = candidates.find((part) => part["part-id"] === search || part.name === search);
     if (!selectedPart) {
-      setError("種類を選び、候補からパーツを選択してください。");
+      setError("候補からパーツを選択してください。");
       return;
     }
     const isUsedInAnyBey = beys.some((bey) => bey.parts.includes(selectedPart["part-id"]));
@@ -97,13 +107,35 @@ export function BeyRegistrationView({
     const partsById = new Map(partsData.parts.map((part) => [part["part-id"], part]));
     const hasSameType = targetBey.parts.some((partId) => partsById.get(partId)?.["type-id"] === selectedPart["type-id"]);
     if (hasSameType) {
-      setError(`ベイ${beyIndex + 1}には「${categories.find((category) => category["type-id"] === typeId)?.name ?? typeId}」を複数登録できません。`);
+      const selectedCategoryName = categories.find((category) => {
+        return category["type-id"] === selectedPart["type-id"];
+      })?.name ?? selectedPart["type-id"];
+      setError(`ベイ${beyIndex + 1}には「${selectedCategoryName}」を複数登録できません。`);
       return;
     }
     setBeys((current) => current.map((bey, index) => index === beyIndex
       ? { parts: sortPartIds(partsData, [...bey.parts, selectedPart["part-id"]]) }
       : bey));
+    // 追加後は次のパーツを全種類から探せるよう、「すべて」へ戻します。
+    setCategoryByBey((current) => ({ ...current, [beyIndex]: ALL_PART_TYPES }));
     setPartSearchByBey((current) => ({ ...current, [beyIndex]: "" }));
+  }
+
+  function updatePartSearch(beyIndex: number, nextSearch: string) {
+    // datalistの候補を選んだ時は、パーツ名から種類を特定して絞り込み欄にも反映します。
+    setPartSearchByBey((current) => ({ ...current, [beyIndex]: nextSearch }));
+    const normalizedSearch = nextSearch.trim();
+    const selectedPart = partsData.parts.find((part) => {
+      const isSearchMatch = part.name === normalizedSearch || part["part-id"] === normalizedSearch;
+      return part.enabled && isSearchMatch;
+    });
+    if (!selectedPart) {
+      return;
+    }
+    setCategoryByBey((current) => ({
+      ...current,
+      [beyIndex]: selectedPart["type-id"],
+    }));
   }
 
   function removePart(beyIndex: number, partId: string) {
@@ -126,8 +158,9 @@ export function BeyRegistrationView({
           [selectedPlayerId]: beys.map((bey) => ({ parts: sortPartIds(partsData, bey.parts) })),
         },
       });
+      // 保存後は登録済みかどうかに関係なく、参加者一覧の次の人へ進みます。
       const currentIndex = bundle.tournament["participant-ids"].indexOf(selectedPlayerId);
-      const nextPlayerId = bundle.tournament["participant-ids"].slice(currentIndex + 1).find((playerId) => !bundle.tournament["bey-entries"][playerId]);
+      const nextPlayerId = bundle.tournament["participant-ids"].at(currentIndex + 1);
       if (nextPlayerId) {
         setSelectedPlayerId(nextPlayerId);
       }
@@ -160,8 +193,11 @@ export function BeyRegistrationView({
           <h3>{playersById.get(selectedPlayerId)?.["player-name"] ?? selectedPlayerId}</h3>
           <div className="bey-card-grid">
             {beys.map((bey, beyIndex) => {
-              const selectedTypeId = categoryByBey[beyIndex] ?? categories.at(0)?.["type-id"] ?? "";
-              const candidates = partsData.parts.filter((part) => part.enabled && part["type-id"] === selectedTypeId);
+              const selectedTypeId = categoryByBey[beyIndex] ?? ALL_PART_TYPES;
+              const hasTypeFilter = selectedTypeId !== ALL_PART_TYPES;
+              const candidates = partsData.parts.filter((part) => {
+                return part.enabled && (!hasTypeFilter || part["type-id"] === selectedTypeId);
+              });
               const dataListId = `parts-${beyIndex}`;
               return (
                 <article className="bey-card" key={beyIndex}>
@@ -175,11 +211,28 @@ export function BeyRegistrationView({
                     {!bey.parts.length && <span className="empty-message">パーツ未登録</span>}
                   </div>
                   <div className="part-picker">
-                    <select value={selectedTypeId} onChange={(event) => setCategoryByBey((current) => ({ ...current, [beyIndex]: event.target.value }))}>
+                    <select
+                      aria-label={`ベイ${beyIndex + 1}のパーツ種類`}
+                      value={selectedTypeId}
+                      onChange={(event) => setCategoryByBey((current) => ({ ...current, [beyIndex]: event.target.value }))}
+                    >
+                      <option value={ALL_PART_TYPES}>すべて</option>
                       {categories.map((category) => <option key={category["type-id"]} value={category["type-id"]}>{category.name}</option>)}
                     </select>
-                    <input list={dataListId} placeholder="パーツ名を検索" value={partSearchByBey[beyIndex] ?? ""} onChange={(event) => setPartSearchByBey((current) => ({ ...current, [beyIndex]: event.target.value }))} />
-                    <datalist id={dataListId}>{candidates.map((part) => <option key={part["part-id"]} value={part.name}>{part["part-id"]}</option>)}</datalist>
+                    <input
+                      aria-label={`ベイ${beyIndex + 1}のパーツ名`}
+                      list={dataListId}
+                      placeholder="パーツ名を検索"
+                      value={partSearchByBey[beyIndex] ?? ""}
+                      onChange={(event) => updatePartSearch(beyIndex, event.target.value)}
+                    />
+                    <datalist id={dataListId}>
+                      {candidates.map((part) => (
+                        <option key={part["part-id"]} value={part.name}>
+                          {part["part-id"]}
+                        </option>
+                      ))}
+                    </datalist>
                     <button className="secondary-action" type="button" onClick={() => addPart(beyIndex)}>追加</button>
                   </div>
                 </article>

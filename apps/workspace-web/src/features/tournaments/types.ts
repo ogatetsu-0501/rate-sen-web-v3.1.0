@@ -2,6 +2,7 @@ import type {
   FinalsAdvanceMode,
   PreliminaryGroupName,
   PreliminaryLeagueCount,
+  PreliminaryMatchCountsByLeagueSize,
   TournamentFormat,
 } from "@shared/types";
 
@@ -14,6 +15,7 @@ export interface TournamentUpdateInput {
   "tournament-seed-player-ids": string[];
   "preliminary-league-count": PreliminaryLeagueCount;
   "preliminary-match-count": number;
+  "preliminary-match-counts-by-league-size": PreliminaryMatchCountsByLeagueSize;
   "grants-next-placement-rating-protection": boolean;
   "preliminary-groups": Partial<Record<PreliminaryGroupName, string[]>>;
   "finals-advance-mode": FinalsAdvanceMode;
