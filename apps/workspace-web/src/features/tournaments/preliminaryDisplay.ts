@@ -1,31 +1,4 @@
-import { PRELIMINARY_GROUPS } from "@shared/constants";
-import type {
-  PreliminaryGroupName,
-  PreliminaryLeagueCount,
-} from "@shared/types";
-
-const SINGLE_LEAGUE_NAME = "レギュラーリーグ";
-const TWO_LEAGUE_NAMES = ["グレードリーグ", "オープンリーグ"] as const;
-const THREE_LEAGUE_NAMES = ["エリートリーグ", "レギュラーリーグ", "オープンリーグ"] as const;
-
-/**
- * 管理者画面に表示する予選リーグ名を返します。
- * 内部データのA/B/Cは既存ロジックとの互換性のため変更しません。
- */
-export function preliminaryLeagueDisplayName(
-  leagueCount: PreliminaryLeagueCount,
-  groupName: PreliminaryGroupName,
-): string {
-  const groupIndex = PRELIMINARY_GROUPS.indexOf(groupName);
-
-  if (leagueCount === 3) {
-    return THREE_LEAGUE_NAMES[groupIndex] ?? `${groupName}グループ`;
-  }
-  if (leagueCount === 2) {
-    return TWO_LEAGUE_NAMES[groupIndex] ?? `${groupName}グループ`;
-  }
-  return SINGLE_LEAGUE_NAME;
-}
+export { preliminaryLeagueDisplayName } from "@shared/preliminary";
 
 /**
  * 管理者画面・印刷用の参加者枠をA/B/C…で表します。

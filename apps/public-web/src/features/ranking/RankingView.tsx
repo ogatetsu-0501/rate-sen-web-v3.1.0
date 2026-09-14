@@ -13,9 +13,22 @@ function RatingChange({ value }: { value: number }) {
   return <span className={className}>{symbol}</span>;
 }
 
+/** 同レートは同順位とし、その人数分だけ次の順位を繰り下げます。 */
+function buildCompetitionRanking(ranking: RankingViewProps["ranking"]) {
+  let previousRating: number | null = null;
+  let previousRank = 0;
+
+  return ranking.map((entry, index) => {
+    const rank = previousRating === entry.rating ? previousRank : index + 1;
+    previousRating = entry.rating;
+    previousRank = rank;
+    return { ...entry, rank };
+  });
+}
+
 /** rating-state.jsonを正本として組み立てた最新ランキングを表示します。 */
 export function RankingView({ ranking, playerNames }: RankingViewProps) {
-  const entries = ranking.map((entry, index) => ({ ...entry, rank: index + 1 }));
+  const entries = buildCompetitionRanking(ranking);
   const podium = entries.slice(0, 3);
   return (
     <section className="page-section" aria-labelledby="ranking-title">

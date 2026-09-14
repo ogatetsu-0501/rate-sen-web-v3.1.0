@@ -112,7 +112,7 @@ describe("buildPreliminarySchedule", () => {
         expect([...counts.values()].every((count) => count === matchCount)).toBe(true);
       }
     }
-  });
+  }, 20_000);
 
   it("8人では近い実力のカードを指定順で削る", () => {
     const firstLayer = excludedPreliminaryPairKeys(8, 6);

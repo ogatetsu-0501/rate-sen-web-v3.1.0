@@ -1454,6 +1454,68 @@ summary:focus-visible {
   line-height: 1.75;
 }
 
+.preliminary-rankings {
+  padding: 18px 24px 20px;
+  background: rgb(255 255 255 / 1%);
+  border-bottom: 1px solid var(--line);
+}
+
+.preliminary-rankings > h3 {
+  margin: 0 0 12px;
+  color: var(--orange);
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+}
+
+.preliminary-ranking-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.preliminary-ranking-group {
+  min-width: 0;
+  padding: 12px;
+  background: rgb(0 0 0 / 24%);
+  border: 1px solid var(--line);
+}
+
+.preliminary-ranking-group h4 {
+  margin: 0 0 8px;
+  color: var(--white);
+  font-size: 0.76rem;
+}
+
+.preliminary-ranking-group ol {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preliminary-ranking-group li {
+  display: grid;
+  grid-template-columns: 3.4em minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  color: var(--gray);
+  font-size: 0.78rem;
+}
+
+.preliminary-ranking-group li > span:last-child {
+  overflow: hidden;
+  color: var(--white);
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preliminary-rank-number {
+  color: var(--orange);
+  font-weight: 900;
+}
+
 .rating-change-table {
   min-width: 480px;
 }
@@ -2033,6 +2095,7 @@ summary:focus-visible {
   .placement-list,
   .rating-change-details summary,
   .tournament-participants,
+  .preliminary-rankings,
   .registered-beys {
     padding-left: 18px;
     padding-right: 18px;

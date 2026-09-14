@@ -1,0 +1,102 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { MonthlyTournamentEntry, PublicTournamentIndexEntry } from "@shared/types";
+import { loadTournamentDetail } from "../../../lib/publicData";
+import { TournamentHistoryView } from "../TournamentHistoryView";
+
+vi.mock("../../../lib/publicData", () => ({
+  loadTournamentDetail: vi.fn(),
+}));
+
+const TOURNAMENT: PublicTournamentIndexEntry = {
+  "tournament-id": "t-1",
+  "tournament-name": "テスト大会",
+  "held-on": "2026-09-13",
+  month: "2026-09",
+  "participant-ids": ["p-1", "p-2", "p-3", "p-4"],
+  "top-four": ["p-1", "p-3", "p-2", "p-4"],
+};
+
+const DETAIL: MonthlyTournamentEntry = {
+  "tournament-name": "テスト大会",
+  "held-on": "2026-09-13",
+  "participant-ids": ["p-1", "p-2", "p-3", "p-4"],
+  "preliminary-league-count": 2,
+  "preliminary-match-count": 1,
+  "finals-advance-mode": "standard",
+  "preliminary-groups": {
+    A: ["p-1", "p-2"],
+    B: ["p-3", "p-4"],
+  },
+  "group-janken-orders": {},
+  "confirmed-preliminary-rankings": {
+    A: ["p-2", "p-1"],
+    B: ["p-3", "p-4"],
+  },
+  "preliminary-finalized-at": "2026-09-13T11:00:00.000Z",
+  "placement-player-ids": ["p-1", "p-3", "p-2", "p-4"],
+  matches: [],
+  ratings: [
+    { "player-id": "p-1", rating: 1510, "rating-change": 10 },
+    { "player-id": "p-2", rating: 1490, "rating-change": -10 },
+    { "player-id": "p-3", rating: 1520, "rating-change": 20 },
+    { "player-id": "p-4", rating: 1480, "rating-change": -20 },
+    { "player-id": "p-5", rating: 1600, "rating-change": 20 },
+  ],
+  "finalized-at": "2026-09-13T12:00:00.000Z",
+  "created-at": "2026-09-13T10:00:00.000Z",
+  "updated-at": "2026-09-13T12:00:00.000Z",
+  revision: 1,
+};
+
+const PLAYER_NAMES = new Map([
+  ["p-1", "参加者1"],
+  ["p-2", "参加者2"],
+  ["p-3", "参加者3"],
+  ["p-4", "参加者4"],
+  ["p-5", "不参加者"],
+]);
+
+describe("TournamentHistoryView", () => {
+  it("大会詳細は参加者だけのレートと各リーグ全員の予選順位を表示する", async () => {
+    vi.mocked(loadTournamentDetail).mockResolvedValue(DETAIL);
+
+    const { container } = render(
+      <TournamentHistoryView tournaments={[TOURNAMENT]} playerNames={PLAYER_NAMES} />,
+    );
+
+    const details = container.querySelector("details");
+    expect(details).toBeInTheDocument();
+    if (!details) {
+      return;
+    }
+
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+
+    const ratingTable = await screen.findByRole("table");
+    expect(within(ratingTable).getByRole("rowheader", { name: "参加者1" })).toBeInTheDocument();
+    expect(within(ratingTable).getByRole("rowheader", { name: "参加者2" })).toBeInTheDocument();
+    expect(within(ratingTable).getByRole("rowheader", { name: "参加者3" })).toBeInTheDocument();
+    expect(within(ratingTable).getByRole("rowheader", { name: "参加者4" })).toBeInTheDocument();
+    expect(within(ratingTable).queryByRole("rowheader", { name: "不参加者" })).not.toBeInTheDocument();
+
+    const gradeHeading = screen.getByRole("heading", { name: "グレードリーグ" });
+    const gradeGroup = gradeHeading.closest(".preliminary-ranking-group");
+    expect(gradeGroup).toBeInTheDocument();
+    if (gradeGroup) {
+      expect(within(gradeGroup as HTMLElement).getByText("1位")).toBeInTheDocument();
+      expect(within(gradeGroup as HTMLElement).getByText("参加者2")).toBeInTheDocument();
+      expect(within(gradeGroup as HTMLElement).getByText("2位")).toBeInTheDocument();
+      expect(within(gradeGroup as HTMLElement).getByText("参加者1")).toBeInTheDocument();
+    }
+
+    const openHeading = screen.getByRole("heading", { name: "オープンリーグ" });
+    const openGroup = openHeading.closest(".preliminary-ranking-group");
+    expect(openGroup).toBeInTheDocument();
+    if (openGroup) {
+      expect(within(openGroup as HTMLElement).getByText("参加者3")).toBeInTheDocument();
+      expect(within(openGroup as HTMLElement).getByText("参加者4")).toBeInTheDocument();
+    }
+  });
+});

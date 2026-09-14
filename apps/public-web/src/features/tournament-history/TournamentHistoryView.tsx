@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { PRELIMINARY_GROUPS } from "@shared/constants";
+import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import type { MonthlyTournamentEntry, PublicTournamentIndexEntry } from "@shared/types";
 import { formatHeldOn } from "../../lib/date";
 import { loadTournamentDetail } from "../../lib/publicData";
@@ -30,6 +32,8 @@ function TournamentCard({
     }
   }
 
+  const participantIdSet = new Set(tournament["participant-ids"]);
+
   return (
     <article className="tournament-card">
       <header className="tournament-card__header">
@@ -56,36 +60,69 @@ function TournamentCard({
           <strong>参加者</strong>
           <p>{tournament["participant-ids"].map((playerId) => playerNames.get(playerId) ?? playerId).join(" / ")}</p>
         </div>
-        {isLoading && <p className="loading-state">レートを読み込み中…</p>}
+        {isLoading && <p className="loading-state">大会詳細を読み込み中…</p>}
         {!!error && <p className="global-error" role="alert">{error}</p>}
         {detail && (
-          <div className="table-scroll">
-            <table className="rating-change-table">
-              <thead><tr><th>選手</th><th>大会終了時レート</th><th>変動</th></tr></thead>
-              <tbody>{detail.ratings.map((rating) => (
-                <tr key={rating["player-id"]}>
-                  <th scope="row">{playerNames.get(rating["player-id"]) ?? rating["player-id"]}</th>
-                  <td>{rating.rating}</td>
-                  <td className={rating["rating-change"] >= 0 ? "rating-change-value rating-change-value--up" : "rating-change-value rating-change-value--down"}>
-                    {rating["rating-change"] > 0 ? `+${rating["rating-change"]}` : rating["rating-change"]}
-                  </td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
+          <>
+            {PRELIMINARY_GROUPS.some((groupName) => {
+              return !!detail["confirmed-preliminary-rankings"][groupName]?.length;
+            }) && (
+              <section className="preliminary-rankings" aria-label="予選順位">
+                <h3>予選順位</h3>
+                <div className="preliminary-ranking-grid">
+                  {PRELIMINARY_GROUPS.map((groupName) => {
+                    const playerIds = detail["confirmed-preliminary-rankings"][groupName] ?? [];
+                    if (!playerIds.length) {
+                      return null;
+                    }
+                    return (
+                      <section className="preliminary-ranking-group" key={groupName}>
+                        <h4>{preliminaryLeagueDisplayName(detail["preliminary-league-count"], groupName)}</h4>
+                        <ol>
+                          {playerIds.map((playerId, index) => (
+                            <li key={playerId}>
+                              <span className="preliminary-rank-number">{index + 1}位</span>
+                              <span>{playerNames.get(playerId) ?? playerId}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      </section>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            <div className="table-scroll">
+              <table className="rating-change-table">
+                <thead><tr><th>選手</th><th>大会終了時レート</th><th>変動</th></tr></thead>
+                <tbody>{detail.ratings
+                  .filter((rating) => participantIdSet.has(rating["player-id"]))
+                  .map((rating) => (
+                    <tr key={rating["player-id"]}>
+                      <th scope="row">{playerNames.get(rating["player-id"]) ?? rating["player-id"]}</th>
+                      <td>{rating.rating}</td>
+                      <td className={rating["rating-change"] >= 0 ? "rating-change-value rating-change-value--up" : "rating-change-value rating-change-value--down"}>
+                        {rating["rating-change"] > 0 ? `+${rating["rating-change"]}` : rating["rating-change"]}
+                      </td>
+                    </tr>
+                  ))}</tbody>
+              </table>
+            </div>
+          </>
         )}
       </details>
     </article>
   );
 }
 
-/** 大会一覧はindex.json、詳細レートは大会を開いた時だけ該当月JSONから取得します。 */
+/** 大会一覧はindex.json、詳細データは大会を開いた時だけ該当月JSONから取得します。 */
 export function TournamentHistoryView({ tournaments, playerNames }: TournamentHistoryViewProps) {
   return (
     <section className="page-section" aria-labelledby="history-title">
       <header className="page-heading">
         <div><p className="eyebrow">TOURNAMENT ARCHIVE</p><h1 id="history-title">大会履歴</h1></div>
-        <p className="page-lead">これまでの大会結果をアーカイブ。ベスト4、参加者、大会終了時点のレート変動を確認できます。</p>
+        <p className="page-lead">これまでの大会結果をアーカイブ。ベスト4、参加者、各リーグの予選順位、大会終了時点のレート変動を確認できます。</p>
       </header>
       {!tournaments.length
         ? <div className="data-panel empty-state"><p>確定済みの大会はまだありません。</p></div>
