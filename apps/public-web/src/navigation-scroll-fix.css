@@ -1,0 +1,62 @@
+/* --------------------------------------------------------------------------
+   v5.6.2 navigation overflow fix
+   本文は従来どおり固定し、画面高に収まらない全画面メニューだけを
+   PC / tablet / mobile 共通で縦スクロール可能にします。
+   -------------------------------------------------------------------------- */
+.navigation-overlay {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.navigation-overlay__inner {
+  height: 100dvh;
+  max-height: 100dvh;
+  box-sizing: border-box;
+  overflow-x: clip;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--orange) var(--black);
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 動的viewport単位に未対応のブラウザ向けフォールバック。 */
+@supports not (height: 100dvh) {
+  .navigation-overlay,
+  .navigation-overlay__inner {
+    height: 100vh;
+  }
+
+  .navigation-overlay__inner {
+    max-height: 100vh;
+  }
+}
+
+/* PCでも縦が低い場合は少しだけ詰め、スクロール量を抑えます。 */
+@media (min-width: 961px) and (max-height: 920px) {
+  .navigation-overlay__inner {
+    gap: 22px 64px;
+    padding-top: 96px;
+    padding-bottom: max(28px, env(safe-area-inset-bottom));
+  }
+
+  .navigation-link {
+    min-height: 96px;
+  }
+}
+
+@media (min-width: 961px) and (max-height: 760px) {
+  .navigation-overlay__inner {
+    gap: 16px 56px;
+    padding-top: 84px;
+    padding-bottom: max(22px, env(safe-area-inset-bottom));
+  }
+
+  .navigation-link {
+    min-height: 82px;
+  }
+
+  .navigation-link__label strong {
+    font-size: clamp(1.8rem, 3.2vw, 3rem);
+  }
+}
