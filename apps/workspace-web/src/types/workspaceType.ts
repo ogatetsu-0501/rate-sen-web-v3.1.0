@@ -18,4 +18,4 @@ export interface WorkspaceData {
   "rating-state": RatingStateDocument | null;
 }
 
-export type WorkspacePageKey = "players" | "parts" | "tournaments" | "beys" | "matches" | "export" | "notices" | "publish";
+export type WorkspacePageKey = "players" | "parts" | "tournaments" | "beys" | "matches" | "export" | "notices" | "statistics" | "publish";

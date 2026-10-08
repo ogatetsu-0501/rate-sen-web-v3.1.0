@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { TOURNAMENT_BEY_COUNT } from "@shared/constants";
 import type { BeyDefinition, PartsData, PlayerRecord, TournamentRecord } from "@shared/types";
-import { sortPartIds, validateBeyDefinitions } from "@core/parts";
+import { canDuplicatePartAcrossBeys, sortPartIds, validateBeyDefinitions } from "@core/parts";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 
 interface BeyRegistrationViewProps {
@@ -97,7 +97,7 @@ export function BeyRegistrationView({
       return;
     }
     const isUsedInAnyBey = beys.some((bey) => bey.parts.includes(selectedPart["part-id"]));
-    if (isUsedInAnyBey) {
+    if (isUsedInAnyBey && !canDuplicatePartAcrossBeys(selectedPart)) {
       setError(`「${selectedPart.name}」は3ベイ内で重複登録できません。`);
       return;
     }

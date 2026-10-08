@@ -15,10 +15,12 @@ import type {
   ScheduledMatch,
   TournamentBeyEntries,
   TournamentRecord,
+  StatisticsTopNSettings,
 } from "@shared/types";
 import {
   buildPreliminarySchedule,
   buildPublicRatingStateData,
+  buildPublicStatisticsData,
   buildStaticDataFiles,
   derivePlacements,
   nextFinalsMatch,
@@ -32,6 +34,7 @@ import type { NoticeDraftInput } from "@workspace/features/notices/types";
 import { PartsView } from "@workspace/features/parts/PartsView";
 import { PlayersView } from "@workspace/features/players/PlayersView";
 import { PublishView } from "@workspace/features/publish/PublishView";
+import { StatisticsAdminView } from "@workspace/features/statistics/StatisticsAdminView";
 import { TournamentsView } from "@workspace/features/tournaments/TournamentsView";
 import type { TournamentUpdateInput } from "@workspace/features/tournaments/types";
 import {
@@ -54,6 +57,11 @@ import {
   loadPublishedWorkspaceData,
 } from "@workspace/lib/publishedWorkspace";
 import { recalculateWorkspaceData } from "@workspace/lib/ratingWorkspace";
+import {
+  loadStatisticsDraft,
+  saveStatisticsDraft,
+  statisticsSourceKey,
+} from "@workspace/lib/statisticsStore";
 import { loadWorkspaceDraft, saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
 import type {
   TournamentBundle,
@@ -242,6 +250,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
   const [pendingCredentials, setPendingCredentials] = useState<PendingLoginCredential[]>([]);
   const [partsData, setPartsData] = useState<PartsData | null>(null);
   const [partsDirty, setPartsDirty] = useState(false);
+  const [statisticsDraft, setStatisticsDraft] = useState(loadStatisticsDraft);
   const [currentPage, setCurrentPage] = useState<WorkspacePageKey>("players");
   const [selectedTournamentId, setSelectedTournamentId] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -354,6 +363,10 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
     }
     return playerIds;
   }, [data.tournaments]);
+
+  const currentStatisticsSourceKey = useMemo(() => {
+    return partsData ? statisticsSourceKey(data.tournaments, partsData) : "";
+  }, [data.tournaments, partsData]);
 
   async function runBusy(action: () => Promise<void>, successMessage: string) {
     setError("");
@@ -818,6 +831,26 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
     }, "静的JSONとFirestoreから端末保存データを復元しました。");
   }
 
+  function handleGenerateStatistics(settings: StatisticsTopNSettings) {
+    if (!partsData) {
+      setError("パーツマスターを読み込めていません。");
+      return;
+    }
+    const draft = {
+      "source-key": statisticsSourceKey(data.tournaments, partsData),
+      data: buildPublicStatisticsData(
+        data.tournaments,
+        partsData,
+        settings,
+        currentTimestamp(),
+      ),
+    };
+    saveStatisticsDraft(draft);
+    setStatisticsDraft(draft);
+    setError("");
+    setStatus("公開用の統計データを生成しました。「公開」からHostingへ反映できます。");
+  }
+
   async function handlePublishStaticData(
     accessToken: string,
     onProgress: (message: string) => void,
@@ -827,6 +860,12 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
     }
     if (unsyncedPlayerIds.length) {
       throw new Error("選手変更をFirestoreへ反映してから公開してください。");
+    }
+    if (!statisticsDraft) {
+      throw new Error("「統計」で公開用統計データを生成してから公開してください。");
+    }
+    if (statisticsDraft["source-key"] !== currentStatisticsSourceKey) {
+      throw new Error("大会・採用ベイ・結果・パーツが統計生成後に変更されています。統計を再生成してください。");
     }
     setIsBusy(true);
     setError("");
@@ -847,7 +886,8 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
         keyDocument,
       );
       files[STATIC_DATA_PATHS.notices] = JSON.stringify(buildNoticesData(publishData.notices));
-      onProgress("お知らせJSONを追加しています…");
+      files[STATIC_DATA_PATHS.statistics] = JSON.stringify(statisticsDraft.data);
+      onProgress("お知らせ・統計JSONを追加しています…");
       await deployStaticDataToHosting(files, accessToken, onProgress);
       markPartsDraftPublished();
       setPartsDirty(false);
@@ -898,7 +938,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
         </div>
       </header>
 
-      <nav className="workspace-nav workspace-nav--eight" aria-label="操作メニュー">
+      <nav className="workspace-nav workspace-nav--nine" aria-label="操作メニュー">
         <button className={currentPage === "players" ? "active" : ""} type="button" onClick={() => setCurrentPage("players")}>選手</button>
         <button className={currentPage === "parts" ? "active" : ""} type="button" onClick={() => setCurrentPage("parts")}>パーツ</button>
         <button className={currentPage === "tournaments" ? "active" : ""} type="button" onClick={() => setCurrentPage("tournaments")}>大会</button>
@@ -906,6 +946,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
         <button className={currentPage === "matches" ? "active" : ""} type="button" onClick={() => setCurrentPage("matches")}>結果</button>
         <button className={currentPage === "export" ? "active" : ""} type="button" onClick={() => setCurrentPage("export")}>出力</button>
         <button className={currentPage === "notices" ? "active" : ""} type="button" onClick={() => setCurrentPage("notices")}>お知らせ</button>
+        <button className={currentPage === "statistics" ? "active" : ""} type="button" onClick={() => setCurrentPage("statistics")}>統計</button>
         <button className={currentPage === "publish" ? "active" : ""} type="button" onClick={() => setCurrentPage("publish")}>公開</button>
       </nav>
 
@@ -983,11 +1024,21 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
             onDelete={handleDeleteNotice}
           />
         )}
+        {currentPage === "statistics" && (
+          <StatisticsAdminView
+            draft={statisticsDraft}
+            currentSourceKey={currentStatisticsSourceKey}
+            isBusy={isBusy}
+            onGenerate={handleGenerateStatistics}
+          />
+        )}
         {currentPage === "publish" && (
           <PublishView
             isBusy={isBusy}
             partsDirty={partsDirty}
             finalizedTournamentCount={finalizedCount}
+            statisticsGeneratedAt={statisticsDraft?.data["generated-at"] ?? ""}
+            statisticsIsCurrent={!!statisticsDraft && statisticsDraft["source-key"] === currentStatisticsSourceKey}
             onPublish={handlePublishStaticData}
           />
         )}

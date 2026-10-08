@@ -1,3 +1,4 @@
+import { SPECIAL_LOCK_CHIP_NAMES, STATISTICS_PART_TYPE_IDS } from "@shared/constants";
 import type {
   BeyDefinition,
   PartCategory,
@@ -100,6 +101,13 @@ export function validatePartRegistration(
   }
 }
 
+/** プラロックチップだけは3ベイ内で同一パーツを重複採用できます。 */
+export function canDuplicatePartAcrossBeys(part: PartEntry): boolean {
+  const isLockChip = part["type-id"] === STATISTICS_PART_TYPE_IDS.lockChip;
+  const isSpecialLockChip = SPECIAL_LOCK_CHIP_NAMES.some((name) => name === part.name.trim());
+  return isLockChip && !isSpecialLockChip;
+}
+
 /** 1ベイ内の種類重複と、複数ベイ間の同一パーツ重複を検証します。 */
 export function validateBeyDefinitions(
   beys: BeyDefinition[],
@@ -122,7 +130,7 @@ export function validateBeyDefinitions(
       if (!part) {
         throw new Error(`パーツID ${partId} がパーツマスターにありません。`);
       }
-      if (usedPartIds.has(partId)) {
+      if (usedPartIds.has(partId) && !canDuplicatePartAcrossBeys(part)) {
         throw new Error(`パーツ「${part.name}」は複数のベイに重複登録できません。`);
       }
       if (usedTypeIds.has(part["type-id"])) {

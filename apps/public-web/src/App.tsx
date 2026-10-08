@@ -18,6 +18,7 @@ import { observePublicUser } from "./lib/firebase";
 import {
   isPublicDataCacheFresh,
   readPublicDataCache,
+  emptyStatisticsData,
   refreshPublicData,
   type PublicDataBundle,
 } from "./lib/publicData";
@@ -29,6 +30,7 @@ const EMPTY_PUBLIC_DATA: PublicDataBundle = {
   parts: { version: 1, "updated-at": "", categories: [], parts: [] },
   tournaments: { version: 1, "generated-at": "", tournaments: [] },
   notices: { version: 1, "generated-at": "", notices: [] },
+  statistics: emptyStatisticsData(),
 };
 
 const PersonalResultsView = lazy(async () => {
@@ -39,6 +41,11 @@ const PersonalResultsView = lazy(async () => {
 const ToolsView = lazy(async () => {
   const module = await import("./features/tools/ToolsView");
   return { default: module.ToolsView };
+});
+
+const StatisticsView = lazy(async () => {
+  const module = await import("./features/statistics/StatisticsView");
+  return { default: module.StatisticsView };
 });
 
 /** URLハッシュから表示ページを決定します。 */
@@ -142,6 +149,13 @@ export default function App() {
     if (currentPage === "tournament-history") {
       return <TournamentHistoryView tournaments={publicData.tournaments.tournaments} playerNames={playerNames} />;
     }
+    if (currentPage === "statistics") {
+      return (
+        <Suspense fallback={<div className="data-panel loading-state" role="status">統計を準備しています…</div>}>
+          <StatisticsView statistics={publicData.statistics} />
+        </Suspense>
+      );
+    }
     if (currentPage === "tools") {
       return (
         <Suspense fallback={<div className="data-panel loading-state" role="status">ツールを準備しています…</div>}>
@@ -183,7 +197,7 @@ export default function App() {
             <span>{PAGE_LABELS[currentPage]}</span>
           </div>
 
-          {!isNavigationOpen && (currentPage === "news" || currentPage === "ranking" || currentPage === "tournament-history") && (
+          {!isNavigationOpen && (currentPage === "news" || currentPage === "ranking" || currentPage === "tournament-history" || currentPage === "statistics") && (
             <button className="refresh-button" type="button" disabled={isRefreshing} onClick={() => void updatePublicData(true)}>
               <span aria-hidden="true">↻</span>
               <span className="refresh-button__label">{isRefreshing ? "SYNCING" : "SYNC"}</span>
@@ -214,10 +228,10 @@ export default function App() {
       />
 
       <main className="main-content">
-        {!!dataError && (currentPage === "ranking" || currentPage === "tournament-history" || currentPage === "news") && (
+        {!!dataError && (currentPage === "ranking" || currentPage === "tournament-history" || currentPage === "news" || currentPage === "statistics") && (
           <p className="global-error" role="alert">{dataError}</p>
         )}
-        {isLoadingData && (currentPage === "ranking" || currentPage === "tournament-history")
+        {isLoadingData && (currentPage === "ranking" || currentPage === "tournament-history" || currentPage === "statistics")
           ? <div className="data-panel loading-state" role="status">公開データを読み込んでいます…</div>
           : renderCurrentPage()}
       </main>

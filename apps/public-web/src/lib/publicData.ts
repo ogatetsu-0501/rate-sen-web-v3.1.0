@@ -4,11 +4,12 @@ import type {
   NoticesData,
   PartsData,
   PublicPlayersData,
+  PublicStatisticsData,
   PublicTournamentIndexData,
   RatingStateDocument,
 } from "@shared/types";
 
-const CACHE_KEY = "rate-sen-static-public-data-v5";
+const CACHE_KEY = "rate-sen-static-public-data-v6";
 const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000;
 const monthlyCache = new Map<string, Promise<MonthlyTournamentData>>();
 
@@ -25,11 +26,23 @@ export interface PublicDataBundle {
   parts: PartsData;
   tournaments: PublicTournamentIndexData;
   notices: NoticesData;
+  statistics: PublicStatisticsData;
 }
 
 interface PublicDataCache {
   "cached-at": number;
   data: PublicDataBundle;
+}
+
+export function emptyStatisticsData(): PublicStatisticsData {
+  return {
+    version: 1,
+    "generated-at": "",
+    settings: { tournament: 10, month: 10, cumulative: 10 },
+    tournaments: [],
+    months: [],
+    cumulative: null,
+  };
 }
 
 function dataSiteBaseUrl(): string {
@@ -62,7 +75,9 @@ export function readPublicDataCache(): PublicDataCache | null {
     if (typeof parsed["cached-at"] !== "number" || !parsed.data) {
       return null;
     }
-    return parsed as PublicDataCache;
+    const data = parsed.data as PublicDataBundle;
+    data.statistics ??= emptyStatisticsData();
+    return { "cached-at": parsed["cached-at"], data };
   } catch {
     return null;
   }
@@ -108,12 +123,13 @@ async function latestRatingChanges(
  */
 export async function refreshPublicData(): Promise<PublicDataBundle> {
   monthlyCache.clear();
-  const [players, ratingState, parts, tournaments, noticesData] = await Promise.all([
+  const [players, ratingState, parts, tournaments, noticesData, statistics] = await Promise.all([
     fetchJson<PublicPlayersData>("/data/players.json"),
     fetchJson<RatingStateDocument>("/data/rating-state.json"),
     fetchJson<PartsData>("/data/parts.json"),
     fetchJson<PublicTournamentIndexData>("/data/tournaments/index.json"),
     fetchJson<NoticesData>("/data/notices.json"),
+    fetchJson<PublicStatisticsData>("/data/statistics.json").catch(() => emptyStatisticsData()),
   ]);
   const changes = await latestRatingChanges(tournaments);
   const ranking: DerivedRankingEntry[] = Object.entries(ratingState.players)
@@ -133,6 +149,7 @@ export async function refreshPublicData(): Promise<PublicDataBundle> {
     parts,
     tournaments,
     notices: noticesData,
+    statistics,
   };
   localStorage.setItem(
     CACHE_KEY,

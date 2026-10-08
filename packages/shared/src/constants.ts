@@ -47,4 +47,21 @@ export const STATIC_DATA_PATHS = {
   ratingState: "/data/rating-state.json",
   tournamentIndex: "/data/tournaments/index.json",
   notices: "/data/notices.json",
+  statistics: "/data/statistics.json",
 } as const;
+
+
+export const STATISTICS_PART_TYPE_IDS = {
+  lockChip: "Lo",
+  overBlade: "OvBl",
+  metalBlade: "MeBl",
+  mainBlade: "MaBl",
+  assistBlade: "AsBl",
+  blade: "Bl",
+  ratchetBlade: "RaBl",
+  ratchet: "Ra",
+  ratchetBit: "RaBi",
+  bit: "Bi",
+} as const;
+
+export const SPECIAL_LOCK_CHIP_NAMES = ["ワルキューレ", "エンペラー"] as const;

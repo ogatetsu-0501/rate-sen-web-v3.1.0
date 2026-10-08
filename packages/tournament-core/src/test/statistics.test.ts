@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+import type { MatchRecord, PartsData, TournamentRecord } from "@shared/types";
+import { buildPublicStatisticsData } from "@core/statistics";
+
+const partsData: PartsData = {
+  version: 1,
+  "updated-at": "2026-10-08T00:00:00Z",
+  categories: [
+    { "type-id": "Lo", name: "ロックチップ", "sort-order": 1, enabled: true },
+    { "type-id": "OvBl", name: "オーバーブレード", "sort-order": 2, enabled: true },
+    { "type-id": "MeBl", name: "メタルブレード", "sort-order": 3, enabled: true },
+    { "type-id": "MaBl", name: "メインブレード", "sort-order": 4, enabled: true },
+    { "type-id": "AsBl", name: "アシストブレード", "sort-order": 5, enabled: true },
+    { "type-id": "Bl", name: "ブレード", "sort-order": 6, enabled: true },
+    { "type-id": "RaBl", name: "ラチェット一体型ブレード", "sort-order": 7, enabled: true },
+    { "type-id": "Ra", name: "ラチェット", "sort-order": 8, enabled: true },
+    { "type-id": "RaBi", name: "ラチェット一体型ビット", "sort-order": 9, enabled: true },
+    { "type-id": "Bi", name: "ビット", "sort-order": 10, enabled: true },
+  ],
+  parts: [
+    { "part-id": "Lo-0001", "type-id": "Lo", "part-name-id": "0001", name: "ワルキューレ", enabled: true },
+    { "part-id": "Lo-0002", "type-id": "Lo", "part-name-id": "0002", name: "エンペラー", enabled: true },
+    { "part-id": "Lo-0003", "type-id": "Lo", "part-name-id": "0003", name: "ドラゴン", enabled: true },
+    { "part-id": "Lo-0004", "type-id": "Lo", "part-name-id": "0004", name: "ナイト", enabled: true },
+    { "part-id": "OvBl-0001", "type-id": "OvBl", "part-name-id": "0001", name: "O", enabled: true },
+    { "part-id": "MeBl-0001", "type-id": "MeBl", "part-name-id": "0001", name: "メタルA", enabled: true },
+    { "part-id": "MaBl-0001", "type-id": "MaBl", "part-name-id": "0001", name: "メインA", enabled: true },
+    { "part-id": "AsBl-0001", "type-id": "AsBl", "part-name-id": "0001", name: "アシストA", enabled: true },
+    { "part-id": "AsBl-0002", "type-id": "AsBl", "part-name-id": "0002", name: "アシストB", enabled: true },
+    { "part-id": "Bl-0001", "type-id": "Bl", "part-name-id": "0001", name: "通常A", enabled: true },
+    { "part-id": "RaBl-0001", "type-id": "RaBl", "part-name-id": "0001", name: "一体ブレードA", enabled: true },
+    { "part-id": "Ra-0001", "type-id": "Ra", "part-name-id": "0001", name: "1-60", enabled: true },
+    { "part-id": "Ra-0002", "type-id": "Ra", "part-name-id": "0002", name: "3-60", enabled: true },
+    { "part-id": "Ra-0003", "type-id": "Ra", "part-name-id": "0003", name: "5-60", enabled: true },
+    { "part-id": "Bi-0001", "type-id": "Bi", "part-name-id": "0001", name: "R", enabled: true },
+    { "part-id": "Bi-0002", "type-id": "Bi", "part-name-id": "0002", name: "B", enabled: true },
+    { "part-id": "RaBi-0001", "type-id": "RaBi", "part-name-id": "0001", name: "Tr", enabled: true },
+  ],
+};
+
+function match(id: string, p1: string, p2: string, score1: number, score2: number): MatchRecord {
+  return {
+    "match-id": id,
+    "player-1-management-id": p1,
+    "player-2-management-id": p2,
+    "player-1-score": score1,
+    "player-2-score": score2,
+    "round-name": "予選総当たり",
+    "group-name": "A",
+    "is-forfeit": false,
+    "match-order": 1,
+    status: "completed",
+    "created-at": "2026-10-01T00:00:00Z",
+    "updated-at": "2026-10-01T00:00:00Z",
+  };
+}
+
+function tournament(): TournamentRecord {
+  return {
+    "tournament-id": "t-1",
+    "tournament-name": "統計テスト",
+    "held-on": "2026-10-01",
+    "participant-ids": ["p1", "p2", "p3"],
+    "preliminary-league-count": 1,
+    "preliminary-match-count": 1,
+    "finals-advance-mode": "standard",
+    "preliminary-groups": { A: ["p1", "p2", "p3"] },
+    "group-janken-orders": {},
+    "confirmed-preliminary-rankings": {},
+    "preliminary-finalized-at": "2026-10-01T01:00:00Z",
+    "placement-player-ids": ["p1", "p2", "p3"],
+    "bey-entries": {
+      p1: [
+        { parts: ["Lo-0003", "MaBl-0001", "AsBl-0001", "Ra-0001", "Bi-0001"] },
+        { parts: ["Lo-0003", "Bl-0001", "Ra-0002", "Bi-0002"] },
+        { parts: ["Lo-0001", "MeBl-0001", "AsBl-0002", "OvBl-0001", "Ra-0003", "RaBi-0001"] },
+      ],
+      p2: [
+        { parts: ["Lo-0004", "MaBl-0001", "AsBl-0001", "Ra-0001", "Bi-0001"] },
+        { parts: ["Lo-0002", "Bl-0001", "Ra-0002", "Bi-0002"] },
+        { parts: ["Lo-0004", "RaBl-0001", "Ra-0003", "RaBi-0001"] },
+      ],
+    },
+    "finalized-at": "2026-10-01T02:00:00Z",
+    "created-at": "2026-10-01T00:00:00Z",
+    "updated-at": "2026-10-01T02:00:00Z",
+    revision: 1,
+  };
+}
+
+describe("public statistics", () => {
+  it("採用率・プラロック使用シェア・条件付きアシスト/オーバー採用率を集計する", () => {
+    const data = buildPublicStatisticsData(
+      [{ tournament: tournament(), matches: [match("m1", "p1", "p2", 4, 2)] }],
+      partsData,
+      { tournament: 2, month: 3, cumulative: 4 },
+      "2026-10-08T00:00:00Z",
+    );
+    const period = data.tournaments[0];
+    expect(period["participant-entry-count"]).toBe(3);
+    expect(period["registered-entry-count"]).toBe(2);
+    expect(period["coverage-rate"]).toBe(66.7);
+
+    const lock = period.parts.find((section) => section.key === "lock-chip");
+    const plastic = lock?.rows.find((row) => row.key === "lock:plastic");
+    expect(plastic?.["adoption-rate"]).toBe(100);
+    expect(plastic?.["usage-share"]).toBe(66.7);
+    const dragon = lock?.["sub-rows"]?.find((row) => row.name === "ドラゴン");
+    expect(dragon?.["adoption-rate"]).toBe(50);
+    expect(dragon?.["usage-share"]).toBe(50);
+    expect(dragon?.["win-rate"]).toBe(100);
+
+    const blade = period.parts.find((section) => section.key === "blade");
+    expect(blade?.rows.find((row) => row.name === "メインA")?.["adoption-rate"]).toBe(100);
+    expect(blade?.rows.find((row) => row.name === "メインA")?.["win-rate"]).toBe(50);
+
+    const assist = period.parts.find((section) => section.key === "assist-blade");
+    expect(assist?.rows.find((row) => row.name === "アシストA")?.["adoption-rate"]).toBe(66.7);
+    expect(assist?.rows.find((row) => row.name === "アシストB")?.["adoption-rate"]).toBe(33.3);
+
+    const over = period.parts.find((section) => section.key === "over-blade");
+    expect(over?.rows.find((row) => row.name === "O")?.["adoption-rate"]).toBe(100);
+    expect(JSON.stringify(data)).not.toContain('"p1"');
+    expect(JSON.stringify(data)).not.toContain('"p2"');
+  });
+
+  it("カスタム上位件数を期間別設定し、散布図用に平均との差を生成する", () => {
+    const data = buildPublicStatisticsData(
+      [{ tournament: tournament(), matches: [match("m1", "p1", "p2", 4, 2)] }],
+      partsData,
+      { tournament: 1, month: 2, cumulative: 3 },
+      "2026-10-08T00:00:00Z",
+    );
+    const tournamentGroup = data.tournaments[0].customs.find((group) => group.type === "blade-bit");
+    const monthGroup = data.months[0].customs.find((group) => group.type === "blade-bit");
+    const cumulativeGroup = data.cumulative?.customs.find((group) => group.type === "blade-bit");
+
+    expect(tournamentGroup?.["top-limit"]).toBe(1);
+    expect(tournamentGroup?.ranking).toHaveLength(1);
+    expect(monthGroup?.["top-limit"]).toBe(2);
+    expect(cumulativeGroup?.["top-limit"]).toBe(3);
+    expect(tournamentGroup?.scatter.length).toBeGreaterThan(1);
+    expect(tournamentGroup?.scatter.every((entry) => Number.isFinite(entry["adoption-delta"]))).toBe(true);
+  });
+});

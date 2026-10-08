@@ -7,3 +7,4 @@ export * from "./standings";
 export * from "./validation";
 export * from "./parts";
 export * from "./static-data";
+export * from "./statistics";

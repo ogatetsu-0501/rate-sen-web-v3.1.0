@@ -11,6 +11,7 @@ export const PAGE_LABELS: Record<PageKey, string> = {
   news: "お知らせ",
   ranking: "ランキング",
   "tournament-history": "大会履歴",
+  statistics: "統計",
   "personal-results": "マイページ",
   tools: "ツール",
   terms: "利用規約",
@@ -24,6 +25,7 @@ export const PAGE_ENGLISH_LABELS: Record<PageKey, string> = {
   news: "NEWS",
   ranking: "RANKING",
   "tournament-history": "TOURNAMENTS",
+  statistics: "STATISTICS",
   "personal-results": "MY PAGE",
   tools: "TOOLS",
   terms: "TERMS",
@@ -33,7 +35,7 @@ export const PAGE_ENGLISH_LABELS: Record<PageKey, string> = {
 };
 
 /** ハンバーガーメニューに表示する順番です。規約系ページはフッターから案内します。 */
-export const PAGE_KEYS: PageKey[] = ["home", "news", "ranking", "tournament-history", "tools", "personal-results"];
+export const PAGE_KEYS: PageKey[] = ["home", "news", "ranking", "tournament-history", "statistics", "tools", "personal-results"];
 
 /** URLハッシュから直接開ける全ページです。 */
 export const ALL_PAGE_KEYS: PageKey[] = [

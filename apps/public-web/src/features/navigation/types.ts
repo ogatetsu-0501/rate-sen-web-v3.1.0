@@ -4,6 +4,7 @@ export type PageKey =
   | "news"
   | "ranking"
   | "tournament-history"
+  | "statistics"
   | "personal-results"
   | "tools"
   | "terms"

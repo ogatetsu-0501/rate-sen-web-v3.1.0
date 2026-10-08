@@ -1,6 +1,6 @@
 {
   "name": "rate-sen-web",
-  "version": "5.5.16",
+  "version": "5.6.0",
   "private": true,
   "type": "module",
   "engines": {

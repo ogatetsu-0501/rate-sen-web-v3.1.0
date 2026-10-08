@@ -4,7 +4,7 @@ import {
   readPublicDataCache,
 } from "@public/lib/publicData";
 
-const CACHE_KEY = "rate-sen-static-public-data-v5";
+const CACHE_KEY = "rate-sen-static-public-data-v6";
 
 function setCache(cachedAt: number): void {
   localStorage.setItem(CACHE_KEY, JSON.stringify({
@@ -38,6 +38,7 @@ describe("publicData cache", () => {
     expect(cache?.data.ranking).toEqual([]);
     expect(cache?.data["rating-state"].players).toEqual({});
     expect(cache?.data.tournaments.tournaments).toEqual([]);
+    expect(cache?.data.statistics.tournaments).toEqual([]);
   });
 
   it("10分以内だけ新しいキャッシュとして扱う", () => {

@@ -137,6 +137,19 @@ describe("v3.5 parts master", () => {
     )).toThrow("使用済み");
   });
 
+  it("プラロックチップだけは3ベイ間で同一パーツを重複できる", () => {
+    const initial = createInitialPartsData();
+    const parts = [
+      ...initial.parts,
+      { "part-id": "Lo-0002", "type-id": "Lo", "part-name-id": "0002", name: "ドラゴン", enabled: true },
+    ];
+    expect(() => validateBeyDefinitions([
+      { parts: ["Lo-0002"] },
+      { parts: ["Lo-0002"] },
+      { parts: ["Bi-0001"] },
+    ], parts, 3)).not.toThrow();
+  });
+
   it("3ベイ間の同一パーツ重複と1ベイ内の種類重複を拒否する", () => {
     const initial = createInitialPartsData();
     const data: PartsData = {

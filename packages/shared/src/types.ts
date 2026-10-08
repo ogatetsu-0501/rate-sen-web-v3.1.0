@@ -259,6 +259,78 @@ export interface MonthlyTournamentData {
   "private-data": EncryptedPayload;
 }
 
+export type StatisticsScopeType = "tournament" | "month" | "cumulative";
+export type StatisticsCustomType = "blade-bit" | "blade-ratchet" | "blade-ratchet-bit";
+
+export interface StatisticsTopNSettings {
+  tournament: number;
+  month: number;
+  cumulative: number;
+}
+
+export interface StatisticsMetricEntry {
+  key: string;
+  name: string;
+  "adoption-count": number;
+  "adoption-denominator": number;
+  "adoption-rate": number;
+  wins: number;
+  losses: number;
+  "match-count": number;
+  "win-rate": number | null;
+  "usage-count"?: number;
+  "usage-denominator"?: number;
+  "usage-share"?: number;
+  "usage-label"?: string;
+}
+
+export interface StatisticsPartSection {
+  key: "lock-chip" | "blade" | "assist-blade" | "over-blade" | "ratchet" | "bit";
+  label: string;
+  "sort-order": number;
+  "denominator-label": string;
+  rows: StatisticsMetricEntry[];
+  "sub-rows"?: StatisticsMetricEntry[];
+}
+
+export interface StatisticsCustomEntry extends StatisticsMetricEntry {
+  parts: string[];
+  "adoption-delta": number;
+  "win-rate-delta": number | null;
+}
+
+export interface StatisticsCustomGroup {
+  type: StatisticsCustomType;
+  label: string;
+  "top-limit": number;
+  "average-adoption-rate": number;
+  "overall-win-rate": number | null;
+  ranking: StatisticsCustomEntry[];
+  scatter: StatisticsCustomEntry[];
+}
+
+export interface PublicStatisticsPeriod {
+  "scope-type": StatisticsScopeType;
+  "scope-key": string;
+  label: string;
+  "participant-entry-count": number;
+  "registered-entry-count": number;
+  "registered-bey-count": number;
+  "coverage-rate": number;
+  "match-count": number;
+  parts: StatisticsPartSection[];
+  customs: StatisticsCustomGroup[];
+}
+
+export interface PublicStatisticsData {
+  version: number;
+  "generated-at": string;
+  settings: StatisticsTopNSettings;
+  tournaments: PublicStatisticsPeriod[];
+  months: PublicStatisticsPeriod[];
+  cumulative: PublicStatisticsPeriod | null;
+}
+
 export interface StaticDataFiles {
   [path: string]: string;
 }
