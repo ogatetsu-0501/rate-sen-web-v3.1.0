@@ -266,13 +266,19 @@ function buildLockSection(
   );
   const plastic = createAccumulator();
   const plasticPartIds = new Set<string>();
+  const lockAdopters = new Set<string>();
+  let lockUsageCount = 0;
 
   for (const entry of context.entries) {
     for (const bey of entry.beys) {
       const lockParts = bey.parts
         .map((partId) => partsById.get(partId))
         .filter((part): part is PartEntry => part?.["type-id"] === STATISTICS_PART_TYPE_IDS.lockChip);
+      if (lockParts.length) {
+        lockAdopters.add(entry.key);
+      }
       for (const part of lockParts) {
+        lockUsageCount += 1;
         const special = SPECIAL_LOCK_CHIP_NAMES.find((name) => name === part.name.trim());
         if (special) {
           const accumulator = specialMetrics.get(special) ?? createAccumulator();
@@ -294,7 +300,7 @@ function buildLockSection(
   for (const name of SPECIAL_LOCK_CHIP_NAMES) {
     const accumulator = specialMetrics.get(name) ?? createAccumulator();
     if (accumulator.usageCount) {
-      rows.push(metricEntry(`lock:${name}`, name, accumulator, context.entries.length));
+      rows.push(metricEntry(`lock:${name}`, name, accumulator, lockAdopters.size));
     }
   }
   if (plastic.usageCount) {
@@ -302,8 +308,8 @@ function buildLockSection(
       "lock:plastic",
       "プラロックチップ",
       plastic,
-      context.entries.length,
-      context.entries.length * TOURNAMENT_BEY_COUNT,
+      lockAdopters.size,
+      lockUsageCount,
       "ロックチップ全体",
     ));
   }
@@ -319,19 +325,20 @@ function buildLockSection(
       part["part-id"],
       part.name,
       exactMetrics.get(part["part-id"]) ?? createAccumulator(),
-      context.entries.length,
+      lockAdopters.size,
       plastic.usageCount,
       "プラロックチップ内",
     ))
-    .sort((left, right) => right["usage-share"]! - left["usage-share"]!
-      || right["adoption-rate"] - left["adoption-rate"]
+    .sort((left, right) => right["adoption-rate"] - left["adoption-rate"]
+      || (right["win-rate"] ?? -1) - (left["win-rate"] ?? -1)
+      || right["usage-share"]! - left["usage-share"]!
       || left.name.localeCompare(right.name, "ja"));
 
   return {
     key: "lock-chip",
     label: "ロックチップ",
     "sort-order": categorySortOrder(partsData, [STATISTICS_PART_TYPE_IDS.lockChip]),
-    "denominator-label": "統計対象の参加枠を100%として算出",
+    "denominator-label": "ロックチップ採用者を100%として算出",
     rows,
     ...(subRows.length ? { "sub-rows": subRows } : {}),
   };
@@ -343,26 +350,17 @@ function partRowsForTypes(
   exactMetrics: Map<string, MetricAccumulator>,
   typeIds: Set<string>,
 ): StatisticsMetricEntry[] {
-  const order = categoryOrder(partsData);
   return partsData.parts
     .filter((part) => typeIds.has(part["type-id"]) && !!exactMetrics.get(part["part-id"])?.usageCount)
-    .map((part) => ({
-      part,
-      metric: metricEntry(
-        part["part-id"],
-        part.name,
-        exactMetrics.get(part["part-id"]) ?? createAccumulator(),
-        context.entries.length,
-      ),
-    }))
-    .sort((left, right) => {
-      const leftOrder = order.get(left.part["type-id"]) ?? Number.MAX_SAFE_INTEGER;
-      const rightOrder = order.get(right.part["type-id"]) ?? Number.MAX_SAFE_INTEGER;
-      return leftOrder - rightOrder
-        || right.metric["adoption-rate"] - left.metric["adoption-rate"]
-        || left.metric.name.localeCompare(right.metric.name, "ja");
-    })
-    .map(({ metric }) => metric);
+    .map((part) => metricEntry(
+      part["part-id"],
+      part.name,
+      exactMetrics.get(part["part-id"]) ?? createAccumulator(),
+      context.entries.length,
+    ))
+    .sort((left, right) => right["adoption-rate"] - left["adoption-rate"]
+      || (right["win-rate"] ?? -1) - (left["win-rate"] ?? -1)
+      || left.name.localeCompare(right.name, "ja"));
 }
 
 function conditionalBladeSection(
@@ -411,7 +409,9 @@ function conditionalBladeSection(
       accumulators.get(part["part-id"]) ?? createAccumulator(),
       denominator,
     ))
-    .sort((left, right) => right["adoption-rate"] - left["adoption-rate"] || left.name.localeCompare(right.name, "ja"));
+    .sort((left, right) => right["adoption-rate"] - left["adoption-rate"]
+      || (right["win-rate"] ?? -1) - (left["win-rate"] ?? -1)
+      || left.name.localeCompare(right.name, "ja"));
 
   return {
     key,
@@ -605,6 +605,30 @@ function buildCustomGroup(
       || left.name.localeCompare(right.name, "ja");
   });
 
+  function sameRankingScore(left: StatisticsCustomEntry, right: StatisticsCustomEntry): boolean {
+    return left["adoption-rate"] === right["adoption-rate"]
+      && left["win-rate"] === right["win-rate"];
+  }
+
+  function rankingWithoutCutoffTie(): StatisticsCustomEntry[] {
+    if (sorted.length <= topLimit) {
+      return sorted;
+    }
+    const boundary = sorted[topLimit - 1];
+    if (!boundary) {
+      return [];
+    }
+    const next = sorted[topLimit];
+    if (!next || !sameRankingScore(boundary, next)) {
+      return sorted.slice(0, topLimit);
+    }
+    let tieStart = topLimit - 1;
+    while (tieStart > 0 && sameRankingScore(sorted[tieStart - 1], boundary)) {
+      tieStart -= 1;
+    }
+    return sorted.slice(0, tieStart);
+  }
+
   const labels: Record<StatisticsCustomType, string> = {
     "blade-bit": "ブレード × ビット",
     "blade-ratchet": "ブレード × ラチェット",
@@ -616,7 +640,7 @@ function buildCustomGroup(
     "top-limit": topLimit,
     "average-adoption-rate": averageAdoptionRate,
     "overall-win-rate": overallWinRate,
-    ranking: sorted.slice(0, topLimit),
+    ranking: rankingWithoutCutoffTie(),
     scatter: sorted.filter((entry) => !!entry["match-count"]),
   };
 }

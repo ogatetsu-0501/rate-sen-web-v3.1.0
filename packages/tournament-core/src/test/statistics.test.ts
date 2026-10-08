@@ -103,6 +103,7 @@ describe("public statistics", () => {
 
     const lock = period.parts.find((section) => section.key === "lock-chip");
     const plastic = lock?.rows.find((row) => row.key === "lock:plastic");
+    expect(lock?.["denominator-label"]).toBe("ロックチップ採用者を100%として算出");
     expect(plastic?.["adoption-rate"]).toBe(100);
     expect(plastic?.["usage-share"]).toBe(66.7);
     const dragon = lock?.["sub-rows"]?.find((row) => row.name === "ドラゴン");
@@ -138,7 +139,9 @@ describe("public statistics", () => {
     expect(tournamentGroup?.["top-limit"]).toBe(1);
     expect(tournamentGroup?.ranking).toHaveLength(1);
     expect(monthGroup?.["top-limit"]).toBe(2);
+    expect(monthGroup?.ranking).toHaveLength(1);
     expect(cumulativeGroup?.["top-limit"]).toBe(3);
+    expect(cumulativeGroup?.ranking).toHaveLength(3);
     expect(tournamentGroup?.scatter.length).toBeGreaterThan(1);
     expect(tournamentGroup?.scatter.every((entry) => Number.isFinite(entry["adoption-delta"]))).toBe(true);
   });

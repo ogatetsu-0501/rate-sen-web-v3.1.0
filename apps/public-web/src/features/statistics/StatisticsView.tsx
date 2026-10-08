@@ -9,12 +9,14 @@ import type {
 import type { StatisticsViewProps } from "./types";
 
 type PublicScope = "tournament" | "month" | "cumulative";
+type MetricSortKey = "adoption-rate" | "win-rate";
 
 const CUSTOM_TYPES: StatisticsCustomType[] = [
   "blade-bit",
   "blade-ratchet",
   "blade-ratchet-bit",
 ];
+const PART_PREVIEW_LIMIT = 10;
 
 function percent(value: number | null): string {
   return value === null ? "—" : `${value.toFixed(1)}%`;
@@ -25,6 +27,35 @@ function signedPercent(value: number | null): string {
     return "—";
   }
   return `${value > 0 ? "+" : ""}${value.toFixed(1)}pt`;
+}
+
+function metricValue(row: StatisticsMetricEntry, sortKey: MetricSortKey): number {
+  if (sortKey === "win-rate") {
+    return row["win-rate"] ?? -1;
+  }
+  return row["adoption-rate"];
+}
+
+function sortMetricRows(rows: StatisticsMetricEntry[], sortKey: MetricSortKey): StatisticsMetricEntry[] {
+  const secondaryKey: MetricSortKey = sortKey === "adoption-rate" ? "win-rate" : "adoption-rate";
+  return [...rows].sort((left, right) => {
+    return metricValue(right, sortKey) - metricValue(left, sortKey)
+      || metricValue(right, secondaryKey) - metricValue(left, secondaryKey)
+      || left.name.localeCompare(right.name, "ja");
+  });
+}
+
+function sameCustomRank(left: StatisticsCustomEntry, right: StatisticsCustomEntry): boolean {
+  return left["adoption-rate"] === right["adoption-rate"]
+    && left["win-rate"] === right["win-rate"];
+}
+
+function customRank(entries: StatisticsCustomEntry[], index: number): number {
+  let firstIndex = index;
+  while (firstIndex > 0 && sameCustomRank(entries[firstIndex - 1], entries[index])) {
+    firstIndex -= 1;
+  }
+  return firstIndex + 1;
 }
 
 function MetricRow({
@@ -56,6 +87,115 @@ function MetricRow({
   );
 }
 
+function SortableMetricHeader({
+  label,
+  sortKey,
+  activeSortKey,
+  onSort,
+}: {
+  label: string;
+  sortKey: MetricSortKey;
+  activeSortKey: MetricSortKey;
+  onSort: (sortKey: MetricSortKey) => void;
+}) {
+  const isActive = sortKey === activeSortKey;
+  return (
+    <th aria-sort={isActive ? "descending" : "none"}>
+      <button
+        className={isActive ? "statistics-table-sort statistics-table-sort--active" : "statistics-table-sort"}
+        type="button"
+        onClick={() => onSort(sortKey)}
+      >
+        <span>{label}</span>
+        <span aria-hidden="true">{isActive ? "↓" : "↕"}</span>
+      </button>
+    </th>
+  );
+}
+
+function PartSectionTable({ section }: { section: StatisticsPartSection }) {
+  const [sortKey, setSortKey] = useState<MetricSortKey>("adoption-rate");
+  const [isRowsExpanded, setIsRowsExpanded] = useState(false);
+  const [isSubRowsExpanded, setIsSubRowsExpanded] = useState(false);
+  const sortedRows = useMemo(() => sortMetricRows(section.rows, sortKey), [section.rows, sortKey]);
+  const sortedSubRows = useMemo(
+    () => sortMetricRows(section["sub-rows"] ?? [], sortKey),
+    [section, sortKey],
+  );
+  const visibleRows = isRowsExpanded ? sortedRows : sortedRows.slice(0, PART_PREVIEW_LIMIT);
+  const visibleSubRows = isSubRowsExpanded ? sortedSubRows : sortedSubRows.slice(0, PART_PREVIEW_LIMIT);
+  const hiddenRowCount = sortedRows.length - visibleRows.length;
+  const hiddenSubRowCount = sortedSubRows.length - visibleSubRows.length;
+  const showUsage = [...section.rows, ...(section["sub-rows"] ?? [])]
+    .some((row) => row["usage-share"] !== undefined);
+  const columnCount = showUsage ? 5 : 4;
+
+  return (
+    <div className="statistics-table-wrap">
+      <table className={`statistics-table statistics-table--${columnCount}-columns`}>
+        <thead>
+          <tr>
+            <th>パーツ</th>
+            <SortableMetricHeader
+              label="採用率"
+              sortKey="adoption-rate"
+              activeSortKey={sortKey}
+              onSort={setSortKey}
+            />
+            {showUsage && <th>使用シェア</th>}
+            <SortableMetricHeader
+              label="勝率"
+              sortKey="win-rate"
+              activeSortKey={sortKey}
+              onSort={setSortKey}
+            />
+            <th>勝敗</th>
+          </tr>
+        </thead>
+        <tbody>
+          {visibleRows.map((row) => <MetricRow row={row} showUsage={showUsage} key={row.key} />)}
+          {!!hiddenRowCount && (
+            <tr className="statistics-table__more-row">
+              <td colSpan={columnCount}>
+                <button type="button" onClick={() => setIsRowsExpanded(true)}>
+                  残り{hiddenRowCount}件を表示
+                </button>
+              </td>
+            </tr>
+          )}
+          {isRowsExpanded && sortedRows.length > PART_PREVIEW_LIMIT && (
+            <tr className="statistics-table__more-row">
+              <td colSpan={columnCount}>
+                <button type="button" onClick={() => setIsRowsExpanded(false)}>上位10件に戻す</button>
+              </td>
+            </tr>
+          )}
+          {!!sortedSubRows.length && (
+            <tr className="statistics-table__sub-heading"><th colSpan={columnCount}>プラロックチップ内訳</th></tr>
+          )}
+          {visibleSubRows.map((row) => <MetricRow row={row} isSubRow showUsage={showUsage} key={row.key} />)}
+          {!!hiddenSubRowCount && (
+            <tr className="statistics-table__more-row">
+              <td colSpan={columnCount}>
+                <button type="button" onClick={() => setIsSubRowsExpanded(true)}>
+                  プラロックチップ内訳の残り{hiddenSubRowCount}件を表示
+                </button>
+              </td>
+            </tr>
+          )}
+          {isSubRowsExpanded && sortedSubRows.length > PART_PREVIEW_LIMIT && (
+            <tr className="statistics-table__more-row">
+              <td colSpan={columnCount}>
+                <button type="button" onClick={() => setIsSubRowsExpanded(false)}>内訳を上位10件に戻す</button>
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function PartCard({ label, sections }: { label: string; sections: StatisticsPartSection[] }) {
   return (
     <article className="statistics-card" key={label}>
@@ -74,24 +214,7 @@ function PartCard({ label, sections }: { label: string; sections: StatisticsPart
           {sections.length === 1 && (
             <p className="statistics-part-block__note">{section["denominator-label"]}</p>
           )}
-          {(() => {
-            const showUsage = [...section.rows, ...(section["sub-rows"] ?? [])]
-              .some((row) => row["usage-share"] !== undefined);
-            return (
-              <div className="statistics-table-wrap">
-                <table className="statistics-table">
-                  <thead><tr><th>パーツ</th><th>採用率</th>{showUsage && <th>使用シェア</th>}<th>勝率</th><th>勝敗</th></tr></thead>
-                  <tbody>
-                    {section.rows.map((row) => <MetricRow row={row} showUsage={showUsage} key={row.key} />)}
-                    {!!section["sub-rows"]?.length && (
-                      <tr className="statistics-table__sub-heading"><th colSpan={showUsage ? 5 : 4}>プラロックチップ内訳</th></tr>
-                    )}
-                    {section["sub-rows"]?.map((row) => <MetricRow row={row} isSubRow showUsage={showUsage} key={row.key} />)}
-                  </tbody>
-                </table>
-              </div>
-            );
-          })()}
+          <PartSectionTable section={section} />
         </div>
       ))}
     </article>
@@ -100,6 +223,14 @@ function PartCard({ label, sections }: { label: string; sections: StatisticsPart
 
 function ScatterPlot({ entries }: { entries: StatisticsCustomEntry[] }) {
   const plotted = entries.filter((entry) => entry["win-rate-delta"] !== null);
+  const [selectedKey, setSelectedKey] = useState("");
+
+  useEffect(() => {
+    if (selectedKey && !plotted.some((entry) => entry.key === selectedKey)) {
+      setSelectedKey("");
+    }
+  }, [plotted, selectedKey]);
+
   if (!plotted.length) {
     return <p className="statistics-empty">勝敗データのあるカスタムがありません。</p>;
   }
@@ -118,7 +249,11 @@ function ScatterPlot({ entries }: { entries: StatisticsCustomEntry[] }) {
   const centerY = marginY + plotHeight / 2;
   const xOf = (value: number) => centerX + (value / xLimit) * (plotWidth / 2);
   const yOf = (value: number) => centerY - (value / yLimit) * (plotHeight / 2);
-  const labels = new Set(plotted.slice(0, 8).map((entry) => entry.key));
+  const selectedEntry = plotted.find((entry) => entry.key === selectedKey) ?? null;
+
+  function selectEntry(entryKey: string) {
+    setSelectedKey(entryKey);
+  }
 
   return (
     <div className="statistics-scatter-wrap">
@@ -133,22 +268,56 @@ function ScatterPlot({ entries }: { entries: StatisticsCustomEntry[] }) {
         {plotted.map((entry) => {
           const x = xOf(entry["adoption-delta"]);
           const y = yOf(entry["win-rate-delta"] ?? 0);
+          const isSelected = entry.key === selectedKey;
           return (
-            <g key={entry.key}>
-              <circle className="statistics-scatter__dot" cx={x} cy={y} r="7">
+            <g
+              className={isSelected ? "statistics-scatter__point statistics-scatter__point--selected" : "statistics-scatter__point"}
+              role="button"
+              tabIndex={0}
+              aria-label={`${entry.name}を選択`}
+              aria-pressed={isSelected}
+              key={entry.key}
+              onClick={() => selectEntry(entry.key)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  selectEntry(entry.key);
+                }
+              }}
+            >
+              <circle className="statistics-scatter__dot" cx={x} cy={y} r={isSelected ? 10 : 7}>
                 <title>{`${entry.name}｜採用率 ${percent(entry["adoption-rate"])} (${signedPercent(entry["adoption-delta"])})｜勝率 ${percent(entry["win-rate"])} (${signedPercent(entry["win-rate-delta"])})`}</title>
               </circle>
-              {labels.has(entry.key) && (
-                <text className="statistics-scatter__point-label" x={x + 10} y={y - 9}>{entry.name}</text>
-              )}
             </g>
           );
         })}
       </svg>
-      <div className="statistics-scatter__legend">
-        <span>横軸：カスタム採用率 − 全カスタム平均</span>
-        <span>縦軸：カスタム勝率 − 対象カスタム全体勝率</span>
+
+      <div className="statistics-scatter__controls">
+        <label>
+          <span>ポイントのカスタム</span>
+          <select value={selectedKey} onChange={(event) => selectEntry(event.target.value)}>
+            <option value="">選択してください</option>
+            {plotted.map((entry) => (
+              <option value={entry.key} key={entry.key}>{entry.name}</option>
+            ))}
+          </select>
+        </label>
+        <p>横軸：カスタム採用率 − 全カスタム平均 / 縦軸：カスタム勝率 − 対象カスタム全体勝率</p>
       </div>
+
+      {selectedEntry && (
+        <div className="statistics-scatter__selection" aria-live="polite">
+          <strong>{selectedEntry.name}</strong>
+          <dl>
+            <div><dt>採用率</dt><dd>{percent(selectedEntry["adoption-rate"])}</dd></div>
+            <div><dt>勝率</dt><dd>{percent(selectedEntry["win-rate"])}</dd></div>
+            <div><dt>採用率平均との差</dt><dd>{signedPercent(selectedEntry["adoption-delta"])}</dd></div>
+            <div><dt>勝率平均との差</dt><dd>{signedPercent(selectedEntry["win-rate-delta"])}</dd></div>
+            <div><dt>勝敗</dt><dd>{selectedEntry.wins}-{selectedEntry.losses} / {selectedEntry["match-count"]}試合</dd></div>
+          </dl>
+        </div>
+      )}
     </div>
   );
 }
@@ -266,7 +435,7 @@ export function StatisticsView({ statistics }: StatisticsViewProps) {
 
       <div className="statistics-section-heading">
         <div><small>01 / PARTS</small><h2>パーツ採用率・勝率</h2></div>
-        <p>通常パーツは参加枠に対する採用率。プラロックチップだけ採用率と使用シェアを併記します。</p>
+        <p>通常パーツは参加枠、ロックチップはロックチップ採用者を100%として算出。プラロックチップだけ採用率と使用シェアを併記します。</p>
       </div>
 
       <div className="statistics-parts-grid">
@@ -299,12 +468,12 @@ export function StatisticsView({ statistics }: StatisticsViewProps) {
           <article className="statistics-card statistics-ranking-card">
             <header>
               <div><small>ADOPTION RANKING</small><h3>{customGroup.label}</h3></div>
-              <span>上位 {customGroup["top-limit"]}件</span>
+              <span>最大 {customGroup["top-limit"]}件 / 同率境界は除外</span>
             </header>
             <ol className="statistics-custom-ranking">
               {customGroup.ranking.map((entry, index) => (
                 <li key={entry.key}>
-                  <span className="statistics-custom-rank">{String(index + 1).padStart(2, "0")}</span>
+                  <span className="statistics-custom-rank">{String(customRank(customGroup.ranking, index)).padStart(2, "0")}</span>
                   <div><strong>{entry.name}</strong><small>{entry.wins}-{entry.losses} / {entry["match-count"]}試合</small></div>
                   <dl><div><dt>採用率</dt><dd>{percent(entry["adoption-rate"])}</dd></div><div><dt>勝率</dt><dd>{percent(entry["win-rate"])}</dd></div></dl>
                 </li>

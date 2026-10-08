@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { PublicStatisticsData } from "@shared/types";
 import { StatisticsView } from "../StatisticsView";
@@ -21,7 +21,7 @@ const statistics: PublicStatisticsData = {
         key: "lock-chip",
         label: "ロックチップ",
         "sort-order": 1,
-        "denominator-label": "統計対象の参加枠を100%として算出",
+        "denominator-label": "ロックチップ採用者を100%として算出",
         rows: [
           {
             key: "lock:plastic",
@@ -125,10 +125,50 @@ describe("StatisticsView", () => {
     expect(screen.getByRole("heading", { name: "統計" })).toBeInTheDocument();
     expect(screen.getByText("プラロックチップ")).toBeInTheDocument();
     expect(screen.getByText("66.7%")).toBeInTheDocument();
-    expect(screen.getAllByText("プラロックチップ / ブレードA / R")).toHaveLength(2);
+    expect(screen.getByRole("option", { name: "プラロックチップ / ブレードA / R" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "カスタム採用率と勝率の平均との差を示す散布図" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("ポイントのカスタム"), { target: { value: "custom-1" } });
+    expect(screen.getByRole("button", { name: "プラロックチップ / ブレードA / Rを選択" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("採用率平均との差")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "ブレード × ラチェット" }));
     expect(screen.getByText("対象カスタムがありません。")).toBeInTheDocument();
+  });
+
+  it("パーツ表を採用率優先で並べ、勝率順への切替と上位10件の折りたたみができる", () => {
+    const rows = Array.from({ length: 12 }, (_, index) => ({
+      key: `part-${index + 1}`,
+      name: `テストパーツ${index + 1}`,
+      "adoption-count": 12 - index,
+      "adoption-denominator": 20,
+      "adoption-rate": (12 - index) * 5,
+      wins: index + 1,
+      losses: 12 - index,
+      "match-count": 13,
+      "win-rate": (index + 1) * 5,
+    }));
+    const testStatistics: PublicStatisticsData = structuredClone(statistics);
+    testStatistics.tournaments[0].parts = [{
+      key: "blade",
+      label: "ブレード",
+      "sort-order": 1,
+      "denominator-label": "統計対象の参加枠を100%として算出",
+      rows: [...rows].reverse(),
+    }];
+
+    render(<StatisticsView statistics={testStatistics} />);
+
+    const table = screen.getByRole("table");
+    let bodyRows = within(table).getAllByRole("row").slice(1);
+    expect(within(bodyRows[0]).getByText("テストパーツ1")).toBeInTheDocument();
+    expect(screen.queryByText("テストパーツ11")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "残り2件を表示" }));
+    expect(screen.getByText("テストパーツ12")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /勝率/ }));
+    bodyRows = within(table).getAllByRole("row").slice(1);
+    expect(within(bodyRows[0]).getByText("テストパーツ12")).toBeInTheDocument();
   });
 });
