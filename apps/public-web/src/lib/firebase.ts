@@ -1,4 +1,9 @@
-import { getApps, initializeApp, type FirebaseApp } from "firebase/app";
+import {
+  getApps,
+  initializeApp,
+  type FirebaseApp,
+  type FirebaseOptions,
+} from "firebase/app";
 import {
   initializeAppCheck,
   ReCaptchaV3Provider,
@@ -35,8 +40,8 @@ interface FirebaseClients {
 
 let clients: FirebaseClients | undefined;
 
-function readFirebaseConfig() {
-  const config = {
+function readFirebaseConfig(): FirebaseOptions {
+  const requiredConfig = {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
     authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
     projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
@@ -44,11 +49,15 @@ function readFirebaseConfig() {
     messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
     appId: import.meta.env.VITE_FIREBASE_APP_ID,
   };
-  const hasMissingValue = Object.values(config).some((value) => !value);
+  const hasMissingValue = Object.values(requiredConfig).some((value) => !value);
   if (hasMissingValue) {
     throw new Error("Firebaseの接続設定がまだ完了していません。");
   }
-  return config;
+  const measurementId = import.meta.env.VITE_FIREBASE_MEASUREMENT_ID;
+  return {
+    ...requiredConfig,
+    ...(measurementId ? { measurementId } : {}),
+  };
 }
 
 /** マイページは認証、本人のplayer-id確認、共通復号鍵の取得だけFirebaseを使います。 */
