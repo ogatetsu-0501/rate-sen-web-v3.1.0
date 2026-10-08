@@ -461,8 +461,8 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
         tournaments: [createdBundle, ...currentData.tournaments],
       }));
       setSelectedTournamentId(createdBundle.tournament["tournament-id"]);
-      setCurrentPage("beys");
-    }, "大会の対戦構造を端末内へ作成しました。次に採用ベイを登録してください。");
+      setCurrentPage("matches");
+    }, "大会の対戦構造を端末内へ作成しました。結果入力を開始できます。採用ベイは後から登録できます。");
   }
 
   async function handleUpdateTournament(input: TournamentUpdateInput) {
@@ -501,7 +501,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
     const dateChanged = targetBundle.tournament["held-on"] !== input["held-on"];
     let successMessage = "大会情報を端末内へ保存しました。";
     if (structureChanged) {
-      successMessage = "大会形式を変更し、対戦構造を再生成しました。採用ベイを確認してください。";
+      successMessage = "大会形式を変更し、対戦構造を再生成しました。結果入力を開始できます。採用ベイは後から登録できます。";
     } else if (dateChanged && targetBundle.tournament["finalized-at"]) {
       successMessage = "開催日を変更し、全確定大会のレートを再計算しました。";
     }
@@ -564,7 +564,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
         }
         setData(nextData);
         setSelectedTournamentId(resetTournament["tournament-id"]);
-        setCurrentPage("beys");
+        setCurrentPage("matches");
         return;
       }
 
@@ -728,13 +728,6 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
       if (placements.length !== expectedPlacementCount) {
         throw new Error("決勝トーナメントの結果を確認してください。");
       }
-      const registeredBeyCount = bundle.tournament["participant-ids"].filter((playerId) => {
-        return !!bundle.tournament["bey-entries"][playerId]?.length;
-      }).length;
-      if (registeredBeyCount !== bundle.tournament["participant-ids"].length) {
-        throw new Error("参加者全員の採用ベイを登録してから大会を確定してください。");
-      }
-
       const timestamp = currentTimestamp();
       const finalizedTournament: TournamentRecord = {
         ...bundle.tournament,
@@ -867,14 +860,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
 
   function openTournament(tournamentId: string) {
     setSelectedTournamentId(tournamentId);
-    const bundle = data.tournaments.find((item) => {
-      return item.tournament["tournament-id"] === tournamentId;
-    });
-    const registeredCount = bundle?.tournament["participant-ids"].filter((playerId) => {
-      return !!bundle.tournament["bey-entries"][playerId]?.length;
-    }).length ?? 0;
-    const participantCount = bundle?.tournament["participant-ids"].length ?? 0;
-    setCurrentPage(registeredCount === participantCount ? "matches" : "beys");
+    setCurrentPage("matches");
   }
 
   function openResults(tournamentId: string) {

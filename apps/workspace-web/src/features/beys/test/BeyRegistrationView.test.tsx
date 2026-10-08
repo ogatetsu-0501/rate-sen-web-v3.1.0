@@ -79,9 +79,13 @@ function tournamentRecord(): TournamentRecord {
   };
 }
 
-function renderView(onSaveTournament = vi.fn(async () => {})) {
+function renderView(
+  onSaveTournament = vi.fn(async () => {}),
+  tournament = tournamentRecord(),
+  onOpenResults = vi.fn(),
+) {
   const bundle: TournamentBundle = {
-    tournament: tournamentRecord(),
+    tournament,
     matches: [],
   };
 
@@ -94,14 +98,29 @@ function renderView(onSaveTournament = vi.fn(async () => {})) {
       isBusy={false}
       onSelectTournament={vi.fn()}
       onSaveTournament={onSaveTournament}
-      onOpenResults={vi.fn()}
+      onOpenResults={onOpenResults}
     />,
   );
 
-  return { ...result, onSaveTournament };
+  return { ...result, onSaveTournament, onOpenResults };
 }
 
 describe("BeyRegistrationView", () => {
+
+  it("ベイ未登録でも結果入力へ進める", async () => {
+    const onOpenResults = vi.fn();
+    const tournament = {
+      ...tournamentRecord(),
+      "bey-entries": {},
+    };
+    renderView(vi.fn(async () => {}), tournament, onOpenResults);
+
+    const openResultsButton = await screen.findByRole("button", { name: "結果入力を開始" });
+    expect(openResultsButton).toBeEnabled();
+
+    fireEvent.click(openResultsButton);
+    expect(onOpenResults).toHaveBeenCalledWith("tournament-1");
+  });
   it("パーツ種類はすべてを初期値にし、全パーツ候補から選ぶと種類も反映する", async () => {
     const { container } = renderView();
 

@@ -21,7 +21,7 @@ function blankBeys(): BeyDefinition[] {
   return Array.from({ length: TOURNAMENT_BEY_COUNT }, () => ({ parts: [] }));
 }
 
-/** 総当たり表生成後、結果入力前に参加者ごとの3ベイを登録します。 */
+/** 大会参加者ごとの3ベイを登録します。大会結果の入力・確定後でも登録できます。 */
 export function BeyRegistrationView({
   players,
   tournaments,
@@ -83,8 +83,6 @@ export function BeyRegistrationView({
     const registered = bundle.tournament["bey-entries"][playerId];
     return registered?.length === TOURNAMENT_BEY_COUNT && registered.every((bey) => !!bey.parts.length);
   });
-  const allComplete = completedPlayerIds.length === bundle.tournament["participant-ids"].length;
-
   function addPart(beyIndex: number) {
     setError("");
     const selectedTypeId = categoryByBey[beyIndex] ?? ALL_PART_TYPES;
@@ -245,8 +243,8 @@ export function BeyRegistrationView({
       </div>
 
       <div className="workflow-panel">
-        <div><strong>結果入力へ進む</strong><span>参加者全員の3ベイ登録が必要です。</span></div>
-        <button className="primary-action" type="button" disabled={!allComplete || isBusy} onClick={() => onOpenResults(bundle.tournament["tournament-id"])}>結果入力を開始</button>
+        <div><strong>結果入力へ進む</strong><span>ベイ未登録でも結果入力できます。採用ベイは後から登録できます。</span></div>
+        <button className="primary-action" type="button" disabled={isBusy} onClick={() => onOpenResults(bundle.tournament["tournament-id"])}>結果入力を開始</button>
       </div>
     </section>
   );

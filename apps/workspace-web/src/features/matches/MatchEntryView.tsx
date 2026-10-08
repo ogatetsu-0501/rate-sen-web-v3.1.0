@@ -272,25 +272,6 @@ export function MatchEntryView({
     );
   }
 
-  const registeredBeyCount = bundle.tournament["participant-ids"].filter((playerId) => {
-    const beys = bundle.tournament["bey-entries"][playerId];
-    return !!beys?.length && beys.every((bey) => !!bey.parts.length);
-  }).length;
-  const isBeyRegistrationComplete = registeredBeyCount === bundle.tournament["participant-ids"].length;
-  if (!isBeyRegistrationComplete) {
-    return (
-      <section className="workspace-section" aria-labelledby="matches-title">
-        <header className="section-heading">
-          <div><p className="section-kicker">RESULTS</p><h2 id="matches-title">結果入力</h2></div>
-        </header>
-        <div className="editor-card">
-          <p className="form-error">結果入力の前に、参加者全員の3ベイを登録してください。</p>
-          <p>{registeredBeyCount}/{bundle.tournament["participant-ids"].length}名 登録済み</p>
-        </div>
-      </section>
-    );
-  }
-
   const tournamentFormat = tournamentFormatOf(bundle.tournament);
   const hasPreliminary = tournamentHasPreliminary(bundle.tournament);
 
