@@ -26,13 +26,8 @@ export function validatePlayer(
   if (hasInvalidLoginId) {
     throw new Error("ログインIDは半角英数字と . _ - だけで入力してください。");
   }
-  const hasDuplicateLoginId = !!loginId && players.some((candidate) => {
-    return candidate["management-id"] !== player["management-id"]
-      && candidate["login-id"].toLowerCase() === loginId.toLowerCase();
-  });
-  if (hasDuplicateLoginId) {
-    throw new Error("同じログインIDがすでに登録されています。");
-  }
+  // 同じログインIDを複数のブレーダーで共有できます。
+  // Firebase UIDの整合性はFirestore反映時に検証します。
 }
 
 /** 0〜10の整数かつ同点ではない結果を検証します。 */

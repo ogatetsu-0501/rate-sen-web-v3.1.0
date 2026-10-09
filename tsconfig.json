@@ -24,19 +24,18 @@
       "vitest/globals",
       "@testing-library/jest-dom"
     ],
-    "baseUrl": ".",
     "paths": {
       "@shared/*": [
-        "packages/shared/src/*"
+        "./packages/shared/src/*"
       ],
       "@core/*": [
-        "packages/tournament-core/src/*"
+        "./packages/tournament-core/src/*"
       ],
       "@public/*": [
-        "apps/public-web/src/*"
+        "./apps/public-web/src/*"
       ],
       "@workspace/*": [
-        "apps/workspace-web/src/*"
+        "./apps/workspace-web/src/*"
       ]
     }
   },

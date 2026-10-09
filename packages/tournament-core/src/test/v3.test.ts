@@ -172,13 +172,13 @@ describe("v3.5 parts master", () => {
   });
 });
 
-describe("v3.5 player login draft", () => {
-  it("ログインIDの重複と不正文字を拒否する", () => {
-    const existing = player({ "login-id": "test-user" });
+describe("v5.8.2 shared player login", () => {
+  it("同じログインIDを複数ブレーダーに割り当てられ、不正文字は拒否する", () => {
+    const existing = player({ "login-id": "family-user" });
     expect(() => validatePlayer(
-      player({ "management-id": "0002", "login-id": "test-user" }),
+      player({ "management-id": "0002", "login-id": "family-user" }),
       [existing],
-    )).toThrow("同じログインID");
+    )).not.toThrow();
     expect(() => validatePlayer(
       player({ "management-id": "0002", "login-id": "日本語ID" }),
       [existing],

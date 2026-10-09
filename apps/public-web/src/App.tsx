@@ -166,7 +166,7 @@ export default function App() {
     if (currentPage === "personal-results") {
       return (
         <Suspense fallback={<div className="data-panel loading-state" role="status">マイページを準備しています…</div>}>
-          <PersonalResultsView firebaseError={firebaseError} publicData={publicData} />
+          <PersonalResultsView firebaseError={firebaseError} publicData={publicData} user={authUser} />
         </Suspense>
       );
     }

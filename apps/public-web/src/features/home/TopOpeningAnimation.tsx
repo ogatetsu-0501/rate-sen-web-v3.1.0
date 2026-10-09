@@ -1,9 +1,8 @@
-import { forwardRef, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   SETTLE_PINNED_ROTATION_OPTIONS,
   advancePinnedRotation,
   applyAngularImpulse,
-  createPinnedRotationBody,
   easeInOutCubic,
   easeOutCubic,
   getContinuousSpinDegrees,
@@ -11,217 +10,42 @@ import {
   getSmashMotion,
   radiansToDegrees,
   timelineProgress,
-  type PinnedRotationBody,
 } from "./openingPhysics";
+import { OpeningLayer } from "./OpeningLayer";
 import { OPENING_CROP_LAYOUT } from "./openingCropLayout";
-
-const OPENING_DURATION_MS = 5400;
-const BASE_DROP_END_MS = 360;
-const SPLIT_Y_START_MS = 620;
-const SPLIT_Y_RIGHT_IMPACT_MS = 1500;
-const SPLIT_Y_TURN_DURATION_MS = 24;
-const SPLIT_Y_RETURN_START_MS = SPLIT_Y_RIGHT_IMPACT_MS + SPLIT_Y_TURN_DURATION_MS;
-const SPLIT_Y_STOP_MS = 2800;
-const SPLIT_Y_SPIN_ROTATIONS = 18;
-const RIGHT_IMPACT_SHAKE_END_MS = 1710;
-const LIGHTNING_DROP_START_MS = 1560;
-const LIGHTNING_LAND_MS = 1685;
-const FINAL_BLINK_START_MS = 3150;
-const FINAL_BLINK_END_MS = 3820;
-const FINAL_BLACKOUT_FULL_MS = 3940;
-const FINAL_BLACKOUT_HOLD_END_MS = 4040;
-const FINAL_REVEAL_END_MS = 4900;
-const SOURCE_CANVAS_SIZE = 1536;
-
-const LAYER_PATHS = {
-  "letter-b": "/brand/opening-v4-trimmed/letter-b.png",
-  "letter-e-left": "/brand/opening-v4-trimmed/letter-e-left.png",
-  "y-placeholder": "/brand/opening-v4-trimmed/y-placeholder.png",
-  "letter-r": "/brand/opening-v4-trimmed/letter-r.png",
-  "letter-a": "/brand/opening-v4-trimmed/letter-a.png",
-  "letter-t": "/brand/opening-v4-trimmed/letter-t.png",
-  "letter-e-right": "/brand/opening-v4-trimmed/letter-e-right.png",
-  "y-split": "/brand/opening-v4-trimmed/y-split.png",
-  hood: "/brand/opening-v4-trimmed/hood.png",
-  eyes: "/brand/opening-v4-trimmed/eyes.png",
-  frame: "/brand/opening-v4-trimmed/frame.png",
-  "decoration-under-y": "/brand/opening-v4-trimmed/decoration-under-y.png",
-  "letter-l-accent": "/brand/opening-v4-trimmed/letter-l-accent.png",
-  "right-accent": "/brand/opening-v4-trimmed/right-accent.png",
-  "center-accent": "/brand/opening-v4-trimmed/center-accent.png",
-  "lightning-big": "/brand/opening-v4-trimmed/lightning-big.png",
-} as const;
-
-type OpeningLayerKey = keyof typeof LAYER_PATHS;
-
-interface CroppedOpeningLayerProps {
-  layerKey: OpeningLayerKey;
-  className: string;
-  style?: CSSProperties;
-}
-
-/**
- * 透明余白を除去したPNGを、
- * 元キャンバス上と同じ位置・回転中心へ配置します。
- *
- * wrapper自体もcrop矩形まで小さくすることで、
- * 画像デコードメモリだけでなく、
- * transform時のGPU合成面積も削減します。
- */
-const CroppedOpeningLayer = forwardRef<
-  HTMLDivElement,
-  CroppedOpeningLayerProps
->(
-  function CroppedOpeningLayer(
-    {
-      layerKey,
-      className,
-      style,
-    },
-    ref,
-  ) {
-    const crop =
-      OPENING_CROP_LAYOUT[layerKey];
-
-    return (
-      <div
-        ref={ref}
-        className={className}
-        data-opening-layer={layerKey}
-        style={{
-          ...style,
-          left: `${crop.left}%`,
-          top: `${crop.top}%`,
-          width: `${crop.width}%`,
-          height: `${crop.height}%`,
-          transformOrigin:
-            `${crop.originX}% ${crop.originY}%`,
-        }}
-      >
-        <img
-          className="top-opening__crop-image"
-          src={LAYER_PATHS[layerKey]}
-          alt=""
-          decoding="async"
-          draggable={false}
-        />
-      </div>
-    );
-  },
-);
-
-type PinnedLetterKey = "letter-b" | "letter-e-left" | "letter-r" | "letter-a" | "letter-t" | "letter-e-right";
-
-interface NormalizedPoint {
-  x: number;
-  y: number;
-}
-
-interface EffectParticle {
-  x: number;
-  y: number;
-  velocityX: number;
-  velocityY: number;
-  lifeSeconds: number;
-  maxLifeSeconds: number;
-  size: number;
-  kind: "spark" | "smoke";
-}
-
-interface FlickerStep {
-  untilMs: number;
-  strength: number;
-}
-
-/**
- * 最終点灯は3グループを同期させず、それぞれ別のタイミングで不規則に点滅させます。
- * 同じ明滅パターンを時間だけずらすのではなく、各グループで点灯時間も変えます。
- */
-const WHITE_TEXT_FLICKER_SEQUENCE: FlickerStep[] = [
-  { untilMs: 54, strength: 0.06 },
-  { untilMs: 88, strength: 1 },
-  { untilMs: 136, strength: 0.04 },
-  { untilMs: 172, strength: 0.92 },
-  { untilMs: 228, strength: 0.12 },
-  { untilMs: 272, strength: 1 },
-  { untilMs: 326, strength: 0.18 },
-  { untilMs: 384, strength: 0.78 },
-  { untilMs: 438, strength: 0.03 },
-  { untilMs: 486, strength: 1 },
-  { untilMs: 548, strength: 0.36 },
-  { untilMs: 612, strength: 1 },
-  { untilMs: 670, strength: 1 },
-];
-
-const YELLOW_ACCESSORY_FLICKER_SEQUENCE: FlickerStep[] = [
-  { untilMs: 92, strength: 0 },
-  { untilMs: 126, strength: 0.86 },
-  { untilMs: 168, strength: 0.08 },
-  { untilMs: 214, strength: 1 },
-  { untilMs: 258, strength: 0.04 },
-  { untilMs: 306, strength: 0.7 },
-  { untilMs: 352, strength: 0.12 },
-  { untilMs: 402, strength: 1 },
-  { untilMs: 456, strength: 0.06 },
-  { untilMs: 512, strength: 0.9 },
-  { untilMs: 566, strength: 0.22 },
-  { untilMs: 626, strength: 1 },
-  { untilMs: 670, strength: 1 },
-];
-
-const LIGHTNING_FLICKER_SEQUENCE: FlickerStep[] = [
-  { untilMs: 34, strength: 1 },
-  { untilMs: 112, strength: 0.08 },
-  { untilMs: 146, strength: 1 },
-  { untilMs: 208, strength: 0.16 },
-  { untilMs: 246, strength: 0.78 },
-  { untilMs: 318, strength: 0.02 },
-  { untilMs: 350, strength: 1 },
-  { untilMs: 428, strength: 0.1 },
-  { untilMs: 466, strength: 0.88 },
-  { untilMs: 526, strength: 0.04 },
-  { untilMs: 562, strength: 1 },
-  { untilMs: 624, strength: 0.28 },
-  { untilMs: 670, strength: 1 },
-];
-
-const PINNED_LETTER_PIVOTS: Record<PinnedLetterKey, NormalizedPoint> = {
-  "letter-b": { x: 360 / SOURCE_CANVAS_SIZE, y: 604 / SOURCE_CANVAS_SIZE },
-  "letter-e-left": { x: 565 / SOURCE_CANVAS_SIZE, y: 604 / SOURCE_CANVAS_SIZE },
-  "letter-r": { x: 1031 / SOURCE_CANVAS_SIZE, y: 605 / SOURCE_CANVAS_SIZE },
-  "letter-a": { x: 1032 / SOURCE_CANVAS_SIZE, y: 676 / SOURCE_CANVAS_SIZE },
-  "letter-t": { x: 1193 / SOURCE_CANVAS_SIZE, y: 623 / SOURCE_CANVAS_SIZE },
-  "letter-e-right": { x: 1289 / SOURCE_CANVAS_SIZE, y: 672 / SOURCE_CANVAS_SIZE },
-};
-
-const COLLISION_X = {
-  "letter-b": 0.08,
-  "letter-e-left": 0.22,
-  "y-placeholder": 0.34,
-  "letter-r": 0.52,
-  "letter-r-return": 0.72,
-} as const;
-
-const SPLIT_Y_FINAL_CENTER_X = 680 / SOURCE_CANVAS_SIZE;
-const SPLIT_Y_START_CENTER_X = -0.14;
-const SPLIT_Y_RIGHT_CENTER_X = 1.08;
-const SPLIT_Y_FEET_Y = 1014 / SOURCE_CANVAS_SIZE;
-const LIGHTNING_IMPACT_POINT: NormalizedPoint = {
-  x: 1260 / SOURCE_CANVAS_SIZE,
-  y: 960 / SOURCE_CANVAS_SIZE,
-};
-
-/** 文字ごとの固定回転ボディを初期化します。 */
-function createPinnedLetterBodies(): Record<PinnedLetterKey, PinnedRotationBody> {
-  return {
-    "letter-b": createPinnedRotationBody(),
-    "letter-e-left": createPinnedRotationBody(),
-    "letter-r": createPinnedRotationBody(),
-    "letter-a": createPinnedRotationBody(),
-    "letter-t": createPinnedRotationBody(),
-    "letter-e-right": createPinnedRotationBody(),
-  };
-}
+import {
+  BASE_DROP_END_MS,
+  COLLISION_X,
+  FINAL_BLACKOUT_FULL_MS,
+  FINAL_BLACKOUT_HOLD_END_MS,
+  FINAL_BLINK_END_MS,
+  FINAL_BLINK_START_MS,
+  FINAL_REVEAL_END_MS,
+  LIGHTNING_DROP_START_MS,
+  LIGHTNING_FLICKER_SEQUENCE,
+  LIGHTNING_IMPACT_POINT,
+  LIGHTNING_LAND_MS,
+  OPENING_DURATION_MS,
+  PINNED_LETTER_PIVOTS,
+  RIGHT_IMPACT_SHAKE_END_MS,
+  SOURCE_CANVAS_SIZE,
+  SPLIT_Y_FEET_Y,
+  SPLIT_Y_FINAL_CENTER_X,
+  SPLIT_Y_RETURN_START_MS,
+  SPLIT_Y_RIGHT_CENTER_X,
+  SPLIT_Y_RIGHT_IMPACT_MS,
+  SPLIT_Y_SPIN_ROTATIONS,
+  SPLIT_Y_START_CENTER_X,
+  SPLIT_Y_START_MS,
+  SPLIT_Y_STOP_MS,
+  WHITE_TEXT_FLICKER_SEQUENCE,
+  YELLOW_ACCESSORY_FLICKER_SEQUENCE,
+  createPinnedLetterBodies,
+  type EffectParticle,
+  type FlickerStep,
+  type NormalizedPoint,
+  type PinnedLetterKey,
+} from "./openingTimeline";
 
 function setLayerOpacity(element: HTMLElement | null, opacity: number): void {
   if (!element) {
@@ -992,41 +816,41 @@ function updateRightImpact(elapsedMs: number): void {
 
       <div className="top-opening__stage" ref={stageRef}>
         <div className="top-opening__visual" ref={visualRef}>
-          <CroppedOpeningLayer layerKey="lightning-big"
+          <OpeningLayer layerKey="lightning-big"
             ref={lightningBigRef}
             className="top-opening__layer top-opening__lightning-big"
           />
           <div className="top-opening__base-drop" ref={baseDropRef}>
-            <CroppedOpeningLayer layerKey="letter-b"
+            <OpeningLayer layerKey="letter-b"
               ref={(element) => { pinnedLetterRefs.current["letter-b"] = element; }}
               className="top-opening__layer top-opening__letter"
               style={{ transformOrigin: "23.4375% 39.3229%" }}
           />
-            <CroppedOpeningLayer layerKey="letter-e-left"
+            <OpeningLayer layerKey="letter-e-left"
               ref={(element) => { pinnedLetterRefs.current["letter-e-left"] = element; }}
               className="top-opening__layer top-opening__letter"
               style={{ transformOrigin: "36.7839% 39.3229%" }}
           />
-            <CroppedOpeningLayer layerKey="y-placeholder"
+            <OpeningLayer layerKey="y-placeholder"
               ref={placeholderYRef}
               className="top-opening__layer top-opening__placeholder-y"
           />
-            <CroppedOpeningLayer layerKey="letter-r"
+            <OpeningLayer layerKey="letter-r"
               ref={(element) => { pinnedLetterRefs.current["letter-r"] = element; }}
               className="top-opening__layer top-opening__letter"
               style={{ transformOrigin: "67.1224% 39.388%" }}
           />
-            <CroppedOpeningLayer layerKey="letter-a"
+            <OpeningLayer layerKey="letter-a"
               ref={(element) => { pinnedLetterRefs.current["letter-a"] = element; }}
               className="top-opening__layer top-opening__letter"
               style={{ transformOrigin: "67.1875% 44.0104%" }}
           />
-            <CroppedOpeningLayer layerKey="letter-t"
+            <OpeningLayer layerKey="letter-t"
               ref={(element) => { pinnedLetterRefs.current["letter-t"] = element; }}
               className="top-opening__layer top-opening__letter"
               style={{ transformOrigin: "77.6693% 40.5599%" }}
           />
-            <CroppedOpeningLayer layerKey="letter-e-right"
+            <OpeningLayer layerKey="letter-e-right"
               ref={(element) => { pinnedLetterRefs.current["letter-e-right"] = element; }}
               className="top-opening__layer top-opening__letter"
               style={{ transformOrigin: "83.9193% 43.75%" }}
@@ -1035,34 +859,34 @@ function updateRightImpact(elapsedMs: number): void {
 
           <div className="top-opening__split-y-motion" ref={splitYMotionRef}>
             <div className="top-opening__split-y-thickness" ref={splitYThicknessRef} />
-            <CroppedOpeningLayer layerKey="y-split"
+            <OpeningLayer layerKey="y-split"
               ref={splitYFaceRef}
               className="top-opening__layer top-opening__split-y-face"
           />
           </div>
 
-          <CroppedOpeningLayer layerKey="hood" ref={hoodRef} className="top-opening__layer top-opening__hood"
+          <OpeningLayer layerKey="hood" ref={hoodRef} className="top-opening__layer top-opening__hood"
           />
-          <CroppedOpeningLayer layerKey="eyes" ref={eyesRef} className="top-opening__layer top-opening__eyes"
+          <OpeningLayer layerKey="eyes" ref={eyesRef} className="top-opening__layer top-opening__eyes"
           />
 
-          <CroppedOpeningLayer layerKey="frame"
+          <OpeningLayer layerKey="frame"
             ref={(element) => { accessoryRefs.current[0] = element; }}
             className="top-opening__layer top-opening__accessory"
           />
-          <CroppedOpeningLayer layerKey="decoration-under-y"
+          <OpeningLayer layerKey="decoration-under-y"
             ref={(element) => { accessoryRefs.current[1] = element; }}
             className="top-opening__layer top-opening__accessory"
           />
-          <CroppedOpeningLayer layerKey="letter-l-accent"
+          <OpeningLayer layerKey="letter-l-accent"
             ref={(element) => { accessoryRefs.current[2] = element; }}
             className="top-opening__layer top-opening__accessory"
           />
-          <CroppedOpeningLayer layerKey="right-accent"
+          <OpeningLayer layerKey="right-accent"
             ref={(element) => { accessoryRefs.current[3] = element; }}
             className="top-opening__layer top-opening__accessory"
           />
-          <CroppedOpeningLayer layerKey="center-accent"
+          <OpeningLayer layerKey="center-accent"
             ref={(element) => { accessoryRefs.current[4] = element; }}
             className="top-opening__layer top-opening__accessory"
           />

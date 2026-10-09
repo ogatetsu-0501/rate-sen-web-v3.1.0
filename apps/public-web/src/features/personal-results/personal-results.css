@@ -162,3 +162,43 @@
     margin-left: 0;
   }
 }
+
+/* v5.8.1 Initial password setup */
+.login-form > .secondary-button {
+  width: 100%;
+}
+
+.login-mode-note {
+  margin: -4px 0 0;
+  color: var(--gray);
+  font-size: 0.72rem;
+  line-height: 1.7;
+}
+/* v5.8.2 Shared player switcher */
+.personal-player-switcher {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 320px);
+  margin-top: 14px;
+}
+
+.personal-player-switcher > span {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.personal-player-switcher select {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 38px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+}
+
+.personal-player-switcher select:disabled {
+  opacity: 0.8;
+}

@@ -5,14 +5,25 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc } from "firebase/firestore";
-import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  where,
+  writeBatch,
+} from "firebase/firestore";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const PROJECT_ID = "rate-sen-v31-rules-test";
 const CONTROL_UID = "control-uid";
 const PLAYER_UID = "player-uid";
 const DISABLED_UID = "disabled-uid";
 const OTHER_UID = "other-uid";
+const FIRST_SETUP_UID = "first-setup-uid";
+const ATTACKER_UID = "attacker-uid";
 let testEnvironment: RulesTestEnvironment;
 
 describe("Firestore Security Rules", () => {
@@ -43,7 +54,41 @@ describe("Firestore Security Rules", () => {
       });
       await setDoc(doc(database, "players", "0001"), {
         "management-id": "0001",
-        "player-name": "テスト",
+        "player-name": "兄",
+        "login-id": "issued-user",
+        "firebase-uid": PLAYER_UID,
+        "is-login-enabled": true,
+      });
+      await setDoc(doc(database, "players", "0006"), {
+        "management-id": "0006",
+        "player-name": "弟",
+        "login-id": "issued-user",
+        "firebase-uid": PLAYER_UID,
+        "is-login-enabled": true,
+      });
+      await setDoc(doc(database, "players", "0003"), {
+        "management-id": "0003",
+        "player-name": "初回設定A",
+        "login-id": "first-user",
+        "firebase-uid": "",
+        "is-login-enabled": true,
+        "updated-at": "2026-10-09T00:00:00.000Z",
+      });
+      await setDoc(doc(database, "players", "0005"), {
+        "management-id": "0005",
+        "player-name": "初回設定B",
+        "login-id": "first-user",
+        "firebase-uid": "",
+        "is-login-enabled": true,
+        "updated-at": "2026-10-09T00:00:00.000Z",
+      });
+      await setDoc(doc(database, "players", "0004"), {
+        "management-id": "0004",
+        "player-name": "無効",
+        "login-id": "disabled-first-user",
+        "firebase-uid": "",
+        "is-login-enabled": false,
+        "updated-at": "2026-10-09T00:00:00.000Z",
       });
       await setDoc(doc(database, "private-config", "private-data"), {
         "active-key-id": "private-v1",
@@ -85,6 +130,18 @@ describe("Firestore Security Rules", () => {
     await assertFails(getDoc(doc(disabledDatabase, "private-config", "private-data")));
   });
 
+  it("同じUIDに紐づく複数ブレーダーを本人が取得できる", async () => {
+    const database = testEnvironment.authenticatedContext(PLAYER_UID, {
+      email: "issued-user@rate-sen.invalid",
+    }).firestore();
+    const snapshot = await assertSucceeds(getDocs(query(
+      collection(database, "players"),
+      where("firebase-uid", "==", PLAYER_UID),
+      where("is-login-enabled", "==", true),
+    )));
+    expect(snapshot.size).toBe(2);
+  });
+
   it("通常ユーザーは選手・鍵を書き換えられない", async () => {
     const database = testEnvironment.authenticatedContext(PLAYER_UID).firestore();
     await assertFails(setDoc(doc(database, "players", "0001"), {
@@ -94,6 +151,95 @@ describe("Firestore Security Rules", () => {
     await assertFails(setDoc(doc(database, "private-config", "private-data"), {
       keys: {},
     }));
+  });
+
+  it("初回設定中は同じlogin-idの複数ブレーダーを取得できる", async () => {
+    const database = testEnvironment.authenticatedContext(FIRST_SETUP_UID, {
+      email: "first-user@rate-sen.invalid",
+    }).firestore();
+
+    const snapshot = await assertSucceeds(getDocs(query(
+      collection(database, "players"),
+      where("login-id", "==", "first-user"),
+    )));
+    expect(snapshot.size).toBe(2);
+    await assertFails(getDoc(doc(database, "players", "0001")));
+  });
+
+  it("初回設定中は同じlogin-idの複数ブレーダーを1UIDへ一括紐付けできる", async () => {
+    const database = testEnvironment.authenticatedContext(FIRST_SETUP_UID, {
+      email: "first-user@rate-sen.invalid",
+    }).firestore();
+    const batch = writeBatch(database);
+    for (const playerId of ["0003", "0005"]) {
+      batch.update(doc(database, "players", playerId), {
+        "firebase-uid": FIRST_SETUP_UID,
+        "updated-at": "2026-10-09T01:00:00.000Z",
+      });
+    }
+    batch.set(doc(database, "accounts", FIRST_SETUP_UID), {
+      "player-id": "0003",
+      enabled: true,
+      "updated-at": "2026-10-09T01:00:00.000Z",
+    });
+
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(getDoc(doc(database, "accounts", FIRST_SETUP_UID)));
+  });
+
+  it("別のlogin-idでは初回設定対象を横取りできない", async () => {
+    const database = testEnvironment.authenticatedContext(ATTACKER_UID, {
+      email: "other-user@rate-sen.invalid",
+    }).firestore();
+    const batch = writeBatch(database);
+    batch.update(doc(database, "players", "0003"), {
+      "firebase-uid": ATTACKER_UID,
+      "updated-at": "2026-10-09T01:00:00.000Z",
+    });
+    batch.set(doc(database, "accounts", ATTACKER_UID), {
+      "player-id": "0003",
+      enabled: true,
+      "updated-at": "2026-10-09T01:00:00.000Z",
+    });
+
+    await assertFails(batch.commit());
+  });
+
+  it("初回設定時でも選手名などは変更できない", async () => {
+    const database = testEnvironment.authenticatedContext(FIRST_SETUP_UID, {
+      email: "first-user@rate-sen.invalid",
+    }).firestore();
+    const batch = writeBatch(database);
+    batch.update(doc(database, "players", "0003"), {
+      "firebase-uid": FIRST_SETUP_UID,
+      "player-name": "改ざん",
+      "updated-at": "2026-10-09T01:00:00.000Z",
+    });
+    batch.set(doc(database, "accounts", FIRST_SETUP_UID), {
+      "player-id": "0003",
+      enabled: true,
+      "updated-at": "2026-10-09T01:00:00.000Z",
+    });
+
+    await assertFails(batch.commit());
+  });
+
+  it("ログイン無効の選手は初回設定できない", async () => {
+    const database = testEnvironment.authenticatedContext(FIRST_SETUP_UID, {
+      email: "disabled-first-user@rate-sen.invalid",
+    }).firestore();
+    const batch = writeBatch(database);
+    batch.update(doc(database, "players", "0004"), {
+      "firebase-uid": FIRST_SETUP_UID,
+      "updated-at": "2026-10-09T01:00:00.000Z",
+    });
+    batch.set(doc(database, "accounts", FIRST_SETUP_UID), {
+      "player-id": "0004",
+      enabled: true,
+      "updated-at": "2026-10-09T01:00:00.000Z",
+    });
+
+    await assertFails(batch.commit());
   });
 
   it("廃止した大会・レート・戦績コレクションにはアクセスできない", async () => {

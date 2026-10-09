@@ -1,20 +1,12 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
-import { decryptJson } from "@shared/crypto";
-import type {
-  BeyDefinition,
-  MonthlyTournamentPrivateData,
-} from "@shared/types";
+import type { BeyDefinition } from "@shared/types";
 import { formatHeldOn } from "../../lib/date";
 import {
-  loadPersonalAccount,
-  loadPrivateDataKeys,
-  observePublicUser,
   signInWithLoginId,
   signOutCurrentUser,
   userIdFromEmail,
 } from "../../lib/firebase";
-import { loadMonthlyTournamentData } from "../../lib/publicData";
 import {
   buildOwnPartUsage,
   buildPersonalMatchRows,
@@ -22,11 +14,12 @@ import {
   buildPersonalRatingHistory,
   summarizePersonalMatches,
 } from "./personalStats";
+import { setInitialPasswordForLoginId } from "./initialPassword";
 import type {
-  LoadedPersonalData,
-  LoadedTournamentData,
   PersonalResultsViewProps,
 } from "./types";
+import { PersonalAnalyticsDashboard } from "./PersonalAnalyticsDashboard";
+import { usePersonalResultsData } from "./usePersonalResultsData";
 import "./personal-results.css";
 
 function displayLoginId(user: User): string {
@@ -58,15 +51,16 @@ function signedNumber(value: number): string {
  * ログイン後、参加大会の月別JSONだけを取得してprivate-dataを月1回復号します。
  * スコアも採用ベイも大会単位のデータから画面上で本人分へ絞り込みます。
  */
-export function PersonalResultsView({ firebaseError, publicData }: PersonalResultsViewProps) {
-  const [user, setUser] = useState<User | null>(null);
+export function PersonalResultsView({ firebaseError, publicData, user }: PersonalResultsViewProps) {
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [loginError, setLoginError] = useState("");
-  const [personalData, setPersonalData] = useState<LoadedPersonalData | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [isInitialPasswordMode, setIsInitialPasswordMode] = useState(false);
+  const [initialPassword, setInitialPassword] = useState("");
+  const [initialPasswordConfirmation, setInitialPasswordConfirmation] = useState("");
+  const [isSettingInitialPassword, setIsSettingInitialPassword] = useState(false);
+  const [initialPasswordError, setInitialPasswordError] = useState("");
 
   const playerNames = useMemo(() => new Map(
     publicData.players.players.map((player) => [player["player-id"], player["public-name"]]),
@@ -75,91 +69,14 @@ export function PersonalResultsView({ firebaseError, publicData }: PersonalResul
     publicData.parts.parts.map((part) => [part["part-id"], part.name]),
   ), [publicData.parts.parts]);
 
-  useEffect(() => {
-    if (firebaseError) {
-      return;
-    }
-    return observePublicUser(setUser);
-  }, [firebaseError]);
-
-  useEffect(() => {
-    if (!user) {
-      setPersonalData(null);
-      return;
-    }
-
-    const userUid = user.uid;
-    let isCancelled = false;
-
-    async function load() {
-      setIsLoading(true);
-      setLoadError("");
-
-      try {
-        const [account, keyDocument] = await Promise.all([
-          loadPersonalAccount(userUid),
-          loadPrivateDataKeys(),
-        ]);
-        const participantTournaments = publicData.tournaments.tournaments.filter((tournament) => {
-          return tournament["participant-ids"].includes(account["player-id"]);
-        });
-        const months = [...new Set(participantTournaments.map((tournament) => tournament.month))];
-        const monthlyFiles = await Promise.all(
-          months.map((month) => loadMonthlyTournamentData(month)),
-        );
-        const monthlyByMonth = new Map(monthlyFiles.map((data) => [data.month, data]));
-        const privateByMonth = new Map<string, MonthlyTournamentPrivateData>();
-
-        for (const monthlyData of monthlyFiles) {
-          const keyId = monthlyData["private-data"]["key-id"];
-          const key = keyDocument.keys[keyId];
-          if (!key) {
-            throw new Error(`${monthlyData.month} の復号鍵 ${keyId} が見つかりません。`);
-          }
-          privateByMonth.set(
-            monthlyData.month,
-            await decryptJson<MonthlyTournamentPrivateData>(monthlyData["private-data"], key),
-          );
-        }
-
-        const tournaments: LoadedTournamentData[] = [];
-        for (const index of participantTournaments) {
-          const monthly = monthlyByMonth.get(index.month);
-          const privateMonth = privateByMonth.get(index.month);
-          const tournament = monthly?.tournaments[index["tournament-id"]];
-          const privateTournament = privateMonth?.tournaments[index["tournament-id"]];
-          if (!tournament || !privateTournament) {
-            continue;
-          }
-          tournaments.push({
-            index,
-            publicData: tournament,
-            privateData: privateTournament,
-          });
-        }
-
-        if (!isCancelled) {
-          setPersonalData({
-            playerId: account["player-id"],
-            tournaments,
-          });
-        }
-      } catch (caughtError) {
-        if (!isCancelled) {
-          setLoadError(caughtError instanceof Error ? caughtError.message : "戦績を読み込めませんでした。");
-        }
-      } finally {
-        if (!isCancelled) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    void load();
-    return () => {
-      isCancelled = true;
-    };
-  }, [publicData.tournaments.tournaments, user]);
+  const {
+    linkedPlayers,
+    selectedPlayerId,
+    setSelectedPlayerId,
+    personalData,
+    isLoading,
+    loadError,
+  } = usePersonalResultsData(user, publicData.tournaments.tournaments);
 
   async function handleSignIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -170,9 +87,37 @@ export function PersonalResultsView({ firebaseError, publicData }: PersonalResul
       await signInWithLoginId(loginId.trim(), password);
       setPassword("");
     } catch {
-      setLoginError("認証できませんでした。IDまたはパスワードを確認してください。");
+      setLoginError(
+        "認証できませんでした。IDまたはパスワードを確認してください。パスワード未設定の場合は初回パスワード設定を利用してください。",
+      );
     } finally {
       setIsSigningIn(false);
+    }
+  }
+
+  async function handleInitialPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setInitialPasswordError("");
+
+    if (initialPassword !== initialPasswordConfirmation) {
+      setInitialPasswordError("パスワード確認が一致していません。");
+      return;
+    }
+
+    setIsSettingInitialPassword(true);
+    try {
+      await setInitialPasswordForLoginId(loginId.trim(), initialPassword);
+      setPassword("");
+      setInitialPassword("");
+      setInitialPasswordConfirmation("");
+    } catch (caughtError) {
+      setInitialPasswordError(
+        caughtError instanceof Error
+          ? caughtError.message
+          : "初回パスワードを設定できませんでした。",
+      );
+    } finally {
+      setIsSettingInitialPassword(false);
     }
   }
 
@@ -205,17 +150,95 @@ export function PersonalResultsView({ firebaseError, publicData }: PersonalResul
     return (
       <section className="page-section" aria-labelledby="personal-title">
         <header className="page-heading">
-          <div><p className="eyebrow">MEMBER LOGIN</p><h1 id="personal-title">ログイン</h1></div>
-          <p className="page-lead">登録済みのログインIDで、自分の対戦結果と採用ベイの記録を確認できます。</p>
+          <div>
+            <p className="eyebrow">MEMBER LOGIN</p>
+            <h1 id="personal-title">{isInitialPasswordMode ? "初回パスワード設定" : "ログイン"}</h1>
+          </div>
+          <p className="page-lead">
+            {isInitialPasswordMode
+              ? "運営から受け取ったログインIDに、自分で最初のパスワードを設定します。"
+              : "登録済みのログインIDで、自分の対戦結果と採用ベイの記録を確認できます。"}
+          </p>
         </header>
         <div className="data-panel login-panel">
-          <form className="login-form" onSubmit={handleSignIn}>
-            <label><span>ログインID</span><input value={loginId} autoComplete="username" onChange={(event) => setLoginId(event.target.value)} /></label>
-            <label><span>パスワード</span><input type="password" value={password} autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} /></label>
-            {!!firebaseError && <p className="form-error">{firebaseError}</p>}
-            {!!loginError && <p className="form-error">{loginError}</p>}
-            <button className="primary-button" type="submit" disabled={isSigningIn || !loginId || !password}>{isSigningIn ? "ログイン中…" : "ログイン"}</button>
-          </form>
+          {isInitialPasswordMode ? (
+            <form className="login-form" onSubmit={handleInitialPassword}>
+              <label>
+                <span>ログインID</span>
+                <input
+                  value={loginId}
+                  autoComplete="username"
+                  onChange={(event) => setLoginId(event.target.value)}
+                />
+              </label>
+              <label>
+                <span>新しいパスワード</span>
+                <input
+                  type="password"
+                  value={initialPassword}
+                  autoComplete="new-password"
+                  onChange={(event) => setInitialPassword(event.target.value)}
+                />
+              </label>
+              <label>
+                <span>新しいパスワード確認</span>
+                <input
+                  type="password"
+                  value={initialPasswordConfirmation}
+                  autoComplete="new-password"
+                  onChange={(event) => setInitialPasswordConfirmation(event.target.value)}
+                />
+              </label>
+              <p className="login-mode-note">
+                ログインIDだけ発行済みで、まだパスワードを設定していない方が対象です。
+              </p>
+              {!!firebaseError && <p className="form-error">{firebaseError}</p>}
+              {!!initialPasswordError && <p className="form-error">{initialPasswordError}</p>}
+              <button
+                className="primary-button"
+                type="submit"
+                disabled={
+                  isSettingInitialPassword
+                  || !loginId
+                  || !initialPassword
+                  || !initialPasswordConfirmation
+                }
+              >
+                {isSettingInitialPassword ? "設定中…" : "パスワードを設定してログイン"}
+              </button>
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => {
+                  setIsInitialPasswordMode(false);
+                  setInitialPassword("");
+                  setInitialPasswordConfirmation("");
+                  setInitialPasswordError("");
+                }}
+              >
+                通常ログインへ戻る
+              </button>
+            </form>
+          ) : (
+            <form className="login-form" onSubmit={handleSignIn}>
+              <label><span>ログインID</span><input value={loginId} autoComplete="username" onChange={(event) => setLoginId(event.target.value)} /></label>
+              <label><span>パスワード</span><input type="password" value={password} autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} /></label>
+              {!!firebaseError && <p className="form-error">{firebaseError}</p>}
+              {!!loginError && <p className="form-error">{loginError}</p>}
+              <button className="primary-button" type="submit" disabled={isSigningIn || !loginId || !password}>{isSigningIn ? "ログイン中…" : "ログイン"}</button>
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => {
+                  setIsInitialPasswordMode(true);
+                  setLoginError("");
+                  setPassword("");
+                }}
+              >
+                パスワード未設定の方はこちら
+              </button>
+            </form>
+          )}
         </div>
       </section>
     );
@@ -231,9 +254,13 @@ export function PersonalResultsView({ firebaseError, publicData }: PersonalResul
   const tournamentById = new Map(
     personalData?.tournaments.map((tournament) => [tournament.index["tournament-id"], tournament]) ?? [],
   );
-  const publicName = personalData
-    ? playerNames.get(personalData.playerId) ?? personalData.playerId
-    : displayLoginId(user);
+  const selectedPlayer = linkedPlayers.find((player) => {
+    return player["management-id"] === selectedPlayerId;
+  });
+  const publicName = selectedPlayer?.["player-name"]
+    ?? (personalData
+      ? playerNames.get(personalData.playerId) ?? personalData.playerId
+      : displayLoginId(user));
 
   return (
     <section className="page-section" aria-labelledby="personal-title">
@@ -242,6 +269,22 @@ export function PersonalResultsView({ firebaseError, publicData }: PersonalResul
           <p className="eyebrow">MY PAGE</p>
           <h1 id="personal-title">マイページ</h1>
           <p className="signed-in-user">{displayLoginId(user)} としてログイン中</p>
+          {!!linkedPlayers.length && (
+            <label className="personal-player-switcher">
+              <span>ブレーダーネーム</span>
+              <select
+                value={selectedPlayerId}
+                disabled={linkedPlayers.length === 1 || isLoading}
+                onChange={(event) => setSelectedPlayerId(event.target.value)}
+              >
+                {linkedPlayers.map((player) => (
+                  <option key={player["management-id"]} value={player["management-id"]}>
+                    {player["player-name"]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
         <button className="secondary-button" type="button" onClick={() => void signOutCurrentUser()}>ログアウト</button>
       </header>
@@ -283,6 +326,14 @@ export function PersonalResultsView({ firebaseError, publicData }: PersonalResul
             <article className="data-panel stat-card"><span>直近10試合</span><strong>{matchSummary.recent["win-rate"]}%</strong><small>{matchSummary.recent.wins}勝 {matchSummary.recent.losses}敗</small></article>
             <article className="data-panel stat-card"><span>レート記録大会</span><strong>{ratingHistory.length}</strong><small>レート対象大会</small></article>
           </div>
+
+          <PersonalAnalyticsDashboard
+            key={personalData.playerId}
+            personalData={personalData}
+            parts={publicData.parts}
+            playerNames={playerNames}
+            partNames={partNames}
+          />
 
           <section className="personal-subsection">
             <h2>レート推移</h2>

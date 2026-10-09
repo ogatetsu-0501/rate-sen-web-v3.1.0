@@ -4,9 +4,9 @@ import { currentTimestamp } from "@shared/date";
 import type {
   FinalsAdvanceMode,
   MatchRecord,
-  PlayerRecord,
   PreliminaryLeagueCount,
   PreliminaryMatchCountsByLeagueSize,
+  PlayerRecord,
   RatingState,
   TournamentFormat,
   TournamentRecord,
@@ -16,8 +16,6 @@ import {
   availablePreliminaryLeagueCounts,
   availablePreliminaryMatchCountsForLeagueSize,
   buildPreliminarySchedule,
-  defaultPreliminaryMatchCountForLeagueSize,
-  leagueCapacitiesFor,
   preliminaryLeagueSizeKey,
   preliminaryAssignmentRatingStates,
   seedTournamentPlayers,
@@ -25,6 +23,8 @@ import {
 } from "@core/index";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { LeagueSheet } from "@workspace/features/export/LeagueSheet";
+import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
+import { TournamentList } from "./TournamentList";
 import {
   buildBlankLeagueTemplates,
   createEmptyGroupAssignments,
@@ -34,6 +34,20 @@ import {
   preliminaryLeagueDisplayName,
 } from "./preliminaryDisplay";
 import type { TournamentUpdateInput } from "./types";
+import {
+  LEAGUE_COUNT_OPTIONS,
+  TOURNAMENT_FORMAT_LABELS,
+  createTournamentId,
+  defaultMatchCountsByLeagueSize,
+  formatCapacityPreview,
+  legacyMatchCountsByLeagueSize,
+  matchCountForSize,
+  nextLeagueCount,
+  normalizedFinalsMode,
+  tournamentMatchCountSummary,
+  tournamentStructureLabel,
+  uniqueLeagueSizes,
+} from "./tournamentFormModel";
 
 interface TournamentsViewProps {
   players: PlayerRecord[];
@@ -46,114 +60,6 @@ interface TournamentsViewProps {
   onUpdate: (input: TournamentUpdateInput) => Promise<void>;
 }
 
-const LEAGUE_COUNT_OPTIONS: PreliminaryLeagueCount[] = [1, 2, 3];
-
-const TOURNAMENT_FORMAT_LABELS: Record<TournamentFormat, string> = {
-  "league-and-tournament": "総当たり＋トーナメント",
-  "league-only": "総当たりのみ",
-  "tournament-only": "トーナメントのみ",
-};
-
-function createTournamentId(heldOn: string): string {
-  const datePart = heldOn.replaceAll("-", "") || "undated";
-  return `tournament-${datePart}-${crypto.randomUUID().slice(0, 8)}`;
-}
-
-function nextLeagueCount(
-  participantCount: number,
-  currentLeagueCount: PreliminaryLeagueCount,
-): PreliminaryLeagueCount {
-  const availableLeagueCounts = availablePreliminaryLeagueCounts(participantCount);
-  return availableLeagueCounts.includes(currentLeagueCount)
-    ? currentLeagueCount
-    : availableLeagueCounts.at(0) ?? 1;
-}
-
-function normalizedFinalsMode(
-  leagueCount: PreliminaryLeagueCount,
-  finalsMode: FinalsAdvanceMode,
-): FinalsAdvanceMode {
-  return leagueCount === 1 ? "standard" : finalsMode;
-}
-
-function formatCapacityPreview(
-  participantCount: number,
-  leagueCount: PreliminaryLeagueCount,
-): string {
-  if (!participantCount) {
-    return "参加予定人数を入力するとリーグ人数を表示します。";
-  }
-  const capacities = leagueCapacitiesFor(participantCount, leagueCount);
-  return capacities
-    .map((capacity, index) => {
-      const groupName = PRELIMINARY_GROUPS[index];
-      return `${preliminaryLeagueDisplayName(leagueCount, groupName)} ${capacity}名`;
-    })
-    .join(" / ");
-}
-
-
-function uniqueLeagueSizes(participantCount: number, leagueCount: PreliminaryLeagueCount): number[] {
-  return [...new Set(leagueCapacitiesFor(participantCount, leagueCount))].sort((left, right) => right - left);
-}
-
-function defaultMatchCountsByLeagueSize(
-  participantCount: number,
-  leagueCount: PreliminaryLeagueCount,
-): PreliminaryMatchCountsByLeagueSize {
-  const counts: PreliminaryMatchCountsByLeagueSize = {};
-  for (const size of uniqueLeagueSizes(participantCount, leagueCount)) {
-    counts[preliminaryLeagueSizeKey(size)] = defaultPreliminaryMatchCountForLeagueSize(size);
-  }
-  return counts;
-}
-
-function legacyMatchCountsByLeagueSize(
-  participantCount: number,
-  leagueCount: PreliminaryLeagueCount,
-  fallback: number,
-): PreliminaryMatchCountsByLeagueSize {
-  return Object.fromEntries(
-    uniqueLeagueSizes(participantCount, leagueCount).map((size) => [
-      preliminaryLeagueSizeKey(size),
-      fallback,
-    ]),
-  );
-}
-
-function matchCountForSize(
-  counts: PreliminaryMatchCountsByLeagueSize,
-  size: number,
-  fallback: number,
-): number {
-  return counts[preliminaryLeagueSizeKey(size)] ?? fallback;
-}
-
-function tournamentMatchCountSummary(tournament: TournamentRecord): string {
-  const sizes = uniqueLeagueSizes(
-    tournament["participant-ids"].length,
-    tournament["preliminary-league-count"],
-  );
-  return sizes.map((size) => {
-    const count = matchCountForSize(
-      tournament["preliminary-match-counts-by-league-size"] ?? {},
-      size,
-      tournament["preliminary-match-count"],
-    );
-    return `${size}名:${count}試合`;
-  }).join(" / ");
-}
-
-function tournamentStructureLabel(tournament: TournamentRecord): string {
-  const tournamentFormat = tournament["tournament-format"] ?? "league-and-tournament";
-  if (tournamentFormat === "tournament-only") {
-    return "トーナメントのみ";
-  }
-  if (tournamentFormat === "league-only") {
-    return `総当たりのみ / ${tournamentMatchCountSummary(tournament)}`;
-  }
-  return `${tournament["preliminary-league-count"]}リーグ / ${tournamentMatchCountSummary(tournament)} / 決勝あり`;
-}
 /** 大会作成、参加者選択、リーグ編成・試合数・決勝方式の設定を行います。 */
 export function TournamentsView({
   players,
@@ -802,49 +708,13 @@ export function TournamentsView({
 
       <div className="split-layout">
         <div className="list-panel">
-          {!tournaments.length ? (
-            <p className="empty-message">大会はまだありません。</p>
-          ) : (
-            tournaments.map((bundle) => (
-              <article className="tournament-record" key={bundle.tournament["tournament-id"]}>
-                <button
-                  className="record-button"
-                  type="button"
-                  onClick={() => onOpen(bundle.tournament["tournament-id"])}
-                >
-                  <span>{bundle.tournament["held-on"]}</span>
-                  <strong>{bundle.tournament["tournament-name"]}</strong>
-                  <small>
-                    {bundle.tournament["participant-ids"].length}名 / {tournamentStructureLabel(bundle.tournament)} / {
-                      bundle.tournament["finalized-at"] ? "確定" : "入力中"
-                    }
-                  </small>
-                </button>
-                <button
-                  className="secondary-link"
-                  type="button"
-                  onClick={() => selectEditTournament(bundle.tournament["tournament-id"])}
-                >
-                  修正
-                </button>
-                <button
-                  className="danger-link"
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => {
-                    const shouldDelete = window.confirm(
-                      `${bundle.tournament["tournament-name"]}を削除しますか？`,
-                    );
-                    if (shouldDelete) {
-                      void onDelete(bundle);
-                    }
-                  }}
-                >
-                  削除
-                </button>
-              </article>
-            ))
-          )}
+          <TournamentList
+            tournaments={tournaments}
+            isBusy={isBusy}
+            onOpen={onOpen}
+            onEdit={selectEditTournament}
+            onDelete={onDelete}
+          />
         </div>
 
         <form className="editor-card" onSubmit={handleCreate}>
@@ -981,65 +851,17 @@ export function TournamentsView({
           </fieldset>
 
           {hasPreliminary && participantCount > 0 && participantIds.length === participantCount && (
-            <fieldset className="group-assignment-fieldset">
-              <legend>グループ配置</legend>
-              <div className="group-assignment-heading">
-                <p className="field-note">
-                  現在レートを基準に、保護対象者だけ次回組み分け用レートを適用し、同レートとリーグ境界だけを抽選してA/B/C…へ配置します。抽選後も各枠は手動変更できます。
-                </p>
-                <button
-                  className="secondary-action"
-                  type="button"
-                  onClick={drawGroupAssignments}
-                >
-                  抽選して配置
-                </button>
-              </div>
-              <div className="group-assignment-grid">
-                {PRELIMINARY_GROUPS.map((groupName) => {
-                  const slots = groupAssignments[groupName] ?? [];
-                  if (!slots.length) {
-                    return null;
-                  }
-                  return (
-                    <div className="group-assignment-card" key={groupName}>
-                      <h4>{preliminaryLeagueDisplayName(leagueCount, groupName)}</h4>
-                      {slots.map((assignedPlayerId, slotIndex) => (
-                        <label key={`${groupName}-${slotIndex + 1}`}>
-                          <span>{participantSlotLabel(slotIndex)}</span>
-                          <select
-                            value={assignedPlayerId}
-                            onChange={(event) => assignPlayerToGroupSlot(
-                              groupName,
-                              slotIndex,
-                              event.target.value,
-                            )}
-                          >
-                            <option value="">未配置</option>
-                            {participantIds.map((playerId) => {
-                              const isUsedElsewhere = assignedPlayerIds.includes(playerId)
-                                && assignedPlayerId !== playerId;
-                              const player = players.find((candidate) => {
-                                return candidate["management-id"] === playerId;
-                              });
-                              return (
-                                <option
-                                  value={playerId}
-                                  disabled={isUsedElsewhere}
-                                  key={playerId}
-                                >
-                                  {player?.["player-name"] ?? playerId}
-                                </option>
-                              );
-                            })}
-                          </select>
-                        </label>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            </fieldset>
+            <GroupAssignmentEditor
+              leagueCount={leagueCount}
+              assignments={groupAssignments}
+              participantIds={participantIds}
+              assignedPlayerIds={assignedPlayerIds}
+              players={players}
+              description="現在レートを基準に、保護対象者だけ次回組み分け用レートを適用し、同レートとリーグ境界だけを抽選してA/B/C…へ配置します。抽選後も各枠は手動変更できます。"
+              actionLabel="抽選して配置"
+              onDraw={drawGroupAssignments}
+              onAssign={assignPlayerToGroupSlot}
+            />
           )}
 
           {!!error && <p className="form-error" role="alert">{error}</p>}
@@ -1224,65 +1046,18 @@ export function TournamentsView({
             </div>
           </fieldset>
           {editHasPreliminary && (
-          <fieldset className="group-assignment-fieldset">
-            <legend>グループ配置</legend>
-            <div className="group-assignment-heading">
-              <p className="field-note">
-                大会作成時と同じ組み分けレート・境界抽選でA/B/C…へ再配置できます。配置を変えると対戦構造を再生成します。
-              </p>
-              <button
-                className="secondary-action"
-                type="button"
-                onClick={drawEditGroupAssignments}
-              >
-                抽選して再配置
-              </button>
-            </div>
-            <div className="group-assignment-grid">
-              {PRELIMINARY_GROUPS.map((groupName) => {
-                const slots = editGroupAssignments[groupName] ?? [];
-                if (!slots.length) {
-                  return null;
-                }
-                return (
-                  <div className="group-assignment-card" key={groupName}>
-                    <h4>{preliminaryLeagueDisplayName(editLeagueCount, groupName)}</h4>
-                    {slots.map((assignedPlayerId, slotIndex) => (
-                      <label key={`edit-${groupName}-${slotIndex + 1}`}>
-                        <span>{participantSlotLabel(slotIndex)}</span>
-                        <select
-                          value={assignedPlayerId}
-                          onChange={(event) => assignEditPlayerToGroupSlot(
-                            groupName,
-                            slotIndex,
-                            event.target.value,
-                          )}
-                        >
-                          <option value="">未配置</option>
-                          {editParticipantIds.map((playerId) => {
-                            const isUsedElsewhere = editAssignedPlayerIds.includes(playerId)
-                              && assignedPlayerId !== playerId;
-                            const player = players.find((candidate) => {
-                              return candidate["management-id"] === playerId;
-                            });
-                            return (
-                              <option
-                                value={playerId}
-                                disabled={isUsedElsewhere}
-                                key={playerId}
-                              >
-                                {player?.["player-name"] ?? playerId}
-                              </option>
-                            );
-                          })}
-                        </select>
-                      </label>
-                    ))}
-                  </div>
-                );
-              })}
-            </div>
-          </fieldset>
+            <GroupAssignmentEditor
+              leagueCount={editLeagueCount}
+              assignments={editGroupAssignments}
+              participantIds={editParticipantIds}
+              assignedPlayerIds={editAssignedPlayerIds}
+              players={players}
+              description="大会作成時と同じ組み分けレート・境界抽選でA/B/C…へ再配置できます。配置を変えると対戦構造を再生成します。"
+              actionLabel="抽選して再配置"
+              onDraw={drawEditGroupAssignments}
+              onAssign={assignEditPlayerToGroupSlot}
+              keyPrefix="edit"
+            />
           )}
           {!editHasPreliminary && (
             <fieldset className="participant-fieldset">

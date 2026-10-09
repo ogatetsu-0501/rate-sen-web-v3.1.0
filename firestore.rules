@@ -24,19 +24,77 @@ service cloud.firestore {
         ).data.enabled == true;
     }
 
+    function hasMatchingLoginEmail(playerData) {
+      return isSignedIn()
+        && 'email' in request.auth.token
+        && 'login-id' in playerData
+        && playerData['login-id'] is string
+        && request.auth.token.email
+          == playerData['login-id'] + '@rate-sen.invalid';
+    }
+
+    function isPlayerLoginEnabled(playerData) {
+      return !('is-login-enabled' in playerData)
+        || playerData['is-login-enabled'] == true;
+    }
+
+    function isOwnEnabledPlayer(playerData) {
+      return isEnabledCurrentAccount()
+        && isPlayerLoginEnabled(playerData)
+        && 'firebase-uid' in playerData
+        && playerData['firebase-uid'] == request.auth.uid;
+    }
+
+    function canClaimPlayer() {
+      return hasMatchingLoginEmail(resource.data)
+        && isPlayerLoginEnabled(resource.data)
+        && (
+          !('firebase-uid' in resource.data)
+          || resource.data['firebase-uid'] == ''
+          || resource.data['firebase-uid'] == request.auth.uid
+        )
+        && request.resource.data['firebase-uid'] == request.auth.uid
+        && request.resource.data['login-id'] == resource.data['login-id']
+        && request.resource.data['management-id'] == resource.data['management-id']
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['firebase-uid', 'updated-at']);
+    }
+
+    function canCreateOwnAccount(accountId) {
+      let playerId = request.resource.data['player-id'];
+      let playerData = getAfter(
+        /databases/$(database)/documents/players/$(playerId)
+      ).data;
+      return isSignedInAs(accountId)
+        && request.resource.data.keys()
+          .hasOnly(['player-id', 'enabled', 'updated-at'])
+        && playerId is string
+        && request.resource.data.enabled == true
+        && request.resource.data['updated-at'] is string
+        && hasMatchingLoginEmail(playerData)
+        && isPlayerLoginEnabled(playerData)
+        && playerData['firebase-uid'] == request.auth.uid;
+    }
+
     match /control-users/{accountId} {
       allow read: if isSignedInAs(accountId);
       allow write: if false;
     }
 
     match /players/{playerId} {
-      allow read, write: if hasControlAccess();
+      allow read, create, update, delete: if hasControlAccess();
+
+      // 初回設定はlogin-id一致、通常ログイン後は同じUIDへ紐づく有効プレイヤーだけ読めます。
+      allow read: if hasMatchingLoginEmail(resource.data)
+        || isOwnEnabledPlayer(resource.data);
+      allow update: if canClaimPlayer();
     }
 
     match /accounts/{accountId} {
       allow read: if hasControlAccess()
         || (isSignedInAs(accountId) && resource.data.enabled == true);
-      allow write: if hasControlAccess();
+      allow create: if hasControlAccess() || canCreateOwnAccount(accountId);
+      allow update, delete: if hasControlAccess();
     }
 
     match /private-config/{documentId} {

@@ -96,7 +96,7 @@ export function PlayersView({
   }
 
   function buildCredential(player: PlayerRecord): PendingLoginCredential | null {
-    if (!createLoginAccount || !!player["firebase-uid"]) {
+    if (!createLoginAccount || !!player["firebase-uid"] || !password) {
       return null;
     }
     return {
@@ -122,10 +122,11 @@ export function PlayersView({
     try {
       validatePlayer(player, players);
       const needsNewLogin = createLoginAccount && !hasIssuedAccount;
-      if (needsNewLogin && password.length < MIN_PASSWORD_LENGTH) {
+      const hasInitialPassword = !!password || !!passwordConfirmation;
+      if (needsNewLogin && hasInitialPassword && password.length < MIN_PASSWORD_LENGTH) {
         throw new Error(`パスワードは${MIN_PASSWORD_LENGTH}文字以上で入力してください。`);
       }
-      if (needsNewLogin && password !== passwordConfirmation) {
+      if (needsNewLogin && hasInitialPassword && password !== passwordConfirmation) {
         throw new Error("パスワード確認が一致していません。");
       }
       onSaveDraft(player, buildCredential(player));
@@ -151,6 +152,13 @@ export function PlayersView({
   }
   const publishedRating = publishedRatingState?.players[draft["management-id"]];
   const publishedRank = publishedRankById.get(draft["management-id"]);
+  const normalizedLoginId = draft["login-id"].trim().toLowerCase();
+  const sharedLoginPlayers = normalizedLoginId
+    ? players.filter((player) => {
+        return player["management-id"] !== draft["management-id"]
+          && player["login-id"].trim().toLowerCase() === normalizedLoginId;
+      })
+    : [];
 
   function handleDeleteDraft() {
     if (!selectedPlayer) {
@@ -229,7 +237,9 @@ export function PlayersView({
                   {player["is-anonymous"] ? "匿名公開" : "通常公開"}
                   {player["is-active"] ? " / 大会候補" : " / 大会対象外"}
                   {player["is-rating-participant"] ? " / レート公開" : " / レート対象外"}
-                  {player["firebase-uid"] ? ` / ログイン${player["is-login-enabled"] ? "有効" : "無効"}` : ""}
+                  {player["firebase-uid"]
+                    ? ` / ログイン${player["is-login-enabled"] ? "有効" : "無効"}`
+                    : player["login-id"] ? " / 初回パスワード設定待ち" : ""}
                   {publishedRatingState?.players[player["management-id"]]
                     ? ` / R ${publishedRatingState.players[player["management-id"]].rating.toFixed(1)}`
                     : ""}
@@ -348,7 +358,7 @@ export function PlayersView({
                     }
                   }}
                 />
-                <span>この選手にログインIDとパスワードを発行する</span>
+                <span>この選手にログインIDを発行する</span>
               </label>
             )}
 
@@ -369,7 +379,7 @@ export function PlayersView({
                 {!issuedAccount && (
                   <>
                     <label>
-                      <span>パスワード</span>
+                      <span>初期パスワード（任意）</span>
                       <input
                         type="password"
                         value={password}
@@ -378,7 +388,7 @@ export function PlayersView({
                       />
                     </label>
                     <label>
-                      <span>パスワード確認</span>
+                      <span>初期パスワード確認</span>
                       <input
                         type="password"
                         value={passwordConfirmation}
@@ -392,7 +402,15 @@ export function PlayersView({
             )}
             {!issuedAccount && createLoginAccount && (
               <p className="field-note">
-                パスワードはFirestore・IndexedDB・静的JSONへ保存しません。「Firestoreに反映」までこの画面セッション内だけ保持します。
+                初期パスワードを空欄で保存すると、本人が公開サイトの「パスワード未設定の方はこちら」から初回設定できます。
+                入力した場合もパスワードはFirestore・IndexedDB・静的JSONへ保存せず、「Firestoreに反映」までこの画面セッション内だけ保持します。
+              </p>
+            )}
+            {!!sharedLoginPlayers.length && (
+              <p className="field-note field-note--warning">
+                このログインIDは
+                {sharedLoginPlayers.map((player) => `「${player["player-name"]}」`).join("、")}
+                と共有します。ログイン後はブレーダーネームのプルダウンで表示を切り替えられます。
               </p>
             )}
             {issuedAccount && (
