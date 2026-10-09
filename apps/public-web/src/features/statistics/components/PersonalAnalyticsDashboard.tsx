@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PartsData } from "@shared/types";
-import { formatHeldOn } from "../../lib/date";
+import { formatHeldOn } from "../../../lib/date";
 import {
   buildPersonalAnalyticsMatches,
   buildPersonalFeatureTrends,
@@ -8,18 +8,18 @@ import {
   filterPersonalAnalyticsMatches,
   PERSONAL_ANALYTICS_FEATURE_LABELS,
   summarizePersonalAnalytics,
-} from "./personalAnalytics";
+} from "../personalAnalytics";
 import type {
-  LoadedPersonalData,
+  PersonalAnalyticsData,
   PersonalAnalyticsFeatureType,
   PersonalAnalyticsFilters,
   PersonalAnalyticsRatingPreset,
   PersonalOpponentSummary,
-} from "./types";
-import "./personal-analytics.css";
+} from "../personalAnalyticsTypes";
+import "../personal-analytics.css";
 
 interface PersonalAnalyticsDashboardProps {
-  personalData: LoadedPersonalData;
+  personalData: PersonalAnalyticsData;
   parts: PartsData;
   playerNames: ReadonlyMap<string, string>;
   partNames: ReadonlyMap<string, string>;
@@ -167,7 +167,7 @@ function OpponentDetail({
 }
 
 /**
- * private-dataはPersonalResultsViewで復号済み。
+ * private-dataはログインユーザー向け統計のデータ取得で復号済み。
  * ここではブラウザのメモリ上だけで絞り込み・再集計し、分析結果を保存しません。
  */
 export function PersonalAnalyticsDashboard({
@@ -283,7 +283,7 @@ export function PersonalAnalyticsDashboard({
       <div className="personal-analytics-title">
         <div>
           <span>PERSONAL ANALYTICS</span>
-          <h2>対戦分析ダッシュボード</h2>
+          <h2>詳細対戦分析</h2>
         </div>
         <p>
           登録ベイと勝敗の相関を分析します。各試合で実際に使用したベイや使用順は記録していないため、

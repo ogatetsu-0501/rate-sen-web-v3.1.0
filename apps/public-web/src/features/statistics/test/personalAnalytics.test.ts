@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type {
-  LoadedPersonalData,
+  PersonalAnalyticsData,
   PersonalAnalyticsFilters,
-} from "../types";
+} from "../personalAnalyticsTypes";
 import type { PartsData } from "@shared/types";
 import {
   buildPersonalAnalyticsMatches,
@@ -30,7 +30,7 @@ const parts: PartsData = {
   ],
 };
 
-function personalData(): LoadedPersonalData {
+function personalData(): PersonalAnalyticsData {
   return {
     playerId: "0001",
     tournaments: [{

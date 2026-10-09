@@ -4,17 +4,16 @@ import type { ChartConfiguration } from "chart.js";
 import type { PartsData, PublicTournamentIndexEntry } from "@shared/types";
 import type { DerivedRankingEntry } from "@public/lib/publicData";
 import { ChartJsCanvas } from "@public/components/ChartJsCanvas";
+import { PersonalAnalyticsDashboard } from "./PersonalAnalyticsDashboard";
 import { BEY_FEATURE_LABELS, type BeyFeatureType } from "@public/lib/beyFeatures";
 import {
   FEATURE_TYPE_OPTIONS,
   buildFeatureOptions,
+  buildRatingRange,
   buildStatisticsPerspectiveMatches,
   filterMatchesByFeature,
-  filterMatchesByRatingRange,
-  filterPeerMatches,
-  resolveRatingRange,
+  filterReferenceMatches,
   summarizeComparisonMatches,
-  type RatingRangePreset,
   type StatisticsComparisonSummary,
 } from "../authenticatedStatistics";
 import { useAuthenticatedStatisticsData } from "../useAuthenticatedStatisticsData";
@@ -24,6 +23,7 @@ interface AuthenticatedStatisticsDashboardProps {
   parts: PartsData;
   ranking: DerivedRankingEntry[];
   tournaments: PublicTournamentIndexEntry[];
+  playerNames: ReadonlyMap<string, string>;
 }
 
 interface ComparisonCardProps {
@@ -32,12 +32,8 @@ interface ComparisonCardProps {
   detail?: string;
 }
 
-const RANGE_PRESETS: Array<{ value: RatingRangePreset; label: string }> = [
-  { value: "plus-minus-50", label: "±50" },
-  { value: "plus-minus-100", label: "±100" },
-  { value: "plus-minus-200", label: "±200" },
-  { value: "custom", label: "指定" },
-];
+const DEFAULT_RANGE_MIN = "1500";
+const DEFAULT_RANGE_MAX = "";
 
 function optionalNumber(value: string): number | null {
   if (!value.trim()) {
@@ -62,32 +58,105 @@ function ComparisonCard({ label, summary, detail }: ComparisonCardProps) {
   );
 }
 
-function comparisonChart(
+function winRateComparisonChart(
   own: StatisticsComparisonSummary,
-  peer: StatisticsComparisonSummary,
+  reference: StatisticsComparisonSummary,
   all: StatisticsComparisonSummary,
+  rangeLabel: string,
 ): ChartConfiguration<"bar"> {
   return {
     type: "bar",
     data: {
-      labels: ["自分", "同レート帯", "全体"],
+      labels: ["自分", rangeLabel, "全体"],
       datasets: [{
         label: "勝率",
-        data: [own.winRate, peer.winRate, all.winRate],
+        data: [own.winRate, reference.winRate, all.winRate],
+        backgroundColor: ["#ff9d00", "#d8d8d2", "#656560"],
+        borderColor: ["#ffb326", "#f7f7f3", "#9a9a94"],
+        borderWidth: 1,
+        borderRadius: 5,
       }],
     },
     options: {
+      responsive: true,
+      maintainAspectRatio: false,
       scales: {
         y: {
           beginAtZero: true,
           max: 100,
-          ticks: { callback: (value) => `${value}%` },
+          ticks: { callback: (value: string | number) => `${value}%` },
         },
       },
       plugins: {
+        legend: { display: false },
         tooltip: {
           callbacks: {
-            label: (context) => `勝率 ${Number(context.raw).toFixed(1)}%`,
+            label: (context: { raw: unknown }) => `勝率 ${Number(context.raw).toFixed(1)}%`,
+          },
+        },
+      },
+    },
+  };
+}
+
+function scoreComparisonChart(
+  own: StatisticsComparisonSummary,
+  reference: StatisticsComparisonSummary,
+  all: StatisticsComparisonSummary,
+  rangeLabel: string,
+): ChartConfiguration<"bar"> {
+  return {
+    type: "bar",
+    data: {
+      labels: ["自分", rangeLabel, "全体"],
+      datasets: [
+        {
+          label: "平均得点",
+          data: [own.averagePointsFor, reference.averagePointsFor, all.averagePointsFor],
+          backgroundColor: "#ff9d00",
+          borderColor: "#ffb326",
+          borderWidth: 1,
+          borderRadius: 4,
+        },
+        {
+          label: "平均失点",
+          data: [own.averagePointsAgainst, reference.averagePointsAgainst, all.averagePointsAgainst],
+          backgroundColor: "#d8d8d2",
+          borderColor: "#f7f7f3",
+          borderWidth: 1,
+          borderRadius: 4,
+        },
+        {
+          label: "平均得失点差",
+          data: [own.averagePointDifference, reference.averagePointDifference, all.averagePointDifference],
+          backgroundColor: "#656560",
+          borderColor: "#9a9a94",
+          borderWidth: 1,
+          borderRadius: 4,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: {
+            callback: (value: string | number) => Number(value).toFixed(1),
+          },
+        },
+      },
+      plugins: {
+        legend: {
+          position: "bottom",
+          labels: { boxWidth: 12, boxHeight: 12 },
+        },
+        tooltip: {
+          callbacks: {
+            label: (context: { dataset: { label?: string }; raw: unknown }) => {
+              return `${context.dataset.label ?? ""} ${Number(context.raw).toFixed(1)}`;
+            },
           },
         },
       },
@@ -100,6 +169,7 @@ export function AuthenticatedStatisticsDashboard({
   parts,
   ranking,
   tournaments,
+  playerNames,
 }: AuthenticatedStatisticsDashboardProps) {
   const {
     linkedPlayers,
@@ -110,25 +180,28 @@ export function AuthenticatedStatisticsDashboard({
     loadError,
   } = useAuthenticatedStatisticsData(user, tournaments);
 
-  const [rangePreset, setRangePreset] = useState<RatingRangePreset>("plus-minus-100");
-  const [customMin, setCustomMin] = useState("");
-  const [customMax, setCustomMax] = useState("");
+  const [rangeMin, setRangeMin] = useState(DEFAULT_RANGE_MIN);
+  const [rangeMax, setRangeMax] = useState(DEFAULT_RANGE_MAX);
   const [featureType, setFeatureType] = useState<BeyFeatureType>("blade-ratchet-bit");
   const [featureKey, setFeatureKey] = useState("");
 
   const selectedPlayer = linkedPlayers.find((player) => {
     return player["management-id"] === selectedPlayerId;
   }) ?? null;
+  const partNames = useMemo(() => new Map(
+    parts.parts.map((part) => [part["part-id"], part.name]),
+  ), [parts.parts]);
+  const personalAnalyticsData = useMemo(() => selectedPlayerId ? {
+    playerId: selectedPlayerId,
+    tournaments: decryptedTournaments.filter((tournament) => {
+      return tournament.index["participant-ids"].includes(selectedPlayerId);
+    }),
+  } : null, [decryptedTournaments, selectedPlayerId]);
   const rankingEntry = ranking.find((entry) => entry["player-id"] === selectedPlayerId) ?? null;
   const currentRating = rankingEntry?.rating ?? null;
   const range = useMemo(
-    () => resolveRatingRange(
-      rangePreset,
-      currentRating,
-      optionalNumber(customMin),
-      optionalNumber(customMax),
-    ),
-    [currentRating, customMax, customMin, rangePreset],
+    () => buildRatingRange(optionalNumber(rangeMin), optionalNumber(rangeMax)),
+    [rangeMax, rangeMin],
   );
 
   const allMatches = useMemo(
@@ -136,20 +209,27 @@ export function AuthenticatedStatisticsDashboard({
     [decryptedTournaments],
   );
   const ownMatches = useMemo(
-    () => filterMatchesByRatingRange(
-      allMatches.filter((match) => match.actorId === selectedPlayerId),
-      range,
-    ),
+    () => allMatches.filter((match) => match.actorId === selectedPlayerId),
+    [allMatches, selectedPlayerId],
+  );
+  const referenceMatches = useMemo(
+    () => filterReferenceMatches(allMatches, selectedPlayerId, range),
     [allMatches, range, selectedPlayerId],
   );
-  const peerMatches = useMemo(
-    () => filterPeerMatches(allMatches, selectedPlayerId, range),
-    [allMatches, range, selectedPlayerId],
+  const allReferenceMatches = useMemo(
+    () => allMatches.filter((match) => match.actorId !== selectedPlayerId),
+    [allMatches, selectedPlayerId],
   );
 
   const ownSummary = useMemo(() => summarizeComparisonMatches(ownMatches), [ownMatches]);
-  const peerSummary = useMemo(() => summarizeComparisonMatches(peerMatches), [peerMatches]);
-  const allSummary = useMemo(() => summarizeComparisonMatches(allMatches), [allMatches]);
+  const referenceSummary = useMemo(
+    () => summarizeComparisonMatches(referenceMatches),
+    [referenceMatches],
+  );
+  const allSummary = useMemo(
+    () => summarizeComparisonMatches(allReferenceMatches),
+    [allReferenceMatches],
+  );
 
   const featureOptions = useMemo(
     () => buildFeatureOptions(ownMatches, parts, featureType),
@@ -167,22 +247,31 @@ export function AuthenticatedStatisticsDashboard({
     () => summarizeComparisonMatches(filterMatchesByFeature(ownMatches, parts, featureType, featureKey)),
     [featureKey, featureType, ownMatches, parts],
   );
-  const peerFeatureSummary = useMemo(
-    () => summarizeComparisonMatches(filterMatchesByFeature(peerMatches, parts, featureType, featureKey)),
-    [featureKey, featureType, parts, peerMatches],
+  const referenceFeatureSummary = useMemo(
+    () => summarizeComparisonMatches(filterMatchesByFeature(referenceMatches, parts, featureType, featureKey)),
+    [featureKey, featureType, parts, referenceMatches],
   );
   const allFeatureSummary = useMemo(
-    () => summarizeComparisonMatches(filterMatchesByFeature(allMatches, parts, featureType, featureKey)),
-    [allMatches, featureKey, featureType, parts],
+    () => summarizeComparisonMatches(filterMatchesByFeature(allReferenceMatches, parts, featureType, featureKey)),
+    [allReferenceMatches, featureKey, featureType, parts],
   );
 
   const overallChart = useMemo(
-    () => comparisonChart(ownSummary, peerSummary, allSummary),
-    [allSummary, ownSummary, peerSummary],
+    () => winRateComparisonChart(ownSummary, referenceSummary, allSummary, range.label),
+    [allSummary, ownSummary, range.label, referenceSummary],
+  );
+  const scoreChart = useMemo(
+    () => scoreComparisonChart(ownSummary, referenceSummary, allSummary, range.label),
+    [allSummary, ownSummary, range.label, referenceSummary],
   );
   const featureChart = useMemo(
-    () => comparisonChart(ownFeatureSummary, peerFeatureSummary, allFeatureSummary),
-    [allFeatureSummary, ownFeatureSummary, peerFeatureSummary],
+    () => winRateComparisonChart(
+      ownFeatureSummary,
+      referenceFeatureSummary,
+      allFeatureSummary,
+      range.label,
+    ),
+    [allFeatureSummary, ownFeatureSummary, range.label, referenceFeatureSummary],
   );
 
   if (isLoading) {
@@ -214,7 +303,7 @@ export function AuthenticatedStatisticsDashboard({
           <small>LOGIN / PERSONAL</small>
           <h2 id="statistics-user-title">あなたの分析</h2>
         </div>
-        <p>復号した大会データはブラウザのメモリ上だけで集計します。比較対象のレートは各大会の開始時点です。</p>
+        <p>自分の全戦績を、指定した大会開始時レート帯と全体で比較します。復号データはブラウザのメモリ上だけで集計します。</p>
       </div>
 
       <div className="data-panel statistics-user-controls">
@@ -234,53 +323,55 @@ export function AuthenticatedStatisticsDashboard({
         </label>
 
         <div className="statistics-rating-range-control">
-          <span>同レート帯</span>
-          <div className="statistics-rating-range-tabs">
-            {RANGE_PRESETS.map((preset) => (
-              <button
-                className={rangePreset === preset.value ? "active" : ""}
-                type="button"
-                key={preset.value}
-                onClick={() => setRangePreset(preset.value)}
-              >
-                {preset.label}
-              </button>
-            ))}
+          <div className="statistics-rating-range-heading">
+            <span>比較レート帯</span>
+            <button
+              type="button"
+              onClick={() => {
+                setRangeMin(DEFAULT_RANGE_MIN);
+                setRangeMax(DEFAULT_RANGE_MAX);
+              }}
+            >
+              1500以上に戻す
+            </button>
           </div>
-          <small>{range.label}</small>
-        </div>
-
-        {rangePreset === "custom" && (
-          <div className="statistics-rating-range-custom">
-            <label><span>下限</span><input inputMode="numeric" value={customMin} onChange={(event) => setCustomMin(event.target.value)} /></label>
+          <div className="statistics-rating-range-custom statistics-rating-range-custom--inline">
+            <label><span>下限</span><input inputMode="numeric" value={rangeMin} onChange={(event) => setRangeMin(event.target.value)} /></label>
             <span>〜</span>
-            <label><span>上限</span><input inputMode="numeric" value={customMax} onChange={(event) => setCustomMax(event.target.value)} /></label>
+            <label><span>上限</span><input inputMode="numeric" placeholder="上限なし" value={rangeMax} onChange={(event) => setRangeMax(event.target.value)} /></label>
           </div>
-        )}
+          <small className={range.available ? "" : "statistics-rating-range-error"}>{range.label}</small>
+        </div>
       </div>
 
       <div className="statistics-user-context">
         <strong>{selectedPlayer?.["player-name"] ?? selectedPlayerId}</strong>
         <span>現在レート {currentRating ?? "—"}</span>
-        <span>比較帯 {range.label}</span>
+        <span>比較対象 {range.label}</span>
+        <span>比較値は本人を除外</span>
       </div>
 
       <div className="statistics-user-summary-grid">
-        <ComparisonCard label="自分" summary={ownSummary} />
-        <ComparisonCard label="同レート帯" summary={peerSummary} detail={`本人を除く ${range.label}`} />
-        <ComparisonCard label="全体" summary={allSummary} />
+        <ComparisonCard label="自分" summary={ownSummary} detail="自分の全対象試合" />
+        <ComparisonCard label={range.label} summary={referenceSummary} detail="指定帯・本人を除く" />
+        <ComparisonCard label="全体" summary={allSummary} detail="本人を除く全レート" />
       </div>
 
-      <article className="data-panel statistics-chart-card">
-        <header><small>WIN RATE COMPARISON</small><h3>勝率比較</h3></header>
-        <ChartJsCanvas ariaLabel="自分、同レート帯、全体の勝率比較" config={overallChart} height={300} />
-        <dl className="statistics-comparison-details">
-          <div><dt>自分 − 同レート帯</dt><dd>{signedPoint(ownSummary.winRate - peerSummary.winRate)}</dd></div>
-          <div><dt>自分 − 全体</dt><dd>{signedPoint(ownSummary.winRate - allSummary.winRate)}</dd></div>
-          <div><dt>平均得点</dt><dd>{ownSummary.averagePointsFor.toFixed(1)}</dd></div>
-          <div><dt>平均得失点差</dt><dd>{ownSummary.averagePointDifference > 0 ? "+" : ""}{ownSummary.averagePointDifference.toFixed(1)}</dd></div>
-        </dl>
-      </article>
+      <div className="statistics-comparison-chart-grid">
+        <article className="data-panel statistics-chart-card">
+          <header><small>WIN RATE COMPARISON</small><h3>勝率比較</h3></header>
+          <ChartJsCanvas ariaLabel={`自分、${range.label}、全体の勝率比較`} config={overallChart} height={300} />
+          <dl className="statistics-comparison-details statistics-comparison-details--two">
+            <div><dt>自分 − {range.label}</dt><dd>{signedPoint(ownSummary.winRate - referenceSummary.winRate)}</dd></div>
+            <div><dt>自分 − 全体</dt><dd>{signedPoint(ownSummary.winRate - allSummary.winRate)}</dd></div>
+          </dl>
+        </article>
+
+        <article className="data-panel statistics-chart-card">
+          <header><small>SCORE COMPARISON</small><h3>得点・失点・得失点差</h3></header>
+          <ChartJsCanvas ariaLabel={`自分、${range.label}、全体の得点、失点、得失点差比較`} config={scoreChart} height={300} />
+        </article>
+      </div>
 
       <div className="statistics-section-heading statistics-feature-heading">
         <div><small>BEY / PART COMPARISON</small><h2>登録ベイ比較</h2></div>
@@ -314,12 +405,22 @@ export function AuthenticatedStatisticsDashboard({
           <ChartJsCanvas ariaLabel={`${selectedFeature.name}登録時の勝率比較`} config={featureChart} height={300} />
           <div className="statistics-user-summary-grid statistics-user-summary-grid--compact">
             <ComparisonCard label="自分" summary={ownFeatureSummary} />
-            <ComparisonCard label="同レート帯" summary={peerFeatureSummary} />
+            <ComparisonCard label={range.label} summary={referenceFeatureSummary} />
             <ComparisonCard label="全体" summary={allFeatureSummary} />
           </div>
         </article>
       ) : (
         <div className="data-panel statistics-empty-panel"><p>この分析単位で本人の登録データがありません。</p></div>
+      )}
+
+      {personalAnalyticsData && (
+        <PersonalAnalyticsDashboard
+          key={personalAnalyticsData.playerId}
+          personalData={personalAnalyticsData}
+          parts={parts}
+          playerNames={playerNames}
+          partNames={partNames}
+        />
       )}
     </section>
   );

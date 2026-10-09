@@ -4,7 +4,7 @@ import {
   buildDeckFeatures,
 } from "@public/lib/beyFeatures";
 import type {
-  LoadedPersonalData,
+  PersonalAnalyticsData,
   PersonalAnalyticsFeatureType,
   PersonalAnalyticsFilters,
   PersonalAnalyticsMatch,
@@ -12,7 +12,7 @@ import type {
   PersonalFeatureTrend,
   PersonalOpponentMeeting,
   PersonalOpponentSummary,
-} from "./types";
+} from "./personalAnalyticsTypes";
 
 export const PERSONAL_ANALYTICS_FEATURE_LABELS: Record<PersonalAnalyticsFeatureType, string> = BEY_FEATURE_LABELS;
 
@@ -25,7 +25,7 @@ function percentage(wins: number, matches: number): number {
 }
 
 function startRating(
-  tournament: LoadedPersonalData["tournaments"][number],
+  tournament: PersonalAnalyticsData["tournaments"][number],
   playerId: string,
 ): number | null {
   const rating = tournament.publicData.ratings.find((entry) => {
@@ -35,7 +35,7 @@ function startRating(
 }
 
 export function buildPersonalAnalyticsMatches(
-  personalData: LoadedPersonalData,
+  personalData: PersonalAnalyticsData,
 ): PersonalAnalyticsMatch[] {
   const matches: PersonalAnalyticsMatch[] = [];
 

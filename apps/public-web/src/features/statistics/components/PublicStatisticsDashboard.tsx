@@ -4,6 +4,7 @@ import type {
   PublicStatisticsPeriod,
   StatisticsCustomGroup,
   StatisticsMetricEntry,
+  StatisticsPartSection,
 } from "@shared/types";
 import { ChartJsCanvas } from "@public/components/ChartJsCanvas";
 
@@ -12,25 +13,68 @@ interface PublicStatisticsDashboardProps {
   customGroup: StatisticsCustomGroup | null;
 }
 
-function topPartRows(period: PublicStatisticsPeriod): StatisticsMetricEntry[] {
+interface AdoptionOverviewRow {
+  key: string;
+  name: string;
+  adoptionRate: number;
+}
+
+function roundRate(value: number): number {
+  return Math.round((value + Number.EPSILON) * 10) / 10;
+}
+
+function comparableRows(section: StatisticsPartSection): StatisticsMetricEntry[] {
+  if (section.key !== "lock-chip") {
+    return section.rows;
+  }
+  return [
+    ...section.rows.filter((row) => row.key !== "lock:plastic"),
+    ...(section["sub-rows"] ?? []),
+  ];
+}
+
+function overallAdoptionRate(
+  period: PublicStatisticsPeriod,
+  section: StatisticsPartSection,
+  row: StatisticsMetricEntry,
+): number | null {
+  if (row["overall-adoption-rate"] !== undefined) {
+    return row["overall-adoption-rate"];
+  }
+  if (section.key === "assist-blade" || section.key === "over-blade") {
+    return null;
+  }
+  const denominator = period["registered-entry-count"];
+  if (!denominator) {
+    return 0;
+  }
+  return roundRate((row["adoption-count"] / denominator) * 100);
+}
+
+export function buildAdoptionOverviewRows(period: PublicStatisticsPeriod): AdoptionOverviewRow[] {
   return period.parts
-    .flatMap((section) => section.rows)
-    .sort((left, right) => {
-      return right["adoption-rate"] - left["adoption-rate"]
-        || (right["win-rate"] ?? -1) - (left["win-rate"] ?? -1)
-        || left.name.localeCompare(right.name, "ja");
-    })
+    .flatMap((section) => comparableRows(section).map((row) => ({
+      row,
+      adoptionRate: overallAdoptionRate(period, section, row),
+    })))
+    .filter((entry): entry is { row: StatisticsMetricEntry; adoptionRate: number } => entry.adoptionRate !== null)
+    .map(({ row, adoptionRate }) => ({ key: row.key, name: row.name, adoptionRate }))
+    .sort((left, right) => right.adoptionRate - left.adoptionRate || left.name.localeCompare(right.name, "ja"))
     .slice(0, 8);
 }
 
-function adoptionChart(rows: StatisticsMetricEntry[]): ChartConfiguration<"bar"> {
+function adoptionChart(rows: AdoptionOverviewRow[]): ChartConfiguration<"bar"> {
   return {
     type: "bar",
     data: {
       labels: rows.map((row) => row.name),
       datasets: [{
         label: "採用率",
-        data: rows.map((row) => row["adoption-rate"]),
+        data: rows.map((row) => row.adoptionRate),
+        backgroundColor: "#ff9d00",
+        borderColor: "#ffb326",
+        borderWidth: 1,
+        borderRadius: 5,
       }],
     },
     options: {
@@ -39,14 +83,14 @@ function adoptionChart(rows: StatisticsMetricEntry[]): ChartConfiguration<"bar">
         x: {
           beginAtZero: true,
           max: 100,
-          ticks: { callback: (value) => `${value}%` },
+          ticks: { callback: (value: string | number) => `${value}%` },
         },
       },
       plugins: {
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: (context) => `採用率 ${Number(context.raw).toFixed(1)}%`,
+            label: (context: { raw: unknown }) => `採用率 ${Number(context.raw).toFixed(1)}%`,
           },
         },
       },
@@ -70,6 +114,10 @@ function customWinRateChart(customGroup: StatisticsCustomGroup): ChartConfigurat
       datasets: [{
         label: "勝率",
         data: entries.map((entry) => entry["win-rate"] ?? 0),
+        backgroundColor: "#ff9d00",
+        borderColor: "#ffb326",
+        borderWidth: 1,
+        borderRadius: 5,
       }],
     },
     options: {
@@ -78,14 +126,14 @@ function customWinRateChart(customGroup: StatisticsCustomGroup): ChartConfigurat
         x: {
           beginAtZero: true,
           max: 100,
-          ticks: { callback: (value) => `${value}%` },
+          ticks: { callback: (value: string | number) => `${value}%` },
         },
       },
       plugins: {
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: (context) => `勝率 ${Number(context.raw).toFixed(1)}%`,
+            label: (context: { raw: unknown }) => `勝率 ${Number(context.raw).toFixed(1)}%`,
           },
         },
       },
@@ -94,7 +142,7 @@ function customWinRateChart(customGroup: StatisticsCustomGroup): ChartConfigurat
 }
 
 export function PublicStatisticsDashboard({ period, customGroup }: PublicStatisticsDashboardProps) {
-  const rows = useMemo(() => topPartRows(period), [period]);
+  const rows = useMemo(() => buildAdoptionOverviewRows(period), [period]);
   const partChart = useMemo(() => adoptionChart(rows), [rows]);
   const customChart = useMemo(
     () => customGroup ? customWinRateChart(customGroup) : null,

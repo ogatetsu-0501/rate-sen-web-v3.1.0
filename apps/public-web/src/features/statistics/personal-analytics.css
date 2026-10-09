@@ -1,6 +1,20 @@
 .personal-analytics-dashboard {
   display: grid;
   gap: 18px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.personal-analytics-dashboard > *,
+.personal-analytics-title > *,
+.personal-analytics-filter-grid > *,
+.personal-analytics-summary-grid > *,
+.personal-analytics-trend-grid > *,
+.personal-analytics-section-heading > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .personal-analytics-title {
@@ -33,6 +47,7 @@
 .personal-analytics-filter-panel {
   display: grid;
   gap: 16px;
+  padding: 20px 18px 18px;
 }
 
 .personal-analytics-filter-grid {
@@ -62,8 +77,8 @@
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--panel);
-  color: inherit;
+  background: var(--panel-raised);
+  color: var(--white);
   font: inherit;
 }
 
@@ -75,6 +90,7 @@
 
 .personal-analytics-filter-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -94,12 +110,17 @@
 
 .personal-analytics-summary-grid article {
   display: grid;
-  gap: 4px;
+  align-content: start;
+  gap: 5px;
+  min-height: 112px;
+  padding: 18px 16px 15px;
 }
 
 .personal-analytics-summary-grid span {
+  padding-top: 2px;
   font-size: .76rem;
   font-weight: 700;
+  line-height: 1.35;
   opacity: .72;
 }
 
@@ -123,8 +144,8 @@
   padding: 9px 13px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--panel);
-  color: inherit;
+  background: var(--panel-raised);
+  color: var(--white);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
@@ -141,13 +162,20 @@
 
 .personal-analytics-trend-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.personal-analytics-trend-grid > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .personal-analytics-trend-card {
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
   overflow: hidden;
+  padding: 18px 16px 14px;
 }
 
 .personal-analytics-trend-card header {
@@ -163,8 +191,24 @@
 
 .personal-analytics-trend-card header p {
   font-size: .78rem;
-  line-height: 1.6;
+  line-height: 1.7;
   opacity: .72;
+}
+
+
+.personal-analytics-trend-card .table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.personal-analytics-trend-card .personal-analytics-table th:first-child {
+  width: 44%;
+}
+
+.personal-analytics-trend-card .personal-analytics-table th:not(:first-child),
+.personal-analytics-trend-card .personal-analytics-table td:not(:first-child) {
+  white-space: nowrap;
 }
 
 .personal-analytics-trend-card--good {
@@ -178,20 +222,25 @@
 
 .personal-analytics-table {
   width: 100%;
+  max-width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
   font-size: .84rem;
 }
 
 .personal-analytics-table th,
 .personal-analytics-table td {
-  padding: 9px 8px;
+  padding: 10px 8px;
   border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .personal-analytics-table th {
   font-weight: 750;
+  line-height: 1.45;
 }
 
 .personal-analytics-table td small {
@@ -220,8 +269,8 @@
   padding: 7px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--panel);
-  color: inherit;
+  background: var(--panel-raised);
+  color: var(--white);
   cursor: pointer;
   font: inherit;
 }
@@ -229,6 +278,7 @@
 .personal-opponent-detail {
   display: grid;
   gap: 16px;
+  padding: 18px 16px 16px;
 }
 
 .personal-opponent-detail__header {
@@ -339,6 +389,10 @@
 
   .personal-analytics-trend-grid {
     grid-template-columns: 1fr;
+  }
+
+  .personal-analytics-trend-grid > :last-child:nth-child(odd) {
+    grid-column: auto;
   }
 }
 

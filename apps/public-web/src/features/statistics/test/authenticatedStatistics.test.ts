@@ -3,10 +3,10 @@ import type { PartsData } from "@shared/types";
 import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
 import {
   buildFeatureOptions,
+  buildRatingRange,
   buildStatisticsPerspectiveMatches,
   filterMatchesByFeature,
-  filterPeerMatches,
-  resolveRatingRange,
+  filterReferenceMatches,
   summarizeComparisonMatches,
 } from "../authenticatedStatistics";
 
@@ -75,16 +75,26 @@ const tournament: DecryptedTournamentData = {
 };
 
 describe("authenticatedStatistics", () => {
-  it("1試合を両選手の視点へ展開し大会開始時レートで帯域を絞る", () => {
+  it("大会開始時レート1500以上を既定比較帯として絞り込める", () => {
     const matches = buildStatisticsPerspectiveMatches([tournament]);
     expect(matches).toHaveLength(2);
     expect(matches.find((row) => row.actorId === "p1")?.actorStartRating).toBe(1600);
     expect(matches.find((row) => row.actorId === "p2")?.actorStartRating).toBe(1500);
 
-    const range = resolveRatingRange("plus-minus-100", 1600, null, null);
-    const peers = filterPeerMatches(matches, "p1", range);
-    expect(peers.map((row) => row.actorId)).toEqual(["p2"]);
-    expect(summarizeComparisonMatches(peers).winRate).toBe(0);
+    const range = buildRatingRange(1500, null);
+    expect(range.label).toBe("1500以上");
+    const reference = filterReferenceMatches(matches, "p1", range);
+    expect(reference.map((row) => row.actorId)).toEqual(["p2"]);
+  });
+
+  it("得点・失点・得失点差を同じ試合集合から集計する", () => {
+    const matches = buildStatisticsPerspectiveMatches([tournament]);
+    const p1Summary = summarizeComparisonMatches(matches.filter((row) => row.actorId === "p1"));
+
+    expect(p1Summary.winRate).toBe(100);
+    expect(p1Summary.averagePointsFor).toBe(4);
+    expect(p1Summary.averagePointsAgainst).toBe(2);
+    expect(p1Summary.averagePointDifference).toBe(2);
   });
 
   it("登録デッキに含む完成カスタムを同じキーで比較できる", () => {

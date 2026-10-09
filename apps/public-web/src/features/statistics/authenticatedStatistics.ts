@@ -6,8 +6,6 @@ import {
 } from "@public/lib/beyFeatures";
 import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
 
-export type RatingRangePreset = "plus-minus-50" | "plus-minus-100" | "plus-minus-200" | "custom";
-
 export interface StatisticsPerspectiveMatch {
   tournamentId: string;
   heldOn: string;
@@ -28,6 +26,7 @@ export interface StatisticsComparisonSummary {
   losses: number;
   winRate: number;
   averagePointsFor: number;
+  averagePointsAgainst: number;
   averagePointDifference: number;
 }
 
@@ -115,7 +114,8 @@ export function summarizeComparisonMatches(
   matches: StatisticsPerspectiveMatch[],
 ): StatisticsComparisonSummary {
   const wins = matches.filter((match) => match.isWin).length;
-  const totalPoints = matches.reduce((sum, match) => sum + match.pointsFor, 0);
+  const totalPointsFor = matches.reduce((sum, match) => sum + match.pointsFor, 0);
+  const totalPointsAgainst = matches.reduce((sum, match) => sum + match.pointsAgainst, 0);
   const totalPointDifference = matches.reduce(
     (sum, match) => sum + match.pointsFor - match.pointsAgainst,
     0,
@@ -126,31 +126,29 @@ export function summarizeComparisonMatches(
     wins,
     losses: matches.length - wins,
     winRate: matches.length ? roundOne((wins / matches.length) * 100) : 0,
-    averagePointsFor: matches.length ? roundOne(totalPoints / matches.length) : 0,
+    averagePointsFor: matches.length ? roundOne(totalPointsFor / matches.length) : 0,
+    averagePointsAgainst: matches.length ? roundOne(totalPointsAgainst / matches.length) : 0,
     averagePointDifference: matches.length ? roundOne(totalPointDifference / matches.length) : 0,
   };
 }
 
-export function resolveRatingRange(
-  preset: RatingRangePreset,
-  currentRating: number | null,
-  customMin: number | null,
-  customMax: number | null,
+export function buildRatingRange(
+  min: number | null,
+  max: number | null,
 ): RatingRange {
-  if (preset === "custom") {
-    const label = customMin === null && customMax === null
-      ? "指定なし"
-      : `${customMin ?? "下限なし"} 〜 ${customMax ?? "上限なし"}`;
-    return { min: customMin, max: customMax, label, available: true };
+  if (min !== null && max !== null && min > max) {
+    return { min, max, label: "下限は上限以下にしてください", available: false };
   }
 
-  if (currentRating === null) {
-    return { min: null, max: null, label: "レート未取得", available: false };
+  if (min === null && max === null) {
+    return { min: null, max: null, label: "全レート", available: true };
   }
-
-  const width = preset === "plus-minus-50" ? 50 : preset === "plus-minus-100" ? 100 : 200;
-  const min = roundOne(currentRating - width);
-  const max = roundOne(currentRating + width);
+  if (min !== null && max === null) {
+    return { min, max: null, label: `${min}以上`, available: true };
+  }
+  if (min === null && max !== null) {
+    return { min: null, max, label: `${max}以下`, available: true };
+  }
   return { min, max, label: `${min} 〜 ${max}`, available: true };
 }
 
@@ -175,7 +173,7 @@ export function filterMatchesByRatingRange(
   });
 }
 
-export function filterPeerMatches(
+export function filterReferenceMatches(
   matches: StatisticsPerspectiveMatch[],
   playerId: string,
   range: RatingRange,

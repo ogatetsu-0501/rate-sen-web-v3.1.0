@@ -211,6 +211,7 @@ function metricEntry(
   adoptionDenominator: number,
   usageDenominator?: number,
   usageLabel?: string,
+  overallAdoption?: { count: number; denominator: number },
 ): StatisticsMetricEntry {
   const matchCount = accumulator.wins + accumulator.losses;
   return {
@@ -219,6 +220,11 @@ function metricEntry(
     "adoption-count": accumulator.adopters.size,
     "adoption-denominator": adoptionDenominator,
     "adoption-rate": percentage(accumulator.adopters.size, adoptionDenominator),
+    ...(overallAdoption ? {
+      "overall-adoption-count": overallAdoption.count,
+      "overall-adoption-denominator": overallAdoption.denominator,
+      "overall-adoption-rate": percentage(overallAdoption.count, overallAdoption.denominator),
+    } : {}),
     wins: accumulator.wins,
     losses: accumulator.losses,
     "match-count": matchCount,
@@ -300,7 +306,15 @@ function buildLockSection(
   for (const name of SPECIAL_LOCK_CHIP_NAMES) {
     const accumulator = specialMetrics.get(name) ?? createAccumulator();
     if (accumulator.usageCount) {
-      rows.push(metricEntry(`lock:${name}`, name, accumulator, lockAdopters.size));
+      rows.push(metricEntry(
+        `lock:${name}`,
+        name,
+        accumulator,
+        lockAdopters.size,
+        undefined,
+        undefined,
+        { count: accumulator.adopters.size, denominator: context.entries.length },
+      ));
     }
   }
   if (plastic.usageCount) {
@@ -311,6 +325,7 @@ function buildLockSection(
       lockAdopters.size,
       lockUsageCount,
       "ロックチップ全体",
+      { count: plastic.adopters.size, denominator: context.entries.length },
     ));
   }
 
@@ -328,6 +343,10 @@ function buildLockSection(
       lockAdopters.size,
       plastic.usageCount,
       "プラロックチップ内",
+      {
+        count: (exactMetrics.get(part["part-id"]) ?? createAccumulator()).adopters.size,
+        denominator: context.entries.length,
+      },
     ))
     .sort((left, right) => right["adoption-rate"] - left["adoption-rate"]
       || (right["win-rate"] ?? -1) - (left["win-rate"] ?? -1)
@@ -357,6 +376,12 @@ function partRowsForTypes(
       part.name,
       exactMetrics.get(part["part-id"]) ?? createAccumulator(),
       context.entries.length,
+      undefined,
+      undefined,
+      {
+        count: (exactMetrics.get(part["part-id"]) ?? createAccumulator()).adopters.size,
+        denominator: context.entries.length,
+      },
     ))
     .sort((left, right) => right["adoption-rate"] - left["adoption-rate"]
       || (right["win-rate"] ?? -1) - (left["win-rate"] ?? -1)
@@ -366,6 +391,7 @@ function partRowsForTypes(
 function conditionalBladeSection(
   context: ScopeContext,
   partsData: PartsData,
+  exactMetrics: Map<string, MetricAccumulator>,
   key: "assist-blade" | "over-blade",
 ): StatisticsPartSection {
   const partsById = new Map(partsData.parts.map((part) => [part["part-id"], part]));
@@ -408,6 +434,12 @@ function conditionalBladeSection(
       part.name,
       accumulators.get(part["part-id"]) ?? createAccumulator(),
       denominator,
+      undefined,
+      undefined,
+      {
+        count: (exactMetrics.get(part["part-id"]) ?? createAccumulator()).adopters.size,
+        denominator: context.entries.length,
+      },
     ))
     .sort((left, right) => right["adoption-rate"] - left["adoption-rate"]
       || (right["win-rate"] ?? -1) - (left["win-rate"] ?? -1)
@@ -435,8 +467,8 @@ function buildPartSections(context: ScopeContext, partsData: PartsData): Statist
       "denominator-label": "統計対象の参加枠を100%として算出",
       rows: partRowsForTypes(context, partsData, exactMetrics, BASE_BLADE_TYPE_IDS),
     },
-    conditionalBladeSection(context, partsData, "assist-blade"),
-    conditionalBladeSection(context, partsData, "over-blade"),
+    conditionalBladeSection(context, partsData, exactMetrics, "assist-blade"),
+    conditionalBladeSection(context, partsData, exactMetrics, "over-blade"),
     {
       key: "ratchet",
       label: "ラチェット",

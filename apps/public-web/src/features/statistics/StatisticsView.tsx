@@ -502,6 +502,7 @@ export function StatisticsView({ statistics, viewer }: StatisticsViewProps) {
           parts={viewer.parts}
           ranking={viewer.ranking}
           tournaments={viewer.tournaments}
+          playerNames={viewer.playerNames}
         />
       )}
     </section>

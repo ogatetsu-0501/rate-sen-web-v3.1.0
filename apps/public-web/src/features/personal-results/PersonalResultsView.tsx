@@ -10,16 +10,12 @@ import {
 import {
   buildOwnPartUsage,
   buildPersonalMatchRows,
-  buildPersonalOverview,
   buildPersonalRatingHistory,
-  summarizePersonalMatches,
 } from "./personalStats";
 import { setInitialPasswordForLoginId } from "./initialPassword";
 import type {
   PersonalResultsViewProps,
 } from "./types";
-import { PersonalAnalyticsDashboard } from "./PersonalAnalyticsDashboard";
-import { PersonalSummaryDashboard } from "./dashboard/PersonalSummaryDashboard";
 import { usePersonalResultsData } from "./usePersonalResultsData";
 import "./personal-results.css";
 
@@ -123,19 +119,11 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
     () => personalData ? buildPersonalMatchRows(personalData) : [],
     [personalData],
   );
-  const matchSummary = useMemo(
-    () => summarizePersonalMatches(matchRows),
-    [matchRows],
-  );
   const ratingHistory = useMemo(
     () => personalData
       ? buildPersonalRatingHistory(personalData.tournaments, personalData.playerId)
       : [],
     [personalData],
-  );
-  const overview = useMemo(
-    () => personalData ? buildPersonalOverview(publicData, personalData, ratingHistory) : null,
-    [personalData, publicData, ratingHistory],
   );
   const adoptionStats = useMemo(
     () => personalData
@@ -252,14 +240,6 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
   const tournamentById = new Map(
     personalData?.tournaments.map((tournament) => [tournament.index["tournament-id"], tournament]) ?? [],
   );
-  const selectedPlayer = linkedPlayers.find((player) => {
-    return player["management-id"] === selectedPlayerId;
-  });
-  const publicName = selectedPlayer?.["player-name"]
-    ?? (personalData
-      ? playerNames.get(personalData.playerId) ?? personalData.playerId
-      : displayLoginId(user));
-
   return (
     <section className="page-section" aria-labelledby="personal-title">
       <header className="page-heading personal-heading">
@@ -290,24 +270,8 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
       {isLoading && <div className="data-panel loading-state">月別戦績データを読み込んでいます…</div>}
       {!!loadError && <p className="form-error" role="alert">{loadError}</p>}
 
-      {personalData && overview && !isLoading && (
+      {personalData && !isLoading && (
         <>
-          <PersonalSummaryDashboard
-            playerName={publicName}
-            overview={overview}
-            matchSummary={matchSummary}
-            ratingHistory={ratingHistory}
-            rankingCount={publicData.ranking.length}
-          />
-
-          <PersonalAnalyticsDashboard
-            key={personalData.playerId}
-            personalData={personalData}
-            parts={publicData.parts}
-            playerNames={playerNames}
-            partNames={partNames}
-          />
-
           <section className="personal-subsection">
             <h2>レート推移</h2>
             {!ratingHistory.length ? (

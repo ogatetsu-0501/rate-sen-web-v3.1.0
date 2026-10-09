@@ -105,6 +105,7 @@ describe("public statistics", () => {
     const plastic = lock?.rows.find((row) => row.key === "lock:plastic");
     expect(lock?.["denominator-label"]).toBe("ロックチップ採用者を100%として算出");
     expect(plastic?.["adoption-rate"]).toBe(100);
+    expect(plastic?.["overall-adoption-rate"]).toBe(100);
     expect(plastic?.["usage-share"]).toBe(66.7);
     const dragon = lock?.["sub-rows"]?.find((row) => row.name === "ドラゴン");
     expect(dragon?.["adoption-rate"]).toBe(50);
@@ -117,7 +118,9 @@ describe("public statistics", () => {
 
     const assist = period.parts.find((section) => section.key === "assist-blade");
     expect(assist?.rows.find((row) => row.name === "アシストA")?.["adoption-rate"]).toBe(66.7);
+    expect(assist?.rows.find((row) => row.name === "アシストA")?.["overall-adoption-rate"]).toBe(100);
     expect(assist?.rows.find((row) => row.name === "アシストB")?.["adoption-rate"]).toBe(33.3);
+    expect(assist?.rows.find((row) => row.name === "アシストB")?.["overall-adoption-rate"]).toBe(50);
 
     const over = period.parts.find((section) => section.key === "over-blade");
     expect(over?.rows.find((row) => row.name === "O")?.["adoption-rate"]).toBe(100);

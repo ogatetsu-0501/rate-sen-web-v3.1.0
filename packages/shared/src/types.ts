@@ -274,6 +274,9 @@ export interface StatisticsMetricEntry {
   "adoption-count": number;
   "adoption-denominator": number;
   "adoption-rate": number;
+  "overall-adoption-count"?: number;
+  "overall-adoption-denominator"?: number;
+  "overall-adoption-rate"?: number;
   wins: number;
   losses: number;
   "match-count": number;
