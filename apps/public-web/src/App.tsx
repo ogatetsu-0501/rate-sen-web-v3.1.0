@@ -54,7 +54,6 @@ function initialPage(): PageKey {
   return ALL_PAGE_KEYS.find((page) => page === hashValue) ?? "home";
 }
 
-/** 公開データは静的JSON、マイページはAuthと復号鍵の取得だけFirestoreを利用します。 */
 export default function App() {
   const initialCache = readPublicDataCache();
   const [currentPage, setCurrentPage] = useState<PageKey>(initialPage);
@@ -152,7 +151,15 @@ export default function App() {
     if (currentPage === "statistics") {
       return (
         <Suspense fallback={<div className="data-panel loading-state" role="status">統計を準備しています…</div>}>
-          <StatisticsView statistics={publicData.statistics} />
+          <StatisticsView
+            statistics={publicData.statistics}
+            viewer={authUser ? {
+              user: authUser,
+              parts: publicData.parts,
+              ranking: publicData.ranking,
+              tournaments: publicData.tournaments.tournaments,
+            } : null}
+          />
         </Suspense>
       );
     }

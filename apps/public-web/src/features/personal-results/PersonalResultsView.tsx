@@ -19,6 +19,7 @@ import type {
   PersonalResultsViewProps,
 } from "./types";
 import { PersonalAnalyticsDashboard } from "./PersonalAnalyticsDashboard";
+import { PersonalSummaryDashboard } from "./dashboard/PersonalSummaryDashboard";
 import { usePersonalResultsData } from "./usePersonalResultsData";
 import "./personal-results.css";
 
@@ -43,9 +44,6 @@ function ratingChangeText(value: number): string {
   return "±0";
 }
 
-function signedNumber(value: number): string {
-  return value > 0 ? `+${value}` : `${value}`;
-}
 
 /**
  * ログイン後、参加大会の月別JSONだけを取得してprivate-dataを月1回復号します。
@@ -294,38 +292,13 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
 
       {personalData && overview && !isLoading && (
         <>
-          <article className="data-panel personal-profile-panel">
-            <div className="personal-profile-panel__identity">
-              <span>PLAYER PROFILE</span>
-              <h2>{publicName}</h2>
-              <small>参加大会と本人の戦績データから表示しています。</small>
-            </div>
-            <dl className="personal-profile-panel__metrics">
-              <div>
-                <dt>現在レート</dt>
-                <dd>{overview.standing?.rating ?? "—"}</dd>
-                {!!overview.standing && (
-                  <small className={overview.standing["rating-change"] > 0 ? "personal-value--up" : overview.standing["rating-change"] < 0 ? "personal-value--down" : ""}>
-                    前回比 {ratingChangeText(overview.standing["rating-change"])}
-                  </small>
-                )}
-              </div>
-              <div><dt>現在順位</dt><dd>{overview.standing ? `${overview.standing.rank}位` : "—"}</dd></div>
-              <div><dt>自己最高レート</dt><dd>{overview["peak-rating"] ?? "—"}</dd></div>
-              <div><dt>参加大会</dt><dd>{overview["tournament-count"]}回</dd></div>
-            </dl>
-          </article>
-
-          <div className="personal-stat-grid personal-stat-grid--expanded">
-            <article className="data-panel stat-card"><span>通算試合</span><strong>{matchSummary.matches}</strong><small>{matchSummary.wins}勝 {matchSummary.losses}敗</small></article>
-            <article className="data-panel stat-card"><span>通算勝率</span><strong>{matchSummary["win-rate"]}%</strong><small>{matchSummary.wins} / {matchSummary.matches}</small></article>
-            <article className="data-panel stat-card"><span>予選勝率</span><strong>{matchSummary.qualifying["win-rate"]}%</strong><small>{matchSummary.qualifying.wins}勝 {matchSummary.qualifying.losses}敗</small></article>
-            <article className="data-panel stat-card"><span>決勝勝率</span><strong>{matchSummary.final["win-rate"]}%</strong><small>{matchSummary.final.wins}勝 {matchSummary.final.losses}敗</small></article>
-            <article className="data-panel stat-card"><span>得点</span><strong>{matchSummary["points-for"]}</strong><small>失点 {matchSummary["points-against"]}</small></article>
-            <article className="data-panel stat-card"><span>得失点差</span><strong>{signedNumber(matchSummary["point-difference"])}</strong><small>全完了試合</small></article>
-            <article className="data-panel stat-card"><span>直近10試合</span><strong>{matchSummary.recent["win-rate"]}%</strong><small>{matchSummary.recent.wins}勝 {matchSummary.recent.losses}敗</small></article>
-            <article className="data-panel stat-card"><span>レート記録大会</span><strong>{ratingHistory.length}</strong><small>レート対象大会</small></article>
-          </div>
+          <PersonalSummaryDashboard
+            playerName={publicName}
+            overview={overview}
+            matchSummary={matchSummary}
+            ratingHistory={ratingHistory}
+            rankingCount={publicData.ranking.length}
+          />
 
           <PersonalAnalyticsDashboard
             key={personalData.playerId}

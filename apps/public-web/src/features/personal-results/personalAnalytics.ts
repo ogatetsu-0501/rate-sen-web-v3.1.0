@@ -1,12 +1,8 @@
+import type { PartsData } from "@shared/types";
 import {
-  SPECIAL_LOCK_CHIP_NAMES,
-  STATISTICS_PART_TYPE_IDS,
-} from "@shared/constants";
-import type {
-  BeyDefinition,
-  PartEntry,
-  PartsData,
-} from "@shared/types";
+  BEY_FEATURE_LABELS,
+  buildDeckFeatures,
+} from "@public/lib/beyFeatures";
 import type {
   LoadedPersonalData,
   PersonalAnalyticsFeatureType,
@@ -18,28 +14,7 @@ import type {
   PersonalOpponentSummary,
 } from "./types";
 
-const CUSTOM_BLADE_TYPE_IDS = new Set<string>([
-  STATISTICS_PART_TYPE_IDS.mainBlade,
-  STATISTICS_PART_TYPE_IDS.metalBlade,
-  STATISTICS_PART_TYPE_IDS.blade,
-  STATISTICS_PART_TYPE_IDS.ratchetBlade,
-  STATISTICS_PART_TYPE_IDS.assistBlade,
-  STATISTICS_PART_TYPE_IDS.overBlade,
-]);
-
-const BIT_TYPE_IDS = new Set<string>([
-  STATISTICS_PART_TYPE_IDS.bit,
-  STATISTICS_PART_TYPE_IDS.ratchetBit,
-]);
-
-export const PERSONAL_ANALYTICS_FEATURE_LABELS: Record<PersonalAnalyticsFeatureType, string> = {
-  blade: "ブレード",
-  "blade-ratchet": "ブレード × ラチェット",
-  "blade-bit": "ブレード × ビット",
-  "blade-ratchet-bit": "ブレード × ラチェット × ビット",
-  ratchet: "ラチェット",
-  bit: "ビット",
-};
+export const PERSONAL_ANALYTICS_FEATURE_LABELS: Record<PersonalAnalyticsFeatureType, string> = BEY_FEATURE_LABELS;
 
 function roundOne(value: number): number {
   return Math.round(value * 10) / 10;
@@ -59,10 +34,6 @@ function startRating(
   return rating ? roundOne(rating.rating - rating["rating-change"]) : null;
 }
 
-/**
- * 大会後レート - 当該大会の変動値 = その大会の開始時レート。
- * 不戦勝/不戦敗は登録構成の強弱分析を歪めるため分析対象外です。
- */
 export function buildPersonalAnalyticsMatches(
   personalData: LoadedPersonalData,
 ): PersonalAnalyticsMatch[] {
@@ -145,7 +116,6 @@ function matchesRatingPreset(
   return !isBelowMinimum && !isAboveMaximum;
 }
 
-/** 画面上の条件を変えるたび、復号済みメモリ上データだけで再集計します。 */
 export function filterPersonalAnalyticsMatches(
   matches: PersonalAnalyticsMatch[],
   filters: PersonalAnalyticsFilters,
@@ -190,156 +160,6 @@ export function summarizePersonalAnalytics(
   };
 }
 
-interface FeatureDefinition {
-  key: string;
-  name: string;
-}
-
-interface Components {
-  blade: { keys: string[]; names: string[] };
-  ratchet: { keys: string[]; names: string[] };
-  bit: { keys: string[]; names: string[] };
-}
-
-function categoryOrder(partsData: PartsData): Map<string, number> {
-  return new Map(partsData.categories.map((category) => [
-    category["type-id"],
-    category["sort-order"],
-  ]));
-}
-
-function sortedResolvedParts(
-  bey: BeyDefinition,
-  partsById: Map<string, PartEntry>,
-  order: Map<string, number>,
-): PartEntry[] {
-  return bey.parts
-    .map((partId) => partsById.get(partId))
-    .filter((part): part is PartEntry => !!part)
-    .sort((left, right) => {
-      const leftOrder = order.get(left["type-id"]) ?? Number.MAX_SAFE_INTEGER;
-      const rightOrder = order.get(right["type-id"]) ?? Number.MAX_SAFE_INTEGER;
-      return leftOrder - rightOrder
-        || left.name.localeCompare(right.name, "ja")
-        || left["part-id"].localeCompare(right["part-id"]);
-    });
-}
-
-function lockToken(part: PartEntry): { key: string; name: string } {
-  const special = SPECIAL_LOCK_CHIP_NAMES.find((name) => name === part.name.trim());
-  return special
-    ? { key: `lock:${special}`, name: special }
-    : { key: "lock:plastic", name: "プラロックチップ" };
-}
-
-function componentsFor(
-  bey: BeyDefinition,
-  partsById: Map<string, PartEntry>,
-  order: Map<string, number>,
-): Components {
-  const components: Components = {
-    blade: { keys: [], names: [] },
-    ratchet: { keys: [], names: [] },
-    bit: { keys: [], names: [] },
-  };
-
-  for (const part of sortedResolvedParts(bey, partsById, order)) {
-    if (part["type-id"] === STATISTICS_PART_TYPE_IDS.lockChip) {
-      const token = lockToken(part);
-      components.blade.keys.push(token.key);
-      components.blade.names.push(token.name);
-      continue;
-    }
-    if (CUSTOM_BLADE_TYPE_IDS.has(part["type-id"])) {
-      components.blade.keys.push(part["part-id"]);
-      components.blade.names.push(part.name);
-      continue;
-    }
-    if (part["type-id"] === STATISTICS_PART_TYPE_IDS.ratchet) {
-      components.ratchet.keys.push(part["part-id"]);
-      components.ratchet.names.push(part.name);
-      continue;
-    }
-    if (BIT_TYPE_IDS.has(part["type-id"])) {
-      components.bit.keys.push(part["part-id"]);
-      components.bit.names.push(part.name);
-    }
-  }
-
-  return components;
-}
-
-function definitionFor(
-  type: PersonalAnalyticsFeatureType,
-  components: Components,
-): FeatureDefinition | null {
-  const hasBlade = !!components.blade.keys.length;
-  const hasRatchet = !!components.ratchet.keys.length;
-  const hasBit = !!components.bit.keys.length;
-
-  if (type === "blade") {
-    return hasBlade
-      ? { key: components.blade.keys.join("|"), name: components.blade.names.join(" / ") }
-      : null;
-  }
-  if (type === "ratchet") {
-    return hasRatchet
-      ? { key: components.ratchet.keys.join("|"), name: components.ratchet.names.join(" / ") }
-      : null;
-  }
-  if (type === "bit") {
-    return hasBit
-      ? { key: components.bit.keys.join("|"), name: components.bit.names.join(" / ") }
-      : null;
-  }
-  if (!hasBlade) {
-    return null;
-  }
-  if (type === "blade-ratchet") {
-    return hasRatchet ? {
-      key: [...components.blade.keys, "ratchet", ...components.ratchet.keys].join("|"),
-      name: [...components.blade.names, ...components.ratchet.names].join(" / "),
-    } : null;
-  }
-  if (type === "blade-bit") {
-    return hasBit ? {
-      key: [...components.blade.keys, "bit", ...components.bit.keys].join("|"),
-      name: [...components.blade.names, ...components.bit.names].join(" / "),
-    } : null;
-  }
-  return hasRatchet && hasBit ? {
-    key: [
-      ...components.blade.keys,
-      "ratchet",
-      ...components.ratchet.keys,
-      "bit",
-      ...components.bit.keys,
-    ].join("|"),
-    name: [
-      ...components.blade.names,
-      ...components.ratchet.names,
-      ...components.bit.names,
-    ].join(" / "),
-  } : null;
-}
-
-function deckFeatures(
-  beys: BeyDefinition[],
-  type: PersonalAnalyticsFeatureType,
-  partsById: Map<string, PartEntry>,
-  order: Map<string, number>,
-): Map<string, string> {
-  const features = new Map<string, string>();
-  for (const bey of beys) {
-    const definition = definitionFor(type, componentsFor(bey, partsById, order));
-    if (definition) {
-      // 同じ特徴が3ベイ内に複数あっても、その試合では1回だけ数えます。
-      features.set(definition.key, definition.name);
-    }
-  }
-  return features;
-}
-
 interface FeatureAccumulator {
   name: string;
   wins: number;
@@ -354,13 +174,11 @@ export function buildPersonalFeatureTrends(
   minimumSample: number,
   baselineWinRate: number,
 ): PersonalFeatureTrend[] {
-  const partsById = new Map(partsData.parts.map((part) => [part["part-id"], part]));
-  const order = categoryOrder(partsData);
   const accumulators = new Map<string, FeatureAccumulator>();
 
   for (const match of matches) {
     const beys = source === "own" ? match.ownBeys : match.opponentBeys;
-    const features = deckFeatures(beys, type, partsById, order);
+    const features = buildDeckFeatures(beys, type, partsData);
 
     for (const [key, name] of features) {
       const current = accumulators.get(key) ?? { name, wins: 0, losses: 0 };

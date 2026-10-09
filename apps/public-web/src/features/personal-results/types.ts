@@ -1,10 +1,7 @@
 import type { User } from "firebase/auth";
-import type {
-  BeyDefinition,
-  MonthlyTournamentEntry,
-  MonthlyTournamentPrivateEntry,
-  PublicTournamentIndexEntry,
-} from "@shared/types";
+import type { BeyDefinition } from "@shared/types";
+import type { BeyFeatureType } from "@public/lib/beyFeatures";
+import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
 import type {
   DerivedRankingEntry,
   PublicDataBundle,
@@ -16,11 +13,7 @@ export interface PersonalResultsViewProps {
   user: User | null;
 }
 
-export interface LoadedTournamentData {
-  index: PublicTournamentIndexEntry;
-  publicData: MonthlyTournamentEntry;
-  privateData: MonthlyTournamentPrivateEntry;
-}
+export type LoadedTournamentData = DecryptedTournamentData;
 
 export interface LoadedPersonalData {
   playerId: string;
@@ -83,13 +76,7 @@ export interface PersonalOverview {
   "tournament-count": number;
 }
 
-export type PersonalAnalyticsFeatureType =
-  | "blade"
-  | "blade-ratchet"
-  | "blade-bit"
-  | "blade-ratchet-bit"
-  | "ratchet"
-  | "bit";
+export type PersonalAnalyticsFeatureType = BeyFeatureType;
 
 export type PersonalAnalyticsRatingPreset =
   | "all"

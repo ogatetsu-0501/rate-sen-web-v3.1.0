@@ -120,9 +120,11 @@ const statistics: PublicStatisticsData = {
 
 describe("StatisticsView", () => {
   it("採用率・プラロック使用シェア・カスタムランキングと散布図を表示する", () => {
-    render(<StatisticsView statistics={statistics} />);
+    render(<StatisticsView statistics={statistics} viewer={null} />);
 
     expect(screen.getByRole("heading", { name: "統計" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "採用率上位パーツ" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "ブレード × ビットの勝率上位" })).toBeInTheDocument();
     expect(screen.getByText("プラロックチップ")).toBeInTheDocument();
     expect(screen.getByText("66.7%")).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "プラロックチップ / ブレードA / R" })).toBeInTheDocument();
@@ -157,7 +159,7 @@ describe("StatisticsView", () => {
       rows: [...rows].reverse(),
     }];
 
-    render(<StatisticsView statistics={testStatistics} />);
+    render(<StatisticsView statistics={testStatistics} viewer={null} />);
 
     const table = screen.getByRole("table");
     let bodyRows = within(table).getAllByRole("row").slice(1);

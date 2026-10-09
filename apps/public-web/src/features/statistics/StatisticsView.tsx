@@ -7,6 +7,9 @@ import type {
   StatisticsPartSection,
 } from "@shared/types";
 import type { StatisticsViewProps } from "./types";
+import { AuthenticatedStatisticsDashboard } from "./components/AuthenticatedStatisticsDashboard";
+import { PublicStatisticsDashboard } from "./components/PublicStatisticsDashboard";
+import "./statistics.css";
 
 type PublicScope = "tournament" | "month" | "cumulative";
 type MetricSortKey = "adoption-rate" | "win-rate";
@@ -332,8 +335,7 @@ function periodOptions(scope: PublicScope, statistics: StatisticsViewProps["stat
   return statistics.cumulative ? [statistics.cumulative] : [];
 }
 
-/** 管理者が生成した集計済みJSONだけを表示し、暗号化された生の大会データは読みません。 */
-export function StatisticsView({ statistics }: StatisticsViewProps) {
+export function StatisticsView({ statistics, viewer }: StatisticsViewProps) {
   const [scope, setScope] = useState<PublicScope>("tournament");
   const [selectedPeriodKey, setSelectedPeriodKey] = useState("");
   const [customType, setCustomType] = useState<StatisticsCustomType>("blade-bit");
@@ -433,6 +435,8 @@ export function StatisticsView({ statistics }: StatisticsViewProps) {
         <article><small>対戦</small><strong>{period["match-count"]}</strong><span>勝敗確定試合</span></article>
       </div>
 
+      <PublicStatisticsDashboard period={period} customGroup={customGroup} />
+
       <div className="statistics-section-heading">
         <div><small>01 / PARTS</small><h2>パーツ採用率・勝率</h2></div>
         <p>通常パーツは参加枠、ロックチップはロックチップ採用者を100%として算出。プラロックチップだけ採用率と使用シェアを併記します。</p>
@@ -490,6 +494,15 @@ export function StatisticsView({ statistics }: StatisticsViewProps) {
             <ScatterPlot entries={customGroup.scatter} />
           </article>
         </div>
+      )}
+
+      {viewer && (
+        <AuthenticatedStatisticsDashboard
+          user={viewer.user}
+          parts={viewer.parts}
+          ranking={viewer.ranking}
+          tournaments={viewer.tournaments}
+        />
       )}
     </section>
   );
