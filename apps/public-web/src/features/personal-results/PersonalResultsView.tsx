@@ -3,10 +3,7 @@ import type { User } from "firebase/auth";
 import { decryptJson } from "@shared/crypto";
 import type {
   BeyDefinition,
-  MonthlyTournamentEntry,
-  MonthlyTournamentPrivateEntry,
   MonthlyTournamentPrivateData,
-  PublicTournamentIndexEntry,
 } from "@shared/types";
 import { formatHeldOn } from "../../lib/date";
 import {
@@ -18,18 +15,19 @@ import {
   userIdFromEmail,
 } from "../../lib/firebase";
 import { loadMonthlyTournamentData } from "../../lib/publicData";
-import type { PersonalResultsViewProps } from "./types";
-
-interface LoadedTournamentData {
-  index: PublicTournamentIndexEntry;
-  publicData: MonthlyTournamentEntry;
-  privateData: MonthlyTournamentPrivateEntry;
-}
-
-interface LoadedPersonalData {
-  playerId: string;
-  tournaments: LoadedTournamentData[];
-}
+import {
+  buildOwnPartUsage,
+  buildPersonalMatchRows,
+  buildPersonalOverview,
+  buildPersonalRatingHistory,
+  summarizePersonalMatches,
+} from "./personalStats";
+import type {
+  LoadedPersonalData,
+  LoadedTournamentData,
+  PersonalResultsViewProps,
+} from "./types";
+import "./personal-results.css";
 
 function displayLoginId(user: User): string {
   return user.email ? userIdFromEmail(user.email) : "user";
@@ -40,6 +38,20 @@ function beyText(
   partNames: Map<string, string>,
 ): string {
   return bey.parts.map((partId) => partNames.get(partId) ?? partId).join(" / ");
+}
+
+function ratingChangeText(value: number): string {
+  if (value > 0) {
+    return `+${value}`;
+  }
+  if (value < 0) {
+    return `${value}`;
+  }
+  return "±0";
+}
+
+function signedNumber(value: number): string {
+  return value > 0 ? `+${value}` : `${value}`;
 }
 
 /**
@@ -75,12 +87,14 @@ export function PersonalResultsView({ firebaseError, publicData }: PersonalResul
       setPersonalData(null);
       return;
     }
+
     const userUid = user.uid;
     let isCancelled = false;
 
     async function load() {
       setIsLoading(true);
       setLoadError("");
+
       try {
         const [account, keyDocument] = await Promise.all([
           loadPersonalAccount(userUid),
@@ -151,6 +165,7 @@ export function PersonalResultsView({ firebaseError, publicData }: PersonalResul
     event.preventDefault();
     setLoginError("");
     setIsSigningIn(true);
+
     try {
       await signInWithLoginId(loginId.trim(), password);
       setPassword("");
@@ -161,81 +176,30 @@ export function PersonalResultsView({ firebaseError, publicData }: PersonalResul
     }
   }
 
-  const matchRows = useMemo(() => {
-    if (!personalData) {
-      return [];
-    }
-    const rows: Array<{
-      tournamentId: string;
-      matchId: string;
-      matchOrder: number;
-      opponentId: string;
-      ownScore: number;
-      opponentScore: number;
-      isWin: boolean;
-      phaseLabel: string;
-    }> = [];
-
-    for (const tournament of personalData.tournaments) {
-      for (const match of tournament.publicData.matches) {
-        const isPlayer1 = match["player-1-id"] === personalData.playerId;
-        const isPlayer2 = match["player-2-id"] === personalData.playerId;
-        if (!isPlayer1 && !isPlayer2) {
-          continue;
-        }
-        const score = tournament.privateData.results[match["match-id"]];
-        if (!score) {
-          continue;
-        }
-        const opponentId = isPlayer1 ? match["player-2-id"] : match["player-1-id"];
-        const ownScore = isPlayer1 ? score[0] : score[1];
-        const opponentScore = isPlayer1 ? score[1] : score[0];
-        rows.push({
-          tournamentId: tournament.index["tournament-id"],
-          matchId: match["match-id"],
-          matchOrder: match["match-order"],
-          opponentId,
-          ownScore,
-          opponentScore,
-          isWin: ownScore > opponentScore,
-          phaseLabel: match.phase === "qualifying"
-            ? `${match.group}グループ・予選`
-            : match.round,
-        });
-      }
-    }
-    return rows.sort((left, right) => {
-      const leftTournament = personalData.tournaments.find((item) => item.index["tournament-id"] === left.tournamentId);
-      const rightTournament = personalData.tournaments.find((item) => item.index["tournament-id"] === right.tournamentId);
-      const dateDifference = (rightTournament?.index["held-on"] ?? "").localeCompare(leftTournament?.index["held-on"] ?? "");
-      return dateDifference || left.matchOrder - right.matchOrder;
-    });
-  }, [personalData]);
-
-  const adoptionStats = useMemo(() => {
-    if (!personalData) {
-      return [];
-    }
-    let totalBeys = 0;
-    const countByPart = new Map<string, number>();
-    for (const tournament of personalData.tournaments) {
-      for (const beys of Object.values(tournament.privateData["bey-entries"])) {
-        for (const bey of beys) {
-          totalBeys += 1;
-          for (const partId of bey.parts) {
-            countByPart.set(partId, (countByPart.get(partId) ?? 0) + 1);
-          }
-        }
-      }
-    }
-    return [...countByPart.entries()]
-      .map(([partId, count]) => ({
-        partId,
-        count,
-        rate: totalBeys ? Math.round((count / totalBeys) * 1000) / 10 : 0,
-      }))
-      .sort((left, right) => right.count - left.count || left.partId.localeCompare(right.partId));
-  }, [personalData]);
+  const matchRows = useMemo(
+    () => personalData ? buildPersonalMatchRows(personalData) : [],
+    [personalData],
+  );
+  const matchSummary = useMemo(
+    () => summarizePersonalMatches(matchRows),
+    [matchRows],
+  );
+  const ratingHistory = useMemo(
+    () => personalData
+      ? buildPersonalRatingHistory(personalData.tournaments, personalData.playerId)
+      : [],
+    [personalData],
+  );
+  const overview = useMemo(
+    () => personalData ? buildPersonalOverview(publicData, personalData, ratingHistory) : null,
+    [personalData, publicData, ratingHistory],
+  );
+  const adoptionStats = useMemo(
+    () => personalData
+      ? buildOwnPartUsage(personalData.tournaments, personalData.playerId)
+      : [],
+    [personalData],
+  );
 
   if (!user) {
     return (
@@ -257,23 +221,25 @@ export function PersonalResultsView({ firebaseError, publicData }: PersonalResul
     );
   }
 
-  const winCount = matchRows.filter((row) => row.isWin).length;
-  const winRate = matchRows.length ? Math.round((winCount / matchRows.length) * 1000) / 10 : 0;
   const rowsByTournament = new Map<string, typeof matchRows>();
   for (const row of matchRows) {
     const list = rowsByTournament.get(row.tournamentId) ?? [];
     list.push(row);
     rowsByTournament.set(row.tournamentId, list);
   }
+
   const tournamentById = new Map(
     personalData?.tournaments.map((tournament) => [tournament.index["tournament-id"], tournament]) ?? [],
   );
+  const publicName = personalData
+    ? playerNames.get(personalData.playerId) ?? personalData.playerId
+    : displayLoginId(user);
 
   return (
     <section className="page-section" aria-labelledby="personal-title">
       <header className="page-heading personal-heading">
         <div>
-          <p className="eyebrow">MY MATCHES</p>
+          <p className="eyebrow">MY PAGE</p>
           <h1 id="personal-title">マイページ</h1>
           <p className="signed-in-user">{displayLoginId(user)} としてログイン中</p>
         </div>
@@ -282,13 +248,65 @@ export function PersonalResultsView({ firebaseError, publicData }: PersonalResul
 
       {isLoading && <div className="data-panel loading-state">月別戦績データを読み込んでいます…</div>}
       {!!loadError && <p className="form-error" role="alert">{loadError}</p>}
-      {personalData && !isLoading && (
+
+      {personalData && overview && !isLoading && (
         <>
-          <div className="personal-stat-grid">
-            <article className="data-panel stat-card"><span>試合</span><strong>{matchRows.length}</strong></article>
-            <article className="data-panel stat-card"><span>勝利</span><strong>{winCount}</strong></article>
-            <article className="data-panel stat-card"><span>勝率</span><strong>{winRate}%</strong></article>
+          <article className="data-panel personal-profile-panel">
+            <div className="personal-profile-panel__identity">
+              <span>PLAYER PROFILE</span>
+              <h2>{publicName}</h2>
+              <small>参加大会と本人の戦績データから表示しています。</small>
+            </div>
+            <dl className="personal-profile-panel__metrics">
+              <div>
+                <dt>現在レート</dt>
+                <dd>{overview.standing?.rating ?? "—"}</dd>
+                {!!overview.standing && (
+                  <small className={overview.standing["rating-change"] > 0 ? "personal-value--up" : overview.standing["rating-change"] < 0 ? "personal-value--down" : ""}>
+                    前回比 {ratingChangeText(overview.standing["rating-change"])}
+                  </small>
+                )}
+              </div>
+              <div><dt>現在順位</dt><dd>{overview.standing ? `${overview.standing.rank}位` : "—"}</dd></div>
+              <div><dt>自己最高レート</dt><dd>{overview["peak-rating"] ?? "—"}</dd></div>
+              <div><dt>参加大会</dt><dd>{overview["tournament-count"]}回</dd></div>
+            </dl>
+          </article>
+
+          <div className="personal-stat-grid personal-stat-grid--expanded">
+            <article className="data-panel stat-card"><span>通算試合</span><strong>{matchSummary.matches}</strong><small>{matchSummary.wins}勝 {matchSummary.losses}敗</small></article>
+            <article className="data-panel stat-card"><span>通算勝率</span><strong>{matchSummary["win-rate"]}%</strong><small>{matchSummary.wins} / {matchSummary.matches}</small></article>
+            <article className="data-panel stat-card"><span>予選勝率</span><strong>{matchSummary.qualifying["win-rate"]}%</strong><small>{matchSummary.qualifying.wins}勝 {matchSummary.qualifying.losses}敗</small></article>
+            <article className="data-panel stat-card"><span>決勝勝率</span><strong>{matchSummary.final["win-rate"]}%</strong><small>{matchSummary.final.wins}勝 {matchSummary.final.losses}敗</small></article>
+            <article className="data-panel stat-card"><span>得点</span><strong>{matchSummary["points-for"]}</strong><small>失点 {matchSummary["points-against"]}</small></article>
+            <article className="data-panel stat-card"><span>得失点差</span><strong>{signedNumber(matchSummary["point-difference"])}</strong><small>全完了試合</small></article>
+            <article className="data-panel stat-card"><span>直近10試合</span><strong>{matchSummary.recent["win-rate"]}%</strong><small>{matchSummary.recent.wins}勝 {matchSummary.recent.losses}敗</small></article>
+            <article className="data-panel stat-card"><span>レート記録大会</span><strong>{ratingHistory.length}</strong><small>レート対象大会</small></article>
           </div>
+
+          <section className="personal-subsection">
+            <h2>レート推移</h2>
+            {!ratingHistory.length ? (
+              <div className="data-panel empty-state"><p>レート履歴はまだありません。</p></div>
+            ) : (
+              <div className="data-panel table-scroll">
+                <table className="ranking-table personal-rating-history-table">
+                  <thead><tr><th>開催日</th><th>大会</th><th>順位</th><th>大会後レート</th><th>変動</th></tr></thead>
+                  <tbody>{ratingHistory.map((row) => (
+                    <tr key={row.tournamentId}>
+                      <td>{formatHeldOn(row.heldOn)}</td>
+                      <th scope="row">{row.tournamentName}</th>
+                      <td>{row.placement ? `${row.placement}位` : "—"}</td>
+                      <td className="rating-number">{row.rating}</td>
+                      <td className={row.ratingChange > 0 ? "personal-value--up" : row.ratingChange < 0 ? "personal-value--down" : ""}>
+                        {ratingChangeText(row.ratingChange)}
+                      </td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
+          </section>
 
           <section className="personal-subsection">
             <h2>過去の戦績</h2>
@@ -299,16 +317,22 @@ export function PersonalResultsView({ firebaseError, publicData }: PersonalResul
                 {[...rowsByTournament.entries()].map(([tournamentId, rows]) => {
                   const tournament = tournamentById.get(tournamentId);
                   const ownBeys = tournament?.privateData["bey-entries"][personalData.playerId] ?? [];
+                  const wins = rows.filter((row) => row.isWin).length;
+                  const placementIndex = tournament?.publicData["placement-player-ids"].indexOf(personalData.playerId) ?? -1;
+                  const placement = placementIndex >= 0 ? placementIndex + 1 : null;
+
                   return (
                     <article className="data-panel personal-results-panel" key={tournamentId}>
                       <header className="personal-tournament-header">
                         <p>{tournament ? formatHeldOn(tournament.index["held-on"]) : ""}</p>
                         <h2>{tournament?.index["tournament-name"] ?? tournamentId}</h2>
-                        <span>{rows.length}試合</span>
+                        <span>{rows.length}試合 / {wins}勝{rows.length - wins}敗{placement ? ` / ${placement}位` : ""}</span>
                       </header>
                       <div className="registered-beys">
                         <strong>自分の登録ベイ</strong>
-                        {ownBeys.map((bey, index) => <span key={index}>#{index + 1} {beyText(bey, partNames)}</span>)}
+                        {ownBeys.length
+                          ? ownBeys.map((bey, index) => <span key={index}>#{index + 1} {beyText(bey, partNames)}</span>)
+                          : <span>この大会ではベイ登録なし</span>}
                       </div>
                       <div className="table-scroll">
                         <table className="personal-table">
@@ -321,7 +345,10 @@ export function PersonalResultsView({ firebaseError, publicData }: PersonalResul
                                 <th scope="row">{playerNames.get(row.opponentId) ?? row.opponentId}</th>
                                 <td>{row.ownScore} - {row.opponentScore}</td>
                                 <td><span className={row.isWin ? "result-badge result-badge--win" : "result-badge result-badge--loss"}>{row.isWin ? "勝ち" : "負け"}</span></td>
-                                <td>{opponentBeys.map((bey, index) => <span className="bey-line" key={index}>#{index + 1} {beyText(bey, partNames)}</span>)}</td>
+                                <td>{opponentBeys.length
+                                  ? opponentBeys.map((bey, index) => <span className="bey-line" key={index}>#{index + 1} {beyText(bey, partNames)}</span>)
+                                  : <span className="bey-line">登録なし</span>}
+                                </td>
                               </tr>
                             );
                           })}</tbody>
@@ -335,19 +362,24 @@ export function PersonalResultsView({ firebaseError, publicData }: PersonalResul
           </section>
 
           <section className="personal-subsection">
-            <h2>採用ベイ統計</h2>
-            <div className="data-panel table-scroll">
-              <table className="ranking-table">
-                <thead><tr><th>パーツ</th><th>採用ベイ数</th><th>採用率</th></tr></thead>
-                <tbody>{adoptionStats.map((stat) => (
-                  <tr key={stat.partId}>
-                    <th scope="row">{partNames.get(stat.partId) ?? stat.partId}</th>
-                    <td>{stat.count}</td>
-                    <td>{stat.rate}%</td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
+            <h2>自分の採用パーツ</h2>
+            <p className="personal-subsection-note">本人が大会で登録したベイだけを集計しています。</p>
+            {!adoptionStats.length ? (
+              <div className="data-panel empty-state"><p>ベイ登録データはまだありません。</p></div>
+            ) : (
+              <div className="data-panel table-scroll">
+                <table className="ranking-table">
+                  <thead><tr><th>パーツ</th><th>採用ベイ数</th><th>採用率</th></tr></thead>
+                  <tbody>{adoptionStats.map((stat) => (
+                    <tr key={stat.partId}>
+                      <th scope="row">{partNames.get(stat.partId) ?? stat.partId}</th>
+                      <td>{stat.count}</td>
+                      <td>{stat.rate}%</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
           </section>
         </>
       )}

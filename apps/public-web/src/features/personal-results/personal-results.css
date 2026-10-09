@@ -1,0 +1,164 @@
+/* v5.8.0 My Page expansion */
+
+.personal-profile-panel {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.7fr) minmax(0, 1.3fr);
+  gap: 28px;
+  padding: clamp(22px, 4vw, 34px);
+  margin-bottom: 16px;
+  background:
+    linear-gradient(110deg, rgb(255 157 0 / 10%), transparent 38%),
+    var(--panel);
+}
+
+.personal-profile-panel__identity {
+  display: grid;
+  align-content: center;
+  gap: 7px;
+}
+
+.personal-profile-panel__identity > span {
+  color: var(--orange);
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+}
+
+.personal-profile-panel__identity h2 {
+  margin: 0;
+  color: var(--white);
+  font-size: clamp(1.6rem, 4vw, 2.7rem);
+  line-height: 1.08;
+}
+
+.personal-profile-panel__identity small,
+.personal-profile-panel__metrics small,
+.stat-card small {
+  color: var(--gray);
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+
+.personal-profile-panel__metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  border: 1px solid var(--line);
+}
+
+.personal-profile-panel__metrics > div {
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  min-height: 112px;
+  padding: 16px;
+  border-right: 1px solid var(--line);
+}
+
+.personal-profile-panel__metrics > div:last-child {
+  border-right: 0;
+}
+
+.personal-profile-panel__metrics dt {
+  color: var(--gray);
+  font-size: 0.66rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+}
+
+.personal-profile-panel__metrics dd {
+  margin: 0;
+  color: var(--white);
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: clamp(1.45rem, 2.8vw, 2rem);
+  letter-spacing: 0.03em;
+}
+
+.personal-stat-grid--expanded {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.personal-stat-grid--expanded .stat-card {
+  min-height: 120px;
+}
+
+.personal-stat-grid--expanded .stat-card strong {
+  font-size: clamp(1.8rem, 3.5vw, 2.35rem);
+}
+
+.personal-value--up {
+  color: var(--positive) !important;
+  font-weight: 900;
+}
+
+.personal-value--down {
+  color: var(--negative) !important;
+  font-weight: 900;
+}
+
+.personal-rating-history-table {
+  min-width: 680px;
+}
+
+.personal-rating-history-table td,
+.personal-rating-history-table th {
+  white-space: nowrap;
+}
+
+.personal-subsection-note {
+  margin: -5px 0 0 48px;
+  color: var(--gray);
+  font-size: 0.74rem;
+  line-height: 1.6;
+}
+
+@media (max-width: 1100px) {
+  .personal-profile-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .personal-profile-panel__metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .personal-profile-panel__metrics > div:nth-child(2) {
+    border-right: 0;
+  }
+
+  .personal-profile-panel__metrics > div:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .personal-stat-grid--expanded {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .personal-profile-panel {
+    gap: 18px;
+    padding: 18px;
+  }
+
+  .personal-profile-panel__metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .personal-profile-panel__metrics > div {
+    min-height: 92px;
+    padding: 13px;
+  }
+
+  .personal-profile-panel__metrics dd {
+    font-size: 1.35rem;
+  }
+
+  .personal-stat-grid--expanded {
+    grid-template-columns: 1fr;
+  }
+
+  .personal-subsection-note {
+    margin-left: 0;
+  }
+}

@@ -1,6 +1,83 @@
-import type { PublicDataBundle } from "@public/lib/publicData";
+import type {
+  MonthlyTournamentEntry,
+  MonthlyTournamentPrivateEntry,
+  PublicTournamentIndexEntry,
+} from "@shared/types";
+import type {
+  DerivedRankingEntry,
+  PublicDataBundle,
+} from "@public/lib/publicData";
 
 export interface PersonalResultsViewProps {
   firebaseError: string;
   publicData: PublicDataBundle;
 }
+
+export interface LoadedTournamentData {
+  index: PublicTournamentIndexEntry;
+  publicData: MonthlyTournamentEntry;
+  privateData: MonthlyTournamentPrivateEntry;
+}
+
+export interface LoadedPersonalData {
+  playerId: string;
+  tournaments: LoadedTournamentData[];
+}
+
+export interface PersonalMatchRow {
+  tournamentId: string;
+  heldOn: string;
+  matchId: string;
+  matchOrder: number;
+  opponentId: string;
+  ownScore: number;
+  opponentScore: number;
+  isWin: boolean;
+  phase: "qualifying" | "final";
+  phaseLabel: string;
+}
+
+export interface PersonalRecordSummary {
+  matches: number;
+  wins: number;
+  losses: number;
+  "win-rate": number;
+}
+
+export interface PersonalMatchSummary extends PersonalRecordSummary {
+  qualifying: PersonalRecordSummary;
+  final: PersonalRecordSummary;
+  recent: PersonalRecordSummary;
+  "points-for": number;
+  "points-against": number;
+  "point-difference": number;
+}
+
+export interface PersonalStanding {
+  rank: number;
+  rating: number;
+  "rating-change": number;
+}
+
+export interface PersonalRatingHistoryRow {
+  tournamentId: string;
+  tournamentName: string;
+  heldOn: string;
+  rating: number;
+  ratingChange: number;
+  placement: number | null;
+}
+
+export interface PersonalPartUsageRow {
+  partId: string;
+  count: number;
+  rate: number;
+}
+
+export interface PersonalOverview {
+  standing: PersonalStanding | null;
+  "peak-rating": number | null;
+  "tournament-count": number;
+}
+
+export type PersonalRankingEntry = DerivedRankingEntry;
