@@ -5,14 +5,8 @@ export interface ParticipantRosterParticipant {
   "player-name": string;
 }
 
-export interface ParticipantRosterPage {
-  "page-number": number;
-  rows: Array<ParticipantRosterParticipant | null>;
-}
-
 export interface ParticipantRosterSheetProps {
   participants: ParticipantRosterParticipant[];
-  rowsPerPage: number;
 }
 
 export interface StandaloneLeagueConfig {

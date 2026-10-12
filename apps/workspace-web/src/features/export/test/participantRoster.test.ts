@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PlayerRecord } from "@shared/types";
 import {
-  buildParticipantRosterPages,
   buildParticipantRosterParticipants,
+  buildParticipantRosterRows,
 } from "../participantRoster";
 
 function player(managementId: string, playerName: string): PlayerRecord {
@@ -37,19 +37,24 @@ describe("participantRoster", () => {
       .toEqual(["ガンマ", "アルファ", "ベータ"]);
   });
 
-  it("指定人数ごとに改ページし、最終ページを空欄行で補う", () => {
-    const participants = [
-      { "management-id": "p-1", "player-name": "A" },
-      { "management-id": "p-2", "player-name": "B" },
-      { "management-id": "p-3", "player-name": "C" },
-    ];
+  it("人数に関係なく21枠で作成し、22人目以降は名簿へ載せない", () => {
+    const small = Array.from({ length: 17 }, (_, index) => ({
+      "management-id": `p-${index + 1}`,
+      "player-name": `P${index + 1}`,
+    }));
+    const large = Array.from({ length: 28 }, (_, index) => ({
+      "management-id": `p-${index + 1}`,
+      "player-name": `P${index + 1}`,
+    }));
 
-    const pages = buildParticipantRosterPages(participants, 2);
+    const smallRows = buildParticipantRosterRows(small);
+    const largeRows = buildParticipantRosterRows(large);
 
-    expect(pages).toHaveLength(2);
-    expect(pages[0].rows).toHaveLength(2);
-    expect(pages[1].rows).toHaveLength(2);
-    expect(pages[1].rows[0]?.["player-name"]).toBe("C");
-    expect(pages[1].rows[1]).toBeNull();
+    expect(smallRows).toHaveLength(21);
+    expect(smallRows[16]?.["player-name"]).toBe("P17");
+    expect(smallRows[17]).toBeNull();
+    expect(smallRows[20]).toBeNull();
+    expect(largeRows).toHaveLength(21);
+    expect(largeRows[20]?.["player-name"]).toBe("P21");
   });
 });

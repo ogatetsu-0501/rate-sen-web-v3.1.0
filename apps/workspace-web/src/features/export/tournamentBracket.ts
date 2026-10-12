@@ -58,8 +58,21 @@ function pairLabels(labels: string[], roundLabel: string): TournamentBracketRoun
   return { "round-label": roundLabel, matches };
 }
 
-function nextWinnerLabels(matchCount: number): string[] {
-  return Array.from({ length: matchCount }, (_, index) => `勝者${index + 1}`);
+function seededRoundLabel(slotCount: number, earlyRoundNumber: number): string {
+  if (slotCount === 2) {
+    return "決勝";
+  }
+  if (slotCount === 4) {
+    return "準決勝";
+  }
+  if (slotCount === 8) {
+    return "準々決勝";
+  }
+  return `${earlyRoundNumber}回戦`;
+}
+
+function winnerLabels(round: TournamentBracketRoundTemplate): string[] {
+  return round.matches.map((_, index) => `${round["round-label"]}${index + 1}勝者`);
 }
 
 function seededTournamentTemplate(participantCount: number): TournamentBracketTemplate {
@@ -68,17 +81,19 @@ function seededTournamentTemplate(participantCount: number): TournamentBracketTe
   const firstLabels = seedOrder.map((seed) => seed <= participantCount ? `S${seed}` : "BYE");
   const rounds: TournamentBracketRoundTemplate[] = [];
   let labels = firstLabels;
-  let roundNumber = 1;
+  let earlyRoundNumber = 1;
 
   while (labels.length >= 2) {
-    const roundLabel = labels.length === 2 ? "決勝" : `R${roundNumber}`;
+    const roundLabel = seededRoundLabel(labels.length, earlyRoundNumber);
     const round = pairLabels(labels, roundLabel);
     rounds.push(round);
     if (labels.length === 2) {
       break;
     }
-    labels = nextWinnerLabels(round.matches.length);
-    roundNumber += 1;
+    labels = winnerLabels(round);
+    if (labels.length > 8) {
+      earlyRoundNumber += 1;
+    }
   }
 
   return {

@@ -2135,14 +2135,31 @@ button { touch-action: manipulation; }
 }
 
 
+
+@media print {
+  body.print-participant-roster .participant-roster-sheet[data-row-count] {
+    break-after: avoid-page;
+    page-break-after: avoid;
+  }
+
+  body.print-participant-roster .participant-roster-sheet[data-row-count="30"] .participant-roster-table td,
+  body.print-participant-roster .participant-roster-sheet[data-row-count="31"] .participant-roster-table td,
+  body.print-participant-roster .participant-roster-sheet[data-row-count="32"] .participant-roster-table td,
+  body.print-participant-roster .participant-roster-sheet[data-row-count="33"] .participant-roster-table td,
+  body.print-participant-roster .participant-roster-sheet[data-row-count="34"] .participant-roster-table td,
+  body.print-participant-roster .participant-roster-sheet[data-row-count="35"] .participant-roster-table td {
+    font-size: 7pt;
+  }
+}
+
 /* --------------------------------------------------------------------------
-   v5.5.9: 帳票ごとの印刷切り替えとトーナメント表
+   帳票ごとの印刷切り替えとトーナメント表
    -------------------------------------------------------------------------- */
 .tournament-bracket-sheet {
   box-sizing: border-box;
-  width: min(100%, 1180px);
+  width: min(100%, 1280px);
   margin: 18px auto 0;
-  padding: 16px;
+  padding: 18px;
   border: 1px solid #c9ced6;
   border-radius: 8px;
   background: #fff;
@@ -2154,13 +2171,14 @@ button { touch-action: manipulation; }
   align-items: end;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .tournament-bracket-sheet__header h3,
 .tournament-bracket-sheet__header strong,
 .tournament-bracket-round h4,
-.tournament-bracket-third-place h4 {
+.tournament-bracket-third-place h4,
+.tournament-bracket-sixteen h4 {
   margin: 0;
 }
 
@@ -2168,15 +2186,26 @@ button { touch-action: manipulation; }
   font-size: 1.2rem;
 }
 
+.tournament-bracket-sheet__header > div {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+
 .tournament-bracket-sheet__header strong {
   font-size: 1rem;
+}
+
+.tournament-bracket-sheet__header small {
+  color: #6b7280;
+  font-size: 0.7rem;
 }
 
 .tournament-bracket-sheet__rounds {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(150px, 1fr);
-  gap: 18px;
+  grid-auto-columns: minmax(180px, 1fr);
+  gap: 28px;
   align-items: stretch;
 }
 
@@ -2187,7 +2216,8 @@ button { touch-action: manipulation; }
 }
 
 .tournament-bracket-round h4,
-.tournament-bracket-third-place h4 {
+.tournament-bracket-third-place h4,
+.tournament-bracket-sixteen h4 {
   margin-bottom: 7px;
   color: #596273;
   font-size: 0.75rem;
@@ -2195,34 +2225,30 @@ button { touch-action: manipulation; }
   text-align: center;
 }
 
-.tournament-bracket-round__matches {
+.tournament-bracket-round__matches,
+.tournament-bracket-sixteen__matches {
+  min-height: 0;
   display: flex;
   flex-direction: column;
   justify-content: space-around;
-  gap: 8px;
-  min-height: 0;
+}
+
+.tournament-bracket-round__matches {
+  gap: 10px;
 }
 
 .tournament-bracket-match {
   position: relative;
   display: grid;
   gap: 2px;
-}
-
-.tournament-bracket-round:not(:last-child) .tournament-bracket-match::after {
-  position: absolute;
-  top: 50%;
-  right: -18px;
-  width: 18px;
-  border-top: 1px solid #8a929e;
-  content: "";
+  min-width: 0;
 }
 
 .tournament-bracket-slot {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 28px;
-  min-height: 34px;
+  grid-template-columns: minmax(0, 1fr) 42px 42px;
+  min-height: 38px;
   border: 1px solid #20242b;
   background: #fff;
 }
@@ -2232,10 +2258,14 @@ button { touch-action: manipulation; }
   top: 2px;
   left: 4px;
   z-index: 1;
-  color: #c6cbd2;
-  font-size: 0.58rem;
+  max-width: calc(100% - 88px);
+  overflow: hidden;
+  color: #9aa1aa;
+  font-size: 0.56rem;
   font-weight: 900;
   line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -2244,17 +2274,161 @@ button { touch-action: manipulation; }
   border-right: 1px solid #20242b;
 }
 
+.tournament-bracket-slot__result,
 .tournament-bracket-slot__score {
-  display: block;
+  display: grid;
+  place-items: center;
+  border-right: 1px solid #20242b;
+  color: #a0a5ad;
+}
+
+.tournament-bracket-slot__score {
+  border-right: 0;
+}
+
+.tournament-bracket-slot__result small,
+.tournament-bracket-slot__score small {
+  font-size: 0.48rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.tournament-bracket-match--connect-right .tournament-bracket-slot::after,
+.tournament-bracket-match--connect-left .tournament-bracket-slot::before {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  border-top: 2px solid #aeb2b8;
+  content: "";
+}
+
+.tournament-bracket-match--connect-right .tournament-bracket-slot::after {
+  right: -15px;
+}
+
+.tournament-bracket-match--connect-left .tournament-bracket-slot::before {
+  left: -15px;
+}
+
+.tournament-bracket-match--connect-right::before,
+.tournament-bracket-match--connect-left::before {
+  position: absolute;
+  top: 25%;
+  height: 50%;
+  border-color: #aeb2b8;
+  content: "";
+}
+
+.tournament-bracket-match--connect-right::before {
+  right: -15px;
+  border-right: 2px solid #aeb2b8;
+}
+
+.tournament-bracket-match--connect-left::before {
+  left: -15px;
+  border-left: 2px solid #aeb2b8;
+}
+
+.tournament-bracket-match--connect-right::after,
+.tournament-bracket-match--connect-left::after {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  border-top: 2px solid #aeb2b8;
+  content: "";
+}
+
+.tournament-bracket-match--connect-right::after {
+  right: -29px;
+}
+
+.tournament-bracket-match--connect-left::after {
+  left: -29px;
 }
 
 .tournament-bracket-third-place {
-  width: min(300px, 40%);
-  margin: 14px auto 0;
+  width: min(360px, 44%);
+  margin: 18px auto 0;
+}
+
+.tournament-bracket-sixteen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 0.42fr) minmax(0, 1fr);
+  gap: 28px;
+  min-height: 640px;
+}
+
+.tournament-bracket-sixteen__side {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+  min-width: 0;
+}
+
+.tournament-bracket-sixteen__column {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+}
+
+.tournament-bracket-sixteen__matches {
+  height: 100%;
+  gap: 8px;
+}
+
+.tournament-bracket-sixteen__center {
+  align-self: stretch;
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+  align-content: center;
+  gap: 14px;
+  min-width: 0;
+  padding-top: 18%;
+}
+
+.tournament-bracket-winner {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+  text-align: center;
+}
+
+.tournament-bracket-winner span {
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+}
+
+.tournament-bracket-winner strong {
+  display: block;
+  height: 42px;
+  border: 2px solid #20242b;
+  background: #fafafa;
+}
+
+.tournament-bracket-placements {
+  align-self: end;
+  display: grid;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.tournament-bracket-placement {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  min-height: 30px;
+  border: 1px solid #20242b;
+}
+
+.tournament-bracket-placement strong {
+  display: grid;
+  place-items: center;
+  border-right: 1px solid #20242b;
+  background: #f1f2f4;
+  font-size: 0.68rem;
 }
 
 @media print {
-  /* 通常印刷では、選択していない帳票を混在させません。 */
   body.print-league-sheets .participant-roster-sheets,
   body.print-league-sheets .tournament-bracket-sheet,
   body.print-tournament-bracket .participant-roster-sheets,
@@ -2281,11 +2455,13 @@ button { touch-action: manipulation; }
   body.print-tournament-bracket .tournament-bracket-sheet {
     box-sizing: border-box;
     width: calc(100% - 4mm);
-    height: 186mm;
+    max-width: calc(100% - 4mm);
+    height: 182mm;
+    max-height: 182mm;
     margin: 0 auto;
-    padding: 4mm;
+    padding: 3mm;
     overflow: hidden;
-    grid-template-rows: 10mm minmax(0, 1fr) auto;
+    grid-template-rows: 9mm minmax(0, 1fr);
     border: 0;
     border-radius: 0;
     break-inside: avoid-page;
@@ -2294,29 +2470,35 @@ button { touch-action: manipulation; }
 
   body.print-tournament-bracket .tournament-bracket-sheet__header {
     margin: 0;
-    padding: 0 0 1.5mm;
+    padding: 0 0 1mm;
   }
 
   body.print-tournament-bracket .tournament-bracket-sheet__header h3 {
-    font-size: 12pt;
+    font-size: 11pt;
   }
 
   body.print-tournament-bracket .tournament-bracket-sheet__header strong {
-    font-size: 9pt;
+    font-size: 8pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet__header small {
+    color: #555;
+    font-size: 5pt;
   }
 
   body.print-tournament-bracket .tournament-bracket-sheet__rounds {
     min-height: 0;
     height: 100%;
     grid-auto-columns: minmax(0, 1fr);
-    gap: 4mm;
+    gap: 7mm;
   }
 
   body.print-tournament-bracket .tournament-bracket-round h4,
-  body.print-tournament-bracket .tournament-bracket-third-place h4 {
+  body.print-tournament-bracket .tournament-bracket-third-place h4,
+  body.print-tournament-bracket .tournament-bracket-sixteen h4 {
     margin-bottom: 1mm;
     color: #000;
-    font-size: 6.5pt;
+    font-size: 6pt;
   }
 
   body.print-tournament-bracket .tournament-bracket-round__matches {
@@ -2326,45 +2508,142 @@ button { touch-action: manipulation; }
 
   body.print-tournament-bracket .tournament-bracket-slot {
     min-height: 0;
-    height: 7.2mm;
-    grid-template-columns: minmax(0, 1fr) 8mm;
+    height: 7mm;
+    grid-template-columns: minmax(0, 1fr) 7mm 7mm;
     border: 0.3mm solid #000;
   }
 
   body.print-tournament-bracket .tournament-bracket-slot__hint {
-    top: 0.6mm;
-    left: 1mm;
-    color: #c7c7c7;
-    font-size: 5.2pt;
+    top: 0.45mm;
+    left: 0.7mm;
+    max-width: calc(100% - 15mm);
+    color: #777;
+    font-size: 4.2pt;
   }
 
-  body.print-tournament-bracket .tournament-bracket-sheet[data-max-match-count="8"] .tournament-bracket-slot {
-    height: 5.8mm;
+  body.print-tournament-bracket .tournament-bracket-slot__name,
+  body.print-tournament-bracket .tournament-bracket-slot__result {
+    border-right: 0.3mm solid #000;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-slot__result small,
+  body.print-tournament-bracket .tournament-bracket-slot__score small {
+    color: #777;
+    font-size: 3.7pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-match--connect-right .tournament-bracket-slot::after,
+  body.print-tournament-bracket .tournament-bracket-match--connect-left .tournament-bracket-slot::before,
+  body.print-tournament-bracket .tournament-bracket-match--connect-right::after,
+  body.print-tournament-bracket .tournament-bracket-match--connect-left::after {
+    width: 3.5mm;
+    border-top: 0.45mm solid #888;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-match--connect-right .tournament-bracket-slot::after,
+  body.print-tournament-bracket .tournament-bracket-match--connect-right::before {
+    right: -3.7mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-match--connect-left .tournament-bracket-slot::before,
+  body.print-tournament-bracket .tournament-bracket-match--connect-left::before {
+    left: -3.7mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-match--connect-right::before,
+  body.print-tournament-bracket .tournament-bracket-match--connect-left::before {
+    border-width: 0.45mm;
+    border-color: #888;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-match--connect-right::after {
+    right: -7.2mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-match--connect-left::after {
+    left: -7.2mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-third-place {
+    width: 58mm;
+    margin: 2mm auto 0;
   }
 
   body.print-tournament-bracket .tournament-bracket-sheet[data-max-match-count="16"] .tournament-bracket-slot {
     height: 4mm;
-    grid-template-columns: minmax(0, 1fr) 6mm;
+    grid-template-columns: minmax(0, 1fr) 5mm 5mm;
   }
 
   body.print-tournament-bracket .tournament-bracket-sheet[data-max-match-count="16"] .tournament-bracket-slot__hint {
-    top: 0.35mm;
-    font-size: 4pt;
+    font-size: 3.2pt;
   }
 
-  body.print-tournament-bracket .tournament-bracket-slot__name {
+  body.print-tournament-bracket .tournament-bracket-sixteen {
+    grid-template-columns: minmax(0, 1fr) 43mm minmax(0, 1fr);
+    gap: 7mm;
+    min-height: 0;
+    height: 100%;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sixteen__side {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7mm;
+    min-height: 0;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sixteen__column,
+  body.print-tournament-bracket .tournament-bracket-sixteen__matches {
+    min-height: 0;
+    height: 100%;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sixteen__matches {
+    gap: 1mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sixteen .tournament-bracket-slot {
+    height: 6mm;
+    grid-template-columns: minmax(0, 1fr) 5.8mm 5.8mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sixteen .tournament-bracket-slot__hint {
+    max-width: calc(100% - 12mm);
+    font-size: 3.8pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sixteen__center {
+    gap: 2mm;
+    padding-top: 20%;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-winner {
+    gap: 0.8mm;
+    margin-top: 1mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-winner span {
+    font-size: 5pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-winner strong {
+    height: 9mm;
+    border: 0.5mm solid #000;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-placements {
+    gap: 1mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-placement {
+    grid-template-columns: 7mm minmax(0, 1fr);
+    min-height: 6mm;
+    border: 0.3mm solid #000;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-placement strong {
     border-right: 0.3mm solid #000;
-  }
-
-  body.print-tournament-bracket .tournament-bracket-round:not(:last-child) .tournament-bracket-match::after {
-    right: -4mm;
-    width: 4mm;
-    border-top: 0.3mm solid #777;
-  }
-
-  body.print-tournament-bracket .tournament-bracket-third-place {
-    width: 54mm;
-    margin: 2mm auto 0;
+    background: #fff;
+    font-size: 4.5pt;
   }
 }
 

@@ -3,14 +3,13 @@ import { describe, expect, it } from "vitest";
 import { ParticipantRosterSheet } from "../ParticipantRosterSheet";
 
 describe("ParticipantRosterSheet", () => {
-  it("大会情報なしで受付に必要な列と12桁のブレーダーID記入欄を表示する", () => {
+  it("選択人数に関係なく1枚の名簿として必要な列を表示する", () => {
     const { container } = render(
       <ParticipantRosterSheet
         participants={[
           { "management-id": "p-1", "player-name": "アルファ" },
           { "management-id": "p-2", "player-name": "ベータ" },
         ]}
-        rowsPerPage={10}
       />,
     );
 
@@ -22,9 +21,11 @@ describe("ParticipantRosterSheet", () => {
     expect(screen.getByText("ブレーダーID（12桁）")).toBeInTheDocument();
     expect(screen.getByText("アルファ")).toBeInTheDocument();
     expect(screen.getByText("ベータ")).toBeInTheDocument();
+    expect(screen.getByText("1 / 1")).toBeInTheDocument();
 
+    const sheets = container.querySelectorAll(".participant-roster-sheet");
     const idWriteSpaces = container.querySelectorAll(".participant-roster-table__id-write-space");
-    expect(idWriteSpaces).toHaveLength(10);
-    expect(container.querySelector(".participant-roster-table__id-digit")).toBeNull();
+    expect(sheets).toHaveLength(1);
+    expect(idWriteSpaces).toHaveLength(21);
   });
 });

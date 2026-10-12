@@ -47,6 +47,11 @@ describe("buildTournamentBracketTemplate", () => {
     }));
     const firstRoundSlots = template?.rounds[0]?.matches.flatMap((match) => match.slots);
     expect(firstRoundSlots).toEqual(["S1", "S8", "S4", "S5", "S2", "S7", "S3", "S6"]);
+    expect(template?.rounds.map((round) => round["round-label"])).toEqual([
+      "準々決勝",
+      "準決勝",
+      "決勝",
+    ]);
   });
 });
 
@@ -61,5 +66,10 @@ describe("buildTournamentBracketTemplateForSpec", () => {
     const template = buildTournamentBracketTemplateForSpec("seeded", 8);
     const firstRoundSlots = template.rounds[0]?.matches.flatMap((match) => match.slots);
     expect(firstRoundSlots).toEqual(["S1", "S8", "S4", "S5", "S2", "S7", "S3", "S6"]);
+    expect(template.rounds.map((round) => round["round-label"])).toEqual([
+      "準々決勝",
+      "準決勝",
+      "決勝",
+    ]);
   });
 });

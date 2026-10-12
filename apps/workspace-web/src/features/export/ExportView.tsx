@@ -5,9 +5,7 @@ import { ParticipantRosterSheet } from "./ParticipantRosterSheet";
 import { TournamentBracketSheet } from "./TournamentBracketSheet";
 import {
   buildParticipantRosterParticipants,
-  DEFAULT_PARTICIPANT_ROSTER_ROWS_PER_PAGE,
-  MAX_PARTICIPANT_ROSTER_ROWS_PER_PAGE,
-  MIN_PARTICIPANT_ROSTER_ROWS_PER_PAGE,
+  PARTICIPANT_ROSTER_ROW_COUNT,
 } from "./participantRoster";
 import {
   availableStandaloneLeagueMatchCounts,
@@ -37,17 +35,6 @@ const PRINT_LEAGUE_CLASS = "print-league-sheets";
 const PRINT_BRACKET_CLASS = "print-tournament-bracket";
 const DEFAULT_BRACKET_SPEC: TournamentBracketSpec = "three-league-standard";
 const DEFAULT_SEEDED_PARTICIPANT_COUNT = 16;
-
-function participantRosterRowsPerPageOptions(): number[] {
-  const optionCount = MAX_PARTICIPANT_ROSTER_ROWS_PER_PAGE
-    - MIN_PARTICIPANT_ROSTER_ROWS_PER_PAGE
-    + 1;
-
-  return Array.from(
-    { length: optionCount },
-    (_, index) => MIN_PARTICIPANT_ROSTER_ROWS_PER_PAGE + index,
-  );
-}
 
 function participantCountOptions(): number[] {
   const optionCount = MAX_STANDALONE_LEAGUE_PARTICIPANTS
@@ -79,11 +66,6 @@ export function ExportView({ players }: ExportViewProps) {
   const [seededParticipantCount, setSeededParticipantCount] = useState(DEFAULT_SEEDED_PARTICIPANT_COUNT);
   const [generatedBracket, setGeneratedBracket] = useState<TournamentBracketTemplate | null>(null);
   const [selectedRosterParticipantIds, setSelectedRosterParticipantIds] = useState<string[]>([]);
-  const [rosterRowsPerPage, setRosterRowsPerPage] = useState(
-    DEFAULT_PARTICIPANT_ROSTER_ROWS_PER_PAGE,
-  );
-
-  const rosterRowsPerPageOptions = participantRosterRowsPerPageOptions();
   const leagueParticipantCountOptions = participantCountOptions();
   const rosterParticipantIdSet = useMemo(() => {
     return new Set(selectedRosterParticipantIds);
@@ -185,14 +167,20 @@ export function ExportView({ players }: ExportViewProps) {
   function toggleRosterParticipant(playerId: string) {
     setSelectedRosterParticipantIds((currentIds) => {
       const hasPlayer = currentIds.includes(playerId);
-      return hasPlayer
-        ? currentIds.filter((candidateId) => candidateId !== playerId)
-        : currentIds.concat(playerId);
+      if (hasPlayer) {
+        return currentIds.filter((candidateId) => candidateId !== playerId);
+      }
+      if (currentIds.length >= PARTICIPANT_ROSTER_ROW_COUNT) {
+        return currentIds;
+      }
+      return currentIds.concat(playerId);
     });
   }
 
   function selectAllRosterParticipants() {
-    setSelectedRosterParticipantIds(players.map((player) => player["management-id"]));
+    setSelectedRosterParticipantIds(players
+      .slice(0, PARTICIPANT_ROSTER_ROW_COUNT)
+      .map((player) => player["management-id"]));
   }
 
   function clearRosterParticipants() {
@@ -280,7 +268,7 @@ export function ExportView({ players }: ExportViewProps) {
         <section className="export-tool-card">
           <div>
             <h3>トーナメント表</h3>
-            <p>決勝進出仕様を選び、名前・スコア記入欄付きのA4横トーナメント表を作成します。</p>
+            <p>決勝進出仕様を選び、名前・勝敗・得点記入欄付きのA4横トーナメント表を作成します。</p>
           </div>
           <label className="export-tool-card__select">
             <span>トーナメント仕様</span>
@@ -323,17 +311,7 @@ export function ExportView({ players }: ExportViewProps) {
             <p>大会とは独立して参加者を選択し、受付用名簿をA4縦で作成します。</p>
           </div>
           <div className="export-roster-toolbar">
-            <label className="export-tool-card__select">
-              <span>1枚あたりの人数</span>
-              <select
-                value={rosterRowsPerPage}
-                onChange={(event) => setRosterRowsPerPage(Number(event.target.value))}
-              >
-                {rosterRowsPerPageOptions.map((rowsPerPage) => (
-                  <option value={rowsPerPage} key={rowsPerPage}>{rowsPerPage}人 / 枚</option>
-                ))}
-              </select>
-            </label>
+            <p className="field-note">A4縦1枚に21名分の枠を固定で作成します。選択できる参加者は最大21名です。</p>
             <div className="export-tool-actions">
               {!!players.length && (
                 <button className="secondary-action" type="button" onClick={selectAllRosterParticipants}>
@@ -353,6 +331,10 @@ export function ExportView({ players }: ExportViewProps) {
                 <input
                   type="checkbox"
                   checked={rosterParticipantIdSet.has(player["management-id"])}
+                  disabled={
+                    selectedRosterParticipantIds.length >= PARTICIPANT_ROSTER_ROW_COUNT
+                    && !rosterParticipantIdSet.has(player["management-id"])
+                  }
                   onChange={() => toggleRosterParticipant(player["management-id"])}
                 />
                 <span>{player["management-id"]}｜{player["player-name"]}</span>
@@ -410,12 +392,9 @@ export function ExportView({ players }: ExportViewProps) {
               <p className="section-kicker">ROSTER PREVIEW</p>
               <h3>参加者名簿</h3>
             </div>
-            <span>{rosterRowsPerPage}人 / 枚</span>
+            <span>A4縦 1枚</span>
           </div>
-          <ParticipantRosterSheet
-            participants={rosterParticipants}
-            rowsPerPage={rosterRowsPerPage}
-          />
+          <ParticipantRosterSheet participants={rosterParticipants} />
         </>
       )}
     </section>
