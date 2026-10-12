@@ -1,0 +1,148 @@
+/*
+ * Sample-inspired symmetric tournament layout.
+ * The existing slot/match styles remain the single source of truth for entry fields.
+ */
+.tournament-bracket-bilateral {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 0.38fr) minmax(0, 1fr);
+  gap: 28px;
+  min-height: 640px;
+}
+
+.tournament-bracket-bilateral__side {
+  display: grid;
+  gap: 28px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tournament-bracket-bilateral__column {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.tournament-bracket-bilateral__column h4,
+.tournament-bracket-bilateral__center h4,
+.tournament-bracket-bilateral__third-place h4 {
+  margin: 0 0 7px;
+  color: #596273;
+  font-size: 0.75rem;
+  font-weight: 900;
+  text-align: center;
+}
+
+.tournament-bracket-bilateral__matches {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 8px;
+}
+
+.tournament-bracket-bilateral__empty {
+  visibility: hidden;
+}
+
+.tournament-bracket-bilateral__center {
+  align-self: stretch;
+  display: grid;
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+  align-content: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding-top: 13%;
+}
+
+.tournament-bracket-bilateral__third-place {
+  margin-top: 4px;
+}
+
+.tournament-bracket-bilateral .tournament-bracket-placements {
+  align-self: end;
+}
+
+@media print {
+  body.print-tournament-bracket .tournament-bracket-bilateral {
+    grid-template-columns: minmax(0, 1fr) 40mm minmax(0, 1fr);
+    gap: 7mm;
+    min-height: 0;
+    height: 100%;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-bilateral__side {
+    gap: 7mm;
+    min-height: 0;
+    height: 100%;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-bilateral__column,
+  body.print-tournament-bracket .tournament-bracket-bilateral__matches {
+    min-height: 0;
+    height: 100%;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-bilateral__matches {
+    gap: 1mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-bilateral__column h4,
+  body.print-tournament-bracket .tournament-bracket-bilateral__center h4,
+  body.print-tournament-bracket .tournament-bracket-bilateral__third-place h4 {
+    margin-bottom: 1mm;
+    color: #000;
+    font-size: 6pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-bilateral .tournament-bracket-slot {
+    height: 6mm;
+    grid-template-columns: minmax(0, 1fr) 5.8mm 5.8mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-bilateral .tournament-bracket-slot__hint {
+    max-width: calc(100% - 12mm);
+    font-size: 3.8pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-bilateral__center {
+    gap: 1.5mm;
+    padding-top: 14%;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-bilateral__third-place {
+    margin-top: 0.5mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-bilateral .tournament-bracket-winner {
+    gap: 0.7mm;
+    margin-top: 0.5mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-bilateral .tournament-bracket-winner span {
+    font-size: 5pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-bilateral .tournament-bracket-winner strong {
+    height: 8mm;
+    border: 0.5mm solid #000;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-bilateral .tournament-bracket-placements {
+    gap: 0.8mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-bilateral .tournament-bracket-placement {
+    grid-template-columns: 7mm minmax(0, 1fr);
+    min-height: 5.5mm;
+    border: 0.3mm solid #000;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-bilateral .tournament-bracket-placement strong {
+    border-right: 0.3mm solid #000;
+    background: #fff;
+    font-size: 4.3pt;
+  }
+}

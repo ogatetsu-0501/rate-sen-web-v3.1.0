@@ -1,7 +1,10 @@
+import type { CSSProperties } from "react";
 import type {
   TournamentBracketMatchTemplate,
+  TournamentBracketRoundTemplate,
   TournamentBracketTemplate,
 } from "./tournamentBracket";
+import "./tournament-bracket-bilateral.css";
 
 interface TournamentBracketSheetProps {
   template: TournamentBracketTemplate;
@@ -60,83 +63,122 @@ function PlacementFields() {
   );
 }
 
-function SeededSixteenBracket({ template }: TournamentBracketSheetProps) {
-  const firstRound = template.rounds[0]?.matches ?? [];
-  const quarterfinals = template.rounds[1]?.matches ?? [];
-  const semifinals = template.rounds[2]?.matches ?? [];
-  const finalMatch = template.rounds[3]?.matches[0];
+interface RoundColumnProps {
+  round: TournamentBracketRoundTemplate;
+  matches: TournamentBracketMatchTemplate[];
+  connector: "left" | "right";
+  emptyLabel?: string;
+}
 
-  const leftFirstRound = firstRound.slice(0, 4);
-  const rightFirstRound = firstRound.slice(4, 8);
-  const leftQuarterfinals = quarterfinals.slice(0, 2);
-  const rightQuarterfinals = quarterfinals.slice(2, 4);
-  const leftSemifinal = semifinals.slice(0, 1);
-  const rightSemifinal = semifinals.slice(1, 2);
+function RoundColumn({ round, matches, connector, emptyLabel = "" }: RoundColumnProps) {
+  return (
+    <section className="tournament-bracket-bilateral__column">
+      <h4>{round["round-label"]}</h4>
+      <div
+        className="tournament-bracket-bilateral__matches"
+        data-match-count={matches.length}
+      >
+        {matches.map((match) => (
+          <BracketMatch match={match} connector={connector} key={match["match-label"]} />
+        ))}
+        {!matches.length && emptyLabel && (
+          <div className="tournament-bracket-bilateral__empty" aria-hidden="true">
+            {emptyLabel}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function splitRound(round: TournamentBracketRoundTemplate) {
+  const midpoint = Math.ceil(round.matches.length / 2);
+  return {
+    left: round.matches.slice(0, midpoint),
+    right: round.matches.slice(midpoint),
+  };
+}
+
+function BilateralBracket({ template }: TournamentBracketSheetProps) {
+  const finalRound = template.rounds.at(-1);
+  const semifinalRound = template.rounds.at(-2);
+  const earlyRounds = template.rounds.slice(0, -2);
+  const finalMatch = finalRound?.matches[0];
+  const semifinalSplit = semifinalRound ? splitRound(semifinalRound) : null;
+  const earlySplits = earlyRounds.map((round) => ({ round, ...splitRound(round) }));
+  const sideColumnCount = earlyRounds.length + (semifinalRound ? 1 : 0);
+  const sideStyle: CSSProperties = {
+    gridTemplateColumns: `repeat(${Math.max(1, sideColumnCount)}, minmax(0, 1fr))`,
+  };
 
   return (
-    <div className="tournament-bracket-sixteen">
-      <section className="tournament-bracket-sixteen__side tournament-bracket-sixteen__side--left">
-        <div className="tournament-bracket-sixteen__column tournament-bracket-sixteen__column--first">
-          <h4>{template.rounds[0]?.["round-label"]}</h4>
-          <div className="tournament-bracket-sixteen__matches tournament-bracket-sixteen__matches--four">
-            {leftFirstRound.map((match) => (
-              <BracketMatch match={match} connector="right" key={match["match-label"]} />
-            ))}
-          </div>
-        </div>
-        <div className="tournament-bracket-sixteen__column tournament-bracket-sixteen__column--quarter">
-          <h4>{template.rounds[1]?.["round-label"]}</h4>
-          <div className="tournament-bracket-sixteen__matches tournament-bracket-sixteen__matches--two">
-            {leftQuarterfinals.map((match) => (
-              <BracketMatch match={match} connector="right" key={match["match-label"]} />
-            ))}
-          </div>
-        </div>
-        <div className="tournament-bracket-sixteen__column tournament-bracket-sixteen__column--semi">
-          <h4>{template.rounds[2]?.["round-label"]}</h4>
-          <div className="tournament-bracket-sixteen__matches tournament-bracket-sixteen__matches--one">
-            {leftSemifinal.map((match) => (
-              <BracketMatch match={match} connector="right" key={match["match-label"]} />
-            ))}
-          </div>
-        </div>
+    <div
+      className="tournament-bracket-bilateral"
+      data-side-columns={sideColumnCount}
+      data-round-count={template.rounds.length}
+    >
+      <section
+        className="tournament-bracket-bilateral__side tournament-bracket-bilateral__side--left"
+        style={sideStyle}
+      >
+        {earlySplits.map(({ round, left }) => (
+          <RoundColumn
+            round={round}
+            matches={left}
+            connector="right"
+            key={`left-${round["round-label"]}`}
+          />
+        ))}
+        {semifinalRound && semifinalSplit && (
+          <RoundColumn
+            round={semifinalRound}
+            matches={semifinalSplit.left}
+            connector="right"
+          />
+        )}
       </section>
 
-      <section className="tournament-bracket-sixteen__center">
-        <h4>{template.rounds[3]?.["round-label"] ?? "決勝"}</h4>
+      <section className="tournament-bracket-bilateral__center">
+        <h4>{finalRound?.["round-label"] ?? "決勝"}</h4>
         {finalMatch && <BracketMatch match={finalMatch} />}
         <div className="tournament-bracket-winner">
           <span>WINNER</span>
           <strong aria-label="優勝者記入欄" />
         </div>
+        {!!template["third-place-slots"] && (
+          <section className="tournament-bracket-bilateral__third-place">
+            <h4>3位決定戦</h4>
+            <BracketMatch
+              match={{
+                "match-label": "3位決定戦",
+                slots: template["third-place-slots"],
+              }}
+            />
+          </section>
+        )}
         <PlacementFields />
       </section>
 
-      <section className="tournament-bracket-sixteen__side tournament-bracket-sixteen__side--right">
-        <div className="tournament-bracket-sixteen__column tournament-bracket-sixteen__column--semi">
-          <h4>{template.rounds[2]?.["round-label"]}</h4>
-          <div className="tournament-bracket-sixteen__matches tournament-bracket-sixteen__matches--one">
-            {rightSemifinal.map((match) => (
-              <BracketMatch match={match} connector="left" key={match["match-label"]} />
-            ))}
-          </div>
-        </div>
-        <div className="tournament-bracket-sixteen__column tournament-bracket-sixteen__column--quarter">
-          <h4>{template.rounds[1]?.["round-label"]}</h4>
-          <div className="tournament-bracket-sixteen__matches tournament-bracket-sixteen__matches--two">
-            {rightQuarterfinals.map((match) => (
-              <BracketMatch match={match} connector="left" key={match["match-label"]} />
-            ))}
-          </div>
-        </div>
-        <div className="tournament-bracket-sixteen__column tournament-bracket-sixteen__column--first">
-          <h4>{template.rounds[0]?.["round-label"]}</h4>
-          <div className="tournament-bracket-sixteen__matches tournament-bracket-sixteen__matches--four">
-            {rightFirstRound.map((match) => (
-              <BracketMatch match={match} connector="left" key={match["match-label"]} />
-            ))}
-          </div>
-        </div>
+      <section
+        className="tournament-bracket-bilateral__side tournament-bracket-bilateral__side--right"
+        style={sideStyle}
+      >
+        {semifinalRound && semifinalSplit && (
+          <RoundColumn
+            round={semifinalRound}
+            matches={semifinalSplit.right}
+            connector="left"
+          />
+        )}
+        {[...earlySplits].reverse().map(({ round, right }) => (
+          <RoundColumn
+            round={round}
+            matches={right}
+            connector="left"
+            emptyLabel={right.length ? "" : " "}
+            key={`right-${round["round-label"]}`}
+          />
+        ))}
       </section>
     </div>
   );
@@ -178,12 +220,19 @@ function StandardBracket({ template }: TournamentBracketSheetProps) {
 
 export function TournamentBracketSheet({ template }: TournamentBracketSheetProps) {
   const maxMatchCount = Math.max(...template.rounds.map((round) => round.matches.length));
-  const useSeededSixteenLayout = maxMatchCount === 8 && template.rounds.length === 4;
+  const semifinalRound = template.rounds.at(-2);
+  const finalRound = template.rounds.at(-1);
+  const useBilateralLayout = (
+    template.rounds.length >= 2
+    && template.rounds.length <= 4
+    && semifinalRound?.matches.length === 2
+    && finalRound?.matches.length === 1
+  );
 
   return (
     <article
       className="tournament-bracket-sheet"
-      data-layout={useSeededSixteenLayout ? "seeded-sixteen" : "standard"}
+      data-layout={useBilateralLayout ? "bilateral" : "standard"}
       data-round-count={template.rounds.length}
       data-max-match-count={maxMatchCount}
     >
@@ -194,8 +243,8 @@ export function TournamentBracketSheet({ template }: TournamentBracketSheetProps
           <small>名前・勝敗・得点を記入</small>
         </div>
       </header>
-      {useSeededSixteenLayout ? (
-        <SeededSixteenBracket template={template} />
+      {useBilateralLayout ? (
+        <BilateralBracket template={template} />
       ) : (
         <StandardBracket template={template} />
       )}
