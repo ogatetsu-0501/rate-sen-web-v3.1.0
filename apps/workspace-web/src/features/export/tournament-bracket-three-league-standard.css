@@ -1,0 +1,242 @@
+/*
+ * 3リーグ通常方式専用トーナメント表。
+ * 配置エディタ v8 の 1414 x 1000 キャンバスをそのまま比率変換して表示します。
+ * 他方式の既存 bilateral / standard レイアウトには影響させません。
+ */
+
+.tournament-bracket-three-league {
+  position: relative;
+  width: min(100%, 1414px);
+  aspect-ratio: 1414 / 1000;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #fff;
+  color: #20242b;
+  container-type: inline-size;
+  font-family: "Meiryo", "メイリオ", sans-serif;
+  font-weight: 700;
+}
+
+.tournament-bracket-sheet[data-layout="three-league-standard"] {
+  padding: 0;
+  overflow: hidden;
+  background: #fff;
+}
+
+.tournament-bracket-three-league__brand {
+  position: absolute;
+  top: 1.8%;
+  left: 50%;
+  z-index: 4;
+  display: grid;
+  width: 14.1443%;
+  height: 4.2%;
+  place-items: center;
+  transform: translateX(-50%);
+  color: #20242b;
+  font-size: clamp(18px, 2.2cqw, 32px);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.tournament-bracket-three-league > .tournament-bracket-placements {
+  position: absolute;
+  top: 7.9%;
+  left: 50%;
+  z-index: 4;
+  display: grid;
+  width: 16.2659%;
+  height: 21%;
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 0.35cqw;
+  margin: 0;
+  transform: translateX(-50%);
+}
+
+.tournament-bracket-three-league > .tournament-bracket-placements .tournament-bracket-placement {
+  min-height: 0;
+  grid-template-columns: 18.6957% minmax(0, 1fr);
+  border: max(1px, 0.09cqw) solid #20242b;
+  background: #fff;
+}
+
+.tournament-bracket-three-league > .tournament-bracket-placements .tournament-bracket-placement strong {
+  display: grid;
+  place-items: center;
+  border-right: max(1px, 0.09cqw) solid #20242b;
+  background: #fff;
+  font-size: clamp(8px, 0.9cqw, 13px);
+}
+
+.tournament-bracket-three-league__lines {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.tournament-bracket-three-league__entry {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  align-items: stretch;
+  border: max(1px, 0.09cqw) solid #20242b;
+  background: #fff;
+}
+
+.tournament-bracket-three-league__entry--left {
+  grid-template-columns: 44fr 271fr;
+}
+
+.tournament-bracket-three-league__entry--right {
+  grid-template-columns: 271fr 44fr;
+}
+
+.tournament-bracket-three-league__entry strong,
+.tournament-bracket-three-league__entry-name {
+  display: grid;
+  min-width: 0;
+  height: 100%;
+  place-items: center;
+  line-height: 1;
+}
+
+.tournament-bracket-three-league__entry strong {
+  color: #20242b;
+  font-size: clamp(10px, 1.35cqw, 19px);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tournament-bracket-three-league__entry--left strong {
+  border-right: max(1px, 0.09cqw) solid #20242b;
+}
+
+.tournament-bracket-three-league__entry--right strong {
+  border-left: max(1px, 0.09cqw) solid #20242b;
+}
+
+.tournament-bracket-three-league__entry-name {
+  color: #bcc3cc;
+  font-size: clamp(9px, 1.05cqw, 15px);
+  font-weight: 700;
+}
+
+.tournament-bracket-three-league__score {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  border: max(1px, 0.09cqw) solid #20242b;
+  background: #fff;
+  color: #c0c7d1;
+  font-size: clamp(8px, 0.9cqw, 13px);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tournament-bracket-three-league__crown {
+  position: absolute;
+  top: 31%;
+  left: 50%;
+  z-index: 3;
+  width: 12.0226%;
+  height: 16%;
+  transform: translateX(-50%);
+  overflow: visible;
+}
+
+.tournament-bracket-three-league__crown path {
+  fill: #20242b;
+  stroke: #20242b;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tournament-bracket-three-league__third-label {
+  position: absolute;
+  top: 80%;
+  left: 50%;
+  z-index: 4;
+  display: grid;
+  width: 11.3154%;
+  height: 3.4%;
+  margin: 0;
+  place-items: center;
+  transform: translateX(-50%);
+  color: #20242b;
+  font-size: clamp(11px, 1.4cqw, 20px);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tournament-bracket-three-league__third-name {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  border: max(1px, 0.09cqw) solid #20242b;
+  background: #fff;
+  color: #c0c7d1;
+  font-size: clamp(9px, 1.05cqw, 15px);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@media print {
+  body.print-tournament-bracket .tournament-bracket-sheet[data-layout="three-league-standard"] {
+    width: 274.36mm;
+    max-width: 274.36mm;
+    height: 194mm;
+    max-height: 194mm;
+    margin: 0 auto;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-three-league {
+    width: 274.36mm;
+    max-width: 274.36mm;
+    height: 194mm;
+    margin: 0 auto;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-three-league__brand {
+    font-size: 15pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-three-league__entry,
+  body.print-tournament-bracket .tournament-bracket-three-league__score,
+  body.print-tournament-bracket .tournament-bracket-three-league__third-name,
+  body.print-tournament-bracket .tournament-bracket-three-league > .tournament-bracket-placements .tournament-bracket-placement {
+    border-width: 0.3mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-three-league__entry--left strong,
+  body.print-tournament-bracket .tournament-bracket-three-league__entry--right strong,
+  body.print-tournament-bracket .tournament-bracket-three-league > .tournament-bracket-placements .tournament-bracket-placement strong {
+    border-width: 0.3mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-three-league__entry strong {
+    font-size: 8pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-three-league__entry-name,
+  body.print-tournament-bracket .tournament-bracket-three-league__score,
+  body.print-tournament-bracket .tournament-bracket-three-league__third-name {
+    font-size: 6.5pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-three-league__third-label {
+    font-size: 9pt;
+  }
+}

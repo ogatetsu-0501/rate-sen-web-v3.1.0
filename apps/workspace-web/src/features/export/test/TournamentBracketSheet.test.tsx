@@ -16,15 +16,21 @@ describe("TournamentBracketSheet", () => {
     expect(screen.getByText("4位")).toBeInTheDocument();
   });
 
-  it("3リーグ通常方式も左右の山から中央決勝へ進む", () => {
+  it("3リーグ通常方式は配置エディタ確定版レイアウトを表示する", () => {
     const template = buildTournamentBracketTemplateForSpec("three-league-standard", 16);
     const { container } = render(<TournamentBracketSheet template={template} />);
 
-    expect(container.querySelector('[data-layout="bilateral"]')).toBeInTheDocument();
-    expect(screen.getAllByText("予備戦")).toHaveLength(2);
-    expect(screen.getAllByText("準々決勝")).toHaveLength(2);
-    expect(screen.getAllByText("準決勝")).toHaveLength(2);
-    expect(screen.getByText("3位決定戦")).toBeInTheDocument();
+    expect(container.querySelector('[data-layout="three-league-standard"]')).toBeInTheDocument();
+    expect(screen.getByLabelText("3リーグ通常トーナメント表")).toBeInTheDocument();
+    expect(screen.getByLabelText("優勝")).toBeInTheDocument();
+    expect(screen.getAllByText("スコア")).toHaveLength(24);
+    expect(screen.getAllByText("名前")).toHaveLength(12);
+    expect(screen.getByText("準決勝1敗者")).toBeInTheDocument();
+    expect(screen.getByText("準決勝2敗者")).toBeInTheDocument();
+    expect(screen.getByText("B3")).toBeInTheDocument();
+    expect(screen.getByText("A5")).toBeInTheDocument();
+    expect(screen.getByText("1位")).toBeInTheDocument();
+    expect(screen.getByText("4位")).toBeInTheDocument();
   });
 
   it("各記入行に勝敗欄と得点欄を表示する", () => {
