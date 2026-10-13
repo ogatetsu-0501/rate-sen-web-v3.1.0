@@ -136,10 +136,10 @@ function singleLeagueQuarterfinals(
 ): Array<[string | null, string | null]> {
   const playerIds = rankingsFor(tournament, PRELIMINARY_GROUPS[0]);
   return [
-    [playerAt(playerIds, 0), playerAt(playerIds, 7)],
-    [playerAt(playerIds, 3), playerAt(playerIds, 4)],
-    [playerAt(playerIds, 1), playerAt(playerIds, 6)],
-    [playerAt(playerIds, 2), playerAt(playerIds, 5)],
+    [playerAt(playerIds, 0), null],
+    [playerAt(playerIds, 3), null],
+    [playerAt(playerIds, 2), null],
+    [playerAt(playerIds, 1), null],
   ];
 }
 
@@ -148,23 +148,11 @@ function twoLeagueStandardQuarterfinals(
 ): Array<[string | null, string | null]> {
   const groupA = rankingsFor(tournament, PRELIMINARY_GROUPS[0]);
   const groupB = rankingsFor(tournament, PRELIMINARY_GROUPS[1]);
-  const seeds: Array<string | null> = groupA.slice(0, 6);
-
-  for (const playerId of groupB) {
-    if (seeds.length >= 8) {
-      break;
-    }
-    seeds.push(playerId);
-  }
-  while (seeds.length < 8) {
-    seeds.push(null);
-  }
-
   return [
-    [seeds[0], seeds[7]],
-    [seeds[3], seeds[4]],
-    [seeds[1], seeds[6]],
-    [seeds[2], seeds[5]],
+    [playerAt(groupA, 0), playerAt(groupB, 2)],
+    [playerAt(groupA, 3), playerAt(groupA, 4)],
+    [playerAt(groupA, 2), playerAt(groupB, 0)],
+    [playerAt(groupA, 1), playerAt(groupB, 1)],
   ];
 }
 

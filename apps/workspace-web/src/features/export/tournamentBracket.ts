@@ -6,10 +6,9 @@ import type {
 } from "@shared/types";
 import type { TournamentBracketSpec } from "./types";
 
-
 export const TOURNAMENT_BRACKET_SPEC_LABELS: Record<TournamentBracketSpec, string> = {
-  "one-league-standard": "1リーグ・上位8人",
-  "two-league-standard": "2リーグ・通常",
+  "one-league-standard": "1リーグ・上位4人（8人用紙）",
+  "two-league-standard": "2リーグ・通常（8人用紙）",
   "two-league-balanced": "2リーグ・均等",
   "three-league-standard": "3リーグ・通常",
   "three-league-balanced": "3リーグ・均等",
@@ -26,9 +25,14 @@ export interface TournamentBracketRoundTemplate {
   matches: TournamentBracketMatchTemplate[];
 }
 
+export type TournamentBracketLayoutKind =
+  | "eight-player-manual"
+  | "three-league-standard";
+
 export interface TournamentBracketTemplate {
   rounds: TournamentBracketRoundTemplate[];
   "third-place-slots": [string, string] | null;
+  "layout-kind"?: TournamentBracketLayoutKind;
 }
 
 function nextPowerOfTwo(value: number): number {
@@ -102,19 +106,47 @@ function seededTournamentTemplate(participantCount: number): TournamentBracketTe
   };
 }
 
+/**
+ * 1リーグ5〜8人は予選上位4人だけを決勝へ進めます。
+ * 8人用紙の四隅へA1/A4/A3/A2を置き、内側4枠はBYEとして準決勝から実対戦になります。
+ */
+function singleLeagueFirstRound(): TournamentBracketRoundTemplate[] {
+  return [pairLabels([
+    "A1", "BYE",
+    "A4", "BYE",
+    "A3", "BYE",
+    "A2", "BYE",
+  ], "準々決勝")];
+}
+
+/** 2リーグ通常はA上位5人+B上位3人の8人トーナメントです。 */
+function twoLeagueStandardFirstRound(): TournamentBracketRoundTemplate[] {
+  return [pairLabels([
+    "A1", "B3",
+    "A4", "A5",
+    "A3", "B1",
+    "A2", "B2",
+  ], "準々決勝")];
+}
+
 function preliminaryFirstRounds(
   leagueCount: PreliminaryLeagueCount,
   finalsMode: FinalsAdvanceMode,
 ): TournamentBracketRoundTemplate[] {
   if (leagueCount === 1) {
-    return [pairLabels(["A1", "A8", "A4", "A5", "A2", "A7", "A3", "A6"], "準々決勝")];
+    return singleLeagueFirstRound();
   }
 
   if (leagueCount === 2) {
-    const labels = finalsMode === "balanced"
-      ? ["A1", "B4", "A4", "B1", "A2", "B3", "A3", "B2"]
-      : ["A1", "B2", "A4", "A5", "A2", "B1", "A3", "A6"];
-    return [pairLabels(labels, "準々決勝")];
+    if (finalsMode === "standard") {
+      return twoLeagueStandardFirstRound();
+    }
+    return [pairLabels([
+      "A1", "B4",
+      "A4", "B1",
+      "A2", "B3",
+      "A3", "B2",
+    ], "準々決勝")];
   }
 
   if (finalsMode === "balanced") {
@@ -130,12 +162,32 @@ function preliminaryFirstRounds(
   ];
 }
 
-function appendFinalRounds(rounds: TournamentBracketRoundTemplate[]): TournamentBracketTemplate {
+function appendFinalRounds(
+  rounds: TournamentBracketRoundTemplate[],
+  layoutKind?: TournamentBracketLayoutKind,
+): TournamentBracketTemplate {
   rounds.push(
     pairLabels(["準々決勝1勝者", "準々決勝2勝者", "準々決勝3勝者", "準々決勝4勝者"], "準決勝"),
     pairLabels(["準決勝1勝者", "準決勝2勝者"], "決勝"),
   );
-  return { rounds, "third-place-slots": ["準決勝1敗者", "準決勝2敗者"] };
+  return {
+    rounds,
+    "third-place-slots": ["準決勝1敗者", "準決勝2敗者"],
+    ...(layoutKind ? { "layout-kind": layoutKind } : {}),
+  };
+}
+
+function preliminaryLayoutKind(
+  leagueCount: PreliminaryLeagueCount,
+  finalsMode: FinalsAdvanceMode,
+): TournamentBracketLayoutKind | undefined {
+  if (finalsMode !== "standard") {
+    return undefined;
+  }
+  if (leagueCount <= 2) {
+    return "eight-player-manual";
+  }
+  return "three-league-standard";
 }
 
 /** 印刷用の空欄トーナメント表構造を返します。 */
@@ -148,12 +200,13 @@ export function buildTournamentBracketTemplate(tournament: TournamentRecord): To
     return seededTournamentTemplate(tournament["participant-ids"].length);
   }
 
-  return appendFinalRounds(preliminaryFirstRounds(
-    tournament["preliminary-league-count"],
-    tournament["finals-advance-mode"],
-  ));
+  const leagueCount = tournament["preliminary-league-count"];
+  const finalsMode = tournament["finals-advance-mode"];
+  return appendFinalRounds(
+    preliminaryFirstRounds(leagueCount, finalsMode),
+    preliminaryLayoutKind(leagueCount, finalsMode),
+  );
 }
-
 
 /** 大会データとは独立して、選択した仕様から印刷用トーナメント表を作ります。 */
 export function buildTournamentBracketTemplateForSpec(
@@ -166,10 +219,16 @@ export function buildTournamentBracketTemplateForSpec(
   }
 
   if (spec === "one-league-standard") {
-    return appendFinalRounds(preliminaryFirstRounds(1, "standard"));
+    return appendFinalRounds(singleLeagueFirstRound(), "eight-player-manual");
+  }
+  if (spec === "two-league-standard") {
+    return appendFinalRounds(twoLeagueStandardFirstRound(), "eight-player-manual");
   }
 
   const leagueCount: PreliminaryLeagueCount = spec.startsWith("two-") ? 2 : 3;
   const finalsMode: FinalsAdvanceMode = spec.endsWith("balanced") ? "balanced" : "standard";
-  return appendFinalRounds(preliminaryFirstRounds(leagueCount, finalsMode));
+  return appendFinalRounds(
+    preliminaryFirstRounds(leagueCount, finalsMode),
+    preliminaryLayoutKind(leagueCount, finalsMode),
+  );
 }

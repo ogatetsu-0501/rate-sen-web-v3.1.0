@@ -17,7 +17,8 @@
   font-weight: 700;
 }
 
-.tournament-bracket-sheet[data-layout="three-league-standard"] {
+.tournament-bracket-sheet[data-layout="three-league-standard"],
+.tournament-bracket-sheet[data-layout="eight-player-manual"] {
   padding: 0;
   overflow: hidden;
   background: #fff;
@@ -191,7 +192,8 @@
 }
 
 @media print {
-  body.print-tournament-bracket .tournament-bracket-sheet[data-layout="three-league-standard"] {
+  body.print-tournament-bracket .tournament-bracket-sheet[data-layout="three-league-standard"],
+  body.print-tournament-bracket .tournament-bracket-sheet[data-layout="eight-player-manual"] {
     width: 274.36mm;
     max-width: 274.36mm;
     height: 194mm;

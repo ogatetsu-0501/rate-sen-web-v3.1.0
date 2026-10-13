@@ -49,7 +49,7 @@ export function formatCapacityPreview(
   leagueCount: PreliminaryLeagueCount,
 ): string {
   if (!participantCount) {
-    return "参加予定人数を入力するとリーグ人数を表示します。";
+    return "参加者を選択するとリーグ人数を表示します。";
   }
   const capacities = leagueCapacitiesFor(participantCount, leagueCount);
   return capacities

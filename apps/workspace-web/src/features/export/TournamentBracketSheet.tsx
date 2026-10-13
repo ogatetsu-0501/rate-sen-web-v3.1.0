@@ -313,7 +313,145 @@ function directSeedLabel(match: TournamentBracketMatchTemplate): string {
   return match.slots.find((slot) => !slot.includes("勝者")) ?? "";
 }
 
+
+interface EightPlayerEntryLayout {
+  id: string;
+  slotLabel: string;
+  side: "left" | "right";
+  x: number;
+  y: number;
+}
+
+function EightPlayerEntry({ id, slotLabel, side, x, y }: EightPlayerEntryLayout) {
+  const style: CSSProperties = {
+    left: percent(x, THREE_LEAGUE_CANVAS_WIDTH),
+    top: percent(y, THREE_LEAGUE_CANVAS_HEIGHT),
+    width: percent(THREE_LEAGUE_ENTRY_WIDTH, THREE_LEAGUE_CANVAS_WIDTH),
+    height: percent(THREE_LEAGUE_ENTRY_HEIGHT, THREE_LEAGUE_CANVAS_HEIGHT),
+  };
+
+  return (
+    <div
+      className={`tournament-bracket-three-league__entry tournament-bracket-three-league__entry--${side}`}
+      data-entry-id={id}
+      data-slot-label={slotLabel}
+      style={style}
+    >
+      {side === "left" && <strong aria-label={`${slotLabel}枠`} />}
+      <span className="tournament-bracket-three-league__entry-name" aria-label={`${slotLabel}名前記入欄`}>
+        名前
+      </span>
+      {side === "right" && <strong aria-label={`${slotLabel}枠`} />}
+    </div>
+  );
+}
+
+/**
+ * 1リーグ上位4人 / 2リーグ通常で共用する8人用紙です。
+ * 紙は事前印刷するためA1/B1などの進出元文字は表示せず、管理画面の転記ガイドを正とします。
+ * 配置はユーザー確定の8.jsonを基準にし、名前箱へ接続する線端だけは箱の縦中央へ自動追従します。
+ */
+function EightPlayerManualBracket({ template }: TournamentBracketSheetProps) {
+  const quarterfinal = template.rounds.find((round) => round["round-label"] === "準々決勝");
+  if (!quarterfinal || quarterfinal.matches.length !== 4) {
+    return null;
+  }
+
+  const qf = quarterfinal.matches;
+  const entries: EightPlayerEntryLayout[] = [
+    { id: "entry-left-top-outer", slotLabel: qf[0]?.slots[0] ?? "", side: "left", x: 25, y: 200 },
+    { id: "entry-left-top-inner", slotLabel: qf[0]?.slots[1] ?? "", side: "left", x: 25, y: 369 },
+    { id: "entry-left-bottom-outer", slotLabel: qf[1]?.slots[0] ?? "", side: "left", x: 25, y: 750 },
+    { id: "entry-left-bottom-inner", slotLabel: qf[1]?.slots[1] ?? "", side: "left", x: 25, y: 581 },
+    { id: "entry-right-top-outer", slotLabel: qf[2]?.slots[0] ?? "", side: "right", x: 1074, y: 200 },
+    { id: "entry-right-top-inner", slotLabel: qf[2]?.slots[1] ?? "", side: "right", x: 1074, y: 369 },
+    { id: "entry-right-bottom-outer", slotLabel: qf[3]?.slots[0] ?? "", side: "right", x: 1074, y: 750 },
+    { id: "entry-right-bottom-inner", slotLabel: qf[3]?.slots[1] ?? "", side: "right", x: 1074, y: 581 },
+  ];
+  const entryById = new Map(entries.map((entry) => [entry.id, entry]));
+  const y = (id: string): number => entryCenterY(entryById.get(id)?.y ?? 0);
+  const leftEntryEdge = THREE_LEAGUE_LEFT_ENTRY_X + THREE_LEAGUE_ENTRY_WIDTH;
+  const rightEntryEdge = THREE_LEAGUE_RIGHT_ENTRY_X;
+  const canvasCenterX = THREE_LEAGUE_CANVAS_WIDTH / 2;
+  const thirdCenterY = 910 + THREE_LEAGUE_ENTRY_HEIGHT / 2;
+  const thirdLeftEdge = THREE_LEAGUE_THIRD_LEFT_X + THREE_LEAGUE_THIRD_NAME_WIDTH;
+  const thirdRightEdge = THREE_LEAGUE_THIRD_RIGHT_X;
+
+  const scoreBoxes: ThreeLeagueScoreLayout[] = [
+    { id: "score-l-qf-top-root", label: "左上準々決勝", x: 346.024, y: 408 },
+    { id: "score-r-qf-top-root", label: "右上準々決勝", x: 1017.976, y: 408 },
+    { id: "score-l-qf-bottom-root", label: "左下準々決勝", x: 346.024, y: 542 },
+    { id: "score-r-qf-bottom-root", label: "右下準々決勝", x: 1017.976, y: 542 },
+    { id: "score-l-qf-top-win", label: "左上準々決勝 勝上り", x: 346, y: 166 },
+    { id: "score-r-qf-top-win", label: "右上準々決勝 勝上り", x: 1018, y: 166 },
+    { id: "score-l-qf-bottom-win", label: "左下準々決勝 勝上り", x: 346, y: 784 },
+    { id: "score-r-qf-bottom-win", label: "右下準々決勝 勝上り", x: 1018, y: 784 },
+    { id: "score-l-semi-top", label: "左準決勝 上", x: 494, y: 248 },
+    { id: "score-r-semi-top", label: "右準決勝 上", x: 870, y: 248 },
+    { id: "score-l-semi-bottom", label: "左準決勝 下", x: 494, y: 702 },
+    { id: "score-r-semi-bottom", label: "右準決勝 下", x: 870, y: 702 },
+    { id: "score-final-left", label: "決勝 左", x: 642.974, y: 486 },
+    { id: "score-final-right", label: "決勝 右", x: 721.026, y: 486 },
+    { id: "score-third-left", label: "3位決定戦 左", x: 643.055, y: 871 },
+    { id: "score-third-right", label: "3位決定戦 右", x: 720.945, y: 871 },
+  ];
+
+  const lineProps = {
+    fill: "none",
+    stroke: "#aeb2b8",
+    strokeWidth: THREE_LEAGUE_LINE_WIDTH,
+    strokeLinecap: "square",
+    strokeLinejoin: "miter",
+  } as const;
+
+  return (
+    <div className="tournament-bracket-three-league" aria-label="8人トーナメント表">
+      <div className="tournament-bracket-three-league__brand">BEYRate</div>
+      <PlacementFields />
+
+      <svg
+        className="tournament-bracket-three-league__lines"
+        viewBox={`0 0 ${THREE_LEAGUE_CANVAS_WIDTH} ${THREE_LEAGUE_CANVAS_HEIGHT}`}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <polyline points={`${leftEntryEdge},${y("entry-left-top-outer")} 480,${y("entry-left-top-outer")} 480,${y("entry-left-top-inner")} ${leftEntryEdge},${y("entry-left-top-inner")}`} {...lineProps} />
+        <polyline points={`${rightEntryEdge},${y("entry-right-top-outer")} 934,${y("entry-right-top-outer")} 934,${y("entry-right-top-inner")} ${rightEntryEdge},${y("entry-right-top-inner")}`} {...lineProps} />
+        <polyline points={`${leftEntryEdge},${y("entry-left-bottom-outer")} 480,${y("entry-left-bottom-outer")} 480,${y("entry-left-bottom-inner")} ${leftEntryEdge},${y("entry-left-bottom-inner")}`} {...lineProps} />
+        <polyline points={`${rightEntryEdge},${y("entry-right-bottom-outer")} 934,${y("entry-right-bottom-outer")} 934,${y("entry-right-bottom-inner")} ${rightEntryEdge},${y("entry-right-bottom-inner")}`} {...lineProps} />
+        <polyline points="480,312 610,312 610,500" {...lineProps} />
+        <polyline points="934,312 804,312 804,500" {...lineProps} />
+        <polyline points="480,688 610,688 610,500" {...lineProps} />
+        <polyline points="934,688 804,688 804,500" {...lineProps} />
+        <polyline points="610,550 804,550" {...lineProps} />
+        <polyline points={`${canvasCenterX},400 ${canvasCenterX},550`} {...lineProps} />
+        <polyline points={`${thirdLeftEdge},${thirdCenterY} ${thirdRightEdge},${thirdCenterY}`} {...lineProps} />
+        <polyline points={`${canvasCenterX},850 ${canvasCenterX},${thirdCenterY}`} {...lineProps} />
+      </svg>
+
+      {entries.map((entry) => (
+        <EightPlayerEntry {...entry} key={entry.id} />
+      ))}
+      {scoreBoxes.map((score) => (
+        <ThreeLeagueScore {...score} key={score.id} />
+      ))}
+
+      <ThreeLeagueCrown />
+      <h4 className="tournament-bracket-three-league__third-label">3位決定戦</h4>
+      {!!template["third-place-slots"] && (
+        <>
+          <ThreeLeagueThirdName side="left" label={template["third-place-slots"][0]} />
+          <ThreeLeagueThirdName side="right" label={template["third-place-slots"][1]} />
+        </>
+      )}
+    </div>
+  );
+}
+
 function isThreeLeagueStandardBracket(template: TournamentBracketTemplate): boolean {
+  if (template["layout-kind"] === "three-league-standard") {
+    return true;
+  }
   const [preliminary, quarterfinal, semifinal, final] = template.rounds;
   return (
     template.rounds.length === 4
@@ -497,19 +635,23 @@ export function TournamentBracketSheet({ template }: TournamentBracketSheetProps
   const maxMatchCount = Math.max(...template.rounds.map((round) => round.matches.length));
   const semifinalRound = template.rounds.at(-2);
   const finalRound = template.rounds.at(-1);
+  const useEightPlayerManualLayout = template["layout-kind"] === "eight-player-manual";
   const useThreeLeagueStandardLayout = isThreeLeagueStandardBracket(template);
   const useBilateralLayout = (
-    !useThreeLeagueStandardLayout
+    !useEightPlayerManualLayout
+    && !useThreeLeagueStandardLayout
     && template.rounds.length >= 2
     && template.rounds.length <= 4
     && semifinalRound?.matches.length === 2
     && finalRound?.matches.length === 1
   );
-  const layout = useThreeLeagueStandardLayout
-    ? "three-league-standard"
-    : useBilateralLayout
-      ? "bilateral"
-      : "standard";
+  const layout = useEightPlayerManualLayout
+    ? "eight-player-manual"
+    : useThreeLeagueStandardLayout
+      ? "three-league-standard"
+      : useBilateralLayout
+        ? "bilateral"
+        : "standard";
 
   return (
     <article
@@ -518,7 +660,7 @@ export function TournamentBracketSheet({ template }: TournamentBracketSheetProps
       data-round-count={template.rounds.length}
       data-max-match-count={maxMatchCount}
     >
-      {!useThreeLeagueStandardLayout && (
+      {!useEightPlayerManualLayout && !useThreeLeagueStandardLayout && (
         <header className="tournament-bracket-sheet__header">
           <h3>BeyRate</h3>
           <div>
@@ -527,7 +669,9 @@ export function TournamentBracketSheet({ template }: TournamentBracketSheetProps
           </div>
         </header>
       )}
-      {useThreeLeagueStandardLayout ? (
+      {useEightPlayerManualLayout ? (
+        <EightPlayerManualBracket template={template} />
+      ) : useThreeLeagueStandardLayout ? (
         <ThreeLeagueStandardBracket template={template} />
       ) : useBilateralLayout ? (
         <BilateralBracket template={template} />

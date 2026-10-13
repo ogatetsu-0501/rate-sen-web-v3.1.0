@@ -4,6 +4,7 @@ export * from "./league";
 export * from "./rating";
 export * from "./schedule";
 export * from "./standings";
+export * from "./tournament-plan";
 export * from "./validation";
 export * from "./parts";
 export * from "./static-data";

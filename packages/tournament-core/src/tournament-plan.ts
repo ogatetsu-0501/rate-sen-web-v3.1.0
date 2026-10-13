@@ -1,0 +1,78 @@
+import type {
+  PreliminaryLeagueCount,
+  PreliminaryMatchCountsByLeagueSize,
+  TournamentFormat,
+} from "@shared/types";
+import { leagueCapacitiesFor, preliminaryLeagueSizeKey } from "./league";
+
+export const MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS = 24;
+
+export type AutomaticFinalsLayout =
+  | "none"
+  | "eight-player-manual"
+  | "three-league-standard";
+
+export interface AutomaticTournamentPlan {
+  "participant-count": number;
+  "tournament-format": TournamentFormat;
+  "league-count": PreliminaryLeagueCount;
+  "league-capacities": number[];
+  "match-counts-by-league-size": PreliminaryMatchCountsByLeagueSize;
+  "finals-layout": AutomaticFinalsLayout;
+}
+
+/**
+ * 通常大会の参加人数から使用リーグ数を決めます。
+ * 2〜8人=1リーグ、9〜11人=2リーグ、12〜24人=3リーグです。
+ */
+export function automaticLeagueCount(participantCount: number): PreliminaryLeagueCount {
+  if (participantCount <= 8) {
+    return 1;
+  }
+  if (participantCount <= 11) {
+    return 2;
+  }
+  return 3;
+}
+
+/**
+ * 7人以下は完全総当たり、8人リーグだけは1人6試合にします。
+ * 0〜1人は大会作成前の入力途中なので0試合を返します。
+ */
+export function automaticMatchCountForLeagueSize(leagueSize: number): number {
+  if (leagueSize < 2) {
+    return 0;
+  }
+  return Math.min(6, leagueSize - 1);
+}
+
+/** 参加チェック数だけを正として通常大会の構成を返します。 */
+export function automaticTournamentPlan(participantCount: number): AutomaticTournamentPlan {
+  const normalizedCount = Math.max(0, Math.floor(participantCount));
+  const leagueCount = automaticLeagueCount(normalizedCount);
+  const capacities = leagueCapacitiesFor(normalizedCount, leagueCount);
+  const matchCounts: PreliminaryMatchCountsByLeagueSize = {};
+
+  for (const capacity of [...new Set(capacities)]) {
+    matchCounts[preliminaryLeagueSizeKey(capacity)] = automaticMatchCountForLeagueSize(capacity);
+  }
+
+  const hasFinals = normalizedCount >= 5;
+  const tournamentFormat: TournamentFormat = hasFinals
+    ? "league-and-tournament"
+    : "league-only";
+  const finalsLayout: AutomaticFinalsLayout = !hasFinals
+    ? "none"
+    : normalizedCount <= 11
+      ? "eight-player-manual"
+      : "three-league-standard";
+
+  return {
+    "participant-count": normalizedCount,
+    "tournament-format": tournamentFormat,
+    "league-count": leagueCount,
+    "league-capacities": capacities,
+    "match-counts-by-league-size": matchCounts,
+    "finals-layout": finalsLayout,
+  };
+}

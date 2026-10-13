@@ -33,11 +33,16 @@ describe("TournamentBracketSheet", () => {
     expect(screen.getByText("4位")).toBeInTheDocument();
   });
 
-  it("各記入行に勝敗欄と得点欄を表示する", () => {
-    const template = buildTournamentBracketTemplateForSpec("one-league-standard", 8);
-    render(<TournamentBracketSheet template={template} />);
+  it("1・2リーグ通常は8人用紙を使い、進出元文字を印字しない", () => {
+    const template = buildTournamentBracketTemplateForSpec("two-league-standard", 8);
+    const { container } = render(<TournamentBracketSheet template={template} />);
 
-    expect(screen.getAllByLabelText("勝敗記入欄").length).toBeGreaterThan(0);
-    expect(screen.getAllByLabelText("得点記入欄").length).toBeGreaterThan(0);
+    expect(container.querySelector('[data-layout="eight-player-manual"]')).toBeInTheDocument();
+    expect(screen.getByLabelText("8人トーナメント表")).toBeInTheDocument();
+    expect(screen.getAllByText("スコア")).toHaveLength(16);
+    expect(screen.getAllByText("名前")).toHaveLength(8);
+    expect(screen.queryByText("A1")).not.toBeInTheDocument();
+    expect(container.querySelector('[data-slot-label="A1"]')).toBeInTheDocument();
+    expect(container.querySelector('[data-slot-label="B3"]')).toBeInTheDocument();
   });
 });

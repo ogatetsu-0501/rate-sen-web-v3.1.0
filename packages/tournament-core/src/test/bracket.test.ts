@@ -63,20 +63,20 @@ function completed(
 }
 
 describe("finals bracket", () => {
-  it("1リーグは1位vs8位から開始する", () => {
+  it("1リーグ5〜8人は上位4人だけでA1vsA4・A3vsA2の準決勝へ進む", () => {
     const groupA = Array.from({ length: 8 }, (_, index) => `A${index + 1}`);
-    expect(pair(nextFinalsMatch(tournament({ A: groupA }, 1), []))).toBe("A1:A8");
+    expect(pair(nextFinalsMatch(tournament({ A: groupA }, 1), []))).toBe("A1:A4");
   });
 
-  it("2リーグ通常はA6+B2を使う", () => {
+  it("2リーグ通常はA5+B3をA1-B3 / A4-A5 / A3-B1 / A2-B2へ置く", () => {
     const groupA = Array.from({ length: 6 }, (_, index) => `A${index + 1}`);
-    const groupB = ["B1", "B2"];
-    expect(pair(nextFinalsMatch(tournament({ A: groupA, B: groupB }, 2), []))).toBe("A1:B2");
+    const groupB = Array.from({ length: 5 }, (_, index) => `B${index + 1}`);
+    expect(pair(nextFinalsMatch(tournament({ A: groupA, B: groupB }, 2), []))).toBe("A1:B3");
   });
 
-  it("Aが5人ならB3をA下位枠へ補填する", () => {
+  it("2リーグ通常はAが5人でも同じ8枠を使う", () => {
     const groupA = Array.from({ length: 5 }, (_, index) => `A${index + 1}`);
-    const groupB = ["B1", "B2", "B3"];
+    const groupB = ["B1", "B2", "B3", "B4"];
     expect(pair(nextFinalsMatch(tournament({ A: groupA, B: groupB }, 2), []))).toBe("A1:B3");
   });
 
@@ -111,7 +111,6 @@ describe("finals bracket", () => {
     expect(pair(nextFinalsMatch(target, afterZero))).toBe("A1:C3");
   });
 });
-
 
 describe("tournament-only seeded bracket", () => {
   function seededTournament(seedIds: string[]): TournamentRecord {
