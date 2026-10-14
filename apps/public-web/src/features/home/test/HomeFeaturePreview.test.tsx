@@ -18,17 +18,31 @@ const statistics: PublicStatisticsData = {
     "registered-bey-count": 30,
     "coverage-rate": 100,
     "match-count": 20,
-    parts: [{
-      key: "blade",
-      label: "ブレード",
-      "sort-order": 1,
-      "denominator-label": "テスト",
-      rows: [
-        { key: "p1", name: "ブレードA", "adoption-count": 8, "adoption-denominator": 10, "adoption-rate": 80, wins: 6, losses: 2, "match-count": 8, "win-rate": 75 },
-        { key: "p2", name: "ブレードB", "adoption-count": 7, "adoption-denominator": 10, "adoption-rate": 70, wins: 4, losses: 3, "match-count": 7, "win-rate": 57.1 },
-        { key: "p3", name: "ブレードC", "adoption-count": 6, "adoption-denominator": 10, "adoption-rate": 60, wins: 3, losses: 3, "match-count": 6, "win-rate": 50 },
-      ],
-    }],
+    parts: [
+      {
+        key: "lock-chip",
+        label: "ロックチップ",
+        "sort-order": 1,
+        "denominator-label": "ロックチップ採用者を100%として算出",
+        rows: [
+          { key: "lock:plastic", name: "プラロックチップ", "adoption-count": 10, "adoption-denominator": 10, "adoption-rate": 100, wins: 0, losses: 0, "match-count": 0, "win-rate": null },
+        ],
+        "sub-rows": [
+          { key: "lock-1", name: "ロックA", "adoption-count": 2, "adoption-denominator": 10, "adoption-rate": 20, wins: 0, losses: 0, "match-count": 0, "win-rate": null },
+        ],
+      },
+      {
+        key: "blade",
+        label: "ブレード",
+        "sort-order": 2,
+        "denominator-label": "テスト",
+        rows: [
+          { key: "p1", name: "ブレードA", "adoption-count": 8, "adoption-denominator": 10, "adoption-rate": 80, wins: 6, losses: 2, "match-count": 8, "win-rate": 75 },
+          { key: "p2", name: "ブレードB", "adoption-count": 7, "adoption-denominator": 10, "adoption-rate": 70, wins: 4, losses: 3, "match-count": 7, "win-rate": 57.1 },
+          { key: "p3", name: "ブレードC", "adoption-count": 6, "adoption-denominator": 10, "adoption-rate": 60, wins: 3, losses: 3, "match-count": 6, "win-rate": 50 },
+        ],
+      },
+    ],
     customs: [{
       type: "blade-bit",
       label: "ブレード × ビット",
@@ -74,6 +88,7 @@ describe("HomeFeaturePreview", () => {
     expect(screen.getByText("1700")).toBeInTheDocument();
     expect(screen.getByText("直近大会")).toBeInTheDocument();
     expect(screen.getByText("ブレードA")).toBeInTheDocument();
+    expect(screen.queryByText("プラロックチップ")).not.toBeInTheDocument();
     expect(screen.getByText("A × X")).toBeInTheDocument();
     expect(screen.getByLabelText("8人6戦総当たり表サンプル")).toBeInTheDocument();
 

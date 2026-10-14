@@ -1,10 +1,10 @@
 import type {
   PublicStatisticsData,
   PublicTournamentIndexEntry,
-  StatisticsMetricEntry,
 } from "@shared/types";
 import type { DerivedRankingEntry } from "@public/lib/publicData";
 import type { PageKey } from "@public/features/navigation/types";
+import { buildAdoptionOverviewRows } from "@public/features/statistics/adoptionOverview";
 import "./home-feature-preview.css";
 
 interface HomeFeaturePreviewProps {
@@ -42,14 +42,7 @@ function topAdoptedParts(statistics: PublicStatisticsData) {
   if (!cumulative) {
     return [];
   }
-  return cumulative.parts
-    .flatMap((section) => section.rows.map((row) => ({ section: section.label, row })))
-    .sort((left, right) => {
-      return right.row["adoption-rate"] - left.row["adoption-rate"]
-        || (right.row["win-rate"] ?? -1) - (left.row["win-rate"] ?? -1)
-        || left.row.name.localeCompare(right.row.name, "ja");
-    })
-    .slice(0, 3);
+  return buildAdoptionOverviewRows(cumulative).slice(0, 3);
 }
 
 function topBladeBitWinRates(statistics: PublicStatisticsData) {
@@ -81,9 +74,8 @@ function PreviewAction({ page, label, onNavigate }: {
   );
 }
 
-function StatisticsRows({ rows, valueOf }: {
-  rows: Array<{ name: string; meta?: string; row: StatisticsMetricEntry }>;
-  valueOf: (row: StatisticsMetricEntry) => string;
+function StatisticsRows({ rows }: {
+  rows: Array<{ key: string; name: string; meta?: string; value: string }>;
 }) {
   if (!rows.length) {
     return <p className="home-feature-card__empty">まだ集計データがありません。</p>;
@@ -91,13 +83,13 @@ function StatisticsRows({ rows, valueOf }: {
   return (
     <ol className="home-feature-ranking-list">
       {rows.map((item, index) => (
-        <li key={`${item.row.key}-${index}`}>
+        <li key={`${item.key}-${index}`}>
           <span>{index + 1}</span>
           <div>
             <strong>{item.name}</strong>
             {!!item.meta && <small>{item.meta}</small>}
           </div>
-          <b>{valueOf(item.row)}</b>
+          <b>{item.value}</b>
         </li>
       ))}
     </ol>
@@ -212,15 +204,21 @@ export function HomeFeaturePreview({
             <section>
               <h4>累計 採用上位パーツ</h4>
               <StatisticsRows
-                rows={adoptedParts.map(({ section, row }) => ({ name: row.name, meta: section, row }))}
-                valueOf={(row) => rate(row["adoption-rate"])}
+                rows={adoptedParts.map((row) => ({
+                  key: row.key,
+                  name: row.name,
+                  value: rate(row.adoptionRate),
+                }))}
               />
             </section>
             <section>
               <h4>ブレード × ビット 勝率</h4>
               <StatisticsRows
-                rows={bladeBitWinRates.map((row) => ({ name: row.name, row }))}
-                valueOf={(row) => rate(row["win-rate"])}
+                rows={bladeBitWinRates.map((row) => ({
+                  key: row.key,
+                  name: row.name,
+                  value: rate(row["win-rate"]),
+                }))}
               />
             </section>
           </div>

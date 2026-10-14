@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PublicStatisticsPeriod } from "@shared/types";
-import { buildAdoptionOverviewRows } from "../components/PublicStatisticsDashboard";
+import { buildAdoptionOverviewRows } from "../adoptionOverview";
 
 function metric(
   key: string,
@@ -16,7 +16,9 @@ function metric(
     "adoption-count": adoptionCount,
     "adoption-denominator": adoptionDenominator,
     "adoption-rate": adoptionRate,
-    ...(overallAdoptionRate === undefined ? {} : { "overall-adoption-rate": overallAdoptionRate }),
+    ...(overallAdoptionRate === undefined ? {} : {
+      "overall-adoption-rate": overallAdoptionRate,
+    }),
     wins: 0,
     losses: 0,
     "match-count": 0,

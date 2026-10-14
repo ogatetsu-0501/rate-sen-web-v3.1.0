@@ -3,67 +3,18 @@ import type { ChartConfiguration } from "chart.js";
 import type {
   PublicStatisticsPeriod,
   StatisticsCustomGroup,
-  StatisticsMetricEntry,
-  StatisticsPartSection,
 } from "@shared/types";
 import { ChartJsCanvas } from "@public/components/ChartJsCanvas";
+import { buildAdoptionOverviewRows } from "../adoptionOverview";
 
 interface PublicStatisticsDashboardProps {
   period: PublicStatisticsPeriod;
   customGroup: StatisticsCustomGroup | null;
 }
 
-interface AdoptionOverviewRow {
-  key: string;
-  name: string;
-  adoptionRate: number;
-}
-
-function roundRate(value: number): number {
-  return Math.round((value + Number.EPSILON) * 10) / 10;
-}
-
-function comparableRows(section: StatisticsPartSection): StatisticsMetricEntry[] {
-  if (section.key !== "lock-chip") {
-    return section.rows;
-  }
-  return [
-    ...section.rows.filter((row) => row.key !== "lock:plastic"),
-    ...(section["sub-rows"] ?? []),
-  ];
-}
-
-function overallAdoptionRate(
-  period: PublicStatisticsPeriod,
-  section: StatisticsPartSection,
-  row: StatisticsMetricEntry,
-): number | null {
-  if (row["overall-adoption-rate"] !== undefined) {
-    return row["overall-adoption-rate"];
-  }
-  if (section.key === "assist-blade" || section.key === "over-blade") {
-    return null;
-  }
-  const denominator = period["registered-entry-count"];
-  if (!denominator) {
-    return 0;
-  }
-  return roundRate((row["adoption-count"] / denominator) * 100);
-}
-
-export function buildAdoptionOverviewRows(period: PublicStatisticsPeriod): AdoptionOverviewRow[] {
-  return period.parts
-    .flatMap((section) => comparableRows(section).map((row) => ({
-      row,
-      adoptionRate: overallAdoptionRate(period, section, row),
-    })))
-    .filter((entry): entry is { row: StatisticsMetricEntry; adoptionRate: number } => entry.adoptionRate !== null)
-    .map(({ row, adoptionRate }) => ({ key: row.key, name: row.name, adoptionRate }))
-    .sort((left, right) => right.adoptionRate - left.adoptionRate || left.name.localeCompare(right.name, "ja"))
-    .slice(0, 8);
-}
-
-function adoptionChart(rows: AdoptionOverviewRow[]): ChartConfiguration<"bar"> {
+function adoptionChart(
+  rows: ReturnType<typeof buildAdoptionOverviewRows>,
+): ChartConfiguration<"bar"> {
   return {
     type: "bar",
     data: {
@@ -141,7 +92,10 @@ function customWinRateChart(customGroup: StatisticsCustomGroup): ChartConfigurat
   };
 }
 
-export function PublicStatisticsDashboard({ period, customGroup }: PublicStatisticsDashboardProps) {
+export function PublicStatisticsDashboard({
+  period,
+  customGroup,
+}: PublicStatisticsDashboardProps) {
   const rows = useMemo(() => buildAdoptionOverviewRows(period), [period]);
   const partChart = useMemo(() => adoptionChart(rows), [rows]);
   const customChart = useMemo(
