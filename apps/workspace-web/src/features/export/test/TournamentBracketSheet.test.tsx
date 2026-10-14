@@ -14,6 +14,8 @@ describe("TournamentBracketSheet", () => {
     expect(screen.getByText("決勝")).toBeInTheDocument();
     expect(screen.getByText("1位")).toBeInTheDocument();
     expect(screen.getByText("4位")).toBeInTheDocument();
+    expect(screen.queryByText("準決勝1敗者")).not.toBeInTheDocument();
+    expect(screen.queryByText("準決勝2敗者")).not.toBeInTheDocument();
   });
 
   it("3リーグ通常方式は配置エディタ確定版レイアウトを表示する", () => {
@@ -26,8 +28,8 @@ describe("TournamentBracketSheet", () => {
     expect(screen.getAllByText("スコア")).toHaveLength(24);
     expect(container.querySelectorAll(".tournament-bracket-three-league__entry-name")).toHaveLength(12);
     expect(screen.queryByText("名前")).not.toBeInTheDocument();
-    expect(screen.getByText("準決勝1敗者")).toBeInTheDocument();
-    expect(screen.getByText("準決勝2敗者")).toBeInTheDocument();
+    expect(screen.queryByText("準決勝1敗者")).not.toBeInTheDocument();
+    expect(screen.queryByText("準決勝2敗者")).not.toBeInTheDocument();
     expect(screen.getByText("B3")).toBeInTheDocument();
     expect(screen.getByText("A5")).toBeInTheDocument();
     expect(screen.getByText("1位")).toBeInTheDocument();
@@ -46,5 +48,7 @@ describe("TournamentBracketSheet", () => {
     expect(screen.queryByText("A1")).not.toBeInTheDocument();
     expect(container.querySelector('[data-slot-label="A1"]')).toBeInTheDocument();
     expect(container.querySelector('[data-slot-label="B3"]')).toBeInTheDocument();
+    expect(screen.queryByText("準決勝1敗者")).not.toBeInTheDocument();
+    expect(screen.queryByText("準決勝2敗者")).not.toBeInTheDocument();
   });
 });

@@ -16,9 +16,16 @@ interface BracketSlotProps {
 }
 
 function BracketSlot({ slotLabel }: BracketSlotProps) {
+  const hideSourceHint = slotLabel === "準決勝1敗者" || slotLabel === "準決勝2敗者";
+
   return (
     <div className="tournament-bracket-slot">
-      <span className="tournament-bracket-slot__hint">{slotLabel}</span>
+      <span
+        className="tournament-bracket-slot__hint"
+        aria-label={hideSourceHint ? slotLabel : undefined}
+      >
+        {hideSourceHint ? "" : slotLabel}
+      </span>
       <span className="tournament-bracket-slot__name" aria-label="名前記入欄" />
       <span className="tournament-bracket-slot__result" aria-label="勝敗記入欄">
         <small>勝敗</small>
@@ -288,9 +295,7 @@ function ThreeLeagueThirdName({ label, side }: ThreeLeagueThirdNameProps) {
         width: percent(THREE_LEAGUE_THIRD_NAME_WIDTH, THREE_LEAGUE_CANVAS_WIDTH),
         height: percent(50, THREE_LEAGUE_CANVAS_HEIGHT),
       }}
-    >
-      {label}
-    </span>
+    />
   );
 }
 
