@@ -1,0 +1,88 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { PublicStatisticsData } from "@shared/types";
+import { HomeFeaturePreview } from "../HomeFeaturePreview";
+
+const statistics: PublicStatisticsData = {
+  version: 1,
+  "generated-at": "",
+  settings: { tournament: 10, month: 10, cumulative: 10 },
+  tournaments: [],
+  months: [],
+  cumulative: {
+    "scope-type": "cumulative",
+    "scope-key": "all",
+    label: "累計",
+    "participant-entry-count": 10,
+    "registered-entry-count": 10,
+    "registered-bey-count": 30,
+    "coverage-rate": 100,
+    "match-count": 20,
+    parts: [{
+      key: "blade",
+      label: "ブレード",
+      "sort-order": 1,
+      "denominator-label": "テスト",
+      rows: [
+        { key: "p1", name: "ブレードA", "adoption-count": 8, "adoption-denominator": 10, "adoption-rate": 80, wins: 6, losses: 2, "match-count": 8, "win-rate": 75 },
+        { key: "p2", name: "ブレードB", "adoption-count": 7, "adoption-denominator": 10, "adoption-rate": 70, wins: 4, losses: 3, "match-count": 7, "win-rate": 57.1 },
+        { key: "p3", name: "ブレードC", "adoption-count": 6, "adoption-denominator": 10, "adoption-rate": 60, wins: 3, losses: 3, "match-count": 6, "win-rate": 50 },
+      ],
+    }],
+    customs: [{
+      type: "blade-bit",
+      label: "ブレード × ビット",
+      "top-limit": 10,
+      "average-adoption-rate": 0,
+      "overall-win-rate": 50,
+      ranking: [
+        { key: "c1", name: "A × X", parts: ["A", "X"], "adoption-count": 4, "adoption-denominator": 10, "adoption-rate": 40, wins: 4, losses: 1, "match-count": 5, "win-rate": 80, "adoption-delta": 0, "win-rate-delta": 30 },
+        { key: "c2", name: "B × Y", parts: ["B", "Y"], "adoption-count": 3, "adoption-denominator": 10, "adoption-rate": 30, wins: 3, losses: 2, "match-count": 5, "win-rate": 60, "adoption-delta": 0, "win-rate-delta": 10 },
+        { key: "c3", name: "C × Z", parts: ["C", "Z"], "adoption-count": 2, "adoption-denominator": 10, "adoption-rate": 20, wins: 2, losses: 3, "match-count": 5, "win-rate": 40, "adoption-delta": 0, "win-rate-delta": -10 },
+      ],
+      scatter: [],
+    }],
+  },
+};
+
+describe("HomeFeaturePreview", () => {
+  it("トップからランキング・大会履歴・統計・ツール・マイページへ入れる", () => {
+    const onNavigate = vi.fn();
+    render(
+      <HomeFeaturePreview
+        ranking={[
+          { "player-id": "p1", rating: 1700, "rating-change": 10 },
+          { "player-id": "p2", rating: 1650, "rating-change": 5 },
+          { "player-id": "p3", rating: 1600, "rating-change": 0 },
+        ]}
+        tournaments={[{
+          "tournament-id": "t1",
+          "tournament-name": "直近大会",
+          "held-on": "2026-10-01",
+          month: "2026-10",
+          "participant-ids": ["p1", "p2", "p3", "p4"],
+          "top-four": ["p1", "p2", "p3", "p4"],
+        }]}
+        statistics={statistics}
+        playerNames={new Map([
+          ["p1", "一郎"], ["p2", "二郎"], ["p3", "三郎"], ["p4", "四郎"],
+        ])}
+        onNavigate={onNavigate}
+      />,
+    );
+
+    expect(screen.getByText("1700")).toBeInTheDocument();
+    expect(screen.getByText("直近大会")).toBeInTheDocument();
+    expect(screen.getByText("ブレードA")).toBeInTheDocument();
+    expect(screen.getByText("A × X")).toBeInTheDocument();
+    expect(screen.getByLabelText("8人6戦総当たり表サンプル")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /ランキングを詳しく見る/ }));
+    fireEvent.click(screen.getByRole("button", { name: /総当たり表の作成はこちら/ }));
+    fireEvent.click(screen.getByRole("button", { name: /入賞者ログインはこちらから/ }));
+
+    expect(onNavigate).toHaveBeenNthCalledWith(1, "ranking");
+    expect(onNavigate).toHaveBeenNthCalledWith(2, "tools");
+    expect(onNavigate).toHaveBeenNthCalledWith(3, "personal-results");
+  });
+});

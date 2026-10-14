@@ -1,6 +1,7 @@
 import { BRAND_LOGO_PATH } from "@public/constants";
 import { sortNotices } from "@shared/notices";
 import { TopOpeningAnimation } from "./TopOpeningAnimation";
+import { HomeFeaturePreview } from "./HomeFeaturePreview";
 import type { HomeViewProps } from "./types";
 
 const LINK_ITEMS = [
@@ -23,7 +24,16 @@ function displayDate(value: string): string {
 }
 
 /** TOPページは最新5件のお知らせと、公式導線として使う外部リンクを表示します。 */
-export function HomeView({ animationKey, notices, onOpenNews }: HomeViewProps) {
+export function HomeView({
+  animationKey,
+  notices,
+  ranking,
+  tournaments,
+  statistics,
+  playerNames,
+  onOpenNews,
+  onNavigate,
+}: HomeViewProps) {
   const sortedNotices = sortNotices(notices);
   const latestNotices = sortedNotices.slice(0, 5);
   const hasMoreNotices = sortedNotices.length > 5;
@@ -71,6 +81,14 @@ export function HomeView({ animationKey, notices, onOpenNews }: HomeViewProps) {
           </button>
         )}
       </section>
+
+      <HomeFeaturePreview
+        ranking={ranking}
+        tournaments={tournaments}
+        statistics={statistics}
+        playerNames={playerNames}
+        onNavigate={onNavigate}
+      />
 
       <section className="home-section" aria-labelledby="links-title">
         <header className="home-section__heading">

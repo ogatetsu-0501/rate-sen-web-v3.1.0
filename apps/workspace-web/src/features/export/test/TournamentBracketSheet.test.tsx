@@ -24,7 +24,8 @@ describe("TournamentBracketSheet", () => {
     expect(screen.getByLabelText("3リーグ通常トーナメント表")).toBeInTheDocument();
     expect(screen.getByLabelText("優勝")).toBeInTheDocument();
     expect(screen.getAllByText("スコア")).toHaveLength(24);
-    expect(screen.getAllByText("名前")).toHaveLength(12);
+    expect(container.querySelectorAll(".tournament-bracket-three-league__entry-name")).toHaveLength(12);
+    expect(screen.queryByText("名前")).not.toBeInTheDocument();
     expect(screen.getByText("準決勝1敗者")).toBeInTheDocument();
     expect(screen.getByText("準決勝2敗者")).toBeInTheDocument();
     expect(screen.getByText("B3")).toBeInTheDocument();
@@ -40,7 +41,8 @@ describe("TournamentBracketSheet", () => {
     expect(container.querySelector('[data-layout="eight-player-manual"]')).toBeInTheDocument();
     expect(screen.getByLabelText("8人トーナメント表")).toBeInTheDocument();
     expect(screen.getAllByText("スコア")).toHaveLength(16);
-    expect(screen.getAllByText("名前")).toHaveLength(8);
+    expect(container.querySelectorAll(".tournament-bracket-three-league__entry-name")).toHaveLength(8);
+    expect(screen.queryByText("名前")).not.toBeInTheDocument();
     expect(screen.queryByText("A1")).not.toBeInTheDocument();
     expect(container.querySelector('[data-slot-label="A1"]')).toBeInTheDocument();
     expect(container.querySelector('[data-slot-label="B3"]')).toBeInTheDocument();

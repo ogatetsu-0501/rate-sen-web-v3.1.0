@@ -252,9 +252,7 @@ function ThreeLeagueEntry({ id, label, side, x, y }: ThreeLeagueEntryProps) {
       style={style}
     >
       {side === "left" && <strong>{label}</strong>}
-      <span className="tournament-bracket-three-league__entry-name" aria-label={`${label}名前記入欄`}>
-        名前
-      </span>
+      <span className="tournament-bracket-three-league__entry-name" aria-label={`${label}名前記入欄`} />
       {side === "right" && <strong>{label}</strong>}
     </div>
   );
@@ -338,9 +336,7 @@ function EightPlayerEntry({ id, slotLabel, side, x, y }: EightPlayerEntryLayout)
       style={style}
     >
       {side === "left" && <strong aria-label={`${slotLabel}枠`} />}
-      <span className="tournament-bracket-three-league__entry-name" aria-label={`${slotLabel}名前記入欄`}>
-        名前
-      </span>
+      <span className="tournament-bracket-three-league__entry-name" aria-label={`${slotLabel}名前記入欄`} />
       {side === "right" && <strong aria-label={`${slotLabel}枠`} />}
     </div>
   );

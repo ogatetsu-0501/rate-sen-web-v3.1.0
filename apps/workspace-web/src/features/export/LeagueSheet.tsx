@@ -124,6 +124,7 @@ export function LeagueSheet({
                         className={hasMatch
                           ? "league-sheet__match-cell"
                           : "league-sheet__match-cell league-sheet__match-cell--disabled"}
+                        style={hasMatch ? undefined : { backgroundImage: "none" }}
                         key={columnPlayerId}
                       >
                         {hasMatch ? (
@@ -180,7 +181,23 @@ export function LeagueSheet({
                             </span>
                           </>
                         ) : (
-                          <span className="league-sheet__disabled-mark">-</span>
+                          <svg
+                            data-disabled-diagonal="true"
+                            aria-hidden="true"
+                            viewBox="0 0 100 100"
+                            preserveAspectRatio="none"
+                            style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+                          >
+                            <line
+                              x1="0"
+                              y1="0"
+                              x2="100"
+                              y2="100"
+                              stroke="currentColor"
+                              strokeWidth="1.3"
+                              vectorEffect="non-scaling-stroke"
+                            />
+                          </svg>
                         )}
                       </td>
                     );

@@ -138,7 +138,12 @@ export default function App() {
         <HomeView
           animationKey={homeAnimationKey}
           notices={publicData.notices.notices}
+          ranking={publicData.ranking}
+          tournaments={publicData.tournaments.tournaments}
+          statistics={publicData.statistics}
+          playerNames={playerNames}
           onOpenNews={() => handleNavigate("news")}
+          onNavigate={handleNavigate}
         />
       );
     }
