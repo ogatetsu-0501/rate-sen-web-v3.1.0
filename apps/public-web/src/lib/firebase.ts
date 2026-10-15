@@ -1,4 +1,10 @@
 export { userIdFromEmail, userIdToEmail } from "@shared/identity";
 export { getFirebaseClients } from "./firebase/clients";
 export { observePublicUser, signInWithLoginId, signOutCurrentUser } from "./firebase/auth";
-export { loadLinkedPlayers, loadPersonalAccount, loadPrivateDataKeys } from "./firebase/personalData";
+export {
+  hasPublicControlAccess,
+  loadAllPlayersForAdmin,
+  loadLinkedPlayers,
+  loadPersonalAccount,
+  loadPrivateDataKeys,
+} from "./firebase/personalData";

@@ -98,12 +98,12 @@ function TrendTable({
             <tbody>
               {rows.map((row) => (
                 <tr key={`${row.source}:${row.type}:${row.key}`}>
-                  <th scope="row">{row.name}</th>
-                  <td>{row.winRate.toFixed(1)}%</td>
-                  <td className={row.delta > 0 ? "personal-value--up" : row.delta < 0 ? "personal-value--down" : ""}>
+                  <th scope="row" data-label="登録構成の特徴">{row.name}</th>
+                  <td data-label="勝率">{row.winRate.toFixed(1)}%</td>
+                  <td data-label="平均との差" className={row.delta > 0 ? "personal-value--up" : row.delta < 0 ? "personal-value--down" : ""}>
                     {signedPoint(row.delta)}
                   </td>
-                  <td>{row.wins}-{row.losses}<small>{row.matches}試合</small></td>
+                  <td data-label="勝敗">{row.wins}-{row.losses}<small>{row.matches}試合</small></td>
                 </tr>
               ))}
             </tbody>
@@ -242,6 +242,13 @@ export function PersonalAnalyticsDashboard({
       .slice(0, 8),
     [opponentTrends],
   );
+  const ownHighPerformingTrends = useMemo(
+    () => [...ownTrends]
+      .filter((row) => row.delta > 0)
+      .sort((left, right) => right.delta - left.delta || right.matches - left.matches)
+      .slice(0, 8),
+    [ownTrends],
+  );
   const ownUnderperformingTrends = useMemo(
     () => ownTrends
       .filter((row) => row.delta < 0)
@@ -286,8 +293,7 @@ export function PersonalAnalyticsDashboard({
           <h2>詳細対戦分析</h2>
         </div>
         <p>
-          登録ベイと勝敗の相関を分析します。各試合で実際に使用したベイや使用順は記録していないため、
-          「この登録構成が原因で勝った・負けた」という意味ではありません。不戦勝・不戦敗は除外します。
+          登録ベイと勝敗の相関を分析します。
         </p>
       </div>
 
@@ -374,10 +380,6 @@ export function PersonalAnalyticsDashboard({
           </label>
         </div>
         <div className="personal-analytics-filter-footer">
-          <small>
-            大会開始レートは「大会後レート − その大会のレート変動」で算出します。
-            フィルター変更時は復号済みデータをその場で再集計します。
-          </small>
           <button className="secondary-button" type="button" onClick={resetFilters}>条件をリセット</button>
         </div>
       </div>
@@ -428,19 +430,25 @@ export function PersonalAnalyticsDashboard({
       <div className="personal-analytics-trend-grid">
         <TrendTable
           title="相手登録構成：得意傾向"
-          note="この特徴を相手の登録3ベイが含む試合で、自分の平均より勝率が高い順。"
+          note="この特徴を相手の登録3ベイが含む試合で、自分の勝率が平均より高い順。"
           rows={easyOpponentTrends}
           tone="good"
         />
         <TrendTable
           title="相手登録構成：苦手傾向"
-          note="この特徴を相手の登録3ベイが含む試合で、自分の平均より勝率が低い順。"
+          note="この特徴を相手の登録3ベイが含む試合で、自分の勝率が平均より低い順。"
           rows={hardOpponentTrends}
           tone="bad"
         />
         <TrendTable
+          title="自分の登録構成：高調傾向"
+          note="自分の登録3ベイがこの特徴を含む大会で、自分の平均より勝率が高い順。"
+          rows={ownHighPerformingTrends}
+          tone="good"
+        />
+        <TrendTable
           title="自分の登録構成：低調傾向"
-          note="自分の登録3ベイがこの特徴を含む大会で、自分の平均より勝率が低い順。"
+          note="自分の登録3ベイがこの特徴を含む大会で、自分の勝率が平均より低い順。"
           rows={ownUnderperformingTrends}
           tone="neutral"
         />

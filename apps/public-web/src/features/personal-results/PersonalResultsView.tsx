@@ -71,6 +71,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
     selectedPlayerId,
     setSelectedPlayerId,
     personalData,
+    isAdmin,
     isLoading,
     loadError,
   } = usePersonalResultsData(user, publicData.tournaments.tournaments);
@@ -247,12 +248,18 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
     <section className="page-section" aria-labelledby="personal-title">
       <header className="page-heading personal-heading">
         <div>
-          <p className="eyebrow">MY PAGE</p>
-          <h1 id="personal-title">マイページ</h1>
+          <p className="eyebrow">{isAdmin ? "ADMIN PLAYER VIEW" : "MY PAGE"}</p>
+          <h1 id="personal-title">{isAdmin ? "個人戦績（管理者閲覧）" : "マイページ"}</h1>
           <p className="signed-in-user">{displayLoginId(user)} としてログイン中</p>
+          {isAdmin && (
+            <p className="personal-admin-view-note">
+              <strong>管理者閲覧モード</strong>
+              <span>全プレイヤーの個人戦績を閲覧できます。本人としてログインする機能ではありません。</span>
+            </p>
+          )}
           {!!linkedPlayers.length && (
             <label className="personal-player-switcher">
-              <span>ブレーダーネーム</span>
+              <span>{isAdmin ? "閲覧するプレイヤー" : "ブレーダーネーム"}</span>
               <select
                 value={selectedPlayerId}
                 disabled={linkedPlayers.length === 1 || isLoading}
@@ -260,7 +267,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
               >
                 {linkedPlayers.map((player) => (
                   <option key={player["management-id"]} value={player["management-id"]}>
-                    {player["player-name"]}
+                    {isAdmin ? `${player["player-name"]}（${player["management-id"]}）` : player["player-name"]}
                   </option>
                 ))}
               </select>

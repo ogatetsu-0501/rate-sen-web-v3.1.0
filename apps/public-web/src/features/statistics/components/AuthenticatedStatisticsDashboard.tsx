@@ -176,6 +176,7 @@ export function AuthenticatedStatisticsDashboard({
     selectedPlayerId,
     setSelectedPlayerId,
     tournaments: decryptedTournaments,
+    isAdmin,
     isLoading,
     loadError,
   } = useAuthenticatedStatisticsData(user, tournaments);
@@ -300,15 +301,19 @@ export function AuthenticatedStatisticsDashboard({
     <section className="statistics-user-dashboard" aria-labelledby="statistics-user-title">
       <div className="statistics-section-heading statistics-user-heading">
         <div>
-          <small>LOGIN / PERSONAL</small>
-          <h2 id="statistics-user-title">あなたの分析</h2>
+          <small>{isAdmin ? "ADMIN / PLAYER ANALYTICS" : "LOGIN / PERSONAL"}</small>
+          <h2 id="statistics-user-title">{isAdmin ? "プレイヤー分析（管理者閲覧）" : "あなたの分析"}</h2>
         </div>
-        <p>自分の全戦績を、指定した大会開始時レート帯と全体で比較します。復号データはブラウザのメモリ上だけで集計します。</p>
+        <p>{isAdmin ? "選択したプレイヤーの全戦績を、指定した大会開始時レート帯と全体で比較します。" : "自分の全戦績を、指定した大会開始時レート帯と全体で比較します。"} 復号データはブラウザのメモリ上だけで集計します。</p>
       </div>
+
+      {isAdmin && (
+        <p className="statistics-admin-view-note"><strong>管理者閲覧モード：</strong> 全プレイヤーを切り替えて統計を確認できます。</p>
+      )}
 
       <div className="data-panel statistics-user-controls">
         <label>
-          <span>ブレーダー</span>
+          <span>{isAdmin ? "閲覧するプレイヤー" : "ブレーダー"}</span>
           <select
             value={selectedPlayerId}
             disabled={linkedPlayers.length <= 1}
@@ -316,7 +321,7 @@ export function AuthenticatedStatisticsDashboard({
           >
             {linkedPlayers.map((player) => (
               <option value={player["management-id"]} key={player["management-id"]}>
-                {player["player-name"]}
+                {isAdmin ? `${player["player-name"]}（${player["management-id"]}）` : player["player-name"]}
               </option>
             ))}
           </select>

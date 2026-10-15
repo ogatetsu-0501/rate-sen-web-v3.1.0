@@ -422,3 +422,62 @@
     justify-items: start;
   }
 }
+
+/* v6.1.0 personal analytics responsive cards */
+@media (max-width: 640px) {
+  .personal-analytics-trend-card .table-scroll {
+    overflow: visible;
+  }
+
+  .personal-analytics-trend-card .personal-analytics-table {
+    width: 100%;
+    max-width: 100%;
+    table-layout: auto;
+  }
+
+  .personal-analytics-trend-card .personal-analytics-table thead {
+    display: none;
+  }
+
+  .personal-analytics-trend-card .personal-analytics-table tbody {
+    display: grid;
+    gap: 10px;
+  }
+
+  .personal-analytics-trend-card .personal-analytics-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    background: var(--panel-raised);
+  }
+
+  .personal-analytics-trend-card .personal-analytics-table th,
+  .personal-analytics-trend-card .personal-analytics-table td {
+    min-width: 0;
+    padding: 8px 6px;
+    border-bottom: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .personal-analytics-trend-card .personal-analytics-table th:first-child {
+    grid-column: 1 / -1;
+    width: auto;
+    padding: 2px 6px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .personal-analytics-trend-card .personal-analytics-table td {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+  }
+
+  .personal-analytics-trend-card .personal-analytics-table td::before {
+    content: attr(data-label);
+    color: var(--gray);
+    font-weight: 700;
+  }
+}

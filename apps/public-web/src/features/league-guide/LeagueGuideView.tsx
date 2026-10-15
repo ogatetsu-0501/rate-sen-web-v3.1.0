@@ -404,6 +404,7 @@ export function LeagueGuideView() {
           </div>
           <strong>2–24 PLAYERS</strong>
         </header>
+        <p className="league-guide-scroll-hint" aria-hidden="true">← 横にスワイプして全項目を表示 →</p>
         <div className="table-scroll">
           <table className="league-guide-table">
             <thead>

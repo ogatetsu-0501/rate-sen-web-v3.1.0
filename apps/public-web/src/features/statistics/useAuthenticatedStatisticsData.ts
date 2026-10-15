@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import type { PlayerRecord, PublicTournamentIndexEntry } from "@shared/types";
 import {
+  hasPublicControlAccess,
+  loadAllPlayersForAdmin,
   loadLinkedPlayers,
   loadPersonalAccount,
   loadPrivateDataKeys,
@@ -16,6 +18,7 @@ interface AuthenticatedStatisticsDataState {
   selectedPlayerId: string;
   setSelectedPlayerId: (playerId: string) => void;
   tournaments: DecryptedTournamentData[];
+  isAdmin: boolean;
   isLoading: boolean;
   loadError: string;
 }
@@ -27,6 +30,7 @@ export function useAuthenticatedStatisticsData(
   const [linkedPlayers, setLinkedPlayers] = useState<PlayerRecord[]>([]);
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const [tournaments, setTournaments] = useState<DecryptedTournamentData[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
@@ -36,18 +40,28 @@ export function useAuthenticatedStatisticsData(
     setLoadError("");
     setTournaments([]);
 
-    void Promise.all([
-      loadPersonalAccount(user.uid),
-      loadLinkedPlayers(user.uid),
-      loadPrivateDataKeys(),
-    ]).then(async ([, players, keyDocument]) => {
+    void hasPublicControlAccess(user.uid).then(async (controlAccess) => {
+      const [players, keyDocument] = await Promise.all([
+        controlAccess
+          ? loadAllPlayersForAdmin()
+          : Promise.all([
+              loadPersonalAccount(user.uid),
+              loadLinkedPlayers(user.uid),
+            ]).then(([, linkedPlayers]) => linkedPlayers),
+        loadPrivateDataKeys(),
+      ]);
+      return { controlAccess, players, keyDocument };
+    }).then(async ({ controlAccess, players, keyDocument }) => {
       if (!players.length) {
-        throw new Error("このアカウントに表示できるブレーダーが登録されていません。");
+        throw new Error(controlAccess
+          ? "管理対象のプレイヤーが登録されていません。"
+          : "このアカウントに表示できるブレーダーが登録されていません。");
       }
       const loadedTournaments = await loadDecryptedTournamentData(tournamentIndex, keyDocument);
       if (cancelled) {
         return;
       }
+      setIsAdmin(controlAccess);
       setLinkedPlayers(players);
       setSelectedPlayerId((currentPlayerId) => {
         return players.some((player) => player["management-id"] === currentPlayerId)
@@ -79,6 +93,7 @@ export function useAuthenticatedStatisticsData(
     selectedPlayerId,
     setSelectedPlayerId,
     tournaments,
+    isAdmin,
     isLoading,
     loadError,
   };

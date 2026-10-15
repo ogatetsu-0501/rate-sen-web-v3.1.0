@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import type { PlayerRecord, PublicTournamentIndexEntry } from "@shared/types";
 import {
+  hasPublicControlAccess,
+  loadAllPlayersForAdmin,
   loadLinkedPlayers,
   loadPersonalAccount,
   loadPrivateDataKeys,
@@ -14,6 +16,7 @@ interface PersonalResultsDataState {
   selectedPlayerId: string;
   setSelectedPlayerId: (playerId: string) => void;
   personalData: LoadedPersonalData | null;
+  isAdmin: boolean;
   isLoading: boolean;
   loadError: string;
 }
@@ -25,6 +28,7 @@ export function usePersonalResultsData(
   const [linkedPlayers, setLinkedPlayers] = useState<PlayerRecord[]>([]);
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const [personalData, setPersonalData] = useState<LoadedPersonalData | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [isLoadingAccount, setIsLoadingAccount] = useState(false);
   const [isLoadingTournaments, setIsLoadingTournaments] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -34,6 +38,7 @@ export function usePersonalResultsData(
       setLinkedPlayers([]);
       setSelectedPlayerId("");
       setPersonalData(null);
+      setIsAdmin(false);
       setLoadError("");
       return;
     }
@@ -45,16 +50,24 @@ export function usePersonalResultsData(
     setIsLoadingAccount(true);
     setLoadError("");
 
-    void Promise.all([
-      loadPersonalAccount(user.uid),
-      loadLinkedPlayers(user.uid),
-    ]).then(([, players]) => {
+    void hasPublicControlAccess(user.uid).then(async (controlAccess) => {
+      const players = controlAccess
+        ? await loadAllPlayersForAdmin()
+        : await Promise.all([
+            loadPersonalAccount(user.uid),
+            loadLinkedPlayers(user.uid),
+          ]).then(([, linkedPlayers]) => linkedPlayers);
+      return { controlAccess, players };
+    }).then(({ controlAccess, players }) => {
       if (!players.length) {
-        throw new Error("このアカウントに表示できるブレーダーが登録されていません。");
+        throw new Error(controlAccess
+          ? "管理対象のプレイヤーが登録されていません。"
+          : "このアカウントに表示できるブレーダーが登録されていません。");
       }
       if (cancelled) {
         return;
       }
+      setIsAdmin(controlAccess);
       setLinkedPlayers(players);
       setSelectedPlayerId((currentPlayerId) => {
         return players.some((player) => player["management-id"] === currentPlayerId)
@@ -118,6 +131,7 @@ export function usePersonalResultsData(
     selectedPlayerId,
     setSelectedPlayerId,
     personalData,
+    isAdmin,
     isLoading: isLoadingAccount || isLoadingTournaments,
     loadError,
   };

@@ -1,0 +1,99 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { User } from "firebase/auth";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PlayerRecord, PublicTournamentIndexEntry } from "@shared/types";
+
+const mocks = vi.hoisted(() => ({
+  loadPersonalAccount: vi.fn(),
+  loadLinkedPlayers: vi.fn(),
+  loadAllPlayersForAdmin: vi.fn(),
+  hasPublicControlAccess: vi.fn(),
+  loadPrivateDataKeys: vi.fn(),
+  loadPersonalTournamentData: vi.fn(),
+}));
+
+vi.mock("@public/lib/firebase", () => ({
+  loadPersonalAccount: mocks.loadPersonalAccount,
+  loadLinkedPlayers: mocks.loadLinkedPlayers,
+  loadAllPlayersForAdmin: mocks.loadAllPlayersForAdmin,
+  hasPublicControlAccess: mocks.hasPublicControlAccess,
+  loadPrivateDataKeys: mocks.loadPrivateDataKeys,
+}));
+
+vi.mock("../personalDataLoader", () => ({
+  loadPersonalTournamentData: mocks.loadPersonalTournamentData,
+}));
+
+import { usePersonalResultsData } from "../usePersonalResultsData";
+
+const user = { uid: "viewer-uid" } as User;
+const tournaments: PublicTournamentIndexEntry[] = [];
+
+function player(id: string, name: string, firebaseUid = ""): PlayerRecord {
+  return {
+    "management-id": id,
+    "player-name": name,
+    "is-anonymous": false,
+    "login-id": "shared-login",
+    "firebase-uid": firebaseUid,
+    "is-active": true,
+    "is-rating-participant": true,
+    "is-login-enabled": true,
+    "created-at": "2026-10-15T00:00:00.000Z",
+    "updated-at": "2026-10-15T00:00:00.000Z",
+  };
+}
+
+describe("usePersonalResultsData player scope", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.loadPrivateDataKeys.mockResolvedValue({
+      "active-key-id": "private-v1",
+      keys: { "private-v1": "test-key" },
+    });
+    mocks.loadPersonalTournamentData.mockImplementation(async (_tournaments, playerId: string) => ({
+      playerId,
+      tournaments: [],
+    }));
+  });
+
+  it("管理者は全プレイヤーを選択して個人戦績を閲覧できる", async () => {
+    const players = [player("001", "A"), player("002", "B")];
+    mocks.hasPublicControlAccess.mockResolvedValue(true);
+    mocks.loadAllPlayersForAdmin.mockResolvedValue(players);
+
+    const { result } = renderHook(() => usePersonalResultsData(user, tournaments));
+
+    await waitFor(() => expect(result.current.linkedPlayers).toHaveLength(2));
+    expect(result.current.isAdmin).toBe(true);
+    expect(result.current.selectedPlayerId).toBe("001");
+    expect(mocks.loadPersonalAccount).not.toHaveBeenCalled();
+    expect(mocks.loadLinkedPlayers).not.toHaveBeenCalled();
+
+    act(() => result.current.setSelectedPlayerId("002"));
+    await waitFor(() => expect(result.current.personalData?.playerId).toBe("002"));
+  });
+
+  it("通常ユーザーは同じログインID/UIDに紐づく複数プレイヤーを切り替えられる", async () => {
+    const players = [
+      player("001", "A", "viewer-uid"),
+      player("002", "B", "viewer-uid"),
+    ];
+    mocks.hasPublicControlAccess.mockResolvedValue(false);
+    mocks.loadPersonalAccount.mockResolvedValue({
+      "player-id": "001",
+      enabled: true,
+      "updated-at": "2026-10-15T00:00:00.000Z",
+    });
+    mocks.loadLinkedPlayers.mockResolvedValue(players);
+
+    const { result } = renderHook(() => usePersonalResultsData(user, tournaments));
+
+    await waitFor(() => expect(result.current.linkedPlayers).toHaveLength(2));
+    expect(result.current.isAdmin).toBe(false);
+    expect(result.current.selectedPlayerId).toBe("001");
+
+    act(() => result.current.setSelectedPlayerId("002"));
+    await waitFor(() => expect(result.current.personalData?.playerId).toBe("002"));
+  });
+});

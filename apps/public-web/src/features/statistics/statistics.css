@@ -898,3 +898,17 @@
     grid-template-columns: 1fr;
   }
 }
+/* v6.1.0 admin statistics viewer */
+.statistics-admin-view-note {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-left: 4px solid var(--orange);
+  background: rgb(255 157 0 / 9%);
+  color: var(--gray);
+  font-size: 0.76rem;
+  line-height: 1.55;
+}
+
+.statistics-admin-view-note strong {
+  color: var(--orange);
+}
