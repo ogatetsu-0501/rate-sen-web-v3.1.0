@@ -122,7 +122,7 @@ export function TournamentHistoryView({ tournaments, playerNames }: TournamentHi
     <section className="page-section" aria-labelledby="history-title">
       <header className="page-heading">
         <div><p className="eyebrow">TOURNAMENT ARCHIVE</p><h1 id="history-title">大会履歴</h1></div>
-        <p className="page-lead">これまでの大会結果をアーカイブ。ベスト4、参加者、各リーグの予選順位、大会終了時点のレート変動を確認できます。</p>
+        <p className="page-lead">これまでの大会結果を確認できます。</p>
       </header>
       {!tournaments.length
         ? <div className="data-panel empty-state"><p>確定済みの大会はまだありません。</p></div>

@@ -45,6 +45,7 @@ export function buildPersonalMatchRows(personalData: LoadedPersonalData): Person
       const opponentId = isPlayer1 ? match["player-2-id"] : match["player-1-id"];
       const ownScore = isPlayer1 ? score[0] : score[1];
       const opponentScore = isPlayer1 ? score[1] : score[0];
+      const matchRatingChanges = tournament.privateData["rating-changes-by-match"]?.[match["match-id"]] ?? {};
 
       rows.push({
         tournamentId: tournament.index["tournament-id"],
@@ -54,6 +55,8 @@ export function buildPersonalMatchRows(personalData: LoadedPersonalData): Person
         opponentId,
         ownScore,
         opponentScore,
+        ownRatingChange: matchRatingChanges[personalData.playerId] ?? null,
+        opponentRatingChange: matchRatingChanges[opponentId] ?? null,
         isWin: ownScore > opponentScore,
         phase: match.phase,
         phaseLabel: match.phase === "qualifying"

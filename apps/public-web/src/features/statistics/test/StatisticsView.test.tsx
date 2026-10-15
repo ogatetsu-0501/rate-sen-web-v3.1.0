@@ -44,7 +44,7 @@ const statistics: PublicStatisticsData = {
         key: "blade",
         label: "ブレード",
         "sort-order": 2,
-        "denominator-label": "統計対象の参加枠を100%として算出",
+        "denominator-label": "",
         rows: [{
           key: "Bl-1",
           name: "ブレードA",
@@ -155,7 +155,7 @@ describe("StatisticsView", () => {
       key: "blade",
       label: "ブレード",
       "sort-order": 1,
-      "denominator-label": "統計対象の参加枠を100%として算出",
+      "denominator-label": "",
       rows: [...rows].reverse(),
     }];
 

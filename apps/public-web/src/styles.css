@@ -4362,3 +4362,28 @@ body.top-opening-active .home-page > :not(.top-opening) {
 /* --------------------------------------------------------------------------
    Statistics
    -------------------------------------------------------------------------- */
+/* v6.0.4: 表・小見出しの日本語を途中で不自然に分割しない */
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+table th,
+table td {
+  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+
+.eyebrow,
+.page-heading h1,
+.page-heading h2,
+.home-section__heading h2,
+.data-panel h2,
+.data-panel h3,
+.personal-subsection h2,
+.stat-card dt,
+.stat-card small {
+  word-break: keep-all;
+  overflow-wrap: normal;
+}

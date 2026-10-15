@@ -41,7 +41,7 @@ export function RankingView({ ranking, playerNames }: RankingViewProps) {
             <span>ランキング</span>
           </h1>
         </div>
-        <p className="page-lead">大会結果をもとに算出した現在のレート順位です。上位3名と全体ランキングを確認できます。</p>
+        <p className="page-lead">大会結果をもとに算出した現在のレート順位です。</p>
       </header>
 
       {!!podium.length && (

@@ -27,6 +27,8 @@ export interface PersonalMatchRow {
   opponentId: string;
   ownScore: number;
   opponentScore: number;
+  ownRatingChange: number | null;
+  opponentRatingChange: number | null;
   isWin: boolean;
   phase: "qualifying" | "final";
   phaseLabel: string;

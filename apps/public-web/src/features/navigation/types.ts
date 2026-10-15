@@ -1,6 +1,7 @@
 /** ナビゲーションやフッターから表示できる公開画面キーです。 */
 export type PageKey =
   | "home"
+  | "league-guide"
   | "news"
   | "ranking"
   | "tournament-history"

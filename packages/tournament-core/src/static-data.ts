@@ -16,9 +16,10 @@ import type {
   PublicTournamentIndexData,
   RatingStateDocument,
   StaticDataFiles,
+  TournamentRatingResult,
   TournamentRecord,
 } from "@shared/types";
-import type { TournamentWithMatches } from "./rating";
+import { recalculateRatings, type TournamentWithMatches } from "./rating";
 
 function anonymousPlayerName(playerId: string): string {
   const numericId = Number.parseInt(playerId, 10);
@@ -185,6 +186,24 @@ function buildMonthlyPublicEntry(
   };
 }
 
+function privateRatingChangesByMatch(
+  ratingResult: TournamentRatingResult | undefined,
+): Record<string, Record<string, number>> {
+  const byMatch: Record<string, Record<string, number>> = {};
+  if (!ratingResult) {
+    return byMatch;
+  }
+
+  for (const playerRating of Object.values(ratingResult.players)) {
+    for (const [matchId, change] of Object.entries(playerRating["match-rating-changes"] ?? {})) {
+      const matchChanges = byMatch[matchId] ?? {};
+      matchChanges[playerRating["management-id"]] = Math.round(change * 10) / 10;
+      byMatch[matchId] = matchChanges;
+    }
+  }
+  return byMatch;
+}
+
 /**
  * 月ごとに公開部分を平文、スコア・採用ベイ・運営専用設定を1つの共通鍵で暗号化します。
  * 物理ファイルは月単位ですが、復号後も大会IDごとの論理構造を維持します。
@@ -193,6 +212,7 @@ export async function buildMonthlyTournamentData(
   month: string,
   bundles: TournamentWithMatches[],
   keyDocument: PrivateDataKeyDocument,
+  ratingResults: Record<string, TournamentRatingResult> = {},
 ): Promise<MonthlyTournamentData> {
   const keyId = keyDocument["active-key-id"];
   const key = keyDocument.keys[keyId];
@@ -207,6 +227,9 @@ export async function buildMonthlyTournamentData(
     privateData.tournaments[tournament["tournament-id"]] = {
       results: privateResults(matches),
       "bey-entries": structuredClone(tournament["bey-entries"]),
+      "rating-changes-by-match": privateRatingChangesByMatch(
+        ratingResults[tournament["tournament-id"]],
+      ),
       "grants-next-placement-rating-protection": !!tournament["grants-next-placement-rating-protection"],
     };
   }
@@ -230,6 +253,7 @@ export async function buildStaticDataFiles(
   keyDocument: PrivateDataKeyDocument,
 ): Promise<StaticDataFiles> {
   const publicRatingState = buildPublicRatingStateData(players, ratingState);
+  const ratingCalculation = recalculateRatings(players, tournaments);
   const ratingVisibleTournaments = ratingParticipantTournamentBundles(players, tournaments);
   const finalized = finalizedTournamentBundles(ratingVisibleTournaments);
   const files: StaticDataFiles = {
@@ -248,7 +272,12 @@ export async function buildStaticDataFiles(
   }
 
   for (const [month, monthBundles] of bundlesByMonth) {
-    const monthlyData = await buildMonthlyTournamentData(month, monthBundles, keyDocument);
+    const monthlyData = await buildMonthlyTournamentData(
+      month,
+      monthBundles,
+      keyDocument,
+      ratingCalculation["tournament-results"],
+    );
     files[`/data/tournaments/${month}.json`] = JSON.stringify(monthlyData);
   }
   return files;

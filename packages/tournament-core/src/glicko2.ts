@@ -20,6 +20,7 @@ export interface OpponentResult {
 export interface GlickoUpdate {
   state: RatingState;
   "raw-contributions": Record<string, number>;
+  "rating-contributions": Record<string, number>;
 }
 
 /** 初期状態を都度生成し、参照共有による意図しない変更を防ぎます。 */
@@ -163,6 +164,7 @@ export function updateRating(
         "absence-count": state["absence-count"],
       },
       "raw-contributions": {},
+      "rating-contributions": {},
     };
   }
 
@@ -204,6 +206,13 @@ export function updateRating(
   const nextInternalRating = internalRating + (
     nextInternalDeviation ** 2 * scoreSum
   );
+  const contributionScale = RATING_SCALE * nextInternalDeviation ** 2;
+  const ratingContributions = Object.fromEntries(
+    Object.entries(rawContributions).map(([matchId, rawContribution]) => [
+      matchId,
+      contributionScale * rawContribution,
+    ]),
+  );
 
   return {
     state: {
@@ -213,5 +222,6 @@ export function updateRating(
       "absence-count": state["absence-count"],
     },
     "raw-contributions": rawContributions,
+    "rating-contributions": ratingContributions,
   };
 }

@@ -235,7 +235,7 @@ export function HomeFeaturePreview({
         <article className="home-feature-card home-feature-card--mypage">
           <header><small>MY PAGE</small><h3>入賞者マイページ</h3></header>
           <p className="home-feature-card__lead">
-            大会入賞者向けのログイン画面へ、トップページから直接入れます。
+            大会入賞者向けのログイン画面。
           </p>
           <PreviewAction page="personal-results" label="入賞者ログインはこちらから" onNavigate={onNavigate} />
         </article>

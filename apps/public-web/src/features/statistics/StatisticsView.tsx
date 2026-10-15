@@ -204,7 +204,6 @@ function PartCard({ label, sections }: { label: string; sections: StatisticsPart
     <article className="statistics-card" key={label}>
       <header>
         <div><small>PART TYPE</small><h3>{label}</h3></div>
-        <span>パーツ種類の並び順設定に従って表示</span>
       </header>
       {sections.map((section) => (
         <div className="statistics-part-block" key={section.key}>
@@ -439,7 +438,6 @@ export function StatisticsView({ statistics, viewer }: StatisticsViewProps) {
 
       <div className="statistics-section-heading">
         <div><small>01 / PARTS</small><h2>パーツ採用率・勝率</h2></div>
-        <p>通常パーツは参加枠、ロックチップはロックチップ採用者を100%として算出。プラロックチップだけ採用率と使用シェアを併記します。</p>
       </div>
 
       <div className="statistics-parts-grid">
@@ -448,7 +446,7 @@ export function StatisticsView({ statistics, viewer }: StatisticsViewProps) {
 
       <div className="statistics-section-heading">
         <div><small>02 / CUSTOM</small><h2>カスタム採用率・勝率</h2></div>
-        <p>期間ごとに管理者が設定した件数まで採用率上位を表示します。散布図は勝敗データのある全カスタムが対象です。</p>
+        <p>採用率上位を勝率と共に表示します。</p>
       </div>
 
       <div className="statistics-custom-tabs" role="tablist" aria-label="カスタム集計種類">
@@ -472,7 +470,7 @@ export function StatisticsView({ statistics, viewer }: StatisticsViewProps) {
           <article className="statistics-card statistics-ranking-card">
             <header>
               <div><small>ADOPTION RANKING</small><h3>{customGroup.label}</h3></div>
-              <span>最大 {customGroup["top-limit"]}件 / 同率境界は除外</span>
+              <span>上位 {customGroup["top-limit"]}件 </span>
             </header>
             <ol className="statistics-custom-ranking">
               {customGroup.ranking.map((entry, index) => (

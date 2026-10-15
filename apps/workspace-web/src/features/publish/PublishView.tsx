@@ -8,6 +8,7 @@ interface PublishViewProps {
   statisticsGeneratedAt: string;
   statisticsIsCurrent: boolean;
   onPublish: (accessToken: string, onProgress: (message: string) => void) => Promise<void>;
+  onRepublishTournaments: (accessToken: string, onProgress: (message: string) => void) => Promise<void>;
 }
 
 /** 端末内の大会正データとパーツ下書きから月別静的JSONを生成し、Hosting REST APIで公開します。 */
@@ -18,6 +19,7 @@ export function PublishView({
   statisticsGeneratedAt,
   statisticsIsCurrent,
   onPublish,
+  onRepublishTournaments,
 }: PublishViewProps) {
   const [progress, setProgress] = useState("");
   const hasConfig = !!import.meta.env.VITE_DATA_HOSTING_SITE_ID
@@ -31,6 +33,17 @@ export function PublishView({
       setProgress("公開が完了しました。");
     } catch (caughtError) {
       setProgress(caughtError instanceof Error ? caughtError.message : "公開できませんでした。");
+    }
+  }
+
+  async function handleRepublishTournaments() {
+    setProgress("大会データの再公開準備中…");
+    try {
+      const accessToken = await requestHostingAccessToken();
+      await onRepublishTournaments(accessToken, setProgress);
+      setProgress("大会データの再生成・再公開が完了しました。");
+    } catch (caughtError) {
+      setProgress(caughtError instanceof Error ? caughtError.message : "大会データを再公開できませんでした。");
     }
   }
 
@@ -73,6 +86,31 @@ export function PublishView({
         <p className="field-note">
           Hosting書き込み用の固定トークンはブラウザへ保存しません。公開操作時だけGoogle OAuthの短時間アクセストークンを取得します。
         </p>
+      </div>
+
+      <div className="editor-card publish-settings-card">
+        <h3>大会データだけ再生成・再公開</h3>
+        <p>
+          大会名の修正や、試合別レート変動データの追加などを公開へ反映したいときに使用します。
+          現在公開中の選手・パーツ・rating-state・お知らせ・統計JSONはそのまま保持し、
+          大会一覧と月別大会JSONだけを現在の端末データから再生成して差し替えます。
+        </p>
+        <p className="field-note">
+          この操作では統計の再生成は不要です。大会名だけを修正した場合も、このボタンだけで公開へ反映できます。
+        </p>
+        <button
+          className="secondary-action"
+          type="button"
+          disabled={isBusy || !hasConfig || !import.meta.env.VITE_DATA_SITE_BASE_URL}
+          onClick={() => void handleRepublishTournaments()}
+        >
+          Googleで認可して大会データだけ再公開
+        </button>
+        {!import.meta.env.VITE_DATA_SITE_BASE_URL && (
+          <p className="form-error">
+            .env.local に VITE_DATA_SITE_BASE_URL を設定してください。
+          </p>
+        )}
       </div>
     </section>
   );

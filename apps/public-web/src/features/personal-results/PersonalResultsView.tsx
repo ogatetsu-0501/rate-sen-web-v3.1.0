@@ -30,7 +30,10 @@ function beyText(
   return bey.parts.map((partId) => partNames.get(partId) ?? partId).join(" / ");
 }
 
-function ratingChangeText(value: number): string {
+function ratingChangeText(value: number | null): string {
+  if (value === null) {
+    return "—";
+  }
   if (value > 0) {
     return `+${value}`;
   }
@@ -298,6 +301,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
 
           <section className="personal-subsection">
             <h2>過去の戦績</h2>
+            <p className="personal-subsection-note">レート変動は、1大会を1期間として計算するGlicko-2の大会後変動を、各試合の寄与に分解した値です。</p>
             {!rowsByTournament.size ? (
               <div className="data-panel empty-state"><p>戦績はまだありません。</p></div>
             ) : (
@@ -324,7 +328,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
                       </div>
                       <div className="table-scroll">
                         <table className="personal-table">
-                          <thead><tr><th>区分</th><th>対戦相手</th><th>スコア</th><th>結果</th><th>相手の登録ベイ</th></tr></thead>
+                          <thead><tr><th>区分</th><th>対戦相手</th><th>スコア</th><th>結果</th><th>レート変動</th><th>相手の登録ベイ</th></tr></thead>
                           <tbody>{rows.map((row) => {
                             const opponentBeys = tournament?.privateData["bey-entries"][row.opponentId] ?? [];
                             return (
@@ -333,6 +337,10 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
                                 <th scope="row">{playerNames.get(row.opponentId) ?? row.opponentId}</th>
                                 <td>{row.ownScore} - {row.opponentScore}</td>
                                 <td><span className={row.isWin ? "result-badge result-badge--win" : "result-badge result-badge--loss"}>{row.isWin ? "勝ち" : "負け"}</span></td>
+                                <td className="personal-match-rating-change">
+                                  <span className={row.ownRatingChange !== null && row.ownRatingChange > 0 ? "personal-value--up" : row.ownRatingChange !== null && row.ownRatingChange < 0 ? "personal-value--down" : ""}><small>自分</small><b>{ratingChangeText(row.ownRatingChange)}</b></span>
+                                  <span className={row.opponentRatingChange !== null && row.opponentRatingChange > 0 ? "personal-value--up" : row.opponentRatingChange !== null && row.opponentRatingChange < 0 ? "personal-value--down" : ""}><small>相手</small><b>{ratingChangeText(row.opponentRatingChange)}</b></span>
+                                </td>
                                 <td>{opponentBeys.length
                                   ? opponentBeys.map((bey, index) => <span className="bey-line" key={index}>#{index + 1} {beyText(bey, partNames)}</span>)
                                   : <span className="bey-line">登録なし</span>}

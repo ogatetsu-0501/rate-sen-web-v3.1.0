@@ -135,6 +135,7 @@ export function calculateTournamentRatingPeriod(
         before: copyState(beforeState),
         after: copyState(afterState),
         "rating-change": ratingChange,
+        "match-rating-changes": update["rating-contributions"],
       };
     }
   }

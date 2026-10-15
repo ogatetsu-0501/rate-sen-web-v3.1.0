@@ -9,6 +9,7 @@ import {
 } from "./constants";
 import { HomeView } from "./features/home/HomeView";
 import { LegalView } from "./features/legal/LegalView";
+import { LeagueGuideView } from "./features/league-guide/LeagueGuideView";
 import { Navigation } from "./features/navigation/Navigation";
 import { NewsView } from "./features/news/NewsView";
 import type { PageKey } from "./features/navigation/types";
@@ -146,6 +147,9 @@ export default function App() {
           onNavigate={handleNavigate}
         />
       );
+    }
+    if (currentPage === "league-guide") {
+      return <LeagueGuideView />;
     }
     if (currentPage === "news") {
       return <NewsView notices={publicData.notices.notices} />;

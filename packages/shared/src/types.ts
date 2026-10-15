@@ -103,6 +103,7 @@ export interface PlayerTournamentRating {
   before: RatingState;
   after: RatingState;
   "rating-change": number;
+  "match-rating-changes"?: Record<string, number>;
 }
 
 export interface TournamentRatingResult {
@@ -244,6 +245,7 @@ export interface MonthlyTournamentEntry {
 export interface MonthlyTournamentPrivateEntry {
   results: Record<string, [number, number]>;
   "bey-entries": TournamentBeyEntries;
+  "rating-changes-by-match"?: Record<string, Record<string, number>>;
   "grants-next-placement-rating-protection"?: boolean;
 }
 

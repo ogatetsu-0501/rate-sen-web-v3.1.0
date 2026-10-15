@@ -42,6 +42,15 @@ export function HomeView({
     <section className="home-page" aria-labelledby="home-title">
       <TopOpeningAnimation key={animationKey} />
 
+      <button className="home-league-guide-cta" type="button" onClick={() => onNavigate("league-guide")}>
+        <span className="home-league-guide-cta__tag">LEAGUE GUIDE</span>
+        <span className="home-league-guide-cta__copy">
+          <strong>リーグ分け早見表はこちら</strong>
+          <small>参加人数から予選リーグ・決勝進出・トーナメント配置を確認</small>
+        </span>
+        <span className="home-league-guide-cta__arrow" aria-hidden="true">↗</span>
+      </button>
+
       <section className="home-hero" aria-labelledby="home-title">
         <div className="home-hero__brand">
           <img src={BRAND_LOGO_PATH} alt="BEYRate" />

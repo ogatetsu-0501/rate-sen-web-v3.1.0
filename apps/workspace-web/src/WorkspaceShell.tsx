@@ -203,6 +203,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
             statisticsGeneratedAt={workspace.statisticsDraft?.data["generated-at"] ?? ""}
             statisticsIsCurrent={!!workspace.statisticsDraft && workspace.statisticsDraft["source-key"] === workspace.currentStatisticsSourceKey}
             onPublish={workspace.handlePublishStaticData}
+            onRepublishTournaments={workspace.handleRepublishTournamentStaticData}
           />
         )}
         </Suspense>

@@ -464,7 +464,7 @@ function buildPartSections(context: ScopeContext, partsData: PartsData): Statist
       key: "blade",
       label: "ブレード",
       "sort-order": categorySortOrder(partsData, [...BASE_BLADE_TYPE_IDS]),
-      "denominator-label": "統計対象の参加枠を100%として算出",
+      "denominator-label": "",
       rows: partRowsForTypes(context, partsData, exactMetrics, BASE_BLADE_TYPE_IDS),
     },
     conditionalBladeSection(context, partsData, exactMetrics, "assist-blade"),
@@ -473,7 +473,7 @@ function buildPartSections(context: ScopeContext, partsData: PartsData): Statist
       key: "ratchet",
       label: "ラチェット",
       "sort-order": categorySortOrder(partsData, [STATISTICS_PART_TYPE_IDS.ratchet]),
-      "denominator-label": "統計対象の参加枠を100%として算出",
+      "denominator-label": "",
       rows: partRowsForTypes(
         context,
         partsData,
@@ -485,7 +485,7 @@ function buildPartSections(context: ScopeContext, partsData: PartsData): Statist
       key: "bit",
       label: "ビット",
       "sort-order": categorySortOrder(partsData, [...BIT_TYPE_IDS]),
-      "denominator-label": "統計対象の参加枠を100%として算出",
+      "denominator-label": "",
       rows: partRowsForTypes(context, partsData, exactMetrics, BIT_TYPE_IDS),
     },
   ];

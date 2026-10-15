@@ -202,3 +202,24 @@
 .personal-player-switcher select:disabled {
   opacity: 0.8;
 }
+/* v6.0.4 per-match rating contribution */
+.personal-match-rating-change {
+  min-width: 126px;
+}
+
+.personal-match-rating-change > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.personal-match-rating-change > span + span {
+  margin-top: 3px;
+}
+
+.personal-match-rating-change small {
+  color: var(--gray);
+  font-size: 0.66rem;
+  font-weight: 800;
+}

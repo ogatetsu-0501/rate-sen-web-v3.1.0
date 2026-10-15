@@ -50,7 +50,7 @@ describe("public statistics dashboard", () => {
           key: "blade",
           label: "ブレード",
           "sort-order": 2,
-          "denominator-label": "統計対象の参加枠を100%として算出",
+          "denominator-label": "",
           rows: [metric("Bl-1", "ブレードA", 4, 10, 40)],
         },
         {

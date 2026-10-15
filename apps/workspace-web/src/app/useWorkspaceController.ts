@@ -32,6 +32,7 @@ import {
   loadCommittedPlayers,
 } from "@workspace/lib/firebase";
 import { deployStaticDataToHosting } from "@workspace/lib/hostingPublisher";
+import { prepareTournamentStaticRepublishFiles } from "@workspace/lib/tournamentStaticRepublish";
 import {
   isPartsDraftDirty,
   loadPartsDraft,
@@ -679,6 +680,46 @@ export function useWorkspaceController() {
     setStatus("公開用の統計データを生成しました。「公開」からHostingへ反映できます。");
   }
 
+  async function handleRepublishTournamentStaticData(
+    accessToken: string,
+    onProgress: (message: string) => void,
+  ) {
+    if (!partsData) {
+      throw new Error("パーツマスターを読み込めていません。");
+    }
+    if (unsyncedPlayerIds.length) {
+      throw new Error("選手変更をFirestoreへ反映してから大会データを再公開してください。");
+    }
+
+    setIsBusy(true);
+    setError("");
+    try {
+      const publishData = data["rating-state"] ? data : recalculateWorkspaceData(data);
+      const ratingState = publishData["rating-state"];
+      if (!ratingState) {
+        throw new Error("レート状態を生成できませんでした。");
+      }
+
+      onProgress("共通復号鍵を確認しています…");
+      const keyDocument = await ensurePrivateDataKeyDocument();
+      onProgress("大会一覧・月別大会JSONを再生成しています…");
+      const generatedFiles = await buildStaticDataFiles(
+        publishData.players,
+        publishData.tournaments,
+        partsData,
+        ratingState,
+        keyDocument,
+      );
+
+      onProgress("現在公開中の大会以外のJSONを保持しています…");
+      const files = await prepareTournamentStaticRepublishFiles(generatedFiles);
+      onProgress("大会データだけを差し替えて再公開しています…");
+      await deployStaticDataToHosting(files, accessToken, onProgress);
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
   async function handlePublishStaticData(
     accessToken: string,
     onProgress: (message: string) => void,
@@ -773,6 +814,7 @@ export function useWorkspaceController() {
     handleDeleteNotice,
     handleRestoreTerminalDataFromCloud,
     handleGenerateStatistics,
+    handleRepublishTournamentStaticData,
     handlePublishStaticData,
     openTournament,
     openResults,
