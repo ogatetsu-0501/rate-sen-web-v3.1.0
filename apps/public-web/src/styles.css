@@ -4432,3 +4432,101 @@ table td {
     max-width: none;
   }
 }
+
+/* v6.1.1 unified intrinsic table layout */
+.table-scroll {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+
+.table-scroll > table {
+  width: max-content !important;
+  min-width: 100% !important;
+  max-width: none !important;
+  table-layout: auto !important;
+}
+
+.table-scroll > table th,
+.table-scroll > table td {
+  width: auto;
+  max-width: none;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+/*
+ * Earlier 6.1.1 candidates converted some tables to cards on phones.
+ * Reset those rules so every actual table uses the same intrinsic-width rule.
+ */
+@media (max-width: 680px) {
+  .table-scroll > table {
+    display: table !important;
+  }
+
+  .table-scroll > table thead {
+    display: table-header-group !important;
+  }
+
+  .table-scroll > table tbody {
+    display: table-row-group !important;
+  }
+
+  .table-scroll > table tr {
+    display: table-row !important;
+  }
+
+  .table-scroll > table th,
+  .table-scroll > table td {
+    display: table-cell !important;
+    padding: 14px 15px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .table-scroll > table td::before {
+    display: none !important;
+    content: none !important;
+  }
+}
+
+/* v6.1.1 unified content containment */
+.page-section,
+.page-section > *,
+.data-panel,
+.personal-subsection,
+.personal-subsection > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.page-heading h1,
+.page-heading h2,
+.page-lead,
+.data-panel h2,
+.data-panel h3,
+.personal-subsection h2,
+.personal-subsection h3 {
+  max-width: 100%;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+@supports (word-break: auto-phrase) {
+  .page-heading h1,
+  .page-heading h2,
+  .page-lead,
+  .data-panel h2,
+  .data-panel h3,
+  .personal-subsection h2,
+  .personal-subsection h3 {
+    word-break: auto-phrase;
+    overflow-wrap: normal;
+  }
+}

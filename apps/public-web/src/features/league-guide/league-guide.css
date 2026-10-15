@@ -529,3 +529,81 @@
     max-width: none;
   }
 }
+
+/* v6.1.1 unified league guide responsive layout */
+.league-guide-table-panel > .table-scroll {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.league-guide-table {
+  width: max-content !important;
+  min-width: 100% !important;
+  max-width: none !important;
+  table-layout: auto !important;
+}
+
+.league-guide-table th,
+.league-guide-table td {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+/*
+ * This section is not a <table>; it is a grid of cards.
+ * Let the grid choose 1/2/3 columns from the actual available width.
+ */
+.league-guide-lottery__steps {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 300px), 1fr)
+  ) !important;
+}
+
+.league-guide-lottery__steps article,
+.league-guide-lottery__steps article > div,
+.league-guide-exception > div {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.league-guide-lottery__steps strong,
+.league-guide-lottery__steps p,
+.league-guide-exception strong,
+.league-guide-exception p {
+  max-width: 100%;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+@supports (word-break: auto-phrase) {
+  .league-guide-lottery__steps strong,
+  .league-guide-lottery__steps p,
+  .league-guide-exception strong,
+  .league-guide-exception p {
+    word-break: auto-phrase;
+    overflow-wrap: normal;
+  }
+}
+
+/* Auto-fit owns the column count; old fixed-column breakpoint overrides are neutralized. */
+@media (max-width: 1100px) {
+  .league-guide-lottery__steps {
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(min(100%, 300px), 1fr)
+    ) !important;
+  }
+
+  .league-guide-lottery__steps article {
+    grid-column: auto !important;
+  }
+}

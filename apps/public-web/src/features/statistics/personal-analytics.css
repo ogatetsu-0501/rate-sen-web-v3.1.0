@@ -481,3 +481,63 @@
     font-weight: 700;
   }
 }
+
+/* v6.1.1 unified analytics table override */
+.personal-analytics-dashboard .table-scroll,
+.personal-analytics-trend-card .table-scroll {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+}
+
+.personal-analytics-dashboard .personal-analytics-table,
+.personal-analytics-trend-card .personal-analytics-table,
+.personal-opponent-table {
+  display: table !important;
+  width: max-content !important;
+  min-width: 100% !important;
+  max-width: none !important;
+  table-layout: auto !important;
+}
+
+.personal-analytics-dashboard .personal-analytics-table thead,
+.personal-analytics-trend-card .personal-analytics-table thead,
+.personal-opponent-table thead {
+  display: table-header-group !important;
+}
+
+.personal-analytics-dashboard .personal-analytics-table tbody,
+.personal-analytics-trend-card .personal-analytics-table tbody,
+.personal-opponent-table tbody {
+  display: table-row-group !important;
+}
+
+.personal-analytics-dashboard .personal-analytics-table tr,
+.personal-analytics-trend-card .personal-analytics-table tr,
+.personal-opponent-table tr {
+  display: table-row !important;
+}
+
+.personal-analytics-dashboard .personal-analytics-table th,
+.personal-analytics-dashboard .personal-analytics-table td,
+.personal-analytics-trend-card .personal-analytics-table th,
+.personal-analytics-trend-card .personal-analytics-table td,
+.personal-opponent-table th,
+.personal-opponent-table td {
+  display: table-cell !important;
+  width: auto !important;
+  min-width: 0;
+  max-width: none;
+  white-space: nowrap !important;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.personal-analytics-dashboard .personal-analytics-table td::before,
+.personal-analytics-trend-card .personal-analytics-table td::before,
+.personal-opponent-table td::before {
+  display: none !important;
+  content: none !important;
+}

@@ -248,3 +248,52 @@
   font-size: 0.72rem;
   line-height: 1.55;
 }
+
+/* v6.1.1 unified personal table override */
+.personal-results-panel > .table-scroll {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+}
+
+.personal-results-panel .personal-table {
+  display: table !important;
+  width: max-content !important;
+  min-width: 100% !important;
+  max-width: none !important;
+  table-layout: auto !important;
+}
+
+.personal-results-panel .personal-table thead {
+  display: table-header-group !important;
+}
+
+.personal-results-panel .personal-table tbody {
+  display: table-row-group !important;
+}
+
+.personal-results-panel .personal-table tr {
+  display: table-row !important;
+}
+
+.personal-results-panel .personal-table th,
+.personal-results-panel .personal-table td {
+  display: table-cell !important;
+  width: auto !important;
+  min-width: 0;
+  max-width: none;
+  white-space: nowrap !important;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.personal-results-panel .personal-table td::before {
+  display: none !important;
+  content: none !important;
+}
+
+.personal-results-panel .personal-table .bey-line {
+  white-space: nowrap;
+}

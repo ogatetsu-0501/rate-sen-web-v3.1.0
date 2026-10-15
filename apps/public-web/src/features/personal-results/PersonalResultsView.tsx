@@ -249,7 +249,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
       <header className="page-heading personal-heading">
         <div>
           <p className="eyebrow">{isAdmin ? "ADMIN PLAYER VIEW" : "MY PAGE"}</p>
-          <h1 id="personal-title">{isAdmin ? "個人戦績（管理者閲覧）" : "マイページ"}</h1>
+          <h1 id="personal-title">{isAdmin ? "個人戦績" : "マイページ"}</h1>
           <p className="signed-in-user">{displayLoginId(user)} としてログイン中</p>
           {isAdmin && (
             <p className="personal-admin-view-note">
