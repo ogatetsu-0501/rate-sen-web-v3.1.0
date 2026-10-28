@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import { GuestLeagueSheet } from "./GuestLeagueSheet";
+import { TeamBuilder } from "./TeamBuilder";
+import type { PublicDataBundle } from "../../lib/publicData";
 import {
   buildGuestLeagueTemplate,
   defaultGuestMatchCount,
@@ -16,7 +18,7 @@ const PARTICIPANT_COUNT_OPTIONS = Array.from(
 );
 
 /** ログイン不要で使える大会運営補助ツールをまとめます。 */
-export function ToolsView() {
+export function ToolsView({ publicData }: { publicData: PublicDataBundle }) {
   const [title, setTitle] = useState("");
   const [heldOn, setHeldOn] = useState("");
   const [participantCount, setParticipantCount] = useState(DEFAULT_PARTICIPANT_COUNT);
@@ -62,6 +64,8 @@ export function ToolsView() {
         <h1 id="tools-page-title">ツール</h1>
         <p>ログインなしで使える、大会・交流会向けの補助ツールです。</p>
       </header>
+
+      <TeamBuilder publicData={publicData} />
 
       <section className="data-panel guest-tool-card no-guest-tool-print" aria-labelledby="round-robin-tool-title">
         <div className="guest-tool-card__heading">

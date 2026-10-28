@@ -176,7 +176,7 @@ export default function App() {
     if (currentPage === "tools") {
       return (
         <Suspense fallback={<div className="data-panel loading-state" role="status">ツールを準備しています…</div>}>
-          <ToolsView />
+          <ToolsView publicData={publicData} />
         </Suspense>
       );
     }
