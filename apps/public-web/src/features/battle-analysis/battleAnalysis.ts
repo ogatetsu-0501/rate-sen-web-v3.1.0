@@ -1,6 +1,6 @@
-import { STATISTICS_PART_TYPE_IDS } from "@shared/constants";
 import type { BeyDefinition, PartsData } from "@shared/types";
 import { BEY_FEATURE_LABELS, buildDeckFeatures, type BeyFeatureType } from "@public/lib/beyFeatures";
+import { isCompleteBeyAssembly } from "@core/beyAssembly";
 import type {
   BattleAnalysisBatch,
   BattleEvent,
@@ -102,43 +102,9 @@ export function calculateFirstToNWinRate(
   return probabilities[0][0] * 100;
 }
 
-/**
- * 一体型ラチェットについても、分析用の独立したキーを組み立てます。
- * 大会の統計ロジックは変更しません。
- */
+/** 各役割のキーは共通のパーツ正規化処理から取得します。 */
 function analysisFeatureKey(bey: BeyDefinition, type: BeyFeatureType, parts: PartsData): string | null {
-  const normalKey = buildDeckFeatures([bey], type, parts).keys().next().value;
-  if (normalKey) {
-    return normalKey;
-  }
-
-  const resolvedParts = bey.parts
-    .map((id) => parts.parts.find((part) => part["part-id"] === id))
-    .filter((part) => !!part);
-  const integratedRatchet = resolvedParts.find((part) => {
-    return part["type-id"] === STATISTICS_PART_TYPE_IDS.ratchetBlade
-      || part["type-id"] === STATISTICS_PART_TYPE_IDS.ratchetBit;
-  });
-  const ratchetKey = buildDeckFeatures([bey], "ratchet", parts).keys().next().value
-    ?? (integratedRatchet ? `integrated-ratchet:${integratedRatchet["part-id"]}` : "");
-  const bladeKey = buildDeckFeatures([bey], "blade", parts).keys().next().value;
-  const bitKey = buildDeckFeatures([bey], "bit", parts).keys().next().value;
-
-  if (type === "ratchet") {
-    return ratchetKey || null;
-  }
-  if (type === "blade-ratchet") {
-    return bladeKey && ratchetKey ? `${bladeKey}|ratchet|${ratchetKey}` : null;
-  }
-  if (type === "ratchet-bit") {
-    return ratchetKey && bitKey ? `${ratchetKey}|bit|${bitKey}` : null;
-  }
-  if (type === "blade-ratchet-bit") {
-    return bladeKey && ratchetKey && bitKey
-      ? `${bladeKey}|ratchet|${ratchetKey}|bit|${bitKey}`
-      : null;
-  }
-  return null;
+  return buildDeckFeatures([bey], type, parts).keys().next().value ?? null;
 }
 
 /** ブレード等の指定された構成を両ベイで照合し、左右が逆の投稿も揃えます。 */
@@ -205,37 +171,13 @@ export function compareBattleFeatures(
   });
 }
 
-/** ブレード・ラチェット・ビットの役割が揃うか、一体型パーツも考慮して検査します。 */
+/** 詳細分析にも大会登録と同じ構成の成立条件を適用します。 */
 export function validateAnalysisBey(bey: BeyDefinition, parts: PartsData): boolean {
-  const selectedParts = bey.parts.map((id) => parts.parts.find((part) => part["part-id"] === id));
-  const hasInvalidPart = selectedParts.some((part) => !part || !part.enabled);
-  if (hasInvalidPart) {
-    return false;
-  }
-  const typeIds = selectedParts.map((part) => part?.["type-id"] ?? "");
-  const hasDuplicateType = new Set(typeIds).size !== typeIds.length;
-
-  // LRのような一体型はラチェットとビットの両方の役割を持ちます。
-  const bladeTypes: string[] = [
-    STATISTICS_PART_TYPE_IDS.blade,
-    STATISTICS_PART_TYPE_IDS.ratchetBlade,
-    STATISTICS_PART_TYPE_IDS.mainBlade,
-    STATISTICS_PART_TYPE_IDS.metalBlade,
-  ];
-  const ratchetTypes: string[] = [
-    STATISTICS_PART_TYPE_IDS.ratchet,
-    STATISTICS_PART_TYPE_IDS.ratchetBlade,
-    STATISTICS_PART_TYPE_IDS.ratchetBit,
-  ];
-  const bitTypes: string[] = [
-    STATISTICS_PART_TYPE_IDS.bit,
-    STATISTICS_PART_TYPE_IDS.ratchetBit,
-  ];
-  const bladeCount = typeIds.filter((id) => bladeTypes.includes(id)).length;
-  const ratchetCount = typeIds.filter((id) => ratchetTypes.includes(id)).length;
-  const bitCount = typeIds.filter((id) => bitTypes.includes(id)).length;
-  const hasFullConfiguration = bladeCount === 1 && ratchetCount === 1 && bitCount === 1;
-  return !hasDuplicateType && hasFullConfiguration;
+  const hasDisabledPart = bey.parts.some((id) => {
+    const selectedPart = parts.parts.find((part) => part["part-id"] === id);
+    return !selectedPart?.enabled;
+  });
+  return !hasDisabledPart && isCompleteBeyAssembly(bey, parts.parts);
 }
 
 /** 有効なバッチだけを分析対象とし、破損した古いデータは集計に混ぜません。 */
