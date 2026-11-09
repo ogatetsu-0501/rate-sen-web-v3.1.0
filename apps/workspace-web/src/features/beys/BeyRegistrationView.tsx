@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { TOURNAMENT_BEY_COUNT } from "@shared/constants";
 import type { BeyDefinition, PartsData, PlayerRecord, TournamentRecord } from "@shared/types";
 import { canDuplicatePartAcrossBeys, sortPartIds, validateBeyDefinitions } from "@core/parts";
+import { canAddPartToBey, isCompleteBeyAssembly } from "@core/beyAssembly";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 
 interface BeyRegistrationViewProps {
@@ -81,7 +82,8 @@ export function BeyRegistrationView({
 
   const completedPlayerIds = bundle.tournament["participant-ids"].filter((playerId) => {
     const registered = bundle.tournament["bey-entries"][playerId];
-    return registered?.length === TOURNAMENT_BEY_COUNT && registered.every((bey) => !!bey.parts.length);
+    return registered?.length === TOURNAMENT_BEY_COUNT
+      && registered.every((bey) => isCompleteBeyAssembly(bey, partsData.parts));
   });
   function addPart(beyIndex: number) {
     setError("");
@@ -102,13 +104,10 @@ export function BeyRegistrationView({
       return;
     }
     const targetBey = beys[beyIndex];
-    const partsById = new Map(partsData.parts.map((part) => [part["part-id"], part]));
-    const hasSameType = targetBey.parts.some((partId) => partsById.get(partId)?.["type-id"] === selectedPart["type-id"]);
-    if (hasSameType) {
-      const selectedCategoryName = categories.find((category) => {
-        return category["type-id"] === selectedPart["type-id"];
-      })?.name ?? selectedPart["type-id"];
-      setError(`ベイ${beyIndex + 1}には「${selectedCategoryName}」を複数登録できません。`);
+    // 同じ役割の二重登録や異なるブレードセットの混在を未然に防ぎます。
+    const canAddPart = canAddPartToBey(targetBey, selectedPart, partsData.parts);
+    if (!canAddPart) {
+      setError(`ベイ${beyIndex + 1}に「${selectedPart.name}」は組み合わせられません。`);
       return;
     }
     setBeys((current) => current.map((bey, index) => index === beyIndex
@@ -149,6 +148,12 @@ export function BeyRegistrationView({
     setError("");
     try {
       validateBeyDefinitions(beys, partsData.parts, TOURNAMENT_BEY_COUNT);
+      // 旧大会データは読み取り可能のまま、新規保存時にのみ完全な構成を要求します。
+      for (const [index, bey] of beys.entries()) {
+        if (!isCompleteBeyAssembly(bey, partsData.parts)) {
+          throw new Error(`ベイ${index + 1}はブレード・ラチェット・ビットの構成を完成させてください。`);
+        }
+      }
       await onSaveTournament({
         ...bundle.tournament,
         "bey-entries": {
@@ -194,7 +199,9 @@ export function BeyRegistrationView({
               const selectedTypeId = categoryByBey[beyIndex] ?? ALL_PART_TYPES;
               const hasTypeFilter = selectedTypeId !== ALL_PART_TYPES;
               const candidates = partsData.parts.filter((part) => {
-                return part.enabled && (!hasTypeFilter || part["type-id"] === selectedTypeId);
+                return part.enabled
+                  && (!hasTypeFilter || part["type-id"] === selectedTypeId)
+                  && canAddPartToBey(bey, part, partsData.parts);
               });
               const dataListId = `parts-${beyIndex}`;
               return (
