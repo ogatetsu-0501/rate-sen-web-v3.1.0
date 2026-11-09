@@ -42,3 +42,29 @@
   .battle-analysis__finishes button { font-size: .79rem; min-height: 64px; }
   .battle-analysis__event-list li { font-size: .83rem; }
 }
+
+/* 3ベイ分析は通常の2ベイ入力と独立した折り畳みオプションです。 */
+.battle-analysis__three-bey-option { display: grid; gap: 15px; min-width: 0; }
+.battle-analysis__option-toggle { display: flex; align-items: center; width: 100%; gap: 12px; padding: 12px; border: 1px solid #65717d; border-radius: 10px; text-align: left; background: #202b37; color: #fff; cursor: pointer; }
+.battle-analysis__option-toggle > span { display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; border-radius: 50%; background: #d7a740; color: #14202b; font-weight: 800; font-size: 1.3rem; }
+.battle-analysis__three-bey-content { display: grid; gap: 22px; min-width: 0; }
+.battle-analysis__three-bey-content h3 { margin: 0 0 10px; }
+.battle-analysis__three-bey-content p { margin: 4px 0; }
+.battle-analysis__deck-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.battle-analysis__deck { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.battle-analysis__deck-item { display: grid; gap: 9px; min-width: 0; padding: 12px; border: 1px solid #4b5968; border-radius: 10px; background: #1c2530; }
+.battle-analysis__deck-item h4 { margin: 0; }
+.battle-analysis__deck-search { display: flex; flex-wrap: wrap; gap: 6px; }
+.battle-analysis__deck-search input { flex: 1; min-width: 120px; padding: 10px; border: 1px solid #596575; border-radius: 8px; background: #121924; color: #fff; font: inherit; }
+.battle-analysis__deck-search button, .battle-analysis__more, .battle-analysis__pager button { padding: 10px 13px; border: 1px solid #71808c; border-radius: 8px; color: #fff; background: #2c3742; cursor: pointer; }
+.battle-analysis__deck-search button:disabled, .battle-analysis__pager button:disabled { opacity: .5; cursor: not-allowed; }
+.battle-analysis__matrix, .battle-analysis__order-results { display: grid; gap: 10px; min-width: 0; }
+.battle-analysis__matrix .table-scroll, .battle-analysis__order-results .table-scroll { overflow-x: auto; }
+.battle-analysis__matrix table, .battle-analysis__order-results table { min-width: 720px; }
+.battle-analysis__matrix th small { display: block; margin-top: 3px; font-size: .72rem; font-weight: 400; }
+.battle-analysis__more { justify-self: start; }
+.battle-analysis__pager { display: flex; justify-content: center; align-items: center; gap: 12px; }
+@media (max-width: 640px) {
+  /* スマホは3ベイの選択画面だけ縦積みにし、結果表は横スクロールで閲覧できます。 */
+  .battle-analysis__deck-grid { grid-template-columns: minmax(0, 1fr); }
+}
