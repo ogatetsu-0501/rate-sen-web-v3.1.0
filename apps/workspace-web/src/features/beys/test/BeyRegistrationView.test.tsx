@@ -122,7 +122,9 @@ describe("BeyRegistrationView", () => {
     expect(onOpenResults).toHaveBeenCalledWith("tournament-1");
   });
   it("パーツ種類はすべてを初期値にし、全パーツ候補から選ぶと種類も反映する", async () => {
-    const { container } = renderView();
+    // 未登録の選手を選び、最初から全パーツが検索候補に出ることを確認します。
+    const tournament = { ...tournamentRecord(), "bey-entries": {} };
+    const { container } = renderView(vi.fn(async () => {}), tournament);
 
     const typeSelect = await screen.findByLabelText("ベイ1のパーツ種類") as HTMLSelectElement;
     const partInput = screen.getByLabelText("ベイ1のパーツ名");
