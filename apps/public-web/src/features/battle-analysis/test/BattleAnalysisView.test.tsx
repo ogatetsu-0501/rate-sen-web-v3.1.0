@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { User } from "firebase/auth";
 import type { PartsData } from "@shared/types";
 import { BattleAnalysisView } from "../BattleAnalysisView";
+import { submitBattleAnalysisBatch } from "../battleAnalysisStore";
 
 vi.mock("../battleAnalysisStore", () => ({
   loadBattleAnalysisBatches: vi.fn(async () => []),
@@ -74,6 +75,52 @@ describe("BattleAnalysisView", () => {
     fireEvent.click(rightSpin);
     expect(screen.getByText("1 / 50 件")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "1件をサーバーへ送信" })).toBeDisabled();
+  });
+
+  it("先取ポイントは一度空にしてから任意の整数へ入力し直せる", () => {
+    const user = { uid: "battle-analysis-points-test" } as User;
+    localStorage.removeItem("beyrate-battle-analysis-draft-v1:" + user.uid);
+    render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
+    const input = screen.getByRole("spinbutton", { name: "先取ポイント" }) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "" } });
+    expect(input.value).toBe("");
+    expect(screen.getByRole("alert").textContent).toContain("1～20");
+    fireEvent.change(input, { target: { value: "12" } });
+    expect(input.value).toBe("12");
+    expect(screen.queryByText("先取ポイントは1～20の整数を指定してください。")).not.toBeInTheDocument();
+  });
+
+  it("サーバーへの登録時に人間同士の対戦か確認し、キャンセルなら送信しない", () => {
+    const user = { uid: "battle-analysis-human-battle-test" } as User;
+    const events = Array.from({ length: 50 }, () => ({ side: "left", finish: "spin" }));
+    localStorage.setItem("beyrate-battle-analysis-draft-v1:" + user.uid, JSON.stringify({
+      "left-bey": { parts: ["Bl-A", "Ra-A", "Bi-A"] },
+      "right-bey": { parts: ["RaBl-A", "Bi-LR"] },
+      events,
+    }));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const submit = vi.mocked(submitBattleAnalysisBatch);
+    submit.mockClear();
+    render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "50件をサーバーへ送信" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm.mock.calls[0][0]).toContain("人間対人間");
+    expect(confirm.mock.calls[0][0]).toContain("1人2回打ち");
+    expect(submit).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it("＋ボタンから3ベイの出し順分析を開ける", () => {
+    const user = { uid: "battle-analysis-three-bey-test" } as User;
+    localStorage.removeItem("beyrate-battle-analysis-draft-v1:" + user.uid);
+    render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
+    const toggle = screen.getByRole("button", { name: /オプション：3ベイの出し順・勝率分析/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("heading", { name: "自分の3ベイ（1～3）" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "相手の3ベイ（4～6）" })).toBeInTheDocument();
   });
 
 });
