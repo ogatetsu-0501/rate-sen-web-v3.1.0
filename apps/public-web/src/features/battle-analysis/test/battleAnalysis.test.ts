@@ -6,6 +6,7 @@ import {
   compareBattleFeatures,
   getMatchingServerEvents,
   isValidAnalysisBatch,
+  validateAnalysisBey,
 } from "../battleAnalysis";
 
 const parts: PartsData = {
@@ -15,6 +16,8 @@ const parts: PartsData = {
     { "type-id": "Bl", name: "ブレード", "sort-order": 1, enabled: true },
     { "type-id": "Ra", name: "ラチェット", "sort-order": 2, enabled: true },
     { "type-id": "Bi", name: "ビット", "sort-order": 3, enabled: true },
+    { "type-id": "RaBi", name: "ラチェット一体型ビット", "sort-order": 4, enabled: true },
+    { "type-id": "RaBl", name: "ラチェット一体型ブレード", "sort-order": 5, enabled: true },
   ],
   parts: [
     { "part-id": "Bl-A", "type-id": "Bl", "part-name-id": "A", name: "A", enabled: true },
@@ -23,6 +26,8 @@ const parts: PartsData = {
     { "part-id": "Ra-B", "type-id": "Ra", "part-name-id": "B", name: "5-60", enabled: true },
     { "part-id": "Bi-A", "type-id": "Bi", "part-name-id": "A", name: "F", enabled: true },
     { "part-id": "Bi-B", "type-id": "Bi", "part-name-id": "B", name: "B", enabled: true },
+    { "part-id": "RaBi-LR", "type-id": "RaBi", "part-name-id": "LR", name: "LR(ローラッシュ)", enabled: true },
+    { "part-id": "RaBl-A", "type-id": "RaBl", "part-name-id": "A", name: "一体型ブレード", enabled: true },
   ],
 };
 const leftBey = { parts: ["Bl-A", "Ra-A", "Bi-A"] };
@@ -101,4 +106,26 @@ describe("独立した詳細対戦分析", () => {
     expect(isValidAnalysisBatch(batch(leftBey, rightBey, Array(50).fill(event)))).toBe(true);
     expect(isValidAnalysisBatch(batch(leftBey, rightBey, Array(501).fill(event)))).toBe(false);
   });
+  it("ブレード＋ラチェット一体型ビットの2パーツ構成を完成と判定する", () => {
+    const integratedBey = { parts: ["Bl-B", "RaBi-LR"] };
+    expect(validateAnalysisBey(integratedBey, parts)).toBe(true);
+    expect(validateAnalysisBey({ parts: ["Bl-B", "RaBi-LR", "Bi-A"] }, parts)).toBe(false);
+    expect(validateAnalysisBey({ parts: ["Bl-B", "RaBi-LR", "Ra-A"] }, parts)).toBe(false);
+    expect(validateAnalysisBey({ parts: ["Bl-B", "RaBi-LR", "RaBi-LR"] }, parts)).toBe(false);
+  });
+
+  it("ラチェット一体型ブレード＋通常ビットを完成と判定する", () => {
+    expect(validateAnalysisBey({ parts: ["RaBl-A", "Bi-A"] }, parts)).toBe(true);
+    expect(validateAnalysisBey({ parts: ["RaBl-A", "Ra-A", "Bi-A"] }, parts)).toBe(false);
+  });
+
+  it("LRを使用する構成でも7区分の比較キーを揃える", () => {
+    const integratedBey = { parts: ["Bl-B", "RaBi-LR"] };
+    const entries: BattleEvent[] = [{ side: "right", finish: "spin" }];
+    const matches = [batch(leftBey, integratedBey, entries)];
+    for (const type of ["blade", "blade-ratchet", "blade-bit", "ratchet-bit", "ratchet", "bit", "blade-ratchet-bit"] as const) {
+      expect(getMatchingServerEvents(matches, leftBey, integratedBey, parts, type)).toEqual(entries);
+    }
+  });
+
 });
