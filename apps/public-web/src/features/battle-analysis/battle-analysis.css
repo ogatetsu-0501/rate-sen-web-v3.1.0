@@ -1,0 +1,44 @@
+/* 大会集計と切り離した、2ベイの検証フォーム専用スタイルです。 */
+.battle-analysis { display: grid; gap: 22px; }
+.battle-analysis__login { display: grid; justify-items: start; gap: 14px; }
+.battle-analysis__sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.battle-analysis__side { display: grid; align-content: start; gap: 13px; min-width: 0; }
+.battle-analysis__side h2, .battle-analysis__side h3 { margin: 0; }
+.battle-analysis__side h3 { font-size: 0.97rem; }
+.battle-analysis__parts { display: flex; flex-wrap: wrap; gap: 6px; min-height: 38px; }
+.battle-analysis__parts button { border: 1px solid #677484; border-radius: 8px; padding: 7px; background: #19202a; color: #fff; }
+.battle-analysis__pickers { display: grid; gap: 9px; }
+.battle-analysis__pickers label { display: grid; gap: 5px; min-width: 0; font-size: .86rem; }
+.battle-analysis__pickers select, .battle-analysis__section-head input { box-sizing: border-box; min-width: 0; width: 100%; padding: 11px 7px; border: 1px solid #596575; border-radius: 9px; background: #121924; color: #fff; font: inherit; }
+.battle-analysis__add { min-height: 42px; border: 1px solid #757f8d; border-radius: 9px; background: #2b3440; color: #fff; }
+.battle-analysis__finishes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.battle-analysis__finishes button { display: grid; justify-items: center; align-content: center; gap: 5px; min-width: 0; min-height: 68px; padding: 8px 3px; border: 1px solid #dba73b; border-radius: 10px; background: #2c2417; color: #fff; }
+.battle-analysis__finishes button:active:not(:disabled) { background: #704716; }
+.battle-analysis__finishes button small { font-size: .75rem; color: #ffdd88; }
+.battle-analysis button:disabled { opacity: .5; cursor: not-allowed; }
+.battle-analysis__status { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.battle-analysis__status strong { font-size: 1.3rem; }
+.battle-analysis__status small, .battle-analysis__hint { opacity: .8; }
+.battle-analysis__history, .battle-analysis__comparison { display: grid; gap: 12px; min-width: 0; }
+.battle-analysis__section-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
+.battle-analysis__section-head h2 { margin: 0; }
+.battle-analysis__section-head > div { display: flex; flex-wrap: wrap; gap: 7px; }
+.battle-analysis__section-head button { padding: 9px; border: 1px solid #6e7885; border-radius: 8px; background: #242e38; color: #fff; }
+.battle-analysis__section-head label { display: flex; gap: 10px; align-items: center; }
+.battle-analysis__section-head input { max-width: 88px; }
+.battle-analysis__event-list { display: grid; gap: 4px; max-height: 300px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.battle-analysis__event-list li { display: flex; justify-content: space-between; gap: 8px; padding: 8px; border-bottom: 1px solid #414853; }
+.battle-analysis__submit { justify-self: start; }
+.battle-analysis__prediction { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.battle-analysis__prediction > div { display: grid; gap: 5px; padding: 14px; background: #1c232d; border-radius: 12px; }
+.battle-analysis__prediction strong { font-size: clamp(1.4rem, 4vw, 2rem); color: #f1c354; }
+.battle-analysis__comparison .table-scroll { overflow-x: auto; }
+.battle-analysis__comparison table { min-width: 540px; }
+@media (max-width: 600px) {
+  /* スマホも左右のベイを並べ、決まり手は指で押しやすい2×2配置にします。 */
+  .battle-analysis__sides { gap: 7px; }
+  .battle-analysis__side { padding: 9px; gap: 10px; }
+  .battle-analysis__side h2 { font-size: 1.03rem; }
+  .battle-analysis__finishes button { font-size: .79rem; min-height: 64px; }
+  .battle-analysis__event-list li { font-size: .83rem; }
+}
