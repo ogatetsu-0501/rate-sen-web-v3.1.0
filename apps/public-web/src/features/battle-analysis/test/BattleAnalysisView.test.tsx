@@ -52,8 +52,9 @@ describe("BattleAnalysisView", () => {
     localStorage.removeItem("beyrate-battle-analysis-draft-v1:" + user.uid);
     render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
 
-    const leftInput = screen.getByRole("textbox", { name: "左ベイのパーツ名" });
-    const rightInput = screen.getByRole("textbox", { name: "右ベイのパーツ名" });
+    // datalist付きの入力欄は、アクセシビリティ上はtextboxではなくcomboboxです。
+    const leftInput = screen.getByRole("combobox", { name: "左ベイのパーツ名" });
+    const rightInput = screen.getByRole("combobox", { name: "右ベイのパーツ名" });
     const addLeft = screen.getAllByRole("button", { name: "パーツを追加" })[0];
     const addRight = screen.getAllByRole("button", { name: "パーツを追加" }).at(-1);
 
