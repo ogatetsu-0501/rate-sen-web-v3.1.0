@@ -77,6 +77,30 @@ export interface ThreeBeyOrderAnalysis {
   "missing-pair-count": number;
 }
 
+/** 相手の出し順を、自分が完全ランダムに選ぶ場合の勝率が低い順に並べます。 */
+export interface ThreeBeyOpponentRanking {
+  "opponent-order": number[];
+  "average-own-win-rate": number;
+}
+
+/** 出し順の勝率行列から求める、前提が異なる3つの戦略比較です。 */
+export interface ThreeBeyStrategyComparison {
+  "own-optimal-vs-random": {
+    "own-order": number[];
+    "own-win-rate": number;
+  };
+  "random-vs-opponent-optimal": {
+    "opponent-order": number[];
+    "own-win-rate": number;
+  };
+  "own-optimal-vs-opponent-top": {
+    "opponent-count": number;
+    "own-order": number[];
+    "own-win-rate": number;
+  };
+  "opponent-rankings": ThreeBeyOpponentRanking[];
+}
+
 export interface ThreeBeyOrderViewProps {
   parts: import("@shared/types").PartsData;
   batches: BattleAnalysisBatch[];
