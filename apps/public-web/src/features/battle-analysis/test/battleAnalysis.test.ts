@@ -16,8 +16,8 @@ const parts: PartsData = {
     { "type-id": "Bl", name: "ブレード", "sort-order": 1, enabled: true },
     { "type-id": "Ra", name: "ラチェット", "sort-order": 2, enabled: true },
     { "type-id": "Bi", name: "ビット", "sort-order": 3, enabled: true },
-    { "type-id": "RaBi", name: "ラチェット一体型ビット", "sort-order": 4, enabled: true },
-    { "type-id": "RaBl", name: "ラチェット一体型ブレード", "sort-order": 5, enabled: true },
+    { "type-id": "RaBl", name: "ラチェット一体型ブレード", "sort-order": 4, enabled: true },
+    { "type-id": "RaBi", name: "ラチェット一体型ビット", "sort-order": 5, enabled: true },
   ],
   parts: [
     { "part-id": "Bl-A", "type-id": "Bl", "part-name-id": "A", name: "A", enabled: true },
@@ -26,8 +26,9 @@ const parts: PartsData = {
     { "part-id": "Ra-B", "type-id": "Ra", "part-name-id": "B", name: "5-60", enabled: true },
     { "part-id": "Bi-A", "type-id": "Bi", "part-name-id": "A", name: "F", enabled: true },
     { "part-id": "Bi-B", "type-id": "Bi", "part-name-id": "B", name: "B", enabled: true },
-    { "part-id": "RaBi-LR", "type-id": "RaBi", "part-name-id": "LR", name: "LR(ローラッシュ)", enabled: true },
-    { "part-id": "RaBl-A", "type-id": "RaBl", "part-name-id": "A", name: "一体型ブレード", enabled: true },
+    { "part-id": "Bi-LR", "type-id": "Bi", "part-name-id": "LR", name: "LR(ローラッシュ)", enabled: true },
+    { "part-id": "RaBl-A", "type-id": "RaBl", "part-name-id": "A", name: "グローリーワルキューレ", enabled: true },
+    { "part-id": "RaBi-A", "type-id": "RaBi", "part-name-id": "A", name: "一体型ビット", enabled: true },
   ],
 };
 const leftBey = { parts: ["Bl-A", "Ra-A", "Bi-A"] };
@@ -100,6 +101,18 @@ describe("独立した詳細対戦分析", () => {
     expect(rows.every((item) => item["server-win-rate"] === 100)).toBe(true);
   });
 
+  it("グローリーワルキューレ＋LRを2パーツ構成で登録できる", () => {
+    const gloryBey = { parts: ["RaBl-A", "Bi-LR"] };
+    expect(validateAnalysisBey(gloryBey, parts)).toBe(true);
+    expect(validateAnalysisBey({ parts: ["RaBl-A", "Ra-A", "Bi-LR"] }, parts)).toBe(false);
+    expect(validateAnalysisBey({ parts: ["Bl-A", "RaBl-A", "Bi-LR"] }, parts)).toBe(false);
+    const entries: BattleEvent[] = [{ side: "right", finish: "burst" }];
+    const records = getMatchingServerEvents(
+      [batch(leftBey, gloryBey, entries)], leftBey, gloryBey, parts, "blade-ratchet-bit",
+    );
+    expect(records).toEqual(entries);
+  });
+
   it("サーバー投稿の下限50件と上限500件を検査する", () => {
     const event: BattleEvent = { side: "left", finish: "spin" };
     expect(isValidAnalysisBatch(batch(leftBey, rightBey, Array(49).fill(event)))).toBe(false);
@@ -107,11 +120,11 @@ describe("独立した詳細対戦分析", () => {
     expect(isValidAnalysisBatch(batch(leftBey, rightBey, Array(501).fill(event)))).toBe(false);
   });
   it("ブレード＋ラチェット一体型ビットの2パーツ構成を完成と判定する", () => {
-    const integratedBey = { parts: ["Bl-B", "RaBi-LR"] };
+    const integratedBey = { parts: ["Bl-B", "RaBi-A"] };
     expect(validateAnalysisBey(integratedBey, parts)).toBe(true);
-    expect(validateAnalysisBey({ parts: ["Bl-B", "RaBi-LR", "Bi-A"] }, parts)).toBe(false);
-    expect(validateAnalysisBey({ parts: ["Bl-B", "RaBi-LR", "Ra-A"] }, parts)).toBe(false);
-    expect(validateAnalysisBey({ parts: ["Bl-B", "RaBi-LR", "RaBi-LR"] }, parts)).toBe(false);
+    expect(validateAnalysisBey({ parts: ["Bl-B", "RaBi-A", "Bi-A"] }, parts)).toBe(false);
+    expect(validateAnalysisBey({ parts: ["Bl-B", "RaBi-A", "Ra-A"] }, parts)).toBe(false);
+    expect(validateAnalysisBey({ parts: ["Bl-B", "RaBi-A", "RaBi-A"] }, parts)).toBe(false);
   });
 
   it("ラチェット一体型ブレード＋通常ビットを完成と判定する", () => {
@@ -119,8 +132,8 @@ describe("独立した詳細対戦分析", () => {
     expect(validateAnalysisBey({ parts: ["RaBl-A", "Ra-A", "Bi-A"] }, parts)).toBe(false);
   });
 
-  it("LRを使用する構成でも7区分の比較キーを揃える", () => {
-    const integratedBey = { parts: ["Bl-B", "RaBi-LR"] };
+  it("一体型ラチェットビットでも7区分の比較キーを揃える", () => {
+    const integratedBey = { parts: ["Bl-B", "RaBi-A"] };
     const entries: BattleEvent[] = [{ side: "right", finish: "spin" }];
     const matches = [batch(leftBey, integratedBey, entries)];
     for (const type of ["blade", "blade-ratchet", "blade-bit", "ratchet-bit", "ratchet", "bit", "blade-ratchet-bit"] as const) {
