@@ -203,10 +203,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     // 追加するパーツによってラチェット/ビットが二重になる構成を防ぎます。
     // 一体型パーツを選ぶ前でも、既存のパーツは取り外せます。
     const nextBey = { parts: [...draft[field].parts, partId] };
-    const isComplete = validateAnalysisBey(nextBey, parts);
-    const isIncomplete = !isComplete;
-    const hasConflictingRole = isIncomplete && nextBey.parts.length > 2
-      && usedTypes.some((typeId) => {
+    const hasConflictingRole = usedTypes.some((typeId) => {
         return (part["type-id"] === "RaBi" && (typeId === "Ra" || typeId === "Bi"))
           || (part["type-id"] === "RaBl" && (typeId === "Ra" || typeId === "Bl"))
           || (typeId === "RaBi" && (part["type-id"] === "Ra" || part["type-id"] === "Bi"))
