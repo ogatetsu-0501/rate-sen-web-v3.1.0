@@ -200,9 +200,25 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
       setError("同じ種類のパーツは1ベイに複数登録できません。");
       return;
     }
+    // 追加するパーツによってラチェット/ビットが二重になる構成を防ぎます。
+    // 一体型パーツを選ぶ前でも、既存のパーツは取り外せます。
+    const nextBey = { parts: [...draft[field].parts, partId] };
+    const isComplete = validateAnalysisBey(nextBey, parts);
+    const isIncomplete = !isComplete;
+    const hasConflictingRole = isIncomplete && nextBey.parts.length > 2
+      && usedTypes.some((typeId) => {
+        return (part["type-id"] === "RaBi" && (typeId === "Ra" || typeId === "Bi"))
+          || (part["type-id"] === "RaBl" && (typeId === "Ra" || typeId === "Bl"))
+          || (typeId === "RaBi" && (part["type-id"] === "Ra" || part["type-id"] === "Bi"))
+          || (typeId === "RaBl" && (part["type-id"] === "Ra" || part["type-id"] === "Bl"));
+      });
+    if (hasConflictingRole) {
+      setError("一体型パーツと、役割が重なるラチェット・ビット・ブレードは同時に登録できません。");
+      return;
+    }
     setDraft((current) => ({
       ...current,
-      [field]: { parts: [...current[field].parts, partId] },
+      [field]: nextBey,
     }));
     setCategoryBySide((current) => ({ ...current, [side]: ALL_PART_TYPES }));
     setPartSearchBySide((current) => ({ ...current, [side]: "" }));
