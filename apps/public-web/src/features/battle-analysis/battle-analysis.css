@@ -68,3 +68,11 @@
   /* スマホは3ベイの選択画面だけ縦積みにし、結果表は横スクロールで閲覧できます。 */
   .battle-analysis__deck-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 戦略比較表は従来の全パターン一覧と独立して表示します。 */
+.battle-analysis__strategy-comparison { display: grid; gap: 12px; min-width: 0; }
+.battle-analysis__strategy-comparison h3 { margin: 0; }
+.battle-analysis__strategy-comparison .table-scroll { overflow-x: auto; }
+.battle-analysis__strategy-comparison table { min-width: 720px; }
+.battle-analysis__strategy-count { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.battle-analysis__strategy-count input { width: 90px; padding: 9px; border: 1px solid #596575; border-radius: 8px; background: #121924; color: #fff; font: inherit; }
