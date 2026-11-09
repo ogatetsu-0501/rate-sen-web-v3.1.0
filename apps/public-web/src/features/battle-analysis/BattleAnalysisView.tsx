@@ -180,6 +180,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     if (isLocked) {
       return;
     }
+    const field = side === "left" ? "left-bey" : "right-bey";
     const selectedTypeId = categoryBySide[side];
     const normalizedSearch = partSearchBySide[side].trim();
     const candidates = parts.parts.filter((part) => {
@@ -194,7 +195,6 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
       return;
     }
     const partId = part["part-id"];
-    const field = side === "left" ? "left-bey" : "right-bey";
     // 大会登録と共通のルールにより、異なるブレードセットや役割重複を拒否します。
     const canAddPart = canAddPartToBey(draft[field], part, parts.parts);
     if (!canAddPart) {
