@@ -44,6 +44,11 @@ const ToolsView = lazy(async () => {
   return { default: module.ToolsView };
 });
 
+const BattleAnalysisView = lazy(async () => {
+  const module = await import("./features/battle-analysis/BattleAnalysisView");
+  return { default: module.BattleAnalysisView };
+});
+
 const StatisticsView = lazy(async () => {
   const module = await import("./features/statistics/StatisticsView");
   return { default: module.StatisticsView };
@@ -169,6 +174,18 @@ export default function App() {
               tournaments: publicData.tournaments.tournaments,
               playerNames,
             } : null}
+          />
+        </Suspense>
+      );
+    }
+    if (currentPage === "battle-analysis") {
+      return (
+        <Suspense fallback={<div className="data-panel loading-state" role="status">対戦分析を準備しています…</div>}>
+          <BattleAnalysisView
+            key={authUser?.uid ?? "guest"}
+            user={authUser}
+            parts={publicData.parts}
+            onOpenLogin={() => handleNavigate("personal-results")}
           />
         </Suspense>
       );
