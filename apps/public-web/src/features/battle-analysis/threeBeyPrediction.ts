@@ -9,11 +9,16 @@ import type {
 } from "./types";
 import { getMatchingServerEvents } from "./battleAnalysis";
 
-/** 4pt先取なら、全試合が1ptで進んでも7試合目までに必ず勝敗が決まります。 */
-export const THREE_BEY_TARGET_POINTS = 4;
-export const THREE_BEY_MAX_MATCHES = THREE_BEY_TARGET_POINTS * 2 - 1;
-export const THREE_BEY_ORDER_COUNT = 108;
-export const THREE_BEY_COMBINATION_COUNT = THREE_BEY_ORDER_COUNT ** 2;
+/** 1〜4pt先取に対応します。1ptずつ進んだ場合の最大試合数は2N-1です。 */
+export const MIN_THREE_BEY_TARGET_POINTS = 1;
+export const MAX_THREE_BEY_TARGET_POINTS = 4;
+export const DEFAULT_THREE_BEY_TARGET_POINTS = 4;
+
+export function isSupportedThreeBeyTarget(targetPoints: number | null): targetPoints is number {
+  return targetPoints !== null && Number.isInteger(targetPoints)
+    && targetPoints >= MIN_THREE_BEY_TARGET_POINTS
+    && targetPoints <= MAX_THREE_BEY_TARGET_POINTS;
+}
 
 const PERMUTATIONS: readonly (readonly number[])[] = [
   [0, 1, 2], [0, 2, 1], [1, 0, 2],
@@ -21,19 +26,36 @@ const PERMUTATIONS: readonly (readonly number[])[] = [
 ];
 
 /**
- * 3試合で3種類すべてを使い切り、次の3試合は改めて並び替えます。
- * 最後の7試合目は3巡目の最初の1ベイだけが必要なので、6×6×3=108通りです。
+ * 3種類を1巡で使い切り、次の巡で順番を選び直します。
+ * 最後の巡は必要試合数ぶんだけ切り出すため、同じ実戦順の重複を数えません。
  */
-export function generateSevenMatchOrders(): number[][] {
-  const orders: number[][] = [];
-  for (const first of PERMUTATIONS) {
-    for (const second of PERMUTATIONS) {
-      for (let last = 0; last < 3; last += 1) {
-        orders.push([...first, ...second, last]);
+export function generateThreeBeyOrders(targetPoints: number): number[][] {
+  if (!isSupportedThreeBeyTarget(targetPoints)) {
+    return [];
+  }
+  const maxMatches = targetPoints * 2 - 1;
+  let orders: number[][] = [[]];
+  for (let offset = 0; offset < maxMatches; offset += 3) {
+    const remaining = Math.min(3, maxMatches - offset);
+    const prefixes = new Map<string, number[]>();
+    for (const permutation of PERMUTATIONS) {
+      const prefix = permutation.slice(0, remaining);
+      prefixes.set(prefix.join("-"), prefix);
+    }
+    const nextOrders: number[][] = [];
+    for (const order of orders) {
+      for (const prefix of prefixes.values()) {
+        nextOrders.push([...order, ...prefix]);
       }
     }
+    orders = nextOrders;
   }
   return orders;
+}
+
+/** 従来の4pt先取呼び出し向け互換ラッパーです。 */
+export function generateSevenMatchOrders(): number[][] {
+  return generateThreeBeyOrders(DEFAULT_THREE_BEY_TARGET_POINTS);
 }
 
 /** 通常の2ベイ検証投稿を利用し、1・2・3点ごとの6事象の頻度を集計します。 */
@@ -74,24 +96,29 @@ export function buildThreeBeyMatchups(
 }
 
 /**
- * 一戦の得点分布から点数状態を遷移させ、7試合の終了までに自分が4ptに達する確率を求めます。
- * 4pt到達時点で打ち切るため、勝利後の余計な対戦は計算しません。
+ * 得点状態を1〜4pt先取まで遷移させ、決着した試合以降を計算対象から除外します。
+ * 1シュート1〜3点の実測分布を使用し、最大2N-1試合で必ず決着します。
  */
 export function predictSevenMatchWinRate(
   ownOrder: readonly number[],
   opponentOrder: readonly number[],
   matrix: readonly (readonly (PointOutcomeProbabilities | null)[])[],
+  targetPoints = DEFAULT_THREE_BEY_TARGET_POINTS,
 ): number | null {
-  if (ownOrder.length !== THREE_BEY_MAX_MATCHES || opponentOrder.length !== THREE_BEY_MAX_MATCHES) {
+  if (!isSupportedThreeBeyTarget(targetPoints)) {
+    return null;
+  }
+  const maxMatches = targetPoints * 2 - 1;
+  if (ownOrder.length !== maxMatches || opponentOrder.length !== maxMatches) {
     return null;
   }
 
-  const target = THREE_BEY_TARGET_POINTS;
+  const target = targetPoints;
   let scores = Array.from({ length: target }, () => Array<number>(target).fill(0));
   scores[0][0] = 1;
   let winRate = 0;
 
-  for (let round = 0; round < THREE_BEY_MAX_MATCHES; round += 1) {
+  for (let round = 0; round < maxMatches; round += 1) {
     const ownIndex = ownOrder[round];
     const opponentIndex = opponentOrder[round];
     const distribution = matrix[ownIndex]?.[opponentIndex];
@@ -128,10 +155,16 @@ export function predictSevenMatchWinRate(
 }
 
 /**
- * 全11,664通りを計算し、相手の108通りを等確率と仮定した平均勝率で
- * 自分の108通りをランキングします。最悪/最良の相手順も併記します。
+ * 対応する全出し順を計算し、相手の出し順を等確率とした平均勝率で並べます。
+ * 最悪／最良の相手順も併記し、未計測カードは推定で埋めません。
  */
-export function analyzeThreeBeyOrders(matchups: readonly MatchupPointDistribution[]): ThreeBeyOrderAnalysis {
+export function analyzeThreeBeyOrders(
+  matchups: readonly MatchupPointDistribution[],
+  targetPoints = DEFAULT_THREE_BEY_TARGET_POINTS,
+): ThreeBeyOrderAnalysis {
+  if (!isSupportedThreeBeyTarget(targetPoints)) {
+    return { "matchups": [...matchups], "all-rows": [], "own-rankings": [], "missing-pair-count": 9 };
+  }
   const missingPairCount = matchups.filter((entry) => !entry.probabilities).length;
   if (matchups.length !== 9 || missingPairCount) {
     return { "matchups": [...matchups], "all-rows": [], "own-rankings": [], "missing-pair-count": missingPairCount };
@@ -144,7 +177,7 @@ export function analyzeThreeBeyOrders(matchups: readonly MatchupPointDistributio
     matrix[entry["own-index"]][entry["opponent-index"]] = entry.probabilities;
   }
 
-  const orders = generateSevenMatchOrders();
+  const orders = generateThreeBeyOrders(targetPoints);
   const allRows: ThreeBeyOrderRow[] = [];
   const ownRankings: ThreeBeyOwnRanking[] = [];
   for (const ownOrder of orders) {
@@ -154,7 +187,7 @@ export function analyzeThreeBeyOrders(matchups: readonly MatchupPointDistributio
     let worstOrder: readonly number[] = [];
     let bestOrder: readonly number[] = [];
     for (const opponentOrder of orders) {
-      const rate = predictSevenMatchWinRate(ownOrder, opponentOrder, matrix);
+      const rate = predictSevenMatchWinRate(ownOrder, opponentOrder, matrix, targetPoints);
       if (rate === null) {
         return { "matchups": [...matchups], "all-rows": [], "own-rankings": [], "missing-pair-count": 9 };
       }
