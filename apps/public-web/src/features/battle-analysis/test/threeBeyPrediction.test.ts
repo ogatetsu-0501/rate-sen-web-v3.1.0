@@ -5,7 +5,6 @@ import {
   generateSevenMatchOrders,
   generateThreeBeyOrders,
   predictSevenMatchWinRate,
-  THREE_BEY_COMBINATION_COUNT,
 } from "../threeBeyPrediction";
 
 function makeNineMatchups(probabilities: PointOutcomeProbabilities | null): MatchupPointDistribution[] {
@@ -28,7 +27,8 @@ describe("3ベイ4pt先取の出し順・勝率予測", () => {
       expect([...order.slice(3, 6)].sort()).toEqual([0, 1, 2]);
       expect([0, 1, 2]).toContain(order[6]);
     }
-    expect(THREE_BEY_COMBINATION_COUNT).toBe(11664);
+    // 出し順数から双方の組み合わせを求め、固定の旧定数に依存しないようにします。
+    expect(orders.length ** 2).toBe(11664);
   });
 
   it("1〜4pt先取の試合数と全出し順件数を生成する", () => {
