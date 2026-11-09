@@ -988,6 +988,10 @@ button { touch-action: manipulation; }
   .workspace-main {
     padding: 14px;
   }
+  /* スマホでは大会選択の下に選手一覧、その下にベイ編集欄を縦に並べます。 */
+  .bey-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .bey-layout > .list-panel {
     position: static;
     max-height: 260px;
