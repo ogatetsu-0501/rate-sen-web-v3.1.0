@@ -6,8 +6,9 @@ import type { ThreeBeyDecks, ThreeBeyOrderViewProps } from "./types";
 import {
   analyzeThreeBeyOrders,
   buildThreeBeyMatchups,
-  THREE_BEY_COMBINATION_COUNT,
-  THREE_BEY_TARGET_POINTS,
+  generateThreeBeyOrders,
+  isSupportedThreeBeyTarget,
+  MAX_THREE_BEY_TARGET_POINTS,
 } from "./threeBeyPrediction";
 
 const PLAYER_SIDES = ["own", "opponent"] as const;
@@ -28,12 +29,16 @@ function percentage(value: number): string {
 
 function formatOrder(order: readonly number[], offset: number): string {
   const labels = order.map((index) => String(index + offset + 1));
-  return `${labels.slice(0, 3).join("→")} ｜ ${labels.slice(3, 6).join("→")} ｜ ${labels[6]}`;
+  const rounds: string[] = [];
+  for (let start = 0; start < labels.length; start += 3) {
+    rounds.push(labels.slice(start, start + 3).join("→"));
+  }
+  return rounds.join(" ｜ ");
 }
 
 /**
  * 自分・相手各3ベイを構築し、分析専用サーバー記録から9つの対戦分布を収集します。
- * 各カードの6事象が揃った場合だけ、11,664通りの厳密な勝率を計算します。
+ * 各カードの6事象が揃った場合だけ、1〜4pt先取の全出し順を計算します。
  */
 export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: ThreeBeyOrderViewProps) {
   const [decks, setDecks] = useState<ThreeBeyDecks>(blankDecks);
@@ -54,15 +59,18 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
     });
   });
 
-  // 4pt先取のみ、最長7試合=各108出し順という有限の全探索が成立します。
-  const canCalculate = isDeckComplete && targetPoints === THREE_BEY_TARGET_POINTS;
+  // 1〜4pt先取を計算し、2N-1試合で出し順を打ち切ります。
+  const hasValidTarget = isSupportedThreeBeyTarget(targetPoints);
+  const canCalculate = isDeckComplete && hasValidTarget;
+  const ownOrderCount = hasValidTarget ? generateThreeBeyOrders(targetPoints).length : 0;
+  const combinationCount = ownOrderCount ** 2;
   const analysis = useMemo(() => {
     if (!canCalculate) {
       return null;
     }
     const matchups = buildThreeBeyMatchups(decks.own, decks.opponent, batches, parts);
-    return analyzeThreeBeyOrders(matchups);
-  }, [batches, canCalculate, decks, parts]);
+    return analyzeThreeBeyOrders(matchups, targetPoints ?? 0);
+  }, [batches, canCalculate, decks, parts, targetPoints]);
 
   function candidateAvailable(side: PlayerSide, index: number, partId: string): boolean {
     const candidate = partById.get(partId);
@@ -177,11 +185,16 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
       </div>
       {!!error && <p className="form-error" role="alert">{error}</p>}
 
-      {targetPoints !== THREE_BEY_TARGET_POINTS && (
+      {!hasValidTarget && (
         <p className="battle-analysis__hint" role="status">
-          現在の3ベイ全探索は4pt先取専用です。上の「先取ポイント」を4に設定すると、
-          各108通り・合計{THREE_BEY_COMBINATION_COUNT.toLocaleString("ja-JP")}通りを計算します。
-          他の先取ポイントでは必要な試合数と出し順が異なります。
+          3ベイ全探索は1〜{MAX_THREE_BEY_TARGET_POINTS}pt先取に対応します。
+          上の「先取ポイント」を範囲内に設定してください。
+        </p>
+      )}
+      {hasValidTarget && (
+        <p className="battle-analysis__hint">
+          {targetPoints}pt先取は最大{targetPoints * 2 - 1}試合、
+          自分と相手が各{ownOrderCount}通り、合計{combinationCount.toLocaleString("ja-JP")}通りを計算します。
         </p>
       )}
       {!isDeckComplete && <p className="battle-analysis__hint">6ベイすべての構成が完成すると、9通りの対戦分布を表示します。</p>}
@@ -225,11 +238,11 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
           {!!analysis["own-rankings"].length && (
             <>
               <section className="battle-analysis__order-results">
-                <h3>自分の出し順ランキング（108通り）</h3>
+                <h3>自分の出し順ランキング（{ownOrderCount}通り）</h3>
                 <p>
                   相手の108通りを同じ重みで平均した勝率の高い順です。
                   最悪・最良は相手の出し順による変動幅を表します。
-                  並び順は「1巡目 ｜ 2巡目 ｜ 3巡目の先頭」を示します。
+                  並び順は3ベイを一度ずつ使う各巡を「｜」で区切って示します。
                 </p>
                 <div className="table-scroll">
                   <table className="ranking-table">
@@ -255,8 +268,8 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
                   <button
                     type="button"
                     className="battle-analysis__more"
-                    onClick={() => setRankingLimit((current) => Math.min(current + 10, 108))}
-                  >さらに10通り表示（残り{108 - rankingLimit}通り）</button>
+                    onClick={() => setRankingLimit((current) => Math.min(current + 10, ownOrderCount))}
+                  >さらに10通り表示（残り{ownOrderCount - rankingLimit}通り）</button>
                 )}
               </section>
 
@@ -268,11 +281,11 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
                   onClick={() => setShowAllCombinations((current) => !current)}
                 >
                   <span aria-hidden="true">{showAllCombinations ? "−" : "+"}</span>
-                  <strong>全{THREE_BEY_COMBINATION_COUNT.toLocaleString("ja-JP")}通りの対戦順を表示</strong>
+                  <strong>全{combinationCount.toLocaleString("ja-JP")}通りの対戦順を表示</strong>
                 </button>
                 {showAllCombinations && (
                   <>
-                    <p>自分108通り×相手108通りを全件計算し、自分の勝率が高い順に表示します。1ページ{ROWS_PER_PAGE}通りです。</p>
+                    <p>自分{ownOrderCount}通り×相手{ownOrderCount}通りを全件計算し、自分の勝率が高い順に表示します。1ページ{ROWS_PER_PAGE}通りです。</p>
                     <div className="table-scroll">
                       <table className="ranking-table">
                         <thead><tr><th>順位</th><th>自分の出し順</th><th>相手の出し順</th><th>自分の勝率</th></tr></thead>
