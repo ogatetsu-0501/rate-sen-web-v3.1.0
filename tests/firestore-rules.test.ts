@@ -257,4 +257,36 @@ describe("Firestore Security Rules", () => {
       enabled: true,
     }));
   });
+  it("対戦分析の投稿は有効なログインユーザーが50件以上で行える", async () => {
+    const database = testEnvironment.authenticatedContext(PLAYER_UID).firestore();
+    const events = Array.from({ length: 50 }, () => ({ side: "left", finish: "spin" }));
+    const entry = {
+      version: 1,
+      "owner-id": PLAYER_UID,
+      "left-bey": { parts: ["Bl-1", "Ra-1", "Bi-1"] },
+      "right-bey": { parts: ["Bl-2", "Ra-2", "Bi-2"] },
+      events,
+      "created-at": "2026-11-09T00:00:00.000Z",
+    };
+
+    await assertSucceeds(setDoc(doc(database, "battle-analysis-batches", "valid"), entry));
+    await assertSucceeds(getDoc(doc(database, "battle-analysis-batches", "valid")));
+    await assertFails(setDoc(doc(database, "battle-analysis-batches", "too-short"), {
+      ...entry,
+      events: events.slice(0, 49),
+    }));
+    await assertFails(setDoc(doc(database, "battle-analysis-batches", "spoofed"), {
+      ...entry,
+      "owner-id": OTHER_UID,
+    }));
+    await assertFails(setDoc(doc(database, "battle-analysis-batches", "valid"), entry));
+  });
+
+  it("詳細対戦分析の記録は未ログイン・無効アカウントからアクセスできない", async () => {
+    const guestDatabase = testEnvironment.unauthenticatedContext().firestore();
+    const disabledDatabase = testEnvironment.authenticatedContext(DISABLED_UID).firestore();
+    await assertFails(getDocs(collection(guestDatabase, "battle-analysis-batches")));
+    await assertFails(getDocs(collection(disabledDatabase, "battle-analysis-batches")));
+  });
+
 });
