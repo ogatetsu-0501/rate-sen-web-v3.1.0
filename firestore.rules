@@ -109,7 +109,7 @@ service cloud.firestore {
       return bey is map
         && bey.keys().hasOnly(["parts"])
         && bey["parts"] is list
-        && bey["parts"].size() >= 3
+        && bey["parts"].size() >= 2
         && bey["parts"].size() <= 8;
     }
 
