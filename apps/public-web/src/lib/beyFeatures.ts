@@ -95,15 +95,27 @@ function componentsFor(
       const token = lockToken(part);
       components.blade.keys.push(token.key);
       components.blade.names.push(token.name);
-    } else if (BLADE_TYPE_IDS.has(part["type-id"])) {
-      components.blade.keys.push(part["part-id"]);
-      components.blade.names.push(part.name);
-    } else if (part["type-id"] === STATISTICS_PART_TYPE_IDS.ratchet) {
-      components.ratchet.keys.push(part["part-id"]);
-      components.ratchet.names.push(part.name);
-    } else if (BIT_TYPE_IDS.has(part["type-id"])) {
-      components.bit.keys.push(part["part-id"]);
-      components.bit.names.push(part.name);
+    } else {
+      // ラチェット一体型ブレード／ビットは、どちらもラチェットの役割を持ちます。
+      // 一体型のIDを各役割に共通して使用し、7分類の比較結果を一致させます。
+      const typeId = part["type-id"];
+      const hasBladeRole = BLADE_TYPE_IDS.has(typeId);
+      const hasRatchetRole = typeId === STATISTICS_PART_TYPE_IDS.ratchet
+        || typeId === STATISTICS_PART_TYPE_IDS.ratchetBlade
+        || typeId === STATISTICS_PART_TYPE_IDS.ratchetBit;
+      const hasBitRole = BIT_TYPE_IDS.has(typeId);
+      if (hasBladeRole) {
+        components.blade.keys.push(part["part-id"]);
+        components.blade.names.push(part.name);
+      }
+      if (hasRatchetRole) {
+        components.ratchet.keys.push(part["part-id"]);
+        components.ratchet.names.push(part.name);
+      }
+      if (hasBitRole) {
+        components.bit.keys.push(part["part-id"]);
+        components.bit.names.push(part.name);
+      }
     }
   }
 
