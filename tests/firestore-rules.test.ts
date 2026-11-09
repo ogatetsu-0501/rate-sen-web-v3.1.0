@@ -270,10 +270,10 @@ describe("Firestore Security Rules", () => {
     };
 
     await assertSucceeds(setDoc(doc(database, "battle-analysis-batches", "valid"), entry));
-    // LRのようなラチェット一体型ビットでは、ブレードと合わせた2パーツ構成を許可します。
+    // グローリーワルキューレ（ラチェット一体型ブレード）＋通常ビットLRの2パーツを許可します。
     await assertSucceeds(setDoc(doc(database, "battle-analysis-batches", "integrated"), {
       ...entry,
-      "right-bey": { parts: ["Bl-2", "RaBi-LR"] },
+      "right-bey": { parts: ["RaBl-glory", "Bi-LR"] },
     }));
     await assertSucceeds(getDoc(doc(database, "battle-analysis-batches", "valid")));
     await assertFails(setDoc(doc(database, "battle-analysis-batches", "too-short"), {
