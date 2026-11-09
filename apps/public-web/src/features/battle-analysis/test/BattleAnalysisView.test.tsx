@@ -16,13 +16,14 @@ const parts: PartsData = {
     { "type-id": "Bl", name: "ブレード", "sort-order": 1, enabled: true },
     { "type-id": "Ra", name: "ラチェット", "sort-order": 2, enabled: true },
     { "type-id": "Bi", name: "ビット", "sort-order": 3, enabled: true },
-    { "type-id": "RaBi", name: "ラチェット一体型ビット", "sort-order": 4, enabled: true },
+    { "type-id": "RaBl", name: "ラチェット一体型ブレード", "sort-order": 4, enabled: true },
   ],
   parts: [
     { "part-id": "Bl-A", "type-id": "Bl", "part-name-id": "A", name: "ブレードA", enabled: true },
     { "part-id": "Ra-A", "type-id": "Ra", "part-name-id": "A", name: "ラチェットA", enabled: true },
     { "part-id": "Bi-A", "type-id": "Bi", "part-name-id": "A", name: "ビットA", enabled: true },
-    { "part-id": "RaBi-LR", "type-id": "RaBi", "part-name-id": "LR", name: "LR(ローラッシュ)", enabled: true },
+    { "part-id": "RaBl-A", "type-id": "RaBl", "part-name-id": "A", name: "グローリーワルキューレ", enabled: true },
+    { "part-id": "Bi-LR", "type-id": "Bi", "part-name-id": "LR", name: "LR(ローラッシュ)", enabled: true },
   ],
 };
 
@@ -46,7 +47,7 @@ describe("BattleAnalysisView", () => {
     expect(screen.getByRole("button", { name: "0件をサーバーへ送信" })).toBeDisabled();
     expect(screen.getByRole("table")).toBeInTheDocument();
   });
-  it("名前で候補を絞り込み、ラチェット一体型ビットを選ぶと結果を入力できる", () => {
+  it("名前で候補を絞り込み、グローリーワルキューレ＋通常ビットLRで結果を入力できる", () => {
     const user = { uid: "battle-analysis-search-test-user" } as User;
     localStorage.removeItem("beyrate-battle-analysis-draft-v1:" + user.uid);
     render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
@@ -60,7 +61,7 @@ describe("BattleAnalysisView", () => {
       fireEvent.change(leftInput, { target: { value: name } });
       fireEvent.click(addLeft);
     }
-    for (const name of ["ブレードA", "LR(ローラッシュ)"]) {
+    for (const name of ["グローリーワルキューレ", "LR(ローラッシュ)"]) {
       fireEvent.change(rightInput, { target: { value: name } });
       if (addRight) {
         fireEvent.click(addRight);
