@@ -240,7 +240,7 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
               <section className="battle-analysis__order-results">
                 <h3>自分の出し順ランキング（{ownOrderCount}通り）</h3>
                 <p>
-                  相手の108通りを同じ重みで平均した勝率の高い順です。
+                  相手の{ownOrderCount}通りを同じ重みで平均した勝率の高い順です。
                   最悪・最良は相手の出し順による変動幅を表します。
                   並び順は3ベイを一度ずつ使う各巡を「｜」で区切って示します。
                 </p>
@@ -317,7 +317,7 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
       <small>
         分析者: {userUid ? "ログイン中" : "未ログイン"}。
         予測は実測された各シュートの決まり手が独立に再現すると仮定した確率モデルです。
-        相手の出し順は等確率で選ばれると仮定した平均であり、相手が最適に選ぶことを保証するものではありません。
+        各試合の6つの得点結果を漏れなく評価し、どちらかが目標点に到達した枝はその時点で終了します。同じ得点状態の枝は確率を合算します。相手の出し順は等確率で選ばれると仮定した平均であり、相手が最適に選ぶことを保証するものではありません。
       </small>
     </div>
   );
