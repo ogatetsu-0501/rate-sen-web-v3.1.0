@@ -8,6 +8,7 @@ export type BeyFeatureType =
   | "blade"
   | "blade-ratchet"
   | "blade-bit"
+  | "ratchet-bit"
   | "blade-ratchet-bit"
   | "ratchet"
   | "bit";
@@ -16,6 +17,7 @@ export const BEY_FEATURE_LABELS: Record<BeyFeatureType, string> = {
   blade: "ブレード",
   "blade-ratchet": "ブレード × ラチェット",
   "blade-bit": "ブレード × ビット",
+  "ratchet-bit": "ラチェット × ビット",
   "blade-ratchet-bit": "ブレード × ラチェット × ビット",
   ratchet: "ラチェット",
   bit: "ビット",
@@ -127,6 +129,12 @@ function definitionFor(type: BeyFeatureType, components: Components): BeyFeature
     return hasBit
       ? { key: components.bit.keys.join("|"), name: components.bit.names.join(" / ") }
       : null;
+  }
+  if (type === "ratchet-bit") {
+    return hasRatchet && hasBit ? {
+      key: [...components.ratchet.keys, "bit", ...components.bit.keys].join("|"),
+      name: [...components.ratchet.names, ...components.bit.names].join(" / "),
+    } : null;
   }
   if (!hasBlade) {
     return null;
