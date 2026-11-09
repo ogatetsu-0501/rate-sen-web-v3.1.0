@@ -18,6 +18,7 @@ import {
 } from "./battleAnalysis";
 import { loadBattleAnalysisBatches, submitBattleAnalysisBatch } from "./battleAnalysisStore";
 import "./battle-analysis.css";
+import { ThreeBeyOrderView } from "./ThreeBeyOrderView";
 
 const STORAGE_PREFIX = "beyrate-battle-analysis-draft-v1:";
 const SIDES: BattleSide[] = ["left", "right"];
@@ -78,7 +79,14 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
   const [draft, setDraft] = useState<BattleAnalysisDraft>(() => readDraft(user?.uid ?? ""));
   const [categoryBySide, setCategoryBySide] = useState<Record<BattleSide, string>>({ left: ALL_PART_TYPES, right: ALL_PART_TYPES });
   const [partSearchBySide, setPartSearchBySide] = useState<Record<BattleSide, string>>({ left: "", right: "" });
-  const [targetPoints, setTargetPoints] = useState(DEFAULT_TARGET_POINTS);
+  const [targetPointsInput, setTargetPointsInput] = useState(String(DEFAULT_TARGET_POINTS));
+  const [showThreeBeyAnalysis, setShowThreeBeyAnalysis] = useState(false);
+  const parsedTarget = Number(targetPointsInput);
+  const hasValidTarget = !!targetPointsInput.trim()
+    && Number.isInteger(parsedTarget)
+    && parsedTarget >= 1
+    && parsedTarget <= MAX_TARGET_POINTS;
+  const targetPoints = hasValidTarget ? parsedTarget : null;
   const [batches, setBatches] = useState<BattleAnalysisBatch[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -144,12 +152,12 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     && draft.events.length <= MAX_SUBMISSION_EVENTS && !isSubmitting;
 
   const ownWinRate = useMemo(
-    () => calculateFirstToNWinRate(draft.events, targetPoints),
+    () => calculateFirstToNWinRate(draft.events, targetPoints ?? 0),
     [draft.events, targetPoints],
   );
   const comparisons = useMemo(
     () => compareBattleFeatures(
-      draft.events, batches, draft["left-bey"], draft["right-bey"], parts, targetPoints,
+      draft.events, batches, draft["left-bey"], draft["right-bey"], parts, targetPoints ?? 0,
     ),
     [batches, draft, parts, targetPoints],
   );
@@ -250,6 +258,13 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
 
   async function submitResults() {
     if (!canSubmit || !user) {
+      return;
+    }
+    // 送信前に、測定条件を満たす人間同士の実戦データであることを必ず確認します。
+    const hasConfirmedHumanBattle = window.confirm(
+      "【対戦データ登録時の注意】\n\n記録できるのは、人間対人間の実際の対戦結果だけです。\n1人で2つのベイを打つ「1人2回打ち」の結果は、データが歪むため登録しないでください。\n\nこの50件以上の記録がすべて人間対人間の対戦であることを確認しましたか？",
+    );
+    if (!hasConfirmedHumanBattle) {
       return;
     }
     setIsSubmitting(true);
@@ -425,16 +440,12 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
               type="number"
               min={1}
               max={MAX_TARGET_POINTS}
-              value={targetPoints}
-              onChange={(event) => {
-                const next = Number(event.target.value);
-                if (Number.isInteger(next) && next >= 1 && next <= MAX_TARGET_POINTS) {
-                  setTargetPoints(next);
-                }
-              }}
+              value={targetPointsInput}
+              onChange={(event) => setTargetPointsInput(event.target.value)}
             />
           </label>
         </div>
+        {!hasValidTarget && <p className="form-error" role="alert">先取ポイントは1～{MAX_TARGET_POINTS}の整数を指定してください。</p>}
         <div className="battle-analysis__prediction">
           <div><small>{SIDE_LABELS.left}の予測勝率</small><strong>{percentage(ownWinRate)}</strong></div>
           <div><small>{SIDE_LABELS.right}の予測勝率</small><strong>{percentage(ownWinRate === null ? null : 100 - ownWinRate)}</strong></div>
@@ -460,6 +471,26 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
         </div>
         <p>サーバー集計は、この分析機能で送信された結果だけが対象です。双方の構成が比較分類で一致した記録を使用し、左右逆の投稿は補正します。</p>
         <small>現在の選択：{beyLabel(draft["left-bey"], parts) || "未選択"} 対 {beyLabel(draft["right-bey"], parts) || "未選択"} / 比較分類{ANALYSIS_FEATURE_TYPES.length}種</small>
+      </section>
+
+      <section className="data-panel battle-analysis__three-bey-option">
+        <button
+          type="button"
+          className="battle-analysis__option-toggle"
+          aria-expanded={showThreeBeyAnalysis}
+          onClick={() => setShowThreeBeyAnalysis((current) => !current)}
+        >
+          <span aria-hidden="true">{showThreeBeyAnalysis ? "−" : "+"}</span>
+          <strong>オプション：3ベイの出し順・勝率分析</strong>
+        </button>
+        {showThreeBeyAnalysis && (
+          <ThreeBeyOrderView
+            parts={parts}
+            batches={batches}
+            userUid={user.uid}
+            targetPoints={targetPoints}
+          />
+        )}
       </section>
     </section>
   );
