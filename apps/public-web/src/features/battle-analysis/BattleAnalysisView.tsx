@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { BeyDefinition, PartsData } from "@shared/types";
+import { canAddPartToBey } from "@core/beyAssembly";
 import type { BattleAnalysisDraft, BattleAnalysisViewProps, BattleSide, FinishType, BattleAnalysisBatch } from "./types";
 import {
   ANALYSIS_FEATURE_TYPES,
@@ -183,7 +184,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     const normalizedSearch = partSearchBySide[side].trim();
     const candidates = parts.parts.filter((part) => {
       const isTypeMatched = selectedTypeId === ALL_PART_TYPES || part["type-id"] === selectedTypeId;
-      return part.enabled && isTypeMatched;
+      return part.enabled && isTypeMatched && canAddPartToBey(draft[field], part, parts.parts);
     });
     const part = candidates.find((candidate) => {
       return candidate["part-id"] === normalizedSearch || candidate.name === normalizedSearch;
@@ -194,25 +195,13 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     }
     const partId = part["part-id"];
     const field = side === "left" ? "left-bey" : "right-bey";
-    const usedTypes = draft[field].parts
-      .map((id) => parts.parts.find((candidate) => candidate["part-id"] === id)?.["type-id"]);
-    if (usedTypes.includes(part["type-id"])) {
-      setError("同じ種類のパーツは1ベイに複数登録できません。");
+    // 大会登録と共通のルールにより、異なるブレードセットや役割重複を拒否します。
+    const canAddPart = canAddPartToBey(draft[field], part, parts.parts);
+    if (!canAddPart) {
+      setError("このパーツは現在の構成と組み合わせられません。選択済みパーツを確認してください。");
       return;
     }
-    // 追加するパーツによってラチェット/ビットが二重になる構成を防ぎます。
-    // 一体型パーツを選ぶ前でも、既存のパーツは取り外せます。
     const nextBey = { parts: [...draft[field].parts, partId] };
-    const hasConflictingRole = usedTypes.some((typeId) => {
-        return (part["type-id"] === "RaBi" && (typeId === "Ra" || typeId === "Bi"))
-          || (part["type-id"] === "RaBl" && (typeId === "Ra" || typeId === "Bl"))
-          || (typeId === "RaBi" && (part["type-id"] === "Ra" || part["type-id"] === "Bi"))
-          || (typeId === "RaBl" && (part["type-id"] === "Ra" || part["type-id"] === "Bl"));
-      });
-    if (hasConflictingRole) {
-      setError("一体型パーツと、役割が重なるラチェット・ビット・ブレードは同時に登録できません。");
-      return;
-    }
     setDraft((current) => ({
       ...current,
       [field]: nextBey,
@@ -317,7 +306,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
           const candidates = parts.parts.filter((part) => {
             const isTypeMatched = categoryBySide[side] === ALL_PART_TYPES
               || part["type-id"] === categoryBySide[side];
-            return part.enabled && isTypeMatched;
+            return part.enabled && isTypeMatched && canAddPartToBey(bey, part, parts.parts);
           });
           const dataListId = `analysis-parts-${side}`;
           return (
@@ -394,7 +383,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
         })}
       </div>
       {(!isLeftValid || !isRightValid) && (
-        <p className="battle-analysis__hint">左右それぞれ、ブレード・ラチェット・ビットの役割が揃うと入力できます。LRなどの一体型パーツは2パーツ構成でも登録できます。</p>
+        <p className="battle-analysis__hint">左右それぞれ、ブレード・ラチェット・ビットの役割が揃うと入力できます。一体型ブレード＋通常ビットなどの2パーツ構成にも対応します。</p>
       )}
 
       <section className="data-panel battle-analysis__history" aria-label="未送信の対戦履歴">
