@@ -20,6 +20,7 @@ import "./battle-analysis.css";
 
 const STORAGE_PREFIX = "beyrate-battle-analysis-draft-v1:";
 const SIDES: BattleSide[] = ["left", "right"];
+const ALL_PART_TYPES = "all-parts";
 const FINISHES: FinishType[] = ["spin", "over", "burst", "extreme"];
 const SIDE_LABELS: Record<BattleSide, string> = { left: "左ベイ", right: "右ベイ" };
 
@@ -74,8 +75,8 @@ function signedDifference(value: number | null): string {
  */
 export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisViewProps) {
   const [draft, setDraft] = useState<BattleAnalysisDraft>(() => readDraft(user?.uid ?? ""));
-  const [categoryBySide, setCategoryBySide] = useState<Record<BattleSide, string>>({ left: "Bl", right: "Bl" });
-  const [partBySide, setPartBySide] = useState<Record<BattleSide, string>>({ left: "", right: "" });
+  const [categoryBySide, setCategoryBySide] = useState<Record<BattleSide, string>>({ left: ALL_PART_TYPES, right: ALL_PART_TYPES });
+  const [partSearchBySide, setPartSearchBySide] = useState<Record<BattleSide, string>>({ left: "", right: "" });
   const [targetPoints, setTargetPoints] = useState(DEFAULT_TARGET_POINTS);
   const [batches, setBatches] = useState<BattleAnalysisBatch[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -158,15 +159,40 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
 
   function changeCategory(side: BattleSide, categoryId: string) {
     setCategoryBySide((current) => ({ ...current, [side]: categoryId }));
-    setPartBySide((current) => ({ ...current, [side]: "" }));
+    setPartSearchBySide((current) => ({ ...current, [side]: "" }));
+  }
+
+  function updatePartSearch(side: BattleSide, nextSearch: string) {
+    // 大会ベイ登録と同じように、候補名からカテゴリを自動判定します。
+    setPartSearchBySide((current) => ({ ...current, [side]: nextSearch }));
+    const normalizedSearch = nextSearch.trim();
+    const selectedPart = parts.parts.find((part) => {
+      const isSearchMatch = part.name === normalizedSearch || part["part-id"] === normalizedSearch;
+      return part.enabled && isSearchMatch;
+    });
+    if (selectedPart) {
+      setCategoryBySide((current) => ({ ...current, [side]: selectedPart["type-id"] }));
+    }
   }
 
   function addPart(side: BattleSide) {
-    const partId = partBySide[side];
-    const part = parts.parts.find((candidate) => candidate["part-id"] === partId && candidate.enabled);
-    if (!part || isLocked) {
+    if (isLocked) {
       return;
     }
+    const selectedTypeId = categoryBySide[side];
+    const normalizedSearch = partSearchBySide[side].trim();
+    const candidates = parts.parts.filter((part) => {
+      const isTypeMatched = selectedTypeId === ALL_PART_TYPES || part["type-id"] === selectedTypeId;
+      return part.enabled && isTypeMatched;
+    });
+    const part = candidates.find((candidate) => {
+      return candidate["part-id"] === normalizedSearch || candidate.name === normalizedSearch;
+    });
+    if (!part) {
+      setError("候補からパーツ名を選択してください。");
+      return;
+    }
+    const partId = part["part-id"];
     const field = side === "left" ? "left-bey" : "right-bey";
     const usedTypes = draft[field].parts
       .map((id) => parts.parts.find((candidate) => candidate["part-id"] === id)?.["type-id"]);
@@ -178,7 +204,8 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
       ...current,
       [field]: { parts: [...current[field].parts, partId] },
     }));
-    setPartBySide((current) => ({ ...current, [side]: "" }));
+    setCategoryBySide((current) => ({ ...current, [side]: ALL_PART_TYPES }));
+    setPartSearchBySide((current) => ({ ...current, [side]: "" }));
     setError("");
   }
 
@@ -275,8 +302,11 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
           const field = side === "left" ? "left-bey" : "right-bey";
           const bey = draft[field];
           const candidates = parts.parts.filter((part) => {
-            return part.enabled && part["type-id"] === categoryBySide[side];
+            const isTypeMatched = categoryBySide[side] === ALL_PART_TYPES
+              || part["type-id"] === categoryBySide[side];
+            return part.enabled && isTypeMatched;
           });
+          const dataListId = `analysis-parts-${side}`;
           return (
             <article className="data-panel battle-analysis__side" key={side}>
               <h2>{SIDE_LABELS[side]}</h2>
@@ -301,6 +331,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
                     value={categoryBySide[side]}
                     onChange={(event) => changeCategory(side, event.target.value)}
                   >
+                    <option value={ALL_PART_TYPES}>すべて</option>
                     {categories.map((category) => (
                       <option key={category["type-id"]} value={category["type-id"]}>{category.name}</option>
                     ))}
@@ -308,22 +339,24 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
                 </label>
                 <label>
                   <span>パーツ名</span>
-                  <select
+                  <input
                     aria-label={`${SIDE_LABELS[side]}のパーツ名`}
                     disabled={isLocked}
-                    value={partBySide[side]}
-                    onChange={(event) => setPartBySide((current) => ({ ...current, [side]: event.target.value }))}
-                  >
-                    <option value="">選択してください</option>
+                    list={dataListId}
+                    placeholder="パーツ名を検索"
+                    value={partSearchBySide[side]}
+                    onChange={(event) => updatePartSearch(side, event.target.value)}
+                  />
+                  <datalist id={dataListId}>
                     {candidates.map((part) => (
-                      <option key={part["part-id"]} value={part["part-id"]}>{part.name}</option>
+                      <option key={part["part-id"]} value={part.name}>{part["part-id"]}</option>
                     ))}
-                  </select>
+                  </datalist>
                 </label>
                 <button
                   type="button"
                   className="battle-analysis__add"
-                  disabled={isLocked || !partBySide[side]}
+                  disabled={isLocked || !partSearchBySide[side].trim()}
                   onClick={() => addPart(side)}
                 >パーツを追加</button>
               </div>
@@ -348,7 +381,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
         })}
       </div>
       {(!isLeftValid || !isRightValid) && (
-        <p className="battle-analysis__hint">左右それぞれ、ブレード・ラチェット・ビットに相当するパーツを登録すると入力を開始できます。</p>
+        <p className="battle-analysis__hint">左右それぞれ、ブレード・ラチェット・ビットの役割が揃うと入力できます。LRなどの一体型パーツは2パーツ構成でも登録できます。</p>
       )}
 
       <section className="data-panel battle-analysis__history" aria-label="未送信の対戦履歴">
