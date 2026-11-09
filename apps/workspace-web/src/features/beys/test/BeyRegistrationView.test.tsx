@@ -35,15 +35,15 @@ const partsData: PartsData = {
   version: 1,
   "updated-at": "",
   categories: [
-    { "type-id": "blade", name: "ブレード", "sort-order": 1, enabled: true },
-    { "type-id": "ratchet", name: "ラチェット", "sort-order": 2, enabled: true },
-    { "type-id": "bit", name: "ビット", "sort-order": 3, enabled: true },
+    { "type-id": "Bl", name: "ブレード", "sort-order": 1, enabled: true },
+    { "type-id": "Ra", name: "ラチェット", "sort-order": 2, enabled: true },
+    { "type-id": "Bi", name: "ビット", "sort-order": 3, enabled: true },
   ],
-  parts: [
-    { "part-id": "blade-a", "type-id": "blade", "part-name-id": "0001", name: "ブレードA", enabled: true },
-    { "part-id": "ratchet-a", "type-id": "ratchet", "part-name-id": "0001", name: "ラチェットA", enabled: true },
-    { "part-id": "bit-a", "type-id": "bit", "part-name-id": "0001", name: "ビットA", enabled: true },
-  ],
+  parts: ["a", "b", "c"].flatMap((suffix, index) => ([
+    { "part-id": `Bl-${suffix}`, "type-id": "Bl", "part-name-id": String(index + 1), name: `ブレード${suffix.toUpperCase()}`, enabled: true },
+    { "part-id": `Ra-${suffix}`, "type-id": "Ra", "part-name-id": String(index + 1), name: `ラチェット${suffix.toUpperCase()}`, enabled: true },
+    { "part-id": `Bi-${suffix}`, "type-id": "Bi", "part-name-id": String(index + 1), name: `ビット${suffix.toUpperCase()}`, enabled: true },
+  ])),
 };
 
 function tournamentRecord(): TournamentRecord {
@@ -62,14 +62,14 @@ function tournamentRecord(): TournamentRecord {
     "placement-player-ids": [],
     "bey-entries": {
       "player-a": [
-        { parts: ["blade-a"] },
-        { parts: ["ratchet-a"] },
-        { parts: ["bit-a"] },
+        { parts: ["Bl-a", "Ra-a", "Bi-a"] },
+        { parts: ["Bl-b", "Ra-b", "Bi-b"] },
+        { parts: ["Bl-c", "Ra-c", "Bi-c"] },
       ],
       "player-b": [
-        { parts: ["blade-a"] },
-        { parts: ["ratchet-a"] },
-        { parts: ["bit-a"] },
+        { parts: ["Bl-a", "Ra-a", "Bi-a"] },
+        { parts: ["Bl-b", "Ra-b", "Bi-b"] },
+        { parts: ["Bl-c", "Ra-c", "Bi-c"] },
       ],
     },
     "finalized-at": "",
@@ -129,11 +129,11 @@ describe("BeyRegistrationView", () => {
     const dataList = container.querySelector("#parts-0");
 
     expect(typeSelect.value).toBe("all-parts");
-    expect(dataList?.querySelectorAll("option")).toHaveLength(3);
+    expect(dataList?.querySelectorAll("option")).toHaveLength(9);
 
     fireEvent.change(partInput, { target: { value: "ラチェットA" } });
 
-    expect(typeSelect.value).toBe("ratchet");
+    expect(typeSelect.value).toBe("Ra");
   });
 
   it("保存後は登録済みでも参加者一覧の次の人へ進む", async () => {
