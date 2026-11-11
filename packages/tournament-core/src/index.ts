@@ -1,4 +1,5 @@
 export * from "./bracket";
+export * from "./finalsSettings";
 export * from "./glicko2";
 export * from "./league";
 export * from "./rating";
