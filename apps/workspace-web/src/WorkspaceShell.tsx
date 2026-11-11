@@ -52,6 +52,11 @@ const PublishView = lazy(async () => {
   return { default: module.PublishView };
 });
 
+const AdminUsersView = lazy(async () => {
+  const module = await import("@workspace/features/admin-users/AdminUsersView");
+  return { default: module.AdminUsersView };
+});
+
 interface WorkspaceShellProps {
   user: User;
   access?: WorkspaceAccess;
@@ -95,12 +100,6 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
       </main>
     );
   }
-
-  const selectedTournament = workspace.data.tournaments.find((bundle) => {
-    return bundle.tournament["tournament-id"] === workspace.selectedTournamentId;
-  })?.tournament;
-  const canEditSelectedTournament = !selectedTournament
-    || workspace.canEditTournament?.(selectedTournament) !== false;
 
   const finalizedTournamentCount = workspace.data.tournaments.filter((bundle) => {
     return !!bundle.tournament["finalized-at"];
@@ -216,6 +215,9 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             isBusy={workspace.isBusy}
             onGenerate={workspace.handleGenerateStatistics}
           />
+        )}
+        {isSuperAdmin && workspace.currentPage === "admin-users" && (
+          <AdminUsersView currentUid={currentAccess.uid} />
         )}
         {isSuperAdmin && workspace.currentPage === "publish" && (
           <PublishView
