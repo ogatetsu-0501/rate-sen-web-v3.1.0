@@ -6,8 +6,12 @@ import type {
 } from "./types";
 
 /** 未移行の有効な管理者は、既存権限を維持するためスーパー管理者として扱います。 */
-export function resolveWorkspaceRole(role: unknown): WorkspaceRole {
-  return role === "admin" ? "admin" : "super-admin";
+export function resolveWorkspaceRole(role: unknown): WorkspaceRole | null {
+  if (role === "admin" || role === "super-admin") {
+    return role;
+  }
+  // 旧管理者のroleフィールドだけを移行対象にします。不正値は権限を与えません。
+  return role === undefined ? "super-admin" : null;
 }
 
 /** 大会は作成者だけが編集できます。旧大会はスーパー管理者のみ編集可能です。 */
