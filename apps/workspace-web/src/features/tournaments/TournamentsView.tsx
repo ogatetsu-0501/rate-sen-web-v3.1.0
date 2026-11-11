@@ -3,6 +3,7 @@ import { MAX_TOURNAMENT_ONLY_PARTICIPANTS, PRELIMINARY_GROUPS, PRELIMINARY_ROUND
 import { currentTimestamp } from "@shared/date";
 import type {
   FinalsAdvanceMode,
+  FinalsAdvanceCounts,
   MatchRecord,
   PreliminaryLeagueCount,
   PreliminaryMatchCountsByLeagueSize,
@@ -14,6 +15,7 @@ import type {
 import {
   MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS,
   assignPreliminaryGroups,
+  leagueCapacitiesFor,
   automaticTournamentPlan,
   availablePreliminaryLeagueCounts,
   availablePreliminaryMatchCountsForLeagueSize,
@@ -37,10 +39,12 @@ import {
   preliminaryLeagueDisplayName,
 } from "./preliminaryDisplay";
 import type { TournamentUpdateInput } from "./types";
+import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import {
   LEAGUE_COUNT_OPTIONS,
   TOURNAMENT_FORMAT_LABELS,
   createTournamentId,
+  configuredFinalsAdvanceCounts,
   defaultMatchCountsByLeagueSize,
   formatCapacityPreview,
   legacyMatchCountsByLeagueSize,
@@ -85,6 +89,9 @@ export function TournamentsView({
   const [matchCount, setMatchCount] = useState(0);
   const [matchCountsByLeagueSize, setMatchCountsByLeagueSize] = useState<PreliminaryMatchCountsByLeagueSize>({});
   const [finalsMode, setFinalsMode] = useState<FinalsAdvanceMode>("standard");
+  const [finalsCounts, setFinalsCounts] = useState<FinalsAdvanceCounts>({});
+  const [finalsThirdPlaceMatch, setFinalsThirdPlaceMatch] = useState(true);
+  const [collectBeyData, setCollectBeyData] = useState(true);
   const [grantsNextPlacementRatingProtection, setGrantsNextPlacementRatingProtection] = useState(false);
   const [error, setError] = useState("");
 
@@ -101,6 +108,9 @@ export function TournamentsView({
   const [editMatchCount, setEditMatchCount] = useState(0);
   const [editMatchCountsByLeagueSize, setEditMatchCountsByLeagueSize] = useState<PreliminaryMatchCountsByLeagueSize>({});
   const [editFinalsMode, setEditFinalsMode] = useState<FinalsAdvanceMode>("standard");
+  const [editFinalsCounts, setEditFinalsCounts] = useState<FinalsAdvanceCounts>({});
+  const [editFinalsThirdPlaceMatch, setEditFinalsThirdPlaceMatch] = useState(true);
+  const [editCollectBeyData, setEditCollectBeyData] = useState(true);
   const [editGrantsNextPlacementRatingProtection, setEditGrantsNextPlacementRatingProtection] = useState(false);
   const [editPlacements, setEditPlacements] = useState<string[]>(["", "", "", ""]);
 
@@ -118,6 +128,12 @@ export function TournamentsView({
   const hasFinalTournament = tournamentFormat !== "league-only";
   const editHasPreliminary = editTournamentFormat !== "tournament-only";
   const editHasFinalTournament = editTournamentFormat !== "league-only";
+  const createDefaultFinalsCounts = defaultFinalsAdvanceCounts(leagueCount, finalsMode, participantCount);
+  const editDefaultFinalsCounts = defaultFinalsAdvanceCounts(
+    editLeagueCount, editFinalsMode, editParticipantIds.length,
+  );
+  const createLeagueCapacities = leagueCapacitiesFor(participantCount, leagueCount);
+  const editLeagueCapacities = leagueCapacitiesFor(editParticipantIds.length, editLeagueCount);
 
   const availableLeagueCounts = useMemo(() => {
     if (!hasPreliminary) {
@@ -191,6 +207,9 @@ export function TournamentsView({
         ),
     );
     setEditFinalsMode(target.tournament["finals-advance-mode"]);
+    setEditFinalsCounts(target.tournament["finals-advance-counts"] ?? {});
+    setEditFinalsThirdPlaceMatch(target.tournament["finals-third-place-match"] !== false);
+    setEditCollectBeyData(target.tournament["collect-bey-data"] !== false);
     setEditGrantsNextPlacementRatingProtection(
       !!target.tournament["grants-next-placement-rating-protection"],
     );
@@ -232,6 +251,7 @@ export function TournamentsView({
       setMatchCount(0);
       setMatchCountsByLeagueSize({});
       setFinalsMode("standard");
+      setFinalsCounts({});
       setGroupAssignments({});
       return;
     }
@@ -247,6 +267,7 @@ export function TournamentsView({
     setMatchCountsByLeagueSize(nextMatchCounts);
     setMatchCount(Object.values(nextMatchCounts).at(0) ?? 0);
     setFinalsMode("standard");
+    setFinalsCounts({});
     setGroupAssignments(createEmptyGroupAssignments(nextParticipantCount, selectedLeagueCount));
   }
 
@@ -273,6 +294,7 @@ export function TournamentsView({
       setEditMatchCount(0);
       setEditMatchCountsByLeagueSize({});
       setEditFinalsMode("standard");
+      setEditFinalsCounts({});
       setEditGroupAssignments({});
       return;
     }
@@ -288,6 +310,7 @@ export function TournamentsView({
     setEditMatchCountsByLeagueSize(nextMatchCounts);
     setEditMatchCount(Object.values(nextMatchCounts).at(0) ?? 0);
     setEditFinalsMode((current) => normalizedFinalsMode(selectedLeagueCount, current));
+    setEditFinalsCounts({});
     setEditGroupAssignments(createEmptyGroupAssignments(
       nextParticipantIds.length,
       selectedLeagueCount,
@@ -436,6 +459,7 @@ export function TournamentsView({
     setMatchCountsByLeagueSize(nextMatchCounts);
     setMatchCount(Object.values(nextMatchCounts).at(0) ?? 0);
     setFinalsMode((current) => normalizedFinalsMode(nextLeagueCount, current));
+    setFinalsCounts({});
     setGroupAssignments(createEmptyGroupAssignments(participantCount, nextLeagueCount));
     setBlankLeagueTemplates([]);
   }
@@ -449,6 +473,7 @@ export function TournamentsView({
     setEditMatchCountsByLeagueSize(nextMatchCounts);
     setEditMatchCount(Object.values(nextMatchCounts).at(0) ?? 0);
     setEditFinalsMode((current) => normalizedFinalsMode(nextLeagueCount, current));
+    setEditFinalsCounts({});
     setEditGroupAssignments(createEmptyGroupAssignments(editParticipantIds.length, nextLeagueCount));
   }
 
@@ -719,6 +744,7 @@ export function TournamentsView({
       setMatchCountsByLeagueSize({});
       setBlankLeagueTemplates([]);
       setFinalsMode("standard");
+      setFinalsCounts({});
       setGrantsNextPlacementRatingProtection(false);
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "作成できませんでした。");
