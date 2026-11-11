@@ -94,6 +94,11 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  // 権限チェック関数は安定した参照にして、大会フォームの再初期化を防ぎます。
+  const canEditTournamentForAccess = useCallback(
+    (tournament: TournamentRecord) => canEditTournament(access, tournament),
+    [access.uid, access.role],
+  );
 
   async function refreshData() {
     setError("");
@@ -970,10 +975,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   return {
     data,
     access,
-    canEditTournament: useCallback(
-      (tournament: TournamentRecord) => canEditTournament(access, tournament),
-      [access.uid, access.role],
-    ),
+    canEditTournament: canEditTournamentForAccess,
     canEditPlayer: (player: PlayerRecord) => canEditPlayer(access, player),
     committedPlayers,
     publishedRatingState,
