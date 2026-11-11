@@ -26,7 +26,22 @@ export interface EncryptedPayload {
   ciphertext: string;
 }
 
+/** 管理画面のアクセス権限。 */
+export type WorkspaceRole = "admin" | "super-admin";
+
+/** Firebase認証と管理者ロールから確定したアクセス情報です。 */
+export interface WorkspaceAccess {
+  uid: string;
+  role: WorkspaceRole;
+}
+
+export interface ControlUserRecord {
+  enabled: boolean;
+  role?: WorkspaceRole;
+}
+
 export interface PlayerRecord {
+  "created-by-uid"?: string;
   "management-id": string;
   "player-name": string;
   "is-anonymous": boolean;
@@ -46,6 +61,7 @@ export interface PublicTournamentRating {
 }
 
 export interface TournamentRecord {
+  "created-by-uid"?: string;
   "tournament-id": string;
   "tournament-name": string;
   "held-on": string;
@@ -199,6 +215,7 @@ export interface PublicPlayersData {
 }
 
 export interface PublicTournamentIndexEntry {
+  "created-by-uid"?: string;
   "tournament-id": string;
   "tournament-name": string;
   "held-on": string;
@@ -225,6 +242,7 @@ export interface PublicMatchEntry {
 }
 
 export interface MonthlyTournamentEntry {
+  "created-by-uid"?: string;
   "tournament-name": string;
   "held-on": string;
   "participant-ids": string[];
