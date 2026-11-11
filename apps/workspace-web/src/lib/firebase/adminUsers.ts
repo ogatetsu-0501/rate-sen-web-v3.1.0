@@ -17,12 +17,18 @@ export interface AdminUserSummary {
 export async function listAdminUsers(): Promise<AdminUserSummary[]> {
   const { database } = getWorkspaceFirebaseClients();
   const snapshot = await getDocs(collection(database, "control-users"));
-  return snapshot.docs.map((item) => ({
-    uid: item.id,
-    "login-id": String(item.data()["login-id"] ?? ""),
-    role: resolveWorkspaceRole(item.data().role),
-    enabled: !!item.data().enabled,
-  })).sort((left, right) => left["login-id"].localeCompare(right["login-id"]));
+  return snapshot.docs.map((item) => {
+    const role = resolveWorkspaceRole(item.data().role);
+    if (!role) {
+      throw new Error(`管理者 ${item.id} の権限設定が不正です。`);
+    }
+    return {
+      uid: item.id,
+      "login-id": String(item.data()["login-id"] ?? ""),
+      role,
+      enabled: !!item.data().enabled,
+    };
+  }).sort((left, right) => left["login-id"].localeCompare(right["login-id"]));
 }
 
 /**
