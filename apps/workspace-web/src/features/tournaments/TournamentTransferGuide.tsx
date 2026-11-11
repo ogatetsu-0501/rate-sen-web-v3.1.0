@@ -1,6 +1,8 @@
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import type { PlayerRecord, PreliminaryGroupName, TournamentRecord } from "@shared/types";
 import { tournamentFormatOf } from "@core/index";
+import { hasCustomFinalsAdvanceCounts } from "@core/finalsSettings";
+import { buildTournamentBracketTemplate } from "@workspace/features/export/tournamentBracket";
 import { participantSlotLabel, preliminaryLeagueDisplayName } from "./preliminaryDisplay";
 
 interface TournamentTransferGuideProps {
@@ -74,6 +76,17 @@ function threeLeagueTransferSlots(): FinalsTransferSlot[] {
 }
 
 function finalsTransferSlots(tournament: TournamentRecord): FinalsTransferSlot[] {
+  // 独自の進出数では印刷用トーナメント表と同じシード順を転記します。
+  if (hasCustomFinalsAdvanceCounts(tournament)) {
+    const template = buildTournamentBracketTemplate(tournament);
+    const firstRound = template?.rounds.at(0);
+    return (firstRound?.matches ?? []).flatMap((match, index) => {
+      return match.slots.map((qualifier, slotIndex) => ({
+        position: `第1ラウンド ${index + 1}試合 ${slotIndex + 1}枠`,
+        qualifier,
+      }));
+    });
+  }
   if (tournament["finals-advance-mode"] !== "standard") {
     return [];
   }
