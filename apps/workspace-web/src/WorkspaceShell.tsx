@@ -72,12 +72,13 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
   if (workspace.isLoading) {
     return <main className="workspace-loading" role="status">読み込み中…</main>;
   }
-  if (!workspace.partsData) {
+  if (workspace.loadState === "failed" || !workspace.partsData) {
     return (
       <main className="workspace-loading">
         <div className="load-error-card" role="alert">
-          <strong>データを読み込めませんでした。</strong>
-          <span>{workspace.error || "パーツマスターを取得できませんでした。"}</span>
+          <strong>管理データを読み込めませんでした。</strong>
+          <span>{workspace.error || "データの整合性を確認できませんでした。"}</span>
+          <p>データ保護のため操作・公開・自動保存を停止しています。読み込みを再試行してください。</p>
           <button className="secondary-action" type="button" onClick={() => void workspace.refreshData()}>
             再読み込み
           </button>
