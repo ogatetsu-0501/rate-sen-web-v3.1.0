@@ -1,5 +1,7 @@
 import packageJson from "../../../package.json";
 import type { User } from "firebase/auth";
+import type { WorkspaceAccess } from "@shared/types";
+import { canManageGlobalData } from "@shared/access";
 import { lazy, Suspense } from "react";
 import { signOutWorkspace } from "@workspace/lib/firebase";
 import { useWorkspaceController } from "@workspace/app/useWorkspaceController";
@@ -52,6 +54,7 @@ const PublishView = lazy(async () => {
 
 interface WorkspaceShellProps {
   user: User;
+  access?: WorkspaceAccess;
 }
 
 const NAVIGATION = [
@@ -64,10 +67,16 @@ const NAVIGATION = [
   ["notices", "お知らせ"],
   ["statistics", "統計"],
   ["publish", "公開"],
+  ["admin-users", "管理者"],
 ] as const;
 
-export function WorkspaceShell({ user }: WorkspaceShellProps) {
-  const workspace = useWorkspaceController();
+const SUPER_ADMIN_PAGES = new Set(["parts", "notices", "statistics", "publish", "admin-users"]);
+
+export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
+  // 従来の単体画面テストはaccessを省略します。通常運用ではAuthGateから必ず渡します。
+  const currentAccess = access ?? { uid: user.uid, role: "super-admin" as const };
+  const isSuperAdmin = canManageGlobalData(currentAccess);
+  const workspace = useWorkspaceController(currentAccess);
 
   if (workspace.isLoading) {
     return <main className="workspace-loading" role="status">読み込み中…</main>;
@@ -87,6 +96,12 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
     );
   }
 
+  const selectedTournament = workspace.data.tournaments.find((bundle) => {
+    return bundle.tournament["tournament-id"] === workspace.selectedTournamentId;
+  })?.tournament;
+  const canEditSelectedTournament = !selectedTournament
+    || workspace.canEditTournament?.(selectedTournament) !== false;
+
   const finalizedTournamentCount = workspace.data.tournaments.filter((bundle) => {
     return !!bundle.tournament["finalized-at"];
   }).length;
@@ -96,14 +111,16 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
       <header className="workspace-header">
         <div><span className="workspace-mark">W</span><strong>BEYRate Workspace {packageJson.version}</strong></div>
         <div className="header-actions">
-          <button type="button" disabled={workspace.isBusy} onClick={() => void workspace.handleRestoreTerminalDataFromCloud()}>クラウドから端末復元</button>
+          {isSuperAdmin && (
+            <button type="button" disabled={workspace.isBusy} onClick={() => void workspace.handleRestoreTerminalDataFromCloud()}>クラウドから端末復元</button>
+          )}
           <button type="button" onClick={() => void workspace.refreshData()}>再読込</button>
           <button type="button" onClick={() => void signOutWorkspace()}>終了</button>
         </div>
       </header>
 
       <nav className="workspace-nav workspace-nav--nine" aria-label="操作メニュー">
-        {NAVIGATION.map(([page, label]) => (
+        {NAVIGATION.filter(([page]) => isSuperAdmin || !SUPER_ADMIN_PAGES.has(page)).map(([page, label]) => (
           <button
             key={page}
             className={workspace.currentPage === page ? "active" : ""}
@@ -129,12 +146,13 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
             protectedPlayerIds={workspace.protectedPlayerIds}
             publishedRatingState={workspace.publishedRatingState}
             isBusy={workspace.isBusy}
+            canEditPlayer={workspace.canEditPlayer}
             onSaveDraft={workspace.handleSavePlayerDraft}
             onDeleteDraft={workspace.handleDeletePlayerDraft}
             onApply={workspace.handleApplyPlayers}
           />
         )}
-        {workspace.currentPage === "parts" && (
+        {isSuperAdmin && workspace.currentPage === "parts" && (
           <PartsView
             partsData={workspace.partsData}
             isDirty={workspace.partsDirty}
@@ -149,6 +167,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
             ratingStates={workspace.currentRatingStates}
             tournaments={workspace.data.tournaments}
             isBusy={workspace.isBusy}
+            canEditTournament={workspace.canEditTournament}
             onCreate={workspace.handleCreateTournament}
             onOpen={workspace.openTournament}
             onDelete={workspace.handleDeleteTournament}
@@ -162,6 +181,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
             selectedTournamentId={workspace.selectedTournamentId}
             partsData={workspace.partsData}
             isBusy={workspace.isBusy}
+            canEditTournament={workspace.canEditTournament}
             onSelectTournament={workspace.setSelectedTournamentId}
             onSaveTournament={workspace.handleSaveBeyTournament}
             onOpenResults={workspace.openResults}
@@ -173,6 +193,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
             tournaments={workspace.data.tournaments}
             selectedTournamentId={workspace.selectedTournamentId}
             isBusy={workspace.isBusy}
+            canEditTournament={workspace.canEditTournament}
             onSelectTournament={workspace.setSelectedTournamentId}
             onSaveMatch={workspace.handleSaveMatch}
             onFinalizePreliminary={workspace.handleFinalizePreliminary}
@@ -180,7 +201,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
           />
         )}
         {workspace.currentPage === "export" && <ExportView players={workspace.data.players} />}
-        {workspace.currentPage === "notices" && (
+        {isSuperAdmin && workspace.currentPage === "notices" && (
           <NoticesView
             notices={workspace.data.notices}
             isBusy={workspace.isBusy}
@@ -188,7 +209,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
             onDelete={workspace.handleDeleteNotice}
           />
         )}
-        {workspace.currentPage === "statistics" && (
+        {isSuperAdmin && workspace.currentPage === "statistics" && (
           <StatisticsAdminView
             draft={workspace.statisticsDraft}
             currentSourceKey={workspace.currentStatisticsSourceKey}
@@ -196,7 +217,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
             onGenerate={workspace.handleGenerateStatistics}
           />
         )}
-        {workspace.currentPage === "publish" && (
+        {isSuperAdmin && workspace.currentPage === "publish" && (
           <PublishView
             isBusy={workspace.isBusy}
             partsDirty={workspace.partsDirty}
@@ -211,7 +232,7 @@ export function WorkspaceShell({ user }: WorkspaceShellProps) {
       </main>
 
       <footer className="workspace-footer">
-        <span>{user.email?.split("@").at(0)}</span>
+        <span>{user.email?.split("@").at(0)}（{isSuperAdmin ? "スーパー管理者" : "管理者"}）</span>
         <span>端末内 = 大会・お知らせ作業 / Hosting = 公開データ / Firestore = 認証・選手・鍵</span>
       </footer>
     </div>
