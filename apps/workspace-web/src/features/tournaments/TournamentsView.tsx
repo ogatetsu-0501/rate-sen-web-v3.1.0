@@ -38,7 +38,8 @@ import {
   participantSlotLabel,
   preliminaryLeagueDisplayName,
 } from "./preliminaryDisplay";
-import type { TournamentUpdateInput } from "./types";
+import type { TournamentManagersUpdateInput, TournamentUpdateInput } from "./types";
+import { listAdminUsers, type AdminUserSummary } from "@workspace/lib/firebase/adminUsers";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import {
   LEAGUE_COUNT_OPTIONS,
@@ -62,6 +63,9 @@ interface TournamentsViewProps {
   tournaments: TournamentBundle[];
   isBusy: boolean;
   canEditTournament?: (tournament: TournamentRecord) => boolean;
+  /** 管理者割り当て画面はスーパー管理者だけに表示します。 */
+  isSuperAdmin?: boolean;
+  onUpdateManagers?: (input: TournamentManagersUpdateInput) => Promise<void>;
   onCreate: (bundle: TournamentBundle) => Promise<void>;
   onOpen: (tournamentId: string) => void;
   onDelete: (bundle: TournamentBundle) => Promise<void>;
@@ -75,6 +79,8 @@ export function TournamentsView({
   tournaments,
   isBusy,
   canEditTournament,
+  isSuperAdmin = false,
+  onUpdateManagers,
   onCreate,
   onOpen,
   onDelete,
@@ -98,6 +104,10 @@ export function TournamentsView({
   const [error, setError] = useState("");
 
   const [editTournamentId, setEditTournamentId] = useState("");
+  const [adminUsers, setAdminUsers] = useState<AdminUserSummary[]>([]);
+  const [adminUsersError, setAdminUsersError] = useState("");
+  const [editOwnerUid, setEditOwnerUid] = useState("");
+  const [editManagerUids, setEditManagerUids] = useState<string[]>([]);
   const [editName, setEditName] = useState("");
   const [editHeldOn, setEditHeldOn] = useState("");
   const [editParticipantIds, setEditParticipantIds] = useState<string[]>([]);
@@ -115,6 +125,29 @@ export function TournamentsView({
   const [editCollectBeyData, setEditCollectBeyData] = useState(true);
   const [editGrantsNextPlacementRatingProtection, setEditGrantsNextPlacementRatingProtection] = useState(false);
   const [editPlacements, setEditPlacements] = useState<string[]>(["", "", "", ""]);
+
+  /** 管理者一覧は本人のスーパー管理者権限をFirestore Rulesで確認して取得します。 */
+  useEffect(() => {
+    if (!isSuperAdmin || !onUpdateManagers) {
+      return;
+    }
+    let cancelled = false;
+    void listAdminUsers().then((users) => {
+      if (!cancelled) {
+        setAdminUsers(users);
+        setAdminUsersError("");
+      }
+    }).catch((caughtError: unknown) => {
+      if (!cancelled) {
+        setAdminUsersError(caughtError instanceof Error
+          ? caughtError.message
+          : "管理者アカウントを読み込めませんでした。");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSuperAdmin, onUpdateManagers]);
 
   const activePlayers = useMemo(() => {
     return players.filter((player) => player["is-active"]);
@@ -187,6 +220,8 @@ export function TournamentsView({
 
   function applyEditBundle(target: TournamentBundle) {
     setEditTournamentId(target.tournament["tournament-id"]);
+    setEditOwnerUid(target.tournament["owner-uid"] || target.tournament["created-by-uid"] || "");
+    setEditManagerUids(target.tournament["manager-uids"] ?? []);
     setEditName(target.tournament["tournament-name"]);
     setEditHeldOn(target.tournament["held-on"]);
     setEditParticipantIds([...target.tournament["participant-ids"]]);
@@ -524,6 +559,32 @@ export function TournamentsView({
       editLeagueCount,
     ));
     setError("");
+  }
+
+  /** 大会の進行情報を変更せず、担当管理者の割り当てだけを更新します。 */
+  async function handleUpdateManagers(): Promise<void> {
+    if (!editBundle || !isSuperAdmin || !onUpdateManagers) {
+      return;
+    }
+    setError("");
+    const activeUids = new Set(adminUsers.filter((user) => user.enabled).map((user) => user.uid));
+    const isValidOwner = activeUids.has(editOwnerUid);
+    const hasInvalidCoManager = editManagerUids.some((uid) => !activeUids.has(uid));
+    if (!isValidOwner || hasInvalidCoManager) {
+      setError("主担当・共同管理者は有効な管理者アカウントから選択してください。");
+      return;
+    }
+    try {
+      await onUpdateManagers({
+        "tournament-id": editBundle.tournament["tournament-id"],
+        "owner-uid": editOwnerUid,
+        "manager-uids": editManagerUids.filter((uid) => uid !== editOwnerUid),
+      });
+    } catch (caughtError) {
+      setError(caughtError instanceof Error
+        ? caughtError.message
+        : "大会の管理者を変更できませんでした。");
+    }
   }
 
   async function handleUpdate(event: FormEvent<HTMLFormElement>) {
@@ -1067,6 +1128,66 @@ export function TournamentsView({
               ))}
             </select>
           </div>
+          {isSuperAdmin && onUpdateManagers && (
+            <section className="editor-card" aria-label="大会の管理者設定">
+              <h4>大会の管理者設定</h4>
+              <p className="field-note">
+                実際の登録者は履歴として保持します。主担当を変更した場合、以前の主担当は
+                共同管理者に追加しない限り編集できなくなります。
+              </p>
+              <p className="field-note">登録者UID：{editBundle.tournament["created-by-uid"] || "旧大会（記録なし）"}</p>
+              {!!adminUsersError && <p role="alert" className="form-error">{adminUsersError}</p>}
+              <div className="form-grid">
+                <label>
+                  <span>主担当の管理者</span>
+                  <select
+                    aria-label="主担当の管理者"
+                    value={editOwnerUid}
+                    onChange={(event) => {
+                      const nextOwnerUid = event.target.value;
+                      setEditOwnerUid(nextOwnerUid);
+                      setEditManagerUids((current) => current.filter((uid) => uid !== nextOwnerUid));
+                    }}
+                  >
+                    <option value="">未設定</option>
+                    {adminUsers.filter((user) => user.enabled).map((user) => (
+                      <option key={user.uid} value={user.uid}>
+                        {user["login-id"] || user.uid}（{user.role === "super-admin" ? "スーパー管理者" : "管理者"}）
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <fieldset className="participant-fieldset">
+                <legend>共同管理者（複数選択可）</legend>
+                <div className="participant-grid">
+                  {adminUsers.filter((user) => user.enabled && user.uid !== editOwnerUid).map((user) => (
+                    <label key={user.uid} className="participant-check">
+                      <input
+                        type="checkbox"
+                        checked={editManagerUids.includes(user.uid)}
+                        onChange={(event) => setEditManagerUids((current) => {
+                          if (event.target.checked) {
+                            return [...current, user.uid];
+                          }
+                          return current.filter((uid) => uid !== user.uid);
+                        })}
+                      />
+                      <span>{user["login-id"] || user.uid}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <button
+                type="button"
+                className="secondary-action"
+                disabled={isBusy || !!adminUsersError || !adminUsers.length || !editOwnerUid}
+                onClick={() => void handleUpdateManagers()}
+              >
+                主担当・共同管理者を保存
+              </button>
+            </section>
+          )}
           <div className="form-grid">
             <label><span>大会名</span><input value={editName} onChange={(event) => setEditName(event.target.value)} /></label>
             <label><span>開催日</span><input type="date" value={editHeldOn} onChange={(event) => setEditHeldOn(event.target.value)} /></label>
