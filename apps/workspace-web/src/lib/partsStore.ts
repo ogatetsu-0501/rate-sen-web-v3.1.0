@@ -42,38 +42,47 @@ function normalizePartsData(value: PartsData): PartsData {
   };
 }
 
-/** 保存途中のローカル下書きを優先し、なければ公開parts.jsonを読み込みます。 */
-export async function loadPartsDraft(): Promise<PartsData> {
+/**
+ * ローカル下書きがあればそちらを優先します。
+ * 端末の保存値が破損していた場合、勝手に削除・初期化せず読込を止めます。
+ * 公開データ404を初期データとして許可するのは、初回利用を確認できた場合のみです。
+ */
+export async function loadPartsDraft(allowMissingPublished = false): Promise<PartsData> {
   const localValue = localStorage.getItem(PARTS_DRAFT_KEY);
   if (localValue) {
+    let parsed: unknown;
     try {
-      const parsed: unknown = JSON.parse(localValue);
-      if (isPartsData(parsed)) {
-        return normalizePartsData(parsed);
-      }
+      parsed = JSON.parse(localValue);
     } catch {
-      localStorage.removeItem(PARTS_DRAFT_KEY);
+      throw new Error("端末内パーツ下書きのJSONが破損しています。保存内容は変更していません。");
     }
+    if (!isPartsData(parsed)) {
+      throw new Error("端末内パーツ下書きの形式が不正です。保存内容は変更していません。");
+    }
+    return normalizePartsData(parsed);
   }
 
-  try {
-    const response = await fetch(`${dataSiteBaseUrl()}/data/parts.json`, { cache: "no-store" });
-    if (response.ok) {
-      const parsed: unknown = await response.json();
-      if (isPartsData(parsed)) {
-        localStorage.setItem(PARTS_DRAFT_KEY, JSON.stringify(parsed));
-        localStorage.setItem(PARTS_DIRTY_KEY, "false");
-        return normalizePartsData(parsed);
-      }
-    }
-  } catch {
-    // 初回セットアップやローカル開発ではデータ用Hostingがまだ無いので初期値へ進みます。
+  const response = await fetch(`${dataSiteBaseUrl()}/data/parts.json`, {
+    cache: "no-store",
+  });
+  if (response.status === 404 && allowMissingPublished) {
+    // 公開データが存在しない初回セットアップだけ初期値を作ります。
+    const initial = createInitialPartsData(currentTimestamp());
+    localStorage.setItem(PARTS_DRAFT_KEY, JSON.stringify(initial));
+    localStorage.setItem(PARTS_DIRTY_KEY, "true");
+    return initial;
   }
-
-  const initial = createInitialPartsData(currentTimestamp());
-  localStorage.setItem(PARTS_DRAFT_KEY, JSON.stringify(initial));
-  localStorage.setItem(PARTS_DIRTY_KEY, "true");
-  return initial;
+  if (!response.ok) {
+    throw new Error(`パーツマスターを読み込めませんでした (${response.status})。再読み込みしてください。`);
+  }
+  const parsed: unknown = await response.json();
+  if (!isPartsData(parsed)) {
+    throw new Error("公開パーツマスターの形式が不正です。");
+  }
+  const normalized = normalizePartsData(parsed);
+  localStorage.setItem(PARTS_DRAFT_KEY, JSON.stringify(normalized));
+  localStorage.setItem(PARTS_DIRTY_KEY, "false");
+  return normalized;
 }
 
 /** 管理画面の「変更を保存」で端末下書きへ保存します。公開とは分離します。 */
