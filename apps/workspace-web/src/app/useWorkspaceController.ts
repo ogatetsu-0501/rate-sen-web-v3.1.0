@@ -229,32 +229,34 @@ export function useWorkspaceController() {
     }
   }
 
-  function handleSavePlayerDraft(
+  async function handleSavePlayerDraft(
     player: PlayerRecord,
     credential: PendingLoginCredential | null,
-  ) {
-    setData((currentData) => {
-      const hasExistingPlayer = currentData.players.some((candidate) => {
+  ): Promise<void> {
+    await runBusy(async () => {
+      const hasExistingPlayer = data.players.some((candidate) => {
         return candidate["management-id"] === player["management-id"];
       });
       const players = hasExistingPlayer
-        ? currentData.players.map((candidate) => {
+        ? data.players.map((candidate) => {
             return candidate["management-id"] === player["management-id"]
               ? player
               : candidate;
           })
-        : [...currentData.players, player];
+        : [...data.players, player];
       players.sort((left, right) => left["management-id"].localeCompare(right["management-id"]));
-      return recalculateWorkspaceData({ ...currentData, players });
-    });
-    setPendingCredentials((current) => {
-      const withoutPlayer = current.filter((item) => item["player-id"] !== player["management-id"]);
-      return credential ? [...withoutPlayer, credential] : withoutPlayer;
-    });
-    setStatus("選手変更を端末内へ保存しました。Firestoreにはまだ反映していません。");
+
+      // 先にWorkerで計算し、成功した下書きだけを端末へ反映します。
+      const updatedData = await recalculateWorkspaceInWorker({ ...data, players });
+      setData(updatedData);
+      setPendingCredentials((current) => {
+        const withoutPlayer = current.filter((item) => item["player-id"] !== player["management-id"]);
+        return credential ? [...withoutPlayer, credential] : withoutPlayer;
+      });
+    }, "選手変更を端末内へ保存しました。Firestoreにはまだ反映していません。");
   }
 
-  function handleDeletePlayerDraft(playerId: string) {
+  async function handleDeletePlayerDraft(playerId: string): Promise<void> {
     if (protectedPlayerIds.has(playerId)) {
       setError("過去大会への参加履歴がある選手は削除できません。大会参加候補から外す設定で対応してください。");
       return;
@@ -271,20 +273,22 @@ export function useWorkspaceController() {
     const wasCommitted = committedPlayers.some((player) => {
       return player["management-id"] === playerId;
     });
-    setData((currentData) => recalculateWorkspaceData({
-      ...currentData,
-      players: currentData.players.filter((player) => player["management-id"] !== playerId),
-    }));
-    setPendingCredentials((current) => {
-      return current.filter((credential) => credential["player-id"] !== playerId);
-    });
-    setError("");
-    setStatus(wasCommitted
+    const message = wasCommitted
       ? `${target["player-name"]} を削除予定にしました。「Firestoreに反映」でクラウド側も削除されます。公開JSONは次の「公開」で更新されます。`
-      : `${target["player-name"]} を端末内の下書きから削除しました。`);
+      : `${target["player-name"]} を端末内の下書きから削除しました。`;
+    await runBusy(async () => {
+      const updatedData = await recalculateWorkspaceInWorker({
+        ...data,
+        players: data.players.filter((player) => player["management-id"] !== playerId),
+      });
+      setData(updatedData);
+      setPendingCredentials((current) => {
+        return current.filter((credential) => credential["player-id"] !== playerId);
+      });
+    }, message);
   }
 
-  async function handleApplyPlayers() {
+  async function handleApplyPlayers(): Promise<void> {
     if (!unsyncedPlayerIds.length) {
       setStatus("Firestoreへ反映する選手変更はありません。");
       return;
@@ -297,15 +301,18 @@ export function useWorkspaceController() {
         pendingCredentials,
         protectedPlayerIds,
       );
+
+      // Firebaseの更新結果からレートを計算し終えてから下書きへ反映します。
+      const updatedData = await recalculateWorkspaceInWorker({
+        ...data,
+        players: updatedPlayers,
+      });
       setCommittedPlayers(updatedPlayers);
       setPendingCredentials((current) => {
         const syncedIds = new Set(unsyncedPlayerIds);
         return current.filter((credential) => !syncedIds.has(credential["player-id"]));
       });
-      setData((currentData) => recalculateWorkspaceData({
-        ...currentData,
-        players: updatedPlayers,
-      }));
+      setData(updatedData);
     }, `${unsyncedPlayerIds.length}件の選手変更をFirestoreへ反映しました。`);
   }
 
