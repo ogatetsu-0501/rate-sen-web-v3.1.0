@@ -1,4 +1,3 @@
-import { buildPublicStatisticsData, recalculateRatings } from "@core/index";
 import type {
   PartsData,
   PlayerRecord,
@@ -7,20 +6,24 @@ import type {
   StatisticsTopNSettings,
 } from "@shared/types";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
-import { recalculateWorkspaceData } from "./ratingWorkspace";
 import type {
   WorkspaceCalculationRequest,
   WorkspaceCalculationResponse,
 } from "@workspace/workers/workspaceCalculationTypes";
 
-/** Workerが使用できないテスト環境・古いブラウザでのみ使う互換経路です。 */
-function calculateWithoutWorker(
+/**
+ * Workerを利用できない場合だけ、必要な計算コードを動的に読み込みます。
+ * 通常の管理画面バンドルへ重い計算関数を含めないための構成です。
+ */
+async function calculateWithoutWorker(
   request: WorkspaceCalculationRequest,
-): WorkspaceCalculationResponse {
+): Promise<WorkspaceCalculationResponse> {
   if (request.type === "recalculate-workspace") {
+    const { recalculateWorkspaceData } = await import("./ratingWorkspace");
     return { type: "workspace-recalculated", data: recalculateWorkspaceData(request.data) };
   }
   if (request.type === "generate-statistics") {
+    const { buildPublicStatisticsData } = await import("@core/statistics");
     return {
       type: "statistics-generated",
       data: buildPublicStatisticsData(
@@ -31,6 +34,7 @@ function calculateWithoutWorker(
       ),
     };
   }
+  const { recalculateRatings } = await import("@core/rating");
   return {
     type: "rating-fallback-calculated",
     "current-states": recalculateRatings(request.players, request.tournaments)["current-states"],
@@ -50,7 +54,7 @@ function executeWorkspaceWorker(
     return Promise.reject(new Error("計算が中断されました。"));
   }
   if (typeof Worker === "undefined") {
-    return Promise.resolve().then(() => calculateWithoutWorker(request));
+    return calculateWithoutWorker(request);
   }
 
   return new Promise((resolve, reject) => {
