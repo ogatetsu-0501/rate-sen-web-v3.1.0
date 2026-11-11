@@ -11,6 +11,7 @@ interface BeyRegistrationViewProps {
   selectedTournamentId: string;
   partsData: PartsData;
   isBusy: boolean;
+  canEditTournament?: (tournament: TournamentRecord) => boolean;
   onSelectTournament: (tournamentId: string) => void;
   onSaveTournament: (tournament: TournamentRecord) => Promise<void>;
   onOpenResults: (tournamentId: string) => void;
@@ -29,11 +30,13 @@ export function BeyRegistrationView({
   selectedTournamentId,
   partsData,
   isBusy,
+  canEditTournament,
   onSelectTournament,
   onSaveTournament,
   onOpenResults,
 }: BeyRegistrationViewProps) {
   const bundle = tournaments.find((item) => item.tournament["tournament-id"] === selectedTournamentId) ?? null;
+  const isEditable = !bundle || !canEditTournament || canEditTournament(bundle.tournament);
   const playersById = useMemo(() => new Map(players.map((player) => [player["management-id"], player])), [players]);
   const categories = useMemo(() => [...partsData.categories]
     .filter((category) => category.enabled)
@@ -196,6 +199,7 @@ export function BeyRegistrationView({
       </header>
       <label className="wide-select"><span>大会</span><select value={selectedTournamentId} onChange={(event) => onSelectTournament(event.target.value)}>{tournaments.map((item) => <option key={item.tournament["tournament-id"]} value={item.tournament["tournament-id"]}>{item.tournament["held-on"]}｜{item.tournament["tournament-name"]}</option>)}</select></label>
 
+      {!isEditable && <p className="field-note">この大会の採用ベイは閲覧専用です。</p>}
       <div className="bey-layout">
         <div className="list-panel">
           {bundle.tournament["participant-ids"].map((playerId) => (
@@ -224,7 +228,7 @@ export function BeyRegistrationView({
                   <h4>ベイ{beyIndex + 1}</h4>
                   <div className="bey-parts">
                     {bey.parts.map((partId) => (
-                      <button className="part-chip" type="button" key={partId} onClick={() => removePart(beyIndex, partId)} title="クリックで外す">
+                      <button className="part-chip" type="button" key={partId} disabled={!isEditable} onClick={() => removePart(beyIndex, partId)} title="クリックで外す">
                         {partsById.get(partId)?.name ?? partId}<small>{partId}</small><span>×</span>
                       </button>
                     ))}
@@ -253,14 +257,14 @@ export function BeyRegistrationView({
                         </option>
                       ))}
                     </datalist>
-                    <button className="secondary-action" type="button" onClick={() => addPart(beyIndex)}>追加</button>
+                    <button className="secondary-action" type="button" disabled={!isEditable} onClick={() => addPart(beyIndex)}>追加</button>
                   </div>
                 </article>
               );
             })}
           </div>
           {!!error && <p className="form-error" role="alert">{error}</p>}
-          <button className="primary-action" type="button" disabled={isBusy} onClick={() => void saveCurrentPlayer()}>この人の3ベイを保存</button>
+          <button className="primary-action" type="button" disabled={isBusy || !isEditable} onClick={() => void saveCurrentPlayer()}>この人の3ベイを保存</button>
         </div>
       </div>
 
