@@ -61,7 +61,12 @@ export interface PublicTournamentRating {
 }
 
 export interface TournamentRecord {
+  /** 実際の登録者。履歴として保持し、主担当変更では書き換えません。 */
   "created-by-uid"?: string;
+  /** スーパー管理者が変更できる主担当の管理者UID。旧大会では登録者を使います。 */
+  "owner-uid"?: string;
+  /** 共同主催として編集できる追加の管理者UID一覧です。 */
+  "manager-uids"?: string[];
   "tournament-id": string;
   "tournament-name": string;
   "held-on": string;
@@ -216,6 +221,8 @@ export interface PublicPlayersData {
 
 export interface PublicTournamentIndexEntry {
   "created-by-uid"?: string;
+  "owner-uid"?: string;
+  "manager-uids"?: string[];
   "tournament-id": string;
   "tournament-name": string;
   "held-on": string;
@@ -243,6 +250,8 @@ export interface PublicMatchEntry {
 
 export interface MonthlyTournamentEntry {
   "created-by-uid"?: string;
+  "owner-uid"?: string;
+  "manager-uids"?: string[];
   "tournament-name": string;
   "held-on": string;
   "participant-ids": string[];
