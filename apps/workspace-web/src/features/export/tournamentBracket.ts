@@ -73,6 +73,12 @@ function seededRoundLabel(slotCount: number, earlyRoundNumber: number): string {
   if (slotCount === 8) {
     return "準々決勝";
   }
+  if (slotCount === 16) {
+    return "ベスト16";
+  }
+  if (slotCount === 32) {
+    return "ベスト32";
+  }
   return `${earlyRoundNumber}回戦`;
 }
 
