@@ -172,6 +172,9 @@ function buildMonthlyPublicEntry(
       tournament["preliminary-match-counts-by-league-size"] ?? {},
     ),
     "finals-advance-mode": tournament["finals-advance-mode"],
+    "finals-advance-counts": tournament["finals-advance-counts"],
+    "finals-third-place-match": tournament["finals-third-place-match"],
+    "collect-bey-data": tournament["collect-bey-data"],
     "preliminary-groups": structuredClone(tournament["preliminary-groups"]),
     "group-janken-orders": structuredClone(tournament["group-janken-orders"]),
     "confirmed-preliminary-rankings": structuredClone(tournament["confirmed-preliminary-rankings"]),
@@ -226,7 +229,9 @@ export async function buildMonthlyTournamentData(
     tournaments[tournament["tournament-id"]] = buildMonthlyPublicEntry(tournament, matches);
     privateData.tournaments[tournament["tournament-id"]] = {
       results: privateResults(matches),
-      "bey-entries": structuredClone(tournament["bey-entries"]),
+      "bey-entries": tournament["collect-bey-data"] === false
+        ? {}
+        : structuredClone(tournament["bey-entries"]),
       "rating-changes-by-match": privateRatingChangesByMatch(
         ratingResults[tournament["tournament-id"]],
       ),
