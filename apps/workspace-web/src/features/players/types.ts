@@ -12,6 +12,7 @@ export interface PlayersViewProps {
   protectedPlayerIds: Set<string>;
   publishedRatingState: RatingStateDocument | null;
   isBusy: boolean;
+  canEditPlayer?: (player: PlayerRecord) => boolean;
   onSaveDraft: (
     player: PlayerRecord,
     credential: PendingLoginCredential | null,
