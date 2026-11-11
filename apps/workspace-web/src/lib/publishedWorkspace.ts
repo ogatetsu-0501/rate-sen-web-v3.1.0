@@ -44,7 +44,7 @@ function reconstructBundle(
   tournamentId: string,
   monthlyData: MonthlyTournamentData,
   privateData: MonthlyTournamentPrivateData,
-): TournamentBundle | null {
+): TournamentBundle {
   const publicEntry = monthlyData.tournaments[tournamentId];
   const privateEntry = privateData.tournaments[tournamentId];
   if (!publicEntry || !privateEntry) {
