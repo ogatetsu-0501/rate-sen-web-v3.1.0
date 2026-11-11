@@ -18,11 +18,9 @@ import type {
 import {
   buildPreliminarySchedule,
   buildPublicRatingStateData,
-  buildPublicStatisticsData,
   buildStaticDataFiles,
   derivePlacements,
   nextFinalsMatch,
-  recalculateRatings,
 } from "@core/index";
 import type { NoticeDraftInput } from "@workspace/features/notices/types";
 import type { TournamentUpdateInput } from "@workspace/features/tournaments/types";
@@ -45,7 +43,11 @@ import {
   loadPublishedRatingState,
   loadPublishedWorkspaceData,
 } from "@workspace/lib/publishedWorkspace";
-import { recalculateWorkspaceData } from "@workspace/lib/ratingWorkspace";
+import {
+  calculateRatingFallbackInWorker,
+  generateStatisticsInWorker,
+  recalculateWorkspaceInWorker,
+} from "@workspace/lib/workspaceWorkerClient";
 import {
   loadStatisticsDraft,
   saveStatisticsDraft,
@@ -127,7 +129,7 @@ export function useWorkspaceController() {
           "rating-state": published["rating-state"],
         };
         if (!loadedData["rating-state"]) {
-          loadedData = recalculateWorkspaceData(loadedData);
+          loadedData = await recalculateWorkspaceInWorker(loadedData);
         }
       }
 
@@ -155,15 +157,30 @@ export function useWorkspaceController() {
     });
   }, [data, isLoading]);
 
-  const fallbackCalculation = useMemo(() => {
+  // 読み込み直後にレート状態が未作成の場合だけ、Workerで暫定値を計算します。
+  // 入力が切り替わったら古い計算を中断して結果の混入を防ぎます。
+  const [fallbackRatingStates, setFallbackRatingStates] = useState<Record<string, RatingState>>({});
+  useEffect(() => {
     if (data["rating-state"]) {
-      return null;
+      setFallbackRatingStates({});
+      return;
     }
-    return recalculateRatings(data.players, data.tournaments);
-  }, [data]);
-  const currentRatingStates: Record<string, RatingState> = data["rating-state"]?.players
-    ?? fallbackCalculation?.["current-states"]
-    ?? {};
+    const controller = new AbortController();
+    void calculateRatingFallbackInWorker(
+      data.players, data.tournaments, controller.signal,
+    ).then((states) => {
+      if (!controller.signal.aborted) {
+        setFallbackRatingStates(states);
+      }
+    }).catch((caughtError) => {
+      if (!controller.signal.aborted) {
+        setError(caughtError instanceof Error ? caughtError.message : "暫定レートを計算できませんでした。");
+      }
+    });
+    return () => controller.abort();
+  }, [data.players, data.tournaments, data["rating-state"]]);
+  const currentRatingStates: Record<string, RatingState> =
+    data["rating-state"]?.players ?? fallbackRatingStates;
 
   const usedPartIds = useMemo(() => {
     const ids = new Set<string>();
