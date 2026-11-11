@@ -1,0 +1,102 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PartsData } from "@shared/types";
+import type { WorkspaceData } from "@workspace/types/workspaceType";
+import { recalculateWorkspaceData } from "../ratingWorkspace";
+import {
+  calculateRatingFallbackInWorker,
+  generateStatisticsInWorker,
+  recalculateWorkspaceInWorker,
+} from "../workspaceWorkerClient";
+
+const emptyWorkspace: WorkspaceData = {
+  players: [],
+  tournaments: [],
+  notices: [],
+  "rating-state": null,
+};
+
+const emptyParts: PartsData = {
+  version: 1,
+  "updated-at": "",
+  categories: [],
+  parts: [],
+};
+
+/** プロトコルを確認するためのWorkerモックです。 */
+class FakeWorker {
+  static instances: FakeWorker[] = [];
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onerror: ((event: ErrorEvent) => void) | null = null;
+  onmessageerror: (() => void) | null = null;
+  messages: unknown[] = [];
+  terminated = false;
+
+  constructor() {
+    FakeWorker.instances.push(this);
+  }
+
+  postMessage(message: unknown): void {
+    this.messages.push(message);
+  }
+
+  reply(message: unknown): void {
+    this.onmessage?.({ data: message } as MessageEvent);
+  }
+
+  terminate(): void {
+    this.terminated = true;
+  }
+}
+
+describe("workspaceWorkerClient", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    FakeWorker.instances = [];
+  });
+
+  it("Worker非対応環境でも既存のレーティング計算と同じ結果になる", async () => {
+    vi.stubGlobal("Worker", undefined);
+    const actual = await recalculateWorkspaceInWorker(emptyWorkspace);
+    const expected = recalculateWorkspaceData(emptyWorkspace);
+    expect(actual.tournaments).toEqual(expected.tournaments);
+    expect(actual["rating-state"]?.players).toEqual(expected["rating-state"]?.players);
+  });
+
+  it("統計計算をWorkerへ依頼し、返答後にWorkerを終了する", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const promise = generateStatisticsInWorker([], emptyParts, {
+      tournament: 3,
+      month: 3,
+      cumulative: 3,
+    }, "2026-11-11");
+    const worker = FakeWorker.instances[0];
+    expect(worker.messages[0]).toMatchObject({
+      type: "generate-statistics",
+      "generated-at": "2026-11-11",
+    });
+
+    const expected = { version: 1 } as Awaited<typeof promise>;
+    worker.reply({ type: "statistics-generated", data: expected });
+    expect(await promise).toEqual(expected);
+    expect(worker.terminated).toBe(true);
+  });
+
+  it("Worker側が計算エラーを返した場合に失敗を通知し、Workerを終了する", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const promise = recalculateWorkspaceInWorker(emptyWorkspace);
+    const worker = FakeWorker.instances[0];
+    worker.reply({ type: "calculation-error", message: "不正な大会データ" });
+    await expect(promise).rejects.toThrow("不正な大会データ");
+    expect(worker.terminated).toBe(true);
+  });
+
+  it("画面変更で不要になった暫定レート計算を中止できる", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const abortController = new AbortController();
+    const promise = calculateRatingFallbackInWorker([], [], abortController.signal);
+    const worker = FakeWorker.instances[0];
+    abortController.abort();
+    await expect(promise).rejects.toThrow("中断");
+    expect(worker.terminated).toBe(true);
+  });
+});
