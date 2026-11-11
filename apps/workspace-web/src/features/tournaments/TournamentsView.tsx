@@ -61,6 +61,7 @@ interface TournamentsViewProps {
   ratingStates: Record<string, RatingState>;
   tournaments: TournamentBundle[];
   isBusy: boolean;
+  canEditTournament?: (tournament: TournamentRecord) => boolean;
   onCreate: (bundle: TournamentBundle) => Promise<void>;
   onOpen: (tournamentId: string) => void;
   onDelete: (bundle: TournamentBundle) => Promise<void>;
@@ -73,6 +74,7 @@ export function TournamentsView({
   ratingStates,
   tournaments,
   isBusy,
+  canEditTournament,
   onCreate,
   onOpen,
   onDelete,
@@ -232,6 +234,11 @@ export function TournamentsView({
   }, [tournaments, editTournamentId]);
 
   function selectEditTournament(tournamentId: string) {
+    const target = tournaments.find((bundle) => bundle.tournament["tournament-id"] === tournamentId);
+    if (target && canEditTournament && !canEditTournament(target.tournament)) {
+      setError("この大会は閲覧専用です。");
+      return;
+    }
     const target = tournaments.find((bundle) => {
       return bundle.tournament["tournament-id"] === tournamentId;
     });
@@ -792,6 +799,7 @@ export function TournamentsView({
           <TournamentList
             tournaments={tournaments}
             isBusy={isBusy}
+            canEditTournament={canEditTournament}
             onOpen={onOpen}
             onEdit={selectEditTournament}
             onDelete={onDelete}
