@@ -101,7 +101,9 @@ describe("usePersonalResultsData player scope", () => {
     const index: PublicTournamentIndexEntry[] = [{
       "tournament-id": "own-tournament",
       "tournament-name": "自分の大会",
-      "created-by-uid": "viewer-uid",
+      "created-by-uid": "another-admin",
+      "owner-uid": "another-admin",
+      "manager-uids": ["viewer-uid"],
       "held-on": "2026-11-11",
       month: "2026-11",
       "participant-ids": ["001", "002"],
