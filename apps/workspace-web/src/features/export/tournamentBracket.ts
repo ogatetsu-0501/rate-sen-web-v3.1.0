@@ -5,6 +5,7 @@ import type {
   TournamentRecord,
 } from "@shared/types";
 import type { TournamentBracketSpec } from "./types";
+import { customFinalsSeedLabels, hasCustomFinalsAdvanceCounts } from "@core/finalsSettings";
 
 export const TOURNAMENT_BRACKET_SPEC_LABELS: Record<TournamentBracketSpec, string> = {
   "one-league-standard": "1リーグ・上位4人（8人用紙）",
@@ -79,10 +80,12 @@ function winnerLabels(round: TournamentBracketRoundTemplate): string[] {
   return round.matches.map((_, index) => `${round["round-label"]}${index + 1}勝者`);
 }
 
-function seededTournamentTemplate(participantCount: number): TournamentBracketTemplate {
+function seededTournamentTemplate(participantCount: number, qualifierLabels?: string[]): TournamentBracketTemplate {
   const bracketSize = nextPowerOfTwo(participantCount);
   const seedOrder = standardSeedSlotOrder(bracketSize);
-  const firstLabels = seedOrder.map((seed) => seed <= participantCount ? `S${seed}` : "BYE");
+  const firstLabels = seedOrder.map((seed) => {
+    return seed <= participantCount ? qualifierLabels?.[seed - 1] ?? `S${seed}` : "BYE";
+  });
   const rounds: TournamentBracketRoundTemplate[] = [];
   let labels = firstLabels;
   let earlyRoundNumber = 1;
@@ -197,15 +200,28 @@ export function buildTournamentBracketTemplate(tournament: TournamentRecord): To
     return null;
   }
   if (format === "tournament-only") {
-    return seededTournamentTemplate(tournament["participant-ids"].length);
+    const template = seededTournamentTemplate(tournament["participant-ids"].length);
+    return tournament["finals-third-place-match"] === false
+      ? { ...template, "third-place-slots": null }
+      : template;
+  }
+  if (hasCustomFinalsAdvanceCounts(tournament)) {
+    const labels = customFinalsSeedLabels(tournament);
+    const template = seededTournamentTemplate(labels.length, labels);
+    return tournament["finals-third-place-match"] === false
+      ? { ...template, "third-place-slots": null }
+      : template;
   }
 
   const leagueCount = tournament["preliminary-league-count"];
   const finalsMode = tournament["finals-advance-mode"];
-  return appendFinalRounds(
+  const template = appendFinalRounds(
     preliminaryFirstRounds(leagueCount, finalsMode),
     preliminaryLayoutKind(leagueCount, finalsMode),
   );
+  return tournament["finals-third-place-match"] === false
+    ? { ...template, "third-place-slots": null }
+    : template;
 }
 
 /** 大会データとは独立して、選択した仕様から印刷用トーナメント表を作ります。 */
