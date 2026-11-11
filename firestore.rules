@@ -17,6 +17,38 @@ service cloud.firestore {
         ).data.enabled == true;
     }
 
+    // 旧control-usersにはroleが存在しないため、移行中は既存管理者をスーパー管理者とします。
+    function isSuperAdmin() {
+      return hasControlAccess()
+        && (
+          !('role' in get(
+            /databases/$(database)/documents/control-users/$(request.auth.uid)
+          ).data)
+          || get(
+            /databases/$(database)/documents/control-users/$(request.auth.uid)
+          ).data.role == 'super-admin'
+        );
+    }
+
+    function isOwnedByCurrentAdmin(playerData) {
+      return hasControlAccess()
+        && 'created-by-uid' in playerData
+        && playerData['created-by-uid'] == request.auth.uid;
+    }
+
+    function canUpdateOwnedPlayer() {
+      return isOwnedByCurrentAdmin(resource.data)
+        && request.resource.data['created-by-uid'] == resource.data['created-by-uid'];
+    }
+
+    function ownsLinkedPlayer(playerId) {
+      return hasControlAccess()
+        && playerId is string
+        && isOwnedByCurrentAdmin(getAfter(
+          /databases/$(database)/documents/players/$(playerId)
+        ).data);
+    }
+
     function isEnabledCurrentAccount() {
       return isSignedIn()
         && get(
@@ -77,12 +109,30 @@ service cloud.firestore {
     }
 
     match /control-users/{accountId} {
-      allow read: if isSignedInAs(accountId);
-      allow write: if false;
+      allow read: if isSignedInAs(accountId) || isSuperAdmin();
+      allow create: if isSuperAdmin()
+        && request.resource.data.keys().hasAll(['enabled', 'role'])
+        && request.resource.data.enabled is bool
+        && request.resource.data.role in ['admin', 'super-admin'];
+      allow update: if isSuperAdmin()
+        && request.resource.data.keys().hasAll(['enabled', 'role'])
+        && request.resource.data.enabled is bool
+        && request.resource.data.role in ['admin', 'super-admin']
+        && (
+          accountId != request.auth.uid
+          || (request.resource.data.enabled == true
+            && request.resource.data.role == 'super-admin')
+        );
+      allow delete: if isSuperAdmin() && accountId != request.auth.uid;
     }
 
     match /players/{playerId} {
-      allow read, create, update, delete: if hasControlAccess();
+      allow read: if hasControlAccess();
+      allow create: if isSuperAdmin()
+        || (hasControlAccess()
+          && request.resource.data['created-by-uid'] == request.auth.uid);
+      allow update: if isSuperAdmin() || canUpdateOwnedPlayer();
+      allow delete: if isSuperAdmin() || isOwnedByCurrentAdmin(resource.data);
 
       // 初回設定はlogin-id一致、通常ログイン後は同じUIDへ紐づく有効プレイヤーだけ読めます。
       allow read: if hasMatchingLoginEmail(resource.data)
@@ -91,16 +141,24 @@ service cloud.firestore {
     }
 
     match /accounts/{accountId} {
-      allow read: if hasControlAccess()
+      allow read: if isSuperAdmin()
+        || (hasControlAccess() && ownsLinkedPlayer(resource.data['player-id']))
         || (isSignedInAs(accountId) && resource.data.enabled == true);
-      allow create: if hasControlAccess() || canCreateOwnAccount(accountId);
-      allow update, delete: if hasControlAccess();
+      allow create: if isSuperAdmin()
+        || (hasControlAccess()
+          && ownsLinkedPlayer(request.resource.data['player-id']))
+        || canCreateOwnAccount(accountId);
+      allow update: if isSuperAdmin()
+        || (hasControlAccess()
+          && ownsLinkedPlayer(resource.data['player-id'])
+          && request.resource.data['player-id'] == resource.data['player-id']);
+      allow delete: if isSuperAdmin();
     }
 
     match /private-config/{documentId} {
       allow read: if hasControlAccess()
         || (documentId == 'private-data' && isEnabledCurrentAccount());
-      allow write: if hasControlAccess();
+      allow write: if isSuperAdmin();
     }
 
     // 大会の戦績とは別の、ログインユーザー専用の詳細対戦分析記録です。
