@@ -14,15 +14,30 @@ export function resolveWorkspaceRole(role: unknown): WorkspaceRole | null {
   return role === undefined ? "super-admin" : null;
 }
 
-/** 大会は作成者だけが編集できます。旧大会はスーパー管理者のみ編集可能です。 */
+/**
+ * 編集責任者を移管可能にし、共同管理者を複数指定します。
+ * 作成者UIDは監査用として保存しますが、主担当が設定された大会では編集権の根拠にしません。
+ */
 export function canEditTournament(
   access: WorkspaceAccess,
   tournament: TournamentRecord,
 ): boolean {
   const isSuperAdmin = access.role === "super-admin";
-  const isCreator = !!tournament["created-by-uid"]
-    && tournament["created-by-uid"] === access.uid;
-  return isSuperAdmin || isCreator;
+  const ownerUid = tournament["owner-uid"] || tournament["created-by-uid"];
+  const isOwner = !!ownerUid && ownerUid === access.uid;
+  const isCoManager = !!tournament["manager-uids"]?.includes(access.uid);
+  return isSuperAdmin || isOwner || isCoManager;
+}
+
+/** 主担当または共同管理者に含まれる公開大会だけを通常管理者の分析対象にします。 */
+export function canManageTournamentByUid(
+  administratorUid: string,
+  tournament: Pick<TournamentRecord, "created-by-uid" | "owner-uid" | "manager-uids">,
+): boolean {
+  const ownerUid = tournament["owner-uid"] || tournament["created-by-uid"];
+  const isOwner = !!ownerUid && ownerUid === administratorUid;
+  const isCoManager = !!tournament["manager-uids"]?.includes(administratorUid);
+  return isOwner || isCoManager;
 }
 
 /** 選手マスターも作成者単位で管理します。参加するだけでは編集権を得ません。 */
