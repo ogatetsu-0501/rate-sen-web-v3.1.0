@@ -48,55 +48,68 @@ function sampleAnalysis(): ThreeBeyOrderAnalysis {
   };
 }
 
-describe("3ベイ出し順の最適/ランダム戦略比較", () => {
-  it("相手ランダムに対する自分最適は、相手順全体への平均で選ぶ", () => {
+describe("3ベイ出し順のナッシュ均衡と対抗戦略", () => {
+  it("非対称2×2利得表から双方の混合ナッシュ戦略と均衡値を算出する", () => {
     const result = compareThreeBeyStrategies(sampleAnalysis(), 1);
-    expect(result?.["own-optimal-vs-random"]).toEqual({
-      "own-order": [0, 1, 2],
-      "own-win-rate": 50,
-    });
+    expect(result).not.toBeNull();
+    expect(result?.equilibrium["own-win-rate"]).toBeCloseTo(42.5, 8);
+    expect(result?.equilibrium["own-probabilities"]).toEqual([
+      expect.closeTo(0.25, 8),
+      expect.closeTo(0.75, 8),
+    ]);
+    expect(result?.["own-nash-orders"].map((entry) => entry.probability)).toEqual([
+      expect.closeTo(0.75, 8),
+      expect.closeTo(0.25, 8),
+    ]);
+    expect(result?.["opponent-nash-orders"].map((entry) => entry.probability)).toEqual([
+      expect.closeTo(0.625, 8),
+      expect.closeTo(0.375, 8),
+    ]);
   });
 
-  it("自分ランダムに対する相手最適は、平均の自分勝率を最小にする", () => {
+  it("相手ランダム・自分均衡と、自分ランダム・相手均衡の期待勝率を計算する", () => {
     const result = compareThreeBeyStrategies(sampleAnalysis(), 1);
-    expect(result?.["random-vs-opponent-optimal"]).toEqual({
-      "opponent-order": [0, 1, 2],
-      "own-win-rate": 35,
-    });
-    expect(result?.["opponent-rankings"].map((item) => item["average-own-win-rate"]))
-      .toEqual([35, 55]);
+    expect(result?.["own-nash-vs-random"]["own-win-rate"]).toBeCloseTo(42.5, 8);
+    expect(result?.["random-vs-opponent-nash"]["own-win-rate"]).toBeCloseTo(42.5, 8);
   });
 
-  it("相手最適上位1通りに対しては自分B、上位2通りなら自分Aが最良", () => {
+  it("均衡上位1通りへの最適応答と、上位全件への最適応答を区別する", () => {
     const single = compareThreeBeyStrategies(sampleAnalysis(), 1);
-    expect(single?.["own-optimal-vs-opponent-top"]).toEqual({
+    expect(single?.["own-best-response-vs-opponent-top"]).toEqual({
       "opponent-count": 1,
       "own-order": [1, 0, 2],
       "own-win-rate": 50,
     });
 
-    const two = compareThreeBeyStrategies(sampleAnalysis(), 2);
-    expect(two?.["own-optimal-vs-opponent-top"]).toEqual({
-      "opponent-count": 2,
-      "own-order": [0, 1, 2],
-      "own-win-rate": 50,
-    });
+    const both = compareThreeBeyStrategies(sampleAnalysis(), 2);
+    expect(both?.["own-best-response-vs-opponent-top"]["opponent-count"]).toBe(2);
+    expect(both?.["own-best-response-vs-opponent-top"]["own-win-rate"])
+      .toBeCloseTo(42.5, 8);
+    expect(both?.["own-best-response-vs-opponent-top"]["own-order"])
+      .toEqual([0, 1, 2]);
   });
 
-  it("mが範囲外なら上限/下限に制限し、欠測行列なら結果を返さない", () => {
+  it("上位mは均等抽選ではなく、均衡戦略の確率比を維持する", () => {
+    const result = compareThreeBeyStrategies(sampleAnalysis(), 2);
+    // 相手の採用確率は62.5%と37.5%。
+    // 自分Aなら20×0.625 + 80×0.375 = 42.5%。
+    expect(result?.["own-best-response-vs-opponent-top"]["own-win-rate"])
+      .toBeCloseTo(42.5, 8);
+  });
+
+  it("mの境界を制限し、行列の重複・不足時は結果を返さない", () => {
     const above = compareThreeBeyStrategies(sampleAnalysis(), 100);
-    expect(above?.["own-optimal-vs-opponent-top"]["opponent-count"]).toBe(2);
+    expect(above?.["own-best-response-vs-opponent-top"]["opponent-count"]).toBe(2);
 
     const below = compareThreeBeyStrategies(sampleAnalysis(), 0);
-    expect(below?.["own-optimal-vs-opponent-top"]["opponent-count"]).toBe(1);
+    expect(below?.["own-best-response-vs-opponent-top"]["opponent-count"]).toBe(1);
 
     const incomplete = sampleAnalysis();
     incomplete["all-rows"].pop();
     expect(compareThreeBeyStrategies(incomplete, 1)).toBeNull();
-    expect(compareThreeBeyStrategies({
-      ...sampleAnalysis(),
-      "all-rows": [],
-      "own-rankings": [],
-    }, 1)).toBeNull();
+
+    const duplicate = sampleAnalysis();
+    duplicate["all-rows"][0] = duplicate["all-rows"][1];
+    expect(compareThreeBeyStrategies(duplicate, 1)).toBeNull();
   });
 });
