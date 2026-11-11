@@ -3,6 +3,7 @@ import type { PlayerRecord, TournamentRecord, WorkspaceAccess } from "../types";
 import {
   canEditPlayer,
   canEditTournament,
+  canManageTournamentByUid,
   canManageGlobalData,
   resolveWorkspaceRole,
 } from "../access";
@@ -22,6 +23,23 @@ describe("管理者ごとの編集権限", () => {
     expect(canEditTournament(organizer, ownedTournament)).toBe(true);
     expect(canEditTournament(anotherOrganizer, ownedTournament)).toBe(false);
     expect(canEditTournament(superAdmin, ownedTournament)).toBe(true);
+  });
+
+  it("主担当を移管すると旧作成者の編集権は外れ、共同管理者を複数登録できる", () => {
+    const tournament = {
+      "created-by-uid": "organizer-1",
+      "owner-uid": "organizer-2",
+      "manager-uids": ["co-manager-1", "co-manager-2"],
+    } as TournamentRecord;
+    const coManager1: WorkspaceAccess = { uid: "co-manager-1", role: "admin" };
+    const coManager2: WorkspaceAccess = { uid: "co-manager-2", role: "admin" };
+    expect(canEditTournament(organizer, tournament)).toBe(false);
+    expect(canEditTournament(anotherOrganizer, tournament)).toBe(true);
+    expect(canEditTournament(coManager1, tournament)).toBe(true);
+    expect(canEditTournament(coManager2, tournament)).toBe(true);
+    expect(canEditTournament(superAdmin, tournament)).toBe(true);
+    expect(canManageTournamentByUid("co-manager-1", tournament)).toBe(true);
+    expect(canManageTournamentByUid("organizer-1", tournament)).toBe(false);
   });
 
   it("旧大会は所有者を推測せずスーパー管理者だけ編集できる", () => {
