@@ -1,0 +1,36 @@
+name: Validate
+
+# PRのビルド・型チェック・通常テストを自動で検証します。
+# 認証情報を使わず、Firebaseへのデプロイも行いません。
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      # レポジトリのソースを取得します。
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # package.jsonのNode要件に合わせ、依存ライブラリをキャッシュします。
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      # lockfileどおりに依存関係をインストールします。
+      - name: Install dependencies
+        run: npm ci
+
+      # 公開サイトと管理画面の型・境界・ビルドをまとめて検査します。
+      - name: Build
+        run: npm run build
+
+      # Worker化を含むユニットテストを実行します。
+      - name: Test
+        run: npm test
