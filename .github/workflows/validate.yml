@@ -34,3 +34,13 @@ jobs:
       # Worker化を含むユニットテストを実行します。
       - name: Test
         run: npm test
+
+      # Security RulesはFirestore Emulatorで実際の認可結果を検証します。
+      - name: Set up Java for Firestore Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Test Firestore Security Rules
+        run: npm run test:rules
