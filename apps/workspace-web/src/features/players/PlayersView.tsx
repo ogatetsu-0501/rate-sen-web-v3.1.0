@@ -41,6 +41,7 @@ export function PlayersView({
   protectedPlayerIds,
   publishedRatingState,
   isBusy,
+  canEditPlayer,
   onSaveDraft,
   onDeleteDraft,
   onApply,
@@ -143,7 +144,8 @@ export function PlayersView({
     return player["management-id"] === draft["management-id"];
   });
   const hasTournamentHistory = protectedPlayerIds.has(draft["management-id"]);
-  const canDeletePlayer = !hasTournamentHistory && !issuedAccount;
+  const isEditable = !selectedPlayer || !canEditPlayer || canEditPlayer(selectedPlayer);
+  const canDeletePlayer = isEditable && !hasTournamentHistory && !issuedAccount;
   let deleteUnavailableReason = "";
   if (hasTournamentHistory) {
     deleteUnavailableReason = "過去大会への参加履歴があるため削除できません。";
@@ -254,6 +256,8 @@ export function PlayersView({
         </div>
 
         <form className="editor-card" onSubmit={handleSubmit}>
+          {!isEditable && <p className="field-note">他の管理者が登録した選手は閲覧のみ可能です。</p>}
+          <fieldset disabled={!isEditable} className="workspace-ownership-fieldset">
           <div className="form-grid">
             <label>
               <span>識別ID</span>
@@ -451,6 +455,7 @@ export function PlayersView({
               ログインアカウント発行済みのため、この選手は削除できません。利用を止める場合は「BEYRateログインを有効にする」をOFFにしてください。
             </p>
           )}
+          </fieldset>
         </form>
       </div>
     </section>
