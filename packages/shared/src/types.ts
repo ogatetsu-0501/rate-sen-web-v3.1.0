@@ -9,6 +9,8 @@ export type PreliminaryLeagueCount = 1 | 2 | 3;
 export type FinalsAdvanceMode = "standard" | "balanced";
 export type TournamentFormat = "league-and-tournament" | "league-only" | "tournament-only";
 export type PreliminaryMatchCountsByLeagueSize = Record<string, number>;
+/** 各リーグから決勝へ進む人数。未指定の旧大会は従来の配置を使います。 */
+export type FinalsAdvanceCounts = Partial<Record<PreliminaryGroupName, number>>;
 export type FinalRoundName = (typeof FINAL_ROUNDS)[number];
 export type RoundName = typeof PRELIMINARY_ROUND | FinalRoundName;
 
@@ -55,6 +57,9 @@ export interface TournamentRecord {
   "preliminary-match-counts-by-league-size"?: PreliminaryMatchCountsByLeagueSize;
   "grants-next-placement-rating-protection"?: boolean;
   "finals-advance-mode": FinalsAdvanceMode;
+  "finals-advance-counts"?: FinalsAdvanceCounts;
+  "finals-third-place-match"?: boolean;
+  "collect-bey-data"?: boolean;
   "preliminary-groups": Partial<Record<PreliminaryGroupName, string[]>>;
   "group-janken-orders": Partial<Record<PreliminaryGroupName, string[]>>;
   "confirmed-preliminary-rankings": Partial<Record<PreliminaryGroupName, string[]>>;
@@ -229,6 +234,9 @@ export interface MonthlyTournamentEntry {
   "preliminary-match-count": number;
   "preliminary-match-counts-by-league-size"?: PreliminaryMatchCountsByLeagueSize;
   "finals-advance-mode": FinalsAdvanceMode;
+  "finals-advance-counts"?: FinalsAdvanceCounts;
+  "finals-third-place-match"?: boolean;
+  "collect-bey-data"?: boolean;
   "preliminary-groups": Partial<Record<PreliminaryGroupName, string[]>>;
   "group-janken-orders": Partial<Record<PreliminaryGroupName, string[]>>;
   "confirmed-preliminary-rankings": Partial<Record<PreliminaryGroupName, string[]>>;
