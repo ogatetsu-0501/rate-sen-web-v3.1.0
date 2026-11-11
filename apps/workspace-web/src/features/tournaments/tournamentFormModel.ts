@@ -14,7 +14,7 @@ import {
   preliminaryLeagueSizeKey,
 } from "@core/index";
 import { preliminaryLeagueDisplayName } from "./preliminaryDisplay";
-import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
+import { defaultFinalsAdvanceCounts, finalsAdvanceCounts } from "@core/finalsSettings";
 
 export const LEAGUE_COUNT_OPTIONS: PreliminaryLeagueCount[] = [1, 2, 3];
 
@@ -142,5 +142,11 @@ export function tournamentStructureLabel(tournament: TournamentRecord): string {
   if (tournamentFormat === "league-only") {
     return `総当たりのみ / ${tournamentMatchCountSummary(tournament)}`;
   }
-  return `${tournament["preliminary-league-count"]}リーグ / ${tournamentMatchCountSummary(tournament)} / 決勝あり`;
+  const counts = finalsAdvanceCounts(tournament);
+  const groupNames = PRELIMINARY_GROUPS.slice(0, tournament["preliminary-league-count"]);
+  const qualifiers = groupNames.map((group) => `${group}${counts[group] ?? 0}名`).join("/");
+  const mode = tournament["finals-advance-mode"] === "balanced" ? "均等" : "通常";
+  const thirdPlace = tournament["finals-third-place-match"] === false ? "3位決定戦なし" : "3位決定戦あり";
+  const beyCollection = tournament["collect-bey-data"] === false ? "ベイ収集なし" : "ベイ収集あり";
+  return `${tournament["preliminary-league-count"]}リーグ / ${tournamentMatchCountSummary(tournament)} / 決勝${qualifiers}・${mode}・${thirdPlace} / ${beyCollection}`;
 }
