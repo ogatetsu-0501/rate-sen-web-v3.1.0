@@ -4,13 +4,11 @@ import { canDuplicatePartAcrossBeys } from "@core/parts";
 import type { BeyDefinition } from "@shared/types";
 import type { ThreeBeyDecks, ThreeBeyOrderViewProps } from "./types";
 import {
-  analyzeThreeBeyOrders,
-  buildThreeBeyMatchups,
   generateThreeBeyOrders,
   isSupportedThreeBeyTarget,
   MAX_THREE_BEY_TARGET_POINTS,
 } from "./threeBeyPrediction";
-import { compareThreeBeyStrategies } from "./threeBeyStrategies";
+import { useThreeBeyAnalysisWorker } from "./useThreeBeyAnalysisWorker";
 
 const PLAYER_SIDES = ["own", "opponent"] as const;
 type PlayerSide = (typeof PLAYER_SIDES)[number];
@@ -67,13 +65,7 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
   const canCalculate = isDeckComplete && hasValidTarget;
   const ownOrderCount = hasValidTarget ? generateThreeBeyOrders(targetPoints).length : 0;
   const combinationCount = ownOrderCount ** 2;
-  const analysis = useMemo(() => {
-    if (!canCalculate) {
-      return null;
-    }
-    const matchups = buildThreeBeyMatchups(decks.own, decks.opponent, batches, parts);
-    return analyzeThreeBeyOrders(matchups, targetPoints ?? 0);
-  }, [batches, canCalculate, decks, parts, targetPoints]);
+
 
   function candidateAvailable(side: PlayerSide, index: number, partId: string): boolean {
     const candidate = partById.get(partId);
@@ -126,29 +118,21 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
     return bey.parts.map((id) => partById.get(id)?.name ?? id).join(" / ");
   }
 
-  // 出し順表が変わった場合だけ、双方のナッシュ均衡を求めます。
-  const nashBasis = useMemo(() => {
-    if (!analysis) {
-      return null;
-    }
-    return compareThreeBeyStrategies(analysis, 1);
-  }, [analysis]);
-
-  const opponentSupportCount = nashBasis?.["opponent-nash-orders"].length ?? 0;
   const opponentTopCount = Number(opponentTopCountInput);
+  const {
+    analysis,
+    basis: nashBasis,
+    comparison: strategyComparison,
+    "is-calculating": isCalculating,
+    error: calculationError,
+  } = useThreeBeyAnalysisWorker(
+    decks, parts, batches, targetPoints, canCalculate, opponentTopCount,
+  );
+  const opponentSupportCount = nashBasis?.["opponent-nash-orders"].length ?? 0;
   const hasValidOpponentTopCount = !!opponentTopCountInput.trim()
     && Number.isInteger(opponentTopCount)
     && opponentTopCount >= 1
     && opponentTopCount <= opponentSupportCount;
-  const strategyComparison = useMemo(() => {
-    if (!analysis || !hasValidOpponentTopCount) {
-      return null;
-    }
-    if (opponentTopCount === 1) {
-      return nashBasis;
-    }
-    return compareThreeBeyStrategies(analysis, opponentTopCount);
-  }, [analysis, hasValidOpponentTopCount, nashBasis, opponentTopCount]);
 
   const maxPage = Math.max(1, Math.ceil((analysis?.["all-rows"].length ?? 0) / ROWS_PER_PAGE));
   const shownRows = analysis?.["all-rows"].slice(
@@ -211,6 +195,12 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
         ))}
       </div>
       {!!error && <p className="form-error" role="alert">{error}</p>}
+      {isCalculating && (
+        <p role="status" className="battle-analysis__hint">
+          出し順と得点パターンを計算中です。画面操作はそのまま続けられます。
+        </p>
+      )}
+      {!!calculationError && <p role="alert" className="form-error">{calculationError}</p>}
 
       {!hasValidTarget && (
         <p className="battle-analysis__hint" role="status">
