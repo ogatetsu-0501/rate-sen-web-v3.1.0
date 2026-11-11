@@ -39,6 +39,7 @@ const parts: PartsData = {
   categories: [],
   parts: [],
 };
+const batches: [] = [];
 const decks: ThreeBeyDecks = {
   own: Array.from({ length: 3 }, () => ({ parts: [] })),
   opponent: Array.from({ length: 3 }, () => ({ parts: [] })),
@@ -82,7 +83,7 @@ describe("useThreeBeyAnalysisWorker", () => {
 
   it("画面描画中に計算せずWorkerへ依頼し、応答を受け取る", async () => {
     const { result, unmount } = renderHook(() => {
-      return useThreeBeyAnalysisWorker(decks, parts, [], 4, true, 1);
+      return useThreeBeyAnalysisWorker(decks, parts, batches, 4, true, 1);
     });
     const worker = FakeWorker.instances[0];
     expect(worker).toBeDefined();
@@ -103,7 +104,7 @@ describe("useThreeBeyAnalysisWorker", () => {
 
   it("ベイ構成変更で古いWorkerを終了し、古い応答を採用しない", () => {
     const { result, rerender } = renderHook(
-      ({ currentDecks }) => useThreeBeyAnalysisWorker(currentDecks, parts, [], 4, true, 1),
+      ({ currentDecks }) => useThreeBeyAnalysisWorker(currentDecks, parts, batches, 4, true, 1),
       { initialProps: { currentDecks: decks } },
     );
     const older = FakeWorker.instances[0];
@@ -121,7 +122,7 @@ describe("useThreeBeyAnalysisWorker", () => {
 
   it("上位mを切り替えた際に古い採用結果が後から届いても無視する", async () => {
     const { result, rerender } = renderHook(
-      ({ count }) => useThreeBeyAnalysisWorker(decks, parts, [], 4, true, count),
+      ({ count }) => useThreeBeyAnalysisWorker(decks, parts, batches, 4, true, count),
       { initialProps: { count: 1 } },
     );
     const worker = FakeWorker.instances[0];
@@ -142,7 +143,7 @@ describe("useThreeBeyAnalysisWorker", () => {
 
   it("Worker例外はユーザーへ通知する", () => {
     const { result } = renderHook(() => {
-      return useThreeBeyAnalysisWorker(decks, parts, [], 4, true, 1);
+      return useThreeBeyAnalysisWorker(decks, parts, batches, 4, true, 1);
     });
     act(() => FakeWorker.instances[0].respond({
       type: "calculation-error",
