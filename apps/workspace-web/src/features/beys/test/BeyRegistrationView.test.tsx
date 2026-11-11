@@ -107,6 +107,21 @@ function renderView(
 
 describe("BeyRegistrationView", () => {
 
+  it("ベイデータ収集OFFの大会では入力欄を出さず結果入力へ進める", () => {
+    const onOpenResults = vi.fn();
+    const onSaveTournament = vi.fn(async () => {});
+    renderView(
+      onSaveTournament,
+      { ...tournamentRecord(), "collect-bey-data": false },
+      onOpenResults,
+    );
+    expect(screen.getByText("この大会はベイデータを収集しません")).toBeInTheDocument();
+    expect(screen.queryByLabelText("ベイ1のパーツ名")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "結果入力へ進む" }));
+    expect(onOpenResults).toHaveBeenCalledWith("tournament-1");
+    expect(onSaveTournament).not.toHaveBeenCalled();
+  });
+
   it("ベイ未登録でも結果入力へ進める", async () => {
     const onOpenResults = vi.fn();
     const tournament = {
