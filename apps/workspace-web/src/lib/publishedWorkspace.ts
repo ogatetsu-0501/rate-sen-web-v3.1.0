@@ -9,7 +9,7 @@ import type {
   RatingStateDocument,
   TournamentRecord,
 } from "@shared/types";
-import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
+import type { InitialPublishedWorkspaceResult, TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 
 function dataSiteBaseUrl(): string {
   return (import.meta.env.VITE_DATA_SITE_BASE_URL ?? "").replace(/\/$/, "");
@@ -32,7 +32,11 @@ async function fetchOptionalJson<T>(path: string): Promise<T | null> {
   if (!response.ok) {
     throw new Error(`公開済みデータを取得できませんでした (${response.status})。`);
   }
-  return response.json() as Promise<T>;
+  const parsed: unknown = await response.json();
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`公開データ ${path} の形式が不正です。`);
+  }
+  return parsed as T;
 }
 
 /** 選手画面の確認用に、公開中のrating-state.jsonだけをキャッシュ無しで取得します。 */
@@ -44,11 +48,12 @@ function reconstructBundle(
   tournamentId: string,
   monthlyData: MonthlyTournamentData,
   privateData: MonthlyTournamentPrivateData,
-): TournamentBundle | null {
+): TournamentBundle {
   const publicEntry = monthlyData.tournaments[tournamentId];
   const privateEntry = privateData.tournaments[tournamentId];
   if (!publicEntry || !privateEntry) {
-    return null;
+    // 公開インデックスに存在する大会が欠けている場合は復元を止めます。
+    throw new Error(`大会 ${tournamentId} の公開・非公開データが揃っていません。`);
   }
   const tournament: TournamentRecord = {
     "tournament-id": tournamentId,
@@ -64,6 +69,11 @@ function reconstructBundle(
     ),
     "grants-next-placement-rating-protection": !!privateEntry["grants-next-placement-rating-protection"],
     "finals-advance-mode": publicEntry["finals-advance-mode"],
+    "finals-advance-counts": publicEntry["finals-advance-counts"]
+      ? structuredClone(publicEntry["finals-advance-counts"])
+      : undefined,
+    "finals-third-place-match": publicEntry["finals-third-place-match"] !== false,
+    "collect-bey-data": publicEntry["collect-bey-data"] !== false,
     "preliminary-groups": structuredClone(publicEntry["preliminary-groups"]),
     "group-janken-orders": structuredClone(publicEntry["group-janken-orders"]),
     "confirmed-preliminary-rankings": structuredClone(publicEntry["confirmed-preliminary-rankings"]),
@@ -78,6 +88,9 @@ function reconstructBundle(
   };
   const matches: MatchRecord[] = publicEntry.matches.map((match) => {
     const score = privateEntry.results[match["match-id"]];
+    if (!Array.isArray(score) || score.length !== 2) {
+      throw new Error(`大会 ${tournamentId} の試合 ${match["match-id"]} の結果が見つかりません。`);
+    }
     return {
       "match-id": match["match-id"],
       "player-1-management-id": match["player-1-id"],
@@ -96,15 +109,57 @@ function reconstructBundle(
   return { tournament, matches };
 }
 
-/** IndexedDBが空の端末では、公開済み月別JSONを復号して確定済み大会を復元できます。 */
-export async function loadPublishedWorkspaceData(
-  keyDocument: PrivateDataKeyDocument,
-): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state">> {
-  const [indexData, ratingState, noticesData] = await Promise.all([
-    fetchJson<PublicTournamentIndexData>("/data/tournaments/index.json"),
-    fetchJson<RatingStateDocument>("/data/rating-state.json"),
+/**
+ * インデックスとレートの両方が404の場合だけ、初回セットアップと判定します。
+ * 一方だけが欠落する状態やJSON形式の不正は、空データではなく障害です。
+ */
+async function readPublishedHeaders(): Promise<{
+  index: PublicTournamentIndexData | null;
+  ratingState: RatingStateDocument | null;
+  notices: NoticesData | null;
+}> {
+  const [index, ratingState, notices] = await Promise.all([
+    fetchOptionalJson<PublicTournamentIndexData>("/data/tournaments/index.json"),
+    fetchOptionalJson<RatingStateDocument>("/data/rating-state.json"),
     fetchOptionalJson<NoticesData>("/data/notices.json"),
   ]);
+
+  if (!index && !ratingState) {
+    if (notices) {
+      throw new Error("お知らせのみ公開されています。大会・レートの公開データを確認してください。");
+    }
+    return { index: null, ratingState: null, notices: null };
+  }
+  if (!index || !ratingState) {
+    throw new Error("大会一覧とレートデータが片方だけ存在します。公開データを確認してください。");
+  }
+  const isValidIndex = index.version === 1
+    && Array.isArray(index.tournaments)
+    && index.tournaments.every((entry) => {
+      return !!entry
+        && typeof entry["tournament-id"] === "string"
+        && typeof entry.month === "string";
+    });
+  const isValidRatings = ratingState.version === 1
+    && !!ratingState.players
+    && typeof ratingState.players === "object"
+    && !Array.isArray(ratingState.players);
+  if (!isValidIndex || !isValidRatings) {
+    throw new Error("公開済みの大会一覧またはレートデータの形式が不正です。");
+  }
+  if (notices && !Array.isArray(notices.notices)) {
+    throw new Error("お知らせデータの形式が不正です。");
+  }
+  return { index, ratingState, notices };
+}
+
+/** 必要な大会をすべて読み込んでから復元します。欠落があれば途中で止めます。 */
+async function reconstructPublishedData(
+  indexData: PublicTournamentIndexData,
+  ratingState: RatingStateDocument,
+  noticesData: NoticesData | null,
+  loadKeys: () => Promise<PrivateDataKeyDocument>,
+): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state">> {
   const months = [...new Set(indexData.tournaments.map((tournament) => tournament.month))];
   const monthlyFiles = await Promise.all(
     months.map((month) => fetchJson<MonthlyTournamentData>(`/data/tournaments/${month}.json`)),
@@ -112,16 +167,30 @@ export async function loadPublishedWorkspaceData(
   const monthlyByMonth = new Map(monthlyFiles.map((data) => [data.month, data]));
   const privateByMonth = new Map<string, MonthlyTournamentPrivateData>();
 
-  for (const monthlyData of monthlyFiles) {
-    const keyId = monthlyData["private-data"]["key-id"];
-    const key = keyDocument.keys[keyId];
-    if (!key) {
-      throw new Error(`${monthlyData.month} の復号鍵 ${keyId} が見つかりません。`);
+  if (months.length !== monthlyByMonth.size || monthlyFiles.some((data) => {
+    return !data.tournaments || !data["private-data"] || !data.month;
+  })) {
+    throw new Error("公開済みの月別大会データが欠落または破損しています。");
+  }
+
+  // 大会がまだない場合は共通鍵を取得しません。
+  if (monthlyFiles.length) {
+    const keyDocument = await loadKeys();
+    for (const monthlyData of monthlyFiles) {
+      const keyId = monthlyData["private-data"]["key-id"];
+      const key = keyDocument.keys[keyId];
+      if (!key) {
+        throw new Error(`${monthlyData.month} の復号鍵 ${keyId} が見つかりません。`);
+      }
+      const decrypted = await decryptJson<MonthlyTournamentPrivateData>(
+        monthlyData["private-data"],
+        key,
+      );
+      if (!decrypted?.tournaments || typeof decrypted.tournaments !== "object") {
+        throw new Error(`${monthlyData.month} の非公開データの形式が不正です。`);
+      }
+      privateByMonth.set(monthlyData.month, decrypted);
     }
-    privateByMonth.set(
-      monthlyData.month,
-      await decryptJson<MonthlyTournamentPrivateData>(monthlyData["private-data"], key),
-    );
   }
 
   const tournaments: TournamentBundle[] = [];
@@ -129,12 +198,9 @@ export async function loadPublishedWorkspaceData(
     const monthlyData = monthlyByMonth.get(indexEntry.month);
     const privateData = privateByMonth.get(indexEntry.month);
     if (!monthlyData || !privateData) {
-      continue;
+      throw new Error(`大会 ${indexEntry["tournament-id"]} の月別データがありません。`);
     }
-    const bundle = reconstructBundle(indexEntry["tournament-id"], monthlyData, privateData);
-    if (bundle) {
-      tournaments.push(bundle);
-    }
+    tournaments.push(reconstructBundle(indexEntry["tournament-id"], monthlyData, privateData));
   }
   tournaments.sort((left, right) => {
     return right.tournament["held-on"].localeCompare(left.tournament["held-on"])
@@ -145,4 +211,42 @@ export async function loadPublishedWorkspaceData(
     notices: noticesData?.notices ?? [],
     "rating-state": ratingState,
   };
+}
+
+/**
+ * 端末下書きがないときの初回読込です。
+ * 公開データが何もない初回セットアップと、復元失敗を明確に区別します。
+ */
+export async function loadInitialPublishedWorkspaceData(
+  loadKeys: () => Promise<PrivateDataKeyDocument>,
+): Promise<InitialPublishedWorkspaceResult> {
+  const headers = await readPublishedHeaders();
+  if (!headers.index || !headers.ratingState) {
+    return { state: "empty" };
+  }
+  return {
+    state: "ready",
+    data: await reconstructPublishedData(
+      headers.index,
+      headers.ratingState,
+      headers.notices,
+      loadKeys,
+    ),
+  };
+}
+
+/** 端末の明示的な復元操作では公開データが揃っていない場合に失敗させます。 */
+export async function loadPublishedWorkspaceData(
+  keyDocument: PrivateDataKeyDocument,
+): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state">> {
+  const headers = await readPublishedHeaders();
+  if (!headers.index || !headers.ratingState) {
+    throw new Error("復元できる公開大会データがありません。");
+  }
+  return reconstructPublishedData(
+    headers.index,
+    headers.ratingState,
+    headers.notices,
+    async () => keyDocument,
+  );
 }
