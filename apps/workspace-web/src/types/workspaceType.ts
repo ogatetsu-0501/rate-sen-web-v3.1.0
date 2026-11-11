@@ -18,7 +18,7 @@ export interface WorkspaceData {
   "rating-state": RatingStateDocument | null;
 }
 
-export type WorkspacePageKey = "players" | "parts" | "tournaments" | "beys" | "matches" | "export" | "notices" | "statistics" | "publish";
+export type WorkspacePageKey = "players" | "parts" | "tournaments" | "beys" | "matches" | "export" | "notices" | "statistics" | "publish" | "admin-users";
 
 /** 読込失敗と、正しく確認された初期状態を区別するための状態です。 */
 export type WorkspaceLoadState = "loading" | "ready" | "empty" | "failed";
