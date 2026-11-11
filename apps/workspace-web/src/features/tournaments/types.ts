@@ -25,3 +25,10 @@ export interface TournamentUpdateInput {
   "collect-bey-data": boolean;
   "placement-player-ids": string[];
 }
+
+/** 大会の主担当と共同管理者を設定する入力です。作成者UIDは変更しません。 */
+export interface TournamentManagersUpdateInput {
+  "tournament-id": string;
+  "owner-uid": string;
+  "manager-uids": string[];
+}
