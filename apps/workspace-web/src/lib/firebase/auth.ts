@@ -9,6 +9,8 @@ import {
 import { deleteApp, initializeApp } from "firebase/app";
 import { doc, getDoc } from "firebase/firestore";
 import { userIdToEmail } from "@shared/identity";
+import { resolveWorkspaceRole } from "@shared/access";
+import type { WorkspaceAccess } from "@shared/types";
 import { getWorkspaceFirebaseClients, readWorkspaceFirebaseConfig } from "./clients";
 
 export function observeWorkspaceUser(listener: (user: User | null) => void): () => void {
@@ -27,10 +29,22 @@ export async function signOutWorkspace(): Promise<void> {
   await signOut(getWorkspaceFirebaseClients().auth);
 }
 
-export async function hasWorkspaceAccess(firebaseUid: string): Promise<boolean> {
+/** 認証済みUIDの有効な役割を取得します。未移行のenabledユーザーは従来権限を維持します。 */
+export async function loadWorkspaceAccess(firebaseUid: string): Promise<WorkspaceAccess | null> {
   const { database } = getWorkspaceFirebaseClients();
   const snapshot = await getDoc(doc(database, "control-users", firebaseUid));
-  return snapshot.exists() && !!snapshot.data().enabled;
+  if (!snapshot.exists() || !snapshot.data().enabled) {
+    return null;
+  }
+  return {
+    uid: firebaseUid,
+    role: resolveWorkspaceRole(snapshot.data().role),
+  };
+}
+
+/** 旧APIの呼び出し元も同じ権限判定を利用します。 */
+export async function hasWorkspaceAccess(firebaseUid: string): Promise<boolean> {
+  return !!(await loadWorkspaceAccess(firebaseUid));
 }
 
 export async function createOrRecoverAuthUser(loginId: string, password: string): Promise<string> {
