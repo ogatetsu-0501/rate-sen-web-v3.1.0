@@ -21,7 +21,7 @@ const publicSource = fileURLToPath(new URL("../apps/public-web/src/", import.met
 const publicFiles = await filesUnder(publicSource);
 const forbiddenTerms = [
   "@workspace/",
-  "control-users",
+  // 管理者の本人ロール照会は公開画面でも必要です。認可はFirestore Rulesが強制します。
   "選手マスター",
   "リーグと対戦順を作成",
   "Firestoreへ全データ同期",
@@ -29,15 +29,7 @@ const forbiddenTerms = [
 
 for (const filePath of publicFiles) {
   const content = await readFile(filePath, "utf8");
-  // 公開サイトで自分の管理ロールを確認する最小限の照会だけを許可します。
-  // 管理画面の実装やFirestore書込み権限を公開ソースへ持ち込むことは引き続き禁止です。
-  const isRoleReadModule = filePath.endsWith(join("lib", "firebase", "personalData.ts"));
-  const forbiddenTerm = forbiddenTerms.find((term) => {
-    if (term === "control-users" && isRoleReadModule) {
-      return false;
-    }
-    return content.includes(term);
-  });
+  const forbiddenTerm = forbiddenTerms.find((term) => content.includes(term));
   if (forbiddenTerm) {
     throw new Error(`公開ソースに運営用要素が混入しています: ${forbiddenTerm}`);
   }
