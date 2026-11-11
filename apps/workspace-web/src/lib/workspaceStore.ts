@@ -32,10 +32,18 @@ export async function loadWorkspaceDraft(): Promise<WorkspaceData | null> {
           resolve(null);
           return;
         }
+        // 保存済みデータが存在する場合は、構造の破損を空データに変換しません。
+        const hasValidCollections = Array.isArray(stored.players)
+          && Array.isArray(stored.tournaments)
+          && Array.isArray(stored.notices);
+        if (!hasValidCollections) {
+          reject(new Error("端末内の大会下書きが破損しています。保存値は変更していません。"));
+          return;
+        }
         resolve({
-          players: stored.players ?? [],
-          tournaments: stored.tournaments ?? [],
-          notices: Array.isArray(stored.notices) ? stored.notices : [],
+          players: stored.players,
+          tournaments: stored.tournaments,
+          notices: stored.notices,
           "rating-state": stored["rating-state"] ?? null,
         });
       });
