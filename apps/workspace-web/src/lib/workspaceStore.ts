@@ -36,16 +36,17 @@ export async function loadWorkspaceDraft(): Promise<WorkspaceData | null> {
         // 旧バージョンの下書きにnoticesがない場合のみ空配列へ移行します。
         // 明示的なnullや不正な型は、データ破損として扱います。
         const hasValidNotices = stored.notices === undefined || Array.isArray(stored.notices);
-        const hasValidCollections = Array.isArray(stored.players)
-          && Array.isArray(stored.tournaments)
-          && hasValidNotices;
-        if (!hasValidCollections) {
+        const hasInvalidCollections = !Array.isArray(stored.players)
+          || !Array.isArray(stored.tournaments)
+          || !hasValidNotices;
+        if (hasInvalidCollections) {
           reject(new Error("端末内の大会下書きが破損しています。保存値は変更していません。"));
           return;
         }
         resolve({
-          players: stored.players,
-          tournaments: stored.tournaments,
+          // 上の形式チェック後は配列であることが確定しています。
+          players: stored.players as WorkspaceData["players"],
+          tournaments: stored.tournaments as WorkspaceData["tournaments"],
           notices: stored.notices ?? [],
           "rating-state": stored["rating-state"] ?? null,
         });
