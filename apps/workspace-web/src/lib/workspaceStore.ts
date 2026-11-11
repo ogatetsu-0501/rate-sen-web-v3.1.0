@@ -33,9 +33,12 @@ export async function loadWorkspaceDraft(): Promise<WorkspaceData | null> {
           return;
         }
         // 保存済みデータが存在する場合は、構造の破損を空データに変換しません。
+        // 旧バージョンの下書きにnoticesがない場合のみ空配列へ移行します。
+        // 明示的なnullや不正な型は、データ破損として扱います。
+        const hasValidNotices = stored.notices === undefined || Array.isArray(stored.notices);
         const hasValidCollections = Array.isArray(stored.players)
           && Array.isArray(stored.tournaments)
-          && Array.isArray(stored.notices);
+          && hasValidNotices;
         if (!hasValidCollections) {
           reject(new Error("端末内の大会下書きが破損しています。保存値は変更していません。"));
           return;
@@ -43,7 +46,7 @@ export async function loadWorkspaceDraft(): Promise<WorkspaceData | null> {
         resolve({
           players: stored.players,
           tournaments: stored.tournaments,
-          notices: stored.notices,
+          notices: stored.notices ?? [],
           "rating-state": stored["rating-state"] ?? null,
         });
       });
