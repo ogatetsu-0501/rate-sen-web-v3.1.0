@@ -44,6 +44,7 @@ describe("Firestore Security Rules", () => {
     await testEnvironment.withSecurityRulesDisabled(async (context) => {
       const database = context.firestore();
       await setDoc(doc(database, "control-users", CONTROL_UID), { enabled: true });
+      await setDoc(doc(database, "control-users", "organizer-uid"), { enabled: true, role: "admin" });
       await setDoc(doc(database, "accounts", PLAYER_UID), {
         enabled: true,
         "player-id": "0001",
@@ -251,10 +252,52 @@ describe("Firestore Security Rules", () => {
     }));
   });
 
-  it("ブラウザから管理者許可一覧を書き換えられない", async () => {
-    const database = testEnvironment.authenticatedContext(CONTROL_UID).firestore();
-    await assertFails(setDoc(doc(database, "control-users", OTHER_UID), {
-      enabled: true,
+  it("通常管理者はロールを発行できず、スーパー管理者のみ追加できる", async () => {
+    const organizerDatabase = testEnvironment.authenticatedContext("organizer-uid").firestore();
+    const superDatabase = testEnvironment.authenticatedContext(CONTROL_UID).firestore();
+    await assertFails(setDoc(doc(organizerDatabase, "control-users", OTHER_UID), {
+      enabled: true, role: "super-admin",
+    }));
+    await assertSucceeds(setDoc(doc(superDatabase, "control-users", OTHER_UID), {
+      enabled: true, role: "admin",
+    }));
+    await assertFails(setDoc(doc(superDatabase, "control-users", CONTROL_UID), {
+      enabled: false, role: "admin",
+    }));
+  });
+
+  it("通常管理者は自分の選手だけを変更し、他の管理者の選手は閲覧専用", async () => {
+    const organizerDatabase = testEnvironment.authenticatedContext("organizer-uid").firestore();
+    await assertSucceeds(getDoc(doc(organizerDatabase, "players", "0001")));
+    await assertSucceeds(setDoc(doc(organizerDatabase, "players", "0010"), {
+      "management-id": "0010",
+      "player-name": "管理者Aが登録",
+      "created-by-uid": "organizer-uid",
+    }));
+    await assertSucceeds(setDoc(doc(organizerDatabase, "players", "0010"), {
+      "management-id": "0010",
+      "player-name": "管理者Aが更新",
+      "created-by-uid": "organizer-uid",
+    }));
+    await assertFails(setDoc(doc(organizerDatabase, "players", "0001"), {
+      "management-id": "0001",
+      "player-name": "無断変更",
+    }));
+    await assertFails(setDoc(doc(organizerDatabase, "players", "0010"), {
+      "management-id": "0010",
+      "player-name": "作成者すり替え",
+      "created-by-uid": CONTROL_UID,
+    }));
+  });
+
+  it("通常管理者は暗号鍵を変更できず、スーパー管理者は変更できる", async () => {
+    const organizerDatabase = testEnvironment.authenticatedContext("organizer-uid").firestore();
+    const superDatabase = testEnvironment.authenticatedContext(CONTROL_UID).firestore();
+    await assertFails(setDoc(doc(organizerDatabase, "private-config", "private-data"), {
+      keys: {},
+    }));
+    await assertSucceeds(setDoc(doc(superDatabase, "private-config", "private-data"), {
+      keys: {},
     }));
   });
   it("対戦分析の投稿は有効なログインユーザーが50件以上で行える", async () => {
