@@ -77,28 +77,36 @@ export interface ThreeBeyOrderAnalysis {
   "missing-pair-count": number;
 }
 
-/** 相手の出し順を、自分が完全ランダムに選ぶ場合の勝率が低い順に並べます。 */
-export interface ThreeBeyOpponentRanking {
-  "opponent-order": number[];
-  "average-own-win-rate": number;
+/** ゼロ和ゲームの混合ナッシュ均衡。各要素は出し順ごとの選択確率です。 */
+export interface ZeroSumNashEquilibrium {
+  "own-probabilities": number[];
+  "opponent-probabilities": number[];
+  "own-win-rate": number;
+  "exploitability-points": number;
 }
 
-/** 出し順の勝率行列から求める、前提が異なる3つの戦略比較です。 */
+/** 均衡戦略に含まれる出し順と、その採用確率を表します。 */
+export interface ThreeBeyMixedOrder {
+  order: number[];
+  probability: number;
+}
+
+/** 相手ランダム・相手均衡・相手の均衡上位mに対する戦略比較です。 */
 export interface ThreeBeyStrategyComparison {
-  "own-optimal-vs-random": {
-    "own-order": number[];
+  equilibrium: ZeroSumNashEquilibrium;
+  "own-nash-orders": ThreeBeyMixedOrder[];
+  "opponent-nash-orders": ThreeBeyMixedOrder[];
+  "own-nash-vs-random": {
     "own-win-rate": number;
   };
-  "random-vs-opponent-optimal": {
-    "opponent-order": number[];
+  "random-vs-opponent-nash": {
     "own-win-rate": number;
   };
-  "own-optimal-vs-opponent-top": {
+  "own-best-response-vs-opponent-top": {
     "opponent-count": number;
     "own-order": number[];
     "own-win-rate": number;
   };
-  "opponent-rankings": ThreeBeyOpponentRanking[];
 }
 
 export interface ThreeBeyOrderViewProps {
