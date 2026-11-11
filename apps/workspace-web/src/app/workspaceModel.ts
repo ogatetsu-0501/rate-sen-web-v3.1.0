@@ -155,13 +155,19 @@ export function mergeCommittedAuthFields(
         "is-login-enabled": player["is-login-enabled"] !== false,
       };
     }
-    return {
+    const mergedPlayer: PlayerRecord = {
       ...player,
       "firebase-uid": committed["firebase-uid"] || player["firebase-uid"],
-      "created-by-uid": committed["created-by-uid"] ?? player["created-by-uid"],
       "is-rating-participant": player["is-rating-participant"] !== false,
       "is-login-enabled": player["is-login-enabled"] ?? committed["is-login-enabled"],
     };
+    // 公開前の下書きから作成者を勝手に変えず、Firestoreの確定済み所有者を優先します。
+    if (committed["created-by-uid"]) {
+      mergedPlayer["created-by-uid"] = committed["created-by-uid"];
+    } else {
+      delete mergedPlayer["created-by-uid"];
+    }
+    return mergedPlayer;
   });
   const draftIds = new Set(merged.map((player) => player["management-id"]));
   for (const committed of committedPlayers) {
