@@ -83,7 +83,7 @@ function matches(): MatchRecord[] {
     "player-2-management-id": "p2",
     "player-1-score": 4,
     "player-2-score": 1,
-    "round-name": "予選",
+    "round-name": "予選総当たり",
     "group-name": "A",
     "is-forfeit": false,
     "match-order": 1,
