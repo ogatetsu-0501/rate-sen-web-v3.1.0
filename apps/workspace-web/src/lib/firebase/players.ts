@@ -12,6 +12,9 @@ function normalizeStoredPlayer(stored: Record<string, unknown>): PlayerRecord {
 
   return {
     "management-id": String(stored["management-id"] ?? ""),
+    "created-by-uid": typeof stored["created-by-uid"] === "string"
+      ? stored["created-by-uid"]
+      : undefined,
     "player-name": String(stored["player-name"] ?? ""),
     "is-anonymous": !!stored["is-anonymous"],
     "login-id": String(stored["login-id"] ?? stored["user-id"] ?? ""),
