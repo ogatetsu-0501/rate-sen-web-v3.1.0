@@ -167,6 +167,8 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             tournaments={workspace.data.tournaments}
             isBusy={workspace.isBusy}
             canEditTournament={workspace.canEditTournament}
+            isSuperAdmin={isSuperAdmin}
+            onUpdateManagers={workspace.handleUpdateTournamentManagers}
             onCreate={workspace.handleCreateTournament}
             onOpen={workspace.openTournament}
             onDelete={workspace.handleDeleteTournament}
