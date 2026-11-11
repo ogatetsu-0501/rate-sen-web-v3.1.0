@@ -51,4 +51,15 @@ describe("TournamentBracketSheet", () => {
     expect(screen.queryByText("準決勝1敗者")).not.toBeInTheDocument();
     expect(screen.queryByText("準決勝2敗者")).not.toBeInTheDocument();
   });
+  it("3位決定戦なしの大会は印刷枠・得点欄・順位記入欄から除外する", () => {
+    const template = buildTournamentBracketTemplateForSpec("two-league-standard", 8);
+    template["third-place-slots"] = null;
+    const { container } = render(<TournamentBracketSheet template={template} />);
+    expect(screen.queryByText("3位決定戦")).not.toBeInTheDocument();
+    expect(screen.queryByText("3位")).not.toBeInTheDocument();
+    expect(screen.queryByText("4位")).not.toBeInTheDocument();
+    expect(container.querySelector('[data-score-id="score-third-left"]')).not.toBeInTheDocument();
+    expect(screen.getAllByText("スコア")).toHaveLength(14);
+  });
+
 });
