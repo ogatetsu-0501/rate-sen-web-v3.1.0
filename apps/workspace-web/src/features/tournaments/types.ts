@@ -1,5 +1,6 @@
 import type {
   FinalsAdvanceMode,
+  FinalsAdvanceCounts,
   PreliminaryGroupName,
   PreliminaryLeagueCount,
   PreliminaryMatchCountsByLeagueSize,
@@ -19,5 +20,8 @@ export interface TournamentUpdateInput {
   "grants-next-placement-rating-protection": boolean;
   "preliminary-groups": Partial<Record<PreliminaryGroupName, string[]>>;
   "finals-advance-mode": FinalsAdvanceMode;
+  "finals-advance-counts"?: FinalsAdvanceCounts;
+  "finals-third-place-match": boolean;
+  "collect-bey-data": boolean;
   "placement-player-ids": string[];
 }
