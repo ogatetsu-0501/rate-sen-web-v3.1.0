@@ -1,6 +1,7 @@
 import { collection, doc, getDoc, getDocs, limit, query, where } from "firebase/firestore";
 import { PRIVATE_DATA_KEY_DOCUMENT_ID } from "@shared/constants";
-import type { AccountRecord, PlayerRecord, PrivateDataKeyDocument } from "@shared/types";
+import type { AccountRecord, PlayerRecord, PrivateDataKeyDocument, WorkspaceRole } from "@shared/types";
+import { resolveWorkspaceRole } from "@shared/access";
 import { getFirebaseClients } from "./clients";
 
 export async function loadPersonalAccount(firebaseUid: string): Promise<AccountRecord> {
@@ -16,22 +17,24 @@ export async function loadPersonalAccount(firebaseUid: string): Promise<AccountR
   return account;
 }
 
-export async function hasPublicControlAccess(_firebaseUid: string): Promise<boolean> {
+/**
+ * 認証ユーザー自身の管理ロールだけを取得します。
+ * Firestoreで権限がない場合は一般プレイヤーとして扱います。
+ */
+export async function loadPublicWorkspaceRole(
+  firebaseUid: string,
+): Promise<WorkspaceRole | null> {
   const { database } = getFirebaseClients();
-  try {
-    await getDocs(query(collection(database, "players"), limit(1)));
-    return true;
-  } catch (caughtError: unknown) {
-    const code = typeof caughtError === "object"
-      && caughtError !== null
-      && "code" in caughtError
-      ? (caughtError as { code?: unknown }).code
-      : null;
-    if (code === "permission-denied") {
-      return false;
-    }
-    throw caughtError;
+  const snapshot = await getDoc(doc(database, "control-users", firebaseUid));
+  if (!snapshot.exists() || !snapshot.data().enabled) {
+    return null;
   }
+  return resolveWorkspaceRole(snapshot.data().role);
+}
+
+/** 既存の管理者判定にも同じ認可情報を利用します。 */
+export async function hasPublicControlAccess(firebaseUid: string): Promise<boolean> {
+  return !!(await loadPublicWorkspaceRole(firebaseUid));
 }
 
 /** 管理者専用。Firestore Rulesの管理権限判定を通過した場合だけ全選手を取得します。 */
