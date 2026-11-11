@@ -175,7 +175,11 @@ export async function applyPlayersToFirebase(
   }
   for (const player of resolvedPlayers) {
     if (effectiveDirtyIds.has(player["management-id"])) {
-      batch.set(doc(database, "players", player["management-id"]), player);
+      const storedPlayer = { ...player };
+      if (!storedPlayer["created-by-uid"]) {
+        delete storedPlayer["created-by-uid"];
+      }
+      batch.set(doc(database, "players", player["management-id"]), storedPlayer);
     }
   }
 
