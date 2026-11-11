@@ -33,7 +33,7 @@ const forbiddenPublicTerms = [
   "選手マスター",
   "リーグと対戦順を作成",
   "大会を確定して公開データを更新",
-  "control-users",
+  // 管理者の本人ロール照会は公開画面でも必要です。認可はFirestore Rulesが強制します。
   "workspace-site",
 ];
 for (const filePath of publicFiles) {
