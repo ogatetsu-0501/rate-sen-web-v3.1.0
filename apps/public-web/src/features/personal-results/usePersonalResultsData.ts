@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import type { PlayerRecord, PublicTournamentIndexEntry } from "@shared/types";
 import {
-  hasPublicControlAccess,
+  loadPublicWorkspaceRole,
   loadAllPlayersForAdmin,
   loadLinkedPlayers,
   loadPersonalAccount,
@@ -26,6 +26,7 @@ export function usePersonalResultsData(
   tournaments: PublicTournamentIndexEntry[],
 ): PersonalResultsDataState {
   const [linkedPlayers, setLinkedPlayers] = useState<PlayerRecord[]>([]);
+  const [visibleTournaments, setVisibleTournaments] = useState<PublicTournamentIndexEntry[]>([]);
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const [personalData, setPersonalData] = useState<LoadedPersonalData | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -38,6 +39,7 @@ export function usePersonalResultsData(
       setLinkedPlayers([]);
       setSelectedPlayerId("");
       setPersonalData(null);
+      setVisibleTournaments([]);
       setIsAdmin(false);
       setLoadError("");
       return;
@@ -50,29 +52,41 @@ export function usePersonalResultsData(
     setIsLoadingAccount(true);
     setLoadError("");
 
-    void hasPublicControlAccess(user.uid).then(async (controlAccess) => {
-      const players = controlAccess
+    void loadPublicWorkspaceRole(user.uid).then(async (role) => {
+      const managedTournaments = role === "admin"
+        ? tournaments.filter((entry) => entry["created-by-uid"] === user.uid)
+        : tournaments;
+      const participantIds = new Set(
+        managedTournaments.flatMap((entry) => entry["participant-ids"]),
+      );
+      const players = role
         ? await loadAllPlayersForAdmin()
         : await Promise.all([
             loadPersonalAccount(user.uid),
             loadLinkedPlayers(user.uid),
           ]).then(([, linkedPlayers]) => linkedPlayers);
-      return { controlAccess, players };
-    }).then(({ controlAccess, players }) => {
-      if (!players.length) {
-        throw new Error(controlAccess
-          ? "管理対象のプレイヤーが登録されていません。"
-          : "このアカウントに表示できるブレーダーが登録されていません。");
+      const visiblePlayers = role === "admin"
+        ? players.filter((player) => participantIds.has(player["management-id"]))
+        : players;
+      return { role, managedTournaments, visiblePlayers };
+    }).then(({ role, managedTournaments, visiblePlayers }) => {
+      if (!visiblePlayers.length) {
+        throw new Error(role === "admin"
+          ? "担当する公開大会の参加選手がまだ登録されていません。"
+          : role === "super-admin"
+            ? "管理対象のプレイヤーが登録されていません。"
+            : "このアカウントに表示できるブレーダーが登録されていません。");
       }
       if (cancelled) {
         return;
       }
-      setIsAdmin(controlAccess);
-      setLinkedPlayers(players);
+      setIsAdmin(!!role);
+      setVisibleTournaments(managedTournaments);
+      setLinkedPlayers(visiblePlayers);
       setSelectedPlayerId((currentPlayerId) => {
-        return players.some((player) => player["management-id"] === currentPlayerId)
+        return visiblePlayers.some((player) => player["management-id"] === currentPlayerId)
           ? currentPlayerId
-          : players[0]["management-id"];
+          : visiblePlayers[0]["management-id"];
       });
     }).catch((caughtError: unknown) => {
       if (!cancelled) {
@@ -91,7 +105,7 @@ export function usePersonalResultsData(
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, tournaments]);
 
   useEffect(() => {
     if (!user || !selectedPlayerId) {
@@ -104,7 +118,7 @@ export function usePersonalResultsData(
     setPersonalData(null);
 
     void loadPrivateDataKeys()
-      .then((keyDocument) => loadPersonalTournamentData(tournaments, selectedPlayerId, keyDocument))
+      .then((keyDocument) => loadPersonalTournamentData(visibleTournaments, selectedPlayerId, keyDocument))
       .then((loadedData) => {
         if (!cancelled) {
           setPersonalData(loadedData);
@@ -124,7 +138,7 @@ export function usePersonalResultsData(
     return () => {
       cancelled = true;
     };
-  }, [selectedPlayerId, tournaments, user]);
+  }, [selectedPlayerId, visibleTournaments, user]);
 
   return {
     linkedPlayers,
