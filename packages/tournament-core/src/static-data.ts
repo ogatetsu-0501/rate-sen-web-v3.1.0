@@ -148,6 +148,7 @@ export function buildTournamentIndexData(
     tournaments: finalized.map(({ tournament }) => ({
       "tournament-id": tournament["tournament-id"],
       "tournament-name": tournament["tournament-name"],
+      "created-by-uid": tournament["created-by-uid"],
       "held-on": tournament["held-on"],
       month: tournamentMonth(tournament),
       "participant-ids": [...tournament["participant-ids"]],
@@ -163,6 +164,7 @@ function buildMonthlyPublicEntry(
   return {
     "tournament-name": tournament["tournament-name"],
     "held-on": tournament["held-on"],
+    "created-by-uid": tournament["created-by-uid"],
     "participant-ids": [...tournament["participant-ids"]],
     "tournament-format": tournament["tournament-format"] ?? "league-and-tournament",
     "tournament-seed-player-ids": [...(tournament["tournament-seed-player-ids"] ?? [])],
