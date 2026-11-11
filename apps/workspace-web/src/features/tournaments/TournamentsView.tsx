@@ -866,22 +866,72 @@ export function TournamentsView({
               );
             })}
             {hasPreliminary && hasFinalTournament && (
-              <label>
-                <span>決勝進出方式</span>
-                <select
-                  value={normalizedFinalsMode(leagueCount, finalsMode)}
-                  disabled
-                  onChange={(event) => {
-                    setFinalsMode(event.target.value as FinalsAdvanceMode);
-                    setBlankLeagueTemplates([]);
-                  }}
-                >
-                  <option value="standard">通常</option>
-                  <option value="balanced">均等人数勝ち上がり</option>
-                </select>
-              </label>
+              <>
+                <label>
+                  <span>決勝トーナメント方式</span>
+                  <select
+                    value={normalizedFinalsMode(leagueCount, finalsMode)}
+                    disabled={leagueCount === 1}
+                    onChange={(event) => {
+                      setFinalsMode(event.target.value as FinalsAdvanceMode);
+                      setFinalsCounts({});
+                      setBlankLeagueTemplates([]);
+                    }}
+                  >
+                    <option value="standard">通常配置</option>
+                    <option value="balanced">均等人数勝ち上がり</option>
+                  </select>
+                </label>
+                {PRELIMINARY_GROUPS.slice(0, leagueCount).map((groupName, index) => {
+                  const maxAdvancing = createLeagueCapacities[index] ?? 0;
+                  const preset = createDefaultFinalsCounts[groupName] ?? 0;
+                  const selected = finalsCounts[groupName] ?? preset;
+                  return (
+                    <label key={groupName}>
+                      <span>{groupName}リーグ：決勝進出数</span>
+                      <select
+                        value={selected}
+                        onChange={(event) => {
+                          setFinalsCounts((current) => ({
+                            ...current,
+                            [groupName]: Number(event.target.value),
+                          }));
+                        }}
+                      >
+                        {Array.from({ length: maxAdvancing + 1 }, (_, count) => (
+                          <option key={count} value={count}>{count}名</option>
+                        ))}
+                      </select>
+                    </label>
+                  );
+                })}
+              </>
             )}
           </div>
+          {hasFinalTournament && (
+            <label className="tournament-setting-option">
+              <input
+                type="checkbox"
+                checked={finalsThirdPlaceMatch}
+                onChange={(event) => setFinalsThirdPlaceMatch(event.target.checked)}
+              />
+              <span>決勝トーナメントで3位決定戦を行う</span>
+            </label>
+          )}
+          <label className="tournament-setting-option">
+            <input
+              type="checkbox"
+              checked={collectBeyData}
+              onChange={(event) => setCollectBeyData(event.target.checked)}
+            />
+            <span>ベイのデータを収集する（採用3ベイ登録・パーツ統計）</span>
+          </label>
+          {hasPreliminary && hasFinalTournament && (
+            <p className="field-note">
+              決勝進出人数は各リーグで設定できます。既定の人数は従来の固定配置を使用し、
+              変更した場合は進出者をリーグ内順位優先のシード配置にします。合計2名以上で作成してください。
+            </p>
+          )}
           <label className="tournament-setting-option">
             <input
               type="checkbox"
@@ -1066,19 +1116,63 @@ export function TournamentsView({
               );
             })}
             {editHasPreliminary && editHasFinalTournament && (
-              <label>
-                <span>決勝進出方式</span>
-                <select
-                  value={normalizedFinalsMode(editLeagueCount, editFinalsMode)}
-                  disabled={editLeagueCount === 1}
-                  onChange={(event) => setEditFinalsMode(event.target.value as FinalsAdvanceMode)}
-                >
-                  <option value="standard">通常</option>
-                  <option value="balanced">均等人数勝ち上がり</option>
-                </select>
-              </label>
+              <>
+                <label>
+                  <span>決勝トーナメント方式</span>
+                  <select
+                    value={normalizedFinalsMode(editLeagueCount, editFinalsMode)}
+                    disabled={editLeagueCount === 1}
+                    onChange={(event) => {
+                      setEditFinalsMode(event.target.value as FinalsAdvanceMode);
+                      setEditFinalsCounts({});
+                    }}
+                  >
+                    <option value="standard">通常配置</option>
+                    <option value="balanced">均等人数勝ち上がり</option>
+                  </select>
+                </label>
+                {PRELIMINARY_GROUPS.slice(0, editLeagueCount).map((groupName, index) => {
+                  const maxAdvancing = editLeagueCapacities[index] ?? 0;
+                  const preset = editDefaultFinalsCounts[groupName] ?? 0;
+                  const selected = editFinalsCounts[groupName] ?? preset;
+                  return (
+                    <label key={groupName}>
+                      <span>{groupName}リーグ：決勝進出数（修正）</span>
+                      <select
+                        value={selected}
+                        onChange={(event) => setEditFinalsCounts((current) => ({
+                          ...current,
+                          [groupName]: Number(event.target.value),
+                        }))}
+                      >
+                        {Array.from({ length: maxAdvancing + 1 }, (_, count) => (
+                          <option key={count} value={count}>{count}名</option>
+                        ))}
+                      </select>
+                    </label>
+                  );
+                })}
+              </>
             )}
           </div>
+          {editHasFinalTournament && (
+            <label className="tournament-setting-option">
+              <input
+                type="checkbox"
+                checked={editFinalsThirdPlaceMatch}
+                onChange={(event) => setEditFinalsThirdPlaceMatch(event.target.checked)}
+              />
+              <span>決勝トーナメントで3位決定戦を行う（修正）</span>
+            </label>
+          )}
+          <label className="tournament-setting-option">
+            <input
+              type="checkbox"
+              checked={editCollectBeyData}
+              onChange={(event) => setEditCollectBeyData(event.target.checked)}
+            />
+            <span>ベイのデータを収集する（修正）</span>
+          </label>
           <label className="tournament-setting-option">
             <input
               type="checkbox"
