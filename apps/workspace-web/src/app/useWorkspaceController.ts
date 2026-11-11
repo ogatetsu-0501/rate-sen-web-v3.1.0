@@ -683,7 +683,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
   async function handleFinalizeTournament(bundle: TournamentBundle) {
     const existing = data.tournaments.find((candidate) => {
-      return candidate.tournament["tournament-id"] === existing.tournament["tournament-id"];
+      return candidate.tournament["tournament-id"] === bundle.tournament["tournament-id"];
     });
     if (!existing) {
       throw new Error("大会が見つかりません。");
