@@ -53,18 +53,12 @@ describe("3ベイ出し順のナッシュ均衡と対抗戦略", () => {
     const result = compareThreeBeyStrategies(sampleAnalysis(), 1);
     expect(result).not.toBeNull();
     expect(result?.equilibrium["own-win-rate"]).toBeCloseTo(42.5, 8);
-    expect(result?.equilibrium["own-probabilities"]).toEqual([
-      expect.closeTo(0.25, 8),
-      expect.closeTo(0.75, 8),
-    ]);
-    expect(result?.["own-nash-orders"].map((entry) => entry.probability)).toEqual([
-      expect.closeTo(0.75, 8),
-      expect.closeTo(0.25, 8),
-    ]);
-    expect(result?.["opponent-nash-orders"].map((entry) => entry.probability)).toEqual([
-      expect.closeTo(0.625, 8),
-      expect.closeTo(0.375, 8),
-    ]);
+    expect(result?.equilibrium["own-probabilities"][0]).toBeCloseTo(0.25, 8);
+    expect(result?.equilibrium["own-probabilities"][1]).toBeCloseTo(0.75, 8);
+    expect(result?.["own-nash-orders"][0].probability).toBeCloseTo(0.75, 8);
+    expect(result?.["own-nash-orders"][1].probability).toBeCloseTo(0.25, 8);
+    expect(result?.["opponent-nash-orders"][0].probability).toBeCloseTo(0.625, 8);
+    expect(result?.["opponent-nash-orders"][1].probability).toBeCloseTo(0.375, 8);
   });
 
   it("相手ランダム・自分均衡と、自分ランダム・相手均衡の期待勝率を計算する", () => {
