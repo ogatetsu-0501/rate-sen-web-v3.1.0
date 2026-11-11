@@ -58,10 +58,10 @@ function BracketMatch({ match, connector = "none" }: BracketMatchProps) {
   );
 }
 
-function PlacementFields() {
+function PlacementFields({ includeThirdPlace }: { includeThirdPlace: boolean }) {
   return (
     <section className="tournament-bracket-placements" aria-label="最終順位記入欄">
-      {[1, 2, 3, 4].map((place) => (
+      {(includeThirdPlace ? [1, 2, 3, 4] : [1, 2]).map((place) => (
         <div className="tournament-bracket-placement" key={place}>
           <strong>{place}位</strong>
           <span aria-label={`${place}位記入欄`} />
@@ -164,7 +164,7 @@ function BilateralBracket({ template }: TournamentBracketSheetProps) {
             />
           </section>
         )}
-        <PlacementFields />
+        <PlacementFields includeThirdPlace={!!template["third-place-slots"]} />
       </section>
 
       <section
@@ -408,7 +408,7 @@ function EightPlayerManualBracket({ template }: TournamentBracketSheetProps) {
   return (
     <div className="tournament-bracket-three-league" aria-label="8人トーナメント表">
       <div className="tournament-bracket-three-league__brand">BEYRate</div>
-      <PlacementFields />
+      <PlacementFields includeThirdPlace={!!template["third-place-slots"]} />
 
       <svg
         className="tournament-bracket-three-league__lines"
@@ -426,21 +426,27 @@ function EightPlayerManualBracket({ template }: TournamentBracketSheetProps) {
         <polyline points="934,688 804,688 804,500" {...lineProps} />
         <polyline points="610,550 804,550" {...lineProps} />
         <polyline points={`${canvasCenterX},400 ${canvasCenterX},550`} {...lineProps} />
-        <polyline points={`${thirdLeftEdge},${thirdCenterY} ${thirdRightEdge},${thirdCenterY}`} {...lineProps} />
-        <polyline points={`${canvasCenterX},850 ${canvasCenterX},${thirdCenterY}`} {...lineProps} />
+        {!!template["third-place-slots"] && (
+          <>
+            <polyline points={`${thirdLeftEdge},${thirdCenterY} ${thirdRightEdge},${thirdCenterY}`} {...lineProps} />
+            <polyline points={`${canvasCenterX},850 ${canvasCenterX},${thirdCenterY}`} {...lineProps} />
+          </>
+        )}
       </svg>
 
       {entries.map((entry) => (
         <EightPlayerEntry {...entry} key={entry.id} />
       ))}
-      {scoreBoxes.map((score) => (
-        <ThreeLeagueScore {...score} key={score.id} />
-      ))}
+      {scoreBoxes
+        .filter((score) => !!template["third-place-slots"] || !score.id.startsWith("score-third-"))
+        .map((score) => (
+          <ThreeLeagueScore {...score} key={score.id} />
+        ))}
 
       <ThreeLeagueCrown />
-      <h4 className="tournament-bracket-three-league__third-label">3位決定戦</h4>
       {!!template["third-place-slots"] && (
         <>
+          <h4 className="tournament-bracket-three-league__third-label">3位決定戦</h4>
           <ThreeLeagueThirdName side="left" label={template["third-place-slots"][0]} />
           <ThreeLeagueThirdName side="right" label={template["third-place-slots"][1]} />
         </>
@@ -544,7 +550,7 @@ function ThreeLeagueStandardBracket({ template }: TournamentBracketSheetProps) {
   return (
     <div className="tournament-bracket-three-league" aria-label="3リーグ通常トーナメント表">
       <div className="tournament-bracket-three-league__brand">BEYRate</div>
-      <PlacementFields />
+      <PlacementFields includeThirdPlace={!!template["third-place-slots"]} />
 
       <svg
         className="tournament-bracket-three-league__lines"
@@ -573,23 +579,29 @@ function ThreeLeagueStandardBracket({ template }: TournamentBracketSheetProps) {
         <polyline points={`${canvasCenterX},400 ${canvasCenterX},550`} {...lineProps} />
 
         {/* 3位決定戦: 箱間線と中央線を別要素に分割。箱側Yは縦中央へ追従 */}
-        <polyline points={`${thirdLeftEdge},${thirdCenterY} ${thirdRightEdge},${thirdCenterY}`} {...lineProps} />
-        <polyline points={`${canvasCenterX},850 ${canvasCenterX},${thirdCenterY}`} {...lineProps} />
+        {!!template["third-place-slots"] && (
+          <>
+            <polyline points={`${thirdLeftEdge},${thirdCenterY} ${thirdRightEdge},${thirdCenterY}`} {...lineProps} />
+            <polyline points={`${canvasCenterX},850 ${canvasCenterX},${thirdCenterY}`} {...lineProps} />
+          </>
+        )}
       </svg>
 
       {entries.map((entry) => (
         <ThreeLeagueEntry {...entry} key={entry.id} />
       ))}
 
-      {scoreBoxes.map((score) => (
-        <ThreeLeagueScore {...score} key={score.id} />
-      ))}
+      {scoreBoxes
+        .filter((score) => !!template["third-place-slots"] || !score.id.startsWith("score-third-"))
+        .map((score) => (
+          <ThreeLeagueScore {...score} key={score.id} />
+        ))}
 
       <ThreeLeagueCrown />
 
-      <h4 className="tournament-bracket-three-league__third-label">3位決定戦</h4>
       {!!template["third-place-slots"] && (
         <>
+          <h4 className="tournament-bracket-three-league__third-label">3位決定戦</h4>
           <ThreeLeagueThirdName side="left" label={template["third-place-slots"][0]} />
           <ThreeLeagueThirdName side="right" label={template["third-place-slots"][1]} />
         </>
