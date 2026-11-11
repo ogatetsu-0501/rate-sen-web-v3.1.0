@@ -62,6 +62,21 @@ describe("buildTournamentBracketTemplate", () => {
     expect(template?.rounds[1]?.matches[0]?.slots).toEqual(["A1", "予備戦1勝者"]);
   });
 
+  it("独自の進出枠は共通のシード配置を印刷し、3位決定戦を省略できる", () => {
+    const template = buildTournamentBracketTemplate(tournament({
+      "participant-ids": Array.from({ length: 8 }, (_, index) => `p${index + 1}`),
+      "preliminary-league-count": 2,
+      "finals-advance-mode": "balanced",
+      "finals-advance-counts": { A: 2, B: 2 },
+      "finals-third-place-match": false,
+    }));
+    expect(template?.rounds[0]?.matches.flatMap((match) => match.slots)).toEqual([
+      "A1", "B2", "B1", "A2",
+    ]);
+    expect(template?.["third-place-slots"]).toBeNull();
+    expect(template?.rounds.at(-1)?.["round-label"]).toBe("決勝");
+  });
+
   it("トーナメントのみ8人では1位と2位シードを別の山へ置く", () => {
     const template = buildTournamentBracketTemplate(tournament({
       "tournament-format": "tournament-only",
