@@ -329,6 +329,10 @@ export function useWorkspaceController() {
         !== JSON.stringify(input["preliminary-match-counts-by-league-size"]);
     const finalsModeChanged = targetBundle.tournament["finals-advance-mode"]
       !== input["finals-advance-mode"];
+    const finalsAdvanceCountsChanged = JSON.stringify(targetBundle.tournament["finals-advance-counts"] ?? {})
+      !== JSON.stringify(input["finals-advance-counts"] ?? {});
+    const thirdPlaceChanged = (targetBundle.tournament["finals-third-place-match"] !== false)
+      !== input["finals-third-place-match"];
     const groupAssignmentsChanged = PRELIMINARY_GROUPS.some((groupName) => {
       return (targetBundle.tournament["preliminary-groups"][groupName] ?? []).join(":")
         !== (input["preliminary-groups"][groupName] ?? []).join(":");
@@ -339,6 +343,8 @@ export function useWorkspaceController() {
       || leagueCountChanged
       || matchCountChanged
       || finalsModeChanged
+      || finalsAdvanceCountsChanged
+      || thirdPlaceChanged
       || groupAssignmentsChanged;
     const dateChanged = targetBundle.tournament["held-on"] !== input["held-on"];
     let successMessage = "大会情報を端末内へ保存しました。";
@@ -377,6 +383,9 @@ export function useWorkspaceController() {
           ),
           "grants-next-placement-rating-protection": input["grants-next-placement-rating-protection"],
           "finals-advance-mode": input["finals-advance-mode"],
+          "finals-advance-counts": input["finals-advance-counts"],
+          "finals-third-place-match": input["finals-third-place-match"],
+          "collect-bey-data": input["collect-bey-data"],
           "preliminary-groups": Object.fromEntries(
             PRELIMINARY_GROUPS.map((groupName) => [
               groupName,
@@ -424,6 +433,9 @@ export function useWorkspaceController() {
         ),
         "grants-next-placement-rating-protection": input["grants-next-placement-rating-protection"],
         "finals-advance-mode": input["finals-advance-mode"],
+          "finals-advance-counts": input["finals-advance-counts"],
+          "finals-third-place-match": input["finals-third-place-match"],
+          "collect-bey-data": input["collect-bey-data"],
         "placement-player-ids": placementIdsForParticipants(
           input["placement-player-ids"],
           input["participant-ids"],
