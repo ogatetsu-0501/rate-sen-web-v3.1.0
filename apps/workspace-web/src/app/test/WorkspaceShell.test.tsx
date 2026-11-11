@@ -24,7 +24,7 @@ describe("管理画面の読込失敗ガード", () => {
       error: "月別大会JSONが見つかりません。",
       refreshData: retry,
       partsData: null,
-    } as ReturnType<typeof useWorkspaceController>);
+    } as unknown as ReturnType<typeof useWorkspaceController>);
 
     render(<WorkspaceShell user={user} />);
     expect(screen.getByRole("alert")).toHaveTextContent("月別大会JSONが見つかりません");
@@ -42,7 +42,7 @@ describe("管理画面の読込失敗ガード", () => {
       isLoading: true,
       loadState: "loading",
       partsData: null,
-    } as ReturnType<typeof useWorkspaceController>);
+    } as unknown as ReturnType<typeof useWorkspaceController>);
 
     render(<WorkspaceShell user={user} />);
     expect(screen.getByRole("status")).toHaveTextContent("読み込み中");
