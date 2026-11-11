@@ -80,6 +80,21 @@ export function BeyRegistrationView({
     );
   }
 
+  // ベイ情報を取得しない大会では、登録UIを出さず結果入力だけを利用できます。
+  if (bundle.tournament["collect-bey-data"] === false) {
+    return (
+      <section className="workspace-section" aria-label="採用ベイ登録">
+        <div className="editor-card">
+          <h2>この大会はベイデータを収集しません</h2>
+          <p>大会作成時にベイのデータ収集がOFFに設定されています。対戦結果とレートの記録は通常どおり行えます。</p>
+          <button type="button" className="primary-action" onClick={() => onOpenResults(selectedTournamentId)}>
+            結果入力へ進む
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   const completedPlayerIds = bundle.tournament["participant-ids"].filter((playerId) => {
     const registered = bundle.tournament["bey-entries"][playerId];
     return registered?.length === TOURNAMENT_BEY_COUNT
