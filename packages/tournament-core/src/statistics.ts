@@ -180,6 +180,10 @@ function buildScopeContext(bundles: TournamentWithMatches[]): ScopeContext {
 
   for (const bundle of bundles) {
     const tournament = bundle.tournament;
+    // ベイ情報の収集をOFFにした大会は、パーツ統計の母数にも含めません。
+    if (tournament["collect-bey-data"] === false) {
+      continue;
+    }
     participantEntryCount += tournament["participant-ids"].length;
     matchCount += bundle.matches.filter((match) => {
       return match.status === "completed"
