@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import type { PlayerRecord, PublicTournamentIndexEntry } from "@shared/types";
 import {
-  hasPublicControlAccess,
+  loadPublicWorkspaceRole,
   loadAllPlayersForAdmin,
   loadLinkedPlayers,
   loadPersonalAccount,
@@ -40,9 +40,16 @@ export function useAuthenticatedStatisticsData(
     setLoadError("");
     setTournaments([]);
 
-    void hasPublicControlAccess(user.uid).then(async (controlAccess) => {
+    void loadPublicWorkspaceRole(user.uid).then(async (role) => {
+      const isAdmin = !!role;
+      const managedTournaments = role === "admin"
+        ? tournamentIndex.filter((entry) => entry["created-by-uid"] === user.uid)
+        : tournamentIndex;
+      const participantIds = new Set(
+        managedTournaments.flatMap((entry) => entry["participant-ids"]),
+      );
       const [players, keyDocument] = await Promise.all([
-        controlAccess
+        isAdmin
           ? loadAllPlayersForAdmin()
           : Promise.all([
               loadPersonalAccount(user.uid),
@@ -50,23 +57,29 @@ export function useAuthenticatedStatisticsData(
             ]).then(([, linkedPlayers]) => linkedPlayers),
         loadPrivateDataKeys(),
       ]);
-      return { controlAccess, players, keyDocument };
-    }).then(async ({ controlAccess, players, keyDocument }) => {
-      if (!players.length) {
-        throw new Error(controlAccess
-          ? "管理対象のプレイヤーが登録されていません。"
-          : "このアカウントに表示できるブレーダーが登録されていません。");
+      // 通常管理者には自身の公開大会の参加選手だけを提供します。
+      const visiblePlayers = role === "admin"
+        ? players.filter((player) => participantIds.has(player["management-id"]))
+        : players;
+      return { role, visiblePlayers, managedTournaments, keyDocument };
+    }).then(async ({ role, visiblePlayers, managedTournaments, keyDocument }) => {
+      if (!visiblePlayers.length) {
+        throw new Error(role === "admin"
+          ? "担当する公開大会の参加選手がまだ登録されていません。"
+          : role === "super-admin"
+            ? "管理対象のプレイヤーが登録されていません。"
+            : "このアカウントに表示できるブレーダーが登録されていません。");
       }
-      const loadedTournaments = await loadDecryptedTournamentData(tournamentIndex, keyDocument);
+      const loadedTournaments = await loadDecryptedTournamentData(managedTournaments, keyDocument);
       if (cancelled) {
         return;
       }
-      setIsAdmin(controlAccess);
-      setLinkedPlayers(players);
+      setIsAdmin(!!role);
+      setLinkedPlayers(visiblePlayers);
       setSelectedPlayerId((currentPlayerId) => {
-        return players.some((player) => player["management-id"] === currentPlayerId)
+        return visiblePlayers.some((player) => player["management-id"] === currentPlayerId)
           ? currentPlayerId
-          : players[0]["management-id"];
+          : visiblePlayers[0]["management-id"];
       });
       setTournaments(loadedTournaments);
     }).catch((caughtError: unknown) => {
