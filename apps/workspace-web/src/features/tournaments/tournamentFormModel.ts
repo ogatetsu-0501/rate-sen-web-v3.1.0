@@ -136,17 +136,19 @@ export function tournamentMatchCountSummary(tournament: TournamentRecord): strin
 
 export function tournamentStructureLabel(tournament: TournamentRecord): string {
   const tournamentFormat = tournament["tournament-format"] ?? "league-and-tournament";
+  const beyCollection = tournament["collect-bey-data"] === false ? "ベイ収集なし" : "ベイ収集あり";
   if (tournamentFormat === "tournament-only") {
-    return "トーナメントのみ";
+    const thirdPlace = tournament["finals-third-place-match"] === false ? "3位決定戦なし" : "3位決定戦あり";
+    return `トーナメントのみ / ${thirdPlace} / ${beyCollection}`;
   }
   if (tournamentFormat === "league-only") {
-    return `総当たりのみ / ${tournamentMatchCountSummary(tournament)}`;
+    return `総当たりのみ / ${tournamentMatchCountSummary(tournament)} / ${beyCollection}`;
   }
   const counts = finalsAdvanceCounts(tournament);
   const groupNames = PRELIMINARY_GROUPS.slice(0, tournament["preliminary-league-count"]);
   const qualifiers = groupNames.map((group) => `${group}${counts[group] ?? 0}名`).join("/");
   const mode = tournament["finals-advance-mode"] === "balanced" ? "均等" : "通常";
   const thirdPlace = tournament["finals-third-place-match"] === false ? "3位決定戦なし" : "3位決定戦あり";
-  const beyCollection = tournament["collect-bey-data"] === false ? "ベイ収集なし" : "ベイ収集あり";
+
   return `${tournament["preliminary-league-count"]}リーグ / ${tournamentMatchCountSummary(tournament)} / 決勝${qualifiers}・${mode}・${thirdPlace} / ${beyCollection}`;
 }
