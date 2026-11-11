@@ -1,124 +1,162 @@
 import type {
-  ThreeBeyOpponentRanking,
+  ThreeBeyMixedOrder,
   ThreeBeyOrderAnalysis,
   ThreeBeyStrategyComparison,
+  ZeroSumNashEquilibrium,
 } from "./types";
+import { solveZeroSumNash } from "./zeroSumNash";
 
-/**
- * 出し順の比較で使うキーです。
- * 3ベイ番号の配列をそのまま結合し、同じ順序をまとめて扱います。
- */
+const NASH_SUPPORT_TOLERANCE = 1e-8;
+
+/** 同じベイ順を比較するためのキーです。 */
 function orderKey(order: readonly number[]): string {
   return order.join("-");
 }
 
 /**
- * 全出し順の勝率表だけから、相手の戦略別シナリオを計算します。
- * 相手の「最適解」は、自分が全出し順を均等に選んだ場合の勝率を最小化する順序です。
- * 上位mの相手順は均等に選択されると仮定します。
+ * 二者の全出し順の勝率表から、重複のない利得行列を構築します。
+ * 不完全・重複した組み合わせがある場合は均衡を計算しません。
+ */
+function buildPayoffMatrix(analysis: ThreeBeyOrderAnalysis): {
+  "own-orders": number[][];
+  "opponent-orders": number[][];
+  matrix: number[][];
+} | null {
+  const ownOrders = analysis["own-rankings"].map((entry) => entry["own-order"]);
+  const opponentByKey = new Map<string, number[]>();
+  for (const row of analysis["all-rows"]) {
+    opponentByKey.set(orderKey(row["opponent-order"]), row["opponent-order"]);
+  }
+  const opponentOrders = [...opponentByKey.values()].sort((left, right) => {
+    return orderKey(left).localeCompare(orderKey(right));
+  });
+  const ownIndexByKey = new Map(ownOrders.map((order, index) => [orderKey(order), index]));
+  const opponentIndexByKey = new Map(opponentOrders.map((order, index) => [orderKey(order), index]));
+  const isFullMatrix = !!ownOrders.length
+    && !!opponentOrders.length
+    && ownOrders.length === ownIndexByKey.size
+    && analysis["all-rows"].length === ownOrders.length * opponentOrders.length;
+  if (!isFullMatrix) {
+    return null;
+  }
+
+  const matrix = Array.from({ length: ownOrders.length }, () => {
+    return Array<number>(opponentOrders.length).fill(NaN);
+  });
+  for (const row of analysis["all-rows"]) {
+    const ownIndex = ownIndexByKey.get(orderKey(row["own-order"]));
+    const opponentIndex = opponentIndexByKey.get(orderKey(row["opponent-order"]));
+    if (ownIndex === undefined || opponentIndex === undefined) {
+      return null;
+    }
+    const hasDuplicate = Number.isFinite(matrix[ownIndex][opponentIndex]);
+    if (hasDuplicate) {
+      return null;
+    }
+    matrix[ownIndex][opponentIndex] = row["own-win-rate"];
+  }
+  const hasMissingPayoff = matrix.some((row) => row.some((value) => !Number.isFinite(value)));
+  if (hasMissingPayoff) {
+    return null;
+  }
+  return { "own-orders": ownOrders, "opponent-orders": opponentOrders, matrix };
+}
+
+/** 均衡の正の採用確率だけを表示し、採用確率の大きい順に並べます。 */
+function mixedOrders(
+  orders: readonly (readonly number[])[],
+  probabilities: readonly number[],
+): ThreeBeyMixedOrder[] {
+  return orders
+    .map((order, index) => ({ order: [...order], probability: probabilities[index] }))
+    .filter((entry) => entry.probability > NASH_SUPPORT_TOLERANCE)
+    .sort((left, right) => {
+      const probabilityDifference = right.probability - left.probability;
+      return probabilityDifference || orderKey(left.order).localeCompare(orderKey(right.order));
+    });
+}
+
+/**
+ * 自分がナッシュ均衡、相手が完全ランダムの勝率と、
+ * 自分が完全ランダム、相手がナッシュ均衡の勝率を求めます。
+ *
+ * 相手の均衡上位m件に対する最適応答では、上位m件の元の採用確率の
+ * 比率を維持して正規化します（均等にはしません）。
+ * これによりmがサポート全体を覆ったときは、均衡利得へ一致します。
  */
 export function compareThreeBeyStrategies(
   analysis: ThreeBeyOrderAnalysis,
   requestedOpponentCount: number,
 ): ThreeBeyStrategyComparison | null {
-  const ownRankings = analysis["own-rankings"];
-  const rows = analysis["all-rows"];
-  if (!ownRankings.length || !rows.length) {
+  const payoff = buildPayoffMatrix(analysis);
+  if (!payoff) {
+    return null;
+  }
+  const { matrix } = payoff;
+  const equilibrium: ZeroSumNashEquilibrium | null = solveZeroSumNash(matrix);
+  if (!equilibrium) {
     return null;
   }
 
-  const ownCount = ownRankings.length;
-  const opponentGroups = new Map<string, {
-    order: number[];
-    sum: number;
-    count: number;
-  }>();
-
-  // 相手がある順番で固定した場合の、自分ランダム時の平均勝率を集計します。
-  for (const row of rows) {
-    const key = orderKey(row["opponent-order"]);
-    const group = opponentGroups.get(key);
-    if (group) {
-      group.sum += row["own-win-rate"];
-      group.count += 1;
-      continue;
-    }
-    opponentGroups.set(key, {
-      order: row["opponent-order"],
-      sum: row["own-win-rate"],
-      count: 1,
-    });
-  }
-
-  const opponentRankings: ThreeBeyOpponentRanking[] = [...opponentGroups.values()]
-    .filter((group) => group.count === ownCount)
-    .map((group) => ({
-      "opponent-order": group.order,
-      "average-own-win-rate": group.sum / group.count,
-    }))
-    .sort((left, right) => {
-      const rateDifference = left["average-own-win-rate"] - right["average-own-win-rate"];
-      return rateDifference || orderKey(left["opponent-order"]).localeCompare(
-        orderKey(right["opponent-order"]),
-      );
-    });
-
-  const hasCompleteMatrix = opponentRankings.length === ownCount
-    && rows.length === ownCount * ownCount;
-  if (!hasCompleteMatrix) {
+  const ownMixed = mixedOrders(payoff["own-orders"], equilibrium["own-probabilities"]);
+  const opponentMixed = mixedOrders(payoff["opponent-orders"], equilibrium["opponent-probabilities"]);
+  if (!ownMixed.length || !opponentMixed.length) {
     return null;
   }
+
+  // 相手の均等ランダム戦略に、自分の均衡混合戦略を当てた勝率です。
+  const ownNashVsRandom = matrix.reduce((sum, row, ownIndex) => {
+    const rowMean = row.reduce((total, value) => total + value, 0) / row.length;
+    return sum + rowMean * equilibrium["own-probabilities"][ownIndex];
+  }, 0);
+
+  // 自分の均等ランダム戦略に、相手の均衡混合戦略を当てた勝率です。
+  const randomVsOpponentNash = equilibrium["opponent-probabilities"].reduce(
+    (sum, probability, opponentIndex) => {
+      const columnMean = matrix.reduce((total, row) => total + row[opponentIndex], 0)
+        / matrix.length;
+      return sum + probability * columnMean;
+    },
+    0,
+  );
 
   const opponentCount = Math.min(
-    opponentRankings.length,
+    opponentMixed.length,
     Math.max(1, Math.trunc(requestedOpponentCount) || 1),
   );
-  const topOpponentKeys = new Set(
-    opponentRankings.slice(0, opponentCount).map((entry) => orderKey(entry["opponent-order"])),
-  );
-  const ownTotals = new Map<string, { total: number; count: number }>();
+  const selected = opponentMixed.slice(0, opponentCount);
+  const probabilityTotal = selected.reduce((sum, entry) => sum + entry.probability, 0);
+  const opponentIndexByKey = new Map(payoff["opponent-orders"].map((order, index) => {
+    return [orderKey(order), index];
+  }));
 
-  // 相手上位m通りに対する、各自分順序の期待勝率を求めます。
-  for (const row of rows) {
-    const isTopOpponentOrder = topOpponentKeys.has(orderKey(row["opponent-order"]));
-    if (!isTopOpponentOrder) {
-      continue;
+  let bestRate = -Infinity;
+  let bestOrder: number[] = [];
+  for (let ownIndex = 0; ownIndex < payoff["own-orders"].length; ownIndex += 1) {
+    let ownRate = 0;
+    for (const opponent of selected) {
+      const opponentIndex = opponentIndexByKey.get(orderKey(opponent.order));
+      if (opponentIndex === undefined) {
+        return null;
+      }
+      ownRate += matrix[ownIndex][opponentIndex] * opponent.probability / probabilityTotal;
     }
-    const key = orderKey(row["own-order"]);
-    const current = ownTotals.get(key) ?? { total: 0, count: 0 };
-    current.total += row["own-win-rate"];
-    current.count += 1;
-    ownTotals.set(key, current);
-  }
-
-  let bestOwnOrder: number[] = [];
-  let bestOwnRate = -Infinity;
-  for (const entry of ownRankings) {
-    const total = ownTotals.get(orderKey(entry["own-order"]));
-    if (!total || total.count !== opponentCount) {
-      return null;
-    }
-    const rate = total.total / opponentCount;
-    if (rate > bestOwnRate) {
-      bestOwnRate = rate;
-      bestOwnOrder = entry["own-order"];
+    if (ownRate > bestRate) {
+      bestRate = ownRate;
+      bestOrder = payoff["own-orders"][ownIndex];
     }
   }
 
   return {
-    "own-optimal-vs-random": {
-      "own-order": ownRankings[0]["own-order"],
-      "own-win-rate": ownRankings[0]["average-win-rate"],
-    },
-    "random-vs-opponent-optimal": {
-      "opponent-order": opponentRankings[0]["opponent-order"],
-      "own-win-rate": opponentRankings[0]["average-own-win-rate"],
-    },
-    "own-optimal-vs-opponent-top": {
+    equilibrium,
+    "own-nash-orders": ownMixed,
+    "opponent-nash-orders": opponentMixed,
+    "own-nash-vs-random": { "own-win-rate": ownNashVsRandom },
+    "random-vs-opponent-nash": { "own-win-rate": randomVsOpponentNash },
+    "own-best-response-vs-opponent-top": {
       "opponent-count": opponentCount,
-      "own-order": bestOwnOrder,
-      "own-win-rate": bestOwnRate,
+      "own-order": bestOrder,
+      "own-win-rate": bestRate,
     },
-    "opponent-rankings": opponentRankings,
   };
 }
