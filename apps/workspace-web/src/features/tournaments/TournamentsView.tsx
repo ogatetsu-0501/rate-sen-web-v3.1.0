@@ -226,12 +226,17 @@ export function TournamentsView({
       return;
     }
     const target = tournaments.find((bundle) => {
-      return bundle.tournament["tournament-id"] === editTournamentId;
-    }) ?? tournaments.at(0);
+      return bundle.tournament["tournament-id"] === editTournamentId
+        && (!canEditTournament || canEditTournament(bundle.tournament));
+    }) ?? tournaments.find((bundle) => {
+      return !canEditTournament || canEditTournament(bundle.tournament);
+    });
     if (target) {
       applyEditBundle(target);
+    } else {
+      setEditTournamentId("");
     }
-  }, [tournaments, editTournamentId]);
+  }, [tournaments, editTournamentId, canEditTournament]);
 
   function selectEditTournament(tournamentId: string) {
     const target = tournaments.find((bundle) => bundle.tournament["tournament-id"] === tournamentId);
