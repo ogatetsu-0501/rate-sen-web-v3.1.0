@@ -1,14 +1,15 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { User } from "firebase/auth";
+import type { WorkspaceAccess } from "@shared/types";
 import {
-  hasWorkspaceAccess,
+  loadWorkspaceAccess,
   observeWorkspaceUser,
   signInWorkspace,
   signOutWorkspace,
 } from "@workspace/lib/firebase";
 
 interface AuthGateProps {
-  children: (user: User) => ReactNode;
+  children: (user: User, access: WorkspaceAccess) => ReactNode;
 }
 
 function errorMessage(error: unknown): string {
@@ -24,6 +25,7 @@ function errorMessage(error: unknown): string {
 /** 未認証時には用途を示さない最小限の認証画面だけを表示します。 */
 export function AuthGate({ children }: AuthGateProps) {
   const [user, setUser] = useState<User | null>(null);
+  const [access, setAccess] = useState<WorkspaceAccess | null>(null);
   const [isResolved, setIsResolved] = useState(false);
   const [isCheckingAccess, setIsCheckingAccess] = useState(false);
   const [userId, setUserId] = useState("");
@@ -35,18 +37,20 @@ export function AuthGate({ children }: AuthGateProps) {
     return observeWorkspaceUser((nextUser) => {
       if (!nextUser) {
         setUser(null);
+        setAccess(null);
         setIsResolved(true);
         return;
       }
       setIsCheckingAccess(true);
-      hasWorkspaceAccess(nextUser.uid)
-        .then(async (hasAccess) => {
-          if (!hasAccess) {
+      loadWorkspaceAccess(nextUser.uid)
+        .then(async (nextAccess) => {
+          if (!nextAccess) {
             await signOutWorkspace();
             setError("認証できませんでした。");
             setUser(null);
             return;
           }
+          setAccess(nextAccess);
           setUser(nextUser);
         })
         .catch(async () => {
@@ -78,8 +82,8 @@ export function AuthGate({ children }: AuthGateProps) {
   if (!isResolved || isCheckingAccess) {
     return <main className="gate-shell"><p role="status">確認中…</p></main>;
   }
-  if (user) {
-    return <>{children(user)}</>;
+  if (user && access) {
+    return <>{children(user, access)}</>;
   }
 
   return (
