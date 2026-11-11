@@ -567,9 +567,15 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   }
 
   async function handleDeleteTournament(bundle: TournamentBundle) {
-    assertCanEditTournament(bundle.tournament);
+    const existing = data.tournaments.find((candidate) => {
+      return candidate.tournament["tournament-id"] === bundle.tournament["tournament-id"];
+    });
+    if (!existing) {
+      throw new Error("大会が見つかりません。");
+    }
+    assertCanEditTournament(existing.tournament);
     await runBusy(async () => {
-      const wasFinalized = !!bundle.tournament["finalized-at"];
+      const wasFinalized = !!existing.tournament["finalized-at"];
       let nextData: WorkspaceData = {
         ...data,
         tournaments: data.tournaments.filter((candidate) => {
@@ -665,34 +671,44 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       ? "総当たり順位を確定しました。大会順位を確認して確定してください。"
       : "予選順位を確定し、決勝カードを作成しました。";
     await runBusy(async () => {
-      let updatedBundle: TournamentBundle = { tournament, matches };
+      const protectedTournament: TournamentRecord = {
+        ...tournament,
+        "created-by-uid": existing.tournament["created-by-uid"],
+      };
+      let updatedBundle: TournamentBundle = { tournament: protectedTournament, matches };
       updatedBundle = ensureNextFinalMatch(updatedBundle);
       setData((currentData) => replaceTournamentBundle(currentData, updatedBundle));
     }, successMessage);
   }
 
   async function handleFinalizeTournament(bundle: TournamentBundle) {
-    assertCanEditTournament(bundle.tournament);
+    const existing = data.tournaments.find((candidate) => {
+      return candidate.tournament["tournament-id"] === existing.tournament["tournament-id"];
+    });
+    if (!existing) {
+      throw new Error("大会が見つかりません。");
+    }
+    assertCanEditTournament(existing.tournament);
     await runBusy(async () => {
-      const placements = derivePlacements(bundle.tournament, bundle.matches);
+      const placements = derivePlacements(existing.tournament, existing.matches);
       const expectedPlacementCount = Math.min(
         4,
-        bundle.tournament["participant-ids"].length,
+        existing.tournament["participant-ids"].length,
       );
       if (placements.length !== expectedPlacementCount) {
         throw new Error("決勝トーナメントの結果を確認してください。");
       }
       const timestamp = currentTimestamp();
       const finalizedTournament: TournamentRecord = {
-        ...bundle.tournament,
+        ...existing.tournament,
         "placement-player-ids": placements,
         "finalized-at": timestamp,
         "updated-at": timestamp,
-        revision: bundle.tournament.revision + 1,
+        revision: existing.tournament.revision + 1,
       };
       const nextData = await recalculateWorkspaceInWorker(replaceTournamentBundle(data, {
         tournament: finalizedTournament,
-        matches: bundle.matches,
+        matches: existing.matches,
       }));
       setData(nextData);
     }, "大会を確定し、レートを更新しました。スコアと採用ベイは公開時に月単位で暗号化されます。");
