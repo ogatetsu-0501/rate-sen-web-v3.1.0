@@ -31,6 +31,7 @@ interface MatchEntryViewProps {
   tournaments: TournamentBundle[];
   selectedTournamentId: string;
   isBusy: boolean;
+  canEditTournament?: (tournament: TournamentRecord) => boolean;
   onSelectTournament: (tournamentId: string) => void;
   onSaveMatch: (tournamentId: string, match: MatchRecord) => Promise<void>;
   onFinalizePreliminary: (
@@ -58,6 +59,7 @@ export function MatchEntryView({
   tournaments,
   selectedTournamentId,
   isBusy,
+  canEditTournament,
   onSelectTournament,
   onSaveMatch,
   onFinalizePreliminary,
@@ -66,6 +68,7 @@ export function MatchEntryView({
   const bundle = tournaments.find((item) => {
     return item.tournament["tournament-id"] === selectedTournamentId;
   }) ?? null;
+  const isEditable = !bundle || !canEditTournament || canEditTournament(bundle.tournament);
   const playersById = useMemo(() => {
     return new Map(players.map((player) => [player["management-id"], player]));
   }, [players]);
@@ -313,6 +316,7 @@ export function MatchEntryView({
         </select>
       </label>
 
+      {!isEditable && <p className="field-note">この大会は閲覧専用です。結果の変更はできません。</p>}
       <div className="result-layout">
         <div className="match-list-panel">
           {inputOrderedMatches.map((match, index) => {
@@ -379,6 +383,7 @@ export function MatchEntryView({
                     className={player1Score === score ? "score-button score-button--selected" : "score-button"}
                     type="button"
                     key={score}
+                    disabled={!isEditable}
                     onClick={() => setPlayer1Score(score)}
                   >{score}</button>
                 ))}
@@ -395,6 +400,7 @@ export function MatchEntryView({
                     className={player2Score === score ? "score-button score-button--selected" : "score-button"}
                     type="button"
                     key={score}
+                    disabled={!isEditable}
                     onClick={() => setPlayer2Score(score)}
                   >{score}</button>
                 ))}
@@ -402,11 +408,11 @@ export function MatchEntryView({
             </div>
 
             <label className="check-field">
-              <input type="checkbox" checked={isForfeit} onChange={(event) => setIsForfeit(event.target.checked)} />
+              <input type="checkbox" checked={isForfeit} disabled={!isEditable} onChange={(event) => setIsForfeit(event.target.checked)} />
               <span>不戦試合（予選順位には含め、レート計算から除外）</span>
             </label>
             {!!error && <p className="form-error" role="alert">{error}</p>}
-            <button className="primary-action" type="button" disabled={isBusy} onClick={() => void handleSaveMatch()}>
+            <button className="primary-action" type="button" disabled={isBusy || !isEditable} onClick={() => void handleSaveMatch()}>
               {isBusy ? "保存中…" : "結果を保存して次へ"}
             </button>
           </div>
@@ -422,7 +428,7 @@ export function MatchEntryView({
             <span>{completedPreliminaryCount}/{preliminaryMatches.length}試合</span>
           </div>
           {!bundle.tournament["preliminary-finalized-at"] ? (
-            <button className="secondary-action" type="button" disabled={isBusy} onClick={openPreliminaryFinalization}>
+            <button className="secondary-action" type="button" disabled={isBusy || !isEditable} onClick={openPreliminaryFinalization}>
               {tournamentFormat === "league-only" ? "総当たり順位を確認・確定" : "予選順位を確認・確定"}
             </button>
           ) : (
@@ -463,7 +469,7 @@ export function MatchEntryView({
             <strong>1〜4位を自動確定できます</strong>
             <p>{placements.map((playerId, index) => `${index + 1}位 ${playerName(playersById, playerId)}`).join(" / ")}</p>
           </div>
-          <button className="primary-action" type="button" disabled={isBusy} onClick={() => void onFinalizeTournament(bundle)}>
+          <button className="primary-action" type="button" disabled={isBusy || !isEditable} onClick={() => void onFinalizeTournament(bundle)}>
             大会を確定してレートを更新
           </button>
         </div>
@@ -499,7 +505,7 @@ export function MatchEntryView({
             })}
             <div className="modal-actions">
               <button className="secondary-action" type="button" onClick={() => setIsJankenOpen(false)}>戻る</button>
-              <button className="primary-action" type="button" disabled={isBusy} onClick={() => void finalizePreliminary(bundle.tournament)}>この順で確定</button>
+              <button className="primary-action" type="button" disabled={isBusy || !isEditable} onClick={() => void finalizePreliminary(bundle.tournament)}>この順で確定</button>
             </div>
           </div>
         </div>
