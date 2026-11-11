@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   loadPersonalAccount: vi.fn(),
   loadLinkedPlayers: vi.fn(),
   loadAllPlayersForAdmin: vi.fn(),
-  hasPublicControlAccess: vi.fn(),
+  loadPublicWorkspaceRole: vi.fn(),
   loadPrivateDataKeys: vi.fn(),
   loadDecryptedTournamentData: vi.fn(),
 }));
@@ -16,7 +16,7 @@ vi.mock("@public/lib/firebase", () => ({
   loadPersonalAccount: mocks.loadPersonalAccount,
   loadLinkedPlayers: mocks.loadLinkedPlayers,
   loadAllPlayersForAdmin: mocks.loadAllPlayersForAdmin,
-  hasPublicControlAccess: mocks.hasPublicControlAccess,
+  loadPublicWorkspaceRole: mocks.loadPublicWorkspaceRole,
   loadPrivateDataKeys: mocks.loadPrivateDataKeys,
 }));
 
@@ -56,7 +56,7 @@ describe("useAuthenticatedStatisticsData player scope", () => {
 
   it("管理者は統計でも全プレイヤーを選択できる", async () => {
     const players = [player("001", "A"), player("002", "B")];
-    mocks.hasPublicControlAccess.mockResolvedValue(true);
+    mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
     mocks.loadAllPlayersForAdmin.mockResolvedValue(players);
 
     const { result } = renderHook(() => useAuthenticatedStatisticsData(user, tournamentIndex));
@@ -76,7 +76,7 @@ describe("useAuthenticatedStatisticsData player scope", () => {
       player("001", "A", "viewer-uid"),
       player("002", "B", "viewer-uid"),
     ];
-    mocks.hasPublicControlAccess.mockResolvedValue(false);
+    mocks.loadPublicWorkspaceRole.mockResolvedValue(null);
     mocks.loadPersonalAccount.mockResolvedValue({
       "player-id": "001",
       enabled: true,
@@ -93,4 +93,32 @@ describe("useAuthenticatedStatisticsData player scope", () => {
     act(() => result.current.setSelectedPlayerId("002"));
     expect(result.current.selectedPlayerId).toBe("002");
   });
+  it("通常管理者は自分の公開大会の参加者だけを統計で選べる", async () => {
+    const players = [player("001", "A"), player("002", "B"), player("003", "C")];
+    const index: PublicTournamentIndexEntry[] = [{
+      "tournament-id": "own-tournament",
+      "tournament-name": "自分の大会",
+      "created-by-uid": "viewer-uid",
+      "held-on": "2026-11-11",
+      month: "2026-11",
+      "participant-ids": ["001", "002"],
+      "top-four": [],
+    }, {
+      "tournament-id": "other-tournament",
+      "tournament-name": "別管理者の大会",
+      "created-by-uid": "someone-else",
+      "held-on": "2026-11-11",
+      month: "2026-11",
+      "participant-ids": ["003"],
+      "top-four": [],
+    }];
+    mocks.loadPublicWorkspaceRole.mockResolvedValue("admin");
+    mocks.loadAllPlayersForAdmin.mockResolvedValue(players);
+
+    const { result } = renderHook(() => useAuthenticatedStatisticsData(user, index));
+    await waitFor(() => expect(result.current.linkedPlayers).toHaveLength(2));
+    expect(result.current.linkedPlayers.map((item) => item["management-id"])).toEqual(["001", "002"]);
+    expect(mocks.loadDecryptedTournamentData.mock.calls[0][0]).toEqual([index[0]]);
+  });
+
 });
