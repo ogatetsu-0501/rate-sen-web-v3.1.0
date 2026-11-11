@@ -87,13 +87,17 @@ function mixedOrders(
 export function compareThreeBeyStrategies(
   analysis: ThreeBeyOrderAnalysis,
   requestedOpponentCount: number,
+  previousEquilibrium?: ZeroSumNashEquilibrium,
 ): ThreeBeyStrategyComparison | null {
   const payoff = buildPayoffMatrix(analysis);
   if (!payoff) {
     return null;
   }
   const { matrix } = payoff;
-  const equilibrium: ZeroSumNashEquilibrium | null = solveZeroSumNash(matrix);
+  // 上位mだけを変える場合は、計算済みの均衡を再利用します。
+  // 均衡計算は行列全体に依存するため、同じ分析結果からのみ渡してください。
+  const equilibrium: ZeroSumNashEquilibrium | null =
+    previousEquilibrium ?? solveZeroSumNash(matrix);
   if (!equilibrium) {
     return null;
   }
