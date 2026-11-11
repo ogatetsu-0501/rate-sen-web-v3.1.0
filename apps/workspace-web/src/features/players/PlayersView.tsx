@@ -129,7 +129,7 @@ export function PlayersView({
       if (needsNewLogin && hasInitialPassword && password !== passwordConfirmation) {
         throw new Error("パスワード確認が一致していません。");
       }
-      onSaveDraft(player, buildCredential(player));
+      await onSaveDraft(player, buildCredential(player));
       setSelectedPlayerId(player["management-id"]);
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "下書きを保存できませんでした。");
@@ -160,7 +160,7 @@ export function PlayersView({
       })
     : [];
 
-  function handleDeleteDraft() {
+  async function handleDeleteDraft() {
     if (!selectedPlayer) {
       return;
     }
@@ -183,8 +183,12 @@ export function PlayersView({
       return;
     }
 
-    onDeleteDraft(selectedPlayer["management-id"]);
-    resetForNewPlayer();
+    try {
+      await onDeleteDraft(selectedPlayer["management-id"]);
+      resetForNewPlayer();
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "選手を削除できませんでした。");
+    }
   }
 
   return (
