@@ -1,4 +1,5 @@
 import { PRELIMINARY_GROUPS } from "@shared/constants";
+import { leagueCapacitiesFor } from "./league";
 import type {
   FinalsAdvanceCounts,
   FinalsAdvanceMode,
@@ -10,14 +11,25 @@ import type {
 export function defaultFinalsAdvanceCounts(
   leagueCount: PreliminaryLeagueCount,
   mode: FinalsAdvanceMode,
+  participantCount = 24,
 ): FinalsAdvanceCounts {
+  let preset: FinalsAdvanceCounts;
   if (leagueCount === 1) {
-    return { A: 4 };
+    preset = { A: 4 };
+  } else if (leagueCount === 2) {
+    preset = mode === "balanced" ? { A: 4, B: 4 } : { A: 5, B: 3 };
+  } else {
+    preset = mode === "balanced" ? { A: 3, B: 3, C: 3 } : { A: 6, B: 3, C: 3 };
   }
-  if (leagueCount === 2) {
-    return mode === "balanced" ? { A: 4, B: 4 } : { A: 5, B: 3 };
+
+  // 従来のA6などの空き枠はBYEです。参加人数が少なくてもデフォルトの組み合わせを維持します。
+  const capacities = leagueCapacitiesFor(participantCount, leagueCount);
+  const counts: FinalsAdvanceCounts = {};
+  for (let index = 0; index < leagueCount; index += 1) {
+    const group = PRELIMINARY_GROUPS[index];
+    counts[group] = Math.min(capacities[index] ?? 0, preset[group] ?? 0);
   }
-  return mode === "balanced" ? { A: 3, B: 3, C: 3 } : { A: 6, B: 3, C: 3 };
+  return counts;
 }
 
 /** 既存大会に設定がない場合、現在の方式に対応する既定値を返します。 */
@@ -26,6 +38,7 @@ export function finalsAdvanceCounts(tournament: TournamentRecord): FinalsAdvance
     ?? defaultFinalsAdvanceCounts(
       tournament["preliminary-league-count"],
       tournament["finals-advance-mode"],
+      tournament["participant-ids"].length,
     );
 }
 
@@ -38,6 +51,7 @@ export function hasCustomFinalsAdvanceCounts(tournament: TournamentRecord): bool
   const defaults = defaultFinalsAdvanceCounts(
     tournament["preliminary-league-count"],
     tournament["finals-advance-mode"],
+    tournament["participant-ids"].length,
   );
   return PRELIMINARY_GROUPS.some((groupName) => {
     return (configured[groupName] ?? 0) !== (defaults[groupName] ?? 0);
