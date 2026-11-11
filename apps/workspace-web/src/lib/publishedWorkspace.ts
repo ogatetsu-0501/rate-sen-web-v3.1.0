@@ -32,7 +32,11 @@ async function fetchOptionalJson<T>(path: string): Promise<T | null> {
   if (!response.ok) {
     throw new Error(`公開済みデータを取得できませんでした (${response.status})。`);
   }
-  return response.json() as Promise<T>;
+  const parsed: unknown = await response.json();
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`公開データ ${path} の形式が不正です。`);
+  }
+  return parsed as T;
 }
 
 /** 選手画面の確認用に、公開中のrating-state.jsonだけをキャッシュ無しで取得します。 */
@@ -129,7 +133,13 @@ async function readPublishedHeaders(): Promise<{
   if (!index || !ratingState) {
     throw new Error("大会一覧とレートデータが片方だけ存在します。公開データを確認してください。");
   }
-  const isValidIndex = Array.isArray(index.tournaments) && index.version === 1;
+  const isValidIndex = index.version === 1
+    && Array.isArray(index.tournaments)
+    && index.tournaments.every((entry) => {
+      return !!entry
+        && typeof entry["tournament-id"] === "string"
+        && typeof entry.month === "string";
+    });
   const isValidRatings = ratingState.version === 1
     && !!ratingState.players
     && typeof ratingState.players === "object"
