@@ -59,6 +59,8 @@ function reconstructBundle(
     "tournament-id": tournamentId,
     "tournament-name": publicEntry["tournament-name"],
     "created-by-uid": publicEntry["created-by-uid"],
+    "owner-uid": publicEntry["owner-uid"],
+    "manager-uids": publicEntry["manager-uids"],
     "held-on": publicEntry["held-on"],
     "participant-ids": [...publicEntry["participant-ids"]],
     "tournament-format": publicEntry["tournament-format"] ?? "league-and-tournament",
