@@ -239,9 +239,6 @@ export function TournamentsView({
       setError("この大会は閲覧専用です。");
       return;
     }
-    const target = tournaments.find((bundle) => {
-      return bundle.tournament["tournament-id"] === tournamentId;
-    });
     if (target) {
       applyEditBundle(target);
     }
