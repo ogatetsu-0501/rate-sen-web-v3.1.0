@@ -1,0 +1,138 @@
+import { useEffect, useRef, useState } from "react";
+import type { PartsData } from "@shared/types";
+import type {
+  BattleAnalysisBatch,
+  ThreeBeyDecks,
+  ThreeBeyOrderAnalysis,
+  ThreeBeyStrategyComparison,
+} from "./types";
+import type { ThreeBeyWorkerResponse } from "./threeBeyWorkerTypes";
+
+interface ThreeBeyWorkerState {
+  analysis: ThreeBeyOrderAnalysis | null;
+  basis: ThreeBeyStrategyComparison | null;
+  comparison: ThreeBeyStrategyComparison | null;
+  "is-calculating": boolean;
+  error: string;
+}
+
+const EMPTY_STATE: ThreeBeyWorkerState = {
+  analysis: null,
+  basis: null,
+  comparison: null,
+  "is-calculating": false,
+  error: "",
+};
+
+/**
+ * Workerの生成・終了と計算結果の状態を管理するReactフックです。
+ * ベイの構成や集計データが変わったら古いWorkerを終了し、結果の混入を防ぎます。
+ * 上位mの変更は同じWorkerに送り、キャッシュ済みの均衡を再利用します。
+ */
+export function useThreeBeyAnalysisWorker(
+  decks: ThreeBeyDecks,
+  parts: PartsData,
+  batches: BattleAnalysisBatch[],
+  targetPoints: number | null,
+  canCalculate: boolean,
+  opponentTopCount: number,
+): ThreeBeyWorkerState {
+  const [state, setState] = useState<ThreeBeyWorkerState>(EMPTY_STATE);
+  const workerRef = useRef<Worker | null>(null);
+  const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    if (!canCalculate || targetPoints === null) {
+      workerRef.current?.terminate();
+      workerRef.current = null;
+      setState(EMPTY_STATE);
+      return;
+    }
+
+    // Viteのmodule workerはビルド時に別JSとして出力されます。
+    const worker = new Worker(new URL("./threeBeyAnalysis.worker.ts", import.meta.url), {
+      type: "module",
+    });
+    workerRef.current = worker;
+    requestIdRef.current += 1;
+    setState({ ...EMPTY_STATE, "is-calculating": true });
+
+    worker.onmessage = (event: MessageEvent<ThreeBeyWorkerResponse>) => {
+      if (workerRef.current !== worker) {
+        return;
+      }
+      const response = event.data;
+      if (response.type === "calculation-error") {
+        setState({ ...EMPTY_STATE, error: response.message });
+        return;
+      }
+      if (response.type === "calculated") {
+        setState({
+          analysis: response.analysis,
+          basis: response.comparison,
+          comparison: response.comparison,
+          "is-calculating": false,
+          error: "",
+        });
+        return;
+      }
+      if (response["request-id"] === requestIdRef.current) {
+        setState((current) => ({
+          ...current,
+          comparison: response.comparison,
+        }));
+      }
+    };
+
+    worker.onerror = () => {
+      if (workerRef.current === worker) {
+        setState({
+          ...EMPTY_STATE,
+          error: "計算Workerでエラーが発生しました。構成を変更して再試行してください。",
+        });
+      }
+    };
+
+    worker.postMessage({
+      type: "calculate",
+      decks,
+      parts,
+      batches,
+      "target-points": targetPoints,
+    });
+
+    // 中断時は実行中の計算も止めます。古いWorkerの応答は採用しません。
+    return () => {
+      worker.terminate();
+      if (workerRef.current === worker) {
+        workerRef.current = null;
+      }
+    };
+  }, [batches, canCalculate, decks, parts, targetPoints]);
+
+  useEffect(() => {
+    const worker = workerRef.current;
+    if (!worker || !state.basis || !Number.isInteger(opponentTopCount)) {
+      return;
+    }
+    const maxCount = state.basis["opponent-nash-orders"].length;
+    const isValidCount = opponentTopCount >= 1 && opponentTopCount <= maxCount;
+    if (!isValidCount) {
+      setState((current) => ({ ...current, comparison: null }));
+      return;
+    }
+    if (opponentTopCount === 1) {
+      setState((current) => ({ ...current, comparison: current.basis }));
+      return;
+    }
+
+    requestIdRef.current += 1;
+    worker.postMessage({
+      type: "change-top-count",
+      "request-id": requestIdRef.current,
+      count: opponentTopCount,
+    });
+  }, [opponentTopCount, state.basis]);
+
+  return state;
+}
