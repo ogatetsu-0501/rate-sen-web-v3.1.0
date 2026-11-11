@@ -29,7 +29,15 @@ const forbiddenTerms = [
 
 for (const filePath of publicFiles) {
   const content = await readFile(filePath, "utf8");
-  const forbiddenTerm = forbiddenTerms.find((term) => content.includes(term));
+  // 公開サイトで自分の管理ロールを確認する最小限の照会だけを許可します。
+  // 管理画面の実装やFirestore書込み権限を公開ソースへ持ち込むことは引き続き禁止です。
+  const isRoleReadModule = filePath.endsWith(join("lib", "firebase", "personalData.ts"));
+  const forbiddenTerm = forbiddenTerms.find((term) => {
+    if (term === "control-users" && isRoleReadModule) {
+      return false;
+    }
+    return content.includes(term);
+  });
   if (forbiddenTerm) {
     throw new Error(`公開ソースに運営用要素が混入しています: ${forbiddenTerm}`);
   }
