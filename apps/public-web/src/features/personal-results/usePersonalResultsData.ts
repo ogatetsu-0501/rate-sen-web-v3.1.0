@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import type { PlayerRecord, PublicTournamentIndexEntry } from "@shared/types";
+import { canManageTournamentByUid } from "@shared/access";
 import {
   loadPublicWorkspaceRole,
   loadAllPlayersForAdmin,
@@ -54,7 +55,7 @@ export function usePersonalResultsData(
 
     void loadPublicWorkspaceRole(user.uid).then(async (role) => {
       const managedTournaments = role === "admin"
-        ? tournaments.filter((entry) => entry["created-by-uid"] === user.uid)
+        ? tournaments.filter((entry) => canManageTournamentByUid(user.uid, entry))
         : tournaments;
       const participantIds = new Set(
         managedTournaments.flatMap((entry) => entry["participant-ids"]),
