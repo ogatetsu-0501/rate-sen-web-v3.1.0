@@ -259,10 +259,17 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     if (existing && !canEditPlayer(access, existing)) {
       throw new Error("この選手の編集権限がありません。");
     }
-    const ownedPlayer: PlayerRecord = {
-      ...player,
-      "created-by-uid": existing?.["created-by-uid"] ?? access.uid,
-    };
+    const ownedPlayer: PlayerRecord = { ...player };
+    if (existing) {
+      // 旧選手は所有者未設定のまま保持し、勝手に作成者を付け替えません。
+      if (!existing["created-by-uid"]) {
+        delete ownedPlayer["created-by-uid"];
+      } else {
+        ownedPlayer["created-by-uid"] = existing["created-by-uid"];
+      }
+    } else {
+      ownedPlayer["created-by-uid"] = access.uid;
+    }
     await runBusy(async () => {
       const hasExistingPlayer = !!existing;
       const players = hasExistingPlayer
