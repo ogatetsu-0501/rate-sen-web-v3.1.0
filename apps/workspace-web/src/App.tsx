@@ -18,7 +18,7 @@ export default function App() {
   }
   return (
     <AuthGate>
-      {(user, access) => <WorkspaceShell user={user} access={access} />}
+      {(user, access) => <WorkspaceShell key={user.uid} user={user} access={access} />}
     </AuthGate>
   );
 }
