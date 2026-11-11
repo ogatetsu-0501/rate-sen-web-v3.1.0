@@ -141,7 +141,8 @@ export function compareThreeBeyStrategies(
       }
       ownRate += matrix[ownIndex][opponentIndex] * opponent.probability / probabilityTotal;
     }
-    if (ownRate > bestRate) {
+    // 浮動小数点の丸め誤差で、ほぼ同率の出し順が入れ替わることを防ぎます。
+    if (ownRate > bestRate + 1e-8) {
       bestRate = ownRate;
       bestOrder = payoff["own-orders"][ownIndex];
     }
