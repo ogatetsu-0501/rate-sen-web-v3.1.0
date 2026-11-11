@@ -87,4 +87,57 @@ describe("TournamentsView", () => {
     expect(created?.tournament["preliminary-groups"].B).toHaveLength(4);
     expect(created?.matches.length).toBeGreaterThan(0);
   });
+  it("作成時に決勝進出枠・3位決定戦・ベイ情報収集を大会ごとに設定する", async () => {
+    const onCreate = vi.fn(async (_bundle: TournamentBundle) => {});
+    render(
+      <TournamentsView
+        players={players(8)}
+        ratingStates={{}}
+        tournaments={[]}
+        isBusy={false}
+        onCreate={onCreate}
+        onOpen={vi.fn()}
+        onDelete={vi.fn(async () => {})}
+        onUpdate={vi.fn(async () => {})}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "自由進出大会" } });
+    selectParticipants(8);
+    const countSelect = screen.getByLabelText("Aリーグ：決勝進出数") as HTMLSelectElement;
+    expect(countSelect.value).toBe("4");
+    fireEvent.change(countSelect, { target: { value: "2" } });
+    fireEvent.click(screen.getByLabelText("決勝トーナメントで3位決定戦を行う"));
+    fireEvent.click(screen.getByLabelText("ベイのデータを収集する（採用3ベイ登録・パーツ統計）"));
+    fireEvent.click(screen.getByRole("button", { name: "配置を確定して大会を作成" }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+    const created = onCreate.mock.calls[0][0].tournament;
+    expect(created["finals-advance-counts"]).toEqual({ A: 2 });
+    expect(created["finals-third-place-match"]).toBe(false);
+    expect(created["collect-bey-data"]).toBe(false);
+  });
+
+  it("作成時の進出数が既定のままなら固定トーナメント配置を維持する", async () => {
+    const onCreate = vi.fn(async (_bundle: TournamentBundle) => {});
+    render(
+      <TournamentsView
+        players={players(8)}
+        ratingStates={{}}
+        tournaments={[]}
+        isBusy={false}
+        onCreate={onCreate}
+        onOpen={vi.fn()}
+        onDelete={vi.fn(async () => {})}
+        onUpdate={vi.fn(async () => {})}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "標準大会" } });
+    selectParticipants(8);
+    fireEvent.click(screen.getByRole("button", { name: "配置を確定して大会を作成" }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+    const created = onCreate.mock.calls[0][0].tournament;
+    expect(created["finals-advance-counts"]).toBeUndefined();
+    expect(created["finals-third-place-match"]).toBe(true);
+    expect(created["collect-bey-data"]).toBe(true);
+  });
+
 });
