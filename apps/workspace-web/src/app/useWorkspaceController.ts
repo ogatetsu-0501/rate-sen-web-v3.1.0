@@ -428,7 +428,7 @@ export function useWorkspaceController() {
           : baseResetBundle;
         let nextData = replaceTournamentBundle(data, resetBundle);
         if (wasFinalized) {
-          nextData = recalculateWorkspaceData(nextData);
+          nextData = await recalculateWorkspaceInWorker(nextData);
         }
         setData(nextData);
         setSelectedTournamentId(resetTournament["tournament-id"]);
@@ -465,7 +465,7 @@ export function useWorkspaceController() {
         matches: targetBundle.matches,
       });
       if (wasFinalized && dateChanged) {
-        nextData = recalculateWorkspaceData(nextData);
+        nextData = await recalculateWorkspaceInWorker(nextData);
       }
       setData(nextData);
     }, successMessage);
@@ -503,7 +503,7 @@ export function useWorkspaceController() {
         }),
       };
       if (wasFinalized) {
-        nextData = recalculateWorkspaceData(nextData);
+        nextData = await recalculateWorkspaceInWorker(nextData);
       }
       setData(nextData);
       if (selectedTournamentId === bundle.tournament["tournament-id"]) {
@@ -560,7 +560,7 @@ export function useWorkspaceController() {
             revision: updatedBundle.tournament.revision + 1,
           },
         };
-        const nextData = recalculateWorkspaceData(replaceTournamentBundle(data, updatedBundle));
+        const nextData = await recalculateWorkspaceInWorker(replaceTournamentBundle(data, updatedBundle));
         setData(nextData);
         return;
       }
@@ -607,7 +607,7 @@ export function useWorkspaceController() {
         "updated-at": timestamp,
         revision: bundle.tournament.revision + 1,
       };
-      const nextData = recalculateWorkspaceData(replaceTournamentBundle(data, {
+      const nextData = await recalculateWorkspaceInWorker(replaceTournamentBundle(data, {
         tournament: finalizedTournament,
         matches: bundle.matches,
       }));
@@ -689,24 +689,32 @@ export function useWorkspaceController() {
     }, "静的JSONとFirestoreから端末保存データを復元しました。");
   }
 
-  function handleGenerateStatistics(settings: StatisticsTopNSettings) {
+  async function handleGenerateStatistics(settings: StatisticsTopNSettings) {
     if (!partsData) {
       setError("パーツマスターを読み込めていません。");
       return;
     }
-    const draft = {
-      "source-key": statisticsSourceKey(data.tournaments, partsData),
-      data: buildPublicStatisticsData(
+    setIsBusy(true);
+    setError("");
+    setStatus("");
+    try {
+      // 統計算出中も画面操作を止めず、終了した結果だけを下書きへ保存します。
+      const sourceKey = statisticsSourceKey(data.tournaments, partsData);
+      const statistics = await generateStatisticsInWorker(
         data.tournaments,
         partsData,
         settings,
         currentTimestamp(),
-      ),
-    };
-    saveStatisticsDraft(draft);
-    setStatisticsDraft(draft);
-    setError("");
-    setStatus("公開用の統計データを生成しました。「公開」からHostingへ反映できます。");
+      );
+      const draft = { "source-key": sourceKey, data: statistics };
+      saveStatisticsDraft(draft);
+      setStatisticsDraft(draft);
+      setStatus("公開用の統計データを生成しました。「公開」からHostingへ反映できます。");
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "統計データを生成できませんでした。");
+    } finally {
+      setIsBusy(false);
+    }
   }
 
   async function handleRepublishTournamentStaticData(
@@ -723,7 +731,7 @@ export function useWorkspaceController() {
     setIsBusy(true);
     setError("");
     try {
-      const publishData = data["rating-state"] ? data : recalculateWorkspaceData(data);
+      const publishData = data["rating-state"] ? data : await recalculateWorkspaceInWorker(data);
       const ratingState = publishData["rating-state"];
       if (!ratingState) {
         throw new Error("レート状態を生成できませんでした。");
@@ -768,7 +776,7 @@ export function useWorkspaceController() {
     setIsBusy(true);
     setError("");
     try {
-      const publishData = data["rating-state"] ? data : recalculateWorkspaceData(data);
+      const publishData = data["rating-state"] ? data : await recalculateWorkspaceInWorker(data);
       const ratingState = publishData["rating-state"];
       if (!ratingState) {
         throw new Error("レート状態を生成できませんでした。");
