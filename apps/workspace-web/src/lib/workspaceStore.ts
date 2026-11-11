@@ -30,7 +30,28 @@ function openDatabase(): Promise<IDBDatabase> {
   });
 }
 
-/** 大会運営の作業状態をこのブラウザのIndexedDBから復元します。 */
+/** 保存されている大会・選手が揃っているか検証し、旧型だけを補正します。 */
+function normalizeStoredWorkspace(stored: Partial<WorkspaceData>): WorkspaceData {
+  const hasValidNotices = stored.notices === undefined || Array.isArray(stored.notices);
+  const hasInvalidCollections = !Array.isArray(stored.players)
+    || !Array.isArray(stored.tournaments)
+    || !hasValidNotices;
+  if (hasInvalidCollections) {
+    throw new Error("端末内の大会下書きが破損しています。保存値は変更していません。");
+  }
+  return {
+    players: stored.players as WorkspaceData["players"],
+    tournaments: stored.tournaments as WorkspaceData["tournaments"],
+    notices: stored.notices ?? [],
+    "rating-state": stored["rating-state"] ?? null,
+  };
+}
+
+/**
+ * 大会運営の作業状態を管理者UIDごとのキーから読み込みます。
+ * 旧共通キーは初回のスーパー管理者だけが、一つのトランザクション内で移動します。
+ * 移動後は旧キーを削除し、次の管理者に未公開データが見えないようにします。
+ */
 export async function loadWorkspaceDraft(
   accountUid: string,
   canMigrateLegacy = false,
@@ -38,63 +59,57 @@ export async function loadWorkspaceDraft(
   const database = await openDatabase();
   try {
     return await new Promise<WorkspaceData | null>((resolve, reject) => {
-      const transaction = database.transaction(STORE_NAME, "readonly");
+      const transaction = database.transaction(
+        STORE_NAME,
+        canMigrateLegacy ? "readwrite" : "readonly",
+      );
       const store = transaction.objectStore(STORE_NAME);
+      let loaded: WorkspaceData | null = null;
+
+      transaction.addEventListener("complete", () => resolve(loaded));
+      transaction.addEventListener("error", () => {
+        reject(transaction.error ?? new Error("端末内データを読み込めませんでした。"));
+      });
+      transaction.addEventListener("abort", () => {
+        reject(transaction.error ?? new Error("端末内データの復元が中断されました。"));
+      });
+
       const request = store.get(draftKey(accountUid));
       request.addEventListener("success", () => {
-        const stored = request.result as Partial<WorkspaceData> | undefined;
-        if (!stored) {
-          if (!canMigrateLegacy) {
-            resolve(null);
+        try {
+          const stored = request.result as Partial<WorkspaceData> | undefined;
+          if (stored) {
+            loaded = normalizeStoredWorkspace(stored);
             return;
           }
-          // 従来のアカウント共通下書きはスーパー管理者だけが移行できます。
+          if (!canMigrateLegacy) {
+            return;
+          }
+
           const legacyRequest = store.get(LEGACY_KEY);
           legacyRequest.addEventListener("success", () => {
-            const legacy = legacyRequest.result as Partial<WorkspaceData> | undefined;
-            if (!legacy) {
-              resolve(null);
-              return;
+            try {
+              const legacy = legacyRequest.result as Partial<WorkspaceData> | undefined;
+              if (!legacy) {
+                return;
+              }
+              loaded = normalizeStoredWorkspace(legacy);
+              // 新キーへの移動と旧キーの削除は同時コミットです。
+              store.put(structuredClone(loaded), draftKey(accountUid));
+              store.delete(LEGACY_KEY);
+            } catch (error) {
+              transaction.abort();
+              reject(error);
             }
-            const isValidLegacy = Array.isArray(legacy.players)
-              && Array.isArray(legacy.tournaments)
-              && (legacy.notices === undefined || Array.isArray(legacy.notices));
-            if (!isValidLegacy) {
-              reject(new Error("従来の端末下書きが破損しています。保存値は変更していません。"));
-              return;
-            }
-            resolve({
-              players: legacy.players as WorkspaceData["players"],
-              tournaments: legacy.tournaments as WorkspaceData["tournaments"],
-              notices: legacy.notices ?? [],
-              "rating-state": legacy["rating-state"] ?? null,
-            });
           });
-          legacyRequest.addEventListener("error", () => {
-            reject(legacyRequest.error ?? new Error("従来の端末下書きを読み込めませんでした。"));
-          });
-          return;
+        } catch (error) {
+          transaction.abort();
+          reject(error);
         }
-        // 保存済みデータが存在する場合は、構造の破損を空データに変換しません。
-        // 旧バージョンの下書きにnoticesがない場合のみ空配列へ移行します。
-        // 明示的なnullや不正な型は、データ破損として扱います。
-        const hasValidNotices = stored.notices === undefined || Array.isArray(stored.notices);
-        const hasInvalidCollections = !Array.isArray(stored.players)
-          || !Array.isArray(stored.tournaments)
-          || !hasValidNotices;
-        if (hasInvalidCollections) {
-          reject(new Error("端末内の大会下書きが破損しています。保存値は変更していません。"));
-          return;
-        }
-        resolve({
-          // 上の形式チェック後は配列であることが確定しています。
-          players: stored.players as WorkspaceData["players"],
-          tournaments: stored.tournaments as WorkspaceData["tournaments"],
-          notices: stored.notices ?? [],
-          "rating-state": stored["rating-state"] ?? null,
-        });
       });
-      request.addEventListener("error", () => reject(request.error ?? new Error("端末内データを読み込めませんでした。")));
+      request.addEventListener("error", () => {
+        reject(request.error ?? new Error("端末内データを読み込めませんでした。"));
+      });
     });
   } finally {
     database.close();
