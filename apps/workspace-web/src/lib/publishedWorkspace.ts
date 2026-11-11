@@ -58,6 +58,7 @@ function reconstructBundle(
   const tournament: TournamentRecord = {
     "tournament-id": tournamentId,
     "tournament-name": publicEntry["tournament-name"],
+    "created-by-uid": publicEntry["created-by-uid"],
     "held-on": publicEntry["held-on"],
     "participant-ids": [...publicEntry["participant-ids"]],
     "tournament-format": publicEntry["tournament-format"] ?? "league-and-tournament",
