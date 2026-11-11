@@ -1,6 +1,7 @@
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import type {
   FinalsAdvanceMode,
+  FinalsAdvanceCounts,
   PreliminaryLeagueCount,
   PreliminaryMatchCountsByLeagueSize,
   TournamentFormat,
@@ -13,6 +14,7 @@ import {
   preliminaryLeagueSizeKey,
 } from "@core/index";
 import { preliminaryLeagueDisplayName } from "./preliminaryDisplay";
+import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 
 export const LEAGUE_COUNT_OPTIONS: PreliminaryLeagueCount[] = [1, 2, 3];
 
@@ -21,6 +23,26 @@ export const TOURNAMENT_FORMAT_LABELS: Record<TournamentFormat, string> = {
   "league-only": "総当たりのみ",
   "tournament-only": "トーナメントのみ",
 };
+
+/**
+ * 初期値と異なる進出枠のみ大会に保存します。
+ * 未指定の大会は従来の固定トーナメント配置を維持できます。
+ */
+export function configuredFinalsAdvanceCounts(
+  leagueCount: PreliminaryLeagueCount,
+  mode: FinalsAdvanceMode,
+  participantCount: number,
+  selections: FinalsAdvanceCounts,
+): FinalsAdvanceCounts | undefined {
+  const defaults = defaultFinalsAdvanceCounts(leagueCount, mode, participantCount);
+  const groups = PRELIMINARY_GROUPS.slice(0, leagueCount);
+  const counts: FinalsAdvanceCounts = {};
+  for (const group of groups) {
+    counts[group] = selections[group] ?? defaults[group] ?? 0;
+  }
+  const hasCustomCount = groups.some((group) => counts[group] !== (defaults[group] ?? 0));
+  return hasCustomCount ? counts : undefined;
+}
 
 export function createTournamentId(heldOn: string): string {
   const datePart = heldOn.replaceAll("-", "") || "undated";
