@@ -48,7 +48,8 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
   const [rankingLimit, setRankingLimit] = useState(INITIAL_RANKING_COUNT);
   const [showAllCombinations, setShowAllCombinations] = useState(false);
   const [combinationPage, setCombinationPage] = useState(0);
-  const [opponentTopCountInput, setOpponentTopCountInput] = useState("10");
+  const [opponentTopCountInput, setOpponentTopCountInput] = useState("1");
+  const [showAllNashOrders, setShowAllNashOrders] = useState(false);
 
   const partById = useMemo(
     () => new Map(parts.parts.map((part) => [part["part-id"], part])),
@@ -125,19 +126,29 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
     return bey.parts.map((id) => partById.get(id)?.name ?? id).join(" / ");
   }
 
-  // 対戦データが揃っているときだけ、勝率行列を戦略比較に再利用します。
-  const availableOpponentOrders = analysis?.["own-rankings"].length ?? 0;
+  // 出し順表が変わった場合だけ、双方のナッシュ均衡を求めます。
+  const nashBasis = useMemo(() => {
+    if (!analysis) {
+      return null;
+    }
+    return compareThreeBeyStrategies(analysis, 1);
+  }, [analysis]);
+
+  const opponentSupportCount = nashBasis?.["opponent-nash-orders"].length ?? 0;
   const opponentTopCount = Number(opponentTopCountInput);
   const hasValidOpponentTopCount = !!opponentTopCountInput.trim()
     && Number.isInteger(opponentTopCount)
     && opponentTopCount >= 1
-    && opponentTopCount <= availableOpponentOrders;
+    && opponentTopCount <= opponentSupportCount;
   const strategyComparison = useMemo(() => {
     if (!analysis || !hasValidOpponentTopCount) {
       return null;
     }
+    if (opponentTopCount === 1) {
+      return nashBasis;
+    }
     return compareThreeBeyStrategies(analysis, opponentTopCount);
-  }, [analysis, hasValidOpponentTopCount, opponentTopCount]);
+  }, [analysis, hasValidOpponentTopCount, nashBasis, opponentTopCount]);
 
   const maxPage = Math.max(1, Math.ceil((analysis?.["all-rows"].length ?? 0) / ROWS_PER_PAGE));
   const shownRows = analysis?.["all-rows"].slice(
@@ -254,74 +265,141 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
           {!!analysis["own-rankings"].length && (
             <>
               <section className="battle-analysis__strategy-comparison">
-                <h3>ランダム・最適戦略の勝率比較</h3>
+                <h3>ナッシュ均衡・完全ランダム・最適応答の比較</h3>
                 <p>
-                  完全ランダムは、ルールに従う各出し順を同じ確率で選ぶことを意味します。
-                  相手の最適解は、自分が完全ランダムに選ぶ場合の勝率を最も低くする相手順です。
+                  「最適」は、双方が相手に出し順を読まれても一方的に勝率を改善されない
+                  <strong>混合戦略のナッシュ均衡</strong>です。
+                  各ベイ順を何％で採用するかの確率として表示します。
                 </p>
+
+                {!!nashBasis && (
+                  <>
+                    <div className="battle-analysis__prediction">
+                      <div>
+                        <small>双方ナッシュ均衡時の自分の勝率</small>
+                        <strong>{percentage(nashBasis.equilibrium["own-win-rate"])}</strong>
+                      </div>
+                      <div>
+                        <small>ナッシュ均衡の搾取可能性（誤差）</small>
+                        <strong>{nashBasis.equilibrium["exploitability-points"].toFixed(6)}pt</strong>
+                      </div>
+                    </div>
+                    <p>
+                      自分の均衡採用候補：{nashBasis["own-nash-orders"].length}通り ／
+                      相手の均衡採用候補：{opponentSupportCount}通り
+                    </p>
+                  </>
+                )}
+
+                {!nashBasis && (
+                  <p role="status">
+                    均衡の数値検証に失敗したため、根拠のない最適戦略は表示しません。
+                  </p>
+                )}
+
                 <label className="battle-analysis__strategy-count">
-                  相手の最適解 上位mパターン
+                  相手のナッシュ均衡 上位mパターン
                   <input
                     type="number"
                     min={1}
-                    max={availableOpponentOrders}
+                    max={opponentSupportCount}
                     value={opponentTopCountInput}
                     onChange={(event) => setOpponentTopCountInput(event.target.value)}
                     aria-label="相手の上位パターン数"
+                    disabled={!nashBasis}
                   />
-                  <small>1〜{availableOpponentOrders}通り</small>
+                  <small>採用確率の高い順に1〜{opponentSupportCount}通り</small>
                 </label>
-                {!hasValidOpponentTopCount && (
+                {!hasValidOpponentTopCount && !!nashBasis && (
                   <p className="form-error" role="alert">
-                    相手の上位パターン数は1〜{availableOpponentOrders}の整数で指定してください。
+                    相手の上位パターン数は1〜{opponentSupportCount}の整数で指定してください。
                   </p>
                 )}
+
                 {!!strategyComparison && (
-                  <div className="table-scroll">
-                    <table className="ranking-table">
-                      <thead>
-                        <tr>
-                          <th>比較条件</th>
-                          <th>自分の出し順</th>
-                          <th>相手の出し順</th>
-                          <th>自分の勝率</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr>
-                          <th scope="row">相手：完全ランダム／自分：最適</th>
-                          <td>{formatOrder(strategyComparison["own-optimal-vs-random"]["own-order"], 0)}</td>
-                          <td>全{availableOpponentOrders}通りを均等抽選</td>
-                          <td>{percentage(strategyComparison["own-optimal-vs-random"]["own-win-rate"])}</td>
-                        </tr>
-                        <tr>
-                          <th scope="row">相手：最適／自分：完全ランダム</th>
-                          <td>全{availableOpponentOrders}通りを均等抽選</td>
-                          <td>{formatOrder(strategyComparison["random-vs-opponent-optimal"]["opponent-order"], 3)}</td>
-                          <td>{percentage(strategyComparison["random-vs-opponent-optimal"]["own-win-rate"])}</td>
-                        </tr>
-                        <tr>
-                          <th scope="row">
-                            相手：上位{strategyComparison["own-optimal-vs-opponent-top"]["opponent-count"]}通り／自分：最適応答
-                          </th>
-                          <td>{formatOrder(strategyComparison["own-optimal-vs-opponent-top"]["own-order"], 0)}</td>
-                          <td>相手の上位{strategyComparison["own-optimal-vs-opponent-top"]["opponent-count"]}通りを均等抽選</td>
-                          <td>{percentage(strategyComparison["own-optimal-vs-opponent-top"]["own-win-rate"])}</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
+                  <>
+                    <div className="table-scroll">
+                      <table className="ranking-table">
+                        <thead>
+                          <tr>
+                            <th>比較条件</th>
+                            <th>自分の出し方</th>
+                            <th>相手の出し方</th>
+                            <th>自分の勝率</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr>
+                            <th scope="row">自分：ナッシュ均衡／相手：完全ランダム</th>
+                            <td>自分の均衡混合戦略</td>
+                            <td>全{ownOrderCount}通りを均等抽選</td>
+                            <td>{percentage(strategyComparison["own-nash-vs-random"]["own-win-rate"])}</td>
+                          </tr>
+                          <tr>
+                            <th scope="row">自分：完全ランダム／相手：ナッシュ均衡</th>
+                            <td>全{ownOrderCount}通りを均等抽選</td>
+                            <td>相手の均衡混合戦略</td>
+                            <td>{percentage(strategyComparison["random-vs-opponent-nash"]["own-win-rate"])}</td>
+                          </tr>
+                          <tr>
+                            <th scope="row">自分：最適応答／相手：均衡上位{strategyComparison["own-best-response-vs-opponent-top"]["opponent-count"]}通り</th>
+                            <td>{formatOrder(strategyComparison["own-best-response-vs-opponent-top"]["own-order"], 0)}</td>
+                            <td>上位{strategyComparison["own-best-response-vs-opponent-top"]["opponent-count"]}通りを均衡確率の比率で選択</td>
+                            <td>{percentage(strategyComparison["own-best-response-vs-opponent-top"]["own-win-rate"])}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <p>
+                      上位mパターンは相手の<strong>ナッシュ均衡における採用確率が高い順</strong>です。
+                      そのm件の確率を再正規化し、自分の期待勝率が最大になる出し順を最適応答として求めます。
+                      この最適応答は、双方のナッシュ均衡と区別して表示します。
+                    </p>
+
+                    <div className="table-scroll">
+                      <table className="ranking-table">
+                        <thead>
+                          <tr><th>プレイヤー</th><th>均衡出し順</th><th>採用確率</th></tr>
+                        </thead>
+                        <tbody>
+                          {strategyComparison["own-nash-orders"]
+                            .slice(0, showAllNashOrders ? undefined : 10)
+                            .map((entry) => (
+                              <tr key={`own-${entry.order.join("-")}`}>
+                                <th scope="row">自分</th>
+                                <td>{formatOrder(entry.order, 0)}</td>
+                                <td>{percentage(entry.probability * 100)}</td>
+                              </tr>
+                            ))}
+                          {strategyComparison["opponent-nash-orders"]
+                            .slice(0, showAllNashOrders ? undefined : 10)
+                            .map((entry) => (
+                              <tr key={`opponent-${entry.order.join("-")}`}>
+                                <th scope="row">相手</th>
+                                <td>{formatOrder(entry.order, 3)}</td>
+                                <td>{percentage(entry.probability * 100)}</td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {(strategyComparison["own-nash-orders"].length > 10
+                      || strategyComparison["opponent-nash-orders"].length > 10) && (
+                      <button
+                        type="button"
+                        className="battle-analysis__more"
+                        onClick={() => setShowAllNashOrders((current) => !current)}
+                      >
+                        {showAllNashOrders ? "均衡出し順を上位10件に戻す" : "均衡出し順をすべて表示"}
+                      </button>
+                    )}
+                  </>
                 )}
-                <small>
-                  相手の上位mは「自分が完全ランダムだった場合に、自分の勝率が低くなる順」で選びます。
-                  mが1なら相手の単独最適順、mが全通りなら相手完全ランダムと一致します。
-                  両者が相手の戦略を読み合うナッシュ均衡とは異なります。
-                </small>
               </section>
               <section className="battle-analysis__order-results">
-                <h3>自分の出し順ランキング（{ownOrderCount}通り）</h3>
+                <h3>相手ランダム時の自分の出し順ランキング（{ownOrderCount}通り）</h3>
                 <p>
-                  相手の{ownOrderCount}通りを同じ重みで平均した勝率の高い順です。
+                  相手の{ownOrderCount}通りを同じ重みで平均した勝率の高い順です。ナッシュ均衡ではありません。
                   最悪・最良は相手の出し順による変動幅を表します。
                   並び順は3ベイを一度ずつ使う各巡を「｜」で区切って示します。
                 </p>
