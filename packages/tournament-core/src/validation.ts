@@ -4,6 +4,7 @@ import {
   MIN_PARTICIPANTS,
 } from "@shared/constants";
 import type { MatchRecord, PlayerRecord, TournamentRecord } from "@shared/types";
+import { finalsAdvanceCounts } from "./finalsSettings";
 import {
   availablePreliminaryMatchCounts,
   leagueCapacitiesFor,
@@ -105,6 +106,25 @@ export function validateTournament(tournament: TournamentRecord): void {
       throw new Error(`${capacity}人リーグでは、指定した予選試合数を全員同数にできません。`);
     }
   }
+  // 決勝進出数はリーグ人数を超えず、全体で2〜32人に収まる必要があります。
+  if (!isLeagueOnly) {
+    const counts = finalsAdvanceCounts(tournament);
+    let advancingCount = 0;
+    for (let index = 0; index < capacities.length; index += 1) {
+      const group = ["A", "B", "C"][index] as "A" | "B" | "C";
+      const count = counts[group] ?? 0;
+      const isValidCount = Number.isInteger(count) && count >= 0 && count <= capacities[index];
+      if (!isValidCount) {
+        throw new Error(`${group}リーグの決勝進出数は0〜${capacities[index]}名にしてください。`);
+      }
+      advancingCount += count;
+    }
+    const hasInvalidTotal = advancingCount < 2 || advancingCount > 32;
+    if (hasInvalidTotal) {
+      throw new Error("決勝進出人数の合計は2〜32名にしてください。");
+    }
+  }
+
   const hasInvalidFinalsMode = tournament["preliminary-league-count"] === 1
     && tournament["finals-advance-mode"] !== "standard";
   if (hasInvalidFinalsMode) {
