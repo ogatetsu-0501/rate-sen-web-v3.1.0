@@ -40,6 +40,7 @@ import {
   savePartsDraft,
 } from "@workspace/lib/partsStore";
 import {
+  loadInitialPublishedWorkspaceData,
   loadPublishedRatingState,
   loadPublishedWorkspaceData,
 } from "@workspace/lib/publishedWorkspace";
@@ -58,6 +59,7 @@ import type {
   TournamentBundle,
   WorkspaceData,
   WorkspacePageKey,
+  WorkspaceLoadState,
 } from "@workspace/types/workspaceType";
 
 import {
@@ -85,59 +87,72 @@ export function useWorkspaceController() {
   const [currentPage, setCurrentPage] = useState<WorkspacePageKey>("players");
   const [selectedTournamentId, setSelectedTournamentId] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [loadState, setLoadState] = useState<WorkspaceLoadState>("loading");
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
 
   async function refreshData() {
     setError("");
+    setStatus("");
+    setLoadState("loading");
     setIsLoading(true);
     try {
-      const [committed, loadedParts, localDraft, currentPublishedRatingState] = await Promise.all([
+      // IndexedDB下書きの有無を先に確認し、初回起動と復元を区別します。
+      const [committed, localDraft, currentPublishedRatingState] = await Promise.all([
         loadCommittedPlayers(),
-        loadPartsDraft(),
         loadWorkspaceDraft(),
         loadPublishedRatingState().catch(() => null),
       ]);
-      setCommittedPlayers(committed);
-      setPublishedRatingState(currentPublishedRatingState);
-      setPartsData(loadedParts);
-      setPartsDirty(isPartsDraftDirty());
 
       let loadedData: WorkspaceData;
+      let resolvedLoadState: WorkspaceLoadState = "ready";
+      let allowInitialParts = false;
+
       if (localDraft) {
         loadedData = {
           ...localDraft,
           players: mergeCommittedAuthFields(localDraft.players, committed),
         };
       } else {
-        let published: Pick<WorkspaceData, "tournaments" | "notices" | "rating-state"> = {
-          tournaments: [],
-          notices: [],
-          "rating-state": null,
-        };
-        try {
-          const keyDocument = await ensurePrivateDataKeyDocument();
-          published = await loadPublishedWorkspaceData(keyDocument);
-        } catch {
-          // 初回セットアップではまだ静的データが無いため、空の大会状態から開始します。
-        }
-        loadedData = {
-          players: committed,
-          tournaments: published.tournaments,
-          notices: published.notices,
-          "rating-state": published["rating-state"],
-        };
-        if (!loadedData["rating-state"]) {
-          loadedData = await recalculateWorkspaceInWorker(loadedData);
+        const initial = await loadInitialPublishedWorkspaceData(ensurePrivateDataKeyDocument);
+        if (initial.state === "empty") {
+          // 大会一覧とレートの両方が404だった場合のみ、正常な初期状態です。
+          resolvedLoadState = "empty";
+          allowInitialParts = true;
+          loadedData = await recalculateWorkspaceInWorker({
+            ...EMPTY_DATA,
+            players: committed,
+          });
+        } else {
+          loadedData = {
+            players: committed,
+            tournaments: initial.data.tournaments,
+            notices: initial.data.notices,
+            "rating-state": initial.data["rating-state"],
+          };
         }
       }
 
+      // パーツも正常に読み込めてから管理画面と自動保存を解放します。
+      const loadedParts = await loadPartsDraft(allowInitialParts);
+      setCommittedPlayers(committed);
+      setPublishedRatingState(currentPublishedRatingState);
+      setPartsData(loadedParts);
+      setPartsDirty(isPartsDraftDirty());
       setData(loadedData);
-      if (!selectedTournamentId && loadedData.tournaments.length) {
-        setSelectedTournamentId(loadedData.tournaments[0].tournament["tournament-id"]);
-      }
+      setSelectedTournamentId((current) => {
+        const isCurrentPresent = loadedData.tournaments.some((bundle) => {
+          return bundle.tournament["tournament-id"] === current;
+        });
+        return isCurrentPresent
+          ? current
+          : loadedData.tournaments.at(0)?.tournament["tournament-id"] ?? "";
+      });
+      setLoadState(resolvedLoadState);
     } catch (caughtError) {
+      // 以前のデータや空の初期値を勝手に上書きせず、画面操作を停止します。
+      setLoadState("failed");
       setError(caughtError instanceof Error ? caughtError.message : "データを取得できませんでした。");
     } finally {
       setIsLoading(false);
@@ -149,19 +164,22 @@ export function useWorkspaceController() {
   }, []);
 
   useEffect(() => {
-    if (isLoading) {
+    const canSaveDraft = !isLoading
+      && (loadState === "ready" || loadState === "empty");
+    if (!canSaveDraft) {
       return;
     }
     void saveWorkspaceDraft(data).catch((caughtError) => {
       setError(caughtError instanceof Error ? caughtError.message : "端末内へ自動保存できませんでした。");
     });
-  }, [data, isLoading]);
+  }, [data, isLoading, loadState]);
 
   // 読み込み直後にレート状態が未作成の場合だけ、Workerで暫定値を計算します。
   // 入力が切り替わったら古い計算を中断して結果の混入を防ぎます。
   const [fallbackRatingStates, setFallbackRatingStates] = useState<Record<string, RatingState>>({});
   useEffect(() => {
-    if (data["rating-state"]) {
+    const isDataReady = loadState === "ready" || loadState === "empty";
+    if (!isDataReady || data["rating-state"]) {
       setFallbackRatingStates({});
       return;
     }
@@ -178,7 +196,7 @@ export function useWorkspaceController() {
       }
     });
     return () => controller.abort();
-  }, [data.players, data.tournaments, data["rating-state"]]);
+  }, [data.players, data.tournaments, data["rating-state"], loadState]);
   const currentRatingStates: Record<string, RatingState> =
     data["rating-state"]?.players ?? fallbackRatingStates;
 
@@ -834,6 +852,7 @@ export function useWorkspaceController() {
     selectedTournamentId,
     setSelectedTournamentId,
     isLoading,
+    loadState,
     isBusy,
     error,
     status,
