@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { PRELIMINARY_GROUPS, PRELIMINARY_ROUND, STATIC_DATA_PATHS } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
+import { canEditPlayer, canEditTournament, canManageGlobalData } from "@shared/access";
 import { buildNoticesData, sortNotices } from "@shared/notices";
 import type {
   MatchRecord,
@@ -14,6 +15,7 @@ import type {
   StatisticsTopNSettings,
   TournamentBeyEntries,
   TournamentRecord,
+  WorkspaceAccess,
 } from "@shared/types";
 import {
   buildPreliminarySchedule,
@@ -76,7 +78,7 @@ import {
 } from "./workspaceModel";
 
 /** 大会・お知らせの編集は端末内、公開データはHosting、Firestoreは認証・選手・鍵に限定します。 */
-export function useWorkspaceController() {
+export function useWorkspaceController(access: WorkspaceAccess) {
   const [data, setData] = useState<WorkspaceData>(EMPTY_DATA);
   const [committedPlayers, setCommittedPlayers] = useState<PlayerRecord[]>([]);
   const [publishedRatingState, setPublishedRatingState] = useState<RatingStateDocument | null>(null);
@@ -101,7 +103,7 @@ export function useWorkspaceController() {
       // IndexedDB下書きの有無を先に確認し、初回起動と復元を区別します。
       const [committed, localDraft, currentPublishedRatingState] = await Promise.all([
         loadCommittedPlayers(),
-        loadWorkspaceDraft(),
+        loadWorkspaceDraft(access.uid, canManageGlobalData(access)),
         loadPublishedRatingState().catch(() => null),
       ]);
 
@@ -169,10 +171,10 @@ export function useWorkspaceController() {
     if (!canSaveDraft) {
       return;
     }
-    void saveWorkspaceDraft(data).catch((caughtError) => {
+    void saveWorkspaceDraft(access.uid, data).catch((caughtError) => {
       setError(caughtError instanceof Error ? caughtError.message : "端末内へ自動保存できませんでした。");
     });
-  }, [data, isLoading, loadState]);
+  }, [data, isLoading, loadState, access.uid]);
 
   // 読み込み直後にレート状態が未作成の場合だけ、Workerで暫定値を計算します。
   // 入力が切り替わったら古い計算を中断して結果の混入を防ぎます。
@@ -251,17 +253,25 @@ export function useWorkspaceController() {
     player: PlayerRecord,
     credential: PendingLoginCredential | null,
   ): Promise<void> {
+    const existing = data.players.find((candidate) => {
+      return candidate["management-id"] === player["management-id"];
+    });
+    if (existing && !canEditPlayer(access, existing)) {
+      throw new Error("この選手の編集権限がありません。");
+    }
+    const ownedPlayer: PlayerRecord = {
+      ...player,
+      "created-by-uid": existing?.["created-by-uid"] ?? access.uid,
+    };
     await runBusy(async () => {
-      const hasExistingPlayer = data.players.some((candidate) => {
-        return candidate["management-id"] === player["management-id"];
-      });
+      const hasExistingPlayer = !!existing;
       const players = hasExistingPlayer
         ? data.players.map((candidate) => {
             return candidate["management-id"] === player["management-id"]
-              ? player
+              ? ownedPlayer
               : candidate;
           })
-        : [...data.players, player];
+        : [...data.players, ownedPlayer];
       players.sort((left, right) => left["management-id"].localeCompare(right["management-id"]));
 
       // 先にWorkerで計算し、成功した下書きだけを端末へ反映します。
@@ -282,6 +292,9 @@ export function useWorkspaceController() {
     const target = data.players.find((player) => player["management-id"] === playerId);
     if (!target) {
       return;
+    }
+    if (!canEditPlayer(access, target)) {
+      throw new Error("この選手を削除する権限がありません。");
     }
     if (!!target["firebase-uid"]) {
       setError("ログインアカウント発行済みの選手は削除できません。ログイン無効化で対応してください。");
@@ -311,6 +324,14 @@ export function useWorkspaceController() {
       setStatus("Firestoreへ反映する選手変更はありません。");
       return;
     }
+    // 権限チェック後にだけ認証アカウントの発行やFirestore書込みを開始します。
+    for (const playerId of unsyncedPlayerIds) {
+      const player = data.players.find((candidate) => candidate["management-id"] === playerId)
+        ?? committedPlayers.find((candidate) => candidate["management-id"] === playerId);
+      if (player && !canEditPlayer(access, player)) {
+        throw new Error(`選手 ${playerId} の編集権限がありません。`);
+      }
+    }
     await runBusy(async () => {
       const updatedPlayers = await applyPlayersToFirebase(
         data.players,
@@ -334,12 +355,29 @@ export function useWorkspaceController() {
     }, `${unsyncedPlayerIds.length}件の選手変更をFirestoreへ反映しました。`);
   }
 
+  /** 画面の非表示に依存せず、全更新経路で権限を強制します。 */
+  function assertCanEditTournament(tournament: TournamentRecord): void {
+    if (!canEditTournament(access, tournament)) {
+      throw new Error("この大会の編集権限がありません。");
+    }
+  }
+
+  function assertCanManageGlobal(): void {
+    if (!canManageGlobalData(access)) {
+      throw new Error("この操作はスーパー管理者専用です。");
+    }
+  }
+
   async function handleCreateTournament(bundle: TournamentBundle) {
+    const ownedBundle: TournamentBundle = {
+      tournament: { ...bundle.tournament, "created-by-uid": access.uid },
+      matches: bundle.matches,
+    };
     await runBusy(async () => {
-      const tournamentFormat = bundle.tournament["tournament-format"] ?? "league-and-tournament";
+      const tournamentFormat = ownedBundle.tournament["tournament-format"] ?? "league-and-tournament";
       const createdBundle = tournamentFormat === "tournament-only"
-        ? ensureNextFinalMatch(bundle)
-        : bundle;
+        ? ensureNextFinalMatch(ownedBundle)
+        : ownedBundle;
       setData((currentData) => ({
         ...currentData,
         tournaments: [createdBundle, ...currentData.tournaments],
@@ -356,6 +394,7 @@ export function useWorkspaceController() {
     if (!targetBundle) {
       throw new Error("修正対象の大会が見つかりません。");
     }
+    assertCanEditTournament(targetBundle.tournament);
 
     const participantsChanged = participantKey(targetBundle.tournament["participant-ids"])
       !== participantKey(input["participant-ids"]);
@@ -504,8 +543,10 @@ export function useWorkspaceController() {
       if (!existingBundle) {
         throw new Error("大会が見つかりません。");
       }
+      assertCanEditTournament(existingBundle.tournament);
       const updatedTournament: TournamentRecord = {
         ...tournament,
+        "created-by-uid": existingBundle.tournament["created-by-uid"],
         "updated-at": currentTimestamp(),
         revision: tournament.revision + 1,
       };
@@ -519,6 +560,7 @@ export function useWorkspaceController() {
   }
 
   async function handleDeleteTournament(bundle: TournamentBundle) {
+    assertCanEditTournament(bundle.tournament);
     await runBusy(async () => {
       const wasFinalized = !!bundle.tournament["finalized-at"];
       let nextData: WorkspaceData = {
@@ -561,6 +603,7 @@ export function useWorkspaceController() {
       if (!targetBundle) {
         throw new Error("大会が見つかりません。");
       }
+      assertCanEditTournament(targetBundle.tournament);
       let updatedBundle: TournamentBundle = {
         ...targetBundle,
         matches: targetBundle.matches.map((candidate) => {
@@ -603,6 +646,13 @@ export function useWorkspaceController() {
   }
 
   async function handleFinalizePreliminary(tournament: TournamentRecord, matches: MatchRecord[]) {
+    const existing = data.tournaments.find((bundle) => {
+      return bundle.tournament["tournament-id"] === tournament["tournament-id"];
+    });
+    if (!existing) {
+      throw new Error("大会が見つかりません。");
+    }
+    assertCanEditTournament(existing.tournament);
     const tournamentFormat = tournament["tournament-format"] ?? "league-and-tournament";
     const successMessage = tournamentFormat === "league-only"
       ? "総当たり順位を確定しました。大会順位を確認して確定してください。"
@@ -615,6 +665,7 @@ export function useWorkspaceController() {
   }
 
   async function handleFinalizeTournament(bundle: TournamentBundle) {
+    assertCanEditTournament(bundle.tournament);
     await runBusy(async () => {
       const placements = derivePlacements(bundle.tournament, bundle.matches);
       const expectedPlacementCount = Math.min(
@@ -641,6 +692,7 @@ export function useWorkspaceController() {
   }
 
   function handleSavePartsDraft(nextPartsData: PartsData) {
+    assertCanManageGlobal();
     const saved = savePartsDraft(nextPartsData);
     setPartsData(saved);
     setPartsDirty(true);
@@ -648,6 +700,7 @@ export function useWorkspaceController() {
   }
 
   function handleSaveNotice(input: NoticeDraftInput) {
+    assertCanManageGlobal();
     const timestamp = currentTimestamp();
     setData((currentData) => {
       const existing = currentData.notices.find((notice) => {
@@ -674,6 +727,7 @@ export function useWorkspaceController() {
   }
 
   function handleDeleteNotice(noticeId: string) {
+    assertCanManageGlobal();
     setData((currentData) => ({
       ...currentData,
       notices: currentData.notices.filter((notice) => notice["notice-id"] !== noticeId),
@@ -682,6 +736,7 @@ export function useWorkspaceController() {
   }
 
   async function handleRestoreTerminalDataFromCloud() {
+    assertCanManageGlobal();
     const shouldRestore = window.confirm(
       "端末内の大会・お知らせ・選手・パーツ下書きを、現在公開中の静的JSONとFirestoreの内容で置き換えます。端末だけにある未公開変更は失われます。続けますか？",
     );
@@ -715,6 +770,7 @@ export function useWorkspaceController() {
   }
 
   async function handleGenerateStatistics(settings: StatisticsTopNSettings) {
+    assertCanManageGlobal();
     if (!partsData) {
       setError("パーツマスターを読み込めていません。");
       return;
@@ -746,6 +802,7 @@ export function useWorkspaceController() {
     accessToken: string,
     onProgress: (message: string) => void,
   ) {
+    assertCanManageGlobal();
     if (!partsData) {
       throw new Error("パーツマスターを読み込めていません。");
     }
@@ -786,6 +843,7 @@ export function useWorkspaceController() {
     accessToken: string,
     onProgress: (message: string) => void,
   ) {
+    assertCanManageGlobal();
     if (!partsData) {
       throw new Error("パーツマスターを読み込めていません。");
     }
@@ -841,6 +899,9 @@ export function useWorkspaceController() {
 
   return {
     data,
+    access,
+    canEditTournament: (tournament: TournamentRecord) => canEditTournament(access, tournament),
+    canEditPlayer: (player: PlayerRecord) => canEditPlayer(access, player),
     committedPlayers,
     publishedRatingState,
     pendingCredentials,
