@@ -106,6 +106,7 @@ export function placementIdsForParticipants(
 export function playerSyncKey(player: PlayerRecord): string {
   return JSON.stringify({
     "management-id": player["management-id"],
+    "created-by-uid": player["created-by-uid"],
     "player-name": player["player-name"],
     "is-anonymous": player["is-anonymous"],
     "login-id": player["login-id"],
@@ -157,6 +158,7 @@ export function mergeCommittedAuthFields(
     return {
       ...player,
       "firebase-uid": committed["firebase-uid"] || player["firebase-uid"],
+      "created-by-uid": committed["created-by-uid"] ?? player["created-by-uid"],
       "is-rating-participant": player["is-rating-participant"] !== false,
       "is-login-enabled": player["is-login-enabled"] ?? committed["is-login-enabled"],
     };
