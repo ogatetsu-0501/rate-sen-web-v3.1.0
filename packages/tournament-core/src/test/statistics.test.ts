@@ -128,6 +128,18 @@ describe("public statistics", () => {
     expect(JSON.stringify(data)).not.toContain('"p2"');
   });
 
+  it("ベイ収集OFFの大会はパーツ統計の母数・採用率に含まない", () => {
+    const withoutBeyData = { ...tournament(), "collect-bey-data": false };
+    const data = buildPublicStatisticsData(
+      [{ tournament: withoutBeyData, matches: [match("m1", "p1", "p2", 4, 2)] }],
+      partsData,
+    );
+    const period = data.tournaments[0];
+    expect(period["participant-entry-count"]).toBe(0);
+    expect(period["registered-entry-count"]).toBe(0);
+    expect(period["registered-bey-count"]).toBe(0);
+  });
+
   it("カスタム上位件数を期間別設定し、散布図用に平均との差を生成する", () => {
     const data = buildPublicStatisticsData(
       [{ tournament: tournament(), matches: [match("m1", "p1", "p2", 4, 2)] }],
