@@ -117,6 +117,8 @@ export function useThreeBeyAnalysisWorker(
     }
     const maxCount = state.basis["opponent-nash-orders"].length;
     const isValidCount = opponentTopCount >= 1 && opponentTopCount <= maxCount;
+    // 同じWorker内に前のm件リクエストが残っていても、応答を採用しないようにします。
+    requestIdRef.current += 1;
     if (!isValidCount) {
       setState((current) => ({ ...current, comparison: null }));
       return;
@@ -126,7 +128,7 @@ export function useThreeBeyAnalysisWorker(
       return;
     }
 
-    requestIdRef.current += 1;
+
     worker.postMessage({
       type: "change-top-count",
       "request-id": requestIdRef.current,
