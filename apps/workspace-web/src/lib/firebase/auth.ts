@@ -36,10 +36,8 @@ export async function loadWorkspaceAccess(firebaseUid: string): Promise<Workspac
   if (!snapshot.exists() || !snapshot.data().enabled) {
     return null;
   }
-  return {
-    uid: firebaseUid,
-    role: resolveWorkspaceRole(snapshot.data().role),
-  };
+  const role = resolveWorkspaceRole(snapshot.data().role);
+  return role ? { uid: firebaseUid, role } : null;
 }
 
 /** 旧APIの呼び出し元も同じ権限判定を利用します。 */
