@@ -57,7 +57,7 @@ import {
   saveStatisticsDraft,
   statisticsSourceKey,
 } from "@workspace/lib/statisticsStore";
-import { loadWorkspaceDraft, saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
+import { loadWorkspaceDraft, saveWorkspaceDraft, WorkspaceDraftConflictError } from "@workspace/lib/workspaceStore";
 import type {
   TournamentBundle,
   WorkspaceData,
@@ -903,11 +903,27 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }
   }
 
+  /** 保存待ちを解消し、別タブの更新を取り込んでいない状態で公開することを防ぎます。 */
+  async function assertDraftIsCurrent(): Promise<void> {
+    await saveQueueRef.current;
+    if (hasDraftConflictRef.current) {
+      throw new WorkspaceDraftConflictError();
+    }
+    const stored = await loadWorkspaceDraft(access.uid);
+    const isCurrent = stored.revision === draftRevisionRef.current;
+    if (!isCurrent) {
+      hasDraftConflictRef.current = true;
+      setLoadState("failed");
+      throw new WorkspaceDraftConflictError();
+    }
+  }
+
   async function handleRepublishTournamentStaticData(
     accessToken: string,
     onProgress: (message: string) => void,
   ) {
     assertCanManageGlobal();
+    await assertDraftIsCurrent();
     if (!partsData) {
       throw new Error("パーツマスターを読み込めていません。");
     }
@@ -949,6 +965,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     onProgress: (message: string) => void,
   ) {
     assertCanManageGlobal();
+    await assertDraftIsCurrent();
     if (!partsData) {
       throw new Error("パーツマスターを読み込めていません。");
     }
