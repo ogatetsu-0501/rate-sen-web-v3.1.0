@@ -27,6 +27,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Functions専用の依存ライブラリをインストールし、サーバーの型も検査します。
+      - name: Install Firebase Functions dependencies
+        run: npm --prefix functions install --no-audit --no-fund
+
+      - name: Type-check Firebase Functions
+        run: npm run typecheck:functions
+
       # 公開サイトと管理画面の型・境界・ビルドをまとめて検査します。
       - name: Build
         run: npm run build
