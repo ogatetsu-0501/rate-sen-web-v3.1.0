@@ -11,6 +11,7 @@
     "dev:workspace": "vite --config vite.workspace.config.ts",
     "build:public": "vite build --config vite.public.config.ts",
     "build:workspace": "vite build --config vite.workspace.config.ts",
+    "typecheck:functions": "tsc --project functions/tsconfig.json",
     "build:functions": "esbuild functions/src/index.ts --bundle --platform=node --target=node22 --format=cjs --external:firebase-admin --external:firebase-admin/* --external:firebase-functions --external:firebase-functions/* --external:google-auth-library --tsconfig=tsconfig.json --outfile=functions/lib/index.cjs",
     "build": "npm run verify:source && tsc --noEmit && npm run build:public && npm run build:workspace && npm run build:functions && node scripts/verify-build.mjs",
     "test": "vitest run",
