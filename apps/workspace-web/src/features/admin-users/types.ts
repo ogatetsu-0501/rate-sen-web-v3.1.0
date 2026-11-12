@@ -1,12 +1,13 @@
-import type { WorkspaceRole } from "@shared/types";
+import type { PlayerRecord, WorkspaceRole } from "@shared/types";
 
-/** 管理者作成フォームが扱うデータです。 */
+/** 既存の選手を選び、紐づくログインアカウントへ管理者権限を付与します。 */
 export interface AdminUserCreateDraft {
-  "login-id": string;
-  password: string;
+  "player-id": string;
   role: WorkspaceRole;
 }
 
+/** 管理者設定画面に必要な、Firestore反映済みの選手と操作者UIDです。 */
 export interface AdminUsersViewProps {
   currentUid: string;
+  players: PlayerRecord[];
 }
