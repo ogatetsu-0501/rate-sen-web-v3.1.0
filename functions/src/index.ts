@@ -407,7 +407,7 @@ export const publishTournament = onCall(
 
       // 公開直前に権限が停止されていないか再検証します。
       const latestAccess = await authenticatedWorkspaceAccess(access.uid);
-      const isStillAuthorized = canEditTournament(latestAccess, context.saved.tournament);
+      const isStillAuthorized = canEditTournament(latestAccess, context.saved.saved.tournament);
       if (!isStillAuthorized) {
         throw new HttpsError("permission-denied", "公開準備中に大会の担当権限が変更されました。");
       }
