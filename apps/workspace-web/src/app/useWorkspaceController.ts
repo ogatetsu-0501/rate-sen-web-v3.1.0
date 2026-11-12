@@ -912,9 +912,11 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     const stored = await loadWorkspaceDraft(access.uid);
     const isCurrent = stored.revision === draftRevisionRef.current;
     if (!isCurrent) {
+      const error = new WorkspaceDraftConflictError();
       hasDraftConflictRef.current = true;
+      setError(error.message);
       setLoadState("failed");
-      throw new WorkspaceDraftConflictError();
+      throw error;
     }
   }
 
