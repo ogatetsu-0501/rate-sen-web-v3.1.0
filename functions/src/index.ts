@@ -184,6 +184,23 @@ async function publishedJson<T>(baseUrl: string, path: string): Promise<T> {
 }
 
 /**
+ * 担当大会のクラウド保存版を取得します。
+ * 全件取得はサーバー内部で行い、通常管理者には担当外の下書きを返しません。
+ */
+export const listManagedTournamentDrafts = onCall(
+  { region: REGION, memory: "512MiB" },
+  async (request: CallableRequest<unknown>) => {
+    const access = await authenticatedWorkspaceAccess(request.auth?.uid);
+    const snapshot = await database.collection(TOURNAMENT_COLLECTION).get();
+    return {
+      records: snapshot.docs
+        .map((docSnapshot) => docSnapshot.data() as ManagedTournamentPublication)
+        .filter((record) => canEditTournament(access, record.saved.tournament)),
+    };
+  },
+);
+
+/**
  * 管理用原稿のみを保存します。Firebase UID/大会権限はサーバー側で照合し、
  * 他管理者が先に書き込んだ場合は期待リビジョンとの不一致で拒否します。
  */
