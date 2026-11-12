@@ -64,11 +64,39 @@ Firebase Hosting（一般公開の最終成果物のみ）
 - `buildFinalPublication`（全大会レート・統計・公開JSONの生成）
 - 保存/公開/統計/遡及レートの単体テスト
 
-## 次の接続部分（PR #15時点では未実装）
+## Firebase Functions・管理画面（実装済み・未デプロイ）
 
-- Firebase Functions側のFirestore保存・認証/所有権/競合チェックと公開処理ロック
-- Hostingの新Version作成・切替・障害復旧
-- 管理画面の2ボタンと結果メッセージ
-- 旧Hostingの大会一覧/暗号化月別JSONからFirestoreへの移行と照合
+- `saveTournamentDraft`：管理者認証・担当権限・保存版revision照合の後にFirestoreへ保存
+- `publishTournament`：画面の入力を先に保存し、グローバルロックで公開を直列化。全管理者の公開承認済み大会を集計してHosting新Versionを作成・切替
+- `listManagedTournamentDrafts`：管理者本人が編集可能なクラウド原稿だけを取得
+- `previewLegacyTournamentMigration` / `applyLegacyTournamentMigration`：旧公開インデックスと暗号化月別JSONの復元・件数・ハッシュ・内容照合を行い、確認済みの場合だけ移行完了フラグを設定
+- 管理画面：保存ボタン・公開ボタン。公開ボタンはサーバーに現在のフォーム値を渡して**保存から公開まで一操作**で実行する
+- クラウドとローカルが異なる場合は保存と公開を止め、ユーザーによる明示的な復元を要求
+- 環境変数 `VITE_TOURNAMENT_PUBLICATION_ENABLED=false` が既定値。真にするのは旧大会移行・Functionsデプロイ・権限確認の後
 
-これらを接続しないまま本番へ切り替えることは禁止。
+## 本番切替に必要な確認
+
+1. FirebaseプロジェクトがCloud Functions実行可能なプランか確認する（Blazeが必要）。デプロイ自体は本PRでは行わない。
+2. Functionsの環境変数 `DATA_HOSTING_SITE_ID` と `DATA_SITE_BASE_URL` を正しいデータ専用Hostingに設定する（例はルートの `.env.example` を参照）。管理画面にサービスアカウント秘密鍵を置かない。
+3. `npm --prefix functions install` と `npm run build:functions` を実施。Functionsの実行サービスアカウントにデータ専用Hostingの発行権限を設定する。
+4. `npx firebase deploy --only functions --project beyrate-prod` は、Functionsに課金・IAM・CORS等を確認した後、明示的に実行する。
+5. スーパー管理者のFirebase callableを使い、先に `previewLegacyTournamentMigration` で件数・ハッシュを確認する。
+6. 結果を `applyLegacyTournamentMigration` に `legacy-index-hash`, `tournament-count`, `confirm: "IMPORT-VERIFIED-TOURNAMENTS"` として渡す。旧JSONが途中で変わった場合は拒否する。
+7. Firestore `publication-control/state` の `migration-complete: true` と `imported-tournament-count` を照合する。未完了なら公開APIは動作しない。
+8. `VITE_TOURNAMENT_PUBLICATION_ENABLED=true` にして管理画面をビルド・デプロイし、テスト大会で2ボタンと全大会統計を確認する。
+9. 切替後は旧ブラウザ直接Hosting公開のGoogle IAM権限を見直し、Functionsを経由しない競合経路を閉じる。
+
+### 公開途中の障害に関する注意
+
+HostingリリースAPIを呼び出した時点から、Firestore公開完了更新までの間にネットワーク障害があった場合、`publication-control/state` のロックを**自動で解放しない**。
+これは公開済みデータの取りこぼしを防ぐための安全停止であり、操作ID・公開Hosting Version・操作ステータスを照合したうえで管理者が復旧する必要がある。
+**本PRには、この状態を自動判定・自動修復するAPIは含まれていません。** このケースを本番試験し、復旧手順を準備するまで全面展開しない。
+
+### 未完了の運用面
+
+- 旧管理画面のOAuthによる直接Hosting公開機能の停止・IAM制御
+- 新旧の大会保存競合を伴う移行時の手動照合
+- 公開リリースの不確定状態を検証して解消する復旧UI/運用手順
+- CIではビルド・ユニットテスト・Rulesエミュレーターを検証するが、実HostingリリースのE2E試験は未実施
+
+**これらが完了するまで、初期値の公開機能フラグは有効にしない。**
