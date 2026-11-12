@@ -102,6 +102,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   // 旧大会のFirestore移行・権限確認が終わるまでは新しい公開APIを有効にしません。
   const publicationEnabled = import.meta.env.VITE_TOURNAMENT_PUBLICATION_ENABLED === "true";
   const [managedRevisions, setManagedRevisions] = useState<Record<string, number>>({});
+  const [managedConflictIds, setManagedConflictIds] = useState<string[]>([]);
   // 権限チェック関数は安定した参照にして、大会フォームの再初期化を防ぎます。
   const canEditTournamentForAccess = useCallback(
     (tournament: TournamentRecord) => canEditTournament(access, tournament),
@@ -158,13 +159,23 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
       // 端末に存在しない管理用下書きはFirestoreから追加します。
       // 端末側に既存の未保存編集がある場合は勝手に上書きしません。
-      const existingIds = new Set(loadedData.tournaments.map((bundle) => bundle.tournament["tournament-id"]));
+      const localById = new Map(
+        loadedData.tournaments.map((bundle) => [bundle.tournament["tournament-id"], bundle]),
+      );
+      const conflictingIds: string[] = [];
       for (const record of managedRecords) {
-        if (!existingIds.has(record["tournament-id"])) {
+        const local = localById.get(record["tournament-id"]);
+        if (!local) {
           loadedData.tournaments.push(record.saved);
-          existingIds.add(record["tournament-id"]);
+          continue;
+        }
+        const hasDifferentDraft = JSON.stringify(local) !== JSON.stringify(record.saved);
+        if (hasDifferentDraft) {
+          // 端末の編集中データを勝手に消さず、明示的な復元までサーバー保存を拒否します。
+          conflictingIds.push(record["tournament-id"]);
         }
       }
+      setManagedConflictIds(conflictingIds);
 
       // パーツも正常に読み込めてから管理画面と自動保存を解放します。
       const loadedParts = await loadPartsDraft(allowInitialParts);
@@ -641,8 +652,11 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     if (!publicationEnabled) {
       throw new Error("大会別保存APIはまだ有効化されていません。");
     }
+    const id = bundle.tournament["tournament-id"];
+    if (managedConflictIds.includes(id)) {
+      throw new Error("この大会はクラウドと端末で内容が異なります。クラウド原稿との競合を確認してください。");
+    }
     await runBusy(async () => {
-      const id = bundle.tournament["tournament-id"];
       const result = await saveTournamentDraftToCloud(bundle, managedRevisions[id] ?? 0);
       setManagedRevisions((current) => ({
         ...current,
@@ -660,14 +674,43 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     if (!publicationEnabled) {
       throw new Error("大会別公開APIはまだ有効化されていません。");
     }
+    const id = bundle.tournament["tournament-id"];
+    if (managedConflictIds.includes(id)) {
+      throw new Error("この大会はクラウドと端末で内容が異なります。公開前に競合を解決してください。");
+    }
     await runBusy(async () => {
-      const id = bundle.tournament["tournament-id"];
       const result = await publishTournamentToCloud(bundle, managedRevisions[id] ?? 0);
       setManagedRevisions((current) => ({
         ...current,
         [id]: result["saved-revision"],
       }));
     }, "大会を保存し、全大会のレートと統計を更新して公開しました。");
+  }
+
+  /** 端末下書きとの違いを確認したうえで、明示操作に限りクラウド原稿を採用します。 */
+  async function handleRestoreManagedTournament(tournamentId: string): Promise<void> {
+    if (!publicationEnabled) {
+      return;
+    }
+    const confirmed = window.confirm(
+      "この大会の端末内の未保存編集を破棄し、Firestoreに保存された原稿で置き換えます。続けますか？",
+    );
+    if (!confirmed) {
+      return;
+    }
+    await runBusy(async () => {
+      const records = await listManagedTournamentDrafts();
+      const record = records.find((candidate) => candidate["tournament-id"] === tournamentId);
+      if (!record) {
+        throw new Error("クラウド側の大会情報を確認できませんでした。");
+      }
+      setData((current) => replaceTournamentBundle(current, record.saved));
+      setManagedRevisions((current) => ({
+        ...current,
+        [tournamentId]: record["saved-revision"],
+      }));
+      setManagedConflictIds((current) => current.filter((id) => id !== tournamentId));
+    }, "Firestoreに保存された大会情報を端末へ読み込みました。");
   }
 
   async function handleSaveBeyTournament(tournament: TournamentRecord) {
@@ -1081,8 +1124,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     handleUpdateTournament,
     handleUpdateTournamentManagers,
     publicationEnabled,
+    managedConflictIds,
     handleSaveManagedTournament,
     handlePublishManagedTournament,
+    handleRestoreManagedTournament,
     handleSaveBeyTournament,
     handleDeleteTournament,
     handleSaveMatch,
