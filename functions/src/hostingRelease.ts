@@ -132,7 +132,8 @@ export async function prepareHostingVersion(
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/octet-stream",
       },
-      body: file.body,
+      // fetchが受け付けるArrayBufferベースのバイト配列に変換します。
+      body: new Uint8Array(file.body),
     });
     if (!response.ok) {
       throw new Error(`Hostingファイルをアップロードできません (${response.status})。`);
