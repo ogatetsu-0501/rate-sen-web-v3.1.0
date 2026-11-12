@@ -98,6 +98,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   const draftRevisionRef = useRef("");
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const hasDraftConflictRef = useRef(false);
+  // 読み込み直後の変更なしデータで改訂番号を進めないようにします。
+  const skipRestoredAutoSaveRef = useRef(false);
   // 権限チェック関数は安定した参照にして、大会フォームの再初期化を防ぎます。
   const canEditTournamentForAccess = useCallback(
     (tournament: TournamentRecord) => canEditTournament(access, tournament),
@@ -156,6 +158,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       setPublishedRatingState(currentPublishedRatingState);
       setPartsData(loadedParts);
       setPartsDirty(isPartsDraftDirty());
+      skipRestoredAutoSaveRef.current = true;
       setData(loadedData);
       setSelectedTournamentId((current) => {
         const isCurrentPresent = loadedData.tournaments.some((bundle) => {
@@ -183,6 +186,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     const canSaveDraft = !isLoading
       && (loadState === "ready" || loadState === "empty");
     if (!canSaveDraft) {
+      return;
+    }
+    if (skipRestoredAutoSaveRef.current) {
+      skipRestoredAutoSaveRef.current = false;
       return;
     }
     // 連続した入力を順番に保存します。改訂番号が変わっていれば保存を完全停止します。
