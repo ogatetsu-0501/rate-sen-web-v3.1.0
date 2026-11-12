@@ -73,6 +73,8 @@ interface TournamentsViewProps {
   publicationEnabled?: boolean;
   onSaveManaged?: (bundle: TournamentBundle) => Promise<void>;
   onPublishManaged?: (bundle: TournamentBundle) => Promise<void>;
+  managedConflictIds?: string[];
+  onRestoreManaged?: (tournamentId: string) => Promise<void>;
 }
 
 /** 大会作成、参加者選択、リーグ編成・試合数・決勝方式の設定を行います。 */
@@ -91,6 +93,8 @@ export function TournamentsView({
   publicationEnabled = false,
   onSaveManaged,
   onPublishManaged,
+  managedConflictIds = [],
+  onRestoreManaged,
 }: TournamentsViewProps) {
   const [name, setName] = useState("");
   const [heldOn, setHeldOn] = useState(new Date().toISOString().slice(0, 10));
@@ -111,6 +115,7 @@ export function TournamentsView({
   // 両方のボタンで同じフォーム検証を行い、公開ボタンだけ追加処理を実行します。
   const publishRequestedRef = useRef(false);
   const isPublicationActive = !!publicationEnabled && !!onSaveManaged && !!onPublishManaged;
+  const hasManagedConflict = managedConflictIds.includes(editTournamentId);
 
   const [editTournamentId, setEditTournamentId] = useState("");
   const [adminUsers, setAdminUsers] = useState<AdminUserSummary[]>([]);
@@ -1422,10 +1427,28 @@ export function TournamentsView({
           {!!error && <p className="form-error" role="alert">{error}</p>}
           {isPublicationActive ? (
             <div className="form-actions">
+              {hasManagedConflict && (
+                <>
+                  <p className="form-error" role="alert">
+                    この大会にはFirestoreと異なる端末下書きがあります。
+                    勝手に上書きしないため、保存・公開を停止しています。
+                  </p>
+                  {!!onRestoreManaged && (
+                    <button
+                      className="secondary-action"
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void onRestoreManaged(editTournamentId)}
+                    >
+                      Firestoreの大会原稿を読み込む
+                    </button>
+                  )}
+                </>
+              )}
               <button
                 className="secondary-action"
                 type="submit"
-                disabled={isBusy}
+                disabled={isBusy || hasManagedConflict}
                 onClick={() => { publishRequestedRef.current = false; }}
               >
                 大会情報を保存
@@ -1433,7 +1456,7 @@ export function TournamentsView({
               <button
                 className="primary-action"
                 type="submit"
-                disabled={isBusy || !editBundle.tournament["finalized-at"]}
+                disabled={isBusy || hasManagedConflict || !editBundle.tournament["finalized-at"]}
                 onClick={() => { publishRequestedRef.current = true; }}
               >
                 公開情報を更新（保存＋統計再生成）
