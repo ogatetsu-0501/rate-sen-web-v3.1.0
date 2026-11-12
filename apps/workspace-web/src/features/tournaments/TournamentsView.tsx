@@ -69,7 +69,7 @@ interface TournamentsViewProps {
   onCreate: (bundle: TournamentBundle) => Promise<void>;
   onOpen: (tournamentId: string) => void;
   onDelete: (bundle: TournamentBundle) => Promise<void>;
-  onUpdate: (input: TournamentUpdateInput) => Promise<TournamentBundle>;
+  onUpdate: (input: TournamentUpdateInput) => Promise<TournamentBundle | void>;
   publicationEnabled?: boolean;
   onSaveManaged?: (bundle: TournamentBundle) => Promise<void>;
   onPublishManaged?: (bundle: TournamentBundle) => Promise<void>;
@@ -746,6 +746,9 @@ export function TournamentsView({
         "placement-player-ids": placementPlayerIds,
       });
       if (isPublicationActive && onSaveManaged && onPublishManaged) {
+        if (!updatedBundle) {
+          throw new Error("クラウドへ保存する大会情報を取得できませんでした。");
+        }
         if (publishRequestedRef.current) {
           await onPublishManaged(updatedBundle);
         } else {
