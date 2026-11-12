@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PRELIMINARY_GROUPS, PRELIMINARY_ROUND, STATIC_DATA_PATHS } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import { canEditPlayer, canEditTournament, canManageGlobalData } from "@shared/access";
@@ -94,6 +94,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  // 保存処理を直列化し、同じタブ自身の連続保存を誤って競合扱いしないようにします。
+  const draftRevisionRef = useRef("");
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const hasDraftConflictRef = useRef(false);
   // 権限チェック関数は安定した参照にして、大会フォームの再初期化を防ぎます。
   const canEditTournamentForAccess = useCallback(
     (tournament: TournamentRecord) => canEditTournament(access, tournament),
@@ -101,6 +105,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   );
 
   async function refreshData() {
+    // 保存中に復元すると、未完了の保存結果が復元後の画面に混ざる可能性があります。
+    await saveQueueRef.current;
     setError("");
     setStatus("");
     setLoadState("loading");
@@ -114,13 +120,15 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       ]);
 
       let loadedData: WorkspaceData;
+      draftRevisionRef.current = localDraft.revision;
+      hasDraftConflictRef.current = false;
       let resolvedLoadState: WorkspaceLoadState = "ready";
       let allowInitialParts = false;
 
-      if (localDraft) {
+      if (localDraft.data) {
         loadedData = {
-          ...localDraft,
-          players: mergeCommittedAuthFields(localDraft.players, committed),
+          ...localDraft.data,
+          players: mergeCommittedAuthFields(localDraft.data.players, committed),
         };
       } else {
         const initial = await loadInitialPublishedWorkspaceData(ensurePrivateDataKeyDocument);
@@ -177,8 +185,23 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     if (!canSaveDraft) {
       return;
     }
-    void saveWorkspaceDraft(access.uid, data).catch((caughtError) => {
-      setError(caughtError instanceof Error ? caughtError.message : "端末内へ自動保存できませんでした。");
+    // 連続した入力を順番に保存します。改訂番号が変わっていれば保存を完全停止します。
+    saveQueueRef.current = saveQueueRef.current.then(async () => {
+      if (hasDraftConflictRef.current) {
+        return;
+      }
+      try {
+        draftRevisionRef.current = await saveWorkspaceDraft(
+          access.uid,
+          data,
+          draftRevisionRef.current,
+        );
+      } catch (caughtError) {
+        hasDraftConflictRef.current = true;
+        setError(caughtError instanceof Error ? caughtError.message : "端末内へ自動保存できませんでした。");
+        // 更新競合や保存失敗を無視して公開・編集を続けないようフェイルクローズします。
+        setLoadState("failed");
+      }
     });
   }, [data, isLoading, loadState, access.uid]);
 
