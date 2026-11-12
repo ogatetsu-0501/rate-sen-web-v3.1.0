@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { getFirestore } from "firebase-admin/firestore";
 import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/https";
 import { decryptJson } from "@shared/crypto";
@@ -14,7 +15,10 @@ import type {
 import type { TournamentWithMatches } from "@core/rating";
 import type { ManagedTournamentPublication } from "@core/types/publicationType";
 
-const database = getFirestore();
+// Firebase Adminアプリ初期化前にモジュールが評価されても安全なよう遅延取得します。
+function database() {
+  return getFirestore();
+}
 const REGION = "asia-northeast1";
 const IMPORT_BATCH_SIZE = 100;
 const CONTROL_PATH = "publication-control/state";
@@ -121,7 +125,7 @@ async function loadLegacySource(): Promise<{ hash: string; bundles: TournamentWi
   if (index.version !== 1 || !Array.isArray(index.tournaments)) {
     throw new Error("旧公開大会インデックスの形式が不正です。");
   }
-  const keySnapshot = await database.doc("private-config/private-data").get();
+  const keySnapshot = await database().doc("private-config/private-data").get();
   if (!keySnapshot.exists) {
     throw new Error("旧大会の復号鍵が見つかりません。");
   }
@@ -190,7 +194,7 @@ async function assertSuperAdministrator(uid: string | undefined): Promise<void> 
   if (!uid) {
     throw new HttpsError("unauthenticated", "管理者としてログインしてください。");
   }
-  const snapshot = await database.collection("control-users").doc(uid).get();
+  const snapshot = await database().collection("control-users").doc(uid).get();
   const role = snapshot.data()?.role;
   const isSuper = snapshot.data()?.enabled === true
     && (role === "super-admin" || role === undefined);
@@ -206,7 +210,7 @@ export const previewLegacyTournamentMigration = onCall(
     await assertSuperAdministrator(request.auth?.uid);
     const [source, currentRecords] = await Promise.all([
       loadLegacySource(),
-      database.collection(MANAGED_COLLECTION).get(),
+      database().collection(MANAGED_COLLECTION).get(),
     ]);
     return {
       "tournament-count": source.bundles.length,
@@ -233,7 +237,7 @@ export const applyLegacyTournamentMigration = onCall(
     if (!confirmed || typeof expectedHash !== "string" || !Number.isSafeInteger(expectedCount)) {
       throw new HttpsError("invalid-argument", "プレビュー結果のハッシュ・件数・確認文字列が必要です。");
     }
-    const controlRef = database.doc(CONTROL_PATH);
+    const controlRef = database().doc(CONTROL_PATH);
     const controlSnapshot = await controlRef.get();
     const control = controlSnapshot.data();
     if (control?.["migration-complete"] || control?.["operation-id"]) {
@@ -255,7 +259,7 @@ export const applyLegacyTournamentMigration = onCall(
       };
     });
 
-    const existing = await database.collection(MANAGED_COLLECTION).get();
+    const existing = await database().collection(MANAGED_COLLECTION).get();
     const expectedIds = new Set(savedRecords.map((record) => record["tournament-id"]));
     const hasUnexpectedRecord = existing.docs.some((snapshot) => !expectedIds.has(snapshot.id));
     if (hasUnexpectedRecord) {
@@ -269,31 +273,31 @@ export const applyLegacyTournamentMigration = onCall(
         missing.push(record);
         continue;
       }
-      if (JSON.stringify(current) !== JSON.stringify(record)) {
+      if (!isDeepStrictEqual(current, record)) {
         throw new HttpsError("failed-precondition", "同名大会の管理データが異なります。既存データを上書きしません。");
       }
     }
 
     for (let offset = 0; offset < missing.length; offset += IMPORT_BATCH_SIZE) {
-      const batch = database.batch();
+      const batch = database().batch();
       for (const record of missing.slice(offset, offset + IMPORT_BATCH_SIZE)) {
-        batch.create(database.collection(MANAGED_COLLECTION).doc(record["tournament-id"]), record);
+        batch.create(database().collection(MANAGED_COLLECTION).doc(record["tournament-id"]), record);
       }
       await batch.commit();
     }
 
-    const verified = await database.collection(MANAGED_COLLECTION).get();
+    const verified = await database().collection(MANAGED_COLLECTION).get();
     if (verified.size !== savedRecords.length) {
       throw new Error("移行後の大会件数が一致しません。公開は有効化されていません。");
     }
     for (const record of savedRecords) {
       const current = verified.docs.find((snapshot) => snapshot.id === record["tournament-id"]);
-      if (!current || JSON.stringify(current.data()) !== JSON.stringify(record)) {
+      if (!current || !isDeepStrictEqual(current.data(), record)) {
         throw new Error(`大会 ${record["tournament-id"]} の移行内容が一致しません。`);
       }
     }
 
-    await database.runTransaction(async (transaction) => {
+    await database().runTransaction(async (transaction) => {
       const latest = await transaction.get(controlRef);
       if (latest.data()?.["operation-id"] || latest.data()?.["migration-complete"]) {
         throw new Error("移行完了前に公開状態が変更されました。");
