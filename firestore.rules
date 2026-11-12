@@ -108,13 +108,33 @@ service cloud.firestore {
         && playerData['firebase-uid'] == request.auth.uid;
     }
 
+    // 権限付与先は、本人ログインが有効な既存の選手アカウントに限定します。
+    // 画面の表示条件だけでなく、Firestore Rulesでも紐付けを検証します。
+    function isValidAdminPlayerLink(accountId) {
+      let playerId = request.resource.data['player-id'];
+      let playerPath = /databases/$(database)/documents/players/$(playerId);
+      let accountPath = /databases/$(database)/documents/accounts/$(accountId);
+      return playerId is string
+        && 'login-id' in request.resource.data
+        && request.resource.data['login-id'] is string
+        && exists(playerPath)
+        && exists(accountPath)
+        && get(accountPath).data.enabled == true
+        && get(playerPath).data['firebase-uid'] == accountId
+        && get(playerPath).data['login-id'] == request.resource.data['login-id']
+        && get(playerPath).data['is-login-enabled'] == true;
+    }
+
     match /control-users/{accountId} {
       allow read: if isSignedInAs(accountId) || isSuperAdmin();
       allow create: if isSuperAdmin()
-        && request.resource.data.keys().hasAll(['enabled', 'role'])
-        && request.resource.data.enabled is bool
-        && request.resource.data.role in ['admin', 'super-admin'];
+        && request.resource.data.keys().hasAll(['enabled', 'role', 'player-id', 'login-id'])
+        && request.resource.data.enabled == true
+        && request.resource.data.role in ['admin', 'super-admin']
+        && isValidAdminPlayerLink(accountId);
       allow update: if isSuperAdmin()
+        && request.resource.data['player-id'] == resource.data.get('player-id', '')
+        && request.resource.data['login-id'] == resource.data.get('login-id', '')
         && request.resource.data.keys().hasAll(['enabled', 'role'])
         && request.resource.data.enabled is bool
         && request.resource.data.role in ['admin', 'super-admin']
