@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TournamentRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { TournamentsView } from "../TournamentsView";
@@ -32,6 +32,13 @@ function tournamentBundle(finalized = true): TournamentBundle {
 }
 
 describe("管理用の保存・最終公開ボタン", () => {
+  beforeEach(() => {
+    // 試合構造変更の確認ダイアログはテストでは常に承認します。
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
   it("保存はFirestore保存だけ、公開はフォーム保存後の公開APIを呼ぶ", async () => {
     const bundle = tournamentBundle();
     const onUpdate = vi.fn(async () => bundle);
