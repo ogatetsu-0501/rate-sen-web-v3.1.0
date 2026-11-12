@@ -54,6 +54,9 @@ function tournament(): TournamentRecord {
   return {
     "tournament-id": "sample",
     "tournament-name": "テスト大会",
+    "created-by-uid": "original-creator",
+    "owner-uid": "lead-manager",
+    "manager-uids": ["co-host-a", "co-host-b"],
     "held-on": "2026-11-11",
     "participant-ids": ["p1", "p2"],
     "tournament-format": "league-and-tournament",
@@ -133,6 +136,9 @@ describe("公開済み大会の完全復元", () => {
     expect(data.tournaments[0].tournament["finals-advance-counts"]).toEqual({ A: 2 });
     expect(data.tournaments[0].tournament["finals-third-place-match"]).toBe(false);
     expect(data.tournaments[0].tournament["collect-bey-data"]).toBe(false);
+    expect(data.tournaments[0].tournament["created-by-uid"]).toBe("original-creator");
+    expect(data.tournaments[0].tournament["owner-uid"]).toBe("lead-manager");
+    expect(data.tournaments[0].tournament["manager-uids"]).toEqual(["co-host-a", "co-host-b"]);
     expect(data.tournaments[0].matches).toMatchObject([{
       "match-id": "match-1",
       "player-1-score": 4,
