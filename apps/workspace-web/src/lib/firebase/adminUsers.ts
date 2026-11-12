@@ -1,19 +1,25 @@
-import { collection, doc, getDocs, setDoc, updateDoc } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  getDocs,
+  runTransaction,
+  updateDoc,
+} from "firebase/firestore";
 import { resolveWorkspaceRole } from "@shared/access";
 import { currentTimestamp } from "@shared/date";
-import type { WorkspaceRole } from "@shared/types";
-import { createOrRecoverAuthUser } from "./auth";
+import type { PlayerRecord, WorkspaceRole } from "@shared/types";
 import { getWorkspaceFirebaseClients } from "./clients";
 
-/** 管理者一覧に表示する最小限のアカウント情報です。 */
+/** 管理者一覧には、発行元選手IDも合わせて保持します。 */
 export interface AdminUserSummary {
   uid: string;
   "login-id": string;
+  "player-id": string;
   role: WorkspaceRole;
   enabled: boolean;
 }
 
-/** 一覧取得自体もFirestore Rulesでスーパー管理者に限定します。 */
+/** スーパー管理者だけが一覧を取得できます。 */
 export async function listAdminUsers(): Promise<AdminUserSummary[]> {
   const { database } = getWorkspaceFirebaseClients();
   const snapshot = await getDocs(collection(database, "control-users"));
@@ -25,6 +31,7 @@ export async function listAdminUsers(): Promise<AdminUserSummary[]> {
     return {
       uid: item.id,
       "login-id": String(item.data()["login-id"] ?? ""),
+      "player-id": String(item.data()["player-id"] ?? ""),
       role,
       enabled: !!item.data().enabled,
     };
@@ -32,25 +39,58 @@ export async function listAdminUsers(): Promise<AdminUserSummary[]> {
 }
 
 /**
- * 初回だけFirebase Authenticationにアカウントを作成し、管理者権限を割り当てます。
- * パスワードはAuthだけで扱い、Firestoreには一切保存しません。
+ * Firestoreで反映済みの選手にだけ、管理者ロールを付与します。
+ * 新しいログインアカウントや初期パスワードは作成しません。
+ * トランザクションで既存管理者への意図しない権限上書きを防ぎます。
  */
-export async function registerAdminUser(
-  loginId: string,
-  password: string,
+export async function grantAdminRoleToPlayer(
+  player: PlayerRecord,
   role: WorkspaceRole,
 ): Promise<void> {
-  const firebaseUid = await createOrRecoverAuthUser(loginId, password);
+  const playerId = player["management-id"];
+  const expectedUid = player["firebase-uid"];
+  const loginId = player["login-id"].trim();
+  const canGrant = !!playerId && !!expectedUid && !!loginId && !!player["is-login-enabled"];
+  if (!canGrant) {
+    throw new Error("ログイン可能でアカウント発行済みの選手を選択してください。");
+  }
+
   const { database } = getWorkspaceFirebaseClients();
-  await setDoc(doc(database, "control-users", firebaseUid), {
-    enabled: true,
-    role,
-    "login-id": loginId.trim(),
-    "updated-at": currentTimestamp(),
+  const playerRef = doc(database, "players", playerId);
+  const adminRef = doc(database, "control-users", expectedUid);
+  const accountRef = doc(database, "accounts", expectedUid);
+
+  await runTransaction(database, async (transaction) => {
+    const [playerSnapshot, adminSnapshot, accountSnapshot] = await Promise.all([
+      transaction.get(playerRef),
+      transaction.get(adminRef),
+      transaction.get(accountRef),
+    ]);
+    if (adminSnapshot.exists()) {
+      throw new Error("このログインアカウントにはすでに管理者権限が設定されています。");
+    }
+    if (!playerSnapshot.exists()) {
+      throw new Error("対象の選手がFirestoreに登録されていません。");
+    }
+    const committed = playerSnapshot.data();
+    const isLinked = committed["firebase-uid"] === expectedUid
+      && committed["login-id"] === loginId
+      && committed["is-login-enabled"] === true;
+    const hasEnabledAccount = accountSnapshot.exists() && !!accountSnapshot.data().enabled;
+    if (!isLinked || !hasEnabledAccount) {
+      throw new Error("選手のログイン設定が現在のFirestoreと一致しません。選手画面で同期状態を確認してください。");
+    }
+    transaction.set(adminRef, {
+      enabled: true,
+      role,
+      "player-id": playerId,
+      "login-id": loginId,
+      "updated-at": currentTimestamp(),
+    });
   });
 }
 
-/** ロールや有効状態の変更は本人の操作をサーバー側のSecurity Rulesでも禁止します。 */
+/** ロールと有効状態を変更します。既存の選手紐付けは保持します。 */
 export async function updateAdminUser(
   uid: string,
   role: WorkspaceRole,
