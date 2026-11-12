@@ -19,6 +19,10 @@ import {
 import type { TournamentWithMatches } from "@core/rating";
 import type { ManagedTournamentPublication } from "@core/types/publicationType";
 import { activateHostingVersion, prepareHostingVersion } from "./hostingRelease";
+export {
+  previewLegacyTournamentMigration,
+  applyLegacyTournamentMigration,
+} from "./legacyMigration";
 
 initializeApp();
 
