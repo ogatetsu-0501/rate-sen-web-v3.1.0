@@ -31,7 +31,7 @@ const TOURNAMENT_COLLECTION = "managed-tournaments";
 const PUBLICATION_COLLECTION = "publication-operations";
 const PUBLICATION_STATE_PATH = "publication-control/state";
 const PRIVATE_KEY_PATH = "private-config/private-data";
-const MAX_TOURNAMENT_BYTES = 800_000;
+const MAX_TOURNAMENT_BYTES = 400_000;
 const REGION = "asia-northeast1";
 
 interface TournamentRequest {
