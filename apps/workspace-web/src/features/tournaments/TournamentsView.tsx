@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { MAX_TOURNAMENT_ONLY_PARTICIPANTS, PRELIMINARY_GROUPS, PRELIMINARY_ROUND } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import type {
@@ -69,7 +69,10 @@ interface TournamentsViewProps {
   onCreate: (bundle: TournamentBundle) => Promise<void>;
   onOpen: (tournamentId: string) => void;
   onDelete: (bundle: TournamentBundle) => Promise<void>;
-  onUpdate: (input: TournamentUpdateInput) => Promise<void>;
+  onUpdate: (input: TournamentUpdateInput) => Promise<TournamentBundle>;
+  publicationEnabled?: boolean;
+  onSaveManaged?: (bundle: TournamentBundle) => Promise<void>;
+  onPublishManaged?: (bundle: TournamentBundle) => Promise<void>;
 }
 
 /** 大会作成、参加者選択、リーグ編成・試合数・決勝方式の設定を行います。 */
@@ -85,6 +88,9 @@ export function TournamentsView({
   onOpen,
   onDelete,
   onUpdate,
+  publicationEnabled = false,
+  onSaveManaged,
+  onPublishManaged,
 }: TournamentsViewProps) {
   const [name, setName] = useState("");
   const [heldOn, setHeldOn] = useState(new Date().toISOString().slice(0, 10));
@@ -102,6 +108,9 @@ export function TournamentsView({
   const [collectBeyData, setCollectBeyData] = useState(true);
   const [grantsNextPlacementRatingProtection, setGrantsNextPlacementRatingProtection] = useState(false);
   const [error, setError] = useState("");
+  // 両方のボタンで同じフォーム検証を行い、公開ボタンだけ追加処理を実行します。
+  const publishRequestedRef = useRef(false);
+  const isPublicationActive = !!publicationEnabled && !!onSaveManaged && !!onPublishManaged;
 
   const [editTournamentId, setEditTournamentId] = useState("");
   const [adminUsers, setAdminUsers] = useState<AdminUserSummary[]>([]);
@@ -718,7 +727,7 @@ export function TournamentsView({
           return;
         }
       }
-      await onUpdate({
+      const updatedBundle = await onUpdate({
         "tournament-id": editBundle.tournament["tournament-id"],
         "tournament-name": editName.trim(),
         "held-on": editHeldOn,
@@ -736,8 +745,17 @@ export function TournamentsView({
         "collect-bey-data": editCollectBeyData,
         "placement-player-ids": placementPlayerIds,
       });
+      if (isPublicationActive && onSaveManaged && onPublishManaged) {
+        if (publishRequestedRef.current) {
+          await onPublishManaged(updatedBundle);
+        } else {
+          await onSaveManaged(updatedBundle);
+        }
+      }
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "大会情報を更新できませんでした。");
+    } finally {
+      publishRequestedRef.current = false;
     }
   }
 
@@ -1399,7 +1417,32 @@ export function TournamentsView({
             大会形式・参加者・組み分け・試合数など対戦構造に関わる設定を変更すると、大会を未確定へ戻して対戦を再生成します。
           </p>
           {!!error && <p className="form-error" role="alert">{error}</p>}
-          <button className="primary-action" type="submit" disabled={isBusy}>大会情報を保存</button>
+          {isPublicationActive ? (
+            <div className="form-actions">
+              <button
+                className="secondary-action"
+                type="submit"
+                disabled={isBusy}
+                onClick={() => { publishRequestedRef.current = false; }}
+              >
+                大会情報を保存
+              </button>
+              <button
+                className="primary-action"
+                type="submit"
+                disabled={isBusy || !editBundle.tournament["finalized-at"]}
+                onClick={() => { publishRequestedRef.current = true; }}
+              >
+                公開情報を更新（保存＋統計再生成）
+              </button>
+              <p className="field-note">
+                公開情報の更新は、この画面の大会情報を先に保存してから全大会のレート・統計を再生成します。
+                未確定大会は公開できません。
+              </p>
+            </div>
+          ) : (
+            <button className="primary-action" type="submit" disabled={isBusy}>大会情報を保存</button>
+          )}
         </form>
       )}
     </section>
