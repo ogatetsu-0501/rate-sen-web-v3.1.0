@@ -176,6 +176,8 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             publicationEnabled={workspace.publicationEnabled}
             onSaveManaged={workspace.handleSaveManagedTournament}
             onPublishManaged={workspace.handlePublishManagedTournament}
+            managedConflictIds={workspace.managedConflictIds}
+            onRestoreManaged={workspace.handleRestoreManagedTournament}
           />
         )}
         {workspace.currentPage === "beys" && (
