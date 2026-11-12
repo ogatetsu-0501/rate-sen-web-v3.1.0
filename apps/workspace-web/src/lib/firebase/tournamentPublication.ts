@@ -1,0 +1,66 @@
+import { getFunctions, httpsCallable } from "firebase/functions";
+import type { ManagedTournamentPublication } from "@core/types/publicationType";
+import type { TournamentBundle } from "@workspace/types/workspaceType";
+import { getWorkspaceFirebaseClients } from "./clients";
+
+const FUNCTIONS_REGION = "asia-northeast1";
+
+/** サーバー側の大会保存結果です。 */
+export interface TournamentSaveResponse {
+  "tournament-id": string;
+  "saved-revision": number;
+}
+
+/** 公開サーバーによる全大会集計・Hosting切替の結果です。 */
+export interface TournamentPublicationResponse extends TournamentSaveResponse {
+  "hosting-version": string;
+  "published-tournament-count": number;
+}
+
+/**
+ * Cloud FunctionsはFirebase認証済みユーザーだけが呼び出せます。
+ * ブラウザからFirestoreの公開スナップショットやHostingを直接書き換えません。
+ */
+function tournamentCallable<TInput, TOutput>(name: string) {
+  const { app } = getWorkspaceFirebaseClients();
+  const functions = getFunctions(app, FUNCTIONS_REGION);
+  return httpsCallable<TInput, TOutput>(functions, name);
+}
+
+/** 自分が担当する管理用大会データを取得します。 */
+export async function listManagedTournamentDrafts(): Promise<ManagedTournamentPublication[]> {
+  const callable = tournamentCallable<void, { records: ManagedTournamentPublication[] }>(
+    "listManagedTournamentDrafts",
+  );
+  const response = await callable();
+  return response.data.records;
+}
+
+/** 大会の編集中原稿だけを保存します。一般公開データは変更しません。 */
+export async function saveTournamentDraftToCloud(
+  bundle: TournamentBundle,
+  expectedRevision: number,
+): Promise<TournamentSaveResponse> {
+  const callable = tournamentCallable<
+    { bundle: TournamentBundle; expectedRevision: number },
+    TournamentSaveResponse
+  >("saveTournamentDraft");
+  const response = await callable({ bundle, expectedRevision });
+  return response.data;
+}
+
+/**
+ * 画面の現在の原稿を先に保存し、確定済みなら全体レート・統計を再生成して公開します。
+ * 保存ボタンを事前に押さなくてもよいようにします。
+ */
+export async function publishTournamentToCloud(
+  bundle: TournamentBundle,
+  expectedRevision: number,
+): Promise<TournamentPublicationResponse> {
+  const callable = tournamentCallable<
+    { bundle: TournamentBundle; expectedRevision: number },
+    TournamentPublicationResponse
+  >("publishTournament");
+  const response = await callable({ bundle, expectedRevision });
+  return response.data;
+}
