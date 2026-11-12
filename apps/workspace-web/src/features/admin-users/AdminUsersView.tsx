@@ -1,27 +1,27 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { WorkspaceRole } from "@shared/types";
 import {
+  grantAdminRoleToPlayer,
   listAdminUsers,
-  registerAdminUser,
   updateAdminUser,
   type AdminUserSummary,
 } from "@workspace/lib/firebase/adminUsers";
 import type { AdminUserCreateDraft, AdminUsersViewProps } from "./types";
 
 const EMPTY_DRAFT: AdminUserCreateDraft = {
-  "login-id": "",
-  password: "",
+  "player-id": "",
   role: "admin",
 };
 
-/** スーパー管理者が管理者を発行し、個別の権限を設定する画面です。 */
-export function AdminUsersView({ currentUid }: AdminUsersViewProps) {
+/** スーパー管理者が既存選手へ管理者権限を付与する画面です。 */
+export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
   const [users, setUsers] = useState<AdminUserSummary[]>([]);
   const [draft, setDraft] = useState<AdminUserCreateDraft>(EMPTY_DRAFT);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
 
+  /** 既存管理者の一覧を読み直し、権限付与済みアカウントを候補から除外します。 */
   async function refreshUsers(): Promise<void> {
     setError("");
     try {
@@ -35,31 +35,50 @@ export function AdminUsersView({ currentUid }: AdminUsersViewProps) {
     void refreshUsers();
   }, []);
 
-  /** 初期パスワードはフォームで扱い、登録後はブラウザ状態から破棄します。 */
+  /** 共有ログインIDはUIDが同一なので、管理者候補も1アカウントにつき1件表示します。 */
+  const eligiblePlayers = useMemo(() => {
+    const assignedUids = new Set(users.map((user) => user.uid));
+    const seenUids = new Set<string>();
+    return players.filter((player) => {
+      const uid = player["firebase-uid"];
+      const isEligible = !!uid
+        && !!player["login-id"].trim()
+        && !!player["is-login-enabled"]
+        && !assignedUids.has(uid)
+        && !seenUids.has(uid);
+      if (isEligible) {
+        seenUids.add(uid);
+      }
+      return isEligible;
+    });
+  }, [players, users]);
+
+  const selectedPlayer = eligiblePlayers.find((player) => player["management-id"] === draft["player-id"]);
+
+  /** 認証アカウントを新規作成せず、選手に紐づくFirebase UIDへ権限を付与します。 */
   async function handleCreate(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    const loginId = draft["login-id"].trim();
-    const canCreate = !!loginId && draft.password.length >= 6;
-    if (!canCreate) {
-      setError("ログインIDと6文字以上の初期パスワードを入力してください。");
+    if (!selectedPlayer) {
+      setError("ログインアカウント発行済みの選手を選択してください。");
       return;
     }
+
     setIsBusy(true);
     setError("");
     setStatus("");
     try {
-      await registerAdminUser(loginId, draft.password, draft.role);
+      await grantAdminRoleToPlayer(selectedPlayer, draft.role);
       setDraft(EMPTY_DRAFT);
       await refreshUsers();
-      setStatus("管理者アカウントを登録しました。");
+      setStatus("選択した選手のログインアカウントに管理者権限を付与しました。");
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "管理者アカウントを登録できませんでした。");
+      setError(caughtError instanceof Error ? caughtError.message : "選手に管理者権限を付与できませんでした。");
     } finally {
       setIsBusy(false);
     }
   }
 
-  /** 自分自身のロール・有効状態は変更できないようにします。 */
+  /** 既存管理者の役割・有効状態を変更します。紐付いた選手は変更しません。 */
   async function handleUpdate(
     user: AdminUserSummary,
     role: WorkspaceRole,
@@ -95,10 +114,17 @@ export function AdminUsersView({ currentUid }: AdminUsersViewProps) {
         <div className="list-panel">
           {users.length ? users.map((user) => {
             const isSelf = user.uid === currentUid;
+            const linkedPlayers = players.filter((player) => player["firebase-uid"] === user.uid);
+            const linkedNames = linkedPlayers.map((player) => player["player-name"]).join("・");
+            const displayName = linkedNames || user["login-id"] || user.uid;
             return (
               <article className="editor-card" key={user.uid}>
-                <strong>{user["login-id"] || user.uid}</strong>
-                <p className="field-note">{user.role === "super-admin" ? "スーパー管理者" : "管理者"}・{user.enabled ? "有効" : "停止中"}</p>
+                <strong>{displayName}</strong>
+                <p className="field-note">
+                  {user["login-id"] || linkedPlayers[0]?.["login-id"] || "旧管理者アカウント"}
+                  {" / "}{user.role === "super-admin" ? "スーパー管理者" : "管理者"}
+                  {" / "}{user.enabled ? "有効" : "停止中"}
+                </p>
                 {isSelf ? (
                   <p className="field-note">ログイン中のアカウント</p>
                 ) : (
@@ -106,7 +132,7 @@ export function AdminUsersView({ currentUid }: AdminUsersViewProps) {
                     <label>
                       <span>権限</span>
                       <select
-                        aria-label={`${user["login-id"] || user.uid}の権限`}
+                        aria-label={`${displayName}の権限`}
                         value={user.role}
                         disabled={isBusy}
                         onChange={(event) => void handleUpdate(user, event.target.value as WorkspaceRole, user.enabled)}
@@ -128,33 +154,35 @@ export function AdminUsersView({ currentUid }: AdminUsersViewProps) {
                 )}
               </article>
             );
-          }) : <p className="empty-message">管理者アカウントを確認しています。</p>}
+          }) : <p className="empty-message">管理者アカウントがありません。</p>}
         </div>
         <form className="editor-card" onSubmit={(event) => void handleCreate(event)}>
-          <h3>管理者を追加</h3>
+          <h3>選手に管理者権限を付与</h3>
+          <p className="field-note">
+            選手マスターでログインIDを発行済みの選手から選択します。
+            新しいパスワードは作成しません。
+          </p>
           <div className="form-grid">
             <label>
-              <span>ログインID</span>
-              <input
-                value={draft["login-id"]}
-                autoComplete="off"
-                disabled={isBusy}
-                onChange={(event) => setDraft((current) => ({ ...current, "login-id": event.target.value }))}
-              />
-            </label>
-            <label>
-              <span>初期パスワード（6文字以上）</span>
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={draft.password}
-                disabled={isBusy}
-                onChange={(event) => setDraft((current) => ({ ...current, password: event.target.value }))}
-              />
-            </label>
-            <label>
-              <span>権限</span>
+              <span>対象選手</span>
               <select
+                aria-label="管理者権限を付与する選手"
+                value={draft["player-id"]}
+                disabled={isBusy}
+                onChange={(event) => setDraft((current) => ({ ...current, "player-id": event.target.value }))}
+              >
+                <option value="">選手を選択してください</option>
+                {eligiblePlayers.map((player) => (
+                  <option value={player["management-id"]} key={player["management-id"]}>
+                    {player["player-name"]}（{player["management-id"]} / {player["login-id"]}）
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>付与する権限</span>
+              <select
+                aria-label="付与する権限"
                 value={draft.role}
                 disabled={isBusy}
                 onChange={(event) => setDraft((current) => ({ ...current, role: event.target.value as WorkspaceRole }))}
@@ -164,8 +192,20 @@ export function AdminUsersView({ currentUid }: AdminUsersViewProps) {
               </select>
             </label>
           </div>
-          <button type="submit" className="primary-action" disabled={isBusy}>
-            管理者を登録
+          {!!selectedPlayer && (
+            <p className="field-note">
+              ログインID：{selectedPlayer["login-id"]}
+              {" / "}このIDを共有する選手全員に同じ管理者権限が適用されます。
+            </p>
+          )}
+          {!eligiblePlayers.length && (
+            <p className="field-note">
+              追加可能な選手がいません。選手画面でログインアカウントを発行し、
+              Firestoreへ反映してください。
+            </p>
+          )}
+          <button type="submit" className="primary-action" disabled={isBusy || !selectedPlayer}>
+            選手に管理者権限を付与
           </button>
           {!!error && <p className="form-error" role="alert">{error}</p>}
           {!!status && <p className="workspace-status" role="status">{status}</p>}
