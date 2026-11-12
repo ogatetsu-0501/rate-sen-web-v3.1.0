@@ -115,9 +115,9 @@ export function TournamentsView({
   // 両方のボタンで同じフォーム検証を行い、公開ボタンだけ追加処理を実行します。
   const publishRequestedRef = useRef(false);
   const isPublicationActive = !!publicationEnabled && !!onSaveManaged && !!onPublishManaged;
-  const hasManagedConflict = managedConflictIds.includes(editTournamentId);
 
   const [editTournamentId, setEditTournamentId] = useState("");
+  const hasManagedConflict = managedConflictIds.includes(editTournamentId);
   const [adminUsers, setAdminUsers] = useState<AdminUserSummary[]>([]);
   const [adminUsersError, setAdminUsersError] = useState("");
   const [editOwnerUid, setEditOwnerUid] = useState("");
