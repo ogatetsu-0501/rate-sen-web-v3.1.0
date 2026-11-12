@@ -252,17 +252,56 @@ describe("Firestore Security Rules", () => {
     }));
   });
 
-  it("通常管理者はロールを発行できず、スーパー管理者のみ追加できる", async () => {
+  it("既存選手に紐づく有効なログインアカウントだけに管理者権限を付与できる", async () => {
     const organizerDatabase = testEnvironment.authenticatedContext("organizer-uid").firestore();
     const superDatabase = testEnvironment.authenticatedContext(CONTROL_UID).firestore();
-    await assertFails(setDoc(doc(organizerDatabase, "control-users", OTHER_UID), {
-      enabled: true, role: "super-admin",
-    }));
-    await assertSucceeds(setDoc(doc(superDatabase, "control-users", OTHER_UID), {
-      enabled: true, role: "admin",
+    const validGrant = {
+      enabled: true,
+      role: "admin",
+      "player-id": "0001",
+      "login-id": "issued-user",
+    };
+    // 同じ選手アカウントへの昇格は通常管理者には許可しません。
+    await assertFails(setDoc(doc(organizerDatabase, "control-users", PLAYER_UID), validGrant));
+    await assertSucceeds(setDoc(doc(superDatabase, "control-users", PLAYER_UID), validGrant));
+
+    // 選手ID・UIDの関係を維持し、別の選手へ付け替える更新は禁止します。
+    await assertFails(setDoc(doc(superDatabase, "control-users", PLAYER_UID), {
+      ...validGrant,
+      "player-id": "0006",
     }));
     await assertFails(setDoc(doc(superDatabase, "control-users", CONTROL_UID), {
       enabled: false, role: "admin",
+    }));
+  });
+
+  it("選手未紐付け・UID不一致・ログイン無効のアカウントには権限を発行できない", async () => {
+    const database = testEnvironment.authenticatedContext(CONTROL_UID).firestore();
+    await assertFails(setDoc(doc(database, "control-users", OTHER_UID), {
+      enabled: true,
+      role: "admin",
+      "player-id": "0001",
+      "login-id": "issued-user",
+    }));
+    await assertFails(setDoc(doc(database, "control-users", DISABLED_UID), {
+      enabled: true,
+      role: "admin",
+      "player-id": "0002",
+      "login-id": "disabled-first-user",
+    }));
+    await assertFails(setDoc(doc(database, "control-users", PLAYER_UID), {
+      enabled: true,
+      role: "admin",
+      "player-id": "0001",
+      "login-id": "spoofed-login",
+    }));
+  });
+
+  it("移行前に作成されたスーパー管理者のロール変更は従来どおり実行できる", async () => {
+    const database = testEnvironment.authenticatedContext(CONTROL_UID).firestore();
+    await assertSucceeds(setDoc(doc(database, "control-users", "organizer-uid"), {
+      enabled: true,
+      role: "super-admin",
     }));
   });
 
