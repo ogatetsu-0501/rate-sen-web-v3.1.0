@@ -219,7 +219,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
           />
         )}
         {isSuperAdmin && workspace.currentPage === "admin-users" && (
-          <AdminUsersView currentUid={currentAccess.uid} />
+          <AdminUsersView currentUid={currentAccess.uid} players={workspace.committedPlayers} />
         )}
         {isSuperAdmin && workspace.currentPage === "publish" && (
           <PublishView
