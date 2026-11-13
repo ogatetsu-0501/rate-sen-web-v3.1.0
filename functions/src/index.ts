@@ -18,6 +18,7 @@ import {
 } from "@core/publication";
 import type { TournamentWithMatches } from "@core/rating";
 import type { ManagedTournamentPublication } from "@core/types/publicationType";
+import { assessPublicationRecovery } from "@core/publicationRecovery";
 import { activateHostingVersion, currentHostingVersion, prepareHostingVersion } from "./hostingRelease";
 export {
   previewLegacyTournamentMigration,
@@ -499,13 +500,6 @@ export const recoverTournamentPublication = onCall(
     ]);
     const control = controlSnapshot.data() as PublishControl | undefined;
     const operation = operationSnapshot.data();
-    const hasMatchingOperation = control?.["operation-id"] === requestedId
-      && operation?.["operation-id"] === requestedId
-      && operation.status === "releasing";
-    if (!hasMatchingOperation) {
-      throw new HttpsError("failed-precondition", "復旧対象の公開操作がリリース確認待ちではありません。");
-    }
-
     const version = operation?.["hosting-version"];
     const tournamentId = operation?.["tournament-id"];
     const savedRevision = operation?.["saved-revision"];
@@ -520,21 +514,27 @@ export const recoverTournamentPublication = onCall(
 
     const { siteId } = requiredDataSiteConfig();
     const liveVersion = await currentHostingVersion(siteId);
-    if (liveVersion !== version) {
-      // 別の版が公開中なら、アップロードの失敗・古い操作・外部書換えを区別できません。
-      // ロックは解除せず、履歴とIAMを手動照合してから対応します。
-      throw new HttpsError(
-        "failed-precondition",
-        "公開中のHosting Versionが復旧対象と一致しません。自動確定せず管理者による調査が必要です。",
-        { "expected-version": version, "current-version": liveVersion },
-      );
-    }
-
     const tournamentRef = database.collection(TOURNAMENT_COLLECTION).doc(tournamentId);
     const tournamentSnapshot = await tournamentRef.get();
     const record = tournamentSnapshot.data() as ManagedTournamentPublication | undefined;
-    if (!record || record["saved-revision"] !== savedRevision) {
-      throw new HttpsError("failed-precondition", "保存された大会の改訂番号が公開操作と一致しません。");
+
+    // 公開記録の照合条件は純粋関数で判定し、異常があればロックを解除しません。
+    const assessment = assessPublicationRecovery({
+      requestedOperationId: requestedId,
+      lockedOperationId: control?.["operation-id"] ?? "",
+      recordedOperationId: operation?.["operation-id"] ?? "",
+      operationStatus: operation?.status ?? "",
+      expectedVersion: version,
+      liveVersion,
+      expectedRevision: savedRevision,
+      savedRevision: record?.["saved-revision"] ?? 0,
+    });
+    if (assessment !== "ready" || !record) {
+      throw new HttpsError(
+        "failed-precondition",
+        "公開操作・Hosting Version・保存改訂番号を照合できません。ロックを維持し、管理者による調査が必要です。",
+        { assessment, "expected-version": version, "current-version": liveVersion },
+      );
     }
 
     // finalizePublicationはFirestoreトランザクションで操作IDと改訂番号を再検証します。
