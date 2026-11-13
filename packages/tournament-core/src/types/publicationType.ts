@@ -39,3 +39,22 @@ export interface FinalPublicationOutput {
   "rating-state": RatingStateDocument;
   "published-tournament-ids": string[];
 }
+
+/** 公開状態の復旧前に確認する、外部APIに依存しない照合情報です。 */
+export interface PublicationRecoveryCheck {
+  requestedOperationId: string;
+  lockedOperationId: string;
+  recordedOperationId: string;
+  operationStatus: string;
+  expectedVersion: string;
+  liveVersion: string;
+  expectedRevision: number;
+  savedRevision: number;
+}
+
+/** UIへ表示する復旧可能性の判定です。 */
+export type PublicationRecoveryAssessment =
+  | "ready"
+  | "operation-mismatch"
+  | "release-mismatch"
+  | "revision-mismatch";
