@@ -679,11 +679,31 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       throw new Error("この大会はクラウドと端末で内容が異なります。公開前に競合を解決してください。");
     }
     await runBusy(async () => {
-      const result = await publishTournamentToCloud(bundle, managedRevisions[id] ?? 0);
-      setManagedRevisions((current) => ({
-        ...current,
-        [id]: result["saved-revision"],
-      }));
+      try {
+        const result = await publishTournamentToCloud(bundle, managedRevisions[id] ?? 0);
+        setManagedRevisions((current) => ({
+          ...current,
+          [id]: result["saved-revision"],
+        }));
+      } catch (caughtError) {
+        // 公開処理が失敗しても、Firestoreへの保存が成功している場合があります。
+        // Functionsから返る保存済み改訂番号を採用し、再試行時の誤った競合を防ぎます。
+        const details = caughtError && typeof caughtError === "object" && "details" in caughtError
+          ? caughtError.details
+          : null;
+        const hasDetails = !!details && typeof details === "object" && !Array.isArray(details);
+        if (hasDetails) {
+          const savedRevision = (details as Record<string, unknown>)["saved-revision"];
+          const hasSavedRevision = Number.isSafeInteger(savedRevision) && Number(savedRevision) > 0;
+          if (hasSavedRevision) {
+            setManagedRevisions((current) => ({
+              ...current,
+              [id]: Number(savedRevision),
+            }));
+          }
+        }
+        throw caughtError;
+      }
     }, "大会を保存し、全大会のレートと統計を更新して公開しました。");
   }
 
