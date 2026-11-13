@@ -14,6 +14,15 @@ import type {
 } from "@shared/types";
 import type { TournamentWithMatches } from "@core/rating";
 import type { ManagedTournamentPublication } from "@core/types/publicationType";
+import {
+  summarizeLegacyMigration,
+  verifyLegacyTournamentIntegrity,
+} from "@core/legacyMigrationValidation";
+import type {
+  LegacyMigrationMonthSummary,
+  LegacyMigrationTotals,
+  LegacyTournamentIntegrityMetrics,
+} from "@core/types/legacyMigrationType";
 
 // Firebase Adminアプリ初期化前にモジュールが評価されても安全なよう遅延取得します。
 function database() {
@@ -29,6 +38,8 @@ interface MigrationPreview {
   "existing-record-count": number;
   "legacy-index-hash": string;
   months: string[];
+  totals: LegacyMigrationTotals;
+  "month-summaries": LegacyMigrationMonthSummary[];
 }
 
 /** 旧方式の公開中JSONをキャッシュを使わず取得します。欠落は空配列扱いしません。 */
@@ -119,7 +130,13 @@ function restoreTournament(
  * 旧indexと月別暗号化JSONを全て読み込み、欠落・重複があれば移行前に停止します。
  * 保存前にはJSONを再シリアライズし、Firestoreにundefinedを渡しません。
  */
-async function loadLegacySource(): Promise<{ hash: string; bundles: TournamentWithMatches[]; months: string[] }> {
+async function loadLegacySource(): Promise<{
+  hash: string;
+  bundles: TournamentWithMatches[];
+  months: string[];
+  totals: LegacyMigrationTotals;
+  "month-summaries": LegacyMigrationMonthSummary[];
+}> {
   const indexText = await readLegacyFile("/data/tournaments/index.json");
   // 目録だけでなく暗号化済み月別ファイルも照合対象に含めます。
   // プレビュー後に試合結果だけ書き換わっても移行時に検出できます。
@@ -162,6 +179,7 @@ async function loadLegacySource(): Promise<{ hash: string; bundles: TournamentWi
   }
 
   const seen = new Set<string>();
+  const validated: Array<{ month: string; metrics: LegacyTournamentIntegrityMetrics }> = [];
   const bundles = index.tournaments.map((entry) => {
     const id = entry["tournament-id"];
     if (!id || seen.has(id)) {
@@ -172,6 +190,13 @@ async function loadLegacySource(): Promise<{ hash: string; bundles: TournamentWi
     if (!monthly) {
       throw new Error(`大会 ${id} の月別ファイルが見つかりません。`);
     }
+    const publicEntry = monthly.monthly.tournaments[id];
+    const privateEntry = monthly.privateData.tournaments[id];
+    if (!publicEntry || !privateEntry) {
+      throw new Error(`大会 ${id} の公開情報または暗号化された結果が欠落しています。`);
+    }
+    const metrics = verifyLegacyTournamentIntegrity(entry, publicEntry, privateEntry);
+    validated.push({ month: entry.month, metrics });
     const bundle = restoreTournament(id, monthly.monthly, monthly.privateData);
     if (bundle.tournament["held-on"].slice(0, 7) !== entry.month) {
       throw new Error(`大会 ${id} の開催月がインデックスと一致しません。`);
@@ -180,17 +205,24 @@ async function loadLegacySource(): Promise<{ hash: string; bundles: TournamentWi
   });
 
   // 月別ファイルだけに残った孤立大会があれば、意図せず消さないように拒否します。
-  for (const { monthly } of byMonth.values()) {
-    const hasOrphans = Object.keys(monthly.tournaments).some((id) => !seen.has(id));
+  for (const { monthly, privateData } of byMonth.values()) {
+    const publicIds = Object.keys(monthly.tournaments);
+    const privateIds = Object.keys(privateData.tournaments);
+    const hasOrphans = publicIds.some((id) => !seen.has(id))
+      || privateIds.some((id) => !seen.has(id))
+      || publicIds.length !== privateIds.length;
     if (hasOrphans) {
-      throw new Error("旧月別JSONにインデックス未登録の大会があります。");
+      throw new Error("旧月別JSONの公開大会と暗号化大会がインデックスと一致しません。");
     }
   }
 
+  const summary = summarizeLegacyMigration(validated);
   return {
     hash: createHash("sha256").update(JSON.stringify(sourceTexts)).digest("hex"),
     bundles,
     months,
+    totals: summary.totals,
+    "month-summaries": summary.months,
   };
 }
 
@@ -222,6 +254,8 @@ export const previewLegacyTournamentMigration = onCall(
       "existing-record-count": currentRecords.size,
       "legacy-index-hash": source.hash,
       months: source.months,
+      totals: source.totals,
+      "month-summaries": source["month-summaries"],
     };
   },
 );
@@ -313,6 +347,7 @@ export const applyLegacyTournamentMigration = onCall(
         "tournament-id": "",
         "legacy-index-hash": source.hash,
         "imported-tournament-count": savedRecords.length,
+        "imported-integrity-totals": source.totals,
         "updated-at": new Date().toISOString(),
       });
     });
@@ -320,6 +355,7 @@ export const applyLegacyTournamentMigration = onCall(
       "migration-complete": true,
       "tournament-count": savedRecords.length,
       "legacy-index-hash": source.hash,
+      totals: source.totals,
     };
   },
 );
