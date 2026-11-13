@@ -228,6 +228,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
         )}
         {isSuperAdmin && workspace.currentPage === "publish" && (
           <PublishView
+            publicationEnabled={workspace.publicationEnabled}
             isBusy={workspace.isBusy}
             partsDirty={workspace.partsDirty}
             finalizedTournamentCount={finalizedTournamentCount}
