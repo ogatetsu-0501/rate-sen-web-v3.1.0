@@ -164,3 +164,19 @@ export async function activateHostingVersion(
     "POST",
   );
 }
+
+/**
+ * 現在のデータ専用Hostingサイトの公開中Versionを取得します。
+ * 復旧用の照合処理は読み取り専用で、公開状態を変更しません。
+ */
+export async function currentHostingVersion(siteId: string): Promise<string> {
+  const token = await hostingAccessToken();
+  const response = await hostingFetch<{
+    releases?: Array<{ version?: { name?: string } }>;
+  }>(
+    `${HOSTING_API_BASE}/sites/${encodeURIComponent(siteId)}/releases?pageSize=1`,
+    token,
+    "GET",
+  );
+  return response.releases?.at(0)?.version?.name ?? "";
+}
