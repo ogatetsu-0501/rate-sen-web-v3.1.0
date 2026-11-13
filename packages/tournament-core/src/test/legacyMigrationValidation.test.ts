@@ -40,7 +40,7 @@ const publicEntry: MonthlyTournamentEntry = {
       "player-2-id": "p-2",
       phase: "qualifying",
       group: "A",
-      round: "予選",
+      round: "予選総当たり",
       "match-order": 1,
       "is-forfeit": false,
     },
