@@ -18,7 +18,7 @@ import {
 } from "@core/publication";
 import type { TournamentWithMatches } from "@core/rating";
 import type { ManagedTournamentPublication } from "@core/types/publicationType";
-import { activateHostingVersion, prepareHostingVersion } from "./hostingRelease";
+import { activateHostingVersion, currentHostingVersion, prepareHostingVersion } from "./hostingRelease";
 export {
   previewLegacyTournamentMigration,
   applyLegacyTournamentMigration,
@@ -470,5 +470,87 @@ export const publishTournament = onCall(
         "operation-id": context.operationId,
       });
     }
+  },
+);
+
+/**
+ * Hosting切替後にFunctionsが中断した場合の安全な復旧APIです。
+ * 最新のHosting Releaseと操作に記録されたVersionが完全一致した場合のみ、
+ * スーパー管理者が公開スナップショットとロックを確定できます。
+ */
+export const recoverTournamentPublication = onCall(
+  { region: REGION, memory: "512MiB" },
+  async (request: CallableRequest<unknown>) => {
+    const access = await authenticatedWorkspaceAccess(request.auth?.uid);
+    if (access.role !== "super-admin") {
+      throw new HttpsError("permission-denied", "公開状態の復旧はスーパー管理者専用です。");
+    }
+
+    const requestedId = (request.data as { "operation-id"?: unknown } | null)?.["operation-id"];
+    if (typeof requestedId !== "string" || !/^[a-f\d-]{36}$/i.test(requestedId)) {
+      throw new HttpsError("invalid-argument", "復旧対象の操作IDを指定してください。");
+    }
+
+    const controlRef = database.doc(PUBLICATION_STATE_PATH);
+    const operationRef = database.collection(PUBLICATION_COLLECTION).doc(requestedId);
+    const [controlSnapshot, operationSnapshot] = await Promise.all([
+      controlRef.get(),
+      operationRef.get(),
+    ]);
+    const control = controlSnapshot.data() as PublishControl | undefined;
+    const operation = operationSnapshot.data();
+    const hasMatchingOperation = control?.["operation-id"] === requestedId
+      && operation?.["operation-id"] === requestedId
+      && operation.status === "releasing";
+    if (!hasMatchingOperation) {
+      throw new HttpsError("failed-precondition", "復旧対象の公開操作がリリース確認待ちではありません。");
+    }
+
+    const version = operation?.["hosting-version"];
+    const tournamentId = operation?.["tournament-id"];
+    const savedRevision = operation?.["saved-revision"];
+    const isValidOperation = typeof version === "string"
+      && !!version
+      && typeof tournamentId === "string"
+      && !!tournamentId
+      && Number.isSafeInteger(savedRevision);
+    if (!isValidOperation) {
+      throw new HttpsError("failed-precondition", "公開操作に必要な記録が不足しています。");
+    }
+
+    const { siteId } = requiredDataSiteConfig();
+    const liveVersion = await currentHostingVersion(siteId);
+    if (liveVersion !== version) {
+      // 別の版が公開中なら、アップロードの失敗・古い操作・外部書換えを区別できません。
+      // ロックは解除せず、履歴とIAMを手動照合してから対応します。
+      throw new HttpsError(
+        "failed-precondition",
+        "公開中のHosting Versionが復旧対象と一致しません。自動確定せず管理者による調査が必要です。",
+        { "expected-version": version, "current-version": liveVersion },
+      );
+    }
+
+    const tournamentRef = database.collection(TOURNAMENT_COLLECTION).doc(tournamentId);
+    const tournamentSnapshot = await tournamentRef.get();
+    const record = tournamentSnapshot.data() as ManagedTournamentPublication | undefined;
+    if (!record || record["saved-revision"] !== savedRevision) {
+      throw new HttpsError("failed-precondition", "保存された大会の改訂番号が公開操作と一致しません。");
+    }
+
+    // finalizePublicationはFirestoreトランザクションで操作IDと改訂番号を再検証します。
+    const context: PublishOperationContext = {
+      operationId: requestedId,
+      saved: record,
+      tournamentId,
+      uid: access.uid,
+    };
+    await finalizePublication(context, version);
+    return {
+      "recovered": true,
+      "operation-id": requestedId,
+      "hosting-version": version,
+      "tournament-id": tournamentId,
+      "saved-revision": savedRevision,
+    };
   },
 );
