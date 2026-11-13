@@ -162,48 +162,7 @@ export function PublishView({
             公開中断を照合して復旧
           </button>
           {!!progress && <p className="workspace-status" role="status">{progress}</p>}
-          <section aria-labelledby="migration-title">
-            <h3 id="migration-title">旧公開大会のFirestore移行</h3>
-            <p>旧大会の件数・試合・得点・採用ベイを照合してから移行します。プレビューだけではFirestoreに書き込みません。</p>
-            <button
-              className="secondary-action"
-              type="button"
-              disabled={isBusy || isRecovering || isMigrating}
-              onClick={() => void handlePreviewMigration()}
-            >
-              旧大会の移行プレビュー
-            </button>
-            {!!migrationPreview && (
-              <div>
-                <p role="status">
-                  対象: {migrationPreview["tournament-count"]}大会、
-                  参加延べ{migrationPreview.totals["participant-entry-count"]}人、
-                  試合{migrationPreview.totals["completed-match-count"]}件、
-                  採用ベイ{migrationPreview.totals["bey-entry-count"]}件、
-                  得点合計{migrationPreview.totals["score-total"]}
-                </p>
-                <p>既存Firestore記録: {migrationPreview["existing-record-count"]}件</p>
-                <p>照合ハッシュ: <code>{migrationPreview["legacy-index-hash"]}</code></p>
-                <ul>
-                  {migrationPreview["month-summaries"].map((month) => (
-                    <li key={month.month}>
-                      {month.month}: {month["tournament-count"]}大会、
-                      {month["completed-match-count"]}試合、
-                      {month["bey-entry-count"]}ベイ
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  className="primary-action"
-                  type="button"
-                  disabled={isBusy || isRecovering || isMigrating}
-                  onClick={() => void handleApplyMigration()}
-                >
-                  照合結果を承認してFirestoreへ移行
-                </button>
-              </div>
-            )}
-          </section>
+
         </div>
       ) : (
         <>
@@ -264,6 +223,48 @@ export function PublishView({
         </div>
         </>
       )}
+      <section aria-labelledby="migration-title">
+        <h3 id="migration-title">旧公開大会のFirestore移行</h3>
+        <p>旧大会の件数・試合・得点・採用ベイを照合してから移行します。プレビューだけではFirestoreに書き込みません。</p>
+        <button
+          className="secondary-action"
+          type="button"
+          disabled={isBusy || isRecovering || isMigrating}
+          onClick={() => void handlePreviewMigration()}
+        >
+          旧大会の移行プレビュー
+        </button>
+        {!!migrationPreview && (
+          <div>
+            <p role="status">
+              対象: {migrationPreview["tournament-count"]}大会、
+              参加延べ{migrationPreview.totals["participant-entry-count"]}人、
+              試合{migrationPreview.totals["completed-match-count"]}件、
+              採用ベイ{migrationPreview.totals["bey-entry-count"]}件、
+              得点合計{migrationPreview.totals["score-total"]}
+            </p>
+            <p>既存Firestore記録: {migrationPreview["existing-record-count"]}件</p>
+            <p>照合ハッシュ: <code>{migrationPreview["legacy-index-hash"]}</code></p>
+            <ul>
+              {migrationPreview["month-summaries"].map((month) => (
+                <li key={month.month}>
+                  {month.month}: {month["tournament-count"]}大会、
+                  {month["completed-match-count"]}試合、
+                  {month["bey-entry-count"]}ベイ
+                </li>
+              ))}
+            </ul>
+            <button
+              className="primary-action"
+              type="button"
+              disabled={isBusy || isRecovering || isMigrating}
+              onClick={() => void handleApplyMigration()}
+            >
+              照合結果を承認してFirestoreへ移行
+            </button>
+          </div>
+        )}
+      </section>
     </section>
   );
 }
