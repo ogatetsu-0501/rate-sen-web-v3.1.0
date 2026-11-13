@@ -64,3 +64,15 @@ export async function publishTournamentToCloud(
   const response = await callable({ bundle, expectedRevision });
   return response.data;
 }
+
+/** 公開状態が不明な操作を、スーパー管理者がHostingの現行Versionと照合して復旧します。 */
+export async function recoverTournamentPublicationFromCloud(
+  operationId: string,
+): Promise<{ recovered: boolean; "hosting-version": string }> {
+  const callable = tournamentCallable<
+    { "operation-id": string },
+    { recovered: boolean; "hosting-version": string }
+  >("recoverTournamentPublication");
+  const response = await callable({ "operation-id": operationId });
+  return response.data;
+}
