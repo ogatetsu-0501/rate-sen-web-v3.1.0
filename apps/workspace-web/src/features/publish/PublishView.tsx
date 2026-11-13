@@ -1,5 +1,10 @@
 import { requestHostingAccessToken } from "@workspace/lib/hostingPublisher";
-import { recoverTournamentPublicationFromCloud } from "@workspace/lib/firebase/tournamentPublication";
+import {
+  applyLegacyTournamentMigrationFromCloud,
+  previewLegacyTournamentMigrationFromCloud,
+  recoverTournamentPublicationFromCloud,
+  type LegacyMigrationPreview,
+} from "@workspace/lib/firebase/tournamentPublication";
 import { useState } from "react";
 
 interface PublishViewProps {
@@ -27,6 +32,8 @@ export function PublishView({
   const [progress, setProgress] = useState("");
   const [operationId, setOperationId] = useState("");
   const [isRecovering, setIsRecovering] = useState(false);
+  const [migrationPreview, setMigrationPreview] = useState<LegacyMigrationPreview | null>(null);
+  const [isMigrating, setIsMigrating] = useState(false);
   const hasConfig = !!import.meta.env.VITE_DATA_HOSTING_SITE_ID
     && !!import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID;
 
@@ -77,6 +84,51 @@ export function PublishView({
     }
   }
 
+  /** 読み取り専用で旧公開大会の件数・試合・採用ベイの一致を確認します。 */
+  async function handlePreviewMigration() {
+    setIsMigrating(true);
+    setMigrationPreview(null);
+    setProgress("旧大会データを検証しています…");
+    try {
+      const preview = await previewLegacyTournamentMigrationFromCloud();
+      setMigrationPreview(preview);
+      setProgress("プレビューの検証が完了しました。公開データは変更していません。");
+    } catch (caughtError) {
+      setProgress(caughtError instanceof Error ? caughtError.message : "移行プレビューに失敗しました。");
+    } finally {
+      setIsMigrating(false);
+    }
+  }
+
+  /** 件数を表示して最終承認を求め、承認後にだけ移行を実行します。 */
+  async function handleApplyMigration() {
+    if (!migrationPreview) {
+      return;
+    }
+    const shouldMigrate = window.confirm(
+      `旧公開大会${migrationPreview["tournament-count"]}件をFirestoreに移行します。\n`
+      + `試合${migrationPreview.totals["completed-match-count"]}件、採用ベイ${migrationPreview.totals["bey-entry-count"]}件を照合済みです。\n`
+      + "既存データの不一致があれば移行を拒否します。続けますか？",
+    );
+    if (!shouldMigrate) {
+      return;
+    }
+    setIsMigrating(true);
+    setProgress("旧大会をFirestoreに移行し、全大会を再照合しています…");
+    try {
+      const result = await applyLegacyTournamentMigrationFromCloud(migrationPreview);
+      setProgress(result["migration-complete"]
+        ? `旧公開大会${result["tournament-count"]}件のFirestore移行が完了しました。公開切替は行っていません。`
+        : "移行完了を確認できませんでした。");
+      setMigrationPreview(null);
+    } catch (caughtError) {
+      setMigrationPreview(null);
+      setProgress(caughtError instanceof Error ? caughtError.message : "移行が失敗しました。再プレビューが必要です。");
+    } finally {
+      setIsMigrating(false);
+    }
+  }
+
   return (
     <section className="workspace-section" aria-labelledby="publish-title">
       <header className="section-heading">
@@ -110,6 +162,48 @@ export function PublishView({
             公開中断を照合して復旧
           </button>
           {!!progress && <p className="workspace-status" role="status">{progress}</p>}
+          <section aria-labelledby="migration-title">
+            <h3 id="migration-title">旧公開大会のFirestore移行</h3>
+            <p>旧大会の件数・試合・得点・採用ベイを照合してから移行します。プレビューだけではFirestoreに書き込みません。</p>
+            <button
+              className="secondary-action"
+              type="button"
+              disabled={isBusy || isRecovering || isMigrating}
+              onClick={() => void handlePreviewMigration()}
+            >
+              旧大会の移行プレビュー
+            </button>
+            {!!migrationPreview && (
+              <div>
+                <p role="status">
+                  対象: {migrationPreview["tournament-count"]}大会、
+                  参加延べ{migrationPreview.totals["participant-entry-count"]}人、
+                  試合{migrationPreview.totals["completed-match-count"]}件、
+                  採用ベイ{migrationPreview.totals["bey-entry-count"]}件、
+                  得点合計{migrationPreview.totals["score-total"]}
+                </p>
+                <p>既存Firestore記録: {migrationPreview["existing-record-count"]}件</p>
+                <p>照合ハッシュ: <code>{migrationPreview["legacy-index-hash"]}</code></p>
+                <ul>
+                  {migrationPreview["month-summaries"].map((month) => (
+                    <li key={month.month}>
+                      {month.month}: {month["tournament-count"]}大会、
+                      {month["completed-match-count"]}試合、
+                      {month["bey-entry-count"]}ベイ
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  className="primary-action"
+                  type="button"
+                  disabled={isBusy || isRecovering || isMigrating}
+                  onClick={() => void handleApplyMigration()}
+                >
+                  照合結果を承認してFirestoreへ移行
+                </button>
+              </div>
+            )}
+          </section>
         </div>
       ) : (
         <>
