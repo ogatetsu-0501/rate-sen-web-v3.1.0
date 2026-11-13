@@ -223,6 +223,8 @@ export const saveTournamentDraft = onCall(
         transaction.get(controlRef),
       ]);
       const control = controlSnapshot.data() as PublishControl | undefined;
+      // 旧大会の移行前に新規原稿が増えると、移行対象との突合が破綻するため保存も止めます。
+      assertMigrationComplete(control);
       const isTargetBeingPublished = !!control?.["operation-id"]
         && control["tournament-id"] === tournamentId;
       if (isTargetBeingPublished) {
@@ -457,7 +459,15 @@ export const publishTournament = onCall(
       const message = releaseAttempted
         ? `Hostingリリースの成否を確認する必要があります（操作ID: ${context.operationId}）。管理者に連絡してください。`
         : caughtError instanceof Error ? caughtError.message : "公開できませんでした。";
-      throw new HttpsError("internal", message);
+      // 保存だけ成功した場合にも画面へ改訂番号を返し、次回保存で誤った競合判定を起こさせません。
+      // release APIを呼び出した後は公開済みか不明なため、公開失敗とは断定しません。
+      throw new HttpsError("internal", message, {
+        "tournament-id": context.tournamentId,
+        "saved-revision": context.saved["saved-revision"],
+        "saved-but-not-published": !releaseAttempted,
+        "publication-outcome-unknown": releaseAttempted,
+        "operation-id": context.operationId,
+      });
     }
   },
 );
