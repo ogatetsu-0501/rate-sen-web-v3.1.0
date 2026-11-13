@@ -456,9 +456,10 @@ export const publishTournament = onCall(
         );
       }
       // API通信断後にリリースされた可能性があるため、ロックを自動解除しません。
+      const failureReason = caughtError instanceof Error ? caughtError.message : "公開できませんでした。";
       const message = releaseAttempted
-        ? `Hostingリリースの成否を確認する必要があります（操作ID: ${context.operationId}）。管理者に連絡してください。`
-        : caughtError instanceof Error ? caughtError.message : "公開できませんでした。";
+        ? `大会情報はFirestoreへ保存済みです。ただし公開の成否は未確定です（操作ID: ${context.operationId}）。管理者に連絡してください。`
+        : `大会情報はFirestoreへ保存済みですが、公開は失敗しました: ${failureReason}`;
       // 保存だけ成功した場合にも画面へ改訂番号を返し、次回保存で誤った競合判定を起こさせません。
       // release APIを呼び出した後は公開済みか不明なため、公開失敗とは断定しません。
       throw new HttpsError("internal", message, {
