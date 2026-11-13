@@ -76,3 +76,45 @@ export async function recoverTournamentPublicationFromCloud(
   const response = await callable({ "operation-id": operationId });
   return response.data;
 }
+
+/** 旧データの全件照合に使う件数・試合数・採用ベイ数・得点合計です。 */
+export interface LegacyMigrationTotals {
+  "tournament-count": number;
+  "participant-entry-count": number;
+  "completed-match-count": number;
+  "bey-entry-count": number;
+  "score-total": number;
+}
+
+/** 月別集計を含めた、Firestoreを変更しない移行プレビューです。 */
+export interface LegacyMigrationPreview {
+  "tournament-count": number;
+  "existing-record-count": number;
+  "legacy-index-hash": string;
+  months: string[];
+  totals: LegacyMigrationTotals;
+  "month-summaries": Array<LegacyMigrationTotals & { month: string }>;
+}
+
+/** 現行Hostingの旧公開大会を復元し、移行対象を読み取り専用で確認します。 */
+export async function previewLegacyTournamentMigrationFromCloud(): Promise<LegacyMigrationPreview> {
+  const callable = tournamentCallable<void, LegacyMigrationPreview>("previewLegacyTournamentMigration");
+  const response = await callable();
+  return response.data;
+}
+
+/** 直前のプレビューを再検証し、差分がなければ旧公開大会をFirestoreへ移行します。 */
+export async function applyLegacyTournamentMigrationFromCloud(
+  preview: LegacyMigrationPreview,
+): Promise<{ "migration-complete": boolean; "tournament-count": number }> {
+  const callable = tournamentCallable<
+    { "legacy-index-hash": string; "tournament-count": number; confirm: string },
+    { "migration-complete": boolean; "tournament-count": number }
+  >("applyLegacyTournamentMigration");
+  const response = await callable({
+    "legacy-index-hash": preview["legacy-index-hash"],
+    "tournament-count": preview["tournament-count"],
+    confirm: "IMPORT-VERIFIED-TOURNAMENTS",
+  });
+  return response.data;
+}
