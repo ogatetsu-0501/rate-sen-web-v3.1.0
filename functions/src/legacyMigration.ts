@@ -121,6 +121,9 @@ function restoreTournament(
  */
 async function loadLegacySource(): Promise<{ hash: string; bundles: TournamentWithMatches[]; months: string[] }> {
   const indexText = await readLegacyFile("/data/tournaments/index.json");
+  // 目録だけでなく暗号化済み月別ファイルも照合対象に含めます。
+  // プレビュー後に試合結果だけ書き換わっても移行時に検出できます。
+  const sourceTexts = [indexText];
   const index = JSON.parse(indexText) as PublicTournamentIndexData;
   if (index.version !== 1 || !Array.isArray(index.tournaments)) {
     throw new Error("旧公開大会インデックスの形式が不正です。");
@@ -140,7 +143,9 @@ async function loadLegacySource(): Promise<{ hash: string; bundles: TournamentWi
     if (!/^\d{4}-\d{2}$/.test(month)) {
       throw new Error("旧公開大会の開催月が不正です。");
     }
-    const monthly = JSON.parse(await readLegacyFile(`/data/tournaments/${month}.json`)) as MonthlyTournamentData;
+    const monthlyText = await readLegacyFile(`/data/tournaments/${month}.json`);
+    sourceTexts.push(month, monthlyText);
+    const monthly = JSON.parse(monthlyText) as MonthlyTournamentData;
     const keyId = monthly["private-data"]?.["key-id"];
     const key = keyDocument.keys[keyId];
     if (monthly.month !== month || !monthly.tournaments || !key) {
@@ -183,7 +188,7 @@ async function loadLegacySource(): Promise<{ hash: string; bundles: TournamentWi
   }
 
   return {
-    hash: createHash("sha256").update(indexText).digest("hex"),
+    hash: createHash("sha256").update(JSON.stringify(sourceTexts)).digest("hex"),
     bundles,
     months,
   };
