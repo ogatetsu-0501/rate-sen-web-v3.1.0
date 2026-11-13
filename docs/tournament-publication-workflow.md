@@ -81,8 +81,8 @@ Firebase Hosting（一般公開の最終成果物のみ）
 2. Functionsの環境変数 `DATA_HOSTING_SITE_ID` と `DATA_SITE_BASE_URL` を正しいデータ専用Hostingに設定する（例はルートの `.env.example` を参照）。管理画面にサービスアカウント秘密鍵を置かない。
 3. `npm --prefix functions install` と `npm run build:functions` を実施。Functionsの実行サービスアカウントにデータ専用Hostingの発行権限を設定する。
 4. `npx firebase deploy --only functions --project beyrate-prod` は、Functionsに課金・IAM・CORS等を確認した後、明示的に実行する。
-5. スーパー管理者のFirebase callableを使い、先に `previewLegacyTournamentMigration` で件数・ハッシュを確認する。
-6. 結果を `applyLegacyTournamentMigration` に `legacy-index-hash`, `tournament-count`, `confirm: "IMPORT-VERIFIED-TOURNAMENTS"` として渡す。旧JSONが途中で変わった場合は拒否する。
+5. スーパー管理者で管理画面の「公開」→「旧大会の移行プレビュー」を押す。公開モードが無効でも移行画面は表示される。バックエンドの `previewLegacyTournamentMigration` が旧大会を復号して大会件数・参加延べ人数・試合件数・採用ベイ件数・得点合計を月別に照合し、読取専用のレポートを返す。
+6. プレビューの各種件数と対象月が正しいことを確認して「照合結果を承認してFirestoreへ移行」を押し、確認ダイアログを承認する。UIは `applyLegacyTournamentMigration` に `legacy-index-hash`, `tournament-count`, `confirm: "IMPORT-VERIFIED-TOURNAMENTS"` を渡す。旧JSONが途中で変わった場合は拒否する。実行後は旧大会データの各項目をFirestoreから再読み取りして照合する。
 7. Firestore `publication-control/state` の `migration-complete: true` と `imported-tournament-count` を照合する。未完了なら公開APIは動作しない。
 8. `VITE_TOURNAMENT_PUBLICATION_ENABLED=true` にして管理画面をビルド・デプロイし、テスト大会で2ボタンと全大会統計を確認する。
 9. 切替後は旧ブラウザ直接Hosting公開のGoogle IAM権限を見直し、Functionsを経由しない競合経路を閉じる。
@@ -117,3 +117,15 @@ HostingリリースAPIを呼び出した時点から、Firestore公開完了更�
 - `VITE_TOURNAMENT_PUBLICATION_ENABLED=true` では管理者の「公開」画面の旧Hosting直接公開ボタンを非表示にし、操作IDによる公開障害復旧画面へ切り替える。
 - 旧画面から直接データHostingへ書き込む権限が残る場合、UIを隠すだけでは安全でない。**本番有効化前にOAuthユーザーのHosting IAM権限を削除し、Functions専用サービスアカウントの最小権限へ移行すること。**
 - 復旧画面はスーパー管理者用。操作ID・Hosting現行Version・保存改訂番号を照合し、条件が揃った場合だけ公開記録の確定とロック解除を実施する。
+
+### 移行プレビューで追加した安全検証
+
+- 公開インデックスと月別大会の大会名、開催日、参加者ID、上位順位が一致するか確認する。
+- 参加選手IDと各試合IDの重複を拒否し、試合の選手が参加者に含まれることを確認する。
+- 全試合の得点が暗号化結果と一対一に対応し、整数・範囲内・同点でないことを確認する。
+- 暗号化データの採用ベイが参加選手に属し、パーツIDに空文字列などがないことを確認する。
+- インデックス未記載の公開大会、暗号化大会が残っていないことを確認する。
+- 月別・全体の大会件数、参加延べ人数、試合件数、採用ベイ件数、得点合計をレポートへ表示する。
+- プレビューはFirestoreの大会原稿や公開JSONを書き換えない。明示承認した移行処理だけFirestoreへ記録する。
+
+**注意:** 移行APIのデプロイ、本番での移行プレビュー実行、管理者承認、Hosting IAMの切替、公開の有効化は未実施。既存本番データは変更していない。
