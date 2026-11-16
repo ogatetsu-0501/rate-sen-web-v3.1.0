@@ -152,4 +152,6 @@ export interface BattleAnalysisLoadResult {
   batches: BattleAnalysisBatch[];
   "cached-at": number | null;
   "is-fresh": boolean;
+  /** 最新JSONの取得に失敗したときは古いキャッシュを保持し、理由を画面へ伝えます。 */
+  "refresh-error"?: string;
 }
