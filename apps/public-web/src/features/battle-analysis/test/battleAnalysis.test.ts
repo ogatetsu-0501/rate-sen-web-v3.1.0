@@ -3,6 +3,8 @@ import type { BattleAnalysisBatch, BattleEvent } from "../types";
 import type { PartsData } from "@shared/types";
 import {
   calculateFirstToNWinRate,
+  calculateFinishDistribution,
+  swapAnalysisSides,
   compareBattleFeatures,
   getMatchingServerEvents,
   isValidAnalysisBatch,
@@ -46,6 +48,45 @@ function batch(left = leftBey, right = rightBey, events: BattleEvent[] = []): Ba
 }
 
 describe("独立した詳細対戦分析", () => {
+  it("左右入れ替えで全シュートの勝者だけを反転し、元の順番を保つ", () => {
+    const draft = {
+      "left-bey": leftBey,
+      "right-bey": rightBey,
+      events: [
+        { side: "left" as const, finish: "spin" as const },
+        { side: "right" as const, finish: "burst" as const },
+      ],
+    };
+    const swapped = swapAnalysisSides(draft);
+    expect(swapped["left-bey"]).toEqual(rightBey);
+    expect(swapped["right-bey"]).toEqual(leftBey);
+    expect(swapped.events).toEqual([
+      { side: "right", finish: "spin" },
+      { side: "left", finish: "burst" },
+    ]);
+    expect(swapAnalysisSides(swapped)).toEqual(draft);
+  });
+
+  it("左右のフィニッシュ8種類の件数と割合が100%になる", () => {
+    const events: BattleEvent[] = [
+      { side: "left", finish: "spin" },
+      { side: "left", finish: "spin" },
+      { side: "right", finish: "over" },
+      { side: "right", finish: "burst" },
+    ];
+    const rows = calculateFinishDistribution(events);
+    expect(rows).toHaveLength(8);
+    expect(rows.find((row) => row.side === "left" && row.finish === "spin")).toEqual({
+      side: "left",
+      finish: "spin",
+      count: 2,
+      "percent-of-all": 50,
+    });
+    expect(rows.find((row) => row.side === "right" && row.finish === "over")?.["percent-of-all"]).toBe(25);
+    expect(rows.reduce((sum, row) => sum + row["percent-of-all"], 0)).toBeCloseTo(100);
+    expect(calculateFinishDistribution([]).every((row) => row.count === 0)).toBe(true);
+  });
+
   it("記録ゼロ・無効ポイント数では勝率を表示しない", () => {
     expect(calculateFirstToNWinRate([], 4)).toBeNull();
     expect(calculateFirstToNWinRate([{ side: "left", finish: "spin" }], 0)).toBeNull();
