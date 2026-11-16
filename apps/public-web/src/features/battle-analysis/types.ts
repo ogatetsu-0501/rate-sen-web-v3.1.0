@@ -124,3 +124,32 @@ export interface ThreeBeyOrderViewProps {
   userUid: string;
   targetPoints: number | null;
 }
+
+
+/** R2に保存する詳細対戦分析の暗号化JSON形式です。 */
+export interface PublishedBattleAnalysisArchive {
+  version: 1;
+  "private-data": import("@shared/types").EncryptedPayload;
+}
+
+/** 端末内に保持する公開済みJSONのキャッシュです。復号済みデータは保存しません。 */
+export interface BattleAnalysisArchiveCache {
+  key: string;
+  "source-url": string;
+  "cached-at": number;
+  archive: PublishedBattleAnalysisArchive;
+}
+
+/** Firestoreへの送信結果がJSONへ公開されるまで保持する投稿です。 */
+export interface BattleAnalysisLocalSubmission {
+  "batch-id": string;
+  batch: BattleAnalysisBatch;
+  "is-uploaded": boolean;
+}
+
+/** 画面表示用のJSON・端末内データの取得結果です。 */
+export interface BattleAnalysisLoadResult {
+  batches: BattleAnalysisBatch[];
+  "cached-at": number | null;
+  "is-fresh": boolean;
+}
