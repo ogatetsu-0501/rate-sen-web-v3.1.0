@@ -244,7 +244,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     && draft.events.length < MAX_SUBMISSION_EVENTS && !isSubmitting;
   const canSubmit = !!user && isLeftValid && isRightValid
     && draft.events.length >= MIN_SUBMISSION_EVENTS
-    && draft.events.length <= MAX_SUBMISSION_EVENTS && !isSubmitting;
+    && draft.events.length <= MAX_SUBMISSION_EVENTS && !isSubmitting && !unsentCount;
 
   const ownWinRate = useMemo(
     () => calculateFirstToNWinRate(draft.events, targetPoints ?? 0),
