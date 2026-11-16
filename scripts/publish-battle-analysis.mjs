@@ -148,7 +148,10 @@ function decryptArchive(archive, key) {
 
 /** 以前公開した投稿は必ず読み込み、今回のFirestore投稿とID単位で統合します。 */
 async function loadPublishedBatches(keys) {
-  const response = await fetch(requiredEnv("BATTLE_ANALYSIS_PUBLIC_URL"), { cache: "no-store" });
+  // CDNに残った古い404や古い公開版を誤って採用しないようクエリを更新します。
+  const publishedUrl = new URL(requiredEnv("BATTLE_ANALYSIS_PUBLIC_URL"));
+  publishedUrl.searchParams.set("cache-bust", String(Date.now()));
+  const response = await fetch(publishedUrl, { cache: "no-store" });
   if (response.status === 404) {
     return [];
   }
