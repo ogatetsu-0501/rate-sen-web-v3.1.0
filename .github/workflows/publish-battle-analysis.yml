@@ -1,14 +1,14 @@
 name: Publish battle-analysis JSON
 
 on:
-  # 本番用変数 BATTLE_ANALYSIS_SYNC_ENABLED=true を設定した後だけ自動実行します。
+  # 無料枠を意識して1時間ごとに確認します。初回公開は手動実行で検証します。
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
 
-# 競合公開を避け、公開確認が終わるまで次の実行を開始させません。
+# 公開と削除を別ワークフローに分け、誤ってFirestoreを削除しません。
 concurrency:
-  group: publish-battle-analysis
+  group: battle-analysis-data-migration
   cancel-in-progress: false
 
 permissions:
@@ -16,8 +16,10 @@ permissions:
 
 jobs:
   publish:
+    # 初回の検証が完了するまで、定期公開を有効化しません。
     if: github.event_name == 'workflow_dispatch' || vars.BATTLE_ANALYSIS_SYNC_ENABLED == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
       FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
@@ -34,12 +36,20 @@ jobs:
         with:
           node-version: "22"
 
-      # Firestoreの未公開データと既存の公開JSONを統合し、ログイン者用鍵で暗号化します。
-      - name: Prepare encrypted archive
+      # Firestore投稿と既存の公開JSONを検証後に統合し、AES-GCM暗号化します。
+      - name: Prepare and validate encrypted archive
         run: node scripts/publish-battle-analysis.mjs prepare
 
-      # 公開JSONは一般公開のR2オブジェクトとして置き、本文はAES-GCMで暗号化済みにします。
+      - name: Check whether upload is needed
+        id: archive
+        shell: bash
+        run: |
+          UPLOAD_REQUIRED="$(node -p "String(require('./battle-analysis-output/manifest.json')['upload-required'])")"
+          echo "required=$UPLOAD_REQUIRED" >> "$GITHUB_OUTPUT"
+
+      # 変更がないときはR2の書込みを行わず、無料枠の消費を抑えます。
       - name: Upload encrypted JSON to Cloudflare R2
+        if: steps.archive.outputs.required == 'true'
         run: |
           test -n "$R2_BUCKET"
           npx --yes wrangler@4 r2 object put "$R2_BUCKET/data/battle-analysis/batches.json" \
@@ -48,13 +58,11 @@ jobs:
             --cache-control "no-store" \
             --remote
 
-      # 公開サイトで確認できたハッシュが完全一致する場合だけFirestoreの元データを削除します。
+      # R2配信Workerで公開されたJSONをハッシュ・復号・バッチ件数まで検証します。
       - name: Verify published archive
         run: node scripts/publish-battle-analysis.mjs verify
 
-      - name: Delete only verified Firestore batches
-        run: node scripts/publish-battle-analysis.mjs cleanup
-
+      # 内容と公開状態の確認に利用するマニフェストを残します。
       - name: Save publish manifest
         if: always()
         uses: actions/upload-artifact@v4
@@ -62,3 +70,5 @@ jobs:
           name: battle-analysis-publish-manifest
           path: battle-analysis-output/manifest.json
           if-no-files-found: ignore
+
+      # 重要：Firestoreの削除処理はこのワークフローには存在しません。
