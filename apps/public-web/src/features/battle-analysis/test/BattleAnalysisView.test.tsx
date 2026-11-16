@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { User } from "firebase/auth";
 import type { PartsData } from "@shared/types";
 import { BattleAnalysisView } from "../BattleAnalysisView";
-import { submitBattleAnalysisBatch } from "../battleAnalysisStore";
+import { loadBattleAnalysisBatches, submitBattleAnalysisBatch } from "../battleAnalysisStore";
 
 vi.mock("../battleAnalysisStore", () => ({
   loadBattleAnalysisBatches: vi.fn(async () => []),
@@ -29,6 +29,43 @@ const parts: PartsData = {
 };
 
 describe("BattleAnalysisView", () => {
+  it("記録済みの左右を入れ替えると履歴とフィニッシュ率も反転する", () => {
+    const user = { uid: "battle-swap-test" } as User;
+    localStorage.setItem("beyrate-battle-analysis-draft-v1:" + user.uid, JSON.stringify({
+      "left-bey": { parts: ["Bl-A", "Ra-A", "Bi-A"] },
+      "right-bey": { parts: ["RaBl-A", "Bi-LR"] },
+      events: [{ side: "left", finish: "spin" }],
+    }));
+    render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
+    expect(screen.getByRole("region", { name: "フィニッシュ内訳" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "左右のカスタムを入れ替える" }));
+    expect(screen.getByRole("button", { name: "左右のカスタムを入れ替える" })).toBeInTheDocument();
+    expect(screen.getByText("1 / 50 件")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "フィニッシュ内訳" })).toHaveTextContent("100.0%");
+  });
+
+  it("送信済み50件をカスタム入力なしで選択して見直せる", async () => {
+    const user = { uid: "battle-history-test" } as User;
+    localStorage.removeItem("beyrate-battle-analysis-draft-v1:" + user.uid);
+    vi.mocked(loadBattleAnalysisBatches).mockResolvedValueOnce([{
+      version: 1,
+      "batch-id": "batch-001",
+      "owner-id": user.uid,
+      "left-bey": { parts: ["Bl-A", "Ra-A", "Bi-A"] },
+      "right-bey": { parts: ["RaBl-A", "Bi-LR"] },
+      events: Array.from({ length: 50 }, () => ({ side: "right" as const, finish: "burst" as const })),
+      "created-at": "2026-11-10T10:00:00Z",
+    }]);
+    render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
+    const option = await screen.findByRole("option", { name: /2026-11-10 \(50件\)/ });
+    expect(option).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "送信履歴を選択" }), {
+      target: { value: "batch-001" },
+    });
+    expect(screen.getByText(/全50件 \/ 左側Nポイント先取予測/)).toBeInTheDocument();
+    expect(screen.getByText("#50")).toBeInTheDocument();
+  });
+
   it("未ログインでは入力・送信を表示せず、ログインへ誘導する", () => {
     const onOpenLogin = vi.fn();
     render(<BattleAnalysisView user={null} parts={parts} onOpenLogin={onOpenLogin} />);
