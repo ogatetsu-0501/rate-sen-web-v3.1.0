@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { User } from "firebase/auth";
 import type { PartsData } from "@shared/types";
@@ -207,6 +207,22 @@ describe("BattleAnalysisView", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("heading", { name: "自分の3ベイ（1～3）" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "相手の3ベイ（4～6）" })).toBeInTheDocument();
+  });
+
+  it("更新ボタンを押すとキャッシュ期限を無視してJSONを再取得する", async () => {
+    const user = { uid: "manual-refresh-test" } as User;
+    localStorage.removeItem("beyrate-battle-analysis-draft-v1:" + user.uid);
+    const fetchBatches = vi.mocked(loadBattleAnalysisBatches);
+    fetchBatches.mockClear();
+
+    render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
+    const refreshButton = screen.getByRole("button", { name: "今すぐ更新" });
+    expect(refreshButton).toBeInTheDocument();
+    expect(screen.queryByText("暗号化JSONのキャッシュから表示中")).not.toBeInTheDocument();
+    fireEvent.click(refreshButton);
+    await waitFor(() => {
+      expect(fetchBatches).toHaveBeenCalledWith(true);
+    });
   });
 
 });
