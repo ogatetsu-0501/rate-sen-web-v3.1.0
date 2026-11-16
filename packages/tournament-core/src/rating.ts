@@ -14,6 +14,19 @@ import {
   updateRating,
 } from "./glicko2";
 
+/** 2027年4月以前は過去の公開レートを維持し、新シーズンだけ4月に切り替えます。 */
+const FIRST_APRIL_SEASON = "2027-04-01";
+
+function ratingSeason(heldOn: string): string {
+  if (heldOn < FIRST_APRIL_SEASON) {
+    return "legacy";
+  }
+  const year = Number(heldOn.slice(0, 4));
+  const month = Number(heldOn.slice(5, 7));
+  const startYear = month >= 4 ? year : year - 1;
+  return `${startYear}-04`;
+}
+
 export interface TournamentWithMatches {
   tournament: TournamentRecord;
   matches: MatchRecord[];
@@ -163,16 +176,29 @@ export function recalculateRatings(
       const heldOnDifference = left.tournament["held-on"].localeCompare(
         right.tournament["held-on"],
       );
-      return heldOnDifference || left.tournament["created-at"].localeCompare(
+      const createdDifference = left.tournament["created-at"].localeCompare(
         right.tournament["created-at"],
       );
+      const finalizedDifference = left.tournament["finalized-at"].localeCompare(
+        right.tournament["finalized-at"],
+      );
+      return heldOnDifference || createdDifference || finalizedDifference
+        || left.tournament["tournament-id"].localeCompare(right.tournament["tournament-id"]);
     });
 
   let states: Record<string, RatingState> = {};
+  let activeSeason = "";
   const tournamentResults: RatingCalculation["tournament-results"] = {};
   const snapshots: RatingCalculation["snapshots"] = {};
 
   for (const { tournament, matches } of finalizedTournaments) {
+    const nextSeason = ratingSeason(tournament["held-on"]);
+    const isNewSeason = activeSeason !== nextSeason;
+    if (isNewSeason) {
+      // 2027/4/1以降、4月をまたいだ最初の大会だけ初期状態へ戻します。
+      states = {};
+      activeSeason = nextSeason;
+    }
     const result = calculateTournamentRatingPeriod(players, tournament, matches, states);
     states = result["next-states"];
     tournamentResults[tournament["tournament-id"]] = result["tournament-result"];
