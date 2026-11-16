@@ -36,6 +36,10 @@ jobs:
         with:
           node-version: "22"
 
+      # 本番シークレットへ触れず、暗号化・復号や不正データ拒否を先に検証します。
+      - name: Test archive encryption and validation
+        run: node --test scripts/test/publish-battle-analysis.test.mjs
+
       # Firestore投稿と既存の公開JSONを検証後に統合し、AES-GCM暗号化します。
       - name: Prepare and validate encrypted archive
         run: node scripts/publish-battle-analysis.mjs prepare
