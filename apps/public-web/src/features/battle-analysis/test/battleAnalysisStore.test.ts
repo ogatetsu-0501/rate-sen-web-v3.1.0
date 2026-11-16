@@ -63,6 +63,8 @@ describe("battleAnalysisStore", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+    // 配信先はテスト専用のURLへ固定し、本番Workerにはアクセスしません。
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_DATA_BASE_URL", "https://analysis.example");
     clearBattleAnalysisKeyCache();
     cached = undefined;
     mocks.getDoc.mockResolvedValue({
