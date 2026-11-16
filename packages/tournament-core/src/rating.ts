@@ -1,3 +1,4 @@
+import { MAX_DEVIATION, RATING_SCALE } from "@shared/constants";
 import type {
   MatchRecord,
   PlayerRecord,
@@ -16,6 +17,8 @@ import {
 
 /** 2027年4月以前は過去の公開レートを維持し、新シーズンだけ4月に切り替えます。 */
 const FIRST_APRIL_SEASON = "2027-04-01";
+const INACTIVITY_PERIOD_DAYS = 30;
+const MONTHLY_RD_MULTIPLIER = 0.8;
 
 function ratingSeason(heldOn: string): string {
   if (heldOn < FIRST_APRIL_SEASON) {
@@ -25,6 +28,17 @@ function ratingSeason(heldOn: string): string {
   const month = Number(heldOn.slice(5, 7));
   const startYear = month >= 4 ? year : year - 1;
   return `${startYear}-04`;
+}
+
+/**
+ * 最終参加からの経過日数で、月単位のRD不確実性を次の参加直前に反映します。
+ * 大会数に依存しないため、遠方での大会開催に影響されません。
+ */
+function applyInactivityDeviation(state: RatingState, elapsedDays: number): RatingState {
+  const periods = Math.max(0, elapsedDays) / INACTIVITY_PERIOD_DAYS;
+  const increase = RATING_SCALE * state.volatility * MONTHLY_RD_MULTIPLIER;
+  const nextDeviation = Math.sqrt(state.deviation ** 2 + periods * increase ** 2);
+  return { ...state, deviation: Math.min(nextDeviation, MAX_DEVIATION) };
 }
 
 export interface TournamentWithMatches {
@@ -188,6 +202,7 @@ export function recalculateRatings(
 
   let states: Record<string, RatingState> = {};
   let activeSeason = "";
+  const lastParticipationByPlayer = new Map<string, string>();
   const tournamentResults: RatingCalculation["tournament-results"] = {};
   const snapshots: RatingCalculation["snapshots"] = {};
 
@@ -198,9 +213,36 @@ export function recalculateRatings(
       // 2027/4/1以降、4月をまたいだ最初の大会だけ初期状態へ戻します。
       states = {};
       activeSeason = nextSeason;
+      lastParticipationByPlayer.clear();
     }
-    const result = calculateTournamentRatingPeriod(players, tournament, matches, states);
-    states = result["next-states"];
+
+    const isMonthlySeason = nextSeason !== "legacy";
+    let result: TournamentRatingPeriodResult;
+    if (isMonthlySeason) {
+      // 新シーズンでは参加者だけを計算し、他の選手の状態を保持します。
+      const participatingIds = new Set(tournament["participant-ids"]);
+      const participants = players.filter((player) => participatingIds.has(player["management-id"]));
+      const participantStates: Record<string, RatingState> = {};
+      for (const player of participants) {
+        const playerId = player["management-id"];
+        const previous = states[playerId] ?? createInitialRatingState();
+        const previousDate = lastParticipationByPlayer.get(playerId);
+        const elapsedDays = previousDate
+          ? (Date.parse(tournament["held-on"] + "T00:00:00Z")
+            - Date.parse(previousDate + "T00:00:00Z")) / 86400000
+          : 0;
+        participantStates[playerId] = applyInactivityDeviation(previous, elapsedDays);
+      }
+      result = calculateTournamentRatingPeriod(participants, tournament, matches, participantStates);
+      Object.assign(states, result["next-states"]);
+      for (const playerId of participatingIds) {
+        lastParticipationByPlayer.set(playerId, tournament["held-on"]);
+      }
+    } else {
+      // 2026年度以前の計算方法は変更せず、公開済みランキングを維持します。
+      result = calculateTournamentRatingPeriod(players, tournament, matches, states);
+      states = result["next-states"];
+    }
     tournamentResults[tournament["tournament-id"]] = result["tournament-result"];
     snapshots[tournament["tournament-id"]] = Object.fromEntries(
       Object.entries(states).map(([playerId, state]) => [playerId, copyState(state)]),
