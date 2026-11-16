@@ -23,7 +23,7 @@ export async function submitBattleAnalysisBatch(batch: BattleAnalysisBatch): Pro
 
 /** 公開済みデータを静的JSONから読み、既存の大会用暗号鍵で復号します。 */
 async function loadPublishedBatches(): Promise<BattleAnalysisBatch[]> {
-  const baseUrl = (import.meta.env.VITE_DATA_SITE_BASE_URL ?? "").replace(/\/$/, "");
+  const baseUrl = (import.meta.env.VITE_BATTLE_ANALYSIS_DATA_BASE_URL\n    ?? import.meta.env.VITE_DATA_SITE_BASE_URL ?? "").replace(/\/$/, "");
   const response = await fetch(`${baseUrl}${ARCHIVE_PATH}`, { cache: "no-store" });
   if (response.status === 404) {
     // 初回のJSON公開前はFirestoreだけにデータがあります。
