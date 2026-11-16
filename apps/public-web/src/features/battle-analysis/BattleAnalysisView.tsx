@@ -7,6 +7,8 @@ import {
   BEY_FEATURE_LABELS,
   DEFAULT_TARGET_POINTS,
   FINISH_LABELS,
+  calculateFinishDistribution,
+  swapAnalysisSides,
   FINISH_POINTS,
   MAX_SUBMISSION_EVENTS,
   MAX_TARGET_POINTS,
@@ -88,6 +90,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     && parsedTarget <= MAX_TARGET_POINTS;
   const targetPoints = hasValidTarget ? parsedTarget : null;
   const [batches, setBatches] = useState<BattleAnalysisBatch[]>([]);
+  const [selectedHistoryId, setSelectedHistoryId] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState("");
@@ -161,6 +164,15 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     ),
     [batches, draft, parts, targetPoints],
   );
+  const finishDistribution = useMemo(() => calculateFinishDistribution(draft.events), [draft.events]);
+  const personalHistory = useMemo(
+    () => batches.filter((batch) => batch["owner-id"] === user?.uid)
+      .sort((left, right) => right["created-at"].localeCompare(left["created-at"])),
+    [batches, user?.uid],
+  );
+  const selectedHistory = personalHistory.find((batch, index) =>
+    (batch["batch-id"] ?? `${batch["created-at"]}:${index}`) === selectedHistoryId,
+  );
   const sortedHistory = useMemo(
     () => draft.events.map((event, index) => ({ event, number: index + 1 })).reverse(),
     [draft.events],
@@ -228,6 +240,14 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
       ...current,
       [field]: { parts: current[field].parts.filter((id) => id !== partId) },
     }));
+  }
+
+  function swapSides() {
+    // 入力済みの勝敗はベイと一緒に反転します。既に記録した勝敗を変えません。
+    setDraft((current) => swapAnalysisSides(current));
+    setCategoryBySide((current) => ({ left: current.right, right: current.left }));
+    setPartSearchBySide((current) => ({ left: current.right, right: current.left }));
+    setMessage("");
   }
 
   function recordResult(side: BattleSide, finish: FinishType) {
@@ -314,6 +334,10 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
         {isLocked && <small>記録中はベイの構成を固定しています。</small>}
       </div>
 
+      <div className="battle-analysis__swap">
+        <button type="button" disabled={isSubmitting} onClick={swapSides}>左右のカスタムを入れ替える</button>
+        <small>入力済みの決まり手も自動的に左右反転します。</small>
+      </div>
       <div className="battle-analysis__sides">
         {SIDES.map((side) => {
           const field = side === "left" ? "left-bey" : "right-bey";
@@ -430,6 +454,76 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
         <small>50件以上で送信可能（1回最大{MAX_SUBMISSION_EVENTS}件）。送信した記録は取り消せません。</small>
         {!!message && <p role="status">{message}</p>}
         {!!error && <p className="form-error" role="alert">{error}</p>}
+      </section>
+
+      <section className="data-panel battle-analysis__finish-distribution" aria-label="フィニッシュ内訳">
+        <h2>フィニッシュ内訳（全{draft.events.length}件）</h2>
+        <div className="table-scroll">
+          <table className="ranking-table">
+            <thead><tr><th>勝った側</th><th>決まり手</th><th>件数</th><th>全体に占める割合</th></tr></thead>
+            <tbody>
+              {finishDistribution.map((row) => (
+                <tr key={row.side + "-" + row.finish}>
+                  <th scope="row">{SIDE_LABELS[row.side]}</th>
+                  <td>{FINISH_LABELS[row.finish]}</td>
+                  <td>{row.count}件</td>
+                  <td>{row["percent-of-all"].toFixed(1)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <small>左右それぞれの4種類の決まり手を、全シュートを分母として表示します。</small>
+      </section>
+
+      <section className="data-panel battle-analysis__sent-history">
+        <h2>送信済みの検証履歴</h2>
+        <p>過去に送信した50件以上の記録を、カスタムを選び直さずに確認できます。</p>
+        {isLoading && <p role="status">送信済み履歴を読み込んでいます…</p>}
+        {!isLoading && !personalHistory.length && <p>送信済みの記録はありません。</p>}
+        {!!personalHistory.length && (
+          <label>確認する送信履歴
+            <select aria-label="送信履歴を選択" value={selectedHistoryId} onChange={(event) => setSelectedHistoryId(event.target.value)}>
+              <option value="">履歴を選択してください</option>
+              {personalHistory.map((batch, index) => {
+                const key = batch["batch-id"] ?? `${batch["created-at"]}:${index}`;
+                return (
+                  <option key={key} value={key}>
+                    {batch["created-at"].slice(0, 10)} ({batch.events.length}件)：
+                    {beyLabel(batch["left-bey"], parts)} 対 {beyLabel(batch["right-bey"], parts)}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+        )}
+        {selectedHistory && (
+          <div>
+            <h3>{beyLabel(selectedHistory["left-bey"], parts)} 対 {beyLabel(selectedHistory["right-bey"], parts)}</h3>
+            <p>全{selectedHistory.events.length}件 / 左側Nポイント先取予測：
+              {percentage(calculateFirstToNWinRate(selectedHistory.events, targetPoints ?? 0))}</p>
+            <div className="table-scroll">
+              <table className="ranking-table">
+                <thead><tr><th>側</th><th>決まり手</th><th>件数</th><th>割合</th></tr></thead>
+                <tbody>{calculateFinishDistribution(selectedHistory.events).map((row) => (
+                  <tr key={row.side + "-" + row.finish}>
+                    <td>{SIDE_LABELS[row.side]}</td><td>{FINISH_LABELS[row.finish]}</td>
+                    <td>{row.count}件</td><td>{row["percent-of-all"].toFixed(1)}%</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+            <ol className="battle-analysis__event-list">
+              {selectedHistory.events.map((event, index) => (
+                <li key={index}>
+                  <span>#{index + 1}</span>
+                  <strong>{SIDE_LABELS[event.side]} 勝利</strong>
+                  <span>{FINISH_LABELS[event.finish]} +{FINISH_POINTS[event.finish]}pt</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
       </section>
 
       <section className="data-panel battle-analysis__comparison">
