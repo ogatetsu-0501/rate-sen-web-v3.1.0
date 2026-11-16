@@ -5,6 +5,8 @@ import type {
   BattleAnalysisBatch,
   BattleEvent,
   BattleSide,
+  BattleAnalysisDraft,
+  FinishDistributionRow,
   FeatureComparison,
   FinishType,
 } from "./types";
@@ -21,6 +23,8 @@ export const FINISH_POINTS: Record<FinishType, number> = {
   extreme: 3,
 };
 
+export const FINISH_TYPES: FinishType[] = ["spin", "over", "burst", "extreme"];
+
 export const FINISH_LABELS: Record<FinishType, string> = {
   spin: "スピン",
   over: "オーバー",
@@ -29,6 +33,37 @@ export const FINISH_LABELS: Record<FinishType, string> = {
 };
 
 /** 比較対象は、大会データではなく分析機能の投稿データだけです。 */
+/**
+ * 左右を反転した場合は勝者も反転し、決まり手の種類と入力順を保持します。
+ * 過去に入力した結果が反対側のベイの勝ちとして集計される事故を防ぎます。
+ */
+export function swapAnalysisSides(draft: BattleAnalysisDraft): BattleAnalysisDraft {
+  return {
+    "left-bey": draft["right-bey"],
+    "right-bey": draft["left-bey"],
+    events: draft.events.map((event) => ({
+      side: event.side === "left" ? "right" : "left",
+      finish: event.finish,
+    })),
+  };
+}
+
+/** 左右4種類ずつの決まり手件数を、全記録数に対する割合で返します。 */
+export function calculateFinishDistribution(events: readonly BattleEvent[]): FinishDistributionRow[] {
+  const validEvents = events.filter(isValidBattleEvent);
+  return (["left", "right"] as const).flatMap((side) =>
+    FINISH_TYPES.map((finish) => {
+      const count = validEvents.filter((event) => event.side === side && event.finish === finish).length;
+      return {
+        side,
+        finish,
+        count,
+        "percent-of-all": validEvents.length ? count / validEvents.length * 100 : 0,
+      };
+    }),
+  );
+}
+
 export const ANALYSIS_FEATURE_TYPES: BeyFeatureType[] = [
   "blade",
   "blade-bit",
