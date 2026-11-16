@@ -125,17 +125,17 @@ async function uploadBattleAnalysisBatch(batch: BattleAnalysisBatch): Promise<vo
 }
 
 /** 通信失敗の投稿は、端末内に保管した同一IDのまま再送します。 */
-export async function retryBattleAnalysisLocalSubmissions(ownerId: string): Promise<number> {
+export async function retryBattleAnalysisLocalSubmissions(ownerId: string): Promise<BattleAnalysisBatch[]> {
   const submissions = await loadBattleAnalysisLocalSubmissions(ownerId);
-  let completed = 0;
+  const uploaded: BattleAnalysisBatch[] = [];
   for (const submission of submissions) {
     if (submission["is-uploaded"]) {
       continue;
     }
     await uploadBattleAnalysisBatch(submission.batch);
-    completed += 1;
+    uploaded.push(submission.batch);
   }
-  return completed;
+  return uploaded;
 }
 
 /** 未送信の件数を画面に通知します。 */
