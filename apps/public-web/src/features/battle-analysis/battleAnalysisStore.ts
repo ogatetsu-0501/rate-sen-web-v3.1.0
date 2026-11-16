@@ -55,7 +55,7 @@ async function loadPendingBatches(): Promise<BattleAnalysisBatch[]> {
   const { database } = getFirebaseClients();
   const snapshot = await getDocs(collection(database, BATCH_COLLECTION));
   return snapshot.docs
-    .map((item) => ({ ...item.data(), "batch-id": item.id }))
+    .map((item): unknown => ({ ...item.data(), "batch-id": item.id }))
     .filter(isValidAnalysisBatch);
 }
 
