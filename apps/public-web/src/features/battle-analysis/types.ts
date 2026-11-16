@@ -20,6 +20,13 @@ export interface BattleAnalysisBatch {
   "created-at": string;
 }
 
+export interface FinishDistributionRow {
+  side: BattleSide;
+  finish: FinishType;
+  count: number;
+  "percent-of-all": number;
+}
+
 export interface BattleAnalysisDraft {
   "left-bey": BeyDefinition;
   "right-bey": BeyDefinition;
