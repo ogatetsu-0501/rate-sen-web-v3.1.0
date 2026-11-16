@@ -44,26 +44,71 @@ describe("BattleAnalysisView", () => {
     expect(screen.getByRole("region", { name: "フィニッシュ内訳" })).toHaveTextContent("100.0%");
   });
 
-  it("送信済み50件をカスタム入力なしで選択して見直せる", async () => {
-    const user = { uid: "battle-history-test" } as User;
+  it("他ユーザーの送信済み50件も登録カードとして表示し、クリックで期待勝率と割合を確認できる", async () => {
+    const user = { uid: "viewer-user" } as User;
     localStorage.removeItem("beyrate-battle-analysis-draft-v1:" + user.uid);
     vi.mocked(loadBattleAnalysisBatches).mockResolvedValueOnce([{
       version: 1,
-      "batch-id": "batch-001",
-      "owner-id": user.uid,
+      "batch-id": "another-owner-batch",
+      "owner-id": "different-user",
       "left-bey": { parts: ["Bl-A", "Ra-A", "Bi-A"] },
       "right-bey": { parts: ["RaBl-A", "Bi-LR"] },
       events: Array.from({ length: 50 }, () => ({ side: "right" as const, finish: "burst" as const })),
       "created-at": "2026-11-10T10:00:00Z",
     }]);
     render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
-    const option = await screen.findByRole("option", { name: /2026-11-10 \(50件\)/ });
-    expect(option).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("combobox", { name: "送信履歴を選択" }), {
-      target: { value: "batch-001" },
-    });
-    expect(screen.getByText(/全50件 \/ 左側Nポイント先取予測/)).toBeInTheDocument();
-    expect(screen.getByText("#50")).toBeInTheDocument();
+    const card = await screen.findByRole("button", { name: /対戦カード：ブレードA.*vs.*グローリーワルキューレ/ });
+    expect(card).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "登録データ一覧" })).toBeInTheDocument();
+    expect(card).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(card);
+    expect(card).toHaveAttribute("aria-expanded", "true");
+    const detail = screen.getByRole("article", { name: "対戦分析の詳細" });
+    expect(detail).toHaveTextContent("4ポイント先取の期待勝率");
+    expect(detail).toHaveTextContent("100.0%");
+    expect(detail).toHaveTextContent("50件");
+    expect(detail).toHaveTextContent("バースト");
+    expect(screen.getByText("50件の対戦記録を表示")).toBeInTheDocument();
+    expect(detail).not.toHaveTextContent("different-user");
+  });
+
+  it("別の投稿は混合せず、その投稿の50件だけを表示する", async () => {
+    const user = { uid: "other-batches-viewer" } as User;
+    localStorage.removeItem("beyrate-battle-analysis-draft-v1:" + user.uid);
+    vi.mocked(loadBattleAnalysisBatches).mockResolvedValueOnce([
+      {
+        version: 1,
+        "batch-id": "left-wins",
+        "owner-id": "other-a",
+        "left-bey": { parts: ["Bl-A", "Ra-A", "Bi-A"] },
+        "right-bey": { parts: ["RaBl-A", "Bi-LR"] },
+        events: Array.from({ length: 50 }, () => ({ side: "left" as const, finish: "spin" as const })),
+        "created-at": "2026-11-11T10:00:00Z",
+      },
+      {
+        version: 1,
+        "batch-id": "right-wins",
+        "owner-id": "other-b",
+        "left-bey": { parts: ["RaBl-A", "Bi-LR"] },
+        "right-bey": { parts: ["Bl-A", "Ra-A", "Bi-A"] },
+        events: Array.from({ length: 50 }, () => ({ side: "right" as const, finish: "over" as const })),
+        "created-at": "2026-11-10T10:00:00Z",
+      },
+    ]);
+    render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
+    const cards = await screen.findAllByRole("button", { name: /^対戦カード：/ });
+    expect(cards).toHaveLength(2);
+    fireEvent.click(cards[0]);
+    let detail = screen.getByRole("article", { name: "対戦分析の詳細" });
+    expect(detail).toHaveTextContent("左ベイの予測勝率");
+    expect(detail).toHaveTextContent("100.0%");
+    fireEvent.click(cards[1]);
+    detail = screen.getByRole("article", { name: "対戦分析の詳細" });
+    expect(cards[0]).toHaveAttribute("aria-expanded", "false");
+    expect(cards[1]).toHaveAttribute("aria-expanded", "true");
+    expect(detail).toHaveTextContent("右ベイの予測勝率");
+    expect(detail).toHaveTextContent("オーバー");
+    expect(detail).toHaveTextContent("100.0%");
   });
 
   it("未ログインでは入力・送信を表示せず、ログインへ誘導する", () => {
