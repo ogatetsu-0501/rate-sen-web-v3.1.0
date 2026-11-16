@@ -151,9 +151,9 @@ describe("battleAnalysisStore", () => {
     expect(mocks.markUploaded).not.toHaveBeenCalled();
     mocks.loadSubmissions.mockResolvedValue([{ "batch-id": "fixed-id", batch, "is-uploaded": false }]);
 
-    const count = await retryBattleAnalysisLocalSubmissions("viewer");
+    const uploaded = await retryBattleAnalysisLocalSubmissions("viewer");
 
-    expect(count).toBe(1);
+    expect(uploaded).toEqual([batch]);
     expect(mocks.setDoc).toHaveBeenCalledTimes(2);
     expect(mocks.markUploaded).toHaveBeenCalledWith(batch);
   });
