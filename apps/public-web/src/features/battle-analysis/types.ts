@@ -13,6 +13,8 @@ export interface BattleEvent {
 /** 大会の戦績とは独立した、50件以上の検証用シュート記録です。 */
 export interface BattleAnalysisBatch {
   version: 1;
+  /** Firestore文書ID。JSON公開後の重複読み込みを防ぎます。 */
+  "batch-id"?: string;
   "owner-id": string;
   "left-bey": BeyDefinition;
   "right-bey": BeyDefinition;
