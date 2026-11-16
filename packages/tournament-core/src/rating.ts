@@ -211,7 +211,13 @@ export function recalculateRatings(
     const isNewSeason = activeSeason !== nextSeason;
     if (isNewSeason) {
       // 2027/4/1以降、4月をまたいだ最初の大会だけ初期状態へ戻します。
-      states = {};
+      // 1年に1度だけ、登録済み選手を初期レートへ戻します。
+      // 大会ごとのGlicko-2計算は引き続き参加者に限定します。
+      states = nextSeason === "legacy"
+        ? {}
+        : Object.fromEntries(players
+          .filter((player) => player["created-at"].slice(0, 10) <= tournament["held-on"])
+          .map((player) => [player["management-id"], createInitialRatingState()]));
       activeSeason = nextSeason;
       lastParticipationByPlayer.clear();
     }
