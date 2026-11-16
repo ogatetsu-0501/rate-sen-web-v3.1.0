@@ -1,0 +1,64 @@
+name: Publish battle-analysis JSON
+
+on:
+  # 本番用変数 BATTLE_ANALYSIS_SYNC_ENABLED=true を設定した後だけ自動実行します。
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+# 競合公開を避け、公開確認が終わるまで次の実行を開始させません。
+concurrency:
+  group: publish-battle-analysis
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || vars.BATTLE_ANALYSIS_SYNC_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+      BATTLE_ANALYSIS_PUBLIC_URL: ${{ vars.BATTLE_ANALYSIS_PUBLIC_URL }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      R2_BUCKET: ${{ vars.BATTLE_ANALYSIS_R2_BUCKET }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # Firestoreの未公開データと既存の公開JSONを統合し、ログイン者用鍵で暗号化します。
+      - name: Prepare encrypted archive
+        run: node scripts/publish-battle-analysis.mjs prepare
+
+      # 公開JSONは一般公開のR2オブジェクトとして置き、本文はAES-GCMで暗号化済みにします。
+      - name: Upload encrypted JSON to Cloudflare R2
+        run: |
+          test -n "$R2_BUCKET"
+          npx --yes wrangler@4 r2 object put "$R2_BUCKET/data/battle-analysis/batches.json" \
+            --file battle-analysis-output/batches.json \
+            --content-type application/json \
+            --cache-control "no-store" \
+            --remote
+
+      # 公開サイトで確認できたハッシュが完全一致する場合だけFirestoreの元データを削除します。
+      - name: Verify published archive
+        run: node scripts/publish-battle-analysis.mjs verify
+
+      - name: Delete only verified Firestore batches
+        run: node scripts/publish-battle-analysis.mjs cleanup
+
+      - name: Save publish manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: battle-analysis-publish-manifest
+          path: battle-analysis-output/manifest.json
+          if-no-files-found: ignore
