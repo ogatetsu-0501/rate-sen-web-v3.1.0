@@ -35,6 +35,10 @@ jobs:
       - name: Test
         run: npm test
 
+      # JSON公開スクリプトの暗号化・改ざん拒否・重複投稿検証を追加で実施します。
+      - name: Test encrypted battle-analysis publication
+        run: node --test scripts/test/publish-battle-analysis.test.mjs
+
       # Security RulesはFirestore Emulatorで実際の認可結果を検証します。
       - name: Set up Java for Firestore Emulator
         uses: actions/setup-java@v4
