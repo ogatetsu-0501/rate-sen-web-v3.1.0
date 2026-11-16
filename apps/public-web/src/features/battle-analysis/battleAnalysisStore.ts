@@ -23,7 +23,8 @@ export async function submitBattleAnalysisBatch(batch: BattleAnalysisBatch): Pro
 
 /** 公開済みデータを静的JSONから読み、既存の大会用暗号鍵で復号します。 */
 async function loadPublishedBatches(): Promise<BattleAnalysisBatch[]> {
-  const baseUrl = (import.meta.env.VITE_BATTLE_ANALYSIS_DATA_BASE_URL\n    ?? import.meta.env.VITE_DATA_SITE_BASE_URL ?? "").replace(/\/$/, "");
+  const baseUrl = (import.meta.env.VITE_BATTLE_ANALYSIS_DATA_BASE_URL
+    ?? import.meta.env.VITE_DATA_SITE_BASE_URL ?? "").replace(/\/$/, "");
   const response = await fetch(`${baseUrl}${ARCHIVE_PATH}`, { cache: "no-store" });
   if (response.status === 404) {
     // 初回のJSON公開前はFirestoreだけにデータがあります。
@@ -63,18 +64,12 @@ async function loadPendingBatches(): Promise<BattleAnalysisBatch[]> {
  * 公開直後など両方に同じIDが存在しても1回だけ集計します。
  */
 export async function loadBattleAnalysisBatches(): Promise<BattleAnalysisBatch[]> {
-  const [published, pending] = await Promise.allSettled([
+  // 読込失敗を「履歴なし」と誤表示しないため、必ず両方の取得を検証します。
+  const [publishedBatches, pendingBatches] = await Promise.all([
     loadPublishedBatches(),
     loadPendingBatches(),
   ]);
-  const isPublishedAvailable = published.status === "fulfilled";
-  const isPendingAvailable = pending.status === "fulfilled";
-  if (!isPublishedAvailable && !isPendingAvailable) {
-    throw new Error("公開JSONとFirestoreの両方から対戦分析を取得できませんでした。");
-  }
   const byId = new Map<string, BattleAnalysisBatch>();
-  const publishedBatches = isPublishedAvailable ? published.value : [];
-  const pendingBatches = isPendingAvailable ? pending.value : [];
   for (const batch of [...publishedBatches, ...pendingBatches]) {
     const id = batch["batch-id"] ?? `${batch["owner-id"]}:${batch["created-at"]}`;
     byId.set(id, batch);
