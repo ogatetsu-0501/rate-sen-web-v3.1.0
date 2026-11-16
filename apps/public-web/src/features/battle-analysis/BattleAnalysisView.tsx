@@ -216,8 +216,19 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     setIsSubmitting(true);
     setError("");
     try {
-      const count = await retryBattleAnalysisLocalSubmissions(user.uid);
-      setMessage(`${count}件の投稿を再送しました。`);
+      const uploaded = await retryBattleAnalysisLocalSubmissions(user.uid);
+      setMessage(`${uploaded.length}件の投稿を再送しました。`);
+      // 失敗前の投稿と同一の入力だけをクリアし、後から追加した記録は保持します。
+      setDraft((current) => {
+        const matchesUploaded = uploaded.some((batch) =>
+          JSON.stringify({
+            "left-bey": batch["left-bey"],
+            "right-bey": batch["right-bey"],
+            events: batch.events,
+          }) === JSON.stringify(current),
+        );
+        return matchesUploaded ? { ...current, events: [] } : current;
+      });
       setUnsentCount(await countUnsentBattleAnalysisSubmissions(user.uid));
       await refreshBattleAnalysis();
     } catch (caughtError) {
