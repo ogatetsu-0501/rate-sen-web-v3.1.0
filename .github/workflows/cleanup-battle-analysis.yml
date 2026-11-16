@@ -1,0 +1,47 @@
+name: Cleanup verified battle-analysis Firestore data
+
+on:
+  # 明示的な確認文字列と、公開確認済みJSONのSHA-256が必要です。
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "削除確認文字列 DELETE_VERIFIED_BATTLE_ANALYSIS"
+        type: string
+        required: true
+      published_sha256:
+        description: "公開・復号・件数を確認したJSONのSHA-256（64桁）"
+        type: string
+        required: true
+
+# 生成・公開中にFirestoreの元データを削除しないよう処理を直列化します。
+concurrency:
+  group: battle-analysis-data-migration
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    if: inputs.confirmation == 'DELETE_VERIFIED_BATTLE_ANALYSIS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+      BATTLE_ANALYSIS_PUBLIC_URL: ${{ vars.BATTLE_ANALYSIS_PUBLIC_URL }}
+      BATTLE_ANALYSIS_DELETE_CONFIRMATION: ${{ inputs.confirmation }}
+      BATTLE_ANALYSIS_EXPECTED_SHA256: ${{ inputs.published_sha256 }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # 公開URLのSHA・AES復号・内容の完全一致を確認した後だけFirestoreの元投稿を削除します。
+      # 作業中に更新された文書はupdateTimeの条件で削除されません。
+      - name: Cleanup exact verified Firestore documents
+        run: node scripts/publish-battle-analysis.mjs cleanup
