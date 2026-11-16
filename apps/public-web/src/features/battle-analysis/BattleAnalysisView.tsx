@@ -15,6 +15,7 @@ import {
   MIN_SUBMISSION_EVENTS,
   calculateFirstToNWinRate,
   compareBattleFeatures,
+  getMatchingServerEvents,
   isValidBattleEvent,
   validateAnalysisBey,
 } from "./battleAnalysis";
@@ -165,6 +166,10 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     [batches, draft, parts, targetPoints],
   );
   const finishDistribution = useMemo(() => calculateFinishDistribution(draft.events), [draft.events]);
+  const serverFinishDistribution = useMemo(() => calculateFinishDistribution(
+    getMatchingServerEvents(batches, draft["left-bey"], draft["right-bey"], parts, "blade-ratchet-bit"),
+  ), [batches, draft, parts]);
+  const serverFinishCount = serverFinishDistribution.reduce((sum, row) => sum + row.count, 0);
   const personalHistory = useMemo(
     () => batches.filter((batch) => batch["owner-id"] === user?.uid)
       .sort((left, right) => right["created-at"].localeCompare(left["created-at"])),
@@ -545,6 +550,19 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
           <div><small>{SIDE_LABELS.right}の予測勝率</small><strong>{percentage(ownWinRate === null ? null : 100 - ownWinRate)}</strong></div>
         </div>
         <p>各シュートが独立に同じ確率で起こると仮定し、決まり手の得点差を考慮して計算します。標本数が少ない場合は参考値です。</p>
+        <h3>同じカスタム同士のフィニッシュ内訳（サーバー全{serverFinishCount}件）</h3>
+        <div className="table-scroll">
+          <table className="ranking-table">
+            <thead><tr><th>勝った側</th><th>決まり手</th><th>件数</th><th>割合</th></tr></thead>
+            <tbody>{serverFinishDistribution.map((row) => (
+              <tr key={row.side + "-" + row.finish}>
+                <th scope="row">{SIDE_LABELS[row.side]}</th>
+                <td>{FINISH_LABELS[row.finish]}</td><td>{row.count}件</td>
+                <td>{row["percent-of-all"].toFixed(1)}%</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
         <h3>サーバー記録との比較（左ベイ視点）</h3>
         {isLoading && <p role="status">サーバー記録を取得しています…</p>}
         <div className="table-scroll">
