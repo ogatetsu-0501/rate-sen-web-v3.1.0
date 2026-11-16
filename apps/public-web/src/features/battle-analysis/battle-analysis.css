@@ -76,3 +76,17 @@
 .battle-analysis__strategy-comparison table { min-width: 720px; }
 .battle-analysis__strategy-count { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .battle-analysis__strategy-count input { width: 90px; padding: 9px; border: 1px solid #596575; border-radius: 8px; background: #121924; color: #fff; font: inherit; }
+
+/* 入力済みの対戦結果を保ったまま左右を入れ替える操作です。 */
+.battle-analysis__swap { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.battle-analysis__swap button { padding: 11px 14px; border: 1px solid #d7a740; border-radius: 9px; color: #fff; background: #2c3742; cursor: pointer; }
+.battle-analysis__swap small { opacity: .8; }
+
+/* フィニッシュ内訳と過去の送信済み履歴は入力フォームから独立させます。 */
+.battle-analysis__finish-distribution, .battle-analysis__sent-history { display: grid; gap: 12px; min-width: 0; }
+.battle-analysis__finish-distribution h2, .battle-analysis__sent-history h2 { margin: 0; }
+.battle-analysis__finish-distribution .table-scroll, .battle-analysis__sent-history .table-scroll { overflow-x: auto; }
+.battle-analysis__finish-distribution table, .battle-analysis__sent-history table { min-width: 450px; }
+.battle-analysis__sent-history > label { display: grid; gap: 7px; }
+.battle-analysis__sent-history select { width: 100%; min-width: 0; padding: 11px; border: 1px solid #596575; border-radius: 9px; background: #121924; color: #fff; font: inherit; }
+.battle-analysis__sent-history > div { display: grid; gap: 12px; min-width: 0; }
