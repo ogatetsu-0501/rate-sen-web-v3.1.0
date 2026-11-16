@@ -83,7 +83,7 @@ describe("BattleAnalysisView", () => {
     expect(screen.getByRole("button", { name: "右ベイのスピンフィニッシュ" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "左ベイのエクストリームフィニッシュ" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "0件をサーバーへ送信" })).toBeDisabled();
-    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "フィニッシュ内訳" })).toBeInTheDocument();
   });
   it("名前で候補を絞り込み、グローリーワルキューレ＋通常ビットLRで結果を入力できる", () => {
     const user = { uid: "battle-analysis-search-test-user" } as User;
