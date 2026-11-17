@@ -52,13 +52,14 @@ Test-Path .\dist\workspace\_redirects
 
 ```powershell
 npx firebase use
-npx firebase target
+npx firebase hosting:sites:list --project beyrate-prod
 ```
 
 ローカルに適切な`.firebaserc`のターゲット設定があることを確認し、本番ではなく各サイトのプレビューチャンネルへデプロイします。
 
 ```powershell
-npx firebase hosting:channel:deploy credential-sharing --only hosting:public-site,hosting:workspace-site --project beyrate-prod
+npx firebase hosting:channel:deploy credential-sharing --only public-site --project beyrate-prod
+npx firebase hosting:channel:deploy credential-sharing --only workspace-site --project beyrate-prod
 ```
 
 プレビューURLはCLI出力から取得します。URLが生成されたら、レスポンスがHTMLではなくJSONになっていることを確認します。
@@ -67,7 +68,7 @@ npx firebase hosting:channel:deploy credential-sharing --only hosting:public-sit
 Invoke-WebRequest -Uri "https://<preview-url>/.well-known/assetlinks.json" -UseBasicParsing
 ```
 
-**注意:** `hosting:channel:deploy`の`--only`サポートはFirebase CLIバージョンの仕様を確認すること。プレビューデプロイ前に`npx firebase hosting:channel:deploy --help`で正しいオプションを確かめてください。本番サイトの切替後は改めて検証が必要です。
+**注意:** Firebase CLIのプレビューデプロイでは、`--only`に`hosting:`を付けず、ターゲット名だけを渡します。これはFirebase公式の複数Hostingサイト向けコマンドです。プレビューでHTTP応答を確認した後、本番ドメインでも改めて検証します。
 
 ## 本番へ反映する場合
 
