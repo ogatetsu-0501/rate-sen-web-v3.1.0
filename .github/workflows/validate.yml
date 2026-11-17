@@ -39,6 +39,10 @@ jobs:
       - name: Test encrypted battle-analysis publication
         run: node --test scripts/test/publish-battle-analysis.test.mjs
 
+      # 投稿別暗号化v2の再同期・重複ID拒否・改ざん拒否を検証します。
+      - name: Test v2 incremental publisher
+        run: node --test scripts/test/publish-battle-analysis-v2.test.mjs
+
       # 新形式の移行・Worker読込・アップロード前検証を秘密鍵なしでテストします。
       - name: Test staged R2 migration
         run: node --test scripts/test/stage-r2-migration.test.mjs scripts/test/verify-r2-migration.test.mjs cloudflare/migration-preview/test/worker.test.mjs
