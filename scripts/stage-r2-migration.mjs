@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 /**
  * 移行用の3ファイルを検査したうえで、旧キーを触らずR2の新キーへ配置します。
@@ -205,6 +206,6 @@ async function main() {
 }
 
 // テストではimportするだけなのでCLIは実行しません。
-if (process.argv[1] && import.meta.url === new URL("file://" + resolve(process.argv[1]).replace(/\\/g, "/")).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   await main();
 }
