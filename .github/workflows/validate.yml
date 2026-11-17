@@ -39,6 +39,10 @@ jobs:
       - name: Test encrypted battle-analysis publication
         run: node --test scripts/test/publish-battle-analysis.test.mjs
 
+      # Firebase HostingとCloudflare Pagesの認証情報共有設定を検証します。
+      - name: Test credential sharing configuration
+        run: node --test scripts/test/credential-sharing-hosting.test.mjs
+
       # Security RulesはFirestore Emulatorで実際の認可結果を検証します。
       - name: Set up Java for Firestore Emulator
         uses: actions/setup-java@v4
