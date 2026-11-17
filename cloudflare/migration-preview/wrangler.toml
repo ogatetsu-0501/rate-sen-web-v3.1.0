@@ -1,0 +1,18 @@
+# 移行検証専用Worker。既存のbeyrate-analysis Workerを変更しません。
+name = "beyrate-migration-preview"
+main = "src/index.js"
+compatibility_date = "2026-11-17"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://beyrate-prod.web.app"
+
+# 公開JSONとシーズン別暗号化大会データの新しいR2バケット
+[[r2_buckets]]
+binding = "BEYRATE_DATA_BUCKET"
+bucket_name = "beyrate-tournament-data"
+
+# 既存の詳細対戦分析バケット。旧batches.jsonは保持します。
+[[r2_buckets]]
+binding = "BATTLE_ANALYSIS_BUCKET"
+bucket_name = "beyrate-battle-analysis"
