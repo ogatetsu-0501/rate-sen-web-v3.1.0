@@ -4,7 +4,7 @@
 
 大会7件のシーズンJSONと詳細対戦分析の投稿別暗号化v2を、旧ファイルとは別のR2キーで並行配信します。旧Firebase Hostingデータ、旧R2 v1、Firestoreの原本は一切削除しません。
 
-今回のブランチは読み取り・事前検証・ステージングアップロードの実装です。管理画面の新規大会保存→R2公開、詳細分析の新投稿→v2継続同期はまだ対応していません。よって本番の旧公開フローを停止しないでください。
+今回のブランチは読み取り・事前検証・ステージングアップロードの実装です。管理画面の新規大会保存→R2公開、詳細分析の新投稿→v2継続同期は、初期状態で無効な専用GitHub Actionsとして実装しています（初回検証後に有効化）。よって本番の旧公開フローを停止しないでください。
 
 R2の新しいキー:
 - 大会: data/seasons/legacy.json
@@ -57,7 +57,7 @@ Cloudflareが表示した実際のWorker URLに変更します。3ファイル�
 
 1. 大会7件・309試合・レート状態39人の検証
 2. 詳細対戦分析15投稿・750シュートの照合
-3. 新規大会保存と詳細対戦の新投稿をv2 R2へ継続同期する書込みフロー
+3. 新規大会保存と大会JSONのR2継続公開（未実装）を整備し、詳細分析v2専用同期を検証して有効化
 4. Firestoreの権限と競合防止のテスト
 5. 新URLからの読み出しとバックアウト手順の確認
 
@@ -70,3 +70,19 @@ Cloudflareが表示した実際のWorker URLに変更します。3ファイル�
     node --test .\scripts\test\stage-r2-migration.test.mjs .\scripts\test\verify-r2-migration.test.mjs .\cloudflare\migration-preview\test\worker.test.mjs
 
 GitHubのValidateワークフローでも移行ツール・Workerのテストを実施します。
+
+
+## 7. 詳細対戦分析v2の増分公開
+
+新しく追加したGitHub Actions: .github/workflows/publish-battle-analysis-v2.yml
+
+設定:
+- Repository Variables: BATTLE_ANALYSIS_V2_PUBLIC_URL に、プレビューWorkerの /data/battle-analysis/batches.v2.json まで含むHTTPS URLを設定
+- Repository Variables: BATTLE_ANALYSIS_V2_SYNC_ENABLED は、初回の動作検証が終わるまで未設定
+- 既存のFIREBASE_PROJECT_ID、BATTLE_ANALYSIS_R2_BUCKET（beyrate-battle-analysis）、FIREBASE_SERVICE_ACCOUNT_JSON、CLOUDFLARE_ACCOUNT_ID、CLOUDFLARE_API_TOKEN を再利用
+
+初期のbatches.v2.jsonを配置し、Workerから正しく読み込める状態になってから、Actionsの Publish battle-analysis v2 JSON を手動実行してください。既存v2の暗号文を維持して新規Firestore投稿のみ追加し、アップロード後にハッシュ・復号・件数を検証します。
+
+テスト完了後に BATTLE_ANALYSIS_V2_SYNC_ENABLED=true を設定すると、毎時31分に投稿同期が始まります。旧v1の毎時17分の公開処理とはキーを分離しています。Firestore投稿は公開後も削除されません。
+
+**大会データのR2公開ワークフローは別途必要**です。新しいシーズンJSONに大会を追記・修正する処理ができるまでは、VITE_SEASON_DATA_BASE_URLを本番へ設定しないでください。
