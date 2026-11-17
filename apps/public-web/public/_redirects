@@ -1,0 +1,2 @@
+# Cloudflare Pages: 200 rewrite (not a 30x redirect) for Google Digital Asset Links.
+/.well-known/assetlinks.json /assetlinks.json 200
