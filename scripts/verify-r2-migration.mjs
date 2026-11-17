@@ -4,13 +4,49 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 /**
+ * R2移行で必ず検査するファイルです。
+ * マニフェストが空・欠落・余分なファイルを含む場合、誤って成功と判定しないようにします。
+ */
+const EXPECTED_FILES = [
+  "data/seasons/legacy.json",
+  "data/seasons/legacy-rating-snapshots.json",
+  "data/battle-analysis/batches.v2.json",
+];
+
+function validateManifest(manifest) {
+  const files = manifest?.files;
+  const isRecord = !!files && typeof files === "object" && !Array.isArray(files);
+  const isValidated = manifest?.version === 1 && manifest?.status === "validated";
+  if (!isRecord || !isValidated) {
+    throw new Error("移行マニフェストの形式・検証状態が不正です。");
+  }
+
+  const actualKeys = Object.keys(files).sort();
+  const expectedKeys = [...EXPECTED_FILES].sort();
+  const hasExpectedFiles = JSON.stringify(actualKeys) === JSON.stringify(expectedKeys);
+  if (!hasExpectedFiles) {
+    throw new Error("移行マニフェストに必要な3ファイルが揃っていません。");
+  }
+
+  for (const [key, file] of Object.entries(files)) {
+    const hasValidHash = typeof file?.sha256 === "string"
+      && /^[a-f0-9]{64}$/.test(file.sha256);
+    const hasValidBytes = Number.isSafeInteger(file?.bytes) && file.bytes > 0;
+    if (!hasValidHash || !hasValidBytes) {
+      throw new Error("移行マニフェストのSHA-256またはバイト数が不正です: " + key);
+    }
+  }
+  return files;
+}
+
+/**
  * R2に配置した移行JSONとローカルのマニフェストをSHA-256で比較します。
  * 読み込みのみ行い、Firestore/R2には書き込みません。
  */
 export async function verifyPublishedArchive(manifest, baseUrl, fetcher = fetch) {
   const failures = [];
   const results = [];
-  for (const [key, expected] of Object.entries(manifest.files ?? {})) {
+  for (const [key, expected] of Object.entries(validateManifest(manifest))) {
     const url = new URL(key, baseUrl.replace(/\/$/, "") + "/");
     const response = await fetcher(url.toString(), { cache: "no-store" });
     if (!response.ok) {
