@@ -163,12 +163,17 @@ export function uploadStage(inputs, options) {
     throw new Error("アップロードにはCLOUDFLARE_API_TOKENとCLOUDFLARE_ACCOUNT_IDが必要です。");
   }
 
+  // すべてのバケット名を最初に検証します。
+  // 途中までアップロードした後で設定ミスを検出する事故を防ぎます。
   for (const input of inputs) {
     const bucket = options.get(input.bucketOption);
     if (!validBucket(bucket)) {
       throw new Error("R2バケット名が不正です: " + input.bucketOption);
     }
+  }
 
+  for (const input of inputs) {
+    const bucket = options.get(input.bucketOption);
     const argumentsList = [
       "--yes", "wrangler@4", "r2", "object", "put",
       bucket + "/" + input.objectKey,
