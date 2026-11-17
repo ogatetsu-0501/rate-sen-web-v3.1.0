@@ -1,0 +1,2 @@
+# Cloudflare Pages: add the new workspace Pages origin to assetlinks.json after creating its project.
+/.well-known/assetlinks.json /assetlinks.json 200
