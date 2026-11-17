@@ -34,6 +34,8 @@ test("管理サイトの旧ドメインを記録し、未確定の新ドメイ�
 test("Firebaseでwell-knownをリライトし、ドットファイル除外を維持する", () => {
   for (const hosting of config.hosting) {
     assert.ok(hosting.ignore.includes("**/.*"));
+    // Firebaseが自動生成する空のassetlinks.jsonで上書きされないことを保証します。
+    assert.equal(hosting.appAssociation, "NONE");
     assert.deepEqual(hosting.rewrites[0], {
       source: "/.well-known/assetlinks.json",
       destination: "/assetlinks.json",
