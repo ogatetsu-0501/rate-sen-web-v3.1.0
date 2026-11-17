@@ -1,20 +1,26 @@
-import type { MonthlyTournamentEntry } from "@shared/types";
+import type {
+  EncryptedPayload,
+  MonthlyTournamentEntry,
+} from "@shared/types";
 
-/** シーズン単位の公開データ。非公開スコアは投稿単位で別途暗号化されています。 */
-export interface SeasonArchive {
+/** シーズンJSONでは大会の公開部分と非公開部分を別々に保持します。 */
+interface SeasonArchive {
   version: 2;
   "season-id": string;
   tournaments: Record<string, {
     "public-data": MonthlyTournamentEntry;
-    "private-data": unknown;
+    "private-data": EncryptedPayload;
   }>;
 }
 
-/** 公開サイトが参照する公開部分だけを安全に取り出します。 */
-export function parseSeasonPublicTournaments(
-  value: unknown,
-  seasonId: string,
-): Record<string, MonthlyTournamentEntry> {
+/** 旧月別表示・個人分析から同じシーズンデータを利用するための読み取り形式です。 */
+export interface ParsedSeasonArchive {
+  publicTournaments: Record<string, MonthlyTournamentEntry>;
+  privatePayloads: Record<string, EncryptedPayload>;
+}
+
+/** 公開部分と大会ごとの暗号化部分を検査し、両方を取り出します。 */
+export function parseSeasonArchive(value: unknown, seasonId: string): ParsedSeasonArchive {
   const archive = value as Partial<SeasonArchive> | null;
   const isValidArchive = !!archive
     && archive.version === 2
@@ -22,13 +28,22 @@ export function parseSeasonPublicTournaments(
     && !!archive.tournaments
     && typeof archive.tournaments === "object"
     && !Array.isArray(archive.tournaments);
+
   if (!isValidArchive) {
     throw new Error("シーズン大会JSONの形式またはシーズンIDが不正です。");
   }
 
-  const tournaments: Record<string, MonthlyTournamentEntry> = {};
-  for (const [tournamentId, entry] of Object.entries(archive.tournaments)) {
+  const entries = archive?.tournaments;
+  if (!entries) {
+    throw new Error("シーズン大会JSONに大会一覧がありません。");
+  }
+
+  const publicTournaments: Record<string, MonthlyTournamentEntry> = {};
+  const privatePayloads: Record<string, EncryptedPayload> = {};
+
+  for (const [tournamentId, entry] of Object.entries(entries)) {
     const item = entry?.["public-data"];
+    const payload = entry?.["private-data"];
     const isValidTournament = !!tournamentId
       && !!item
       && typeof item["held-on"] === "string"
@@ -37,10 +52,21 @@ export function parseSeasonPublicTournaments(
       && Array.isArray(item["participant-ids"])
       && Array.isArray(item.matches)
       && Array.isArray(item.ratings);
-    if (!isValidTournament) {
-      throw new Error("シーズン大会JSONに破損した公開データがあります。");
+    const isValidPayload = !!payload
+      && typeof payload["key-id"] === "string"
+      && !!payload["key-id"]
+      && typeof payload.iv === "string"
+      && !!payload.iv
+      && typeof payload.ciphertext === "string"
+      && !!payload.ciphertext;
+
+    if (!isValidTournament || !isValidPayload) {
+      throw new Error("シーズン大会JSONに破損した大会データがあります。");
     }
-    tournaments[tournamentId] = item;
+
+    publicTournaments[tournamentId] = item;
+    privatePayloads[tournamentId] = payload;
   }
-  return tournaments;
+
+  return { publicTournaments, privatePayloads };
 }
