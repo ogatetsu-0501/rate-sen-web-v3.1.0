@@ -8,13 +8,16 @@ import type {
   PublicTournamentIndexData,
   RatingStateDocument,
 } from "@shared/types";
-import { parseSeasonPublicTournaments } from "./seasonArchive";
+import { parseSeasonArchive, type ParsedSeasonArchive } from "./seasonArchive";
 
 const CACHE_KEY = "rate-sen-static-public-data-v6";
 const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000;
-type PublicMonthlyData = Omit<MonthlyTournamentData, "private-data">;
+export interface PublicMonthlyData extends Omit<MonthlyTournamentData, "private-data"> {
+  "private-data"?: MonthlyTournamentData["private-data"];
+  "private-by-tournament"?: Record<string, MonthlyTournamentData["private-data"]>;
+}
 const monthlyCache = new Map<string, Promise<PublicMonthlyData>>();
-let legacySeasonPromise: Promise<Record<string, MonthlyTournamentEntry>> | null = null;
+let legacySeasonPromise: Promise<ParsedSeasonArchive> | null = null;
 
 export interface DerivedRankingEntry {
   "player-id": string;
@@ -94,7 +97,7 @@ export function isPublicDataCacheFresh(cache: PublicDataCache): boolean {
  * 2027年4月より前の大会だけをシーズンJSONから復元します。
  * 新方式は環境変数の指定で明示的に有効化します。
  */
-async function loadLegacySeason(): Promise<Record<string, MonthlyTournamentEntry>> {
+async function loadLegacySeason(): Promise<ParsedSeasonArchive> {
   if (legacySeasonPromise) {
     return legacySeasonPromise;
   }
@@ -104,7 +107,7 @@ async function loadLegacySeason(): Promise<Record<string, MonthlyTournamentEntry
       if (!response.ok) {
         throw new Error("旧シーズンJSONを取得できませんでした (HTTP " + response.status + ")。");
       }
-      return parseSeasonPublicTournaments(await response.json(), "legacy");
+      return parseSeasonArchive(await response.json(), "legacy");
     })
     .catch((error: unknown) => {
       // 失敗したPromiseを固定せず、利用者の再読込で再試行できます。
@@ -123,14 +126,25 @@ export function loadMonthlyTournamentData(month: string): Promise<PublicMonthlyD
   const isLegacyMonth = month < "2027-04";
   const usesSeasonArchive = !!import.meta.env.VITE_SEASON_DATA_BASE_URL && isLegacyMonth;
   const loadRequest: Promise<PublicMonthlyData> = usesSeasonArchive
-    ? loadLegacySeason().then((tournaments) => ({
-      version: 1,
-      month,
-      "generated-at": "",
-      tournaments: Object.fromEntries(Object.entries(tournaments).filter(([, value]) => {
-        return value["held-on"].slice(0, 7) === month;
-      })),
-    }))
+    ? loadLegacySeason().then((archive) => {
+      const tournaments = Object.fromEntries(
+        Object.entries(archive.publicTournaments).filter(([, value]) => {
+          return value["held-on"].slice(0, 7) === month;
+        }),
+      );
+      const privateByTournament = Object.fromEntries(
+        Object.entries(archive.privatePayloads).filter(([tournamentId]) => {
+          return !!tournaments[tournamentId];
+        }),
+      );
+      return {
+        version: 1,
+        month,
+        "generated-at": "",
+        tournaments,
+        "private-by-tournament": privateByTournament,
+      };
+    })
     : fetchJson<MonthlyTournamentData>(
       `/data/tournaments/${encodeURIComponent(month)}.json`,
     );
