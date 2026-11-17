@@ -43,7 +43,7 @@ async function requestWithTimeout(url, options = {}) {
 }
 
 /** GitHub Secretsのサービスアカウントで短時間のOAuthトークンを発行します。 */
-async function getAccessToken() {
+export async function getAccessToken() {
   const account = JSON.parse(requiredEnv("FIREBASE_SERVICE_ACCOUNT_JSON"));
   if (!account.client_email || !account.private_key) {
     throw new Error("サービスアカウントJSONに必要な項目がありません。");
@@ -178,7 +178,7 @@ export function decryptArchive(archive, secret) {
 }
 
 /** Firestoreの暗号鍵を取得します。鍵の値はログや成果物へ出しません。 */
-async function loadKeys(token) {
+export async function loadKeys(token) {
   const response = await requestWithTimeout(firestoreUrl(SECRET_DOCUMENT), {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -195,7 +195,7 @@ async function loadKeys(token) {
 }
 
 /** 文書更新時刻も保持し、削除時の競合防止に利用します。 */
-async function loadPending(token) {
+export async function loadPending(token) {
   const documents = [];
   let pageToken = "";
   do {
