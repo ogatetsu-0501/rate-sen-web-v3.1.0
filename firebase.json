@@ -54,7 +54,8 @@
             }
           ]
         }
-      ]
+      ],
+      "appAssociation": "NONE"
     },
     {
       "target": "workspace-site",
@@ -119,7 +120,8 @@
             }
           ]
         }
-      ]
+      ],
+      "appAssociation": "NONE"
     }
   ]
 }
