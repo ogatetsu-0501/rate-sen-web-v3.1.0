@@ -39,6 +39,10 @@ jobs:
       - name: Test encrypted battle-analysis publication
         run: node --test scripts/test/publish-battle-analysis.test.mjs
 
+      # 新形式の移行・Worker読込・アップロード前検証を秘密鍵なしでテストします。
+      - name: Test staged R2 migration
+        run: node --test scripts/test/stage-r2-migration.test.mjs scripts/test/verify-r2-migration.test.mjs cloudflare/migration-preview/test/worker.test.mjs
+
       # Security RulesはFirestore Emulatorで実際の認可結果を検証します。
       - name: Set up Java for Firestore Emulator
         uses: actions/setup-java@v4
