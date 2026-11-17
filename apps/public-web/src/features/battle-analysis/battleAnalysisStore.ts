@@ -4,6 +4,7 @@ import { decryptJson } from "@shared/crypto";
 import type { EncryptedPayload, PrivateDataKeyDocument } from "@shared/types";
 import type { BattleAnalysisBatch } from "./types";
 import { isValidAnalysisBatch } from "./battleAnalysis";
+import { parseBattleAnalysisV2Archive } from "./battleAnalysisArchive";
 
 const BATCH_COLLECTION = "battle-analysis-batches";
 const ARCHIVE_PATH = "/data/battle-analysis/batches.json";
@@ -21,36 +22,70 @@ export async function submitBattleAnalysisBatch(batch: BattleAnalysisBatch): Pro
   await addDoc(collection(database, BATCH_COLLECTION), batch);
 }
 
-/** 公開済みデータを静的JSONから読み、既存の大会用暗号鍵で復号します。 */
+/**
+ * v2用URLが指定されたときだけ投稿別暗号化データへ切り替えます。
+ * v2が404・破損なら黙ってFirestoreへ戻さずエラーにします。
+ */
 async function loadPublishedBatches(): Promise<BattleAnalysisBatch[]> {
-  // R2配信先を設定する前は既存のFirestoreから読み込みます。
-  // 未設定URLの404リライトHTMLをJSONとして解析しないための安全策です。
-  const baseUrl = (import.meta.env.VITE_BATTLE_ANALYSIS_DATA_BASE_URL ?? "").replace(/\/$/, "");
+  const v2BaseUrl = (import.meta.env.VITE_BATTLE_ANALYSIS_V2_BASE_URL ?? "").replace(/\/$/, "");
+  const legacyBaseUrl = (import.meta.env.VITE_BATTLE_ANALYSIS_DATA_BASE_URL ?? "").replace(/\/$/, "");
+  const isV2 = !!v2BaseUrl;
+  const baseUrl = v2BaseUrl || legacyBaseUrl;
   if (!baseUrl) {
     return [];
   }
-  const response = await fetch(`${baseUrl}${ARCHIVE_PATH}`, { cache: "no-store" });
-  if (response.status === 404) {
-    // 初回のJSON公開前はFirestoreだけにデータがあります。
+
+  const archivePath = isV2
+    ? "/data/battle-analysis/batches.v2.json"
+    : ARCHIVE_PATH;
+  const response = await fetch(baseUrl + archivePath, { cache: "no-store" });
+  if (response.status === 404 && !isV2) {
     return [];
   }
   if (!response.ok) {
-    throw new Error(`詳細対戦分析のJSONを読み込めませんでした (${response.status})。`);
+    throw new Error("詳細対戦分析JSONの読込に失敗しました (HTTP " + response.status + ")。");
   }
 
-  const archive = await response.json() as PublishedAnalysisArchive;
+  const archive: unknown = await response.json();
   const { database } = getFirebaseClients();
   const keySnapshot = await getDoc(doc(database, "private-config", PRIVATE_KEY_DOCUMENT));
   if (!keySnapshot.exists()) {
     throw new Error("詳細対戦分析を復号する鍵が見つかりません。");
   }
   const keyDocument = keySnapshot.data() as PrivateDataKeyDocument;
-  const keyId = archive["private-data"]["key-id"];
-  const key = keyDocument.keys[keyId];
-  if (!key) {
-    throw new Error("詳細対戦分析の復号鍵を取得できません。");
+
+  if (isV2) {
+    // 暗号文を投稿ごとに復号し、原本IDと作成日時も確認します。
+    const entries = parseBattleAnalysisV2Archive(archive);
+    const result: BattleAnalysisBatch[] = [];
+    for (const entry of entries) {
+      const secret = keyDocument.keys[entry["private-data"]["key-id"]];
+      if (!secret) {
+        throw new Error("詳細対戦分析v2の復号鍵を取得できません。");
+      }
+      const batch: unknown = await decryptJson(entry["private-data"], secret);
+      const isValid = isValidAnalysisBatch(batch)
+        && batch["batch-id"] === entry["batch-id"]
+        && batch["created-at"] === entry["created-at"];
+      if (!isValid) {
+        throw new Error("詳細対戦分析v2の投稿ID・日時・データ形式が一致しません。");
+      }
+      result.push(batch);
+    }
+    return result;
   }
-  const data = await decryptJson<{ batches: BattleAnalysisBatch[] }>(archive["private-data"], key);
+
+  // 旧形式は移行期間中も維持します。
+  const oldArchive = archive as PublishedAnalysisArchive;
+  const payload = oldArchive?.["private-data"];
+  const secret = payload ? keyDocument.keys[payload["key-id"]] : "";
+  if (oldArchive?.version !== 1 || !secret) {
+    throw new Error("詳細対戦分析v1のアーカイブ形式または復号鍵が不正です。");
+  }
+  const data = await decryptJson<{ batches: BattleAnalysisBatch[] }>(payload, secret);
+  if (!Array.isArray(data?.batches)) {
+    throw new Error("詳細対戦分析v1の投稿配列が不正です。");
+  }
   return data.batches.filter(isValidAnalysisBatch);
 }
 
