@@ -1,0 +1,84 @@
+# Firebase Hosting → Cloudflare Pages のパスワード自動入力引き継ぎ
+
+## 対象と制約
+
+Firebase Authenticationのセッションは引き継ぎません。Googleパスワードマネージャーの保存済みID・パスワードを新ドメインでも候補表示するための **Digital Asset Links (DAL)** のみ設定します。
+
+- 旧一般サイト: `https://beyrate-prod.web.app`
+- 新一般サイト: `https://beyrate.pages.dev`
+- 旧管理者サイト: `https://xaac9ba29c3824691b39e.web.app`
+- 新管理者サイト: **Pagesプロジェクト作成後に確定**。現時点で関連付けは未完了。
+
+一般サイトと管理者サイトは、用途が異なるため別々の認証情報共有グループにします。旧管理者サイトのホスト名は公開DALファイルを通じて参照可能ですが、秘密の管理者入口パスは含めません。ログイン権限は従来のFirebase Authentication/Firestore Rulesで強制します。
+
+## 実装と安全性
+
+- `apps/public-web/public/assetlinks.json` は旧一般サイトと新一般サイトの双方向宣言です。
+- `apps/workspace-web/public/assetlinks.json` は旧管理者サイトだけを示す暫定ファイルです。管理PagesのURLが決まってから **旧管理者サイト・新管理者サイトを両方指定** し、管理Pages側にも配置します。この時点まで管理者のパスワード共有を有効とは判断しません。
+- Viteの`public`に置いた`assetlinks.json`は`dist/public/assetlinks.json`や`dist/workspace/assetlinks.json`へコピーされます。
+- Firebase Hostingは`/.well-known/assetlinks.json`を`/assetlinks.json`へ内部リライトします。`**/.*`の除外は維持します。
+- Cloudflare Pagesは`_redirects`の **200 rewrite** によって同じURLで配信します。ブラウザに表示されるURLは`/.well-known/assetlinks.json`のままです。
+- Firebase Hosting本番へ直ちに適用せず、PRのテスト後に作業ブランチをチェックアウトしてプレビューへ先行デプロイします。
+
+## Windows PowerShellでの確認
+
+すでに同じリポジトリを別ブランチでclone済みなら、新しくフォルダを作らずに次を実行します。
+
+```powershell
+cd "$HOME\Downloads\beyrate-r2-migration"
+git status --short
+git fetch origin
+git switch --track origin/feat/credential-sharing-hosting-pages
+npm ci
+npm run build
+npm test
+node --test .\scripts\test\credential-sharing-hosting.test.mjs
+```
+
+※`git status`に未コミット変更があれば`git switch`前に作業を中断して状態を確認してください。
+
+ビルド後は配信用ファイルがあるかを調べます。
+
+```powershell
+Test-Path .\dist\public\assetlinks.json
+Test-Path .\dist\workspace\assetlinks.json
+Test-Path .\dist\public\_redirects
+Test-Path .\dist\workspace\_redirects
+```
+
+## Firebase Hostingのプレビュー
+
+まずFirebaseプロジェクトとターゲットを調べてください（本番への書き込みはありません）。
+
+```powershell
+npx firebase use
+npx firebase target
+```
+
+ローカルに適切な`.firebaserc`のターゲット設定があることを確認し、本番ではなく各サイトのプレビューチャンネルへデプロイします。
+
+```powershell
+npx firebase hosting:channel:deploy credential-sharing --only hosting:public-site,hosting:workspace-site --project beyrate-prod
+```
+
+プレビューURLはCLI出力から取得します。URLが生成されたら、レスポンスがHTMLではなくJSONになっていることを確認します。
+
+```powershell
+Invoke-WebRequest -Uri "https://<preview-url>/.well-known/assetlinks.json" -UseBasicParsing
+```
+
+**注意:** `hosting:channel:deploy`の`--only`サポートはFirebase CLIバージョンの仕様を確認すること。プレビューデプロイ前に`npx firebase hosting:channel:deploy --help`で正しいオプションを確かめてください。本番サイトの切替後は改めて検証が必要です。
+
+## 本番へ反映する場合
+
+新管理者Pagesのドメイン確定、両方のプレビューで正常応答確認、Chromeのパスワード候補表示確認が終わってから実施します。
+
+```powershell
+npx firebase deploy --only hosting:public-site,hosting:workspace-site --project beyrate-prod
+```
+
+Firebase Hostingの更新は自動ではありません。GitHubブランチを作成/Pagesへプレビュー展開する操作とは別です。後で旧URLをリダイレクトする場合も `/.well-known/assetlinks.json` へのアクセスを先に除外してください。
+
+Google公式ドキュメント:
+- https://developers.google.com/identity/authentication/samples/example-multiple-websites
+- https://developer.chrome.com/docs/identity/seamless-credential-sharing
