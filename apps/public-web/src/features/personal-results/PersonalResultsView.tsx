@@ -153,9 +153,13 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
         <div className="data-panel login-panel">
           {isInitialPasswordMode ? (
             <form className="login-form" onSubmit={handleInitialPassword}>
+              {/* 初回設定と通常ログインで同じユーザーID項目を識別します。 */}
               <label>
                 <span>ログインID</span>
                 <input
+                  id="initial-login-id"
+                  name="username"
+                  type="text"
                   value={loginId}
                   autoComplete="username"
                   onChange={(event) => setLoginId(event.target.value)}
@@ -164,6 +168,8 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
               <label>
                 <span>新しいパスワード</span>
                 <input
+                  id="new-password"
+                  name="new-password"
                   type="password"
                   value={initialPassword}
                   autoComplete="new-password"
@@ -173,6 +179,8 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
               <label>
                 <span>新しいパスワード確認</span>
                 <input
+                  id="confirm-new-password"
+                  name="confirm-new-password"
                   type="password"
                   value={initialPasswordConfirmation}
                   autoComplete="new-password"
@@ -211,8 +219,29 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
             </form>
           ) : (
             <form className="login-form" onSubmit={handleSignIn}>
-              <label><span>ログインID</span><input value={loginId} autoComplete="username" onChange={(event) => setLoginId(event.target.value)} /></label>
-              <label><span>パスワード</span><input type="password" value={password} autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} /></label>
+              {/* ログイン情報の自動入力を安定させるため、識別子とautocompleteを明示します。 */}
+              <label>
+                <span>ログインID</span>
+                <input
+                  id="login-id"
+                  name="username"
+                  type="text"
+                  value={loginId}
+                  autoComplete="username"
+                  onChange={(event) => setLoginId(event.target.value)}
+                />
+              </label>
+              <label>
+                <span>パスワード</span>
+                <input
+                  id="current-password"
+                  name="password"
+                  type="password"
+                  value={password}
+                  autoComplete="current-password"
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+              </label>
               {!!firebaseError && <p className="form-error">{firebaseError}</p>}
               {!!loginError && <p className="form-error">{loginError}</p>}
               <button className="primary-button" type="submit" disabled={isSigningIn || !loginId || !password}>{isSigningIn ? "ログイン中…" : "ログイン"}</button>
