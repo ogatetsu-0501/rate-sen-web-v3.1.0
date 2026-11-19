@@ -49,3 +49,24 @@ node .\scripts\audit-public-static-data.mjs compare --snapshot $output --target 
 監査結果を確認後、詳細対戦専用とは別のR2バケットと同期方式を確定します。
 このPRではR2コピー・Worker公開・VITE_DATA_SITE_BASE_URL変更・管理画面公開処理変更を行いません。
 Firebase HostingとFirestoreの原本は削除しません。
+
+
+## 既存シーズンR2データとの重複確認（書き込みなし）
+
+2026年11月17日に `beyrate-tournament-data` に保存した旧シーズンの2オブジェクトは、公開サイトの月別JSONとは形式が異なります。既に移行済みの大会を二重登録しないため、先に比較してください。
+
+```powershell
+# バックアップが保存されたセッションで実行します。
+# 変数 $output は公開JSON9ファイルの保存先フォルダーです。
+$r2Review = "C:\beyrate-backup\legacy-review-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+New-Item -ItemType Directory -Path $r2Review | Out-Null
+
+# 旧シーズンの2ファイルをR2から読み取り専用で取得します。
+npx wrangler r2 object get beyrate-tournament-data/data/seasons/legacy.json --file "$r2Review\legacy.json" --remote
+npx wrangler r2 object get beyrate-tournament-data/data/seasons/legacy-rating-snapshots.json --file "$r2Review\legacy-rating-snapshots.json" --remote
+
+# 大会ID、開催日、参加者、試合、レート、暗号化領域とスナップショット存在を比較します。
+node .\scripts\audit-legacy-season.mjs --snapshot $output --legacy "$r2Review\legacy.json" --snapshots "$r2Review\legacy-rating-snapshots.json"
+```
+
+結果が `matched` なら、大会の基本的な公開内容は一致しています。ただし暗号化ペイロードの同値性・復号成否・RDの計算値そのものは、このツールでは比較していません。`needs-review` なら、差異を確認するまでR2へ追加・上書きしないでください。これらのJSONは公開対象かどうかを確認する前にPages等へ配信しないでください。
