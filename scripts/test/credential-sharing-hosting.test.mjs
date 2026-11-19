@@ -18,16 +18,16 @@ function associations(doc) {
   });
 }
 
-test("一般ユーザーの旧サイトと新サイトの関係が明記されている", async () => {
+test("一般サイトのDALに4ドメインがすべて登録されている", async () => {
   const file = new URL("../../apps/public-web/public/assetlinks.json", import.meta.url);
   const document = JSON.parse(await readFile(file, "utf8"));
-  assert.deepEqual(associations(document).sort(), [oldPublic, newPublic].sort());
+  assert.deepEqual(associations(document).sort(), [oldPublic, newPublic, oldWorkspace, newWorkspace].sort());
 });
 
-test("管理サイトの旧・新ドメインを相互に関連付ける", async () => {
+test("管理サイトのDALに4ドメインがすべて登録されている", async () => {
   const file = new URL("../../apps/workspace-web/public/assetlinks.json", import.meta.url);
   const document = JSON.parse(await readFile(file, "utf8"));
-  assert.deepEqual(associations(document).sort(), [oldWorkspace, newWorkspace].sort());
+  assert.deepEqual(associations(document).sort(), [oldPublic, newPublic, oldWorkspace, newWorkspace].sort());
 });
 
 test("Firebaseでwell-knownをリライトし、ドットファイル除外を維持する", () => {
