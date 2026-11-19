@@ -7,16 +7,16 @@ Firebase Authenticationのセッションは引き継ぎません。Googleパス
 - 旧一般サイト: `https://beyrate-prod.web.app`
 - 新一般サイト: `https://beyrate.pages.dev`
 - 旧管理者サイト: `https://xaac9ba29c3824691b39e.web.app`
-- 新管理者サイト: **Pagesプロジェクト作成後に確定**。現時点で関連付けは未完了。
+- 新管理者サイト: `https://beyrate-admin.pages.dev`。管理サイト用Pagesプロジェクト作成済み。
 
 一般サイトと管理者サイトは、用途が異なるため別々の認証情報共有グループにします。旧管理者サイトのホスト名は公開DALファイルを通じて参照可能ですが、秘密の管理者入口パスは含めません。ログイン権限は従来のFirebase Authentication/Firestore Rulesで強制します。
 
 ## 実装と安全性
 
 - `apps/public-web/public/assetlinks.json` は旧一般サイトと新一般サイトの双方向宣言です。
-- `apps/workspace-web/public/assetlinks.json` は旧管理者サイトだけを示す暫定ファイルです。管理PagesのURLが決まってから **旧管理者サイト・新管理者サイトを両方指定** し、管理Pages側にも配置します。この時点まで管理者のパスワード共有を有効とは判断しません。
+- `apps/workspace-web/public/assetlinks.json` は旧管理者サイトと新管理者Pagesサイトの2件を相互宣言します。実際のパスワード共有は **両方の本番URLに反映した後** に検証します。
 - Viteの`public`に置いた`assetlinks.json`は`dist/public/assetlinks.json`や`dist/workspace/assetlinks.json`へコピーされます。
-- Firebase Hostingは`/.well-known/assetlinks.json`を`/assetlinks.json`へ内部リライトします。`**/.*`の除外は維持します。
+- Firebase Hostingは`/.well-known/assetlinks.json`を`/assetlinks.json`へ内部リライトします。Firebaseの自動生成で`[]`が返るのを避けるため`appAssociation: NONE`を指定し、`**/.*`の除外は維持します。
 - Cloudflare Pagesは`_redirects`の **200 rewrite** によって同じURLで配信します。ブラウザに表示されるURLは`/.well-known/assetlinks.json`のままです。
 - Firebase Hosting本番へ直ちに適用せず、PRのテスト後に作業ブランチをチェックアウトしてプレビューへ先行デプロイします。
 
@@ -72,7 +72,7 @@ Invoke-WebRequest -Uri "https://<preview-url>/.well-known/assetlinks.json" -UseB
 
 ## 本番へ反映する場合
 
-新管理者Pagesのドメイン確定、両方のプレビューで正常応答確認、Chromeのパスワード候補表示確認が終わってから実施します。
+両方のプレビューで正常応答を確認してから実施します。Chromeのパスワード候補表示は双方の本番URLで配信した後で検証します。
 
 ```powershell
 npx firebase deploy --only hosting:public-site,hosting:workspace-site --project beyrate-prod
