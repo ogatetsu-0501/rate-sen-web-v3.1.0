@@ -91,9 +91,12 @@ export function AuthGate({ children }: AuthGateProps) {
       <form className="gate-card" onSubmit={handleSubmit}>
         <h1>認証が必要です</h1>
         {!!error && <p className="gate-error" role="alert">{error}</p>}
+        {/* パスワードマネージャーがログインIDとパスワードの組を識別できるようにします。 */}
         <label>
           <span>ユーザーID</span>
           <input
+            id="login-id"
+            name="username"
             type="text"
             autoComplete="username"
             value={userId}
@@ -104,6 +107,8 @@ export function AuthGate({ children }: AuthGateProps) {
         <label>
           <span>パスワード</span>
           <input
+            id="current-password"
+            name="password"
             type="password"
             autoComplete="current-password"
             value={password}
