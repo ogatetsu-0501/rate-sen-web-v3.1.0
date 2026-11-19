@@ -9,16 +9,16 @@ Firebase Authenticationのセッションは引き継ぎません。Googleパス
 - 旧管理者サイト: `https://xaac9ba29c3824691b39e.web.app`
 - 新管理者サイト: `https://beyrate-admin.pages.dev`。管理サイト用Pagesプロジェクト作成済み。
 
-一般サイトと管理者サイトは、用途が異なるため別々の認証情報共有グループにします。旧管理者サイトのホスト名は公開DALファイルを通じて参照可能ですが、秘密の管理者入口パスは含めません。ログイン権限は従来のFirebase Authentication/Firestore Rulesで強制します。
+一般サイトと管理者サイトでは同じFirebase AuthenticationのログインID（内部でメールへ変換）とパスワードを使うため、4つのドメインを1つの認証情報共有グループにします。旧管理者サイトのホスト名は公開DALファイルを通じて参照可能ですが、秘密の管理者入口パスは含めません。管理者アクセスは従来のFirebase AuthenticationとFirestoreの役割判定・Security Rulesで制御します。パスワード候補の共有は権限付与やFirebase認証セッション共有を意味しません。
 
 ## 実装と安全性
 
-- `apps/public-web/public/assetlinks.json` は旧一般サイトと新一般サイトの双方向宣言です。
-- `apps/workspace-web/public/assetlinks.json` は旧管理者サイトと新管理者Pagesサイトの2件を相互宣言します。実際のパスワード共有は **両方の本番URLに反映した後** に検証します。
+- `apps/public-web/public/assetlinks.json` は一般・管理を含む4ドメインを宣言します。
+- `apps/workspace-web/public/assetlinks.json` も同じ4ドメインを宣言します。実際のパスワード共有は **4つの本番URLすべてに反映した後** に検証します。
 - Viteの`public`に置いた`assetlinks.json`は`dist/public/assetlinks.json`や`dist/workspace/assetlinks.json`へコピーされます。
 - Firebase Hostingは`/.well-known/assetlinks.json`を`/assetlinks.json`へ内部リライトします。Firebaseの自動生成で`[]`が返るのを避けるため`appAssociation: NONE`を指定し、`**/.*`の除外は維持します。
 - Cloudflare Pagesは`_redirects`の **200 rewrite** によって同じURLで配信します。ブラウザに表示されるURLは`/.well-known/assetlinks.json`のままです。
-- Firebase Hosting本番へ直ちに適用せず、PRのテスト後に作業ブランチをチェックアウトしてプレビューへ先行デプロイします。
+- Firebase Hosting本番へ直ちに適用せず、PRのテスト後にプレビューへ先行デプロイします。既存2サイト用の設定が動作中のため、今回は4ドメインへの拡張だけを行います。
 
 ## Windows PowerShellでの確認
 
