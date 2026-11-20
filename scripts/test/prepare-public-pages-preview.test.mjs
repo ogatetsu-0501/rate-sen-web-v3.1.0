@@ -51,12 +51,12 @@ async function makeFixture({ changedRating = false, extraPrivateField = false } 
     "updated-at": "2026-11-10T00:00:00Z",
     revision: 1,
   };
+  if (extraPrivateField) {
+    publicTournament.matches[0].password = "unexpected-secret";
+  }
   const archivedTournament = structuredClone(publicTournament);
   if (changedRating) {
     archivedTournament.ratings[0].rating = 1800;
-  }
-  if (extraPrivateField) {
-    archivedTournament.matches[0].password = "unexpected-secret";
   }
 
   const index = {
