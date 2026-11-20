@@ -1,0 +1,134 @@
+import { verifyFirebaseIdToken, assertWorkspaceAdmin } from "./auth.mjs";
+import { validateSnapshot, buildPreviewStatistics } from "./validate.mjs";
+
+/**
+ * プレビュー用Data Worker。
+ * APIは認証付き、/data/*はWorkers Static Assetsから直接配信します。
+ * 本番用のR2キーには一切書き込みません。
+ */
+function corsHeaders(request, env) {
+  const origin = request.headers.get("origin") ?? "";
+  const allowedOrigins = (env.ALLOWED_ORIGINS ?? "").split(",").map((value) => value.trim());
+  if (!origin || !allowedOrigins.includes(origin)) {
+    return {};
+  }
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-methods": "GET,POST,OPTIONS",
+    "access-control-allow-headers": "authorization,content-type",
+    "vary": "Origin",
+  };
+}
+
+function respond(request, env, value, status = 200) {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      ...corsHeaders(request, env),
+    },
+  });
+}
+
+/** リクエストごとにFirebaseの署名とFirestoreの管理権限を検証します。 */
+async function authenticate(request, env) {
+  const header = request.headers.get("authorization") ?? "";
+  const matches = /^Bearer (\\S+)$/.exec(header);
+  if (!matches) {
+    throw new Error("Firebase IDトークンが必要です。");
+  }
+  const token = matches[1];
+  const uid = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID);
+  return assertWorkspaceAdmin(token, env.FIREBASE_PROJECT_ID, uid);
+}
+
+/**
+ * 本番の保存処理を作る前に合成スナップショットをR2へ保存します。
+ * ランダムIDの不変キーを使い、並行保存しても既存のオブジェクトを上書きしません。
+ */
+async function savePreview(request, env, admin) {
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  if (contentLength > 2 * 1024 * 1024) {
+    return respond(request, env, { error: "データサイズが大きすぎます。" }, 413);
+  }
+  const source = await request.text();
+  if (new TextEncoder().encode(source).byteLength > 2 * 1024 * 1024) {
+    return respond(request, env, { error: "データサイズが大きすぎます。" }, 413);
+  }
+  const payload = JSON.parse(source);
+  const serialized = validateSnapshot(payload);
+  const id = crypto.randomUUID();
+  const key = `preview/snapshots/${id}.json`;
+  const record = {
+    "schema-version": 1,
+    "saved-by-uid": admin.uid,
+    "saved-at": new Date().toISOString(),
+    snapshot: JSON.parse(serialized),
+  };
+  await env.TOURNAMENT_R2.put(key, JSON.stringify(record), {
+    httpMetadata: { contentType: "application/json" },
+  });
+  return respond(request, env, {
+    id,
+    "object-key": key,
+    "tournament-id": payload.tournament["tournament-id"],
+    "tournament-revision": payload.tournament.revision,
+  }, 201);
+}
+
+/** 作成者またはスーパー管理者のみプレビュー原本を確認できます。 */
+async function readPreview(request, env, admin, id, statisticsOnly) {
+  const object = await env.TOURNAMENT_R2.get(`preview/snapshots/${id}.json`);
+  if (!object) {
+    return respond(request, env, { error: "プレビューデータがありません。" }, 404);
+  }
+  const record = await object.json();
+  const canRead = admin.role === "super-admin" || record["saved-by-uid"] === admin.uid;
+  if (!canRead) {
+    return respond(request, env, { error: "閲覧権限がありません。" }, 403);
+  }
+  if (statisticsOnly) {
+    // 統計は元データに再計算を加えず、管理者端末の結果を返します。
+    return respond(request, env, JSON.parse(buildPreviewStatistics(record.snapshot)));
+  }
+  return respond(request, env, record);
+}
+
+/**
+ * 認証APIだけをWorkerにルーティングします。
+ * 公開JSONの静的配信はWranglerのassets設定で行います。
+ */
+export default {
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+    }
+
+    const url = new URL(request.url);
+    if (url.pathname === "/api/health" && request.method === "GET") {
+      return respond(request, env, { status: "ok", mode: "preview" });
+    }
+
+    try {
+      const admin = await authenticate(request, env);
+      if (url.pathname === "/api/preview/snapshots" && request.method === "POST") {
+        return await savePreview(request, env, admin);
+      }
+      const match = /^\\/api\\/preview\\/snapshots\\/([0-9a-f-]{36})(\\/statistics)?$/.exec(url.pathname);
+      if (match && request.method === "GET") {
+        return await readPreview(request, env, admin, match[1], !!match[2]);
+      }
+      return respond(request, env, { error: "APIが見つかりません。" }, 404);
+    } catch (error) {
+      const isSyntaxError = error instanceof SyntaxError;
+      const isValidationError = error instanceof Error && (
+        /不正|不足|確認|超え|存在/.test(error.message)
+      );
+      const status = isSyntaxError || isValidationError ? 400 : 401;
+      return respond(request, env, {
+        error: isSyntaxError ? "JSONの形式が不正です。" : (error instanceof Error ? error.message : "処理に失敗しました。"),
+      }, status);
+    }
+  },
+};
