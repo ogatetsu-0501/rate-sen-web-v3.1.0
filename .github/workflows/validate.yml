@@ -47,6 +47,10 @@ jobs:
       - name: Test public JSON and legacy R2 audits
         run: node --test scripts/test/audit-public-static-data.test.mjs scripts/test/audit-legacy-season.test.mjs
 
+      # Pages向け公開専用JSONをローカル生成し、暗号化領域の除去と差異検知を検査します。
+      - name: Test Pages public-only JSON preview
+        run: node --test scripts/test/prepare-public-pages-preview.test.mjs
+
       # Security RulesはFirestore Emulatorで実際の認可結果を検証します。
       - name: Set up Java for Firestore Emulator
         uses: actions/setup-java@v4
