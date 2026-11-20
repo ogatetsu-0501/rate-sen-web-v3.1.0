@@ -34,7 +34,7 @@ export function validateSnapshot(value) {
   const tournament = value.tournament;
   const hasId = isString(tournament["tournament-id"]);
   const hasName = isString(tournament["tournament-name"]);
-  const hasDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(tournament["held-on"] ?? "");
+  const hasDate = /^\d{4}-\d{2}-\d{2}$/.test(tournament["held-on"] ?? "");
   const hasParticipants = Array.isArray(tournament["participant-ids"]);
   const isFinalized = isString(tournament["finalized-at"]);
   const isValidRevision = Number.isSafeInteger(tournament.revision) && tournament.revision >= 1;
