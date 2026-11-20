@@ -34,7 +34,7 @@ function respond(request, env, value, status = 200) {
 /** リクエストごとにFirebaseの署名とFirestoreの管理権限を検証します。 */
 async function authenticate(request, env) {
   const header = request.headers.get("authorization") ?? "";
-  const matches = /^Bearer (\\S+)$/.exec(header);
+  const matches = /^Bearer (\S+)$/.exec(header);
   if (!matches) {
     throw new Error("Firebase IDトークンが必要です。");
   }
@@ -115,7 +115,7 @@ export default {
       if (url.pathname === "/api/preview/snapshots" && request.method === "POST") {
         return await savePreview(request, env, admin);
       }
-      const match = /^\\/api\\/preview\\/snapshots\\/([0-9a-f-]{36})(\\/statistics)?$/.exec(url.pathname);
+      const match = /^\/api\/preview\/snapshots\/([0-9a-f-]{36})(\/statistics)?$/.exec(url.pathname);
       if (match && request.method === "GET") {
         return await readPreview(request, env, admin, match[1], !!match[2]);
       }
