@@ -1,0 +1,5 @@
+# Cloudflare Pages版の公開サイト・管理画面から公開JSONを取得できます。
+# 公開用JSONは認証不要の静的ファイルなので、ワイルドカードCORSを利用します。
+/data/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=60
