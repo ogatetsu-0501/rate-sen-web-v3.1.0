@@ -123,7 +123,7 @@ export default {
     } catch (error) {
       const isSyntaxError = error instanceof SyntaxError;
       const isValidationError = error instanceof Error && (
-        /不正|不足|確認|超え|存在/.test(error.message)
+        /不足|確認|超え|存在/.test(error.message)
       );
       const status = isSyntaxError || isValidationError ? 400 : 401;
       return respond(request, env, {
