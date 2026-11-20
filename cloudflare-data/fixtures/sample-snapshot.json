@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "tournament": {
+    "tournament-id": "sample-2026-11",
+    "tournament-name": "合成テスト大会",
+    "held-on": "2026-11-20",
+    "participant-ids": ["0001", "0002"],
+    "finalized-at": "2026-11-20T00:00:00Z",
+    "revision": 1
+  },
+  "matches": [
+    {
+      "match-id": "m-1",
+      "player-1-management-id": "0001",
+      "player-2-management-id": "0002",
+      "player-1-score": 4,
+      "player-2-score": 2,
+      "status": "completed"
+    }
+  ],
+  "rating-state": {
+    "version": 1,
+    "players": {
+      "0001": {"rating": 1510, "deviation": 290, "volatility": 0.06, "absence-count": 0},
+      "0002": {"rating": 1490, "deviation": 290, "volatility": 0.06, "absence-count": 0}
+    }
+  },
+  "statistics": {
+    "version": 1,
+    "generated-at": "2026-11-20T00:00:00Z",
+    "settings": {"tournament": 10, "month": 10, "cumulative": 10},
+    "tournaments": [],
+    "months": [],
+    "cumulative": {
+      "scope-type": "cumulative",
+      "scope-key": "all",
+      "label": "全期間",
+      "participant-entry-count": 2,
+      "registered-entry-count": 0,
+      "registered-bey-count": 0,
+      "coverage-rate": 0,
+      "match-count": 1,
+      "parts": [],
+      "customs": []
+    }
+  }
+}
