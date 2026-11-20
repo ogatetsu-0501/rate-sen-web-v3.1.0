@@ -1,15 +1,10 @@
 import { validateSnapshot } from "./validate.mjs";
 
 /**
- * R2に確定保存するマスターから、現行公開サイトと互換性のあるJSONを生成します。
- * レートと統計は管理者端末で計算済みの値をそのまま利用します。
+ * 公開可能な大会設定だけを列挙します。
+ * 管理者UIDなどの運営情報はR2のマスターにのみ保存し、公開JSONには出しません。
  */
-const MONTHLY_PUBLIC_FIELDS = [
-  "tournament-name",
-  "held-on",
-  "created-by-uid",
-  "owner-uid",
-  "manager-uids",
+const PUBLIC_TOURNAMENT_FIELDS = [
   "participant-ids",
   "tournament-format",
   "tournament-seed-player-ids",
@@ -28,47 +23,82 @@ const MONTHLY_PUBLIC_FIELDS = [
   "finalized-at",
   "created-at",
   "updated-at",
-  "revision",
 ];
 
-function toBase64(bytes) {
+function bytesToBase64(bytes) {
   let binary = "";
-  for (const value of bytes) {
-    binary += String.fromCharCode(value);
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
   }
   return btoa(binary);
 }
 
-/** 公開形式を維持するため、現在と同じAES-256-GCMを使用します。 */
-async function encryptPrivateData(value, keyId, keyBase64) {
-  const binary = atob(keyBase64);
-  const keyBytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+/**
+ * 既存のログインユーザー向けAES-256-GCM形式で非公開部分だけを暗号化します。
+ * 復号鍵はFirestoreで配布する既存の鍵を想定しています。
+ */
+async function encryptJson(value, keyDocument) {
+  const keyId = keyDocument?.["active-key-id"];
+  const keyBase64 = keyDocument?.keys?.[keyId];
+  if (!keyId || !keyBase64) {
+    throw new Error("暗号鍵が指定されていません。");
+  }
+
+  const decoded = atob(keyBase64);
+  const rawKey = Uint8Array.from(decoded, (character) => character.charCodeAt(0));
+  const isValidKey = rawKey.byteLength === 32;
+  if (!isValidKey) {
+    throw new Error("暗号鍵はAES-256用の32バイトが必要です。");
+  }
+
   const key = await crypto.subtle.importKey(
     "raw",
-    keyBytes,
+    rawKey,
     { name: "AES-GCM" },
     false,
     ["encrypt"],
   );
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const plaintext = new TextEncoder().encode(JSON.stringify(value));
-  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plaintext);
+  const plain = new TextEncoder().encode(JSON.stringify(value));
+  const encrypted = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    plain,
+  );
   return {
     "key-id": keyId,
-    iv: toBase64(iv),
-    ciphertext: toBase64(new Uint8Array(ciphertext)),
+    iv: bytesToBase64(iv),
+    ciphertext: bytesToBase64(new Uint8Array(encrypted)),
   };
 }
 
-/** 個人のスコアやベイを公開部分に混入させないため、フィールドを選別します。 */
-function buildPublicTournamentEntry(tournament, matches) {
-  const publicEntry = {};
-  for (const key of MONTHLY_PUBLIC_FIELDS) {
-    if (Object.hasOwn(tournament, key)) {
-      publicEntry[key] = tournament[key];
+/** 不正な大会IDをパスに利用しないよう検証します。 */
+function tournamentFilePath(tournament) {
+  const id = tournament["tournament-id"];
+  const hasSafeId = typeof id === "string"
+    && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
+  if (!hasSafeId) {
+    throw new Error("大会IDに使用できない文字が含まれています。");
+  }
+  const month = tournament["held-on"].slice(0, 7);
+  return `/data/tournaments/${month}/${id}.json`;
+}
+
+/**
+ * 試合結果の公開部分には選手IDと対戦順のみを残します。
+ * スコアはprivate-dataに保存し、採用ベイも平文には出しません。
+ */
+function buildPublicData(snapshot) {
+  const tournament = snapshot.tournament;
+  const data = {};
+
+  for (const field of PUBLIC_TOURNAMENT_FIELDS) {
+    if (Object.hasOwn(tournament, field)) {
+      data[field] = tournament[field];
     }
   }
-  publicEntry.matches = matches
+
+  data.matches = snapshot.matches
     .filter((match) => match.status === "completed")
     .map((match) => ({
       "match-id": match["match-id"],
@@ -80,27 +110,31 @@ function buildPublicTournamentEntry(tournament, matches) {
       "match-order": match["match-order"] ?? 0,
       "is-forfeit": !!match["is-forfeit"],
     }));
-  publicEntry.ratings = tournament["public-ratings"] ?? [];
-  return publicEntry;
+  data.ratings = tournament["public-ratings"] ?? [];
+  return data;
 }
 
-/** スコアは確定済みのものだけ、採用ベイは大会の入力値を保存します。 */
-function buildPrivateTournamentEntry(snapshot) {
+/** ログイン後の詳細表示や個人分析で使用するデータをまとめます。 */
+function buildPrivateData(snapshot) {
   const results = {};
   for (const match of snapshot.matches) {
-    const hasCompletedScore = match.status === "completed"
-      && typeof match["player-1-score"] === "number"
+    const isCompleted = match.status === "completed";
+    const hasScores = typeof match["player-1-score"] === "number"
       && typeof match["player-2-score"] === "number";
-    if (hasCompletedScore) {
-      results[match["match-id"]] = [
-        match["player-1-score"],
-        match["player-2-score"],
-      ];
+    if (!isCompleted || !hasScores) {
+      continue;
     }
+    results[match["match-id"]] = [
+      match["player-1-score"],
+      match["player-2-score"],
+    ];
   }
+
   return {
     results,
-    "bey-entries": snapshot.tournament["bey-entries"] ?? {},
+    "bey-entries": snapshot.tournament["collect-bey-data"] === false
+      ? {}
+      : (snapshot.tournament["bey-entries"] ?? {}),
     "rating-changes-by-match": snapshot["rating-changes-by-match"] ?? {},
     "grants-next-placement-rating-protection":
       !!snapshot.tournament["grants-next-placement-rating-protection"],
@@ -108,66 +142,63 @@ function buildPrivateTournamentEntry(snapshot) {
 }
 
 /**
- * 静的JSONとして必要なパスを全て返します。
- * 大会はテスト段階では1件、公開時には全大会を結合する処理が別途必要です。
+ * 管理者端末で計算・確定した1大会を、1つの公開用JSONへ変換します。
+ * 公開部分と暗号化部分の両方を同じ大会リビジョンへ紐付けます。
+ */
+export async function buildTournamentAsset(snapshot, keyDocument) {
+  validateSnapshot(snapshot);
+  const tournament = snapshot.tournament;
+  const path = tournamentFilePath(tournament);
+  const data = {
+    version: 2,
+    "tournament-id": tournament["tournament-id"],
+    "tournament-name": tournament["tournament-name"],
+    "held-on": tournament["held-on"],
+    revision: tournament.revision,
+    "public-data": buildPublicData(snapshot),
+    "private-data": await encryptJson(buildPrivateData(snapshot), keyDocument),
+  };
+
+  return { path, data };
+}
+
+/**
+ * 公開用マスターも含めたテスト用の静的JSON集合を組み立てます。
+ * 本実装では複数大会の一覧を統合し、他大会のアセットを保持します。
  */
 export async function buildPreviewPublicFiles(snapshot, keyDocument, masters) {
-  validateSnapshot(snapshot);
-  const keyId = keyDocument?.["active-key-id"];
-  const key = keyDocument?.keys?.[keyId];
-  if (!keyId || !key) {
-    throw new Error("ログインユーザー向け暗号鍵が指定されていません。");
+  const hasMasters = Array.isArray(masters?.players?.players)
+    && Array.isArray(masters?.parts?.parts)
+    && Array.isArray(masters?.notices?.notices);
+  if (!hasMasters) {
+    throw new Error("公開選手・パーツ・お知らせのマスターが不足しています。");
   }
 
+  const asset = await buildTournamentAsset(snapshot, keyDocument);
   const tournament = snapshot.tournament;
-  const tournamentId = tournament["tournament-id"];
-  const month = tournament["held-on"].slice(0, 7);
   const generatedAt = tournament["updated-at"] ?? tournament["finalized-at"];
-  const privateData = {
-    tournaments: { [tournamentId]: buildPrivateTournamentEntry(snapshot) },
-  };
-  const encrypted = await encryptPrivateData(privateData, keyId, key);
-  const monthDocument = {
-    version: 1,
-    month,
-    "generated-at": generatedAt,
-    tournaments: {
-      [tournamentId]: buildPublicTournamentEntry(tournament, snapshot.matches),
-    },
-    "private-data": encrypted,
-  };
+
   const index = {
-    version: 1,
+    version: 2,
     "generated-at": generatedAt,
     tournaments: [{
-      "tournament-id": tournamentId,
+      "tournament-id": tournament["tournament-id"],
       "tournament-name": tournament["tournament-name"],
       "held-on": tournament["held-on"],
-      month,
+      month: tournament["held-on"].slice(0, 7),
+      "asset-path": asset.path,
       "participant-ids": tournament["participant-ids"],
       "top-four": tournament["placement-player-ids"] ?? [],
     }],
   };
 
-  // 選手・パーツ・お知らせの公開マスターは管理者端末が生成済みの形式で受け取ります。
-  const publicPlayers = masters?.players;
-  const publicParts = masters?.parts;
-  const publicNotices = masters?.notices;
-  const hasMasterData = Array.isArray(publicPlayers?.players)
-    && Array.isArray(publicParts?.parts)
-    && Array.isArray(publicNotices?.notices);
-  if (!hasMasterData) {
-    throw new Error("公開選手・パーツ・お知らせのマスターが不足しています。");
-  }
-
-  const files = {
-    "/data/players.json": JSON.stringify(publicPlayers),
-    "/data/parts.json": JSON.stringify(publicParts),
+  return {
+    "/data/players.json": JSON.stringify(masters.players),
+    "/data/parts.json": JSON.stringify(masters.parts),
     "/data/rating-state.json": JSON.stringify(snapshot["rating-state"]),
-    "/data/tournaments/index.json": JSON.stringify(index),
-    [`/data/tournaments/${month}.json`]: JSON.stringify(monthDocument),
+    "/data/notices.json": JSON.stringify(masters.notices),
     "/data/statistics.json": JSON.stringify(snapshot.statistics),
-    "/data/notices.json": JSON.stringify(publicNotices),
+    "/data/tournaments/index.json": JSON.stringify(index),
+    [asset.path]: JSON.stringify(asset.data),
   };
-  return files;
 }
