@@ -2,13 +2,13 @@
 
 ## 現状と対象範囲
 
-既存R2 \`beyrate-tournament-data\` には旧大会7件・309試合のシーズン形式 \`data/seasons/legacy.json\` と、非公開のRD復元履歴 \`data/seasons/legacy-rating-snapshots.json\` が保存されています。
+既存R2 `beyrate-tournament-data` には旧大会7件・309試合のシーズン形式 `data/seasons/legacy.json` と、非公開のRD復元履歴 `data/seasons/legacy-rating-snapshots.json` が保存されています。
 
 この段階ではR2の大会公開部分と、11月19日に保存したFirebase Hostingの公開JSONスナップショットを比較し、**一般公開できる項目だけ**をローカルのPages用ディレクトリへ生成します。R2・Pages・Firebase・Firestoreには書き込みません。
 
 - 選手・パーツ・レート・お知らせ・統計はFirebaseスナップショット由来
 - 大会一覧はFirebaseスナップショット由来
-- 月別大会の公開部分はR2 \`legacy.json\` 由来で、Firebaseの公開部分との一致を検証
+- 月別大会の公開部分はR2 `legacy.json` 由来で、Firebaseの公開部分との一致を検証
 - 個人のログインID、所有者UID、暗号文、非公開の対戦スコア・使用ベイは出力しない
 - 既存のR2オブジェクトを置換せず、旧Firebaseの公開JSONも変更しない
 
@@ -20,7 +20,7 @@
 
 ## PowerShellでの生成と検証
 
-\`\`\`powershell
+```powershell
 # BEYRateリポジトリへ移動します。
 cd "C:\Users\20220524_SEIHAN\Downloads\beyrate-r2-migration"
 
@@ -47,7 +47,7 @@ node .\scripts\prepare-public-pages-preview.mjs --snapshot "$output" --legacy "$
 
 # 出力ファイルのみ一覧表示します。元の暗号化JSONを公開しません。
 Get-ChildItem "$preview\data" -Recurse -File | Select-Object FullName, Length
-\`\`\`
+```
 
 ## 安全条件
 
