@@ -339,6 +339,25 @@ describe("Firestore Security Rules", () => {
       keys: {},
     }));
   });
+  it("大会別の管理用正本はブラウザから直接取得・改ざんできずサーバーAPI専用", async () => {
+    const superDatabase = testEnvironment.authenticatedContext(CONTROL_UID).firestore();
+    const adminDatabase = testEnvironment.authenticatedContext("organizer-uid").firestore();
+    const guestDatabase = testEnvironment.unauthenticatedContext().firestore();
+
+    // Firebase FunctionsのAdmin SDK以外から管理用大会へ直接アクセスできないことを保証します。
+    for (const client of [superDatabase, adminDatabase, guestDatabase]) {
+      await assertFails(getDoc(doc(client, "managed-tournaments", "t-private")));
+      await assertFails(setDoc(doc(client, "managed-tournaments", "t-private"), {
+        "tournament-id": "t-private",
+        saved: {},
+        published: {},
+        "saved-revision": 1,
+        "published-revision": 1,
+      }));
+      await assertFails(getDoc(doc(client, "publication-control", "state")));
+    }
+  });
+
   it("対戦分析の投稿は有効なログインユーザーが50件以上で行える", async () => {
     const database = testEnvironment.authenticatedContext(PLAYER_UID).firestore();
     const events = Array.from({ length: 50 }, () => ({ side: "left", finish: "spin" }));

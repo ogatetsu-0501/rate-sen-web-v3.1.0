@@ -1,4 +1,15 @@
 {
   "indexes": [],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    {
+      "collectionGroup": "managed-tournaments",
+      "fieldPath": "saved",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "managed-tournaments",
+      "fieldPath": "published",
+      "indexes": []
+    }
+  ]
 }
