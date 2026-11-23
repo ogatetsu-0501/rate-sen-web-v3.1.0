@@ -134,6 +134,10 @@ function buildPrivateData(snapshot) {
   }
 
   return {
+    // 管理画面の復元に必要な権限情報は、公開部分へ出さず暗号化領域に保持します。
+    "created-by-uid": snapshot.tournament["created-by-uid"],
+    "owner-uid": snapshot.tournament["owner-uid"],
+    "manager-uids": snapshot.tournament["manager-uids"],
     results,
     "bey-entries": snapshot.tournament["collect-bey-data"] === false
       ? {}
