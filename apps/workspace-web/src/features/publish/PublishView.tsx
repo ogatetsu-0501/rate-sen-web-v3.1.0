@@ -8,6 +8,7 @@ interface PublishViewProps {
   statisticsGeneratedAt: string;
   statisticsIsCurrent: boolean;
   onPublish: (accessToken: string, onProgress: (message: string) => void) => Promise<void>;
+  onSaveCloudflarePreview: (onProgress: (message: string) => void) => Promise<void>;
   onRepublishTournaments: (accessToken: string, onProgress: (message: string) => void) => Promise<void>;
 }
 
@@ -19,6 +20,7 @@ export function PublishView({
   statisticsGeneratedAt,
   statisticsIsCurrent,
   onPublish,
+  onSaveCloudflarePreview,
   onRepublishTournaments,
 }: PublishViewProps) {
   const [progress, setProgress] = useState("");
@@ -44,6 +46,15 @@ export function PublishView({
       setProgress("大会データの再生成・再公開が完了しました。");
     } catch (caughtError) {
       setProgress(caughtError instanceof Error ? caughtError.message : "大会データを再公開できませんでした。");
+    }
+  }
+
+  async function handleSaveCloudflarePreview() {
+    setProgress("Cloudflare検証用データを準備中…");
+    try {
+      await onSaveCloudflarePreview(setProgress);
+    } catch (caughtError) {
+      setProgress(caughtError instanceof Error ? caughtError.message : "検証用R2へ保存できませんでした。");
     }
   }
 
@@ -112,6 +123,24 @@ export function PublishView({
           </p>
         )}
       </div>
+      {!!import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL && (
+        <div className="editor-card publish-settings-card">
+          <h3>Cloudflare移行テスト（公開しない）</h3>
+          <p>
+            管理者端末の確定済み大会・試合・レート・統計を、認証付きWorkerを経由して
+            R2のpreview/snapshots/配下へコピーします。
+            この操作ではCloudflareの公開JSONやFirebase本番サイトは変更されません。
+          </p>
+          <button
+            className="secondary-action"
+            type="button"
+            disabled={isBusy || !statisticsIsCurrent || !finalizedTournamentCount}
+            onClick={() => void handleSaveCloudflarePreview()}
+          >
+            検証用R2に確定大会を保存（非公開）
+          </button>
+        </div>
+      )}
     </section>
   );
 }
