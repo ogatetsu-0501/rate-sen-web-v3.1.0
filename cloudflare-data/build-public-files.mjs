@@ -163,10 +163,13 @@ export async function buildTournamentAsset(snapshot, keyDocument) {
 }
 
 /**
- * 公開用マスターも含めたテスト用の静的JSON集合を組み立てます。
- * 本実装では複数大会の一覧を統合し、他大会のアセットを保持します。
+ * 複数の確定済み大会から、公開する静的JSONをまとめて構築します。
+ * 大会ごとのファイルと一覧は同じ入力から作成し、不一致を防ぎます。
+ *
+ * ここではレートや統計の再計算を行いません。最新の確定済み
+ * 管理者スナップショットに含まれる計算結果をそのまま利用します。
  */
-export async function buildPreviewPublicFiles(snapshot, keyDocument, masters) {
+export async function buildPreviewPublicCatalog(snapshots, keyDocument, masters) {
   const hasMasters = Array.isArray(masters?.players?.players)
     && Array.isArray(masters?.parts?.parts)
     && Array.isArray(masters?.notices?.notices);
@@ -174,31 +177,70 @@ export async function buildPreviewPublicFiles(snapshot, keyDocument, masters) {
     throw new Error("公開選手・パーツ・お知らせのマスターが不足しています。");
   }
 
-  const asset = await buildTournamentAsset(snapshot, keyDocument);
-  const tournament = snapshot.tournament;
-  const generatedAt = tournament["updated-at"] ?? tournament["finalized-at"];
+  const hasSnapshots = Array.isArray(snapshots) && !!snapshots.length;
+  if (!hasSnapshots) {
+    throw new Error("公開対象の確定済み大会がありません。");
+  }
 
-  const index = {
-    version: 2,
-    "generated-at": generatedAt,
-    tournaments: [{
-      "tournament-id": tournament["tournament-id"],
+  // 公開リビジョンに含める大会を開催日・大会IDの順に確定します。
+  // 同一大会IDが複数ある場合は勝手に採用せず、入力側へ修正を求めます。
+  const ordered = snapshots.map((snapshot) => {
+    validateSnapshot(snapshot);
+    return snapshot;
+  }).sort((left, right) => {
+    return right.tournament["held-on"].localeCompare(left.tournament["held-on"])
+      || right.tournament["tournament-id"].localeCompare(left.tournament["tournament-id"]);
+  });
+  const seenIds = new Set();
+  const files = {
+    "/data/players.json": JSON.stringify(masters.players),
+    "/data/parts.json": JSON.stringify(masters.parts),
+    "/data/notices.json": JSON.stringify(masters.notices),
+  };
+  const indexEntries = [];
+
+  for (const snapshot of ordered) {
+    const tournament = snapshot.tournament;
+    const tournamentId = tournament["tournament-id"];
+    if (seenIds.has(tournamentId)) {
+      throw new Error(`大会IDが重複しています: ${tournamentId}`);
+    }
+    seenIds.add(tournamentId);
+
+    // 非公開情報は各大会ファイル内のprivate-dataだけに格納します。
+    const asset = await buildTournamentAsset(snapshot, keyDocument);
+    if (Object.hasOwn(files, asset.path)) {
+      throw new Error(`大会JSONの保存パスが重複しています: ${asset.path}`);
+    }
+    files[asset.path] = JSON.stringify(asset.data);
+    indexEntries.push({
+      "tournament-id": tournamentId,
       "tournament-name": tournament["tournament-name"],
       "held-on": tournament["held-on"],
       month: tournament["held-on"].slice(0, 7),
       "asset-path": asset.path,
       "participant-ids": tournament["participant-ids"],
       "top-four": tournament["placement-player-ids"] ?? [],
-    }],
-  };
+    });
+  }
 
-  return {
-    "/data/players.json": JSON.stringify(masters.players),
-    "/data/parts.json": JSON.stringify(masters.parts),
-    "/data/rating-state.json": JSON.stringify(snapshot["rating-state"]),
-    "/data/notices.json": JSON.stringify(masters.notices),
-    "/data/statistics.json": JSON.stringify(snapshot.statistics),
-    "/data/tournaments/index.json": JSON.stringify(index),
-    [asset.path]: JSON.stringify(asset.data),
-  };
+  // 最新大会の保存時点に計算された全体レート・公開統計を採用します。
+  const latest = ordered[0];
+  const generatedAt = latest.tournament["updated-at"] ?? latest.tournament["finalized-at"];
+  files["/data/rating-state.json"] = JSON.stringify(latest["rating-state"]);
+  files["/data/statistics.json"] = JSON.stringify(latest.statistics);
+  files["/data/tournaments/index.json"] = JSON.stringify({
+    version: 2,
+    "generated-at": generatedAt,
+    tournaments: indexEntries,
+  });
+  return files;
+}
+
+/**
+ * 既存の単体大会プレビューテスト向けAPIも維持します。
+ * データ構築の実装は複数大会用に一本化しています。
+ */
+export async function buildPreviewPublicFiles(snapshot, keyDocument, masters) {
+  return buildPreviewPublicCatalog([snapshot], keyDocument, masters);
 }
