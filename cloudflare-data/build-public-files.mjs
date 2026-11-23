@@ -5,6 +5,9 @@ import { validateSnapshot } from "./validate.mjs";
  * 管理者UIDなどの運営情報はR2のマスターにのみ保存し、公開JSONには出しません。
  */
 const PUBLIC_TOURNAMENT_FIELDS = [
+  "tournament-name",
+  "held-on",
+  "revision",
   "participant-ids",
   "tournament-format",
   "tournament-seed-player-ids",
