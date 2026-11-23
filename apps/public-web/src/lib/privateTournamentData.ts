@@ -2,10 +2,11 @@ import { decryptJson } from "@shared/crypto";
 import type {
   MonthlyTournamentData,
   MonthlyTournamentPrivateData,
+  MonthlyTournamentPrivateEntry,
   PrivateDataKeyDocument,
   PublicTournamentIndexEntry,
 } from "@shared/types";
-import { loadMonthlyTournamentData } from "./publicData";
+import { loadMonthlyTournamentData, loadTournamentAssetV2 } from "./publicData";
 
 const privateMonthCache = new Map<string, Promise<MonthlyTournamentPrivateData>>();
 
@@ -40,12 +41,43 @@ function decryptMonthlyData(
   return request;
 }
 
+/**
+ * v2では大会単位の暗号文を復号します。
+ * 鍵を取得できる有効なログインユーザー以外には呼び出されません。
+ */
+async function decryptTournamentAsset(
+  index: PublicTournamentIndexEntry,
+  keyDocument: PrivateDataKeyDocument,
+): Promise<DecryptedTournamentData> {
+  const asset = await loadTournamentAssetV2(index);
+  const encrypted = asset["private-data"];
+  const key = keyDocument.keys[encrypted["key-id"]];
+  if (!key) {
+    throw new Error(`大会 ${index["tournament-id"]} の復号鍵が見つかりません。`);
+  }
+
+  const privateData = await decryptJson<MonthlyTournamentPrivateEntry>(encrypted, key);
+  const hasResults = !!privateData?.results && typeof privateData.results === "object";
+  const hasBeyEntries = !!privateData?.["bey-entries"] && typeof privateData["bey-entries"] === "object";
+  if (!hasResults || !hasBeyEntries) {
+    throw new Error(`大会 ${index["tournament-id"]} の詳細データが不正です。`);
+  }
+  return { index, publicData: asset["public-data"], privateData };
+}
+
+/**
+ * v1（月別暗号文）とv2（大会別暗号文）が混在しても同じ順序で返します。
+ * 旧形式を読まなくなったあとも、既存公開済み大会を失わないようにします。
+ */
 export async function loadDecryptedTournamentData(
   tournaments: PublicTournamentIndexEntry[],
   keyDocument: PrivateDataKeyDocument,
 ): Promise<DecryptedTournamentData[]> {
-  const months = [...new Set(tournaments.map((tournament) => tournament.month))];
-  const monthlyFiles = await Promise.all(months.map((month) => loadMonthlyTournamentData(month)));
+  const legacy = tournaments.filter((index) => !index["asset-path"]);
+  const months = [...new Set(legacy.map((index) => index.month))];
+  const monthlyFiles = await Promise.all(
+    months.map((month) => loadMonthlyTournamentData(month)),
+  );
   const monthlyByMonth = new Map(monthlyFiles.map((data) => [data.month, data]));
   const privateFiles = await Promise.all(monthlyFiles.map(async (monthlyData) => [
     monthlyData.month,
@@ -53,13 +85,17 @@ export async function loadDecryptedTournamentData(
   ] as const));
   const privateByMonth = new Map(privateFiles);
 
-  return tournaments.flatMap((index) => {
+  return Promise.all(tournaments.map(async (index) => {
+    if (index["asset-path"]) {
+      return decryptTournamentAsset(index, keyDocument);
+    }
     const monthly = monthlyByMonth.get(index.month);
     const privateMonth = privateByMonth.get(index.month);
-    const publicTournament = monthly?.tournaments[index["tournament-id"]];
-    const privateTournament = privateMonth?.tournaments[index["tournament-id"]];
-    return publicTournament && privateTournament
-      ? [{ index, publicData: publicTournament, privateData: privateTournament }]
-      : [];
-  });
+    const publicData = monthly?.tournaments[index["tournament-id"]];
+    const privateData = privateMonth?.tournaments[index["tournament-id"]];
+    if (!publicData || !privateData) {
+      throw new Error(`大会 ${index["tournament-id"]} の詳細データがありません。`);
+    }
+    return { index, publicData, privateData };
+  }));
 }
