@@ -32,6 +32,9 @@ import {
   loadCommittedPlayers,
 } from "@workspace/lib/firebase";
 import { deployStaticDataToHosting } from "@workspace/lib/hostingPublisher";
+import { saveCloudflarePreviewSnapshots } from "@workspace/lib/cloudflarePreviewPublisher";
+import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase";
+
 import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
 import { prepareTournamentStaticRepublishFiles } from "@workspace/lib/tournamentStaticRepublish";
 import {
@@ -962,6 +965,56 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }
   }
 
+  /**
+   * Cloudflare版の検証専用R2へ確定済み大会をコピーします。
+   * データ公開や既存Firebase Hostingへの書き込みは行いません。
+   */
+  async function handleSaveCloudflarePreview(onProgress: (message: string) => void) {
+    assertCanManageGlobal();
+    const baseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
+    if (!baseUrl) {
+      throw new Error("Cloudflare検証用APIのURLが未設定です。");
+    }
+    if (!statisticsDraft || statisticsDraft["source-key"] !== currentStatisticsSourceKey) {
+      throw new Error("最新の公開用統計を生成してからCloudflare検証用R2へ保存してください。");
+    }
+    if (unsyncedPlayerIds.length) {
+      throw new Error("選手変更をFirestoreへ反映してから検証用R2へ保存してください。");
+    }
+
+    setIsBusy(true);
+    setError("");
+    try {
+      const publishData = data["rating-state"] ? data : await recalculateWorkspaceInWorker(data);
+      const ratingState = publishData["rating-state"];
+      if (!ratingState) {
+        throw new Error("計算済みレートがありません。");
+      }
+      const user = getWorkspaceFirebaseClients().auth.currentUser;
+      if (!user) {
+        throw new Error("管理者ログインが必要です。");
+      }
+
+      // Firebase IDトークンをブラウザのストレージやログに保存しません。
+      const token = await user.getIdToken();
+      const snapshots = publishData.tournaments
+        .filter((bundle) => !!bundle.tournament["finalized-at"])
+        .map((bundle) => ({
+          version: 1 as const,
+          tournament: bundle.tournament,
+          matches: bundle.matches,
+          "rating-state": ratingState,
+          statistics: statisticsDraft.data,
+        }));
+      await saveCloudflarePreviewSnapshots(baseUrl, token, snapshots, onProgress);
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "Cloudflare検証用R2へ保存できませんでした。");
+      throw caughtError;
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
   function openTournament(tournamentId: string) {
     setSelectedTournamentId(tournamentId);
     setCurrentPage("matches");
@@ -1016,6 +1069,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     handleGenerateStatistics,
     handleRepublishTournamentStaticData,
     handlePublishStaticData,
+    handleSaveCloudflarePreview,
     openTournament,
     openResults,
   };
