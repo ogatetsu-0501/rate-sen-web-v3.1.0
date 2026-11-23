@@ -229,6 +229,8 @@ export interface PublicTournamentIndexEntry {
   month: string;
   "participant-ids": string[];
   "top-four": string[];
+  /** Cloudflare版（v2）で使用する大会ごとの公開JSONパスです。 */
+  "asset-path"?: string;
 }
 
 export interface PublicTournamentIndexData {
@@ -275,6 +277,17 @@ export interface MonthlyTournamentEntry {
   "created-at": string;
   "updated-at": string;
   revision: number;
+}
+
+/** Cloudflare版の大会ごとの公開データと暗号化済み詳細データです。 */
+export interface PublicTournamentAssetV2 {
+  version: 2;
+  "tournament-id": string;
+  "tournament-name": string;
+  "held-on": string;
+  revision: number;
+  "public-data": MonthlyTournamentEntry;
+  "private-data": EncryptedPayload;
 }
 
 export interface MonthlyTournamentPrivateEntry {
