@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { buildPreviewPublicFiles, buildTournamentAsset } from "../build-public-files.mjs";
+import { buildPreviewPublicCatalog, buildPreviewPublicFiles, buildTournamentAsset } from "../build-public-files.mjs";
 
 /**
  * 合成大会だけを用いて、月別ディレクトリ・大会別JSONを確認します。
@@ -77,5 +77,46 @@ test("認証用の暗号鍵がないと配信ファイルを生成しない", as
   await assert.rejects(
     () => buildTournamentAsset(snapshot, { "active-key-id": "missing", keys: {} }),
     /暗号鍵/,
+  );
+});
+
+test("複数大会を同じ公開一覧にまとめ、各JSONを保持する", async () => {
+  // 旧大会と新大会を逆順で渡しても、公開一覧は開催日の新しい順にします。
+  const older = structuredClone(snapshot);
+  older.tournament["tournament-id"] = "sample-2026-10";
+  older.tournament["held-on"] = "2026-10-28";
+  older.tournament["tournament-name"] = "旧合成大会";
+  older.tournament["participant-ids"] = ["0001", "0002"];
+  const files = await buildPreviewPublicCatalog([older, snapshot], keys, masters);
+  const index = JSON.parse(files["/data/tournaments/index.json"]);
+
+  assert.equal(index.version, 2);
+  assert.deepEqual(index.tournaments.map((entry) => entry["tournament-id"]), [
+    "sample-2026-11", "sample-2026-10",
+  ]);
+  assert.equal(Object.keys(files).length, 8);
+  for (const entry of index.tournaments) {
+    const asset = JSON.parse(files[entry["asset-path"]]);
+    assert.equal(asset["tournament-id"], entry["tournament-id"]);
+    assert.equal(asset["held-on"], entry["held-on"]);
+    assert.equal(asset["private-data"]["key-id"], "preview-test-key");
+  }
+});
+
+test("重複する大会IDは一覧の上書き前に拒否する", async () => {
+  // 同じ大会が複数入力された場合は、片方を黙って捨てません。
+  const duplicate = structuredClone(snapshot);
+  duplicate.tournament.revision = 2;
+  await assert.rejects(
+    () => buildPreviewPublicCatalog([snapshot, duplicate], keys, masters),
+    /大会IDが重複/,
+  );
+});
+
+test("公開大会が空なら既存のデータを上書きしない", async () => {
+  // 大会データが取得できなかった状態を、正常な空公開と区別します。
+  await assert.rejects(
+    () => buildPreviewPublicCatalog([], keys, masters),
+    /公開対象/,
   );
 });
