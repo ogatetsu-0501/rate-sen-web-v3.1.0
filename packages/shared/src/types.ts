@@ -291,6 +291,10 @@ export interface PublicTournamentAssetV2 {
 }
 
 export interface MonthlyTournamentPrivateEntry {
+  /** 新形式では管理者UIDを暗号化領域へ保存します。 */
+  "created-by-uid"?: string;
+  "owner-uid"?: string;
+  "manager-uids"?: string[];
   results: Record<string, [number, number]>;
   "bey-entries": TournamentBeyEntries;
   "rating-changes-by-match"?: Record<string, Record<string, number>>;
