@@ -1,0 +1,89 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readPublicationHead, stagePublication, PublicationConflictError } from "../publication-store.mjs";
+
+// R2の条件付きPUTを模擬します。外部サービスへの通信は行いません。
+function createBucket() {
+  const objects = new Map();
+  let sequence = 0;
+  return {
+    objects,
+    failCandidate: false,
+    async get(key) {
+      const object = objects.get(key);
+      if (!object) return null;
+      return { etag: object.etag, async json() { return JSON.parse(object.text); } };
+    },
+    async put(key, text, options = {}) {
+      const existing = objects.get(key);
+      const condition = options.onlyIf;
+      if (condition?.etagDoesNotMatch === "*" && !!existing) return null;
+      if (condition?.etagMatches && existing?.etag !== condition.etagMatches) return null;
+      if (this.failCandidate && key.includes("/candidates/")) throw new Error("R2 write failed");
+      const object = { text, etag: String(++sequence) };
+      objects.set(key, object);
+      return object;
+    },
+  };
+}
+
+// 公開一覧と大会別ファイルを同じリビジョンで用意します。
+function createFiles(revision) {
+  const path = "/data/tournaments/2026-11/sample.json";
+  return {
+    "/data/players.json": "{}",
+    "/data/parts.json": "{}",
+    "/data/notices.json": "{}",
+    "/data/rating-state.json": "{}",
+    "/data/statistics.json": "{}",
+    "/data/tournaments/index.json": JSON.stringify({
+      "publish-revision": revision,
+      tournaments: [{ "asset-path": path, "tournament-id": "sample", "held-on": "2026-11-20" }],
+    }),
+    [path]: JSON.stringify({ "tournament-id": "sample", "held-on": "2026-11-20" }),
+  };
+}
+
+test("初回の公開候補を保存しリビジョンを更新する", async () => {
+  const bucket = createBucket();
+  const result = await stagePublication(bucket, 0, createFiles(1));
+  assert.equal(result.revision, 1);
+  assert.equal(result.status, "staged");
+  assert.equal((await readPublicationHead(bucket)).candidateKey, result["candidate-key"]);
+});
+
+test("古い基準リビジョンからの更新を拒否する", async () => {
+  const bucket = createBucket();
+  await stagePublication(bucket, 0, createFiles(1));
+  await assert.rejects(() => stagePublication(bucket, 0, createFiles(1)), PublicationConflictError);
+  assert.equal((await readPublicationHead(bucket)).revision, 1);
+});
+
+test("同じ基準からの並行保存は片方だけ成功する", async () => {
+  const bucket = createBucket();
+  const results = await Promise.allSettled([
+    stagePublication(bucket, 0, createFiles(1)),
+    stagePublication(bucket, 0, createFiles(1)),
+  ]);
+  assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+  const rejected = results.find(result => result.status === "rejected");
+  assert.ok(rejected.reason instanceof PublicationConflictError);
+  assert.equal((await readPublicationHead(bucket)).revision, 1);
+});
+
+test("候補の書き込み失敗では参照先を変更しない", async () => {
+  const bucket = createBucket();
+  const first = await stagePublication(bucket, 0, createFiles(1));
+  bucket.failCandidate = true;
+  await assert.rejects(() => stagePublication(bucket, 1, createFiles(2)), /R2 write failed/);
+  assert.equal((await readPublicationHead(bucket)).candidateKey, first["candidate-key"]);
+});
+
+test("大会ファイルが不足している場合は確定しない", async () => {
+  const bucket = createBucket();
+  const files = createFiles(1);
+  delete files["/data/tournaments/2026-11/sample.json"];
+  await assert.rejects(() => stagePublication(bucket, 0, files), /不足/);
+  assert.equal((await readPublicationHead(bucket)).revision, 0);
+  assert.equal(bucket.objects.size, 0);
+});
