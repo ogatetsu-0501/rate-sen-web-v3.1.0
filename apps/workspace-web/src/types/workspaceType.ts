@@ -16,6 +16,8 @@ export interface WorkspaceData {
   tournaments: TournamentBundle[];
   notices: NoticeEntry[];
   "rating-state": RatingStateDocument | null;
+  /** 下書きが基準にしているCloudflare検証用公開リビジョンです。 */
+  "cloudflare-preview-revision"?: number;
 }
 
 export type WorkspacePageKey = "players" | "parts" | "tournaments" | "beys" | "matches" | "export" | "notices" | "statistics" | "publish" | "admin-users";
@@ -28,5 +30,5 @@ export type InitialPublishedWorkspaceResult =
   | { state: "empty" }
   | {
     state: "ready";
-    data: Pick<WorkspaceData, "tournaments" | "notices" | "rating-state">;
+    data: Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">;
   };
