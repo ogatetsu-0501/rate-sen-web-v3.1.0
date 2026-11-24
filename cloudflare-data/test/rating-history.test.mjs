@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { validateRatingHistory } from "../rating-history.mjs";
+import { convertLegacyRatingHistory, validateRatingHistory } from "../rating-history.mjs";
 
 /** 大会と計算済みチェックポイントが同じイベントを示すか検証します。 */
 const tournament = {
@@ -33,4 +33,21 @@ test("rejects missing checkpoints and invalid rating state", () => {
   assert.throws(() => validateRatingHistory({ version: 1, checkpoints: [], resets: [] }, [tournament]), /一致しません/);
   const history = { version: 1, checkpoints: [{ "event-key": eventKey, players: { "0001": { ...state, deviation: -1 } } }], resets: [] };
   assert.throws(() => validateRatingHistory(history, [tournament]), /一致しません/);
+});
+
+/** 旧レート値を維持し、不参加者の日付も次のチェックポイントへ引き継ぎます。 */
+test("converts legacy states without recalculating ratings", () => {
+  const first = { tournament: { ...tournament.tournament, "participant-ids": ["0001"] } };
+  const second = { tournament: { ...tournament.tournament, "tournament-id": "test-2", "held-on": "2026-11-21", "participant-ids": ["0002"] } };
+  const legacy = { version: 1, "season-id": "legacy", verified: true, tournaments: {
+    "test-1": { "rating-states": { "0001": state } },
+    "test-2": { "rating-states": { "0001": state, "0002": state } },
+  } };
+  const original = structuredClone(legacy);
+  const history = convertLegacyRatingHistory(legacy, [second, first]);
+  assert.deepEqual(history.checkpoints[0].players["0001"], { ...state, "last-participated-on": "2026-11-20" });
+  assert.deepEqual(history.checkpoints[1].players["0001"], history.checkpoints[0].players["0001"]);
+  assert.equal(history.checkpoints[1].players["0002"]["last-participated-on"], "2026-11-21");
+  assert.deepEqual(legacy, original);
+  assert.throws(() => convertLegacyRatingHistory(legacy, [first]), /一致しません/);
 });
