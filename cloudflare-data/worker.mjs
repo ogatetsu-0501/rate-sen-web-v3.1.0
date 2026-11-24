@@ -1,6 +1,7 @@
 import { verifyFirebaseIdToken, assertWorkspaceAdmin } from "./auth.mjs";
 import { validateSnapshot, buildPreviewStatistics } from "./validate.mjs";
 import { assertGlobalPublisher, preparePublication, loadPublicationKey, PublicationRequestError } from "./publication-api.mjs";
+import { loadPublishedRatingHistory } from "./rating-history.mjs";
 import { readPublicationHead, PublicationConflictError } from "./publication-store.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "./tournament-proposals.mjs";
 import { deployPublication, publicDeploymentStatus } from "./publication-deployment.mjs";
@@ -117,6 +118,18 @@ export default {
 
     try {
       const { admin, token } = await authenticate(request, env);
+      // 認証済み管理者は公開済み版の計算履歴を取得できます。
+      // 保存途中の候補を公開版として誤取得しないようリビジョンを指定します。
+      if (url.pathname === "/api/preview/rating-history" && request.method === "GET") {
+        const rawRevision = url.searchParams.get("revision");
+        const revision = Number(rawRevision);
+        const isValidRevision = !!rawRevision && /^\\d+$/.test(rawRevision) && Number.isSafeInteger(revision);
+        if (!isValidRevision) {
+          return respond(request, env, { error: "公開リビジョンが不正です。" }, 400);
+        }
+        const history = await loadPublishedRatingHistory(env.TOURNAMENT_R2, revision);
+        return respond(request, env, history);
+      }
       // 全体公開候補はスーパー管理者のみ作成できます。まだ配信は行いません。
       if (url.pathname === "/api/preview/publications" && request.method === "GET") {
         assertGlobalPublisher(admin);
