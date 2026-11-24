@@ -40,8 +40,8 @@ test("converts legacy states without recalculating ratings", () => {
   const first = { tournament: { ...tournament.tournament, "participant-ids": ["0001"] } };
   const second = { tournament: { ...tournament.tournament, "tournament-id": "test-2", "held-on": "2026-11-21", "participant-ids": ["0002"] } };
   const legacy = { version: 1, "season-id": "legacy", verified: true, tournaments: {
-    "test-1": { "rating-states": { "0001": state } },
-    "test-2": { "rating-states": { "0001": state, "0002": state } },
+    "test-1": { "held-on": "2026-11-20", "rating-states": { "0001": state } },
+    "test-2": { "held-on": "2026-11-21", "rating-states": { "0001": state, "0002": state } },
   } };
   const original = structuredClone(legacy);
   const history = convertLegacyRatingHistory(legacy, [second, first]);
@@ -49,5 +49,8 @@ test("converts legacy states without recalculating ratings", () => {
   assert.deepEqual(history.checkpoints[1].players["0001"], history.checkpoints[0].players["0001"]);
   assert.equal(history.checkpoints[1].players["0002"]["last-participated-on"], "2026-11-21");
   assert.deepEqual(legacy, original);
+  // 大会の日付が異なる場合は、既存レートを誤った履歴へ結び付けません。
+  const wrongDate = { tournament: { ...first.tournament, "held-on": "2026-11-19" } };
+  assert.throws(() => convertLegacyRatingHistory(legacy, [wrongDate, second]), /開催日/);
   assert.throws(() => convertLegacyRatingHistory(legacy, [first]), /一致しません/);
 });
