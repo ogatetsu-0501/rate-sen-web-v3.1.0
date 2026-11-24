@@ -156,5 +156,21 @@ export async function preparePublication(bucket, admin, payload, loadKey) {
   } catch {
     throw new PublicationRequestError("公開データの生成に失敗しました。入力または暗号鍵を確認してください。");
   }
-  return stagePublication(bucket, expectedRevision, files, ids);
+  // スーパー管理者が確定した選手の計算用属性のみを非公開候補へ保存します。
+  // 旧候補は引き続き生成可能ですが、通常管理者の再計算には使用できません。
+  const source = masters["calculation-players"];
+  let calculationPlayers;
+  if (source !== undefined) {
+    const valid = Array.isArray(source) && source.length === playerIds.size
+      && new Set(source.map(player => player?.["management-id"])).size === playerIds.size
+      && source.every(player => playerIds.has(player?.["management-id"])
+        && typeof player["created-at"] === "string" && Number.isFinite(Date.parse(player["created-at"])));
+    if (!valid) throw new PublicationRequestError("計算用選手マスターが不正です。");
+    calculationPlayers = source.map(player => ({
+      "management-id": player["management-id"],
+      "created-at": player["created-at"],
+      "is-rating-participant": visibleIds.has(player["management-id"]),
+    }));
+  }
+  return stagePublication(bucket, expectedRevision, files, ids, { "calculation-players": calculationPlayers });
 }
