@@ -33,7 +33,7 @@ import {
   loadCommittedPlayers,
 } from "@workspace/lib/firebase";
 import { deployStaticDataToHosting } from "@workspace/lib/hostingPublisher";
-import { deployCloudflarePreviewPublication, loadCloudflarePreviewDeploymentStatus, stageCloudflarePreviewPublication } from "@workspace/lib/cloudflarePreviewPublisher";
+import { deployCloudflarePreviewPublication, loadCloudflarePreviewDeploymentStatus, loadCloudflarePreviewRatingHistory, stageCloudflarePreviewPublication } from "@workspace/lib/cloudflarePreviewPublisher";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase";
 
 import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
@@ -105,6 +105,21 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     [access.uid, access.role],
   );
 
+  /** 公開大会と同じリビジョンの計算履歴だけを復元し、異なる版の混在を防ぎます。 */
+  async function restorePreviewRatingHistory(published: Pick<WorkspaceData, "cloudflare-preview-revision">) {
+    const apiBaseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
+    if (!apiBaseUrl) return undefined;
+
+    const revision = published["cloudflare-preview-revision"];
+    if (!revision) {
+      throw new Error("Cloudflare版の公開レート履歴がありません。旧データの移行を完了してください。");
+    }
+    const user = getWorkspaceFirebaseClients().auth.currentUser;
+    if (!user) throw new Error("計算履歴の復元には管理者ログインが必要です。");
+    const token = await user.getIdToken();
+    return loadCloudflarePreviewRatingHistory(apiBaseUrl, token, revision);
+  }
+
   async function refreshData() {
     setError("");
     setStatus("");
@@ -138,8 +153,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
             players: committed,
           });
         } else {
+          const replayHistory = await restorePreviewRatingHistory(initial.data);
           loadedData = {
             players: committed,
+            "rating-replay-history": replayHistory,
             tournaments: initial.data.tournaments,
             notices: initial.data.notices,
             "rating-state": initial.data["rating-state"],
@@ -832,8 +849,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         loadPublishedPartsData(),
       ]);
       const published = await loadPublishedWorkspaceData(keyDocument);
+      const replayHistory = await restorePreviewRatingHistory(published);
       const restoredData: WorkspaceData = {
         players: committed,
+        "rating-replay-history": replayHistory,
         tournaments: published.tournaments,
         notices: published.notices,
         "rating-state": published["rating-state"],
