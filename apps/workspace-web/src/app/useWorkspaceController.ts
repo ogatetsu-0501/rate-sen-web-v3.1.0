@@ -1025,6 +1025,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       // 以降は保存・復元した基準番号を維持し、現在値で勝手に上書きしません。
       const result = await stageCloudflarePreviewPublication(baseUrl, token, {
         "expected-revision": data["cloudflare-preview-revision"] ?? 0,
+        "rating-replay-history": publishData["rating-replay-history"],
         snapshots,
         masters: {
           players: buildPublicPlayersData(publishData.players),
