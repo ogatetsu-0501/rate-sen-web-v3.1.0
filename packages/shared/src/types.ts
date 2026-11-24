@@ -235,6 +235,8 @@ export interface PublicTournamentIndexEntry {
 
 export interface PublicTournamentIndexData {
   version: number;
+  /** 大会リビジョンとは独立したCloudflareの公開リビジョンです。 */
+  "publish-revision"?: number;
   "generated-at": string;
   tournaments: PublicTournamentIndexEntry[];
 }
