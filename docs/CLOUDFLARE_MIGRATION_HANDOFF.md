@@ -1,0 +1,111 @@
+# BEYRate Cloudflare移行 — 唯一の作業引き継ぎ資料
+
+> **運用ルール**：このファイルを毎回上書き更新する。チャット末尾に長大な引き継ぎコードブロックを作らない。最新のGitHubコードとCIを必ず確認する。記載は2026-11-24時点の状態。
+
+## 目的・採用理由
+
+BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果公開）を、正式Firebase Hosting版からCloudflare静的JSON配信へ移行する。公開閲覧によるFirestore/R2読み取りをなくし、無料枠で大規模アクセスに耐える構成を目指す。大会原本・計算履歴は非公開R2、公開用JSONはWorkers Static Assets。計算は管理画面のWebWorkerで実行し、Cloudflare Workerでは認証・権限・形式・競合を検証する。通常管理者の計算結果を数学的に再検証しない。
+
+## 作業位置・環境
+
+- リポジトリ： https://github.com/ogatetsu-0501/rate-sen-web-v3.1.0
+- **Draft PR #24**： https://github.com/ogatetsu-0501/rate-sen-web-v3.1.0/pull/24
+- ブランチ：`feat/cloudflare-data-worker-preview`。HEADはPRから都度取得する。
+- 正式版：`https://beyrate-prod.web.app/`、正式データ：`https://beyrate-prod-data.web.app/`
+- 並行環境：`https://beyrate.pages.dev/`、`https://beyrate-admin.pages.dev/`
+- Worker：`beyrate-data-preview`、大会R2：`beyrate-tournament-data`
+- 詳細対戦R2：`beyrate-battle-analysis` **変更禁止**。
+- 既存R2原本：`data/seasons/legacy.json`、旧レートスナップショット：`data/seasons/legacy-rating-snapshots.json`。7大会・309試合・39選手の照合実績あり。**原本を上書き・削除しない**。
+- Windows側の作業ディレクトリ：`C:\Users\20220524_SEIHAN\Downloads\beyrate-r2-migration`。未コミット変更を破棄しない。
+- 本番切り替え、mainマージ、実Cloudflare配信は未実施。ユーザー確認なしに行わない。
+
+## ユーザー確定仕様
+
+1. **既存レートはそのまま使う**。変更があれば最初の差分より後だけ最新のRD式で再計算。移行日や計算式バージョンによる例外分岐は作らない。
+2. 大会順：開催日、同日は登録日時、同順位はID。大会追加・修正・削除・開催日変更では最初の差分から後続を再計算。
+3. RDは前回参加からの経過日数に基づく。既存`applyInactivityDeviation`（30日、倍率0.8）を利用。不参加大会だけでは状態を更新しない。
+4. **4月1日自動リセットは禁止**。スーパー管理者だけが任意の時点で手動リセットする。履歴は削除せず、リセット後は初期状態から計算。
+5. 通常管理者は担当大会・共同担当大会の原本だけ編集可能。ただし変更による後続大会の派生レート更新は許可。スーパー管理者の承認は不要。サーバー側Glicko-2再計算不要。
+6. 「大会情報を保存」は原本・計算結果・公開候補をR2保存するが配信しない。「公開情報を更新」は未保存分も保存してから配信。配信失敗時は同じ候補を再試行。
+7. 公開JSONは月フォルダー内の大会別v2 JSON。試合スコア、採用ベイ、試合別変動等はAES-GCM暗号化。選手のログインID等を公開しない。旧Firebase版の読み込み互換は切替まで維持。
+8. 公開候補のrevisionと実配信済みrevisionを別管理し、R2 ETagで409競合制御。公開中・配信確認不明時に二重配信しない。
+9. GitHub ActionsはCI用。15分間隔巡回での公開は採用しない。
+10. コードはDRY/KISS/YAGNI/SOLID等を重視。存在判定は意図に応じ`!!value`/`!value`、名前付きboolean条件、kebab-case文字列キー、型定義分離、feature/test、ビルドとテストの確認。変更前に既存コードを読む。
+
+## 現在の主要実装
+
+- `packages/tournament-core/src/ratingReplay.ts`：確定大会と手動リセットのイベント列、`event-key`比較、変更位置からの差分計算。チェックポイントは`{ "event-key", players }`。履歴は`{ version:1, checkpoints, resets }`。
+- `packages/tournament-core/src/rating.ts`：Glicko-2共通計算、RD補正。旧`recalculateRatings`には2027年4月自動リセットが**残る**。Cloudflare経路では使用しない。Firebase正式版互換のため未削除。
+- `apps/workspace-web/src/lib/ratingWorkspace.ts`：Cloudflare検証環境では履歴再利用、既存大会があり履歴欠落なら停止。Firebase版は旧計算経路。
+- `apps/workspace-web/src/lib/workspaceStore.ts`、`types/workspaceType.ts`：IndexedDBに`rating-replay-history`を保持。
+- `cloudflare-data/publication-store.mjs`：R2不変候補とETag参照更新。候補に`rating-replay-history`保存可能。保存候補と別に`published-candidate-key`を保持。
+- `cloudflare-data/publication-deployment.mjs`：配信確認成功時に`published-revision`と`published-candidate-key`を同時更新。状態はempty/staged/publishing/published/failed/activation-uncertain。
+- `cloudflare-data/rating-history.mjs`：計算履歴の形式・大会順序・リセット形式検証、公開済みrevisionの履歴取得、旧R2スナップショット読み取り。**旧データの通常履歴への変換は未実装**。
+- `cloudflare-data/publication-api.mjs`：スーパー管理者の候補生成、全大会原本欠落防止、暗号化、公開選手マスター整形、履歴が送られた場合の整合性検証。
+- `cloudflare-data/worker.mjs`：Firebase認証・管理者権限確認、原本保存、候補生成、配信、担当大会変更申請、**GET /api/preview/rating-history?revision=N**（認証済み管理者用）。
+- `apps/workspace-web/src/features/publish/types.ts`、`lib/cloudflarePreviewPublisher.ts`、`app/useWorkspaceController.ts`：管理端末の`rating-replay-history`を公開候補POSTに送信する接続を追加。
+- `cloudflare-data/scoped-publication.mjs`、`tournament-proposals.mjs`：通常管理者の担当大会変更申請・原本統合の基盤。**自動公開APIへ未接続**。
+- `cloudflare-data/build-public-files.mjs`：v2大会JSON生成、暗号化、公開一覧。
+- `cloudflare-data/static-assets-upload.mjs`、`static-assets-deployment.mjs`：Direct Upload、差分ハッシュ、Worker版作成・切替（モックテストあり、実環境未検証）。
+- `apps/workspace-web/src/lib/publishedWorkspace.ts`：v1/v2大会復元。ただし`rating-replay-history`の復元が未接続、`reconstructBundle`で試合別レート変動の復元漏れを確認。
+- `apps/public-web/src/lib/publicData.ts`、`privateTournamentData.ts`：v1/v2読み込みと復号。
+
+## 直近の実施内容と検証
+
+- 以前のHEAD `c612d50beded50d6850853088f80475b1422ed9c`：**Cloudflare専用CI・全体CIともsuccess**を確認。
+- その後、`apps/workspace-web/src/features/publish/types.ts`、`lib/cloudflarePreviewPublisher.ts`、`app/useWorkspaceController.ts`を更新し、ブラウザから履歴を送信。
+- `cloudflare-data/worker.mjs`に認証済み管理者向け履歴取得APIを追加。
+- **今回の変更後のCIは未確認**。CI成功と実環境成功を混同しない。
+- `cloudflare-data/test/rating-history.test.mjs`で正常・revision不一致・履歴欠落・不正RDの3テストを追加済み。
+- 公開候補で履歴を**任意**としているのは既存fixtureとの互換のため。管理画面送受信・旧履歴移行完了後に必須化する。
+
+## 未完了・リスク
+
+### P0：移行と復元の完成
+1. `legacy-rating-snapshots.json`の実際の内容を検証し、既存7大会の確定済みRatingStateを**再計算せず**`RatingReplayHistory`に変換する。大会ID、開催日、revision、登録日時、全大会分の状態を照合。
+2. 履歴取得APIクライアントを実装し、管理画面の初回読込・明示復元・別端末復元で**同じ公開revisionの大会と履歴**を結び付ける。保存候補を公開済みと混同しない。
+3. `publishedWorkspace.ts`の`rating-changes-by-match`復元漏れを修正。
+4. `rating-history.mjs`のAPI/保存/取得テスト、公開候補ポインタのステージ・配信・再ステージ回帰テストを追加。
+5. 公開候補の履歴を必須化するタイミングを移行済みfixtureと整合させる。現状、履歴なし候補が残り得る。
+6. `loadPublishedRatingHistory`のrevision 0 は旧スナップショットを返すが、旧形式→履歴変換がない。旧データの復元・公開revision 0の意味を統一。
+7. 同じrevisionで大会/試合が編集されると`event-key`差分検知できない可能性がある。全変更経路でrevision更新を確認。
+8. `validateRatingHistory`は確定大会だけを入力とすること、時刻順がTS実装と一致することをテストする。
+
+### P1：通常管理者と手動リセット
+1. 通常管理者の保存→WebWorker計算→権限確認→原本統合→R2候補→配信までを接続。数学的なサーバー再計算は禁止。
+2. 他大会の試合原本は保持し、派生レートの更新のみ許す。
+3. スーパー管理者専用の手動リセット画面・確認・権限検証・R2永続化。
+4. 大会削除を明示操作として対応。誤欠落と区別。
+5. 保存応答消失時の復旧、publishingロックの安全な復旧。
+6. 以前のサーバー再計算案で残った`calculation-players`や`entry.mjs`の不要部分整理。
+
+### P2：公開・運用
+1. v1/v2公開項目・試合スコア・採用ベイ・試合別レート変動・順位・管理データの完全性照合。
+2. Cloudflare Direct Upload / Workerバージョン・Secrets継承・CORS・キャッシュの公式仕様照合と**合成データでの実環境検証**。
+3. R2サイズ、Worker CPU/サブリクエスト、無料枠検証。
+4. README、移行ツール、バックアップ・復元手順を更新。
+5. 既存7大会・309試合・39選手を照合し、Firebase正式版との画面比較後、ユーザー確認のうえ切替。
+
+## 次回の具体的な順序
+
+1. PR #24のHEADと両CIを確認。失敗があれば先に修正。
+2. `cloudflare-data/rating-history.mjs`の公開済み候補参照・旧スナップショット変換の設計を検証。
+3. ブラウザの履歴取得クライアント、管理画面復元処理を接続。
+4. `publishedWorkspace.ts`の試合別レート変動復元漏れを修正。
+5. 旧R2スナップショットの取り込みと完全性テスト。
+6. 通常管理者の公開・手動リセットを完成。
+7. CI・ビルド・テスト、実環境は合成データのみで検証。
+
+## 注意すべき未確定事項
+
+- **履歴取得権限**：現状は認証済み管理者全員が公開済みレート履歴を取得可能。確定済みレートは全体共有という前提で実装した。未公開大会原本は返さない。もし非公開レート履歴にも管理者別閲覧制限が必要ならユーザー確認が必要。
+- **公開revision 0の旧データ**：Cloudflareの公開JSONが未配信の段階で、旧Firebase版データと旧R2スナップショットをどう同一revisionとして扱うか、移行時に厳密な整合性確認が必要。
+- **旧チェックポイントの欠損**：補間のための旧式再計算はしない。欠損したら停止し、ユーザーに確認する。
+
+## 作業の安全規則
+
+- PR #24はDraftのまま。
+- 本番Firebase、既存R2原本、詳細対戦分析R2を変更しない。
+- `ENABLE_PREVIEW_DEPLOYMENT=true`を勝手に設定しない。
+- 未確定仕様が実装に重大な影響を与えるときはユーザーへ質問する。
+- この引き継ぎファイルを**常に1ファイルだけ上書き**して更新し、別ファイルへ分割しない。
