@@ -40,7 +40,8 @@ export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMa
       // 移行前のチェックポイントには最終参加日がないため、直前の値を引き継ぎます。
       for (const [id, state] of Object.entries(states)) {
         const previousDate = previousStates[id]?.["last-participated-on"];
-        if (!state["last-participated-on"] && previousDate) {
+        const isReset = "reset" in event;
+        if (!isReset && !state["last-participated-on"] && previousDate) {
           states[id] = { ...state, "last-participated-on": previousDate };
         }
       }
