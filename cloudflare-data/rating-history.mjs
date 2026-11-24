@@ -2,6 +2,46 @@ import { PublicationConflictError, readPublicationHead } from "./publication-sto
 
 const LEGACY_KEY = "data/seasons/legacy-rating-snapshots.json";
 
+/** 旧スナップショットを再計算せず変換します。大会原本との照合は必須です。 */
+export function convertLegacyRatingHistory(legacy, snapshots) {
+  const entries = legacy?.tournaments;
+  const isValidLegacy = legacy?.version === 1 && legacy["season-id"] === "legacy"
+    && legacy.verified === true && !!entries && typeof entries === "object" && !Array.isArray(entries);
+  if (!isValidLegacy) throw new Error("移行用レート履歴の形式を確認してください。");
+  const ordered = snapshots.slice().sort((a, b) => {
+    const left = a.tournament;
+    const right = b.tournament;
+    return left["held-on"].localeCompare(right["held-on"])
+      || left["created-at"].localeCompare(right["created-at"])
+      || left["tournament-id"].localeCompare(right["tournament-id"]);
+  });
+  const ids = new Set(ordered.map(({ tournament }) => tournament["tournament-id"]));
+  if (ids.size !== ordered.length || Object.keys(entries).length !== ids.size) {
+    throw new Error("移行用大会とレート履歴が一致しません。");
+  }
+  // 最終参加日だけを一度補完し、元の数値や原本を変更しません。
+  const lastDates = new Map();
+  const checkpoints = ordered.map(({ tournament: t }) => {
+    const states = entries[t["tournament-id"]]?.["rating-states"];
+    if (!validStates(states) || !Array.isArray(t["participant-ids"])) {
+      throw new Error("移行用大会の計算状態が不足しています。");
+    }
+    for (const id of t["participant-ids"]) {
+      if (!states[id]) throw new Error("参加選手の計算状態が不足しています。");
+      lastDates.set(id, t["held-on"]);
+    }
+    const players = structuredClone(states);
+    for (const [id, state] of Object.entries(players)) {
+      const date = lastDates.get(id);
+      if (date) state["last-participated-on"] = date;
+    }
+    return { "event-key": JSON.stringify(["tournament", t["tournament-id"], t.revision, t["held-on"], t["created-at"]]), players };
+  });
+  const history = { version: 1, checkpoints, resets: [] };
+  validateRatingHistory(history, ordered);
+  return history;
+}
+
 /** 計算の正しさは管理端末を信頼し、保存形式と欠落だけを確認します。 */
 function validStates(players) {
   return !!players && typeof players === "object" && !Array.isArray(players)
