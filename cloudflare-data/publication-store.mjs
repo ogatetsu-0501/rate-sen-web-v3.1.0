@@ -70,7 +70,7 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
 
   // 候補の保存が完了してから、唯一の参照先をETagで切り替えます。
   const key = CANDIDATE_PREFIX + crypto.randomUUID() + ".json";
-  await bucket.put(key, JSON.stringify({ revision, files, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"] }), {
+  await bucket.put(key, JSON.stringify({ revision, files, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
     httpMetadata: { contentType: "application/json" },
   });
   const onlyIf = head.etag ? { etagMatches: head.etag } : { etagDoesNotMatch: "*" };
@@ -81,6 +81,7 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     "scoped-publisher-uid": context["scoped-publisher-uid"],
     "proposal-id": context["proposal-id"],
     "published-revision": head.record?.["published-revision"] ?? 0,
+    "published-candidate-key": head.record?.["published-candidate-key"] ?? (head.status === "published" ? head.candidateKey : null),
   }), {
     onlyIf,
     httpMetadata: { contentType: "application/json" },
