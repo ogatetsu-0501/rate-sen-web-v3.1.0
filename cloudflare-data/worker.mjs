@@ -2,6 +2,7 @@ import { verifyFirebaseIdToken, assertWorkspaceAdmin } from "./auth.mjs";
 import { validateSnapshot, buildPreviewStatistics } from "./validate.mjs";
 import { assertGlobalPublisher, preparePublication, loadPublicationKey, PublicationRequestError } from "./publication-api.mjs";
 import { readPublicationHead, PublicationConflictError } from "./publication-store.mjs";
+import { saveTournamentProposal, readTournamentProposal } from "./tournament-proposals.mjs";
 
 /**
  * プレビュー用Data Worker。
@@ -132,7 +133,23 @@ export default {
           () => loadPublicationKey(token, env.FIREBASE_PROJECT_ID));
         return respond(request, env, result, 201);
       }
+      // 通常管理者は担当大会だけ申請し、全体計算結果を直接送信できません。
+      if (url.pathname === "/api/preview/tournament-proposals" && request.method === "POST") {
+        const source = await request.text();
+        const isTooLarge = new TextEncoder().encode(source).byteLength > 2 * 1024 * 1024;
+        if (isTooLarge) {
+          return respond(request, env, { error: "大会変更申請が大きすぎます。" }, 413);
+        }
+        const result = await saveTournamentProposal(env.TOURNAMENT_R2, admin, JSON.parse(source));
+        return respond(request, env, result, 201);
+      }
+      const proposalMatch = /^\/api\/preview\/tournament-proposals\/([0-9a-f-]{36})$/.exec(url.pathname);
+      if (proposalMatch && request.method === "GET") {
+        const record = await readTournamentProposal(env.TOURNAMENT_R2, admin, proposalMatch[1]);
+        return respond(request, env, record);
+      }
       if (url.pathname === "/api/preview/snapshots" && request.method === "POST") {
+        assertGlobalPublisher(admin);
         return await savePreview(request, env, admin);
       }
       const match = /^\/api\/preview\/snapshots\/([0-9a-f-]{36})(\/statistics)?$/.exec(url.pathname);
