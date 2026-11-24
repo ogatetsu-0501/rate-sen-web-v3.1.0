@@ -122,6 +122,29 @@ export async function preparePublication(bucket, admin, payload, loadKey) {
   if (hasInvalidPlayer) {
     throw new PublicationRequestError("公開選手マスターが不正です。");
   }
+  // 公開ランキング対象は管理端末から明示的に受け取り、非対象選手のレートを配信しません。
+  const participantIds = masters["rating-participant-ids"];
+  const playerIds = new Set(players.map(player => player["player-id"]));
+  const hasValidParticipantIds = Array.isArray(participantIds)
+    && participantIds.every(id => typeof id === "string" && playerIds.has(id));
+  if (!hasValidParticipantIds) {
+    throw new PublicationRequestError("ランキング対象選手の指定が不正です。");
+  }
+  const visibleIds = new Set(participantIds);
+  publication["rating-state"] = {
+    ...publication["rating-state"],
+    players: Object.fromEntries(Object.entries(publication["rating-state"].players)
+      .filter(([id]) => visibleIds.has(id))),
+  };
+  // R2の保存済み原本は変更せず、公開候補にだけ絞り込みを反映します。
+  const publicSnapshots = snapshots.map(snapshot => ({
+    ...snapshot,
+    tournament: {
+      ...snapshot.tournament,
+      "public-ratings": (snapshot.tournament["public-ratings"] ?? [])
+        .filter(rating => visibleIds.has(rating["player-id"])),
+    },
+  }));
   const publicMasters = {
     players: { version: 1, "generated-at": publication["generated-at"], players },
     parts: masters.parts,
@@ -129,7 +152,7 @@ export async function preparePublication(bucket, admin, payload, loadKey) {
   };
   let files;
   try {
-    files = await buildPreviewPublicCatalog(snapshots, keyDocument, publicMasters, publication);
+    files = await buildPreviewPublicCatalog(publicSnapshots, keyDocument, publicMasters, publication);
   } catch {
     throw new PublicationRequestError("公開データの生成に失敗しました。入力または暗号鍵を確認してください。");
   }
