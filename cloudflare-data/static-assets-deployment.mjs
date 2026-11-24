@@ -1,0 +1,128 @@
+import { uploadPreviewAssets } from "./static-assets-upload.mjs";
+
+const SCRIPT_NAME = "beyrate-data-preview";
+const API_ROOT = "https://api.cloudflare.com/client/v4";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const REQUIRED_BINDINGS = ["TOURNAMENT_R2", "FIREBASE_PROJECT_ID", "ALLOWED_ORIGINS"];
+const VERSION_SETTINGS = ["compatibility_date", "compatibility_flags", "limits", "placement", "usage_model"];
+
+/** Cloudflareの応答本文や認証情報をエラーに含めない共通クライアントです。 */
+function createClient(config, fetcher) {
+  const hasAccount = typeof config?.accountId === "string" && /^[0-9a-f]{32}$/i.test(config.accountId);
+  if (!hasAccount || !config.apiToken) {
+    throw new Error("Cloudflareプレビュー用の認証設定が不足しています。");
+  }
+  const root = API_ROOT + "/accounts/" + config.accountId + "/workers/";
+  return async (path, method = "GET", body) => {
+    const options = {
+      method,
+      headers: { authorization: "Bearer " + config.apiToken, "content-type": "application/json" },
+    };
+    if (body) options.body = JSON.stringify(body);
+    const response = await fetcher(root + path, options);
+    if (!response.ok) throw new Error("Cloudflareバージョン操作に失敗しました (HTTP " + response.status + ")。");
+    const envelope = await response.json();
+    if (!envelope.success || !envelope.result) throw new Error("Cloudflareバージョン操作の応答が不正です。");
+    return envelope.result;
+  };
+}
+
+/** 段階配信中は自動更新せず、現在100%配信中の版だけを基準とします。 */
+async function activeDeployment(client) {
+  const result = await client("scripts/" + SCRIPT_NAME + "/deployments");
+  const current = result.deployments?.[0];
+  const versions = current?.versions;
+  const isSingleVersion = Array.isArray(versions) && versions.length === 1 && versions[0].percentage === 100;
+  if (!isSingleVersion || !UUID.test(versions[0].version_id ?? "") || !UUID.test(current.id ?? "")) {
+    throw new Error("単一の配信中Workerバージョンを確認できません。");
+  }
+  return { deploymentId: current.id, versionId: versions[0].version_id };
+}
+
+/** 基準版のコード、ヘッダー、設定を維持し、Secretを含む全バインディングをID指定で継承します。 */
+function cloneVersion(base, completionToken, revision) {
+  const modules = base.modules;
+  const bindings = base.bindings;
+  const validModules = Array.isArray(modules) && modules.some(module => module.name === base.main_module)
+    && modules.every(module => typeof module.name === "string" && typeof module.content_type === "string"
+      && typeof module.content_base64 === "string");
+  const hasHeaders = validModules && modules.some(module => module.name === "_headers"
+    && module.content_type === "text/plain" && !!module.content_base64);
+  const validBindings = Array.isArray(bindings) && bindings.every(binding => typeof binding.name === "string" && !!binding.name)
+    && REQUIRED_BINDINGS.every(name => bindings.some(binding => binding.name === name));
+  const assetConfig = base.assets?.config;
+  const rules = assetConfig?.run_worker_first;
+  const validRouting = Array.isArray(rules) && rules.length === 1 && rules[0] === "/api/*"
+    && assetConfig.not_found_handling === "none";
+  const hasCompatibility = typeof base.compatibility_date === "string" && !!base.compatibility_date;
+  if (!hasHeaders || !validBindings || !validRouting || !hasCompatibility) {
+    throw new Error("基準Workerのコード・ヘッダー・設定・バインディングが不足しています。");
+  }
+
+  const settings = {};
+  for (const name of VERSION_SETTINGS) {
+    if (Object.hasOwn(base, name)) settings[name] = base[name];
+  }
+  // 既存版の読み取り専用フィールドやSecretの値は新規作成リクエストへ渡しません。
+  return {
+    ...settings,
+    main_module: base.main_module,
+    modules: modules.map(module => ({
+      name: module.name, content_type: module.content_type, content_base64: module.content_base64,
+    })),
+    bindings: bindings.map(binding => ({ name: binding.name, type: "inherit", version_id: base.id })),
+    assets: { jwt: completionToken, config: assetConfig },
+    annotations: { "workers/message": "BEYRate preview publication " + revision },
+  };
+}
+
+/**
+ * 配信中のコードを基準に静的ファイルだけを変更した新バージョンを作成します。
+ * 作成時には配信を変更しません。呼び出し元で排他制御することが前提です。
+ */
+export async function createPreviewAssetVersion(config, files, revision, fetcher = fetch) {
+  if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開リビジョンが不正です。");
+  const client = createClient(config, fetcher);
+  const active = await activeDeployment(client);
+  const versionPath = "workers/" + SCRIPT_NAME + "/versions";
+  const base = await client(versionPath + "/" + active.versionId + "?include=modules");
+  if (base.id !== active.versionId) throw new Error("基準Workerバージョンが一致しません。");
+  // 不足設定がある場合は差分アップロードの前に停止します。
+  const metadata = cloneVersion(base, "", revision);
+  const upload = await uploadPreviewAssets(config, files, fetcher);
+  metadata.assets.jwt = upload.completionToken;
+  const created = await client(versionPath + "?deploy=false", "POST", metadata);
+  if (!UUID.test(created.id ?? "") || created.id === active.versionId) {
+    throw new Error("新規Workerバージョンを確認できません。");
+  }
+  return {
+    versionId: created.id,
+    previousVersionId: active.versionId,
+    previousDeploymentId: active.deploymentId,
+    fileCount: upload.fileCount,
+    uploadedCount: upload.uploadedCount,
+  };
+}
+
+/**
+ * 作成済み版を100%配信へ切り替えます。
+ * 配信前に基準版を再照合しますが、外部操作との完全なCASは提供されないため、
+ * 呼び出し側の排他制御と手動デプロイ禁止の運用が必要です。
+ */
+export async function activatePreviewAssetVersion(config, prepared, fetcher = fetch) {
+  if (!UUID.test(prepared?.versionId ?? "") || !UUID.test(prepared.previousVersionId ?? "")
+    || !UUID.test(prepared.previousDeploymentId ?? "")) {
+    throw new Error("配信対象のバージョン情報が不正です。");
+  }
+  const client = createClient(config, fetcher);
+  const active = await activeDeployment(client);
+  const isSameBase = active.versionId === prepared.previousVersionId
+    && active.deploymentId === prepared.previousDeploymentId;
+  if (!isSameBase) throw new Error("配信中Workerが変更されています。配信切り替えを中止しました。");
+  const result = await client("scripts/" + SCRIPT_NAME + "/deployments", "POST", {
+    strategy: "percentage",
+    versions: [{ version_id: prepared.versionId, percentage: 100 }],
+  });
+  if (!UUID.test(result.id ?? "")) throw new Error("配信切り替えの結果を確認できません。");
+  return { deploymentId: result.id, versionId: prepared.versionId };
+}
