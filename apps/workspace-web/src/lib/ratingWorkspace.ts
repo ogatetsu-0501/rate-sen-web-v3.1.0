@@ -1,14 +1,27 @@
 import { currentTimestamp } from "@shared/date";
 import type { RatingStateDocument } from "@shared/types";
-import { recalculateRatings, createInitialRatingState, privateRatingChangesByMatch } from "@core/index";
+import { ratingReplayEvents, replayRatings, recalculateRatings, createInitialRatingState, privateRatingChangesByMatch } from "@core/index";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 
-/**
- * 全大会を共通のGlicko-2計算で再計算します。
- * 年度切り替え・不参加期間の扱いも公開データ生成と同じ実装を使います。
- */
+/** Cloudflare版は確定済み履歴を再利用し、変更位置からだけ計算します。 */
 export function recalculateWorkspaceData(source: WorkspaceData): WorkspaceData {
-  const calculation = recalculateRatings(source.players, source.tournaments);
+  const hasPreview = !!import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL;
+  const history = source["rating-replay-history"];
+  const hasFinalized = source.tournaments.some(bundle => !!bundle.tournament["finalized-at"]);
+  // 移行済み大会を初期状態から再計算してはいけません。
+  if (hasPreview && !history && hasFinalized) {
+    throw new Error("確定済みレート履歴がありません。移行データを復元してください。");
+  }
+  const replayHistory = history ?? (hasPreview ? { version: 1 as const, checkpoints: [], resets: [] } : undefined);
+  const replay = replayHistory ? replayRatings(source.players, source.tournaments, replayHistory) : undefined;
+  // Firebase正式版の既存経路は変更しません。
+  const calculation = replay ?? recalculateRatings(source.players, source.tournaments);
+  const lastEvent = replayHistory
+    ? ratingReplayEvents(source.tournaments, replayHistory.resets).filter(event => "bundle" in event).at(-1)
+    : undefined;
+  const lastTournamentId = replayHistory
+    ? (lastEvent && "bundle" in lastEvent ? lastEvent.bundle.tournament["tournament-id"] : "")
+    : Object.keys(calculation["tournament-results"]).at(-1) ?? "";
   const states = calculation["current-states"];
   // 未参加の登録済み選手にも初期状態を用意します。
   const players = Object.fromEntries(source.players.map(player => {
@@ -17,7 +30,7 @@ export function recalculateWorkspaceData(source: WorkspaceData): WorkspaceData {
   }));
   const ratingState: RatingStateDocument = {
     version: 1,
-    "last-tournament-id": Object.keys(calculation["tournament-results"]).at(-1) ?? "",
+    "last-tournament-id": lastTournamentId,
     "updated-at": currentTimestamp(),
     players,
   };
@@ -33,5 +46,5 @@ export function recalculateWorkspaceData(source: WorkspaceData): WorkspaceData {
       "rating-changes-by-match": privateRatingChangesByMatch(calculation["tournament-results"][id]),
     };
   });
-  return { ...source, tournaments, "rating-state": ratingState };
+  return { ...source, tournaments, "rating-state": ratingState, "rating-replay-history": replay?.history };
 }
