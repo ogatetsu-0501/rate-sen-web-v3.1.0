@@ -97,6 +97,7 @@ export async function stageCloudflarePreviewPublication(
       "expected-revision": expectedRevision,
       "snapshot-ids": saved.map(result => result.id),
       masters: input.masters,
+      "rating-replay-history": input["rating-replay-history"],
     }),
   });
   if (response.status === 409) {
