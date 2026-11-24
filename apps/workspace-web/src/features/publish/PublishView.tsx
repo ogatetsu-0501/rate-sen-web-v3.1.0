@@ -54,7 +54,7 @@ export function PublishView({
     try {
       await onSaveCloudflarePreview(setProgress);
     } catch (caughtError) {
-      setProgress(caughtError instanceof Error ? caughtError.message : "検証用R2へ保存できませんでした。");
+      setProgress(caughtError instanceof Error ? caughtError.message : "公開候補を生成できませんでした。");
     }
   }
 
@@ -125,10 +125,10 @@ export function PublishView({
       </div>
       {!!import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL && (
         <div className="editor-card publish-settings-card">
-          <h3>Cloudflare移行テスト（公開しない）</h3>
+          <h3>Cloudflare移行テスト（配信前）</h3>
           <p>
             管理者端末の確定済み大会・試合・レート・統計を、認証付きWorkerを経由して
-            R2のpreview/snapshots/配下へコピーします。
+            R2へ保存し、公開候補JSONを生成・暗号化します。
             この操作ではCloudflareの公開JSONやFirebase本番サイトは変更されません。
           </p>
           <button
@@ -137,7 +137,7 @@ export function PublishView({
             disabled={isBusy || !statisticsIsCurrent || !finalizedTournamentCount}
             onClick={() => void handleSaveCloudflarePreview()}
           >
-            検証用R2に確定大会を保存（非公開）
+            検証用R2に保存・公開候補を生成
           </button>
         </div>
       )}
