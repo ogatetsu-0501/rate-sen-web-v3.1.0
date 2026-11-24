@@ -140,6 +140,7 @@ export interface TournamentRatingResult {
 export interface RatingCalculation {
   "current-states": Record<string, RatingState>;
   "tournament-results": Record<string, TournamentRatingResult>;
+  "public-ratings-by-tournament": Record<string, PublicTournamentRating[]>;
   snapshots: Record<string, Record<string, RatingState>>;
 }
 
