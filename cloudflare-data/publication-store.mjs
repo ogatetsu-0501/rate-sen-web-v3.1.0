@@ -1,0 +1,89 @@
+// プレビュー専用のキーに限定し、既存の大会原本には触れません。
+const CURRENT_KEY = "preview/publications/current.json";
+const CANDIDATE_PREFIX = "preview/publications/candidates/";
+
+export class PublicationConflictError extends Error {
+  constructor() {
+    super("公開リビジョンが変更されています。最新データを読み直してください。");
+    this.name = "PublicationConflictError";
+  }
+}
+
+/** 現在の公開候補と条件付き更新に必要なETagを取得します。 */
+export async function readPublicationHead(bucket) {
+  const object = await bucket.get(CURRENT_KEY);
+  if (!object) {
+    return { revision: 0, etag: null };
+  }
+  const head = await object.json();
+  if (!Number.isSafeInteger(head.revision) || head.revision < 1 || !object.etag) {
+    throw new Error("公開リビジョンの保存状態が不正です。");
+  }
+  return { revision: head.revision, etag: object.etag, candidateKey: head["candidate-key"] };
+}
+
+/**
+ * 完成済みの公開ファイル一式を不変オブジェクトとして保存します。
+ * この段階ではStatic Assetsをデプロイしません。
+ * 条件付きPUTに失敗した候補は参照されないため、既存の確定状態を壊しません。
+ */
+export async function stagePublication(bucket, expectedRevision, files) {
+  const hasValidRevision = Number.isSafeInteger(expectedRevision) && expectedRevision >= 0;
+  if (!hasValidRevision) {
+    throw new Error("基準公開リビジョンが不正です。");
+  }
+  const head = await readPublicationHead(bucket);
+  if (head.revision !== expectedRevision) {
+    throw new PublicationConflictError();
+  }
+
+  // 一覧と全大会ファイルが揃っている場合だけ候補を確定します。
+  const indexText = files?.["/data/tournaments/index.json"];
+  const requiredPaths = [
+    "/data/players.json", "/data/parts.json", "/data/notices.json",
+    "/data/rating-state.json", "/data/statistics.json",
+  ];
+  const hasRequiredFiles = requiredPaths.every(path => typeof files?.[path] === "string");
+  if (!indexText || !hasRequiredFiles) {
+    throw new Error("公開ファイル一式が不足しています。");
+  }
+  const revision = expectedRevision + 1;
+  const index = JSON.parse(indexText);
+  const hasMatchingRevision = index["publish-revision"] === revision;
+  const hasTournaments = Array.isArray(index.tournaments) && !!index.tournaments.length;
+  if (!hasMatchingRevision || !hasTournaments) {
+    throw new Error("公開一覧のリビジョンまたは大会一覧が不正です。");
+  }
+  const seen = new Set();
+  for (const entry of index.tournaments) {
+    const path = entry["asset-path"];
+    const isSafePath = typeof path === "string" && /^\/data\/tournaments\/\d{4}-\d{2}\/[a-zA-Z0-9_-]{1,128}\.json$/.test(path);
+    if (!isSafePath || seen.has(path) || typeof files[path] !== "string") {
+      throw new Error("大会の公開ファイルが不足または重複しています。");
+    }
+    const asset = JSON.parse(files[path]);
+    if (asset["tournament-id"] !== entry["tournament-id"] || asset["held-on"] !== entry["held-on"]) {
+      throw new Error("公開一覧と大会ファイルが一致しません。");
+    }
+    seen.add(path);
+  }
+
+  // 候補の保存が完了してから、唯一の参照先をETagで切り替えます。
+  const key = CANDIDATE_PREFIX + crypto.randomUUID() + ".json";
+  await bucket.put(key, JSON.stringify({ revision, files }), {
+    httpMetadata: { contentType: "application/json" },
+  });
+  const onlyIf = head.etag ? { etagMatches: head.etag } : { etagDoesNotMatch: "*" };
+  const updated = await bucket.put(CURRENT_KEY, JSON.stringify({
+    revision,
+    "candidate-key": key,
+    status: "staged",
+  }), {
+    onlyIf,
+    httpMetadata: { contentType: "application/json" },
+  });
+  if (!updated) {
+    throw new PublicationConflictError();
+  }
+  return { revision, "candidate-key": key, status: "staged" };
+}
