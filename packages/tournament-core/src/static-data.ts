@@ -195,7 +195,8 @@ function buildMonthlyPublicEntry(
   };
 }
 
-function privateRatingChangesByMatch(
+/** 大会別の計算結果から、試合ごとの変動を公開用の精度へ変換します。 */
+export function privateRatingChangesByMatch(
   ratingResult: TournamentRatingResult | undefined,
 ): Record<string, Record<string, number>> {
   const byMatch: Record<string, Record<string, number>> = {};
