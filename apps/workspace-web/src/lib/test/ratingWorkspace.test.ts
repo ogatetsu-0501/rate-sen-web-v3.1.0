@@ -122,6 +122,27 @@ describe("Cloudflare差分計算", () => {
     expect(next["rating-state"]?.players).toEqual(before["rating-state"]?.players);
   });
 
+  it("最終参加日を大会チェックポイントに保持し、別主催者の大会を挟んでも引き継ぐ", () => {
+    // 選手0001が参加しない大会を挟み、過去大会のチェックポイントから日付を復元します。
+    const first = bundle("first", "2026-09-01");
+    const other = bundle("other", "2026-10-01");
+    other.tournament["participant-ids"] = ["0003"];
+    other.matches = [];
+    const before = calculate(initial([first, other]));
+    expect(before["rating-state"]?.players["0001"]["last-participated-on"]).toBe("2026-09-01");
+    expect(before["rating-replay-history"]?.checkpoints[1].players["0001"]["last-participated-on"]).toBe("2026-09-01");
+
+    // 以前の履歴に最終参加日がない場合でも、レート値を変えずに補完します。
+    const oldHistory = structuredClone(before["rating-replay-history"]!);
+    for (const checkpoint of oldHistory.checkpoints) {
+      for (const state of Object.values(checkpoint.players)) delete state["last-participated-on"];
+    }
+    const next = calculate({ ...before, "rating-replay-history": oldHistory, tournaments: [...before.tournaments, bundle("next", "2026-11-01")] });
+    expect(next["rating-replay-history"]?.checkpoints[1].players["0001"]["last-participated-on"]).toBe("2026-09-01");
+    expect(next["rating-state"]?.players["0001"]["last-participated-on"]).toBe("2026-11-01");
+    expect(next["rating-replay-history"]?.checkpoints[0].players["0001"].rating).toBe(before["rating-replay-history"]?.checkpoints[0].players["0001"].rating);
+  });
+
   it("既存大会の計算履歴がない場合は再計算を拒否する", () => {
     expect(() => calculate(workspace([bundle("legacy", "2026-09-01")]))).toThrow("確定済みレート履歴");
   });
