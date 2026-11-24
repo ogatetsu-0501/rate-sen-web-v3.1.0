@@ -22,7 +22,14 @@ export function convertLegacyRatingHistory(legacy, snapshots) {
   // 最終参加日だけを一度補完し、元の数値や原本を変更しません。
   const lastDates = new Map();
   const checkpoints = ordered.map(({ tournament: t }) => {
-    const states = entries[t["tournament-id"]]?.["rating-states"];
+    const entry = entries[t["tournament-id"]];
+    const states = entry?.["rating-states"];
+    // 開催日が異なる履歴を誤って同じ大会として移行しないようにします。
+    const isMatchingDate = entry?.["held-on"] === t["held-on"];
+    const hasValidRevision = Number.isSafeInteger(t.revision) && t.revision >= 1;
+    if (!isMatchingDate || !hasValidRevision) {
+      throw new Error("移行用大会の開催日またはリビジョンが不正です。");
+    }
     if (!validStates(states) || !Array.isArray(t["participant-ids"])) {
       throw new Error("移行用大会の計算状態が不足しています。");
     }
