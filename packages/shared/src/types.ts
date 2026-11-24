@@ -137,6 +137,31 @@ export interface TournamentRatingResult {
   players: Record<string, PlayerTournamentRating>;
 }
 
+/** 確定済み大会・手動リセットの直後の計算状態です。 */
+export interface RatingReplayCheckpoint {
+  "event-key": string;
+  players: Record<string, RatingState>;
+}
+
+/** スーパー管理者のリセット操作を、開催日・登録時刻の順序上に記録します。 */
+export interface RatingResetEvent {
+  "reset-id": string;
+  "held-on": string;
+  "created-at": string;
+}
+
+/** 移行済み計算を保持するための順序付きチェックポイントです。 */
+export interface RatingReplayHistory {
+  version: 1;
+  checkpoints: RatingReplayCheckpoint[];
+  resets: RatingResetEvent[];
+}
+
+export interface RatingReplayResult extends RatingCalculation {
+  history: RatingReplayHistory;
+  "recalculated-tournament-ids": string[];
+}
+
 export interface RatingCalculation {
   "current-states": Record<string, RatingState>;
   "tournament-results": Record<string, TournamentRatingResult>;
