@@ -1,4 +1,4 @@
-import type { MatchRecord, NoticesData, PartsData, PublicPlayersData, PublicStatisticsData, RatingStateDocument, TournamentRecord } from "@shared/types";
+import type { MatchRecord, NoticesData, PartsData, PublicPlayersData, PublicStatisticsData, RatingStateDocument, RatingReplayHistory, TournamentRecord } from "@shared/types";
 
 /** 管理者端末で計算済みの大会を、検証用Workerへ渡す単位です。 */
 export interface CloudflarePreviewSnapshot {
@@ -21,6 +21,7 @@ export interface CloudflarePreviewSaveResult {
 /** 公開マスターと、端末下書きが基準にした全体公開リビジョンです。 */
 export interface CloudflarePreviewPublicationInput {
   "expected-revision": number;
+  "rating-replay-history"?: RatingReplayHistory;
   masters: {
     players: PublicPlayersData;
     parts: PartsData;
