@@ -1017,6 +1017,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
           version: 1 as const,
           tournament: bundle.tournament,
           matches: bundle.matches,
+          "rating-changes-by-match": bundle["rating-changes-by-match"] ?? {},
           "rating-state": ratingState,
           statistics,
         }));
