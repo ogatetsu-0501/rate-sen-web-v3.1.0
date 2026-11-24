@@ -46,6 +46,7 @@ async function loadTrustedCatalog(bucket, head) {
 
   return {
     originals,
+    calculationPlayers: candidate["calculation-players"],
     masters: {
       players: JSON.parse(files["/data/players.json"]),
       parts: JSON.parse(files["/data/parts.json"]),
@@ -116,7 +117,7 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId) {
   if (!hasPublishedBase || head.revision !== proposal["expected-revision"]) {
     throw new PublicationConflictError();
   }
-  const { originals, masters, settings } = await loadTrustedCatalog(bucket, head);
+  const { originals, masters, settings, calculationPlayers } = await loadTrustedCatalog(bucket, head);
   const merged = mergeProposal(originals, proposal, admin);
   return {
     revision: head.revision,
@@ -125,6 +126,7 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId) {
     bundles: merged.bundles,
     masters,
     settings,
+    "calculation-players": calculationPlayers,
     "snapshot-ids-by-tournament": Object.fromEntries(
       [...originals].map(([id, entry]) => [id, entry.id]),
     ),
