@@ -1,5 +1,7 @@
 import { verifyFirebaseIdToken, assertWorkspaceAdmin } from "./auth.mjs";
 import { validateSnapshot, buildPreviewStatistics } from "./validate.mjs";
+import { assertGlobalPublisher, preparePublication, loadPublicationKey, PublicationRequestError } from "./publication-api.mjs";
+import { readPublicationHead, PublicationConflictError } from "./publication-store.mjs";
 
 /**
  * プレビュー用Data Worker。
@@ -40,7 +42,8 @@ async function authenticate(request, env) {
   }
   const token = matches[1];
   const uid = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID);
-  return assertWorkspaceAdmin(token, env.FIREBASE_PROJECT_ID, uid);
+  const admin = await assertWorkspaceAdmin(token, env.FIREBASE_PROJECT_ID, uid);
+  return { admin, token };
 }
 
 /**
@@ -111,7 +114,24 @@ export default {
     }
 
     try {
-      const admin = await authenticate(request, env);
+      const { admin, token } = await authenticate(request, env);
+      // 全体公開候補はスーパー管理者のみ作成できます。まだ配信は行いません。
+      if (url.pathname === "/api/preview/publications" && request.method === "GET") {
+        assertGlobalPublisher(admin);
+        const head = await readPublicationHead(env.TOURNAMENT_R2);
+        return respond(request, env, { revision: head.revision });
+      }
+      if (url.pathname === "/api/preview/publications" && request.method === "POST") {
+        assertGlobalPublisher(admin);
+        const source = await request.text();
+        const isTooLarge = new TextEncoder().encode(source).byteLength > 2 * 1024 * 1024;
+        if (isTooLarge) {
+          return respond(request, env, { error: "公開リクエストが大きすぎます。" }, 413);
+        }
+        const result = await preparePublication(env.TOURNAMENT_R2, admin, JSON.parse(source),
+          () => loadPublicationKey(token, env.FIREBASE_PROJECT_ID));
+        return respond(request, env, result, 201);
+      }
       if (url.pathname === "/api/preview/snapshots" && request.method === "POST") {
         return await savePreview(request, env, admin);
       }
@@ -121,6 +141,12 @@ export default {
       }
       return respond(request, env, { error: "APIが見つかりません。" }, 404);
     } catch (error) {
+      if (error instanceof PublicationConflictError) {
+        return respond(request, env, { error: error.message }, 409);
+      }
+      if (error instanceof PublicationRequestError) {
+        return respond(request, env, { error: error.message }, error.status);
+      }
       const isSyntaxError = error instanceof SyntaxError;
       const isValidationError = error instanceof Error && (
         /不足|確認|超え|存在/.test(error.message)
