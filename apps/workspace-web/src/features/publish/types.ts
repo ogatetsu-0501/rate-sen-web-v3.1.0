@@ -35,3 +35,12 @@ export interface CloudflarePreviewPublicationResult {
   "candidate-key": string;
   status: "staged";
 }
+
+/** R2で管理する公開処理の状態。配信済み番号は候補番号とは独立します。 */
+export interface CloudflarePreviewDeploymentStatus {
+  revision: number;
+  status: "empty" | "staged" | "publishing" | "published" | "failed" | "activation-uncertain";
+  "published-revision": number;
+  "updated-at": string;
+  "error-code": string;
+}
