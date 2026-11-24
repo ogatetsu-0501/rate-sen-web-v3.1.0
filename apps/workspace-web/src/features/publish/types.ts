@@ -1,4 +1,4 @@
-import type { MatchRecord, PublicStatisticsData, RatingStateDocument, TournamentRecord } from "@shared/types";
+import type { MatchRecord, NoticesData, PartsData, PublicPlayersData, PublicStatisticsData, RatingStateDocument, TournamentRecord } from "@shared/types";
 
 /** 管理者端末で計算済みの大会を、検証用Workerへ渡す単位です。 */
 export interface CloudflarePreviewSnapshot {
@@ -15,4 +15,23 @@ export interface CloudflarePreviewSaveResult {
   "object-key": string;
   "tournament-id": string;
   "tournament-revision": number;
+}
+
+/** 公開マスターと、端末下書きが基準にした全体公開リビジョンです。 */
+export interface CloudflarePreviewPublicationInput {
+  "expected-revision": number;
+  masters: {
+    players: PublicPlayersData;
+    parts: PartsData;
+    notices: NoticesData;
+    "rating-participant-ids": string[];
+  };
+  snapshots: CloudflarePreviewSnapshot[];
+}
+
+/** 配信前の公開候補がR2へ確定した結果です。 */
+export interface CloudflarePreviewPublicationResult {
+  revision: number;
+  "candidate-key": string;
+  status: "staged";
 }
