@@ -21,7 +21,7 @@ function createMock() {
       { name: "_headers", content_type: "text/plain", content_base64: "Y29ycw==" },
     ],
     compatibility_date: "2026-11-20",
-    bindings: ["TOURNAMENT_R2", "FIREBASE_PROJECT_ID", "ALLOWED_ORIGINS", "CF_API_TOKEN"].map(name => ({ name })),
+    bindings: ["TOURNAMENT_R2", "FIREBASE_PROJECT_ID", "ALLOWED_ORIGINS", "CF_ACCOUNT_ID", "CF_API_TOKEN"].map(name => ({ name })),
     assets: { config: { run_worker_first: ["/api/*"], not_found_handling: "none" } },
   };
   const state = { versionId: oldVersion, deploymentId: oldDeployment, percentage: 100 };
@@ -84,4 +84,14 @@ test("基準版が一致する場合だけ新しい版を100%配信する", asyn
     strategy: "percentage",
     versions: [{ version_id: newVersion, percentage: 100 }],
   });
+});
+
+test("配信切り替え済みの場合は重複デプロイせず復元する", async () => {
+  const mock = createMock();
+  const prepared = await createPreviewAssetVersion(config, files, 7, mock.fetcher);
+  mock.state.versionId = newVersion;
+  mock.state.deploymentId = newDeployment;
+  const result = await activatePreviewAssetVersion(config, prepared, mock.fetcher);
+  assert.deepEqual(result, { deploymentId: newDeployment, versionId: newVersion });
+  assert.equal(mock.calls.length, 5);
 });
