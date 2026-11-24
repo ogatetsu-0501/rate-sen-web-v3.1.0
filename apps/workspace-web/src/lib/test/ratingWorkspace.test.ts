@@ -19,6 +19,8 @@ function bundle(id: string, date: string, reverse = false): TournamentBundle {
     "tournament-id": id, "tournament-name": id, "held-on": date,
     "participant-ids": ["0001", "0002"], "preliminary-league-count": 1,
     "preliminary-match-count": 1, "finals-advance-mode": "standard",
+    "preliminary-groups": { A: ["0001", "0002"] }, "group-janken-orders": {},
+    "confirmed-preliminary-rankings": {},
     "preliminary-finalized-at": timestamp, "placement-player-ids": [],
     "bey-entries": {}, "finalized-at": timestamp, "created-at": timestamp,
     "updated-at": timestamp, revision: 1,
