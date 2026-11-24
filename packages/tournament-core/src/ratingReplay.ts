@@ -27,7 +27,6 @@ export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMa
   const ratings: RatingReplayResult["public-ratings-by-tournament"] = {};
   const snapshots: RatingReplayResult["snapshots"] = {};
   const recalculated: string[] = [];
-  const lastParticipation = new Map<string, string>();
   let states: Record<string, RatingState> = {};
   let canReuse = true;
 
@@ -37,7 +36,7 @@ export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMa
     if (canReuse) {
       // 移行時に確定した状態をそのまま引き継ぎます。
       states = structuredClone(checkpoint.players);
-      checkpoints.push(checkpoint);
+      // 既存履歴に日付が未保存の場合も、補完後の状態をチェックポイントへ残します。
     } else if ("reset" in event) {
       states = Object.fromEntries(players.map(player => [player["management-id"], createInitialRatingState()]));
     } else {
@@ -48,26 +47,33 @@ export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMa
       const before: Record<string, RatingState> = {};
       for (const player of participants) {
         const id = player["management-id"];
-        const previousDate = lastParticipation.get(id);
+        const previousDate = states[id]?.["last-participated-on"];
         const elapsed = previousDate ? (Date.parse(event.date) - Date.parse(previousDate)) / 86400000 : 0;
         before[id] = applyInactivityDeviation(states[id] ?? createInitialRatingState(), elapsed);
       }
       const result = calculateTournamentRatingPeriod(participants, tournament, matches, before);
-      Object.assign(states, result["next-states"]);
+      // 次回の大会計算で全大会を走査しなくてよいよう、参加日も状態に保存します。
+      for (const [id, nextState] of Object.entries(result["next-states"])) {
+        states[id] = { ...nextState, "last-participated-on": event.date };
+      }
       const id = tournament["tournament-id"];
       results[id] = result["tournament-result"];
       ratings[id] = result["public-ratings"];
       recalculated.push(id);
     }
 
-    // 再利用した大会も参加履歴を復元し、手動リセットで履歴を区切ります。
-    if ("reset" in event) {
-      lastParticipation.clear();
-    } else {
-      for (const id of event.bundle.tournament["participant-ids"]) lastParticipation.set(id, event.date);
+    // 旧チェックポイントには参加日がないため、再利用時だけ該当大会の参加者を補完します。
+    // 保存済みレート値は変更せず、後続の差分計算に必要な日付のみ記録します。
+    if ("bundle" in event) {
+      if (canReuse) {
+        for (const id of event.bundle.tournament["participant-ids"]) {
+          const state = states[id];
+          if (state) states[id] = { ...state, "last-participated-on": event.date };
+        }
+      }
       snapshots[event.bundle.tournament["tournament-id"]] = structuredClone(states);
     }
-    if (!canReuse) checkpoints.push({ "event-key": event.key, players: structuredClone(states) });
+    checkpoints.push({ "event-key": event.key, players: structuredClone(states) });
   }
   return {
     "current-states": states, "tournament-results": results,
