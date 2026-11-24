@@ -26,6 +26,8 @@ export interface CloudflarePreviewPublicationInput {
     parts: PartsData;
     notices: NoticesData;
     "rating-participant-ids": string[];
+    /** 公開候補にだけ保存する、再計算に必要な最小限の選手属性です。 */
+    "calculation-players"?: { "management-id": string; "created-at": string }[];
   };
   snapshots: CloudflarePreviewSnapshot[];
 }
