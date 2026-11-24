@@ -1,3 +1,4 @@
+import type { RatingReplayHistory } from "@shared/types";
 import type { CloudflarePreviewDeploymentStatus, CloudflarePreviewPublicationInput, CloudflarePreviewPublicationResult, CloudflarePreviewSaveResult, CloudflarePreviewSnapshot } from "@workspace/features/publish/types";
 
 /** APIの設定と認証情報を検証し、後続のリクエストで共通利用します。 */
@@ -174,4 +175,36 @@ export async function deployCloudflarePreviewPublication(
   if (state.revision !== revision) throw new Error("配信対象リビジョンが一致しません。");
   if (response.ok && state.status !== "published") throw new Error("配信完了を確認できません。");
   return state;
+}
+
+/** 配信済みリビジョンと一致する、全管理者共通のレート計算履歴だけを取得します。 */
+export async function loadCloudflarePreviewRatingHistory(
+  apiBaseUrl: string,
+  idToken: string,
+  revision: number,
+): Promise<RatingReplayHistory> {
+  const baseUrl = validateConnection(apiBaseUrl, idToken);
+  const isValidRevision = Number.isSafeInteger(revision) && revision >= 1;
+  if (!isValidRevision) {
+    throw new Error("公開リビジョンが不正です。旧データは移行用履歴の変換が必要です。");
+  }
+
+  // 端末下書きや未配信の候補は参照せず、配信済み履歴だけを取得します。
+  const response = await fetch(`${baseUrl}/api/preview/rating-history?revision=${revision}`, {
+    headers: { authorization: `Bearer ${idToken}` },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(`配信済みレート履歴を取得できませんでした (HTTP ${response.status})。`);
+  }
+  const payload: { revision?: number; history?: RatingReplayHistory } = await response.json();
+  const history = payload.history;
+  const isValidHistory = payload.revision === revision
+    && history?.version === 1
+    && Array.isArray(history.checkpoints)
+    && Array.isArray(history.resets);
+  if (!isValidHistory) {
+    throw new Error("配信済みレート履歴の形式またはリビジョンが一致しません。");
+  }
+  return history;
 }
