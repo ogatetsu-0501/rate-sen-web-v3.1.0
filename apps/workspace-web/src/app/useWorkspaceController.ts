@@ -33,7 +33,7 @@ import {
   loadCommittedPlayers,
 } from "@workspace/lib/firebase";
 import { deployStaticDataToHosting } from "@workspace/lib/hostingPublisher";
-import { stageCloudflarePreviewPublication } from "@workspace/lib/cloudflarePreviewPublisher";
+import { deployCloudflarePreviewPublication, loadCloudflarePreviewDeploymentStatus, stageCloudflarePreviewPublication } from "@workspace/lib/cloudflarePreviewPublisher";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase";
 
 import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
@@ -57,6 +57,7 @@ import {
   recalculateWorkspaceInWorker,
 } from "@workspace/lib/workspaceWorkerClient";
 import {
+  DEFAULT_STATISTICS_SETTINGS,
   loadStatisticsDraft,
   saveStatisticsDraft,
   statisticsSourceKey,
@@ -972,7 +973,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
    * Cloudflare版の検証専用R2へ確定済み大会をコピーします。
    * データ公開や既存Firebase Hostingへの書き込みは行いません。
    */
-  async function handleSaveCloudflarePreview(onProgress: (message: string) => void) {
+  async function handleSaveCloudflarePreview(onProgress: (message: string) => void, shouldDeploy = false) {
     assertCanManageGlobal();
     const baseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
     if (!baseUrl) {
@@ -981,9 +982,6 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     if (!partsData) {
       throw new Error("パーツマスターを読み込めていません。");
     }
-    if (!statisticsDraft || statisticsDraft["source-key"] !== currentStatisticsSourceKey) {
-      throw new Error("最新の公開用統計を生成してからCloudflare検証用R2へ保存してください。");
-    }
     if (unsyncedPlayerIds.length) {
       throw new Error("選手変更をFirestoreへ反映してから検証用R2へ保存してください。");
     }
@@ -991,7 +989,17 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     setIsBusy(true);
     setError("");
     try {
-      const publishData = data["rating-state"] ? data : await recalculateWorkspaceInWorker(data);
+      // 保存・公開のどちらでも最新の大会からレートと統計を生成します。
+      onProgress("レートと統計を再計算しています…");
+      const publishData = await recalculateWorkspaceInWorker(data);
+      const statistics = await generateStatisticsInWorker(
+        publishData.tournaments, partsData,
+        statisticsDraft?.data.settings ?? DEFAULT_STATISTICS_SETTINGS,
+        currentTimestamp(),
+      );
+      const draft = { "source-key": statisticsSourceKey(publishData.tournaments, partsData), data: statistics };
+      saveStatisticsDraft(draft);
+      setStatisticsDraft(draft);
       const ratingState = publishData["rating-state"];
       if (!ratingState) {
         throw new Error("計算済みレートがありません。");
@@ -1010,7 +1018,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
           tournament: bundle.tournament,
           matches: bundle.matches,
           "rating-state": ratingState,
-          statistics: statisticsDraft.data,
+          statistics,
         }));
       // 旧Firebase版からの初回移行だけ基準0を使います。
       // 以降は保存・復元した基準番号を維持し、現在値で勝手に上書きしません。
@@ -1026,9 +1034,55 @@ export function useWorkspaceController(access: WorkspaceAccess) {
             .map(player => player["management-id"]),
         },
       }, onProgress);
-      setData(current => ({ ...current, "cloudflare-preview-revision": result.revision }));
+      // 公開候補の確定後は、配信要求を出す前に基準番号を端末へ保存します。
+      const savedData = { ...publishData, "cloudflare-preview-revision": result.revision };
+      setData(savedData);
+      await saveWorkspaceDraft(access.uid, savedData);
+      if (shouldDeploy) {
+        onProgress("Cloudflare検証サイトへ配信しています…");
+        const state = await deployCloudflarePreviewPublication(baseUrl, token, result.revision);
+        if (state.status !== "published") {
+          throw new Error("公開が完了していません。公開状態を確認し、同じ候補を再試行してください。");
+        }
+        onProgress(`公開リビジョン ${state.revision} の配信が完了しました。`);
+      }
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "Cloudflare検証用R2へ保存できませんでした。");
+      throw caughtError;
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  /** 公開状態の読込だけでは端末下書きの基準番号を変更しません。 */
+  const handleLoadCloudflarePreviewStatus = useCallback(async () => {
+    const baseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
+    const user = getWorkspaceFirebaseClients().auth.currentUser;
+    if (!baseUrl || !user || user.uid !== access.uid || access.role !== "super-admin") {
+      throw new Error("検証用APIの設定または管理者権限を確認してください。");
+    }
+    return loadCloudflarePreviewDeploymentStatus(baseUrl, await user.getIdToken());
+  }, [access.uid, access.role]);
+
+  /** 再試行は既存の公開候補だけに対して行い、端末変更を混ぜません。 */
+  async function handleRetryCloudflarePreview(revision: number, onProgress: (message: string) => void) {
+    assertCanManageGlobal();
+    const baseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
+    const user = getWorkspaceFirebaseClients().auth.currentUser;
+    if (!baseUrl || !user || user.uid !== access.uid) {
+      throw new Error("検証用APIの設定または管理者ログインを確認してください。");
+    }
+    setIsBusy(true);
+    setError("");
+    try {
+      onProgress("保存済み公開候補を配信しています…");
+      const state = await deployCloudflarePreviewPublication(baseUrl, await user.getIdToken(), revision);
+      if (state.status !== "published") {
+        throw new Error("公開が完了していません。公開状態を確認してください。");
+      }
+      onProgress(`公開リビジョン ${revision} の配信が完了しました。`);
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "公開の再試行に失敗しました。");
       throw caughtError;
     } finally {
       setIsBusy(false);
@@ -1090,6 +1144,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     handleRepublishTournamentStaticData,
     handlePublishStaticData,
     handleSaveCloudflarePreview,
+    handleLoadCloudflarePreviewStatus,
+    handleRetryCloudflarePreview,
     openTournament,
     openResults,
   };
