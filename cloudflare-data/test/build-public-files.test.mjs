@@ -153,3 +153,18 @@ test("全体公開リビジョンがない場合は公開候補を生成しな�
     /公開リビジョン/,
   );
 });
+
+test("試合別レート変動は暗号化領域だけに格納され、復号結果が一致する", async () => {
+  const input = structuredClone(snapshot);
+  input["rating-changes-by-match"] = { "m-1": { "0001": 12.3, "0002": -12.3 } };
+  const { data } = await buildTournamentAsset(input, keys);
+  assert.equal(Object.hasOwn(data["public-data"], "rating-changes-by-match"), false);
+  const encrypted = data["private-data"];
+  const key = await webcrypto.subtle.importKey("raw", Buffer.from(keyBase64, "base64"), "AES-GCM", false, ["decrypt"]);
+  const plaintext = await webcrypto.subtle.decrypt(
+    { name: "AES-GCM", iv: Buffer.from(encrypted.iv, "base64") },
+    key, Buffer.from(encrypted.ciphertext, "base64"),
+  );
+  const decoded = JSON.parse(new TextDecoder().decode(plaintext));
+  assert.deepEqual(decoded["rating-changes-by-match"], input["rating-changes-by-match"]);
+});
