@@ -58,11 +58,11 @@ function mockEnvironment(role = "admin") {
     FIREBASE_PROJECT_ID: "beyrate-prod",
     ALLOWED_ORIGINS: "https://beyrate-admin.pages.dev",
     TOURNAMENT_R2: {
-      async put(key, text) { saved.set(key, text); },
+      async put(key, text) { saved.set(key, text); return {}; },
       async get(key) {
         const text = saved.get(key);
         if (!text) return null;
-        return { async json() { return JSON.parse(text); } };
+        return { etag: text, async json() { return JSON.parse(text); } };
       },
     },
   };
@@ -75,6 +75,12 @@ function mockEnvironment(role = "admin") {
       return Response.json({ fields: {
         enabled: { booleanValue: true },
         role: { stringValue: role },
+      } });
+    }
+    if (String(url).includes("/private-config/private-data")) {
+      return Response.json({ fields: {
+        "active-key-id": { stringValue: "test-key" },
+        keys: { mapValue: { fields: { "test-key": { stringValue: Buffer.alloc(32, 17).toString("base64") } } } },
       } });
     }
     return new Response(null, { status: 404 });
@@ -139,6 +145,60 @@ test("偽造IDトークンを拒否する", async () => {
     ), storage.env);
     assert.equal(response.status, 401);
     assert.equal(storage.saved.size, 0);
+  } finally {
+    storage.restore();
+  }
+});
+
+test("通常管理者は全体公開候補を作成できない", async () => {
+  const storage = mockEnvironment();
+  try {
+    const response = await worker.fetch(new Request("https://preview.workers.dev/api/preview/publications", {
+      method: "POST",
+      headers: { authorization: "Bearer " + makeToken() },
+      body: "{}",
+    }), storage.env);
+    assert.equal(response.status, 403);
+    assert.equal(storage.saved.size, 0);
+  } finally {
+    storage.restore();
+  }
+});
+
+test("スーパー管理者は保存済み大会から公開候補を生成できる", async () => {
+  const storage = mockEnvironment("super-admin");
+  try {
+    const headers = { authorization: "Bearer " + makeToken(), "content-type": "application/json" };
+    const base = "https://preview.workers.dev/api/preview/";
+    const saved = await worker.fetch(new Request(base + "snapshots", {
+      method: "POST", headers, body: JSON.stringify(fixture),
+    }), storage.env);
+    assert.equal(saved.status, 201);
+    const { id } = await saved.json();
+    const body = JSON.stringify({
+      "expected-revision": 0,
+      "snapshot-ids": [id],
+      masters: {
+        players: { players: [{ "player-id": "0001", "public-name": "選手A", "is-active": true, "login-id": "secret" }] },
+        parts: { parts: [] },
+        notices: { notices: [] },
+      },
+    });
+    const result = await worker.fetch(new Request(base + "publications", {
+      method: "POST", headers, body,
+    }), storage.env);
+    assert.equal(result.status, 201);
+    const candidate = await result.json();
+    assert.equal(candidate.revision, 1);
+    assert.equal(candidate.status, "staged");
+    const record = JSON.parse(storage.saved.get(candidate["candidate-key"]));
+    assert.deepEqual(record["snapshot-ids"], [id]);
+    const players = JSON.parse(record.files["/data/players.json"]).players;
+    assert.equal(Object.hasOwn(players[0], "login-id"), false);
+    const conflict = await worker.fetch(new Request(base + "publications", {
+      method: "POST", headers, body,
+    }), storage.env);
+    assert.equal(conflict.status, 409);
   } finally {
     storage.restore();
   }
