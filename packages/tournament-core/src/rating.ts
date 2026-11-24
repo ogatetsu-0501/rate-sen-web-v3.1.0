@@ -34,7 +34,7 @@ function ratingSeason(heldOn: string): string {
  * 最終参加からの経過日数で、月単位のRD不確実性を次の参加直前に反映します。
  * 大会数に依存しないため、遠方での大会開催に影響されません。
  */
-function applyInactivityDeviation(state: RatingState, elapsedDays: number): RatingState {
+export function applyInactivityDeviation(state: RatingState, elapsedDays: number): RatingState {
   const periods = Math.max(0, elapsedDays) / INACTIVITY_PERIOD_DAYS;
   const increase = RATING_SCALE * state.volatility * MONTHLY_RD_MULTIPLIER;
   const nextDeviation = Math.sqrt(state.deviation ** 2 + periods * increase ** 2);
