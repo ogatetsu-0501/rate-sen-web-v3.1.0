@@ -40,14 +40,14 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - `apps/workspace-web/src/lib/workspaceStore.ts`、`types/workspaceType.ts`：IndexedDBに`rating-replay-history`を保持。
 - `cloudflare-data/publication-store.mjs`：R2不変候補とETag参照更新。候補に`rating-replay-history`保存可能。保存候補と別に`published-candidate-key`を保持。
 - `cloudflare-data/publication-deployment.mjs`：配信確認成功時に`published-revision`と`published-candidate-key`を同時更新。状態はempty/staged/publishing/published/failed/activation-uncertain。
-- `cloudflare-data/rating-history.mjs`：計算履歴の形式・大会順序・リセット形式検証、公開済みrevisionの履歴取得、旧R2スナップショット読み取り。**旧データの通常履歴への変換は未実装**。
+- `cloudflare-data/rating-history.mjs`：計算履歴の形式・大会順序・リセット形式検証、公開済みrevisionの履歴取得、旧R2スナップショット読み取り。旧履歴の変換関数は実装済み、実原本の照合と永続化は未完了。
 - `cloudflare-data/publication-api.mjs`：スーパー管理者の候補生成、全大会原本欠落防止、暗号化、公開選手マスター整形、履歴が送られた場合の整合性検証。
 - `cloudflare-data/worker.mjs`：Firebase認証・管理者権限確認、原本保存、候補生成、配信、担当大会変更申請、**GET /api/preview/rating-history?revision=N**（認証済み管理者用）。
 - `apps/workspace-web/src/features/publish/types.ts`、`lib/cloudflarePreviewPublisher.ts`、`app/useWorkspaceController.ts`：管理端末の`rating-replay-history`を公開候補POSTに送信する接続を追加。
 - `cloudflare-data/scoped-publication.mjs`、`tournament-proposals.mjs`：通常管理者の担当大会変更申請・原本統合の基盤。**自動公開APIへ未接続**。
 - `cloudflare-data/build-public-files.mjs`：v2大会JSON生成、暗号化、公開一覧。
 - `cloudflare-data/static-assets-upload.mjs`、`static-assets-deployment.mjs`：Direct Upload、差分ハッシュ、Worker版作成・切替（モックテストあり、実環境未検証）。
-- `apps/workspace-web/src/lib/publishedWorkspace.ts`：v1/v2大会復元。ただし`rating-replay-history`の復元が未接続、`reconstructBundle`で試合別レート変動の復元漏れを確認。
+- `apps/workspace-web/src/lib/publishedWorkspace.ts`：v1/v2大会復元。履歴取得は管理画面側に接続済み。試合別レート変動の復元漏れも修正済み。
 - `apps/public-web/src/lib/publicData.ts`、`privateTournamentData.ts`：v1/v2読み込みと復号。
 
 ## 直近の実施内容と検証
@@ -128,6 +128,13 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - `deafde0` で旧スナップショットの開催日と大会原本の開催日が一致すること、および大会revisionが正の整数であることを必須化。`fc692b0` で日付不一致拒否テストを追加。
 - 旧原本にはrevisionが保存されているか未確認のため、今回の検証は旧revisionとの一致を保証するものではない。実R2原本の照合と共通形式への一度限りの保存は未完了。
 - 次は実R2の読み取り専用エクスポートを取得し、原本メタデータと全状態を照合する。通常APIに旧形式変換を組み込まない。今回のCIは未確認。本番変更なし。
+
+## 2026-11-24 最新確認：実原本取得待ち
+
+- HEAD `eccb784` の全体CI・Cloudflare専用CIはともに成功。
+- 現在の接続ツールには非公開R2の直接読み取り機能がない。実原本を推測して移行しない。
+- Windowsの既存認証済みWrangler環境で `npx wrangler r2 object get beyrate-tournament-data/data/seasons/legacy.json --remote --file legacy.json` と `npx wrangler r2 object get beyrate-tournament-data/data/seasons/legacy-rating-snapshots.json --remote --file legacy-rating-snapshots.json` を実行し、読み取り専用のローカルコピーを取得する。認証情報は共有不要。原本に個人情報が含まれる場合は共有前に確認する。
+- 実データ未取得のため変換実行・R2保存は未実施。今回の変更は引き継ぎ整理のみ。
 
 ## 次回の具体的な順序
 
