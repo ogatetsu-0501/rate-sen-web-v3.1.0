@@ -1,4 +1,4 @@
-import type { CloudflarePreviewPublicationInput, CloudflarePreviewPublicationResult, CloudflarePreviewSaveResult, CloudflarePreviewSnapshot } from "@workspace/features/publish/types";
+import type { CloudflarePreviewDeploymentStatus, CloudflarePreviewPublicationInput, CloudflarePreviewPublicationResult, CloudflarePreviewSaveResult, CloudflarePreviewSnapshot } from "@workspace/features/publish/types";
 
 /** APIの設定と認証情報を検証し、後続のリクエストで共通利用します。 */
 function validateConnection(apiBaseUrl: string, idToken: string): string {
@@ -114,4 +114,63 @@ export async function stageCloudflarePreviewPublication(
   }
   onProgress(`公開候補リビジョン ${result.revision} をR2に確定しました（サイト未反映）。`);
   return result;
+}
+
+/** 配信状態と公開番号の整合性を検証します。 */
+function parseDeploymentStatus(value: unknown): CloudflarePreviewDeploymentStatus {
+  const state = value as Partial<CloudflarePreviewDeploymentStatus> | null;
+  const revision = state?.revision;
+  const published = state?.["published-revision"];
+  const hasValidRevision = typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 0
+    && typeof published === "number" && Number.isSafeInteger(published) && published >= 0 && published <= revision;
+  const hasValidStatus = !!state?.status && ["empty", "staged", "publishing", "published", "failed", "activation-uncertain"].includes(state.status);
+  if (!state || !hasValidRevision || !hasValidStatus || typeof state["updated-at"] !== "string"
+    || typeof state["error-code"] !== "string") {
+    throw new Error("公開状態の応答が不正です。");
+  }
+  if (state.status === "published" && published !== revision) {
+    throw new Error("公開済みリビジョンが一致しません。");
+  }
+  return state as CloudflarePreviewDeploymentStatus;
+}
+
+/** 再読み込み時もR2の状態を表示し、端末の基準リビジョンは変更しません。 */
+export async function loadCloudflarePreviewDeploymentStatus(
+  apiBaseUrl: string,
+  idToken: string,
+): Promise<CloudflarePreviewDeploymentStatus> {
+  const baseUrl = validateConnection(apiBaseUrl, idToken);
+  const response = await fetch(`${baseUrl}/api/preview/publications`, {
+    headers: { authorization: `Bearer ${idToken}` }, cache: "no-store",
+  });
+  if (!response.ok) throw new Error(`公開状態を取得できませんでした (HTTP ${response.status})。`);
+  return parseDeploymentStatus(await response.json());
+}
+
+/** 保存済み候補を配信します。再試行でも同じ番号を指定します。 */
+export async function deployCloudflarePreviewPublication(
+  apiBaseUrl: string,
+  idToken: string,
+  revision: number,
+): Promise<CloudflarePreviewDeploymentStatus> {
+  const baseUrl = validateConnection(apiBaseUrl, idToken);
+  const isValidRevision = Number.isSafeInteger(revision) && revision >= 1;
+  if (!isValidRevision) throw new Error("公開リビジョンが不正です。");
+  const response = await fetch(`${baseUrl}/api/preview/publications/deploy`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${idToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ revision }),
+  });
+  if (response.status === 409) throw new Error("公開処理が競合しています。公開状態を確認してください。");
+  if (!response.ok && response.status !== 503) {
+    throw new Error(`公開処理に失敗しました (HTTP ${response.status})。`);
+  }
+  const body = await response.json();
+  if (!response.ok && !body?.status) {
+    throw new Error("プレビュー配信が無効、または配信設定を確認できません。");
+  }
+  const state = parseDeploymentStatus(body);
+  if (state.revision !== revision) throw new Error("配信対象リビジョンが一致しません。");
+  if (response.ok && state.status !== "published") throw new Error("配信完了を確認できません。");
+  return state;
 }
