@@ -18,6 +18,14 @@ const masters = {
   notices: { version: 1, notices: [] },
 };
 
+// 全体の計算結果は大会とは独立した公開リビジョンで渡します。
+const publication = {
+  revision: 2,
+  "generated-at": "2026-11-24T00:00:00Z",
+  "rating-state": snapshot["rating-state"],
+  statistics: snapshot.statistics,
+};
+
 test("1大会を年月ディレクトリの1ファイルへまとめる", async () => {
   const asset = await buildTournamentAsset(snapshot, keys);
 
@@ -87,7 +95,7 @@ test("複数大会を同じ公開一覧にまとめ、各JSONを保持する", a
   older.tournament["held-on"] = "2026-10-28";
   older.tournament["tournament-name"] = "旧合成大会";
   older.tournament["participant-ids"] = ["0001", "0002"];
-  const files = await buildPreviewPublicCatalog([older, snapshot], keys, masters);
+  const files = await buildPreviewPublicCatalog([older, snapshot], keys, masters, publication);
   const index = JSON.parse(files["/data/tournaments/index.json"]);
 
   assert.equal(index.version, 2);
@@ -108,7 +116,7 @@ test("重複する大会IDは一覧の上書き前に拒否する", async () => 
   const duplicate = structuredClone(snapshot);
   duplicate.tournament.revision = 2;
   await assert.rejects(
-    () => buildPreviewPublicCatalog([snapshot, duplicate], keys, masters),
+    () => buildPreviewPublicCatalog([snapshot, duplicate], keys, masters, publication),
     /大会IDが重複/,
   );
 });
@@ -116,7 +124,32 @@ test("重複する大会IDは一覧の上書き前に拒否する", async () => 
 test("公開大会が空なら既存のデータを上書きしない", async () => {
   // 大会データが取得できなかった状態を、正常な空公開と区別します。
   await assert.rejects(
-    () => buildPreviewPublicCatalog([], keys, masters),
+    () => buildPreviewPublicCatalog([], keys, masters, publication),
     /公開対象/,
+  );
+});
+
+test("過去大会の修正後も最新の公開リビジョンの計算結果を採用する", async () => {
+  // 大会開催順と全体計算の更新順が異なるケースです。
+  const older = structuredClone(snapshot);
+  older.tournament["tournament-id"] = "older";
+  older.tournament["held-on"] = "2026-09-12";
+  older.tournament.revision = 5;
+  const recalculated = structuredClone(publication);
+  recalculated.revision = 9;
+  recalculated["rating-state"].players["0001"].rating = 1650;
+  recalculated.statistics.cumulative["match-count"] = 2;
+
+  const files = await buildPreviewPublicCatalog([snapshot, older], keys, masters, recalculated);
+  const index = JSON.parse(files["/data/tournaments/index.json"]);
+  assert.equal(index["publish-revision"], 9);
+  assert.equal(JSON.parse(files["/data/rating-state.json"]).players["0001"].rating, 1650);
+  assert.equal(JSON.parse(files["/data/statistics.json"]).cumulative["match-count"], 2);
+});
+
+test("全体公開リビジョンがない場合は公開候補を生成しない", async () => {
+  await assert.rejects(
+    () => buildPreviewPublicCatalog([snapshot], keys, masters),
+    /公開リビジョン/,
   );
 });
