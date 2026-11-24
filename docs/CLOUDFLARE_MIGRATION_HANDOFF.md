@@ -64,7 +64,7 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 ### P0：移行と復元の完成
 1. `legacy-rating-snapshots.json`の実際の内容を検証し、既存7大会の確定済みRatingStateを**再計算せず**`RatingReplayHistory`に変換する。大会ID、開催日、revision、登録日時、全大会分の状態を照合。
 2. **接続済み（CI確認待ち）**：認証付き履歴取得APIクライアントを実装し、管理画面の初回読込・明示復元・別端末復元で同じ公開revisionの大会と履歴を結び付ける。旧revision 0は変換未完了のため安全に停止する。保存候補を公開済みと混同しない。
-3. `publishedWorkspace.ts`の`rating-changes-by-match`復元漏れを修正。
+3. `publishedWorkspace.ts`の`rating-changes-by-match`復元漏れは修正済み。回帰テスト・CI確認が必要。
 4. `rating-history.mjs`のAPI/保存/取得テスト、公開候補ポインタのステージ・配信・再ステージ回帰テストを追加。
 5. 公開候補の履歴を必須化するタイミングを移行済みfixtureと整合させる。現状、履歴なし候補が残り得る。
 6. `loadPublishedRatingHistory`のrevision 0 は旧スナップショットを返すが、旧形式→履歴変換がない。旧データの復元・公開revision 0の意味を統一。
@@ -114,6 +114,13 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - `cloudflare-data/test/rating-history.test.mjs` に変換・不参加者の日付保持・原本不変・大会欠落拒否のテストを追加。
 - 変換関数はまだAPIに接続していない。実R2原本の大会メタデータ形式を確認してから、revision 0の取得経路に接続する。大会IDだけでは原本revisionの一致を保証できないため、実データ照合は未完了。
 - 前回HEAD `641b647b` のCloudflare専用CIは成功、全体CIは確認時点で実行中。今回のCIは未確認。本番変更なし。
+
+## 2026-11-24 追加修正：移行テストと復元
+
+- HEAD `34a65ea` の全体CI成功、Cloudflare専用CIは57/58成功。失敗は旧履歴変換テストで、structuredCloneが選手間の共有参照を保持したため最終参加日が上書きされた。`8f6cdc5` で選手単位の独立コピーに修正。
+- `af50d43` で `publishedWorkspace.ts` の試合別レート変動復元漏れを修正。v1/v2共通復元経路に適用。
+- ユーザー確定：旧履歴と新規履歴は移行後に完全に同一形式とし、旧形式対応は一度限りの移行処理に閉じ込める。通常運用に旧新判定を残さない。
+- 実R2原本の照合・一度限りの移行実行・共通形式の初回保存は未完了。今回修正後のCIは未確認。本番変更なし。
 
 ## 次回の具体的な順序
 
