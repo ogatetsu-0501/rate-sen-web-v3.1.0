@@ -1,3 +1,4 @@
+import { validateRatingHistory } from "./rating-history.mjs";
 import { buildPreviewPublicCatalog } from "./build-public-files.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
 
@@ -73,6 +74,15 @@ export async function preparePublication(bucket, admin, payload, loadKey) {
     throw new PublicationConflictError();
   }
   const snapshots = await loadSnapshots(bucket, ids, admin);
+  // 計算済みレートを再計算せず、履歴と大会の対応関係だけを確認します。
+  const history = payload["rating-replay-history"];
+  if (history) {
+    try {
+      validateRatingHistory(history, snapshots);
+    } catch {
+      throw new PublicationRequestError("レート履歴と確定済み大会が一致しません。");
+    }
+  }
   const first = snapshots[0];
 
   // すべて同じ管理者端末の計算結果であることを確認します。
@@ -172,5 +182,5 @@ export async function preparePublication(bucket, admin, payload, loadKey) {
       "is-rating-participant": visibleIds.has(player["management-id"]),
     }));
   }
-  return stagePublication(bucket, expectedRevision, files, ids, { "calculation-players": calculationPlayers });
+  return stagePublication(bucket, expectedRevision, files, ids, { "calculation-players": calculationPlayers, "rating-replay-history": history });
 }
