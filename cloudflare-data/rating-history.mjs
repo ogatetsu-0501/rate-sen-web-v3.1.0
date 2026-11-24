@@ -30,11 +30,13 @@ export function convertLegacyRatingHistory(legacy, snapshots) {
       if (!states[id]) throw new Error("参加選手の計算状態が不足しています。");
       lastDates.set(id, t["held-on"]);
     }
-    const players = structuredClone(states);
-    for (const [id, state] of Object.entries(players)) {
+    // 選手ごとに独立した状態を作り、共有参照による日付の上書きを防ぎます。
+    const players = Object.fromEntries(Object.entries(states).map(([id, state]) => {
+      const playerState = structuredClone(state);
       const date = lastDates.get(id);
-      if (date) state["last-participated-on"] = date;
-    }
+      if (date) playerState["last-participated-on"] = date;
+      return [id, playerState];
+    }));
     return { "event-key": JSON.stringify(["tournament", t["tournament-id"], t.revision, t["held-on"], t["created-at"]]), players };
   });
   const history = { version: 1, checkpoints, resets: [] };
