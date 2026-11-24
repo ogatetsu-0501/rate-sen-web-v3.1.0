@@ -63,7 +63,7 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 
 ### P0：移行と復元の完成
 1. `legacy-rating-snapshots.json`の実際の内容を検証し、既存7大会の確定済みRatingStateを**再計算せず**`RatingReplayHistory`に変換する。大会ID、開催日、revision、登録日時、全大会分の状態を照合。
-2. 履歴取得APIクライアントを実装し、管理画面の初回読込・明示復元・別端末復元で**同じ公開revisionの大会と履歴**を結び付ける。保存候補を公開済みと混同しない。
+2. **接続済み（CI確認待ち）**：認証付き履歴取得APIクライアントを実装し、管理画面の初回読込・明示復元・別端末復元で同じ公開revisionの大会と履歴を結び付ける。旧revision 0は変換未完了のため安全に停止する。保存候補を公開済みと混同しない。
 3. `publishedWorkspace.ts`の`rating-changes-by-match`復元漏れを修正。
 4. `rating-history.mjs`のAPI/保存/取得テスト、公開候補ポインタのステージ・配信・再ステージ回帰テストを追加。
 5. 公開候補の履歴を必須化するタイミングを移行済みfixtureと整合させる。現状、履歴なし候補が残り得る。
@@ -101,11 +101,18 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - 変更後CIは確認待ち。R2への旧スナップショット変換・初回復元接続は未完了。
 - **注意**：チェックポイントの全大会順イベント比較は差分検知に必要であり、最終参加日の算出のために毎回全大会を探す処理とは異なる。旧履歴の補完は移行時に確定させる。
 
+## 2026-11-24 追加実装：別端末の計算履歴復元
+
+- `apps/workspace-web/src/lib/cloudflarePreviewPublisher.ts`：`loadCloudflarePreviewRatingHistory` を追加。Firebase IDトークンで認証し、公開revisionを明示したGETから履歴を取得。応答revision・履歴形式を検証する。
+- `apps/workspace-web/src/app/useWorkspaceController.ts`：Cloudflare検証環境での初回ロードと明示復元に履歴取得を接続。取得失敗時は既存レートを初期値から再計算しない。Firebase版は従来どおり。
+- `packages/tournament-core/src/ratingReplay.ts`：再利用チェックポイントが手動リセットの場合、直前の最終参加日を誤って引き継がないよう修正。
+- **未完了**：公開revision 0の旧R2スナップショット変換、既存7大会の厳密照合、公開JSONからの試合別変動復元、認証付きAPIの自動テスト、CI結果確認。旧データを推測で再計算しない。
+
 ## 次回の具体的な順序
 
 1. PR #24のHEADと両CIを確認。失敗があれば先に修正。
 2. `cloudflare-data/rating-history.mjs`の公開済み候補参照・旧スナップショット変換の設計を検証。
-3. ブラウザの履歴取得クライアント、管理画面復元処理を接続。
+3. ブラウザの履歴取得クライアント、管理画面復元処理は接続済み。CIと実データ整合性を検証。
 4. `publishedWorkspace.ts`の試合別レート変動復元漏れを修正。
 5. 旧R2スナップショットの取り込みと完全性テスト。
 6. 通常管理者の公開・手動リセットを完成。
