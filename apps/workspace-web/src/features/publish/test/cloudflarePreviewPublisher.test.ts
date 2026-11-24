@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { saveCloudflarePreviewSnapshots, stageCloudflarePreviewPublication } from "@workspace/lib/cloudflarePreviewPublisher";
+import { saveCloudflarePreviewSnapshots, stageCloudflarePreviewPublication, loadCloudflarePreviewDeploymentStatus, deployCloudflarePreviewPublication } from "@workspace/lib/cloudflarePreviewPublisher";
 import type { CloudflarePreviewPublicationInput, CloudflarePreviewSnapshot } from "../types";
 
 /** テスト専用の最小データ。Worker側の完全な検証は別のNodeテストで実施します。 */
@@ -121,5 +121,46 @@ describe("Cloudflare公開候補の確定", () => {
     vi.stubGlobal("fetch", fetchMock);
     await expect(stageCloudflarePreviewPublication(endpoint, "token", input, vi.fn())).rejects.toThrow("HTTP 500");
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Cloudflare公開状態と再試行", () => {
+  const endpoint = "https://preview.example.workers.dev";
+  const state = { revision: 4, status: "published", "published-revision": 4, "updated-at": "", "error-code": "" };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("公開状態をキャッシュせず取得する", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(state));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await loadCloudflarePreviewDeploymentStatus(endpoint, "token")).toEqual(state);
+    expect(fetchMock).toHaveBeenCalledWith(endpoint + "/api/preview/publications", {
+      headers: { authorization: "Bearer token" }, cache: "no-store",
+    });
+  });
+
+  it("指定した候補の配信だけを要求する", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(state));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await deployCloudflarePreviewPublication(endpoint, "token", 4)).toEqual(state);
+    expect(fetchMock).toHaveBeenCalledWith(endpoint + "/api/preview/publications/deploy", {
+      method: "POST", headers: { authorization: "Bearer token", "content-type": "application/json" },
+      body: JSON.stringify({ revision: 4 }),
+    });
+  });
+
+  it("配信失敗時はサーバーが保持する失敗状態を返す", async () => {
+    const failed = { ...state, status: "activation-uncertain", "published-revision": 3, "error-code": "activation-check-required" };
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(failed, { status: 503 })));
+    expect(await deployCloudflarePreviewPublication(endpoint, "token", 4)).toEqual(failed);
+  });
+
+  it("公開番号の不一致と競合を拒否する", async () => {
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ...state, "published-revision": 3 }))
+      .mockResolvedValueOnce(new Response(null, { status: 409 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(deployCloudflarePreviewPublication(endpoint, "token", 4)).rejects.toThrow("公開済みリビジョン");
+    await expect(deployCloudflarePreviewPublication(endpoint, "token", 4)).rejects.toThrow("競合");
   });
 });
