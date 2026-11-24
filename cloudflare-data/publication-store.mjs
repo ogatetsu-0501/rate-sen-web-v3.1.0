@@ -27,7 +27,7 @@ export async function readPublicationHead(bucket) {
  * この段階ではStatic Assetsをデプロイしません。
  * 条件付きPUTに失敗した候補は参照されないため、既存の確定状態を壊しません。
  */
-export async function stagePublication(bucket, expectedRevision, files, snapshotIds = []) {
+export async function stagePublication(bucket, expectedRevision, files, snapshotIds = [], context = {}) {
   const hasValidRevision = Number.isSafeInteger(expectedRevision) && expectedRevision >= 0;
   if (!hasValidRevision) {
     throw new Error("基準公開リビジョンが不正です。");
@@ -70,7 +70,7 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
 
   // 候補の保存が完了してから、唯一の参照先をETagで切り替えます。
   const key = CANDIDATE_PREFIX + crypto.randomUUID() + ".json";
-  await bucket.put(key, JSON.stringify({ revision, files, "snapshot-ids": snapshotIds }), {
+  await bucket.put(key, JSON.stringify({ revision, files, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"] }), {
     httpMetadata: { contentType: "application/json" },
   });
   const onlyIf = head.etag ? { etagMatches: head.etag } : { etagDoesNotMatch: "*" };
@@ -78,6 +78,8 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     revision,
     "candidate-key": key,
     status: "staged",
+    "scoped-publisher-uid": context["scoped-publisher-uid"],
+    "proposal-id": context["proposal-id"],
     "published-revision": head.record?.["published-revision"] ?? 0,
   }), {
     onlyIf,
