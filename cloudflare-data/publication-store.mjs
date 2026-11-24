@@ -19,7 +19,7 @@ export async function readPublicationHead(bucket) {
   if (!Number.isSafeInteger(head.revision) || head.revision < 1 || !object.etag) {
     throw new Error("公開リビジョンの保存状態が不正です。");
   }
-  return { revision: head.revision, etag: object.etag, candidateKey: head["candidate-key"] };
+  return { revision: head.revision, etag: object.etag, candidateKey: head["candidate-key"], status: head.status, record: head };
 }
 
 /**
@@ -33,7 +33,7 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     throw new Error("基準公開リビジョンが不正です。");
   }
   const head = await readPublicationHead(bucket);
-  if (head.revision !== expectedRevision) {
+  if (head.revision !== expectedRevision || head.status === "publishing" || head.status === "activation-uncertain") {
     throw new PublicationConflictError();
   }
 
@@ -78,6 +78,7 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     revision,
     "candidate-key": key,
     status: "staged",
+    "published-revision": head.record?.["published-revision"] ?? 0,
   }), {
     onlyIf,
     httpMetadata: { contentType: "application/json" },
@@ -86,4 +87,16 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     throw new PublicationConflictError();
   }
   return { revision, "candidate-key": key, status: "staged" };
+}
+
+/** 同じ管理レコードのETagで状態を更新し、候補作成と配信を排他制御します。 */
+export async function updatePublicationState(bucket, head, changes) {
+  if (!head.etag || !head.record) throw new PublicationConflictError();
+  const record = { ...head.record, ...changes, "updated-at": new Date().toISOString() };
+  const result = await bucket.put(CURRENT_KEY, JSON.stringify(record), {
+    onlyIf: { etagMatches: head.etag },
+    httpMetadata: { contentType: "application/json" },
+  });
+  if (!result) throw new PublicationConflictError();
+  return readPublicationHead(bucket);
 }
