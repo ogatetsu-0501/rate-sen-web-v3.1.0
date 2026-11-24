@@ -63,6 +63,7 @@ export async function deployPublication(bucket, config, revision, operations = D
     head = await updatePublicationState(bucket, head, {
       status: "published", phase: "complete",
       "published-revision": revision,
+      "published-candidate-key": head.candidateKey,
       "deployment-id": active.deploymentId,
       "version-id": active.versionId,
       "error-code": "",
