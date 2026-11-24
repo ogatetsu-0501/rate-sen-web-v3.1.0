@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createPreviewAssetVersion, activatePreviewAssetVersion } from "../static-assets-deployment.mjs";
+
+const config = { accountId: "a".repeat(32), apiToken: "mock-token" };
+const oldVersion = "00000000-0000-4000-8000-000000000001";
+const oldDeployment = "00000000-0000-4000-8000-000000000002";
+const newVersion = "00000000-0000-4000-8000-000000000003";
+const newDeployment = "00000000-0000-4000-8000-000000000004";
+const files = { "/data/players.json": '{"players":[]}' };
+const success = result => Response.json({ success: true, result });
+
+// 配信中の版とAPI応答を模擬します。実環境には接続しません。
+function createMock() {
+  const calls = [];
+  const base = {
+    id: oldVersion,
+    main_module: "worker.mjs",
+    modules: [
+      { name: "worker.mjs", content_type: "application/javascript+module", content_base64: "ZXhwb3J0IHt9" },
+      { name: "_headers", content_type: "text/plain", content_base64: "Y29ycw==" },
+    ],
+    compatibility_date: "2026-11-20",
+    bindings: ["TOURNAMENT_R2", "FIREBASE_PROJECT_ID", "ALLOWED_ORIGINS", "CF_API_TOKEN"].map(name => ({ name })),
+    assets: { config: { run_worker_first: ["/api/*"], not_found_handling: "none" } },
+  };
+  const state = { versionId: oldVersion, deploymentId: oldDeployment, percentage: 100 };
+  async function fetcher(url, options) {
+    calls.push({ url, options });
+    if (url.endsWith("/deployments") && options.method === "GET") {
+      return success({ deployments: [{ id: state.deploymentId, versions: [{ version_id: state.versionId, percentage: state.percentage }] }] });
+    }
+    if (url.includes("/versions/") && options.method === "GET") return success(base);
+    if (url.endsWith("/assets-upload-session")) return success({ jwt: "asset-token", buckets: [] });
+    if (url.endsWith("/versions?deploy=false")) return success({ id: newVersion });
+    if (url.endsWith("/deployments") && options.method === "POST") return success({ id: newDeployment });
+    throw new Error("Unexpected request");
+  }
+  return { calls, base, state, fetcher };
+}
+
+test("既存コードと全バインディングを継承して未配信の版を作成する", async () => {
+  const mock = createMock();
+  const result = await createPreviewAssetVersion(config, files, 7, mock.fetcher);
+  assert.equal(result.versionId, newVersion);
+  assert.equal(result.previousVersionId, oldVersion);
+  assert.equal(mock.calls.length, 4);
+  const body = JSON.parse(mock.calls.at(-1).options.body);
+  assert.deepEqual(body.modules, mock.base.modules);
+  assert.deepEqual(body.bindings, mock.base.bindings.map(binding => ({ name: binding.name, type: "inherit", version_id: oldVersion })));
+  assert.deepEqual(body.assets.config, mock.base.assets.config);
+  assert.equal(body.assets.jwt, "asset-token");
+  assert.equal(mock.calls.some(call => call.url.endsWith("/deployments") && call.options.method === "POST"), false);
+});
+
+test("基準版に必要な設定がなければアップロード前に停止する", async () => {
+  const mock = createMock();
+  mock.base.bindings = [];
+  await assert.rejects(() => createPreviewAssetVersion(config, files, 7, mock.fetcher), /不足/);
+  assert.equal(mock.calls.length, 2);
+});
+
+test("段階配信中は更新を停止する", async () => {
+  const mock = createMock();
+  mock.state.percentage = 50;
+  await assert.rejects(() => createPreviewAssetVersion(config, files, 7, mock.fetcher), /単一/);
+  assert.equal(mock.calls.length, 1);
+});
+
+test("基準版が変化したら配信切り替えを拒否する", async () => {
+  const mock = createMock();
+  const prepared = await createPreviewAssetVersion(config, files, 7, mock.fetcher);
+  mock.state.deploymentId = newDeployment;
+  await assert.rejects(() => activatePreviewAssetVersion(config, prepared, mock.fetcher), /変更/);
+  assert.equal(mock.calls.length, 5);
+});
+
+test("基準版が一致する場合だけ新しい版を100%配信する", async () => {
+  const mock = createMock();
+  const prepared = await createPreviewAssetVersion(config, files, 7, mock.fetcher);
+  const result = await activatePreviewAssetVersion(config, prepared, mock.fetcher);
+  assert.deepEqual(result, { deploymentId: newDeployment, versionId: newVersion });
+  assert.deepEqual(JSON.parse(mock.calls.at(-1).options.body), {
+    strategy: "percentage",
+    versions: [{ version_id: newVersion, percentage: 100 }],
+  });
+});
