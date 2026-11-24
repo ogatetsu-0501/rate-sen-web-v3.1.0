@@ -3,6 +3,7 @@ import { validateSnapshot, buildPreviewStatistics } from "./validate.mjs";
 import { assertGlobalPublisher, preparePublication, loadPublicationKey, PublicationRequestError } from "./publication-api.mjs";
 import { readPublicationHead, PublicationConflictError } from "./publication-store.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "./tournament-proposals.mjs";
+import { deployPublication, publicDeploymentStatus } from "./publication-deployment.mjs";
 
 /**
  * プレビュー用Data Worker。
@@ -120,7 +121,7 @@ export default {
       if (url.pathname === "/api/preview/publications" && request.method === "GET") {
         assertGlobalPublisher(admin);
         const head = await readPublicationHead(env.TOURNAMENT_R2);
-        return respond(request, env, { revision: head.revision });
+        return respond(request, env, publicDeploymentStatus(head));
       }
       if (url.pathname === "/api/preview/publications" && request.method === "POST") {
         assertGlobalPublisher(admin);
@@ -132,6 +133,23 @@ export default {
         const result = await preparePublication(env.TOURNAMENT_R2, admin, JSON.parse(source),
           () => loadPublicationKey(token, env.FIREBASE_PROJECT_ID));
         return respond(request, env, result, 201);
+      }
+      // 実配信は設定済みのプレビュー環境でのみ明示的に実行します。
+      if (url.pathname === "/api/preview/publications/deploy" && request.method === "POST") {
+        assertGlobalPublisher(admin);
+        if (env.ENABLE_PREVIEW_DEPLOYMENT !== "true") {
+          return respond(request, env, { error: "プレビュー配信は無効です。" }, 503);
+        }
+        const payload = await request.json();
+        const isValidRevision = Number.isSafeInteger(payload?.revision) && payload.revision >= 1;
+        if (!isValidRevision) {
+          return respond(request, env, { error: "公開リビジョンが不正です。" }, 400);
+        }
+        const status = await deployPublication(env.TOURNAMENT_R2, {
+          accountId: env.CF_ACCOUNT_ID, apiToken: env.CF_API_TOKEN,
+        }, payload.revision);
+        const isPublished = status.status === "published";
+        return respond(request, env, status, isPublished ? 200 : 503);
       }
       // 通常管理者は担当大会だけ申請し、全体計算結果を直接送信できません。
       if (url.pathname === "/api/preview/tournament-proposals" && request.method === "POST") {
