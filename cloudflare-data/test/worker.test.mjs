@@ -103,8 +103,8 @@ test("未認証ユーザーはR2の書き込みができない", async () => {
   }
 });
 
-test("管理者は合成データを保存でき、統計だけ取得できる", async () => {
-  const storage = mockEnvironment();
+test("スーパー管理者は合成データを保存でき、統計だけ取得できる", async () => {
+  const storage = mockEnvironment("super-admin");
   try {
     const token = makeToken();
     const base = "https://preview.workers.dev/api/preview/snapshots";
@@ -200,6 +200,21 @@ test("スーパー管理者は保存済み大会から公開候補を生成で�
       method: "POST", headers, body,
     }), storage.env);
     assert.equal(conflict.status, 409);
+  } finally {
+    storage.restore();
+  }
+});
+
+test("通常管理者は全体スナップショットを保存できない", async () => {
+  const storage = mockEnvironment();
+  try {
+    const response = await worker.fetch(new Request("https://preview.workers.dev/api/preview/snapshots", {
+      method: "POST",
+      headers: { authorization: "Bearer " + makeToken() },
+      body: JSON.stringify(fixture),
+    }), storage.env);
+    assert.equal(response.status, 403);
+    assert.equal(storage.saved.size, 0);
   } finally {
     storage.restore();
   }
