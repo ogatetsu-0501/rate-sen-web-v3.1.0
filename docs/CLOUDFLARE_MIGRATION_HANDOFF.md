@@ -108,6 +108,13 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - `packages/tournament-core/src/ratingReplay.ts`：再利用チェックポイントが手動リセットの場合、直前の最終参加日を誤って引き継がないよう修正。
 - **未完了**：公開revision 0の旧R2スナップショット変換、既存7大会の厳密照合、公開JSONからの試合別変動復元、認証付きAPIの自動テスト、CI結果確認。旧データを推測で再計算しない。
 
+## 2026-11-24 追加実装：旧履歴変換
+
+- `cloudflare-data/rating-history.mjs` に `convertLegacyRatingHistory(legacy, snapshots)` を追加。検証済み旧形式と大会IDの件数・参加者状態を照合し、開催日順に最終参加日を補完する。元のレート数値と原本は変更しない。
+- `cloudflare-data/test/rating-history.test.mjs` に変換・不参加者の日付保持・原本不変・大会欠落拒否のテストを追加。
+- 変換関数はまだAPIに接続していない。実R2原本の大会メタデータ形式を確認してから、revision 0の取得経路に接続する。大会IDだけでは原本revisionの一致を保証できないため、実データ照合は未完了。
+- 前回HEAD `641b647b` のCloudflare専用CIは成功、全体CIは確認時点で実行中。今回のCIは未確認。本番変更なし。
+
 ## 次回の具体的な順序
 
 1. PR #24のHEADと両CIを確認。失敗があれば先に修正。
