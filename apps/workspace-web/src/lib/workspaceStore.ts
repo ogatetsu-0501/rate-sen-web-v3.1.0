@@ -39,7 +39,10 @@ function normalizeStoredWorkspace(stored: Partial<WorkspaceData>): WorkspaceData
   if (hasInvalidCollections) {
     throw new Error("端末内の大会下書きが破損しています。保存値は変更していません。");
   }
+  const revision = stored["cloudflare-preview-revision"];
+  const isValidRevision = typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 0;
   return {
+    ...(isValidRevision ? { "cloudflare-preview-revision": revision } : {}),
     players: stored.players as WorkspaceData["players"],
     tournaments: stored.tournaments as WorkspaceData["tournaments"],
     notices: stored.notices ?? [],
