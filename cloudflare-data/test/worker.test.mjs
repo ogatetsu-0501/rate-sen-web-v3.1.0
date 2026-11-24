@@ -180,6 +180,7 @@ test("スーパー管理者は保存済み大会から公開候補を生成で�
       "snapshot-ids": [id],
       masters: {
         players: { players: [{ "player-id": "0001", "public-name": "選手A", "is-active": true, "login-id": "secret" }] },
+        "rating-participant-ids": ["0001"],
         parts: { parts: [] },
         notices: { notices: [] },
       },
