@@ -20,6 +20,7 @@ import type {
 import {
   buildPreliminarySchedule,
   buildPublicRatingStateData,
+  buildPublicPlayersData,
   buildStaticDataFiles,
   derivePlacements,
   nextFinalsMatch,
@@ -32,7 +33,7 @@ import {
   loadCommittedPlayers,
 } from "@workspace/lib/firebase";
 import { deployStaticDataToHosting } from "@workspace/lib/hostingPublisher";
-import { saveCloudflarePreviewSnapshots } from "@workspace/lib/cloudflarePreviewPublisher";
+import { stageCloudflarePreviewPublication } from "@workspace/lib/cloudflarePreviewPublisher";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase";
 
 import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
@@ -141,6 +142,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
             tournaments: initial.data.tournaments,
             notices: initial.data.notices,
             "rating-state": initial.data["rating-state"],
+            "cloudflare-preview-revision": initial.data["cloudflare-preview-revision"],
           };
         }
       }
@@ -834,6 +836,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         tournaments: published.tournaments,
         notices: published.notices,
         "rating-state": published["rating-state"],
+        "cloudflare-preview-revision": published["cloudflare-preview-revision"],
       };
 
       replacePartsDraftFromPublished(publishedParts);
@@ -975,6 +978,9 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     if (!baseUrl) {
       throw new Error("Cloudflare検証用APIのURLが未設定です。");
     }
+    if (!partsData) {
+      throw new Error("パーツマスターを読み込めていません。");
+    }
     if (!statisticsDraft || statisticsDraft["source-key"] !== currentStatisticsSourceKey) {
       throw new Error("最新の公開用統計を生成してからCloudflare検証用R2へ保存してください。");
     }
@@ -1006,7 +1012,21 @@ export function useWorkspaceController(access: WorkspaceAccess) {
           "rating-state": ratingState,
           statistics: statisticsDraft.data,
         }));
-      await saveCloudflarePreviewSnapshots(baseUrl, token, snapshots, onProgress);
+      // 旧Firebase版からの初回移行だけ基準0を使います。
+      // 以降は保存・復元した基準番号を維持し、現在値で勝手に上書きしません。
+      const result = await stageCloudflarePreviewPublication(baseUrl, token, {
+        "expected-revision": data["cloudflare-preview-revision"] ?? 0,
+        snapshots,
+        masters: {
+          players: buildPublicPlayersData(publishData.players),
+          parts: partsData,
+          notices: buildNoticesData(publishData.notices),
+          "rating-participant-ids": publishData.players
+            .filter(player => player["is-rating-participant"])
+            .map(player => player["management-id"]),
+        },
+      }, onProgress);
+      setData(current => ({ ...current, "cloudflare-preview-revision": result.revision }));
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "Cloudflare検証用R2へ保存できませんでした。");
       throw caughtError;
