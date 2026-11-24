@@ -1030,6 +1030,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
           players: buildPublicPlayersData(publishData.players),
           parts: partsData,
           notices: buildNoticesData(publishData.notices),
+          "calculation-players": publishData.players.map(player => ({
+            "management-id": player["management-id"],
+            "created-at": player["created-at"],
+          })),
           "rating-participant-ids": publishData.players
             .filter(player => player["is-rating-participant"])
             .map(player => player["management-id"]),
