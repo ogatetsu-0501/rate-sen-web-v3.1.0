@@ -3,6 +3,7 @@ import type {
   NoticeEntry,
   PlayerRecord,
   RatingStateDocument,
+  RatingReplayHistory,
   TournamentRecord,
 } from "@shared/types";
 
@@ -18,6 +19,8 @@ export interface WorkspaceData {
   tournaments: TournamentBundle[];
   notices: NoticeEntry[];
   "rating-state": RatingStateDocument | null;
+  /** 保存済みの大会終了時レートと手動リセット履歴です。 */
+  "rating-replay-history"?: RatingReplayHistory;
   /** 下書きが基準にしているCloudflare検証用公開リビジョンです。 */
   "cloudflare-preview-revision"?: number;
 }
