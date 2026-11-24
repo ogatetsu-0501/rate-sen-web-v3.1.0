@@ -35,7 +35,15 @@ export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMa
     canReuse = canReuse && checkpoint?.["event-key"] === event.key;
     if (canReuse) {
       // 移行時に確定した状態をそのまま引き継ぎます。
+      const previousStates = states;
       states = structuredClone(checkpoint.players);
+      // 移行前のチェックポイントには最終参加日がないため、直前の値を引き継ぎます。
+      for (const [id, state] of Object.entries(states)) {
+        const previousDate = previousStates[id]?.["last-participated-on"];
+        if (!state["last-participated-on"] && previousDate) {
+          states[id] = { ...state, "last-participated-on": previousDate };
+        }
+      }
       // 既存履歴に日付が未保存の場合も、補完後の状態をチェックポイントへ残します。
     } else if ("reset" in event) {
       states = Object.fromEntries(players.map(player => [player["management-id"], createInitialRatingState()]));
