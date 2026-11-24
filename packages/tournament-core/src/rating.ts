@@ -183,7 +183,7 @@ export function calculateTournamentRatingPeriod(
 export function recalculateRatings(
   players: PlayerRecord[],
   tournamentsWithMatches: TournamentWithMatches[],
-): RatingCalculation & { "public-ratings-by-tournament": Record<string, PublicTournamentRating[]> } {
+): RatingCalculation {
   const finalizedTournaments = tournamentsWithMatches
     .filter(({ tournament }) => !!tournament["finalized-at"])
     .sort((left, right) => {
