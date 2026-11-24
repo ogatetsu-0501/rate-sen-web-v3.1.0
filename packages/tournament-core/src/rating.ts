@@ -183,7 +183,7 @@ export function calculateTournamentRatingPeriod(
 export function recalculateRatings(
   players: PlayerRecord[],
   tournamentsWithMatches: TournamentWithMatches[],
-): RatingCalculation {
+): RatingCalculation & { "public-ratings-by-tournament": Record<string, PublicTournamentRating[]> } {
   const finalizedTournaments = tournamentsWithMatches
     .filter(({ tournament }) => !!tournament["finalized-at"])
     .sort((left, right) => {
@@ -205,6 +205,7 @@ export function recalculateRatings(
   const lastParticipationByPlayer = new Map<string, string>();
   const tournamentResults: RatingCalculation["tournament-results"] = {};
   const snapshots: RatingCalculation["snapshots"] = {};
+  const publicRatingsByTournament: Record<string, PublicTournamentRating[]> = {};
 
   for (const { tournament, matches } of finalizedTournaments) {
     const nextSeason = ratingSeason(tournament["held-on"]);
@@ -250,6 +251,7 @@ export function recalculateRatings(
       states = result["next-states"];
     }
     tournamentResults[tournament["tournament-id"]] = result["tournament-result"];
+    publicRatingsByTournament[tournament["tournament-id"]] = result["public-ratings"];
     snapshots[tournament["tournament-id"]] = Object.fromEntries(
       Object.entries(states).map(([playerId, state]) => [playerId, copyState(state)]),
     );
@@ -258,6 +260,7 @@ export function recalculateRatings(
   return {
     "current-states": states,
     "tournament-results": tournamentResults,
+    "public-ratings-by-tournament": publicRatingsByTournament,
     snapshots,
   };
 }
