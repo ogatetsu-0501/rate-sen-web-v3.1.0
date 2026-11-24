@@ -3,7 +3,7 @@ import { uploadPreviewAssets } from "./static-assets-upload.mjs";
 const SCRIPT_NAME = "beyrate-data-preview";
 const API_ROOT = "https://api.cloudflare.com/client/v4";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const REQUIRED_BINDINGS = ["TOURNAMENT_R2", "FIREBASE_PROJECT_ID", "ALLOWED_ORIGINS"];
+const REQUIRED_BINDINGS = ["TOURNAMENT_R2", "FIREBASE_PROJECT_ID", "ALLOWED_ORIGINS", "CF_ACCOUNT_ID", "CF_API_TOKEN"];
 const VERSION_SETTINGS = ["compatibility_date", "compatibility_flags", "limits", "placement", "usage_model"];
 
 /** Cloudflareの応答本文や認証情報をエラーに含めない共通クライアントです。 */
@@ -84,6 +84,7 @@ export async function createPreviewAssetVersion(config, files, revision, fetcher
   if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開リビジョンが不正です。");
   const client = createClient(config, fetcher);
   const active = await activeDeployment(client);
+  // JSON形式のバージョンAPIは旧scripts APIではなくworkers APIを使用します。
   const versionPath = "workers/" + SCRIPT_NAME + "/versions";
   const base = await client(versionPath + "/" + active.versionId + "?include=modules");
   if (base.id !== active.versionId) throw new Error("基準Workerバージョンが一致しません。");
@@ -116,6 +117,10 @@ export async function activatePreviewAssetVersion(config, prepared, fetcher = fe
   }
   const client = createClient(config, fetcher);
   const active = await activeDeployment(client);
+  // 配信要求の応答を受け取れなかった場合は、既に反映済みなら成功として復元します。
+  if (active.versionId === prepared.versionId) {
+    return { deploymentId: active.deploymentId, versionId: active.versionId };
+  }
   const isSameBase = active.versionId === prepared.previousVersionId
     && active.deploymentId === prepared.previousDeploymentId;
   if (!isSameBase) throw new Error("配信中Workerが変更されています。配信切り替えを中止しました。");
@@ -125,4 +130,9 @@ export async function activatePreviewAssetVersion(config, prepared, fetcher = fe
   });
   if (!UUID.test(result.id ?? "")) throw new Error("配信切り替えの結果を確認できません。");
   return { deploymentId: result.id, versionId: prepared.versionId };
+}
+
+/** 配信状態の照合に使用し、認証情報は返しません。 */
+export async function readActivePreviewDeployment(config, fetcher = fetch) {
+  return activeDeployment(createClient(config, fetcher));
 }
