@@ -163,7 +163,7 @@ async function reconstructPublishedData(
   ratingState: RatingStateDocument,
   noticesData: NoticesData | null,
   loadKeys: () => Promise<PrivateDataKeyDocument>,
-): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state">> {
+): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">> {
   // v2は大会別ファイルに暗号化データをまとめています。
   // インデックスの安全な相対パスだけを読み、欠落した大会は復元を停止します。
   if (indexData.version === 2) {
@@ -212,7 +212,10 @@ async function reconstructPublishedData(
       return right.tournament["held-on"].localeCompare(left.tournament["held-on"])
         || right.tournament["created-at"].localeCompare(left.tournament["created-at"]);
     });
+    const revision = indexData["publish-revision"];
+    const hasRevision = typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 1;
     return {
+      ...(hasRevision ? { "cloudflare-preview-revision": revision } : {}),
       tournaments: bundles,
       notices: noticesData?.notices ?? [],
       "rating-state": ratingState,
@@ -297,7 +300,7 @@ export async function loadInitialPublishedWorkspaceData(
 /** 端末の明示的な復元操作では公開データが揃っていない場合に失敗させます。 */
 export async function loadPublishedWorkspaceData(
   keyDocument: PrivateDataKeyDocument,
-): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state">> {
+): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">> {
   const headers = await readPublishedHeaders();
   if (!headers.index || !headers.ratingState) {
     throw new Error("復元できる公開大会データがありません。");
