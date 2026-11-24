@@ -5,6 +5,7 @@ export interface CloudflarePreviewSnapshot {
   version: 1;
   tournament: TournamentRecord;
   matches: MatchRecord[];
+  "rating-changes-by-match"?: Record<string, Record<string, number>>;
   "rating-state": RatingStateDocument;
   statistics: PublicStatisticsData;
 }
