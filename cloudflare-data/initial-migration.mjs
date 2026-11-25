@@ -13,6 +13,13 @@ export function buildInitialMigrationInput({ index, months, privateMonths, ratin
   const ids = new Set(entries.map(entry => entry["tournament-id"]));
   if (ids.size !== entries.length) throw new Error("大会一覧に重複があります。");
 
+  // 一覧にない大会が月別原本に残っている場合も、黙って欠落させません。
+  const monthIds = Object.values(months).flatMap(month => Object.keys(month.tournaments));
+  const privateIds = Object.values(privateMonths).flatMap(month => Object.keys(month.tournaments));
+  const hasMatchingIds = [monthIds, privateIds].every(list =>
+    list.length === ids.size && new Set(list).size === ids.size && list.every(id => ids.has(id)));
+  if (!hasMatchingIds) throw new Error("大会一覧と月別原本の件数が一致しません。");
+
   // 最新の原本から大会の管理情報・試合スコア・既存の派生レートを復元します。
   const snapshots = entries.map(entry => {
     const id = entry["tournament-id"];
@@ -74,6 +81,19 @@ export function buildInitialMigrationInput({ index, months, privateMonths, ratin
   // 移行専用の例外を通常運用に持ち込まず、共通履歴と大会の一致を検証します。
   validateRatingHistory(history, snapshots);
   if (history.resets.length) throw new Error("初回移行には未確認のリセット履歴を含められません。");
+  // 各時点の最終参加日は原本から照合するだけで、既存状態の再計算は行いません。
+  const tournamentsById = new Map(snapshots.map(snapshot => [snapshot.tournament["tournament-id"], snapshot.tournament]));
+  const dates = new Map();
+  for (const checkpoint of history.checkpoints) {
+    const tournament = tournamentsById.get(JSON.parse(checkpoint["event-key"])[1]);
+    for (const id of tournament["participant-ids"]) {
+      if (!checkpoint.players[id]) throw new Error("参加選手の計算状態が不足しています。");
+      dates.set(id, tournament["held-on"]);
+    }
+    const hasMatchingDates = Object.entries(checkpoint.players).every(([id, state]) =>
+      state["last-participated-on"] === dates.get(id));
+    if (!hasMatchingDates) throw new Error("計算履歴の最終参加日が一致しません。");
+  }
   const latest = history.checkpoints.at(-1);
   const latestId = JSON.parse(latest["event-key"])[1];
   const existingStates = Object.fromEntries(Object.entries(latest.players).map(([id, state]) => {
@@ -98,7 +118,8 @@ export function buildInitialMigrationInput({ index, months, privateMonths, ratin
     && Array.isArray(calculationPlayers) && calculationPlayers.length === playerIds.size
     && new Set(calculationPlayers.map(player => player["management-id"])).size === playerIds.size
     && calculationPlayers.every(player => playerIds.has(player["management-id"]) && Number.isFinite(Date.parse(player["created-at"])))
-    && Array.isArray(participants) && participants.every(id => playerIds.has(id))
+    && Array.isArray(participants) && new Set(participants).size === participants.length
+    && participants.every(id => playerIds.has(id))
     && Object.keys(latest.players).every(id => playerIds.has(id) && participants.includes(id));
   if (!hasMasters) throw new Error("最新選手マスターまたは計算対象選手の照合が必要です。");
 
