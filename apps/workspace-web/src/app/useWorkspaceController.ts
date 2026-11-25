@@ -68,7 +68,7 @@ import { parseTournamentDraft, serializeTournamentDraft } from "@workspace/featu
 import { calculateScopedTournament } from "@workspace/features/publish/scopedTournamentCalculation";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
 import { loadActiveWorkspaceDraft, deleteMatchingWorkspaceDraft, loadMasterDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
-import { draftPlayerRecord, playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
+import { draftPlayerRecord, playerDraftBaseKey, parseMasterDraft } from "@workspace/features/workspace-drafts/draftModel";
 import type { ActiveWorkspaceDraft, MasterDraftCollection, MasterDraftValue } from "@workspace/features/workspace-drafts/types";
 import type {
   TournamentBundle,
@@ -181,7 +181,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       }
 
       // パーツも正常に読み込めてから管理画面と自動保存を解放します。
-      const loadedParts = await loadPartsDraft(allowInitialParts);
+      let loadedParts = hasPreview && !allowInitialParts ? await loadPublishedPartsData() : await loadPartsDraft(allowInitialParts);
       // Cloudflare版では端末の古い大会編集よりFirestoreの一時保存を優先します。
       setActiveDraft(serverDraft);
       setDraftTokens({});
@@ -202,6 +202,37 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         setDraftTokens({ [id]: item.document["draft-token"] });
         setSelectedTournamentId(id);
         setCurrentPage("matches");
+      }
+      if (serverDraft && serverDraft["draft-kind"] !== "tournament-drafts") {
+        const kind = serverDraft["draft-kind"];
+        const id = serverDraft["target-id"];
+        const { document, value } = parseMasterDraft(serverDraft.document, id, kind);
+        if (document["base-revision"] !== (loadedData["cloudflare-preview-revision"] ?? 0)) {
+          throw new Error("一時保存の公開基準が変更されています。下書きは保持しています。");
+        }
+        if (kind !== "player-drafts" && !canManageGlobalData(access)) throw new Error("編集権限がありません。");
+        if (value.kind === "player") {
+          const original = committed.find(player => player["management-id"] === id);
+          if (playerDraftBaseKey(original) !== value["base-player-key"]) throw new Error("確定選手情報が変更されています。");
+          if ([original, value.player].some(player => !!player && !canEditPlayer(access, player))) throw new Error("選手の編集権限がありません。");
+          const players = loadedData.players.filter(player => player["management-id"] !== id);
+          if (value.player) players.push(draftPlayerRecord(value.player));
+          else if (original?.["firebase-uid"] || loadedData.tournaments.some(bundle => bundle.matches.some(match => Object.values(match).includes(id)))) throw new Error("使用済み選手は削除できません。");
+          players.sort((left, right) => left["management-id"].localeCompare(right["management-id"]));
+          loadedData = await recalculateWorkspaceInWorker({ ...loadedData, players });
+        } else if (value.kind === "parts") {
+          loadedParts = value.parts;
+        } else {
+          const notices = loadedData.notices.filter(notice => notice["notice-id"] !== id);
+          if (value.notice) notices.push(value.notice);
+          loadedData = { ...loadedData, notices: sortNotices(notices) };
+        }
+        setMasterDraftTokens({ [`${kind}:${id}`]: document["draft-token"] });
+      }
+      if (hasPreview) {
+        if (serverDraft?.["draft-kind"] === "parts-drafts") savePartsDraft(loadedParts, loadedParts["updated-at"]);
+        else replacePartsDraftFromPublished(loadedParts);
+        setPendingCredentials([]);
       }
       setCommittedPlayers(committed);
       setPublishedRatingState(currentPublishedRatingState);
@@ -318,6 +349,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   async function persistMasterDraft(kind: MasterDraftCollection, id: string, value: MasterDraftValue) {
     if (!hasPreview) throw new Error("Cloudflare版専用の一時保存です。");
     if (kind !== "player-drafts") assertCanManageGlobal();
+    if (activeDraft && (activeDraft["draft-kind"] !== kind || activeDraft["target-id"] !== id)) throw new Error("別の一時保存を確定または破棄してください。");
     const key = `${kind}:${id}`;
     const saved = await saveMasterDraft({
       uid: access.uid, collection: kind, id, value,
@@ -325,6 +357,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       expectedToken: masterDraftTokens[key],
     });
     setMasterDraftTokens(current => ({ ...current, [key]: saved["draft-token"] }));
+    setActiveDraft({ "draft-kind": kind, "target-id": id, document: saved });
   }
 
   /** 一覧にはパスワードや原本を渡さず、復元先を明示的に選択します。 */
