@@ -63,8 +63,8 @@ import {
   statisticsSourceKey,
 } from "@workspace/lib/statisticsStore";
 import { loadWorkspaceDraft, saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
-import { findTournamentDraft, loadTournamentDraft, loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
-import { parseTournamentDraft, serializeTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
+import { loadTournamentDraft, loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
+import { parseTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
 import { calculateScopedTournament } from "@workspace/features/publish/scopedTournamentCalculation";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
 import { loadActiveWorkspaceDraft, deleteMatchingWorkspaceDraft, loadMasterDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
@@ -1264,9 +1264,13 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         throw new Error("公開基準が変わりました。最新公開情報との照合が必要です。");
       }
       const original = published.data.tournaments.find(item => item.tournament["tournament-id"] === selectedTournamentId);
-      const draft = await findTournamentDraft(access.uid, selectedTournamentId);
-      const matchesDraft = !!draft && draft.document["base-revision"] === revision
-        && draft.document.payload === serializeTournamentDraft(bundle);
+      // 公開前に最新入力を固定下書きへ保存し、競合時は確定を開始しません。
+      const saved = await saveTournamentDraft({
+        uid: access.uid, bundle, baseRevision: revision,
+        expectedToken: draftTokens[selectedTournamentId],
+      });
+      setDraftTokens({ [selectedTournamentId]: saved["draft-token"] });
+      setActiveDraft({ "draft-kind": "tournament-drafts", "target-id": selectedTournamentId, document: saved });
       const token = await user.getIdToken();
       onProgress("対象大会の確定申請を送信しています…");
       const proposalId = await submitScopedTournament(baseUrl, token, {
@@ -1279,34 +1283,32 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       const input = await loadScopedTournamentCalculation(baseUrl, token, proposalId);
       const calculated = await calculateScopedTournament(input);
       const result = await commitScopedTournament(baseUrl, token, proposalId, calculated);
-      // 確定応答後だけ削除します。異なる内容・別端末の更新は残します。
-      let message = `R2確定完了 (revision ${result.revision})。サイト配信は未実施です。`;
-      if (matchesDraft && draft) {
-        try {
-          const cleanup = await deleteMatchingWorkspaceDraft({
-            uid: access.uid, collection: "tournament-drafts", id: selectedTournamentId, expected: draft.document,
-          });
-          if (cleanup !== "changed") {
-            setDraftTokens(current => Object.fromEntries(Object.entries(current).filter(([id]) => id !== selectedTournamentId)));
-          } else {
-            message += " 別端末の下書きを保持しました。";
-          }
-        } catch {
-          message += " 一時保存の削除に失敗しました。下書きを保持しています。";
-        }
-      }
-      // R2確定後の配信失敗は確定失敗と区別し、保存済み候補から再試行します。
-      setStatus(message);
+      // R2確定済みの候補を配信します。失敗時は下書きを保持して再試行に備えます。
+      const pendingMessage = `R2確定完了 (revision ${result.revision})。`;
+      setStatus(pendingMessage);
       onProgress("R2確定完了。公開サイトへ配信しています…");
       try {
         const state = await deployCloudflarePreviewPublication(baseUrl, token, result.revision);
         if (state.status !== "published") throw new Error("配信完了を確認できません。");
-        message = `公開リビジョン ${result.revision} の配信が完了しました。` + message.slice(message.indexOf("サイト配信は未実施です。") + "サイト配信は未実施です。".length);
       } catch (error) {
-        message += " 保存済み公開候補から再試行してください。";
+        setStatus(pendingMessage + " 保存済み公開候補から再試行してください。");
         setError(error instanceof Error ? error.message : "配信に失敗しました。");
+        return;
       }
-      // 他大会の下書きに新しい基準番号を付けないため、端末全体のrevisionは変更しません。
+      // 配信成功後だけ、公開した内容と一致する一時保存を削除します。
+      let message = `公開リビジョン ${result.revision} の配信が完了しました。`;
+      try {
+        const cleanup = await deleteMatchingWorkspaceDraft({
+          uid: access.uid, collection: "tournament-drafts", id: selectedTournamentId, expected: saved,
+        });
+        if (cleanup === "changed") {
+          message += " 別端末の下書きを保持しました。";
+        } else {
+          await refreshData();
+        }
+      } catch {
+        message += " 一時保存の削除に失敗しました。下書きを保持しています。";
+      }
       setStatus(message);
       onProgress(message);
     } catch (caughtError) {
