@@ -1,0 +1,182 @@
+import { loadScopedPublicationInput } from "./scoped-publication.mjs";
+import { readTournamentProposal } from "./tournament-proposals.mjs";
+import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
+import { PublicationRequestError } from "./publication-api.mjs";
+import { validStates } from "./rating-history.mjs";
+import { buildTournamentAsset, buildTournamentIndexEntry } from "./build-public-files.mjs";
+import { validateSnapshot } from "./validate.mjs";
+
+const INDEX_PATH = "/data/tournaments/index.json";
+const RATING_PATH = "/data/rating-state.json";
+const STATISTICS_PATH = "/data/statistics.json";
+
+function isRecord(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+/** 計算値はそのまま使用し、レート状態に無関係なフィールドは公開しません。 */
+function selectStates(players) {
+  return Object.fromEntries(Object.entries(players).map(([id, state]) => {
+    const next = {
+      rating: state.rating, deviation: state.deviation,
+      volatility: state.volatility, "absence-count": state["absence-count"],
+    };
+    if (typeof state["last-participated-on"] === "string") {
+      next["last-participated-on"] = state["last-participated-on"];
+    }
+    return [id, next];
+  }));
+}
+
+/** 数式・計算値は検証しません。対象IDと保存形式のみを確認します。 */
+function readRatingUpdates(input, scope) {
+  const updates = input?.["rating-updates"];
+  const keys = scope["checkpoint-event-keys"];
+  const expected = new Set(scope["recalculated-tournament-ids"]);
+  const players = new Set(scope["calculation-players"].map(player => player["management-id"]));
+  const checkpoints = input?.checkpoints;
+  const ratingState = input?.["rating-state"];
+  const statistics = input?.statistics;
+  const hasValidShape = Array.isArray(updates) && updates.length === expected.size
+    && Array.isArray(checkpoints) && checkpoints.length === keys.length
+    && ratingState?.version === 1 && validStates(ratingState.players)
+    && Object.keys(ratingState.players).length === players.size
+    && Object.keys(ratingState.players).every(id => players.has(id))
+    && isRecord(statistics) && Array.isArray(statistics.tournaments)
+    && Array.isArray(statistics.months) && isRecord(statistics.cumulative);
+  if (!hasValidShape) throw new PublicationRequestError("計算結果の保存形式が不正です。");
+
+  const nextCheckpoints = checkpoints.map((checkpoint, index) => {
+    const isValid = checkpoint?.["event-key"] === keys[index] && validStates(checkpoint.players)
+      && Object.keys(checkpoint.players).every(id => players.has(id));
+    if (!isValid) throw new PublicationRequestError("更新対象のチェックポイントが不正です。");
+    return { "event-key": keys[index], players: selectStates(checkpoint.players) };
+  });
+  const byId = new Map();
+  const bundles = new Map(scope.bundles.map(bundle => [bundle.tournament["tournament-id"], bundle]));
+  for (const update of updates) {
+    const id = update?.["tournament-id"];
+    const ratings = update?.["public-ratings"];
+    const changes = update?.["rating-changes-by-match"];
+    const bundle = bundles.get(id);
+    const hasValidTarget = expected.has(id) && !byId.has(id) && !!bundle
+      && Array.isArray(ratings) && isRecord(changes);
+    if (!hasValidTarget) throw new PublicationRequestError("レートの更新対象大会が不正です。");
+    const participants = new Set(bundle.tournament["participant-ids"]);
+    const matchIds = new Set(bundle.matches.map(match => match["match-id"]));
+    const hasValidRatings = ratings.every(rating => participants.has(rating?.["player-id"])
+      && Number.isFinite(rating.rating) && Number.isFinite(rating["rating-change"]))
+      && new Set(ratings.map(rating => rating["player-id"])).size === ratings.length;
+    const hasValidChanges = Object.entries(changes).every(([matchId, values]) =>
+      matchIds.has(matchId) && isRecord(values) && Object.entries(values).every(([playerId, value]) =>
+        participants.has(playerId) && Number.isFinite(value)));
+    if (!hasValidRatings || !hasValidChanges) throw new PublicationRequestError("大会別レートの保存形式が不正です。");
+    byId.set(id, {
+      "public-ratings": ratings.map(rating => ({
+        "player-id": rating["player-id"], rating: rating.rating, "rating-change": rating["rating-change"],
+      })),
+      "rating-changes-by-match": changes,
+    });
+  }
+  return { byId, nextCheckpoints, ratingState, statistics };
+}
+
+/**
+ * 管理者のブラウザが計算した差分を、R2確定済み原本へ反映します。
+ * 過去の確定済み先頭部分・他大会の試合や設定はサーバーが保持し、再計算は行いません。
+ */
+export async function stageTournamentPublication(bucket, admin, proposalId, input, loadKey) {
+  const proposal = await readTournamentProposal(bucket, admin, proposalId);
+  if (proposal["submitted-by-uid"] !== admin.uid) {
+    throw new PublicationRequestError("自分の大会変更申請だけを公開できます。", 403);
+  }
+  const head = await readPublicationHead(bucket);
+  // 応答喪失時は、同じ申請で既に確定した候補を再作成しません。
+  if (head.record?.["proposal-id"] === proposalId && head.record?.["scoped-publisher-uid"] === admin.uid) {
+    return { revision: head.revision, status: head.status, "published-revision": head.record["published-revision"] };
+  }
+  if (input?.["expected-revision"] !== proposal["expected-revision"]) throw new PublicationConflictError();
+
+  const scope = await loadScopedPublicationInput(bucket, admin, proposalId, {
+    requireCalculationBase: true, includeStorageBase: true,
+  });
+  const { byId, nextCheckpoints, ratingState, statistics } = readRatingUpdates(input, scope);
+  const { originals, files: previousFiles, index } = scope["storage-base"];
+  const previousHistory = scope["rating-replay-history"];
+  const history = {
+    version: 1, resets: previousHistory.resets,
+    checkpoints: previousHistory.checkpoints.slice(0, scope["recalculation-start-index"]).concat(nextCheckpoints),
+  };
+
+  // 最新状態はブラウザの値を採用。公開対象の選手にだけ絞るのは従来の公開仕様です。
+  const visibleIds = new Set(scope["calculation-players"].filter(player => player["is-rating-participant"])
+    .map(player => player["management-id"]));
+  const timestamp = new Date().toISOString();
+  const lastTournament = [...scope.bundles].sort((left, right) =>
+    left.tournament["held-on"].localeCompare(right.tournament["held-on"])
+    || left.tournament["created-at"].localeCompare(right.tournament["created-at"])
+    || JSON.stringify(["tournament", left.tournament["tournament-id"], left.tournament.revision, left.tournament["held-on"], left.tournament["created-at"]])
+      .localeCompare(JSON.stringify(["tournament", right.tournament["tournament-id"], right.tournament.revision, right.tournament["held-on"], right.tournament["created-at"]]))).at(-1);
+  const nextRatingState = {
+    version: 1, "last-tournament-id": lastTournament.tournament["tournament-id"],
+    "updated-at": timestamp, players: selectStates(ratingState.players),
+  };
+  const publicState = {
+    ...nextRatingState,
+    players: Object.fromEntries(Object.entries(nextRatingState.players).filter(([id]) => visibleIds.has(id))),
+  };
+  const files = { ...previousFiles };
+  const entries = new Map(index.tournaments.map(entry => [entry["tournament-id"], entry]));
+  const ids = new Map([...originals].map(([id, entry]) => [id, entry.id]));
+  const pending = [];
+  const key = await loadKey();
+  for (const bundle of scope.bundles) {
+    const id = bundle.tournament["tournament-id"];
+    const update = byId.get(id);
+    if (!update) continue;
+
+    // 後続大会は信頼済み原本の派生レートだけを更新します。
+    const snapshot = {
+      version: 1,
+      tournament: { ...bundle.tournament, "public-ratings": update["public-ratings"] },
+      matches: bundle.matches,
+      "rating-changes-by-match": update["rating-changes-by-match"],
+      "rating-state": nextRatingState,
+      statistics,
+    };
+    const serialized = validateSnapshot(snapshot);
+    const asset = await buildTournamentAsset({
+      ...snapshot, tournament: {
+        ...snapshot.tournament, "public-ratings": update["public-ratings"].filter(rating => visibleIds.has(rating["player-id"])),
+      },
+    }, key);
+    const previousPath = entries.get(id)?.["asset-path"];
+    if (previousPath && previousPath !== asset.path) delete files[previousPath];
+    files[asset.path] = JSON.stringify(asset.data);
+    entries.set(id, buildTournamentIndexEntry(snapshot.tournament, asset.path));
+    const snapshotId = crypto.randomUUID();
+    ids.set(id, snapshotId);
+    pending.push({ id: snapshotId, snapshot: JSON.parse(serialized) });
+  }
+
+  // 以前の候補と原本は上書きしません。全保存後にETagで公開候補を切り替えます。
+  files[RATING_PATH] = JSON.stringify(publicState);
+  files[STATISTICS_PATH] = JSON.stringify(statistics);
+  files[INDEX_PATH] = JSON.stringify({
+    ...index, "publish-revision": scope.revision + 1, "generated-at": timestamp,
+    tournaments: [...entries.values()].sort((left, right) => right["held-on"].localeCompare(left["held-on"])
+      || right["tournament-id"].localeCompare(left["tournament-id"])),
+  });
+  for (const record of pending) {
+    await bucket.put("preview/snapshots/" + record.id + ".json", JSON.stringify({
+      "schema-version": 1, "saved-by-uid": admin.uid, "saved-at": timestamp, snapshot: record.snapshot,
+    }), { httpMetadata: { contentType: "application/json" } });
+  }
+  const result = await stagePublication(bucket, scope.revision, files, [...ids.values()], {
+    "calculation-players": scope["calculation-players"],
+    "rating-replay-history": history,
+    "scoped-publisher-uid": admin.uid,
+    "proposal-id": proposalId,
+  });
+  return { revision: result.revision, status: result.status, "published-revision": scope.revision };
+}

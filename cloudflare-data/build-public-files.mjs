@@ -169,6 +169,19 @@ export async function buildTournamentAsset(snapshot, keyDocument) {
   return { path, data };
 }
 
+/** 大会別JSONと一覧の対応を共通の形式で生成します。 */
+export function buildTournamentIndexEntry(tournament, path) {
+  return {
+    "tournament-id": tournament["tournament-id"],
+    "tournament-name": tournament["tournament-name"],
+    "held-on": tournament["held-on"],
+    month: tournament["held-on"].slice(0, 7),
+    "asset-path": path,
+    "participant-ids": tournament["participant-ids"],
+    "top-four": tournament["placement-player-ids"] ?? [],
+  };
+}
+
 /**
  * 複数の確定済み大会から、公開する静的JSONをまとめて構築します。
  * 大会ごとのファイルと一覧は同じ入力から作成し、不一致を防ぎます。
@@ -220,15 +233,7 @@ export async function buildPreviewPublicCatalog(snapshots, keyDocument, masters,
       throw new Error(`大会JSONの保存パスが重複しています: ${asset.path}`);
     }
     files[asset.path] = JSON.stringify(asset.data);
-    indexEntries.push({
-      "tournament-id": tournamentId,
-      "tournament-name": tournament["tournament-name"],
-      "held-on": tournament["held-on"],
-      month: tournament["held-on"].slice(0, 7),
-      "asset-path": asset.path,
-      "participant-ids": tournament["participant-ids"],
-      "top-four": tournament["placement-player-ids"] ?? [],
-    });
+    indexEntries.push(buildTournamentIndexEntry(tournament, asset.path));
   }
 
   // 全体レートと統計は大会の開催日ではなく、同じ公開リビジョンの計算結果を使います。

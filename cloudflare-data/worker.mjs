@@ -5,6 +5,7 @@ import { loadPublishedRatingHistory } from "./rating-history.mjs";
 import { readPublicationHead, PublicationConflictError } from "./publication-store.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "./tournament-proposals.mjs";
 import { loadScopedPublicationInput } from "./scoped-publication.mjs";
+import { stageTournamentPublication } from "./scoped-tournament-publication.mjs";
 import { stageNoticePublication } from "./scoped-notice-publication.mjs";
 import { deployPublication, publicDeploymentStatus } from "./publication-deployment.mjs";
 
@@ -193,6 +194,17 @@ export default {
         // 内部R2参照は返さず、計算に必要な入力のみを返します。
         const { "snapshot-ids-by-tournament": _, ...calculationInput } = input;
         return respond(request, env, calculationInput);
+      }
+      // ブラウザ計算値を信頼し、対象大会と後続の派生レートだけを確定します。
+      const commitMatch = /^\/api\/preview\/tournament-proposals\/([0-9a-f-]{36})\/commit$/.exec(url.pathname);
+      if (commitMatch && request.method === "POST") {
+        const source = await request.text();
+        if (new TextEncoder().encode(source).byteLength > 8 * 1024 * 1024) {
+          return respond(request, env, { error: "計算結果の保存サイズが大きすぎます。" }, 413);
+        }
+        const result = await stageTournamentPublication(env.TOURNAMENT_R2, admin, commitMatch[1], JSON.parse(source),
+          () => loadPublicationKey(token, env.FIREBASE_PROJECT_ID));
+        return respond(request, env, result, 200);
       }
       const proposalMatch = /^\/api\/preview\/tournament-proposals\/([0-9a-f-]{36})$/.exec(url.pathname);
       if (proposalMatch && request.method === "GET") {

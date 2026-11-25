@@ -2,7 +2,7 @@ import { readPublicationHead, PublicationConflictError } from "./publication-sto
 import { PublicationRequestError } from "./publication-api.mjs";
 import { readTournamentProposal } from "./tournament-proposals.mjs";
 import { validateSnapshot } from "./validate.mjs";
-import { validateRatingHistory } from "./rating-history.mjs";
+import { ratingHistoryEventKeys, validateRatingHistory } from "./rating-history.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -47,6 +47,8 @@ async function loadTrustedCatalog(bucket, head) {
 
   return {
     originals,
+    files,
+    index,
     calculationPlayers: candidate["calculation-players"],
     history: candidate["rating-replay-history"],
     masters: {
@@ -106,10 +108,10 @@ function mergeProposal(originals, proposal, admin) {
 
 /**
  * 通常管理者が自動公開するための信頼済み入力を組み立てます。
- * 端末から全体レート・統計・他大会・パーツ・お知らせを受け付けません。
+ * 計算入力は確定済み原本から構築し、端末の他大会・未公開マスターを採用しません。
  * 公開中・未配信の別候補を勝手に引き継いで公開しないよう、配信済み版に限定します。
  */
-export async function loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase = false } = {}) {
+export async function loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase = false, includeStorageBase = false } = {}) {
   const proposal = await readTournamentProposal(bucket, admin, proposalId);
   if (proposal["submitted-by-uid"] !== admin.uid) {
     throw new PublicationRequestError("自分の大会変更申請だけを公開できます。", 403);
@@ -119,7 +121,7 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
   if (!hasPublishedBase || head.revision !== proposal["expected-revision"]) {
     throw new PublicationConflictError();
   }
-  const { originals, masters, settings, calculationPlayers, history } = await loadTrustedCatalog(bucket, head);
+  const { originals, files, index, masters, settings, calculationPlayers, history } = await loadTrustedCatalog(bucket, head);
   if (requireCalculationBase) {
     // 旧大会の計算結果を推測で補完しないよう、履歴と確定選手属性が揃うまで停止します。
     try {
@@ -143,7 +145,23 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
       bundle.tournament["participant-ids"].some(id => !ids.has(id)));
     if (hasUnknownParticipant) throw new PublicationRequestError("確定選手マスターに未登録の参加者がいます。");
   }
+  // 計算自体ではなく更新範囲の確定です。開催日変更による順序入れ替えにも対応します。
+  let recalculation;
+  if (requireCalculationBase) {
+    const keys = ratingHistoryEventKeys(merged.bundles, history.resets);
+    let start = 0;
+    while (start < keys.length && keys[start] === history.checkpoints[start]?.["event-key"]) start++;
+    const suffix = keys.slice(start);
+    recalculation = {
+      "recalculation-start-index": start,
+      "recalculated-tournament-ids": suffix.map(key => JSON.parse(key))
+        .filter(event => event[0] === "tournament").map(event => event[1]),
+      "checkpoint-event-keys": suffix,
+    };
+  }
   return {
+    ...(recalculation ?? {}),
+    ...(includeStorageBase ? { "storage-base": { originals, files, index } } : {}),
     revision: head.revision,
     proposalId,
     tournamentId: merged.tournamentId,

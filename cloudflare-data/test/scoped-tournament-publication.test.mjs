@@ -1,0 +1,129 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { loadScopedPublicationInput } from "../scoped-publication.mjs";
+import { stageTournamentPublication } from "../scoped-tournament-publication.mjs";
+import { ratingHistoryEventKeys } from "../rating-history.mjs";
+
+const fixture = JSON.parse(await readFile(new URL("../fixtures/sample-snapshot.json", import.meta.url), "utf8"));
+const currentKey = "preview/publications/current.json";
+const candidateKey = "preview/publications/candidates/base.json";
+const proposalId = "00000000-0000-4000-8000-000000000004";
+const proposalKey = "preview/tournament-proposals/" + proposalId + ".json";
+const admin = { uid: "owner", role: "admin" };
+const keyDocument = { "active-key-id": "test", keys: { test: Buffer.alloc(32, 1).toString("base64") } };
+const loadKey = async () => keyDocument;
+
+// 独立した3大会を用意し、中央の大会を通常管理者が修正します。
+function setup() {
+  const originals = [0, 1, 2].map(index => {
+    const snapshot = structuredClone(fixture);
+    Object.assign(snapshot.tournament, {
+      "tournament-id": "event-" + index, "held-on": "2026-11-" + (20 + index),
+      "created-at": "2026-11-01T00:00:00Z", "owner-uid": index === 1 ? admin.uid : "other",
+      "public-ratings": [{ "player-id": "0001", rating: 1510 + index, "rating-change": 10 }],
+    });
+    snapshot["rating-changes-by-match"] = { "m-1": { "0001": 10 } };
+    return snapshot;
+  });
+  const ids = originals.map((_, i) => "00000000-0000-4000-8000-00000000000" + (i + 1));
+  const players = ["0001", "0002"].map(id => ({
+    "management-id": id, "created-at": "2026-11-01T00:00:00Z", "is-rating-participant": id === "0001",
+  }));
+  const files = {
+    "/data/players.json": JSON.stringify({ players: players.map(player => ({ "player-id": player["management-id"] })) }),
+    "/data/parts.json": '{"parts":[]}', "/data/notices.json": '{"notices":[]}',
+    "/data/rating-state.json": JSON.stringify(fixture["rating-state"]),
+    "/data/statistics.json": JSON.stringify(fixture.statistics),
+  };
+  const tournaments = originals.map(({ tournament }) => {
+    const path = "/data/tournaments/2026-11/" + tournament["tournament-id"] + ".json";
+    files[path] = JSON.stringify(tournament);
+    return { "tournament-id": tournament["tournament-id"], "held-on": tournament["held-on"], "asset-path": path };
+  });
+  files["/data/tournaments/index.json"] = JSON.stringify({ "publish-revision": 1, tournaments });
+  const history = { version: 1, resets: [], checkpoints: ratingHistoryEventKeys(originals, []).map((key, i) => ({
+    "event-key": key, players: structuredClone(originals[i]["rating-state"].players),
+  })) };
+  const base = { revision: 1, files, "snapshot-ids": ids, "calculation-players": players, "rating-replay-history": history };
+  const proposal = {
+    id: proposalId, "submitted-by-uid": admin.uid, "submitted-at": "2026-11-25T00:00:00Z",
+    "expected-revision": 1, "expected-tournament-revision": 1,
+    tournament: { ...originals[1].tournament, revision: 2, "tournament-name": "修正済み" },
+    matches: originals[1].matches,
+  };
+  const objects = new Map([[currentKey, { revision: 1, status: "published", "published-revision": 1, "candidate-key": candidateKey }],
+    [candidateKey, base], [proposalKey, proposal],
+    ...ids.map((id, i) => ["preview/snapshots/" + id + ".json", { snapshot: originals[i] }])]);
+  const bucket = {
+    async get(key) {
+      if (!objects.has(key)) return null;
+      const value = JSON.stringify(objects.get(key));
+      return { etag: value, async json() { return JSON.parse(value); } };
+    },
+    async put(key, value, options) {
+      if (options?.onlyIf?.etagMatches && JSON.stringify(objects.get(key)) !== options.onlyIf.etagMatches) return null;
+      objects.set(key, JSON.parse(value));
+      return {};
+    },
+  };
+  return { bucket, objects, base, originals, proposal };
+}
+
+async function inputFor(bucket) {
+  const scope = await loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true });
+  const states = structuredClone(fixture["rating-state"].players);
+  states["0001"].rating = 1888.123456789;
+  return {
+    "expected-revision": scope.revision,
+    "rating-updates": scope["recalculated-tournament-ids"].map(id => ({
+      "tournament-id": id,
+      "public-ratings": [{ "player-id": "0001", rating: 1888.123456789, "rating-change": 377 }],
+      "rating-changes-by-match": { "m-1": { "0001": 377 } },
+    })),
+    checkpoints: scope["checkpoint-event-keys"].map(key => ({ "event-key": key, players: states })),
+    "rating-state": { version: 1, players: states },
+    statistics: fixture.statistics,
+  };
+}
+
+test("通常管理者の計算値をそのまま確定し先頭大会と他大会原本を保持する", async () => {
+  const { bucket, objects, base, originals } = setup();
+  const input = await inputFor(bucket);
+  assert.deepEqual(input["rating-updates"].map(update => update["tournament-id"]), ["event-1", "event-2"]);
+  const result = await stageTournamentPublication(bucket, admin, proposalId, input, loadKey);
+  assert.deepEqual(result, { revision: 2, status: "staged", "published-revision": 1 });
+  const next = objects.get(objects.get(currentKey)["candidate-key"]);
+  assert.equal(next["snapshot-ids"][0], base["snapshot-ids"][0]);
+  assert.deepEqual(next["rating-replay-history"].checkpoints[0], base["rating-replay-history"].checkpoints[0]);
+  for (const path of ["/data/players.json", "/data/parts.json", "/data/notices.json", "/data/tournaments/2026-11/event-0.json"]) {
+    assert.equal(next.files[path], base.files[path]);
+  }
+  const later = objects.get("preview/snapshots/" + next["snapshot-ids"][2] + ".json").snapshot;
+  assert.deepEqual(later.matches, originals[2].matches);
+  assert.equal(later.tournament.revision, 1);
+  assert.equal(later.tournament["owner-uid"], "other");
+  assert.equal(later.tournament["public-ratings"][0].rating, 1888.123456789);
+  assert.equal(JSON.parse(next.files["/data/rating-state.json"]).players["0001"].rating, 1888.123456789);
+  assert.equal(JSON.parse(next.files["/data/rating-state.json"]).players["0002"], undefined);
+  assert.deepEqual(objects.get(candidateKey), base);
+  assert.deepEqual(await stageTournamentPublication(bucket, admin, proposalId, input, loadKey), result);
+});
+
+test("開催日を前へ移動した場合は旧順との差分先頭から更新する", async () => {
+  const { bucket, proposal } = setup();
+  proposal.tournament["held-on"] = "2026-10-20";
+  const input = await inputFor(bucket);
+  assert.deepEqual(input["rating-updates"].map(update => update["tournament-id"]), ["event-1", "event-0", "event-2"]);
+});
+
+test("先頭大会への不正な差分、欠落、他人の申請は確定しない", async () => {
+  const { bucket, objects } = setup();
+  const input = await inputFor(bucket);
+  const invalid = structuredClone(input);
+  invalid["rating-updates"][0]["tournament-id"] = "event-0";
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, invalid, loadKey), { status: 400 });
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, { ...input, checkpoints: [] }, loadKey), { status: 400 });
+  await assert.rejects(() => stageTournamentPublication(bucket, { uid: "other", role: "admin" }, proposalId, input, loadKey), { status: 403 });
+  assert.equal(objects.get(currentKey).revision, 1);
+});
