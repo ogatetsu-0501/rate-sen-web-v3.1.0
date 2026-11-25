@@ -1,3 +1,4 @@
+import { restoreMatchRatingContributions } from "@core/glicko2";
 import type { PublicDataBundle } from "../../lib/publicData";
 import type {
   LoadedPersonalData,
@@ -45,7 +46,30 @@ export function buildPersonalMatchRows(personalData: LoadedPersonalData): Person
       const opponentId = isPlayer1 ? match["player-2-id"] : match["player-1-id"];
       const ownScore = isPlayer1 ? score[0] : score[1];
       const opponentScore = isPlayer1 ? score[1] : score[0];
-      const matchRatingChanges = tournament.privateData["rating-changes-by-match"]?.[match["match-id"]] ?? {};
+      // 新形式では対象試合の両選手だけを復元し、旧形式は保存済みの値を使用します。
+      const basis = tournament.privateData["match-rating-basis"];
+      const matchId = match["match-id"];
+      let matchRatingChanges = tournament.privateData["rating-changes-by-match"]?.[matchId] ?? {};
+      const own = basis?.[personalData.playerId];
+      const opponent = basis?.[opponentId];
+      const canRestore = !!own && !!opponent && !match["is-forfeit"];
+      if (canRestore) {
+        const isPlayer1Winner = score[0] > score[1];
+        const ownWon = isPlayer1 ? isPlayer1Winner : !isPlayer1Winner;
+        // 同点時も既存計算の勝者判定（選手2）に合わせます。
+        const ownChanges = restoreMatchRatingContributions(own["rating-before"], own["contribution-deviation"], [{
+          "match-id": matchId, "opponent-id": opponentId,
+          "opponent-rating": opponent["rating-before"], "opponent-deviation": opponent["deviation-before"],
+          score: ownWon ? 1 : 0,
+        }]);
+        const opponentChanges = restoreMatchRatingContributions(opponent["rating-before"], opponent["contribution-deviation"], [{
+          "match-id": matchId, "opponent-id": personalData.playerId,
+          "opponent-rating": own["rating-before"], "opponent-deviation": own["deviation-before"],
+          score: ownWon ? 0 : 1,
+        }]);
+        // 復号済み原本を変更せず、表示値だけを生成します。
+        matchRatingChanges = { [personalData.playerId]: ownChanges[matchId], [opponentId]: opponentChanges[matchId] };
+      }
 
       rows.push({
         tournamentId: tournament.index["tournament-id"],

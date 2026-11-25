@@ -58,5 +58,16 @@ describe("personal match rating changes", () => {
       ownRatingChange: 12.4,
       opponentRatingChange: -9.8,
     });
+
+    // 新形式では保存済み変動がなくても、同じ開始状態から勝敗の寄与度を復元します。
+    const privateData = data.tournaments[0].privateData;
+    delete privateData["rating-changes-by-match"];
+    const basis = { "rating-before": 1500, "deviation-before": 100, "rating-after": 1500, "contribution-deviation": 90 };
+    privateData["match-rating-basis"] = { a: basis, b: basis };
+    const row = buildPersonalMatchRows(data)[0];
+    expect(row.ownRatingChange).toBeGreaterThan(0);
+    expect(row.opponentRatingChange).toBeCloseTo(-(row.ownRatingChange ?? 0), 10);
+    data.tournaments[0].publicData.matches[0]["is-forfeit"] = true;
+    expect(buildPersonalMatchRows(data)[0].ownRatingChange).toBeNull();
   });
 });

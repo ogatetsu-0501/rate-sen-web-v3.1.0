@@ -330,6 +330,7 @@ export interface MonthlyTournamentPrivateEntry {
   results: Record<string, [number, number]>;
   "bey-entries": TournamentBeyEntries;
   "rating-changes-by-match"?: Record<string, Record<string, number>>;
+  "match-rating-basis"?: Record<string, MatchRatingBasis>;
   "grants-next-placement-rating-protection"?: boolean;
 }
 
