@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { convertLegacyRatingHistory, validateRatingHistory } from "../rating-history.mjs";
+import { convertLegacyRatingHistory, validateRatingHistory, loadPublishedRatingHistory } from "../rating-history.mjs";
 
 /** 大会と計算済みチェックポイントが同じイベントを示すか検証します。 */
 const tournament = {
@@ -53,4 +53,26 @@ test("converts legacy states without recalculating ratings", () => {
   const wrongDate = { tournament: { ...first.tournament, "held-on": "2026-11-19" } };
   assert.throws(() => convertLegacyRatingHistory(legacy, [wrongDate, second]), /開催日/);
   assert.throws(() => convertLegacyRatingHistory(legacy, [first]), /一致しません/);
+});
+
+/** 未配信時は旧形式を返さず、配信済み候補だけを参照します。 */
+test("published history never reads legacy R2 objects", async () => {
+  const calls = [];
+  const bucket = { async get(key) { calls.push(key); return null; } };
+  await assert.rejects(loadPublishedRatingHistory(bucket, 0), { name: "PublicationConflictError" });
+  assert.deepEqual(calls, ["preview/publications/current.json"]);
+});
+
+test("published history uses published candidate even when a newer candidate is staged", async () => {
+  const history = { version: 1, checkpoints: [{ "event-key": eventKey, players: { "0001": state } }], resets: [] };
+  const records = new Map([
+    ["preview/publications/current.json", { revision: 2, status: "staged", "candidate-key": "new", "published-revision": 1, "published-candidate-key": "old" }],
+    ["old", { revision: 1, "rating-replay-history": history }],
+  ]);
+  const bucket = { async get(key) {
+    const value = records.get(key);
+    return value ? { etag: "test", async json() { return value; } } : null;
+  } };
+  assert.deepEqual(await loadPublishedRatingHistory(bucket, 1), { revision: 1, history });
+  await assert.rejects(loadPublishedRatingHistory(bucket, 2), { name: "PublicationConflictError" });
 });
