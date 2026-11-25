@@ -104,6 +104,7 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     revision,
     "candidate-key": key,
     "domain-revisions": domainRevisions,
+    "domain-locks": head.record?.["domain-locks"] ?? {},
     status: "staged",
     "scoped-publisher-uid": context["scoped-publisher-uid"],
     "proposal-id": context["proposal-id"],
