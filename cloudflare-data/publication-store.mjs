@@ -80,6 +80,8 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     status: "staged",
     "scoped-publisher-uid": context["scoped-publisher-uid"],
     "proposal-id": context["proposal-id"],
+    "draft-token": context["draft-token"],
+    "draft-target-id": context["draft-target-id"],
     "published-revision": head.record?.["published-revision"] ?? 0,
     "published-candidate-key": head.record?.["published-candidate-key"] ?? (head.status === "published" ? head.candidateKey : null),
   }), {

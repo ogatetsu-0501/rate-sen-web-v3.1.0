@@ -47,12 +47,15 @@ export interface CloudflarePreviewDeploymentStatus {
   "published-revision": number;
   "updated-at": string;
   "error-code": string;
+  "draft-token"?: string;
+  "draft-target-id"?: string;
 }
 
 /** 公開対象大会だけを送信し、他の下書きを混ぜないための入力です。 */
 export interface ScopedTournamentRequest {
   "expected-revision": number;
   "expected-tournament-revision": number;
+  "draft-token"?: string;
   tournament: TournamentRecord;
   matches: MatchRecord[];
 }

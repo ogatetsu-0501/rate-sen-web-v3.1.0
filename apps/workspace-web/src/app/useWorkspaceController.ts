@@ -1276,6 +1276,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       const proposalId = await submitScopedTournament(baseUrl, token, {
         "expected-revision": revision,
         "expected-tournament-revision": original?.tournament.revision ?? 0,
+        "draft-token": saved["draft-token"],
         tournament: bundle.tournament,
         matches: bundle.matches,
       });
@@ -1344,6 +1345,17 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       if (state.status !== "published") {
         throw new Error("公開が完了していません。公開状態を確認してください。");
       }
+      // 配信候補に記録された本人のトークンと一致する場合だけ破棄します。
+      const published = await loadCloudflarePreviewDeploymentStatus(baseUrl, await user.getIdToken());
+      if (published.status === "published" && published.revision === revision && activeDraft
+        && activeDraft["draft-kind"] === "tournament-drafts"
+        && published["draft-target-id"] === activeDraft["target-id"]
+        && published["draft-token"] === activeDraft.document["draft-token"]) {
+        await deleteMatchingWorkspaceDraft({
+          uid: access.uid, collection: "tournament-drafts", id: activeDraft["target-id"], expected: activeDraft.document,
+        });
+      }
+      await refreshData();
       setStatus(`公開リビジョン ${revision} の配信が完了しました。`);
       onProgress(`公開リビジョン ${revision} の配信が完了しました。`);
     } catch (caughtError) {

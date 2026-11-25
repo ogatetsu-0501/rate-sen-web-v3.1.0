@@ -137,7 +137,13 @@ export default {
       if (url.pathname === "/api/preview/publications" && request.method === "GET") {
         // 状態には内部キーや個人情報を含めません。通常管理者も競合を確認できます。
         const head = await readPublicationHead(env.TOURNAMENT_R2);
-        return respond(request, env, publicDeploymentStatus(head));
+        return respond(request, env, {
+          ...publicDeploymentStatus(head),
+          // 本人の候補だけに復旧用トークンを返します。
+          ...(head.record?.["scoped-publisher-uid"] === admin.uid ? {
+            "draft-token": head.record["draft-token"], "draft-target-id": head.record["draft-target-id"],
+          } : {}),
+        });
       }
       if (url.pathname === "/api/preview/publications" && request.method === "POST") {
         assertGlobalPublisher(admin);

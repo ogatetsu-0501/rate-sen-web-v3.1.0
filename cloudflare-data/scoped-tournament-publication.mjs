@@ -177,6 +177,8 @@ export async function stageTournamentPublication(bucket, admin, proposalId, inpu
     "rating-replay-history": history,
     "scoped-publisher-uid": admin.uid,
     "proposal-id": proposalId,
+    "draft-token": proposal["draft-token"],
+    "draft-target-id": proposal.tournament["tournament-id"],
   });
   return { revision: result.revision, status: result.status, "published-revision": scope.revision };
 }

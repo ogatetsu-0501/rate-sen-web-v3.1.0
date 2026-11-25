@@ -118,12 +118,15 @@ export async function saveTournamentProposal(bucket, admin, payload) {
     throw new PublicationRequestError("確定済み大会または試合データの形式が不正です。");
   }
 
+  const draftToken = payload["draft-token"];
+  if (draftToken !== undefined && (typeof draftToken !== "string" || !UUID_PATTERN.test(draftToken))) throw new PublicationRequestError("一時保存トークンが不正です。");
   const id = crypto.randomUUID();
   const record = {
     version: 1,
     id,
     status: "submitted",
     "submitted-by-uid": admin.uid,
+    "draft-token": draftToken,
     "submitted-at": new Date().toISOString(),
     "expected-revision": expectedRevision,
     "expected-tournament-revision": expectedTournamentRevision,
