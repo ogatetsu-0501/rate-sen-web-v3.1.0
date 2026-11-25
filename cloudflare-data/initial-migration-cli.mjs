@@ -19,24 +19,41 @@ export function buildMigrationMasters(players, records, parts, notices) {
   const publicPlayers = players?.players;
   const hasPlayers = Array.isArray(publicPlayers) && !!publicPlayers.length && Array.isArray(records);
   if (!hasPlayers) throw new Error("選手マスターが不足しています。");
-  const byId = new Map(records.map(record => [record["management-id"], record]));
+  // 正式管理画面のnormalizeStoredPlayerと同じ既定値を使用します。
+  // 旧レコードではis-active/is-rating-participantの未設定はtrueです。
+  // 登録日時だけは過去の計算に影響するため、欠落時に現在時刻で補完しません。
+  const normalized = records.map(record => ({
+    "management-id": String(record["management-id"] ?? ""),
+    "created-at": record["created-at"],
+    "is-rating-participant": record["is-rating-participant"] !== false,
+    "is-active": record["is-active"] !== false,
+  }));
+  const byId = new Map(normalized.map(record => [record["management-id"], record]));
   const publicIds = new Set(publicPlayers.map(player => player["player-id"]));
-  const hasSameIds = byId.size === records.length && publicIds.size === publicPlayers.length
-    && byId.size === publicIds.size && publicPlayers.every(player => {
-      const record = byId.get(player["player-id"]);
-      return !!record && typeof record["created-at"] === "string"
-        && Number.isFinite(Date.parse(record["created-at"]))
-        && typeof record["is-rating-participant"] === "boolean"
-        && typeof record["is-active"] === "boolean"
-        && record["is-active"] === player["is-active"];
-    });
-  if (!hasSameIds) throw new Error("Firestoreと公開選手マスターが一致しません。");
+  const missing = [...publicIds].filter(id => !byId.has(id));
+  const extra = [...byId.keys()].filter(id => !publicIds.has(id));
+  const invalidDates = normalized.filter(record => typeof record["created-at"] !== "string"
+    || !Number.isFinite(Date.parse(record["created-at"]))).map(record => record["management-id"]);
+  const differentActive = publicPlayers.filter(player => {
+    const record = byId.get(player["player-id"]);
+    return !!record && record["is-active"] !== player["is-active"];
+  }).map(player => player["player-id"]);
+  const duplicateIds = byId.size !== normalized.length || publicIds.size !== publicPlayers.length;
+  const hasMismatch = !!missing.length || !!extra.length || !!invalidDates.length
+    || !!differentActive.length || duplicateIds || byId.has("");
+  if (hasMismatch) {
+    // 氏名・UID・鍵は出さず、件数と管理IDのみで差分を特定します。
+    const detail = { "public-count": publicPlayers.length, "firestore-count": normalized.length,
+      "missing-in-firestore": missing, "extra-in-firestore": extra, "invalid-created-at": invalidDates,
+      "different-active": differentActive, "duplicate-ids": duplicateIds, "empty-id": byId.has("") };
+    throw new Error("Firestoreと公開選手マスターが一致しません。 " + JSON.stringify(detail));
+  }
   return {
     players, parts, notices,
-    "calculation-players": records.map(record => ({
+    "calculation-players": normalized.map(record => ({
       "management-id": record["management-id"], "created-at": record["created-at"],
     })),
-    "rating-participant-ids": records.filter(record => record["is-rating-participant"])
+    "rating-participant-ids": normalized.filter(record => record["is-rating-participant"])
       .map(record => record["management-id"]),
   };
 }
