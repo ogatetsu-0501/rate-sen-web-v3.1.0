@@ -275,11 +275,20 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - 次はWindowsでgit pull --ff-only後にスクリプトを実行し、revision 1 / staged / published-revision 0 の結果を共有する。失敗時は盲目的に再実行せず、headと残存スナップショットを確認する。初回保存完了後にR2から実データを読み取り照合する。
 - 今回は資料更新・ローカル実行補助スクリプトの準備のみ。実R2書込み・配信・レート再計算・アプリコード変更・mainマージは未実施。
 
+## 2026-11-25 実データ初回保存成功・保存後照合待ち（最新）
+
+- ユーザーのWindows実行ログで --stage 成功を確認。大会8、試合337、選手42、レート対象40、チェックポイント8、公開JSON14、正式公開JSON9件一致。revision 1 / staged / published-revision 0。credentials非推奨警告のみ。既存レート再計算・配信は実行していない。
+- HEAD 64d6672 のCloudflare専用CI（45531321991）と全体CI（45531321598）はともにsuccess。PR #24はDraft。
+- Windowsのgit pull --ff-onlyは複数マージ先設定により失敗したため、今後は git pull --ff-only origin feat/cloudflare-data-worker-preview を使用。初回補助スクリプトはPublicDirを明示して実行成功。
+- 保存後の独立読み取り照合用にチャット添付 verify-staged-migration.zip を準備（PS1/MJS）。Wrangler認証で preview/publications/current.json、参照先候補、8原本のみを一時フォルダにGETし、既存CLIで実移行元・Firestore選手計算属性・鮮度を再検証。原本全項目、履歴全項目、計算属性、公開14ファイル（生成時刻とランダム暗号IV以外の全内容を復号比較）を照合。最後にheadのSHA-256一致確認、ローカル一時ファイル削除。R2書込み・削除・配信なし。
+- 補助ツールのNode構文検査、合成データの正常・履歴改変・原本改変・暗号文改変の4チェック、ZIP検査成功。Windows PowerShell実行と実R2照合は未確認。GitHubアプリコードは変更せず、ツールはチャット添付のみ。
+- 次はWindowsでZIPを展開し verify-staged-migration.ps1 を実行して件数と VERIFIED 行を確認。正式側の更新停止を維持。配信機能有効化・Secrets設定・実配信は別途承認後。今回の資料更新後CIは未確認。今回の作業による追加R2書込み・本番変更・mainマージなし。
+
 ## 次回の具体的な順序
 
 1. 専用Workerのdry-run・新規デプロイ、静的health応答、CORS、未認証拒否を確認済み。
 2. 認証済みスーパー管理者で公開headが空（revision 0 / published-revision 0 / empty）であることを確認済み。非公開バケット設定を維持する。
-3. 正式側の更新停止・初回保存の承認済み。Windowsで初回移行CLIの--stageを実行し、正式Firebase公開データの鮮度を再検証後、revision 1の候補だけを保存する。
+3. 正式側の更新停止・初回保存の承認済み。初回移行CLIの--stage実行成功（revision 1 / staged / published-revision 0）。
 4. 保存された候補・原本・共通計算履歴の一致を検証する。配信は別途承認後。
 5. 通常管理者の公開処理、手動レートリセット、並行環境総合検証を完成させる。
 6. 本番切り替えはユーザーの明示承認後。既存正式環境を保全する。
