@@ -115,8 +115,9 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   const hasPreview = !!import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL;
   // 権限チェック関数は安定した参照にして、大会フォームの再初期化を防ぎます。
   const canEditTournamentForAccess = useCallback(
-    (tournament: TournamentRecord) => canEditTournament(access, tournament),
-    [access.uid, access.role],
+    (tournament: TournamentRecord) => canEditTournament(access, tournament)
+      && (!hasPreview || !activeDraft || (activeDraft["draft-kind"] === "tournament-drafts" && activeDraft["target-id"] === tournament["tournament-id"])),
+    [access.uid, access.role, hasPreview, activeDraft],
   );
 
   /** 公開大会と同じリビジョンの計算履歴だけを復元し、異なる版の混在を防ぎます。 */
@@ -1080,6 +1081,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
   async function handleRestoreTerminalDataFromCloud() {
     assertCanManageGlobal();
+    if (hasPreview && activeDraft) throw new Error("一時保存を確定または破棄してください。");
     const shouldRestore = window.confirm(
       "端末内の大会・お知らせ・選手・パーツ下書きを、現在公開中の静的JSONとFirestoreの内容で置き換えます。端末だけにある未公開変更は失われます。続けますか？",
     );
@@ -1350,6 +1352,25 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }
   }
 
+  /** 破棄は取得時の内容に限定し、別端末の変更を消さないようにします。 */
+  async function handleDiscardActiveDraft() {
+    if (!hasPreview || !activeDraft) return;
+    if (!window.confirm("一時保存を破棄し、公開済みデータに戻しますか？")) return;
+    setIsBusy(true);
+    setError("");
+    try {
+      const result = await deleteMatchingWorkspaceDraft({
+        uid: access.uid, collection: activeDraft["draft-kind"], id: activeDraft["target-id"], expected: activeDraft.document,
+      });
+      if (result === "changed") throw new Error("別端末で更新されています。再読み込みしてください。");
+      await refreshData();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "一時保存を破棄できませんでした。");
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
   function openTournament(tournamentId: string) {
     setSelectedTournamentId(tournamentId);
     setCurrentPage("matches");
@@ -1364,7 +1385,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     data,
     access,
     canEditTournament: canEditTournamentForAccess,
-    canEditPlayer: (player: PlayerRecord) => canEditPlayer(access, player),
+    canEditPlayer: (player: PlayerRecord) => canEditPlayer(access, player)
+      && (!hasPreview || !activeDraft || (activeDraft["draft-kind"] === "player-drafts" && activeDraft["target-id"] === player["management-id"])),
+    activeDraft,
+    handleDiscardActiveDraft,
     committedPlayers,
     publishedRatingState,
     pendingCredentials,

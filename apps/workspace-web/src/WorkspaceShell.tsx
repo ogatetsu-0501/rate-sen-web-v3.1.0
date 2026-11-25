@@ -81,6 +81,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
           <strong>管理データを読み込めませんでした。</strong>
           <span>{workspace.error || "データの整合性を確認できませんでした。"}</span>
           <p>データ保護のため操作・公開・自動保存を停止しています。読み込みを再試行してください。</p>
+          {!!workspace.activeDraft && <button type="button" className="secondary-action" disabled={workspace.isBusy} onClick={() => void workspace.handleDiscardActiveDraft()}>一時保存を破棄</button>}
           <button className="secondary-action" type="button" onClick={() => void workspace.refreshData()}>
             再読み込み
           </button>
@@ -95,7 +96,13 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
   const canSaveSelected = !!selectedBundle && workspace.canEditTournament(selectedBundle.tournament);
   const activePage = workspaceActivePage(workspace.currentPage, hasPreview);
   const isIntegratedTournament = hasPreview && activePage === "tournaments";
-  const showTournamentWorkflow = isIntegratedTournament && tournamentMode === "edit" && !!selectedBundle;
+  const activeDraft = hasPreview ? workspace.activeDraft : undefined;
+  const isTournamentDraft = activeDraft?.["draft-kind"] === "tournament-drafts";
+  const effectiveTournamentMode = isTournamentDraft ? "edit" : tournamentMode;
+  const showTournamentWorkflow = isIntegratedTournament && effectiveTournamentMode === "edit" && !!selectedBundle;
+  const isLockedPage = !!activeDraft && activePage !== "export" && activePage !== ({
+    "tournament-drafts": "tournaments", "player-drafts": "players", "parts-drafts": "parts", "notice-drafts": "notices",
+  } as const)[activeDraft["draft-kind"]];
   const navigation = workspaceNavigation(hasPreview, isSuperAdmin);
 
   // 旧画面と同じコントローラーを利用し、Cloudflare版だけタブ内で遷移します。
@@ -113,7 +120,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
       <header className="workspace-header">
         <div><span className="workspace-mark">W</span><strong>BEYRate Workspace {packageJson.version}</strong></div>
         <div className="header-actions">
-          {isSuperAdmin && (
+          {isSuperAdmin && !activeDraft && (
             <button type="button" disabled={workspace.isBusy} onClick={() => void workspace.handleRestoreTerminalDataFromCloud()}>クラウドから端末復元</button>
           )}
           <button type="button" onClick={() => void workspace.refreshData()}>再読込</button>
@@ -137,11 +144,17 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
       <main className="workspace-main">
         {!!workspace.error && <p className="workspace-error" role="alert">{workspace.error}</p>}
         {!!workspace.status && <p className="workspace-status" role="status">{workspace.status}</p>}
+        {!!activeDraft && <section className="editor-card">
+          <p>一時保存中です。対象を確定または破棄するまで他の編集はできません。</p>
+          <button type="button" className="secondary-action" disabled={workspace.isBusy} onClick={() => void workspace.handleDiscardActiveDraft()}>一時保存を破棄</button>
+        </section>}
+        {isLockedPage && <p className="field-note">別のデータを編集中のため、この画面の編集操作は停止しています。</p>}
+        <fieldset disabled={isLockedPage} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}> 
 
         {isIntegratedTournament && (
           <div className="workspace-submenu">
             <button type="button" className="secondary-action" aria-pressed={tournamentMode === "create"}
-              disabled={workspace.isBusy} onClick={() => setTournamentMode("create")}>新規作成</button>
+              disabled={workspace.isBusy || !!activeDraft} onClick={() => setTournamentMode("create")}>新規作成</button>
             <button type="button" className="secondary-action" aria-pressed={tournamentMode === "edit"}
               disabled={workspace.isBusy} onClick={() => setTournamentMode("edit")}>修正・復元</button>
           </div>
@@ -198,7 +211,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             canEditTournament={workspace.canEditTournament}
             isSuperAdmin={isSuperAdmin}
             onUpdateManagers={workspace.handleUpdateTournamentManagers}
-            mode={hasPreview ? tournamentMode : "all"}
+            mode={hasPreview ? effectiveTournamentMode : "all"}
             selectedTournamentId={workspace.selectedTournamentId}
             onCreate={async bundle => {
               await workspace.handleCreateTournament(bundle);
@@ -288,6 +301,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
           />
         )}
         </Suspense>
+        </fieldset>
       </main>
 
       <footer className="workspace-footer">
