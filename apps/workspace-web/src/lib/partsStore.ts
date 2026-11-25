@@ -86,8 +86,8 @@ export async function loadPartsDraft(allowMissingPublished = false): Promise<Par
 }
 
 /** 管理画面の「変更を保存」で端末下書きへ保存します。公開とは分離します。 */
-export function savePartsDraft(partsData: PartsData): PartsData {
-  const updated: PartsData = { ...partsData, "updated-at": currentTimestamp() };
+export function savePartsDraft(partsData: PartsData, updatedAt = currentTimestamp()): PartsData {
+  const updated: PartsData = { ...partsData, "updated-at": updatedAt };
   localStorage.setItem(PARTS_DRAFT_KEY, JSON.stringify(updated));
   localStorage.setItem(PARTS_DIRTY_KEY, "true");
   return updated;

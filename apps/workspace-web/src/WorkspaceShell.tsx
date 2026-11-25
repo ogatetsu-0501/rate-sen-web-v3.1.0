@@ -153,8 +153,14 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
         )}
 
         <Suspense fallback={<div className="workspace-loading" role="status">画面を読み込んでいます…</div>}>
+        {hasPreview && workspace.currentPage === "players" && (
+          <TournamentDraftPicker key="player-drafts" label="選手" isBusy={workspace.isBusy}
+            onLoad={() => workspace.handleLoadMasterDrafts("player-drafts")}
+            onRestore={summary => workspace.handleRestoreMasterDraft("player-drafts", summary)} />
+        )}
         {workspace.currentPage === "players" && (
           <PlayersView
+            integrated={hasPreview}
             players={workspace.data.players}
             committedPlayers={workspace.committedPlayers}
             pendingCredentials={workspace.pendingCredentials}
@@ -168,8 +174,14 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             onApply={workspace.handleApplyPlayers}
           />
         )}
+        {hasPreview && isSuperAdmin && workspace.currentPage === "parts" && (
+          <TournamentDraftPicker key="parts-drafts" label="パーツ" isBusy={workspace.isBusy}
+            onLoad={() => workspace.handleLoadMasterDrafts("parts-drafts")}
+            onRestore={summary => workspace.handleRestoreMasterDraft("parts-drafts", summary)} />
+        )}
         {isSuperAdmin && workspace.currentPage === "parts" && (
           <PartsView
+            integrated={hasPreview}
             partsData={workspace.partsData}
             isDirty={workspace.partsDirty}
             isBusy={workspace.isBusy}
@@ -227,10 +239,15 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
           <section className="editor-card" aria-label="大会の一時保存">
             <p>大会・ベイ登録・試合結果をまとめて一時保存します。</p>
             <button type="button" className="secondary-action" disabled={workspace.isBusy}
-              onClick={() => void workspace.handleSaveTournamentDraft()}>大会情報を保存</button>
+              onClick={() => void workspace.handleSaveTournamentDraft().catch(() => { /* コントローラーでエラー表示済み */ })}>大会情報を保存</button>
           </section>
         )}
         {workspace.currentPage === "export" && <ExportView players={workspace.data.players} />}
+        {hasPreview && isSuperAdmin && workspace.currentPage === "notices" && (
+          <TournamentDraftPicker key="notice-drafts" label="お知らせ" isBusy={workspace.isBusy}
+            onLoad={() => workspace.handleLoadMasterDrafts("notice-drafts")}
+            onRestore={summary => workspace.handleRestoreMasterDraft("notice-drafts", summary)} />
+        )}
         {isSuperAdmin && workspace.currentPage === "notices" && (
           <NoticesView
             integrated={hasPreview}
@@ -271,7 +288,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
 
       <footer className="workspace-footer">
         <span>{user.email?.split("@").at(0)}（{isSuperAdmin ? "スーパー管理者" : "管理者"}）</span>
-        <span>{hasPreview ? "端末内 = 作業 / Firestore = 大会一時保存・認証・選手・鍵 / R2 = 確定大会" : "端末内 = 大会・お知らせ作業 / Hosting = 公開データ / Firestore = 認証・選手・鍵"}</span>
+        <span>{hasPreview ? "端末内 = 作業 / Firestore = 一時保存・認証・選手・鍵 / R2 = 確定データ" : "端末内 = 大会・お知らせ作業 / Hosting = 公開データ / Firestore = 認証・選手・鍵"}</span>
       </footer>
     </div>
   );

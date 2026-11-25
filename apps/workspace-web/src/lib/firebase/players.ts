@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, writeBatch } from "firebase/firestore";
+import { collection, doc, getDocs, getDocsFromServer, writeBatch } from "firebase/firestore";
 import { currentTimestamp } from "@shared/date";
 import type { AccountRecord, PendingLoginCredential, PlayerRecord } from "@shared/types";
 import { createOrRecoverAuthUser } from "./auth";
@@ -26,9 +26,10 @@ function normalizeStoredPlayer(stored: Record<string, unknown>): PlayerRecord {
   };
 }
 
-export async function loadCommittedPlayers(): Promise<PlayerRecord[]> {
+export async function loadCommittedPlayers(fromServer = false): Promise<PlayerRecord[]> {
   const { database } = getWorkspaceFirebaseClients();
-  const snapshot = await getDocs(collection(database, "players"));
+  const reference = collection(database, "players");
+  const snapshot = fromServer ? await getDocsFromServer(reference) : await getDocs(reference);
   return snapshot.docs
     .map((item) => normalizeStoredPlayer(item.data() as Record<string, unknown>))
     .sort((left, right) => left["management-id"].localeCompare(right["management-id"]));

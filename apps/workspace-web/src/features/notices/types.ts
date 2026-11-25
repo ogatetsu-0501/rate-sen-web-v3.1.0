@@ -11,6 +11,6 @@ export interface NoticesViewProps {
   notices: NoticeEntry[];
   isBusy: boolean;
   integrated?: boolean;
-  onSave: (input: NoticeDraftInput) => void;
-  onDelete: (noticeId: string) => void;
+  onSave: (input: NoticeDraftInput) => void | Promise<void>;
+  onDelete: (noticeId: string) => void | Promise<void>;
 }

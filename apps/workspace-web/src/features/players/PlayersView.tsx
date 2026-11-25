@@ -45,6 +45,7 @@ export function PlayersView({
   onSaveDraft,
   onDeleteDraft,
   onApply,
+  integrated = false,
 }: PlayersViewProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const [draft, setDraft] = useState<PlayerRecord>(() => emptyPlayer(players));
@@ -175,7 +176,7 @@ export function PlayersView({
       return;
     }
 
-    const cloudMessage = committedPlayer
+    const cloudMessage = integrated ? "削除予定をFirestoreに一時保存します。確定マスターは変更しません。" : committedPlayer
       ? "次に「Firestoreに反映」を実行すると、Firestoreのplayersからも削除されます。公開JSONは次の「公開」で更新されます。"
       : "まだFirestoreへ反映していない選手なので、端末内の下書きだけを削除します。";
     const confirmed = window.confirm(
@@ -202,16 +203,17 @@ export function PlayersView({
         </div>
         <div className="player-master-actions">
           <span className={dirtyPlayerIds.length ? "status-chip status-chip--warning" : "status-chip"}>
-            Firestore未反映 {dirtyPlayerIds.length}件
+            {integrated ? "確定待ち" : "Firestore未反映"} {dirtyPlayerIds.length}件
           </span>
-          <button
+          {!integrated && <button
             className="primary-action"
             type="button"
             disabled={isBusy || !dirtyPlayerIds.length}
             onClick={() => void onApply()}
           >
             {isBusy ? "反映中…" : "Firestoreに反映"}
-          </button>
+          </button>}
+          {integrated && <p className="field-note">個別確定処理を準備中です。パスワードは一時保存しません。復元後は必要に応じて再入力してください。</p>}
           <button className="secondary-action" type="button" onClick={resetForNewPlayer}>
             新規追加
           </button>
@@ -431,7 +433,7 @@ export function PlayersView({
           {!!error && <p className="form-error" role="alert">{error}</p>}
           <div className="player-editor-actions">
             <button className="primary-action" type="submit" disabled={isBusy}>
-              {isNewPlayer ? "端末内に追加" : "変更を端末内に保存"}
+              {integrated ? "選手情報を一時保存" : isNewPlayer ? "端末内に追加" : "変更を端末内に保存"}
             </button>
             {!!selectedPlayer && (
               <button
