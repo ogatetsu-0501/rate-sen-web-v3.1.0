@@ -226,15 +226,24 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - Cloudflareの直接接続ツールなし。Windowsの認証済みWranglerで `npx wrangler r2 bucket info beyrate-tournament-data` と `npx wrangler deployments list --config cloudflare-data/wrangler.jsonc` を読み取り実行し、ダッシュボードでR2.devとカスタムドメインの公開設定を確認する。公開が有効なら実原本の保存は禁止し、別の非公開バケット等を検討。Worker URL・現行配信版・head確認は未完了。
 - 次はユーザーに git pull と --check-source、Cloudflare設定の読み取り結果を提示してもらう。今回R2書込み・配信・再計算・mainマージなし。
 
+## 2026-11-25 初回移行の実環境事前確認完了・Worker未作成（最新）
+
+- ユーザー提供のCloudflareダッシュボード画像で beyrate-tournament-data のパブリックアクセス無効、カスタムドメインなし、パブリック開発URL無効、Standard、APACを確認。設定変更不要。
+- HEAD 9267f30 の全体CIとCloudflare専用CIは両方success。ユーザーのWindows環境でも同じHEADで node --test cloudflare-data/test/*.test.mjs が79件成功・0件失敗。
+- --check-source が実データで成功。8大会337試合、42選手、レート対象40選手、8チェックポイント、正式Firebase公開JSON9ファイル完全一致。前回生成検証は公開14ファイル。credentials非推奨警告のみ。
+- wrangler r2 bucket info は2オブジェクト、257 kB。画像のルート一覧はdata/のみ。公開headの不存在は認証APIで確認予定。
+- wrangler deployments list --config cloudflare-data/wrangler.jsonc は Cloudflare code 10007 (Worker does not exist)。専用beyrate-data-previewは未作成。既存コードの設定を再確認し、名前・R2バインディング・Firebase project・合成health assetのみの構成を確認。ENABLE_PREVIEW_DEPLOYMENTは未設定。
+- 次はユーザー側で npx wrangler deploy --config cloudflare-data/wrangler.jsonc --dry-run を実行し、成功後に専用Workerだけを新規デプロイする。URLとhealth応答を確認してから既存管理者による認証GET・空headの確認へ進む。実データの保存は別途明示承認後。Firebase正式版・Pages・既存R2原本は変更しない。
+- 今回は資料更新のみ。アプリコード変更、Worker作成、R2書込み、実大会データ配信、再計算、mainマージなし。
+
 ## 次回の具体的な順序
 
-1. PR #24のHEADと両CIを確認。失敗があれば先に修正。
-2. `cloudflare-data/rating-history.mjs`の公開済み候補参照・旧スナップショット変換の設計を検証。
-3. ブラウザの履歴取得クライアント、管理画面復元処理は接続済み。CIと実データ整合性を検証。
-4. `publishedWorkspace.ts`の試合別レート変動復元漏れを修正。
-5. 旧R2スナップショットの取り込みと完全性テスト。
-6. 通常管理者の公開・手動リセットを完成。
-7. CI・ビルド・テスト、実環境は合成データのみで検証。
+1. 専用Workerのdry-run・新規デプロイの結果とURL、health応答を確認する。
+2. 認証済みスーパー管理者で公開headが空（revision 0 / published-revision 0 / empty）であることを確認する。非公開バケット設定を維持する。
+3. 正式Firebase公開データの鮮度を再検証し、ユーザーの明示承認後に初回移行CLIの--stageを実行してrevision 1の候補だけを保存する。
+4. 保存された候補・原本・共通計算履歴の一致を検証する。配信は別途承認後。
+5. 通常管理者の公開処理、手動レートリセット、並行環境総合検証を完成させる。
+6. 本番切り替えはユーザーの明示承認後。既存正式環境を保全する。
 
 ## 注意すべき未確定事項
 
