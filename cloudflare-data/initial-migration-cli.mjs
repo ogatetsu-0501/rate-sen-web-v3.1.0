@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import { buildInitialMigrationInput } from "./initial-migration.mjs";
 import { buildPreviewPublicCatalog } from "./build-public-files.mjs";
 import { stageInitialMigration } from "./initial-migration-stage.mjs";
+import { assertMigrationSourceCurrent } from "./initial-migration-source.mjs";
 import { signInMigrationAdmin, readMigrationCredentials } from "./initial-migration-auth.mjs";
 
 const PROJECT_ID = "beyrate-prod";
@@ -151,12 +152,13 @@ async function loadCalculationPlayers(serviceAccountPath, historyPath) {
 export function parseMigrationArguments(args) {
   const [publicDir, historyPath, keyPath, serviceAccountPath, mode, apiBaseUrl, apiKey] = args;
   const isVerify = args.length === 4;
+  const isCheckSource = args.length === 5 && mode === "--check-source";
   const isStage = args.length === 7 && mode === "--stage" && !!apiBaseUrl && !!apiKey;
   const hasPaths = [publicDir, historyPath, keyPath, serviceAccountPath].every(Boolean);
-  if (!hasPaths || (!isVerify && !isStage)) {
-    throw new Error("Usage: node initial-migration-cli.mjs <public-dir> <history-json> <key-json> <service-account-json> [--stage <preview-url> <firebase-api-key>]");
+  if (!hasPaths || (!isVerify && !isCheckSource && !isStage)) {
+    throw new Error("Usage: node initial-migration-cli.mjs <public-dir> <history-json> <key-json> <service-account-json> [--check-source | --stage <preview-url> <firebase-api-key>]");
   }
-  return { publicDir, historyPath, keyPath, serviceAccountPath, isStage, apiBaseUrl, apiKey };
+  return { publicDir, historyPath, keyPath, serviceAccountPath, isCheckSource, isStage, apiBaseUrl, apiKey };
 }
 
 async function main() {
@@ -167,6 +169,10 @@ async function main() {
   const records = await loadCalculationPlayers(options.serviceAccountPath, options.historyPath);
   const { report, input } = await verifyInitialMigration(options.publicDir, history, keyDocument, records);
   console.table(report);
+  // 保存直前は必ず最新の正式公開データと照合します。
+  if (options.isCheckSource || options.isStage) {
+    console.table(await assertMigrationSourceCurrent(options.publicDir));
+  }
   if (!options.isStage) {
     console.log("検証成功: レート再計算・R2保存・配信は行っていません。");
     return;
