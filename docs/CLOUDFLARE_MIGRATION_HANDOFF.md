@@ -248,9 +248,18 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - 次は同じ設定で npx wrangler deploy --config cloudflare-data/wrangler.jsonc を実行し専用Workerを新規作成する。実デプロイ結果・URL・health応答は未確認。認証GETによる空head確認、実データ初回保存、配信は後続工程。
 - 今回は引き継ぎ更新のみ。アプリコード変更、Worker実デプロイ、R2書込み、レート再計算、mainマージなし。
 
+## 2026-11-25 専用Worker実デプロイ成功・認証確認待ち（最新）
+
+- PR #24 はDraftのまま、HEAD `44fa52b8271574d2c2c87d5b07e4a0a7554b2e21` のCloudflare専用CI（45529745625）と全体CI（45529745665）は両方success。
+- ユーザー提供のWindows Wrangler 4.168.0 実行ログで専用Workerの初回デプロイ成功を確認。URL: https://beyrate-data-preview.ogatetsushop.workers.dev 。Version ID: `9f232158-39d9-4415-98a8-36ab3c240d9c`。Total Upload 62.90 KiB / gzip 14.41 KiB、起動1ms、health静的asset更新。R2バインディング、Firebase project、CORS許可originは設定どおり。配信機能を有効化していない。
+- この環境からの /api/health、/data/health.json、/api/preview/publications の取得は接続/DNS制約で失敗。Worker側の障害とは確定できない。実HTTP応答・認証・空headは未確認。
+- 現行コードを確認：GET /api/health は status=ok, mode=preview、静的 /data/health.json は status=preview, schema-version=1, note=synthetic-assets-only。未認証の GET /api/preview/publications は401、既存スーパー管理者での認証GETは空なら revision=0, published-revision=0, status=empty。CORS OPTIONSの許可originは https://beyrate-admin.pages.dev 。認証は正式管理画面と同じ login-id + @rate-sen.invalid をFirebase Authに送信し、IDトークンをWorkerのGETへ渡す。資格情報はWindowsローカルでのみ使用する。
+- 次はWindowsで上記読み取り専用HTTP確認を実行し、応答のみ共有する。必要に応じWrangler deployments listでVersion IDを再確認。鮮度確認は保存直前に再実施し、初回保存は別途明示承認後。正式側の更新停止期間も確認する。
+- 今回は引き継ぎ資料のみ更新。アプリコード変更、R2書込み、実データ配信、レート再計算、mainマージなし。今回の資料更新後のCIは未確認。
+
 ## 次回の具体的な順序
 
-1. 専用Workerのdry-run・新規デプロイの結果とURL、health応答を確認する。
+1. 専用Workerのdry-run・新規デプロイは完了。Windowsでhealth応答、CORS、未認証拒否を確認する。
 2. 認証済みスーパー管理者で公開headが空（revision 0 / published-revision 0 / empty）であることを確認する。非公開バケット設定を維持する。
 3. 正式Firebase公開データの鮮度を再検証し、ユーザーの明示承認後に初回移行CLIの--stageを実行してrevision 1の候補だけを保存する。
 4. 保存された候補・原本・共通計算履歴の一致を検証する。配信は別途承認後。
