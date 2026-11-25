@@ -242,6 +242,12 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - リポジトリのルートtsconfig.jsonは存在。entry.mjsから到達するWorkerモジュールはすべて.mjsで相対importのみ。不要なtsconfig明示指定を `550b526` で削除。他の設定は維持。
 - 次はWindowsのmigration-sourceでgit pull --ff-onlyし、同じdry-runを再実行。成功後だけ専用Workerの新規デプロイを実施。今回の修正で実際のWranglerビルドが通るか未確認。CIも未確認。実原本の保存・配信・mainマージなし。
 
+## 2026-11-25 Worker dry-run成功（最新）
+
+- ユーザーがWindowsでHEAD 6800b66を取得し、Wrangler 4.168.0のdry-runに成功。tsconfig参照エラーは解消。assets 3ファイル、Total Upload 62.90 KiB / gzip 14.41 KiB。TOURNAMENT_R2=beyrate-tournament-data、FIREBASE_PROJECT_ID=beyrate-prod、ALLOWED_ORIGINS=https://beyrate-admin.pages.dev をログで確認。
+- 次は同じ設定で npx wrangler deploy --config cloudflare-data/wrangler.jsonc を実行し専用Workerを新規作成する。実デプロイ結果・URL・health応答は未確認。認証GETによる空head確認、実データ初回保存、配信は後続工程。
+- 今回は引き継ぎ更新のみ。アプリコード変更、Worker実デプロイ、R2書込み、レート再計算、mainマージなし。
+
 ## 次回の具体的な順序
 
 1. 専用Workerのdry-run・新規デプロイの結果とURL、health応答を確認する。
