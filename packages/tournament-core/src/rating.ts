@@ -1,6 +1,7 @@
 import { MAX_DEVIATION, RATING_SCALE } from "@shared/constants";
 import type {
   MatchRecord,
+  MatchRatingBasis,
   PlayerRecord,
   PlayerTournamentRating,
   PublicTournamentRating,
@@ -163,6 +164,7 @@ export function calculateTournamentRatingPeriod(
         after: copyState(afterState),
         "rating-change": ratingChange,
         "match-rating-changes": update["rating-contributions"],
+        "contribution-deviation": update["contribution-deviation"],
       };
     }
   }
@@ -265,3 +267,18 @@ export function recalculateRatings(
   };
 }
 
+
+/** 確定済み計算結果から復元用の数値だけを抽出します。旧データの不足値は推測しません。 */
+export function buildMatchRatingBasis(result: TournamentRatingResult): Record<string, MatchRatingBasis> {
+  return Object.fromEntries(Object.entries(result.players).map(([id, player]) => {
+    const deviation = player["contribution-deviation"];
+    const hasDeviation = typeof deviation === "number" && Number.isFinite(deviation) && deviation > 0;
+    if (!hasDeviation) throw new Error("試合別レート変動の復元用RDが不足しています。");
+    return [id, {
+      "rating-before": player.before.rating,
+      "deviation-before": player.before.deviation,
+      "rating-after": player.after.rating,
+      "contribution-deviation": deviation,
+    }];
+  }));
+}

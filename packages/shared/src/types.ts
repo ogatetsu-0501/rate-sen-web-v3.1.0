@@ -132,6 +132,8 @@ export interface PlayerTournamentRating {
   after: RatingState;
   "rating-change": number;
   "match-rating-changes"?: Record<string, number>;
+  /** 試合別変動の復元に使う上限適用前の終了RDです。 */
+  "contribution-deviation"?: number;
 }
 
 export interface TournamentRatingResult {
@@ -420,4 +422,12 @@ export interface PublicStatisticsData {
 
 export interface StaticDataFiles {
   [path: string]: string;
+}
+
+/** 大会参加者ごとの試合別レート変動復元用データです。 */
+export interface MatchRatingBasis {
+  "rating-before": number;
+  "deviation-before": number;
+  "rating-after": number;
+  "contribution-deviation": number;
 }
