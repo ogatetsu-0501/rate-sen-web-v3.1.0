@@ -232,3 +232,25 @@ test("履歴APIは数字のリビジョンを受け付け、未配信時は409�
     storage.restore();
   }
 });
+
+test("通常管理者はお知らせの個別確定APIを呼べない", async () => {
+  const storage = mockEnvironment("admin");
+  try {
+    const response = await worker.fetch(new Request("https://preview.workers.dev/api/preview/publications/notices", {
+      method: "POST", headers: { authorization: "Bearer " + makeToken() }, body: "{}",
+    }), storage.env);
+    assert.equal(response.status, 403);
+    assert.equal(storage.saved.size, 0);
+  } finally { storage.restore(); }
+});
+
+test("存在しない大会申請の計算入力は取得できない", async () => {
+  const storage = mockEnvironment("admin");
+  try {
+    const response = await worker.fetch(new Request("https://preview.workers.dev/api/preview/tournament-proposals/00000000-0000-4000-8000-000000000001/calculation-input", {
+      headers: { authorization: "Bearer " + makeToken() },
+    }), storage.env);
+    assert.equal(response.status, 404);
+    assert.equal(storage.saved.size, 0);
+  } finally { storage.restore(); }
+});

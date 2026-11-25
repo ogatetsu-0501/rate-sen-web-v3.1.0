@@ -4,6 +4,8 @@ import { assertGlobalPublisher, preparePublication, loadPublicationKey, Publicat
 import { loadPublishedRatingHistory } from "./rating-history.mjs";
 import { readPublicationHead, PublicationConflictError } from "./publication-store.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "./tournament-proposals.mjs";
+import { loadScopedPublicationInput } from "./scoped-publication.mjs";
+import { stageNoticePublication } from "./scoped-notice-publication.mjs";
 import { deployPublication, publicDeploymentStatus } from "./publication-deployment.mjs";
 
 /**
@@ -147,6 +149,16 @@ export default {
           () => loadPublicationKey(token, env.FIREBASE_PROJECT_ID));
         return respond(request, env, result, 201);
       }
+      // お知らせだけを確定済み候補へ統合します。実配信は従来の明示操作まで行いません。
+      if (url.pathname === "/api/preview/publications/notices" && request.method === "POST") {
+        assertGlobalPublisher(admin);
+        const source = await request.text();
+        if (new TextEncoder().encode(source).byteLength > 128 * 1024) {
+          return respond(request, env, { error: "お知らせの公開リクエストが大きすぎます。" }, 413);
+        }
+        const result = await stageNoticePublication(env.TOURNAMENT_R2, admin, JSON.parse(source));
+        return respond(request, env, result, 201);
+      }
       // 実配信は設定済みのプレビュー環境でのみ明示的に実行します。
       if (url.pathname === "/api/preview/publications/deploy" && request.method === "POST") {
         assertGlobalPublisher(admin);
@@ -173,6 +185,14 @@ export default {
         }
         const result = await saveTournamentProposal(env.TOURNAMENT_R2, admin, JSON.parse(source));
         return respond(request, env, result, 201);
+      }
+      // 自分の申請をR2の配信済み原本へ統合した計算入力だけを取得します。
+      const calculationMatch = /^\/api\/preview\/tournament-proposals\/([0-9a-f-]{36})\/calculation-input$/.exec(url.pathname);
+      if (calculationMatch && request.method === "GET") {
+        const input = await loadScopedPublicationInput(env.TOURNAMENT_R2, admin, calculationMatch[1], { requireCalculationBase: true });
+        // 内部R2参照は返さず、計算に必要な入力のみを返します。
+        const { "snapshot-ids-by-tournament": _, ...calculationInput } = input;
+        return respond(request, env, calculationInput);
       }
       const proposalMatch = /^\/api\/preview\/tournament-proposals\/([0-9a-f-]{36})$/.exec(url.pathname);
       if (proposalMatch && request.method === "GET") {

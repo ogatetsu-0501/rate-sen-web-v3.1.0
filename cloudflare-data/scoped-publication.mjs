@@ -2,6 +2,7 @@ import { readPublicationHead, PublicationConflictError } from "./publication-sto
 import { PublicationRequestError } from "./publication-api.mjs";
 import { readTournamentProposal } from "./tournament-proposals.mjs";
 import { validateSnapshot } from "./validate.mjs";
+import { validateRatingHistory } from "./rating-history.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -47,6 +48,7 @@ async function loadTrustedCatalog(bucket, head) {
   return {
     originals,
     calculationPlayers: candidate["calculation-players"],
+    history: candidate["rating-replay-history"],
     masters: {
       players: JSON.parse(files["/data/players.json"]),
       parts: JSON.parse(files["/data/parts.json"]),
@@ -96,7 +98,7 @@ function mergeProposal(originals, proposal, admin) {
   const bundles = [];
   for (const { snapshot } of originals.values()) {
     if (snapshot.tournament["tournament-id"] === tournamentId) continue;
-    bundles.push({ tournament: snapshot.tournament, matches: snapshot.matches });
+    bundles.push({ tournament: snapshot.tournament, matches: snapshot.matches, ...(snapshot["rating-changes-by-match"] ? { "rating-changes-by-match": snapshot["rating-changes-by-match"] } : {}) });
   }
   bundles.push({ tournament, matches: proposal.matches });
   return { tournamentId, bundles };
@@ -107,7 +109,7 @@ function mergeProposal(originals, proposal, admin) {
  * 端末から全体レート・統計・他大会・パーツ・お知らせを受け付けません。
  * 公開中・未配信の別候補を勝手に引き継いで公開しないよう、配信済み版に限定します。
  */
-export async function loadScopedPublicationInput(bucket, admin, proposalId) {
+export async function loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase = false } = {}) {
   const proposal = await readTournamentProposal(bucket, admin, proposalId);
   if (proposal["submitted-by-uid"] !== admin.uid) {
     throw new PublicationRequestError("自分の大会変更申請だけを公開できます。", 403);
@@ -117,8 +119,30 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId) {
   if (!hasPublishedBase || head.revision !== proposal["expected-revision"]) {
     throw new PublicationConflictError();
   }
-  const { originals, masters, settings, calculationPlayers } = await loadTrustedCatalog(bucket, head);
+  const { originals, masters, settings, calculationPlayers, history } = await loadTrustedCatalog(bucket, head);
+  if (requireCalculationBase) {
+    // 旧大会の計算結果を推測で補完しないよう、履歴と確定選手属性が揃うまで停止します。
+    try {
+      validateRatingHistory(history, [...originals.values()].map(entry => entry.snapshot));
+    } catch {
+      throw new PublicationRequestError("確定済みレート履歴が不足または不一致です。", 503);
+    }
+    const playerIds = new Set(masters.players.players.map(player => player["player-id"]));
+    const hasValidPlayers = Array.isArray(calculationPlayers)
+      && calculationPlayers.length === playerIds.size
+      && new Set(calculationPlayers.map(player => player?.["management-id"])).size === playerIds.size
+      && calculationPlayers.every(player => playerIds.has(player?.["management-id"])
+        && typeof player["is-rating-participant"] === "boolean"
+        && typeof player["created-at"] === "string" && Number.isFinite(Date.parse(player["created-at"])));
+    if (!hasValidPlayers) throw new PublicationRequestError("確定済み選手の計算属性が不足しています。", 503);
+  }
   const merged = mergeProposal(originals, proposal, admin);
+  if (requireCalculationBase) {
+    const ids = new Set(calculationPlayers.map(player => player["management-id"]));
+    const hasUnknownParticipant = merged.bundles.some(bundle =>
+      bundle.tournament["participant-ids"].some(id => !ids.has(id)));
+    if (hasUnknownParticipant) throw new PublicationRequestError("確定選手マスターに未登録の参加者がいます。");
+  }
   return {
     revision: head.revision,
     proposalId,
@@ -127,6 +151,7 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId) {
     masters,
     settings,
     "calculation-players": calculationPlayers,
+    "rating-replay-history": history,
     "snapshot-ids-by-tournament": Object.fromEntries(
       [...originals].map(([id, entry]) => [id, entry.id]),
     ),

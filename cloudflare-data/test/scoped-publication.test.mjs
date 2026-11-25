@@ -90,3 +90,30 @@ test("原本の欠落を新規大会として扱わない", async () => {
   values.delete("preview/snapshots/" + ids[1] + ".json");
   await assert.rejects(() => loadScopedPublicationInput(bucket, admin, proposalId), { status: 503 });
 });
+
+test("計算入力には検証済み履歴と確定選手属性が必要", async () => {
+  const { bucket, values, originals } = setup();
+  const options = { requireCalculationBase: true };
+  await assert.rejects(() => loadScopedPublicationInput(bucket, admin, proposalId, options), { status: 503 });
+  const candidate = values.get(candidateKey);
+  candidate["rating-replay-history"] = {
+    version: 1, resets: [],
+    checkpoints: originals.map(({ tournament, "rating-state": state }) => ({
+      "event-key": JSON.stringify(["tournament", tournament["tournament-id"], tournament.revision, tournament["held-on"], tournament["created-at"]]),
+      players: state.players,
+    })),
+  };
+  candidate["calculation-players"] = ["0001", "0002"].map(id => ({
+    "management-id": id, "created-at": "2026-11-01T00:00:00Z", "is-rating-participant": true,
+  }));
+  // 公開選手に存在しない計算属性は許可しません。
+  await assert.rejects(() => loadScopedPublicationInput(bucket, admin, proposalId, options), { status: 503 });
+  candidate.files["/data/players.json"] = JSON.stringify({ players: [{ "player-id": "0001" }, { "player-id": "0002" }] });
+  const input = await loadScopedPublicationInput(bucket, admin, proposalId, options);
+  assert.deepEqual(input["rating-replay-history"], candidate["rating-replay-history"]);
+  assert.deepEqual(input["calculation-players"], candidate["calculation-players"]);
+  assert.equal(input.bundles.find(bundle => bundle.tournament["tournament-id"] === "event-0").tournament.revision, 2);
+  // 端末から未確定選手を勝手に追加することはできません。
+  values.get(proposalKey).tournament["participant-ids"].push("unknown");
+  await assert.rejects(() => loadScopedPublicationInput(bucket, admin, proposalId, options), { status: 400 });
+});
