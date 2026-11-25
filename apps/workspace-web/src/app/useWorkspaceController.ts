@@ -64,12 +64,12 @@ import {
 } from "@workspace/lib/statisticsStore";
 import { loadWorkspaceDraft, saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
 import { findTournamentDraft, loadTournamentDraft, loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
-import { serializeTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
+import { parseTournamentDraft, serializeTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
 import { calculateScopedTournament } from "@workspace/features/publish/scopedTournamentCalculation";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
-import { deleteMatchingWorkspaceDraft, loadMasterDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
+import { loadActiveWorkspaceDraft, deleteMatchingWorkspaceDraft, loadMasterDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
 import { draftPlayerRecord, playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
-import type { MasterDraftCollection, MasterDraftValue } from "@workspace/features/workspace-drafts/types";
+import type { ActiveWorkspaceDraft, MasterDraftCollection, MasterDraftValue } from "@workspace/features/workspace-drafts/types";
 import type {
   TournamentBundle,
   WorkspaceData,
@@ -111,6 +111,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   // 下書きの取得時に確認したトークンだけを使い、別端末の更新を保護します。
   const [draftTokens, setDraftTokens] = useState<Record<string, string>>({});
   const [masterDraftTokens, setMasterDraftTokens] = useState<Record<string, string>>({});
+  const [activeDraft, setActiveDraft] = useState<ActiveWorkspaceDraft | undefined>();
   const hasPreview = !!import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL;
   // 権限チェック関数は安定した参照にして、大会フォームの再初期化を防ぎます。
   const canEditTournamentForAccess = useCallback(
@@ -140,17 +141,18 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     setIsLoading(true);
     try {
       // IndexedDB下書きの有無を先に確認し、初回起動と復元を区別します。
-      const [committed, localDraft, currentPublishedRatingState] = await Promise.all([
+      const [committed, localDraft, currentPublishedRatingState, serverDraft] = await Promise.all([
         loadCommittedPlayers(),
         loadWorkspaceDraft(access.uid, canManageGlobalData(access)),
         loadPublishedRatingState().catch(() => null),
+        hasPreview ? loadActiveWorkspaceDraft(access.uid) : Promise.resolve(undefined),
       ]);
 
       let loadedData: WorkspaceData;
       let resolvedLoadState: WorkspaceLoadState = "ready";
       let allowInitialParts = false;
 
-      if (localDraft) {
+      if (localDraft && !hasPreview) {
         loadedData = {
           ...localDraft,
           players: mergeCommittedAuthFields(localDraft.players, committed),
@@ -180,6 +182,27 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
       // パーツも正常に読み込めてから管理画面と自動保存を解放します。
       const loadedParts = await loadPartsDraft(allowInitialParts);
+      // Cloudflare版では端末の古い大会編集よりFirestoreの一時保存を優先します。
+      setActiveDraft(serverDraft);
+      setDraftTokens({});
+      setMasterDraftTokens({});
+      if (serverDraft?.["draft-kind"] === "tournament-drafts") {
+        const id = serverDraft["target-id"];
+        const item = parseTournamentDraft(serverDraft.document, id);
+        const existing = loadedData.tournaments.find(bundle => bundle.tournament["tournament-id"] === id);
+        const canRestore = canEditTournament(access, item.bundle.tournament)
+          && (!existing || canEditTournament(access, existing.tournament));
+        if (!canRestore) throw new Error("一時保存した大会の編集権限がありません。");
+        if (item.document["base-revision"] !== (loadedData["cloudflare-preview-revision"] ?? 0)) {
+          throw new Error("一時保存の公開基準が変更されています。下書きは保持しています。");
+        }
+        loadedData = await recalculateWorkspaceInWorker(existing
+          ? replaceTournamentBundle(loadedData, item.bundle)
+          : { ...loadedData, tournaments: [item.bundle, ...loadedData.tournaments] });
+        setDraftTokens({ [id]: item.document["draft-token"] });
+        setSelectedTournamentId(id);
+        setCurrentPage("matches");
+      }
       setCommittedPlayers(committed);
       setPublishedRatingState(currentPublishedRatingState);
       setPartsData(loadedParts);
@@ -510,6 +533,9 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
   /** 画面の非表示に依存せず、全更新経路で権限を強制します。 */
   function assertCanEditTournament(tournament: TournamentRecord): void {
+    if (hasPreview && activeDraft && (activeDraft["draft-kind"] !== "tournament-drafts" || activeDraft["target-id"] !== tournament["tournament-id"])) {
+      throw new Error("別の一時保存を確定または破棄してください。");
+    }
     if (!canEditTournament(access, tournament)) {
       throw new Error("この大会の編集権限がありません。");
     }
@@ -537,6 +563,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         expectedToken: draftTokens[selectedTournamentId],
       });
       setDraftTokens(current => ({ ...current, [selectedTournamentId]: saved["draft-token"] }));
+      setActiveDraft({ "draft-kind": "tournament-drafts", "target-id": selectedTournamentId, document: saved });
     }, "大会情報をFirestoreへ一時保存しました。公開は行っていません。");
   }
 
@@ -577,6 +604,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   }
 
   async function handleCreateTournament(bundle: TournamentBundle) {
+    if (hasPreview && activeDraft) throw new Error("一時保存を確定または破棄してください。");
     const ownedBundle: TournamentBundle = {
       tournament: {
         ...bundle.tournament,
