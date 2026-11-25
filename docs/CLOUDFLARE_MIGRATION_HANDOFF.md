@@ -257,10 +257,19 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - 次はWindowsで上記読み取り専用HTTP確認を実行し、応答のみ共有する。必要に応じWrangler deployments listでVersion IDを再確認。鮮度確認は保存直前に再実施し、初回保存は別途明示承認後。正式側の更新停止期間も確認する。
 - 今回は引き継ぎ資料のみ更新。アプリコード変更、R2書込み、実データ配信、レート再計算、mainマージなし。今回の資料更新後のCIは未確認。
 
+## 2026-11-25 実環境認証・空head確認成功（最新）
+
+- ユーザー提示のWindows実行ログ（2026-11-25 02:06 UTC）で /data/health.json の合成asset応答、未認証GET /api/preview/publications の401、管理画面originのOPTIONS 204と許可ヘッダーを確認。/api/health 単独の応答は添付ログ冒頭が欠けているため未確認だが、認証APIのWorker稼働は確認済み。
+- Firebase Authのログイン成功後、既存スーパー管理者としてGET /api/preview/publications が revision=0, published-revision=0, status=empty, updated-at="", error-code="" を返し、空headを実環境で確認。資格情報やログインIDは記録しない。
+- 長いPowerShellコード貼り付け時にPSReadLineの描画例外（System.ArgumentOutOfRangeException、SetCursorPosition）が繰り返し発生したが、末尾で認証とGETが成功した。次回は短い実行コマンドまたはローカルスクリプトを使用し、必要ならPSReadLineを一時的に外す。
+- HEAD 0e3553f のCloudflare専用CIはsuccess、全体CIは確認時点でin_progress。PR #24 はDraftを維持。
+- 次はユーザーの明示承認を得て、正式側の大会・選手等の更新停止を確認し、既存CLIの --stage で保存直前に鮮度を再検証して初回候補revision 1を保存する。配信は行わない。保存前の空head再確認はCLI内で実施される。初回保存後はR2の原本・候補・計算履歴を照合する。
+- 今回は引き継ぎ資料の更新のみ。アプリコード変更、R2書込み、レート再計算、実データ配信、mainマージなし。
+
 ## 次回の具体的な順序
 
-1. 専用Workerのdry-run・新規デプロイは完了。Windowsでhealth応答、CORS、未認証拒否を確認する。
-2. 認証済みスーパー管理者で公開headが空（revision 0 / published-revision 0 / empty）であることを確認する。非公開バケット設定を維持する。
+1. 専用Workerのdry-run・新規デプロイ、静的health応答、CORS、未認証拒否を確認済み。
+2. 認証済みスーパー管理者で公開headが空（revision 0 / published-revision 0 / empty）であることを確認済み。非公開バケット設定を維持する。
 3. 正式Firebase公開データの鮮度を再検証し、ユーザーの明示承認後に初回移行CLIの--stageを実行してrevision 1の候補だけを保存する。
 4. 保存された候補・原本・共通計算履歴の一致を検証する。配信は別途承認後。
 5. 通常管理者の公開処理、手動レートリセット、並行環境総合検証を完成させる。
