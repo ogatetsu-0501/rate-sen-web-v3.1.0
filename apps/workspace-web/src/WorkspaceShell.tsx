@@ -63,12 +63,12 @@ interface WorkspaceShellProps {
 }
 
 const NAVIGATION = [
+  ["export", "出力"],
   ["players", "選手"],
-  ["parts", "パーツ"],
+  ["parts", "パーツ管理"],
   ["tournaments", "大会"],
   ["beys", "ベイ登録"],
   ["matches", "結果"],
-  ["export", "出力"],
   ["notices", "お知らせ"],
   ["statistics", "統計"],
   ["publish", "公開"],

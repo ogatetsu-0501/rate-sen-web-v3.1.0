@@ -440,8 +440,8 @@ export function LeagueGuideView() {
         <div className="league-guide-exception">
           <b>EXCEPTION</b>
           <div>
-            <strong>8人リーグは各自6試合</strong>
-            <p>8人リーグだけは完全総当たり7試合ではなく、各プレイヤー6試合で実施します。</p>
+            <strong>1リーグ8人は各自7試合</strong>
+            <p>参加者8人の1リーグは完全総当たりで各自7試合。複数リーグに8人の枠がある場合は従来どおり各自6試合です。</p>
           </div>
           <div>
             <strong>12〜15人はBYE（不戦勝）あり</strong>

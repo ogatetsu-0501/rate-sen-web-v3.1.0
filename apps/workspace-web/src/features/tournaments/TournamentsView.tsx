@@ -305,7 +305,10 @@ export function TournamentsView({
       ? 1
       : plan["league-count"];
     setLeagueCount(selectedLeagueCount);
-    const nextMatchCounts = requestedFormat === "league-and-tournament"
+    // 単独8人の新規大会は、決勝なしの場合も完全総当たりにします。
+    const isSingleEightPlayerLeague = selectedLeagueCount === 1 && nextParticipantCount === 8;
+    const useAutomaticCounts = requestedFormat === "league-and-tournament" || isSingleEightPlayerLeague;
+    const nextMatchCounts = useAutomaticCounts
       ? plan["match-counts-by-league-size"]
       : defaultMatchCountsByLeagueSize(nextParticipantCount, selectedLeagueCount);
     setMatchCountsByLeagueSize(nextMatchCounts);

@@ -20,7 +20,13 @@ describe("automaticTournamentPlan", () => {
       expect(plan["tournament-format"]).toBe("league-and-tournament");
       expect(plan["finals-layout"]).toBe("eight-player-manual");
     }
-    expect(automaticTournamentPlan(8)["match-counts-by-league-size"]["size-8"]).toBe(6);
+    expect(automaticTournamentPlan(8)["match-counts-by-league-size"]["size-8"]).toBe(7);
+  });
+
+  it("複数リーグの8人枠は従来どおり6試合", () => {
+    for (const count of [22, 23, 24]) {
+      expect(automaticTournamentPlan(count)["match-counts-by-league-size"]["size-8"]).toBe(6);
+    }
   });
 
   it("9〜11人は2リーグ、12〜24人は3リーグへ均等配分する", () => {

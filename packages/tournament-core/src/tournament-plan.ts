@@ -36,7 +36,7 @@ export function automaticLeagueCount(participantCount: number): PreliminaryLeagu
 }
 
 /**
- * 7人以下は完全総当たり、8人リーグだけは1人6試合にします。
+ * 通常のリーグ枠は最大6試合とします。単独8人リーグの例外は大会構成側で扱います。
  * 0〜1人は大会作成前の入力途中なので0試合を返します。
  */
 export function automaticMatchCountForLeagueSize(leagueSize: number): number {
@@ -54,7 +54,11 @@ export function automaticTournamentPlan(participantCount: number): AutomaticTour
   const matchCounts: PreliminaryMatchCountsByLeagueSize = {};
 
   for (const capacity of [...new Set(capacities)]) {
-    matchCounts[preliminaryLeagueSizeKey(capacity)] = automaticMatchCountForLeagueSize(capacity);
+    // 8人の単独リーグだけは全員と対戦します。複数リーグの8人枠は従来の6試合です。
+    const isSingleEightPlayerLeague = leagueCount === 1 && capacity === 8;
+    matchCounts[preliminaryLeagueSizeKey(capacity)] = isSingleEightPlayerLeague
+      ? 7
+      : automaticMatchCountForLeagueSize(capacity);
   }
 
   const hasFinals = normalizedCount >= 5;

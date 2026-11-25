@@ -49,7 +49,7 @@ describe("TournamentsView", () => {
     expect(leagueCount).toBeDisabled();
 
     const matchCount = screen.getByLabelText("8人リーグ：1人あたり予選試合数") as HTMLSelectElement;
-    expect(matchCount.value).toBe("6");
+    expect(matchCount.value).toBe("7");
     expect(matchCount).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "総当たり表を作成" }));
@@ -110,7 +110,9 @@ describe("TournamentsView", () => {
     fireEvent.click(screen.getByLabelText("ベイのデータを収集する（採用3ベイ登録・パーツ統計）"));
     fireEvent.click(screen.getByRole("button", { name: "配置を確定して大会を作成" }));
     await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
-    const created = onCreate.mock.calls[0][0].tournament;
+    const bundle = onCreate.mock.calls[0][0];
+    const created = bundle.tournament;
+    expect(bundle.matches).toHaveLength(28);
     expect(created["finals-advance-counts"]).toEqual({ A: 2 });
     expect(created["finals-third-place-match"]).toBe(false);
     expect(created["collect-bey-data"]).toBe(false);
