@@ -48,3 +48,39 @@ export interface CloudflarePreviewDeploymentStatus {
   "updated-at": string;
   "error-code": string;
 }
+
+/** 公開対象大会だけを送信し、他の下書きを混ぜないための入力です。 */
+export interface ScopedTournamentRequest {
+  "expected-revision": number;
+  "expected-tournament-revision": number;
+  tournament: TournamentRecord;
+  matches: MatchRecord[];
+}
+
+export interface ScopedTournamentCalculationInput {
+  revision: number;
+  proposalId: string;
+  tournamentId: string;
+  bundles: import("@workspace/types/workspaceType").TournamentBundle[];
+  masters: { players: PublicPlayersData; parts: PartsData; notices: NoticesData };
+  settings: import("@shared/types").StatisticsTopNSettings;
+  "calculation-players": Pick<import("@shared/types").PlayerRecord, "management-id" | "created-at" | "is-rating-participant">[];
+  "rating-replay-history": RatingReplayHistory;
+  "recalculation-start-index": number;
+  "recalculated-tournament-ids": string[];
+  "checkpoint-event-keys": string[];
+}
+
+export interface ScopedTournamentCommitInput {
+  "expected-revision": number;
+  "rating-updates": {
+    "tournament-id": string;
+    "public-ratings": NonNullable<TournamentRecord["public-ratings"]>;
+    "rating-changes-by-match": Record<string, Record<string, number>>;
+  }[];
+  checkpoints: RatingReplayHistory["checkpoints"];
+  "rating-state": RatingStateDocument;
+  statistics: PublicStatisticsData;
+}
+
+export type ScopedTournamentCommitResult = Pick<CloudflarePreviewDeploymentStatus, "revision" | "status" | "published-revision">;

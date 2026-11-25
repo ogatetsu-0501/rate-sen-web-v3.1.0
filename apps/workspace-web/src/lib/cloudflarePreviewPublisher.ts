@@ -208,3 +208,57 @@ export async function loadCloudflarePreviewRatingHistory(
   }
   return history;
 }
+
+/** 対象大会の原本だけを申請し、R2が発行した申請IDを取得します。 */
+export async function submitScopedTournament(
+  apiBaseUrl: string, idToken: string,
+  input: import("@workspace/features/publish/types").ScopedTournamentRequest,
+): Promise<string> {
+  const base = validateConnection(apiBaseUrl, idToken);
+  const response = await fetch(base + "/api/preview/tournament-proposals", {
+    method: "POST", headers: { authorization: `Bearer ${idToken}`, "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) throw new Error(`大会申請に失敗しました (HTTP ${response.status})。`);
+  const result = await response.json();
+  const isValid = /^[0-9a-f-]{36}$/.test(result.id ?? "")
+    && result["tournament-id"] === input.tournament["tournament-id"]
+    && result["tournament-revision"] === input["expected-tournament-revision"] + 1;
+  if (!isValid) throw new Error("大会申請の応答が不正です。");
+  return result.id;
+}
+
+/** R2確定済み原本を基準とする計算入力を取得します。 */
+export async function loadScopedTournamentCalculation(
+  apiBaseUrl: string, idToken: string, proposalId: string,
+): Promise<import("@workspace/features/publish/types").ScopedTournamentCalculationInput> {
+  const base = validateConnection(apiBaseUrl, idToken);
+  if (!/^[0-9a-f-]{36}$/.test(proposalId)) throw new Error("申請IDが不正です。");
+  const response = await fetch(base + "/api/preview/tournament-proposals/" + proposalId + "/calculation-input", {
+    headers: { authorization: `Bearer ${idToken}` }, cache: "no-store",
+  });
+  if (!response.ok) throw new Error(`確定済み計算入力の取得に失敗しました (HTTP ${response.status})。`);
+  const result = await response.json();
+  if (result.proposalId !== proposalId) throw new Error("計算入力の申請IDが一致しません。");
+  return result;
+}
+
+/** 計算済み差分を確定します。通信失敗時も同じ申請IDで再送できます。 */
+export async function commitScopedTournament(
+  apiBaseUrl: string, idToken: string, proposalId: string,
+  input: import("@workspace/features/publish/types").ScopedTournamentCommitInput,
+): Promise<import("@workspace/features/publish/types").ScopedTournamentCommitResult> {
+  const base = validateConnection(apiBaseUrl, idToken);
+  if (!/^[0-9a-f-]{36}$/.test(proposalId)) throw new Error("申請IDが不正です。");
+  const response = await fetch(base + "/api/preview/tournament-proposals/" + proposalId + "/commit", {
+    method: "POST", headers: { authorization: `Bearer ${idToken}`, "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) throw new Error(`大会確定に失敗しました (HTTP ${response.status})。`);
+  const result = await response.json();
+  const isValid = result.revision === input["expected-revision"] + 1
+    && ["staged", "publishing", "published", "failed", "activation-uncertain"].includes(result.status)
+    && (result["published-revision"] === input["expected-revision"] || result["published-revision"] === result.revision);
+  if (!isValid) throw new Error("大会確定の応答が不正です。");
+  return result;
+}
