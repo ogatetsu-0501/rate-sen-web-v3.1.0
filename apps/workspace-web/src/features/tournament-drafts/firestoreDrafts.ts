@@ -16,7 +16,7 @@ export async function saveTournamentDraft(input: TournamentDraftInput): Promise<
     payload: serializeTournamentDraft(input.bundle),
   };
   return writeWorkspaceDraft(input.uid, DRAFTS, tournamentId, next,
-    value => parseTournamentDraft(value, tournamentId).document, input.expectedToken);
+    value => parseTournamentDraft(value, tournamentId).document, input.expectedToken, input.isPublishing);
 }
 
 /** 明示復元ではオフラインキャッシュでなくサーバーの下書きを取得します。 */

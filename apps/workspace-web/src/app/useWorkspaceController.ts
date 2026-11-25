@@ -165,7 +165,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         if (isPublishedDraft) {
           const result = await deleteMatchingWorkspaceDraft({
             uid: access.uid, collection: "tournament-drafts",
-            id: serverDraft["target-id"], expected: serverDraft.document,
+            id: serverDraft["target-id"], expected: serverDraft.document, allowPublishing: true,
           });
           // 削除と並行して別端末が保存した場合も、最新の下書きを取得します。
           serverDraft = await loadActiveWorkspaceDraft(access.uid);
@@ -384,7 +384,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       expectedToken: masterDraftTokens[key],
     });
     setMasterDraftTokens(current => ({ ...current, [key]: saved["draft-token"] }));
-    setActiveDraft({ "draft-kind": kind, "target-id": id, document: saved });
+    setActiveDraft({ "draft-kind": kind, "target-id": id, document: saved, "is-publishing": true });
   }
 
   /** 一覧にはパスワードや原本を渡さず、復元先を明示的に選択します。 */
@@ -1293,7 +1293,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       // 公開前に最新入力を固定下書きへ保存し、競合時は確定を開始しません。
       const saved = await saveTournamentDraft({
         uid: access.uid, bundle, baseRevision: revision,
-        expectedToken: draftTokens[selectedTournamentId],
+        expectedToken: draftTokens[selectedTournamentId], isPublishing: true,
       });
       setDraftTokens({ [selectedTournamentId]: saved["draft-token"] });
       setActiveDraft({ "draft-kind": "tournament-drafts", "target-id": selectedTournamentId, document: saved });
@@ -1326,7 +1326,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       let message = `公開リビジョン ${result.revision} の配信が完了しました。`;
       try {
         const cleanup = await deleteMatchingWorkspaceDraft({
-          uid: access.uid, collection: "tournament-drafts", id: selectedTournamentId, expected: saved,
+          uid: access.uid, collection: "tournament-drafts", id: selectedTournamentId, expected: saved, allowPublishing: true,
         });
         if (cleanup === "changed") {
           message += " 別端末の下書きを保持しました。";
@@ -1378,7 +1378,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         && published["draft-target-id"] === activeDraft["target-id"]
         && published["draft-token"] === activeDraft.document["draft-token"]) {
         await deleteMatchingWorkspaceDraft({
-          uid: access.uid, collection: "tournament-drafts", id: activeDraft["target-id"], expected: activeDraft.document,
+          uid: access.uid, collection: "tournament-drafts", id: activeDraft["target-id"], expected: activeDraft.document, allowPublishing: true,
         });
       }
       await refreshData();
@@ -1395,6 +1395,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   /** 破棄は取得時の内容に限定し、別端末の変更を消さないようにします。 */
   async function handleDiscardActiveDraft() {
     if (!hasPreview || !activeDraft) return;
+    if (activeDraft["is-publishing"]) { setError("公開処理中の一時保存は破棄できません。"); return; }
     if (!window.confirm("一時保存を破棄し、公開済みデータに戻しますか？")) return;
     setIsBusy(true);
     setError("");

@@ -11,6 +11,7 @@ export interface TournamentDraftInput {
   bundle: TournamentBundle;
   baseRevision: number;
   expectedToken?: string;
+  isPublishing?: boolean;
 }
 
 export interface StoredTournamentDraft {

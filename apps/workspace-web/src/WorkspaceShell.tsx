@@ -81,7 +81,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
           <strong>管理データを読み込めませんでした。</strong>
           <span>{workspace.error || "データの整合性を確認できませんでした。"}</span>
           <p>データ保護のため操作・公開・自動保存を停止しています。読み込みを再試行してください。</p>
-          {!!workspace.activeDraft && <button type="button" className="secondary-action" disabled={workspace.isBusy} onClick={() => void workspace.handleDiscardActiveDraft()}>一時保存を破棄</button>}
+          {!!workspace.activeDraft && <button type="button" className="secondary-action" disabled={workspace.isBusy || !!workspace.activeDraft?.["is-publishing"]} onClick={() => void workspace.handleDiscardActiveDraft()}>一時保存を破棄</button>}
           <button className="secondary-action" type="button" onClick={() => void workspace.refreshData()}>
             再読み込み
           </button>
@@ -146,7 +146,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
         {!!workspace.status && <p className="workspace-status" role="status">{workspace.status}</p>}
         {!!activeDraft && <section className="editor-card">
           <p>一時保存中です。対象を確定または破棄するまで他の編集はできません。</p>
-          <button type="button" className="secondary-action" disabled={workspace.isBusy} onClick={() => void workspace.handleDiscardActiveDraft()}>一時保存を破棄</button>
+          <button type="button" className="secondary-action" disabled={workspace.isBusy || !!workspace.activeDraft?.["is-publishing"]} onClick={() => void workspace.handleDiscardActiveDraft()}>一時保存を破棄</button>
         </section>}
         {isLockedPage && <p className="field-note">別のデータを編集中のため、この画面の編集操作は停止しています。</p>}
         <fieldset disabled={isLockedPage} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}> 

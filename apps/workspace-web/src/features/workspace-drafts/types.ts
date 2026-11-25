@@ -36,6 +36,7 @@ export interface DraftCleanupInput {
   collection: DraftCollection;
   id: string;
   expected: DraftMetadata;
+  allowPublishing?: boolean;
 }
 export type DraftCleanupResult = "deleted" | "missing" | "changed";
 
@@ -44,4 +45,5 @@ export interface ActiveWorkspaceDraft {
   "draft-kind": DraftCollection;
   "target-id": string;
   document: DraftMetadata;
+  "is-publishing"?: boolean;
 }

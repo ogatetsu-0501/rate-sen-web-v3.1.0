@@ -183,7 +183,8 @@ service cloud.firestore {
         let id = data['target-id'];
         let draft = data.document;
         let idKey = kind == 'tournament-drafts' ? 'tournament-id' : 'record-id';
-        return data.keys().hasOnly(['draft-kind', 'target-id', 'document'])
+        return data.keys().hasOnly(['draft-kind', 'target-id', 'document', 'is-publishing'])
+          && data.get('is-publishing', false) is bool
           && (kind in ['tournament-drafts', 'player-drafts']
             || (kind in ['parts-drafts', 'notice-drafts'] && isSuperAdmin()))
           && id is string && id.matches('^[a-zA-Z0-9_-]{1,128}$')
@@ -199,7 +200,8 @@ service cloud.firestore {
       allow create: if isSignedInAs(accountId) && hasControlAccess() && validActiveDraft();
       allow update: if isSignedInAs(accountId) && hasControlAccess() && validActiveDraft()
         && request.resource.data['draft-kind'] == resource.data['draft-kind']
-        && request.resource.data['target-id'] == resource.data['target-id'];
+        && request.resource.data['target-id'] == resource.data['target-id']
+        && (!resource.data.get('is-publishing', false) || request.resource.data == resource.data);
     }
 
     // 大会下書きは本人専用です。公開原本の編集権限は別途Workerで検証します。

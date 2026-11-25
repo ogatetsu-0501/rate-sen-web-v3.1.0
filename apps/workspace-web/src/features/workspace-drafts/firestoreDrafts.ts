@@ -28,7 +28,7 @@ export async function loadActiveWorkspaceDraft(uid: string): Promise<ActiveWorks
 /** 同一対象だけ更新でき、別端末の更新はトークンで検出します。 */
 export async function writeWorkspaceDraft<T extends DraftMetadata>(
   uid: string, kind: DraftCollection, id: string, next: T,
-  parse: (value: unknown) => T, expectedToken?: string,
+  parse: (value: unknown) => T, expectedToken?: string, isPublishing = false,
 ): Promise<T> {
   const reference = activeDraftReference(uid);
   parse(next);
@@ -39,8 +39,15 @@ export async function writeWorkspaceDraft<T extends DraftMetadata>(
       throw new Error("別の一時保存があります。確定または破棄してください。");
     }
     const existing = active ? parse(active.document) : undefined;
+    // 公開中は同じ保存内容の再試行だけを許可します。
+    if (active?.["is-publishing"]) {
+      const canRetry = isPublishing && !!existing && existing["draft-token"] === expectedToken
+        && existing.payload === next.payload && existing["base-revision"] === next["base-revision"];
+      if (!canRetry || !existing) throw new Error("公開処理中の一時保存は変更できません。");
+      return existing;
+    }
     const result = resolveDraftWrite(existing, next, expectedToken);
-    if (result === next) transaction.set(reference, { "draft-kind": kind, "target-id": id, document: next });
+    if (result === next || isPublishing) transaction.set(reference, { "draft-kind": kind, "target-id": id, document: result, "is-publishing": isPublishing });
     return result;
   });
 }
@@ -73,6 +80,7 @@ export async function deleteMatchingWorkspaceDraft(input: DraftCleanupInput): Pr
     if (!current.exists()) return "missing";
     const active = current.data() as ActiveWorkspaceDraft;
     if (active["draft-kind"] !== input.collection || active["target-id"] !== input.id) return "changed";
+    if (active["is-publishing"] && !input.allowPublishing) return "changed";
     const decision = draftCleanupDecision(active.document, input.id, input.expected);
     if (decision === "deleted") transaction.delete(reference);
     return decision;
