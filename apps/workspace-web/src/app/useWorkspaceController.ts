@@ -67,9 +67,9 @@ import { loadTournamentDraft, loadTournamentDrafts, saveTournamentDraft } from "
 import { parseTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
 import { calculateScopedTournament } from "@workspace/features/publish/scopedTournamentCalculation";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
-import { loadActiveWorkspaceDraft, deleteMatchingWorkspaceDraft, loadMasterDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
+import { loadActiveWorkspaceDraft, deleteMatchingWorkspaceDraft, transitionPublicationLock, loadMasterDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
 import { draftPlayerRecord, playerDraftBaseKey, parseMasterDraft } from "@workspace/features/workspace-drafts/draftModel";
-import type { ActiveWorkspaceDraft, MasterDraftCollection, MasterDraftValue } from "@workspace/features/workspace-drafts/types";
+import type { ActiveWorkspaceDraft, DraftCleanupInput, MasterDraftCollection, MasterDraftValue } from "@workspace/features/workspace-drafts/types";
 import type {
   TournamentBundle,
   WorkspaceData,
@@ -152,6 +152,13 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       // 公開済みの候補と一致する下書きだけを復旧時に削除します。
       let serverDraft = initialServerDraft;
       setActiveDraft(serverDraft);
+      // 確定開始前なら、再読み込みで準備中の処理を取り消せます。
+      if (hasPreview && serverDraft?.["is-publishing"] && serverDraft["commit-started"] === false) {
+        await transitionPublicationLock({ uid: access.uid, collection: serverDraft["draft-kind"],
+          id: serverDraft["target-id"], expected: serverDraft.document }, "release");
+        serverDraft = await loadActiveWorkspaceDraft(access.uid);
+        setActiveDraft(serverDraft);
+      }
       if (hasPreview && serverDraft?.["draft-kind"] === "tournament-drafts") {
         const state = await handleLoadCloudflarePreviewStatus();
         // 最新候補が別管理者のものでも、本人の配信成功記録で復旧できます。
@@ -384,7 +391,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       expectedToken: masterDraftTokens[key],
     });
     setMasterDraftTokens(current => ({ ...current, [key]: saved["draft-token"] }));
-    setActiveDraft({ "draft-kind": kind, "target-id": id, document: saved, "is-publishing": true });
+    setActiveDraft({ "draft-kind": kind, "target-id": id, document: saved });
   }
 
   /** 一覧にはパスワードや原本を渡さず、復元先を明示的に選択します。 */
@@ -1283,6 +1290,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     setIsBusy(true);
     setError("");
     setStatus("");
+    let publicationLock: DraftCleanupInput | undefined;
+    let hasCommitStarted = false;
     try {
       // 公開済み基準から大会revisionを取得します。端末内の編集回数は基準にしません。
       const published = await loadInitialPublishedWorkspaceData(ensurePrivateDataKeyDocument);
@@ -1295,8 +1304,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         uid: access.uid, bundle, baseRevision: revision,
         expectedToken: draftTokens[selectedTournamentId], isPublishing: true,
       });
+      publicationLock = { uid: access.uid, collection: "tournament-drafts", id: selectedTournamentId, expected: saved };
       setDraftTokens({ [selectedTournamentId]: saved["draft-token"] });
-      setActiveDraft({ "draft-kind": "tournament-drafts", "target-id": selectedTournamentId, document: saved });
+      setActiveDraft({ "draft-kind": "tournament-drafts", "target-id": selectedTournamentId, document: saved,
+        "is-publishing": true, "commit-started": false });
       const token = await user.getIdToken();
       onProgress("対象大会の確定申請を送信しています…");
       const proposalId = await submitScopedTournament(baseUrl, token, {
@@ -1309,6 +1320,12 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       onProgress("確定済み原本からレートと統計を計算しています…");
       const input = await loadScopedTournamentCalculation(baseUrl, token, proposalId);
       const calculated = await calculateScopedTournament(input);
+      // Firestore上で確定開始を記録してからR2へ送信します。解除済みなら送信しません。
+      const canCommit = await transitionPublicationLock(publicationLock, "commit");
+      if (!canCommit) throw new Error("公開準備が取り消されました。再読み込みしてください。");
+      hasCommitStarted = true;
+      setActiveDraft({ "draft-kind": "tournament-drafts", "target-id": selectedTournamentId, document: saved,
+        "is-publishing": true, "commit-started": true });
       const result = await commitScopedTournament(baseUrl, token, proposalId, calculated);
       // R2確定済みの候補を配信します。失敗時は下書きを保持して再試行に備えます。
       const pendingMessage = `R2確定完了 (revision ${result.revision})。`;
@@ -1339,6 +1356,15 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       setStatus(message);
       onProgress(message);
     } catch (caughtError) {
+      // 確定前だけ解除を試みます。通信結果不明でもトランザクションが確定開始済みを拒否します。
+      if (publicationLock && !hasCommitStarted) {
+        try {
+          await transitionPublicationLock(publicationLock, "release");
+          setActiveDraft(await loadActiveWorkspaceDraft(access.uid));
+        } catch {
+          setStatus("一時保存を保持しています。再読み込みして公開状態を確認してください。");
+        }
+      }
       setError(caughtError instanceof Error ? caughtError.message : "大会の確定に失敗しました。");
       throw caughtError;
     } finally {

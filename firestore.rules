@@ -183,7 +183,9 @@ service cloud.firestore {
         let id = data['target-id'];
         let draft = data.document;
         let idKey = kind == 'tournament-drafts' ? 'tournament-id' : 'record-id';
-        return data.keys().hasOnly(['draft-kind', 'target-id', 'document', 'is-publishing'])
+        return data.keys().hasOnly(['draft-kind', 'target-id', 'document', 'is-publishing', 'commit-started'])
+          && data.get('commit-started', false) is bool
+          && (!data.get('commit-started', false) || data.get('is-publishing', false))
           && data.get('is-publishing', false) is bool
           && (kind in ['tournament-drafts', 'player-drafts']
             || (kind in ['parts-drafts', 'notice-drafts'] && isSuperAdmin()))
@@ -201,7 +203,10 @@ service cloud.firestore {
       allow update: if isSignedInAs(accountId) && hasControlAccess() && validActiveDraft()
         && request.resource.data['draft-kind'] == resource.data['draft-kind']
         && request.resource.data['target-id'] == resource.data['target-id']
-        && (!resource.data.get('is-publishing', false) || request.resource.data == resource.data);
+        && (!resource.data.get('is-publishing', false) || request.resource.data == resource.data
+          || (resource.data.get('commit-started', true) == false
+            && request.resource.data.document == resource.data.document
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['is-publishing', 'commit-started'])));
     }
 
     // 大会下書きは本人専用です。公開原本の編集権限は別途Workerで検証します。

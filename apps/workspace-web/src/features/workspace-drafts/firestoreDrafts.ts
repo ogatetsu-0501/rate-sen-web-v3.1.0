@@ -39,15 +39,16 @@ export async function writeWorkspaceDraft<T extends DraftMetadata>(
       throw new Error("別の一時保存があります。確定または破棄してください。");
     }
     const existing = active ? parse(active.document) : undefined;
-    // 公開中は同じ保存内容の再試行だけを許可します。
-    if (active?.["is-publishing"]) {
-      const canRetry = isPublishing && !!existing && existing["draft-token"] === expectedToken
-        && existing.payload === next.payload && existing["base-revision"] === next["base-revision"];
-      if (!canRetry || !existing) throw new Error("公開処理中の一時保存は変更できません。");
-      return existing;
-    }
+    // 公開ロックは一つの処理だけが取得できます。同一内容でも別端末には渡しません。
+    if (active?.["is-publishing"]) throw new Error("公開処理中です。公開状態を確認してください。");
     const result = resolveDraftWrite(existing, next, expectedToken);
-    if (result === next || isPublishing) transaction.set(reference, { "draft-kind": kind, "target-id": id, document: result, "is-publishing": isPublishing });
+    if (isPublishing) {
+      if (existing && existing["draft-token"] !== expectedToken) throw new Error("一時保存が更新されています。再読み込みしてください。");
+      // 内容が同じ場合も新しいトークンを発行し、以前の処理によるロック操作を防ぎます。
+      transaction.set(reference, { "draft-kind": kind, "target-id": id, document: next, "is-publishing": true, "commit-started": false });
+      return next;
+    }
+    if (result === next) transaction.set(reference, { "draft-kind": kind, "target-id": id, document: next, "is-publishing": false });
     return result;
   });
 }
@@ -84,5 +85,23 @@ export async function deleteMatchingWorkspaceDraft(input: DraftCleanupInput): Pr
     const decision = draftCleanupDecision(active.document, input.id, input.expected);
     if (decision === "deleted") transaction.delete(reference);
     return decision;
+  });
+}
+
+/** 確定送信前のロックだけを変更します。再取得されたロックには触れません。 */
+export async function transitionPublicationLock(input: DraftCleanupInput, action: "commit" | "release"): Promise<boolean> {
+  const reference = activeDraftReference(input.uid);
+  return runTransaction(reference.firestore, async transaction => {
+    const current = await transaction.get(reference);
+    if (!current.exists()) return false;
+    const active = current.data() as ActiveWorkspaceDraft;
+    const isPreparing = active["is-publishing"] && active["commit-started"] === false;
+    const isMatching = active["draft-kind"] === input.collection && active["target-id"] === input.id
+      && draftCleanupDecision(active.document, input.id, input.expected) === "deleted";
+    if (!isPreparing || !isMatching) return false;
+    // 確定開始とロック解除は排他的です。解除が先なら確定要求を送信できません。
+    if (action === "commit") transaction.update(reference, { "commit-started": true });
+    else transaction.update(reference, { "is-publishing": false });
+    return true;
   });
 }
