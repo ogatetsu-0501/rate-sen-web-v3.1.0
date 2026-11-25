@@ -236,6 +236,12 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - 次はユーザー側で npx wrangler deploy --config cloudflare-data/wrangler.jsonc --dry-run を実行し、成功後に専用Workerだけを新規デプロイする。URLとhealth応答を確認してから既存管理者による認証GET・空headの確認へ進む。実データの保存は別途明示承認後。Firebase正式版・Pages・既存R2原本は変更しない。
 - 今回は資料更新のみ。アプリコード変更、Worker作成、R2書込み、実大会データ配信、再計算、mainマージなし。
 
+## 2026-11-25 Worker dry-run失敗と設定修正（最新）
+
+- WindowsのWrangler 4.168.0で専用Workerのdry-runがCannot find tsconfig file "tsconfig.json"で停止。末尾にUV_HANDLE_CLOSINGの終了時エラー。Worker未作成、R2書込みなし。
+- リポジトリのルートtsconfig.jsonは存在。entry.mjsから到達するWorkerモジュールはすべて.mjsで相対importのみ。不要なtsconfig明示指定を `550b526` で削除。他の設定は維持。
+- 次はWindowsのmigration-sourceでgit pull --ff-onlyし、同じdry-runを再実行。成功後だけ専用Workerの新規デプロイを実施。今回の修正で実際のWranglerビルドが通るか未確認。CIも未確認。実原本の保存・配信・mainマージなし。
+
 ## 次回の具体的な順序
 
 1. 専用Workerのdry-run・新規デプロイの結果とURL、health応答を確認する。
