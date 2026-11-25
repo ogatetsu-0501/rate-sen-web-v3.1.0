@@ -242,6 +242,8 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             <p>大会・ベイ登録・試合結果をまとめて一時保存します。</p>
             <button type="button" className="secondary-action" disabled={workspace.isBusy}
               onClick={() => void workspace.handleSaveTournamentDraft().catch(() => { /* コントローラーでエラー表示済み */ })}>大会情報を保存</button>
+            <button type="button" className="primary-action" disabled={workspace.isBusy}
+              onClick={() => void workspace.handleSaveCloudflarePreview(() => {}, true).catch(() => { /* コントローラーでエラー表示済み */ })}>大会をR2に確定保存</button>
           </section>
         )}
         {workspace.currentPage === "export" && <ExportView players={workspace.data.players} />}

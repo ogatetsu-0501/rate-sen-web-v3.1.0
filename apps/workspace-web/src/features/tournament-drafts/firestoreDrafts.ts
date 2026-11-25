@@ -26,6 +26,13 @@ export async function loadTournamentDrafts(uid: string): Promise<StoredTournamen
   return snapshot.docs.map(record => parseTournamentDraft(record.data(), record.id));
 }
 
+/** 公開前に下書きの有無を確認します。通信エラーは未保存扱いにしません。 */
+export async function findTournamentDraft(uid: string, tournamentId: string): Promise<StoredTournamentDraft | undefined> {
+  const snapshot = await getDocFromServer(doc(workspaceDraftCollection(uid, DRAFTS), tournamentId));
+  if (!snapshot.exists()) return undefined;
+  return parseTournamentDraft(snapshot.data(), tournamentId);
+}
+
 /** 選択された下書き1件だけを最新の状態で読み直します。 */
 export async function loadTournamentDraft(uid: string, tournamentId: string): Promise<StoredTournamentDraft> {
   const snapshot = await getDocFromServer(doc(workspaceDraftCollection(uid, DRAFTS), tournamentId));

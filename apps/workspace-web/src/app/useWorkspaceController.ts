@@ -33,7 +33,7 @@ import {
   loadCommittedPlayers,
 } from "@workspace/lib/firebase";
 import { deployStaticDataToHosting } from "@workspace/lib/hostingPublisher";
-import { deployCloudflarePreviewPublication, loadCloudflarePreviewDeploymentStatus, loadCloudflarePreviewRatingHistory, stageCloudflarePreviewPublication } from "@workspace/lib/cloudflarePreviewPublisher";
+import { deployCloudflarePreviewPublication, loadCloudflarePreviewDeploymentStatus, loadCloudflarePreviewRatingHistory, commitScopedTournament, loadScopedTournamentCalculation, submitScopedTournament } from "@workspace/lib/cloudflarePreviewPublisher";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase";
 
 import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
@@ -63,9 +63,11 @@ import {
   statisticsSourceKey,
 } from "@workspace/lib/statisticsStore";
 import { loadWorkspaceDraft, saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
-import { loadTournamentDraft, loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
+import { findTournamentDraft, loadTournamentDraft, loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
+import { serializeTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
+import { calculateScopedTournament } from "@workspace/features/publish/scopedTournamentCalculation";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
-import { loadMasterDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
+import { deleteMatchingWorkspaceDraft, loadMasterDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
 import { draftPlayerRecord, playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
 import type { MasterDraftCollection, MasterDraftValue } from "@workspace/features/workspace-drafts/types";
 import type {
@@ -1175,91 +1177,66 @@ export function useWorkspaceController(access: WorkspaceAccess) {
    * データ公開や既存Firebase Hostingへの書き込みは行いません。
    */
   async function handleSaveCloudflarePreview(onProgress: (message: string) => void, shouldDeploy = false) {
-    // 旧保存ボタン経路でもR2には書き込まず、明示公開時だけ確定保存へ進みます。
     if (!shouldDeploy) {
       await handleSaveTournamentDraft();
       return;
     }
-    assertCanManageGlobal();
     const baseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
-    if (!baseUrl) {
-      throw new Error("Cloudflare検証用APIのURLが未設定です。");
+    const user = getWorkspaceFirebaseClients().auth.currentUser;
+    const bundle = data.tournaments.find(item => item.tournament["tournament-id"] === selectedTournamentId);
+    const revision = data["cloudflare-preview-revision"];
+    if (!baseUrl || !user || user.uid !== access.uid || !bundle || !revision) {
+      throw new Error("管理者ログイン・対象大会・公開基準を確認してください。");
     }
-    if (!partsData) {
-      throw new Error("パーツマスターを読み込めていません。");
-    }
-    if (unsyncedPlayerIds.length) {
-      throw new Error("選手変更をFirestoreへ反映してから検証用R2へ保存してください。");
-    }
+    assertCanEditTournament(bundle.tournament);
+    if (!bundle.tournament["finalized-at"]) throw new Error("大会結果を確定してください。");
 
     setIsBusy(true);
     setError("");
+    setStatus("");
     try {
-      // 明示公開時だけ最新の大会からレートと統計を生成します。
-      onProgress("レートと統計を再計算しています…");
-      const publishData = await recalculateWorkspaceInWorker(data);
-      const statistics = await generateStatisticsInWorker(
-        publishData.tournaments, partsData,
-        statisticsDraft?.data.settings ?? DEFAULT_STATISTICS_SETTINGS,
-        currentTimestamp(),
-      );
-      const draft = { "source-key": statisticsSourceKey(publishData.tournaments, partsData), data: statistics };
-      saveStatisticsDraft(draft);
-      setStatisticsDraft(draft);
-      const ratingState = publishData["rating-state"];
-      if (!ratingState) {
-        throw new Error("計算済みレートがありません。");
+      // 公開済み基準から大会revisionを取得します。端末内の編集回数は基準にしません。
+      const published = await loadInitialPublishedWorkspaceData(ensurePrivateDataKeyDocument);
+      if (published.state !== "ready" || published.data["cloudflare-preview-revision"] !== revision) {
+        throw new Error("公開基準が変わりました。最新公開情報との照合が必要です。");
       }
-      const user = getWorkspaceFirebaseClients().auth.currentUser;
-      if (!user) {
-        throw new Error("管理者ログインが必要です。");
-      }
-
-      // Firebase IDトークンをブラウザのストレージやログに保存しません。
+      const original = published.data.tournaments.find(item => item.tournament["tournament-id"] === selectedTournamentId);
+      const draft = await findTournamentDraft(access.uid, selectedTournamentId);
+      const matchesDraft = !!draft && draft.document["base-revision"] === revision
+        && draft.document.payload === serializeTournamentDraft(bundle);
       const token = await user.getIdToken();
-      const snapshots = publishData.tournaments
-        .filter((bundle) => !!bundle.tournament["finalized-at"])
-        .map((bundle) => ({
-          version: 1 as const,
-          tournament: bundle.tournament,
-          matches: bundle.matches,
-          "rating-changes-by-match": bundle["rating-changes-by-match"] ?? {},
-          "rating-state": ratingState,
-          statistics,
-        }));
-      // 旧Firebase版からの初回移行だけ基準0を使います。
-      // 以降は保存・復元した基準番号を維持し、現在値で勝手に上書きしません。
-      const result = await stageCloudflarePreviewPublication(baseUrl, token, {
-        "expected-revision": data["cloudflare-preview-revision"] ?? 0,
-        "rating-replay-history": publishData["rating-replay-history"],
-        snapshots,
-        masters: {
-          players: buildPublicPlayersData(publishData.players),
-          parts: partsData,
-          notices: buildNoticesData(publishData.notices),
-          "calculation-players": publishData.players.map(player => ({
-            "management-id": player["management-id"],
-            "created-at": player["created-at"],
-          })),
-          "rating-participant-ids": publishData.players
-            .filter(player => player["is-rating-participant"])
-            .map(player => player["management-id"]),
-        },
-      }, onProgress);
-      // 公開候補の確定後は、配信要求を出す前に基準番号を端末へ保存します。
-      const savedData = { ...publishData, "cloudflare-preview-revision": result.revision };
-      setData(savedData);
-      await saveWorkspaceDraft(access.uid, savedData);
-      if (shouldDeploy) {
-        onProgress("Cloudflare検証サイトへ配信しています…");
-        const state = await deployCloudflarePreviewPublication(baseUrl, token, result.revision);
-        if (state.status !== "published") {
-          throw new Error("公開が完了していません。公開状態を確認し、同じ候補を再試行してください。");
+      onProgress("対象大会の確定申請を送信しています…");
+      const proposalId = await submitScopedTournament(baseUrl, token, {
+        "expected-revision": revision,
+        "expected-tournament-revision": original?.tournament.revision ?? 0,
+        tournament: bundle.tournament,
+        matches: bundle.matches,
+      });
+      onProgress("確定済み原本からレートと統計を計算しています…");
+      const input = await loadScopedTournamentCalculation(baseUrl, token, proposalId);
+      const calculated = await calculateScopedTournament(input);
+      const result = await commitScopedTournament(baseUrl, token, proposalId, calculated);
+      // 確定応答後だけ削除します。異なる内容・別端末の更新は残します。
+      let message = `R2確定完了 (revision ${result.revision})。サイト配信は未実施です。`;
+      if (matchesDraft && draft) {
+        try {
+          const cleanup = await deleteMatchingWorkspaceDraft({
+            uid: access.uid, collection: "tournament-drafts", id: selectedTournamentId, expected: draft.document,
+          });
+          if (cleanup !== "changed") {
+            setDraftTokens(current => Object.fromEntries(Object.entries(current).filter(([id]) => id !== selectedTournamentId)));
+          } else {
+            message += " 別端末の下書きを保持しました。";
+          }
+        } catch {
+          message += " 一時保存の削除に失敗しました。下書きを保持しています。";
         }
-        onProgress(`公開リビジョン ${state.revision} の配信が完了しました。`);
       }
+      // 他大会の下書きに新しい基準番号を付けないため、端末全体のrevisionは変更しません。
+      setStatus(message);
+      onProgress(message);
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "Cloudflare検証用R2へ保存できませんでした。");
+      setError(caughtError instanceof Error ? caughtError.message : "大会の確定に失敗しました。");
       throw caughtError;
     } finally {
       setIsBusy(false);
