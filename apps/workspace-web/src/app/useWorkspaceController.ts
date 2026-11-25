@@ -1321,11 +1321,11 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       const input = await loadScopedTournamentCalculation(baseUrl, token, proposalId);
       const calculated = await calculateScopedTournament(input);
       // Firestore上で確定開始を記録してからR2へ送信します。解除済みなら送信しません。
-      const canCommit = await transitionPublicationLock(publicationLock, "commit");
+      const canCommit = await transitionPublicationLock(publicationLock, "commit", proposalId);
       if (!canCommit) throw new Error("公開準備が取り消されました。再読み込みしてください。");
       hasCommitStarted = true;
       setActiveDraft({ "draft-kind": "tournament-drafts", "target-id": selectedTournamentId, document: saved,
-        "is-publishing": true, "commit-started": true });
+        "is-publishing": true, "commit-started": true, "proposal-id": proposalId });
       const result = await commitScopedTournament(baseUrl, token, proposalId, calculated);
       // R2確定済みの候補を配信します。失敗時は下書きを保持して再試行に備えます。
       const pendingMessage = `R2確定完了 (revision ${result.revision})。`;

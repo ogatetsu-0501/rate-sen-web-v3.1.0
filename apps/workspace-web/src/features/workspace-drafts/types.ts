@@ -47,4 +47,5 @@ export interface ActiveWorkspaceDraft {
   document: DraftMetadata;
   "is-publishing"?: boolean;
   "commit-started"?: boolean;
+  "proposal-id"?: string;
 }

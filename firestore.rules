@@ -183,7 +183,8 @@ service cloud.firestore {
         let id = data['target-id'];
         let draft = data.document;
         let idKey = kind == 'tournament-drafts' ? 'tournament-id' : 'record-id';
-        return data.keys().hasOnly(['draft-kind', 'target-id', 'document', 'is-publishing', 'commit-started'])
+        return data.keys().hasOnly(['draft-kind', 'target-id', 'document', 'is-publishing', 'commit-started', 'proposal-id'])
+          && (!('proposal-id' in data) || (data['proposal-id'] is string && data['proposal-id'].size() == 36 && data.get('commit-started', false)))
           && data.get('commit-started', false) is bool
           && (!data.get('commit-started', false) || data.get('is-publishing', false))
           && data.get('is-publishing', false) is bool
@@ -206,7 +207,7 @@ service cloud.firestore {
         && (!resource.data.get('is-publishing', false) || request.resource.data == resource.data
           || (resource.data.get('commit-started', true) == false
             && request.resource.data.document == resource.data.document
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['is-publishing', 'commit-started'])));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['is-publishing', 'commit-started', 'proposal-id'])));
     }
 
     // 大会下書きは本人専用です。公開原本の編集権限は別途Workerで検証します。

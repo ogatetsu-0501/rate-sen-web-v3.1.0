@@ -89,7 +89,7 @@ export async function deleteMatchingWorkspaceDraft(input: DraftCleanupInput): Pr
 }
 
 /** 確定送信前のロックだけを変更します。再取得されたロックには触れません。 */
-export async function transitionPublicationLock(input: DraftCleanupInput, action: "commit" | "release"): Promise<boolean> {
+export async function transitionPublicationLock(input: DraftCleanupInput, action: "commit" | "release", proposalId?: string): Promise<boolean> {
   const reference = activeDraftReference(input.uid);
   return runTransaction(reference.firestore, async transaction => {
     const current = await transaction.get(reference);
@@ -100,7 +100,10 @@ export async function transitionPublicationLock(input: DraftCleanupInput, action
       && draftCleanupDecision(active.document, input.id, input.expected) === "deleted";
     if (!isPreparing || !isMatching) return false;
     // 確定開始とロック解除は排他的です。解除が先なら確定要求を送信できません。
-    if (action === "commit") transaction.update(reference, { "commit-started": true });
+    if (action === "commit") {
+      if (!proposalId) throw new Error("公開申請IDがありません。");
+      transaction.update(reference, { "commit-started": true, "proposal-id": proposalId });
+    }
     else transaction.update(reference, { "is-publishing": false });
     return true;
   });
