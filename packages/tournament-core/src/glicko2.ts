@@ -225,3 +225,21 @@ export function updateRating(
     "rating-contributions": ratingContributions,
   };
 }
+
+/** 確定済みの終了RDから試合別寄与度を再現します。
+ * 上限適用前の終了RDを使用し、経過日数補正やVolatilityの再計算は行いません。
+ */
+export function restoreMatchRatingContributions(
+  rating: number,
+  finalDeviation: number,
+  results: OpponentResult[],
+): Record<string, number> {
+  const internalRating = (rating - INITIAL_RATING) / RATING_SCALE;
+  const scale = RATING_SCALE * (finalDeviation / RATING_SCALE) ** 2;
+  return Object.fromEntries(results.map(result => {
+    const opponentRating = (result["opponent-rating"] - INITIAL_RATING) / RATING_SCALE;
+    const opponentDeviation = result["opponent-deviation"] / RATING_SCALE;
+    const expected = expectedScore(internalRating, opponentRating, opponentDeviation);
+    return [result["match-id"], scale * g(opponentDeviation) * (result.score - expected)];
+  }));
+}
