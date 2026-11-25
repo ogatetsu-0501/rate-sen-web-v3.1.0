@@ -1293,6 +1293,40 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     let publicationLock: DraftCleanupInput | undefined;
     let hasCommitStarted = false;
     try {
+      // 確定開始済みなら新しい申請を作らず、Firestoreの固定申請を再利用します。
+      const locked = await loadActiveWorkspaceDraft(access.uid);
+      if (locked?.["is-publishing"] && locked["commit-started"]) {
+        const proposalId = locked["proposal-id"];
+        if (locked["draft-kind"] !== "tournament-drafts" || locked["target-id"] !== selectedTournamentId || !proposalId) {
+          throw new Error("復旧対象の公開申請を確認できません。");
+        }
+        const token = await user.getIdToken();
+        const state = await loadCloudflarePreviewDeploymentStatus(baseUrl, token);
+        const expectedRevision = locked.document["base-revision"];
+        const receipt = state["published-draft-receipt"];
+        const isPublished = receipt?.["draft-token"] === locked.document["draft-token"]
+          && receipt["draft-target-id"] === locked["target-id"] && receipt.revision === expectedRevision + 1;
+        if (isPublished) {
+          await refreshData();
+          return;
+        }
+        const isStaged = state.revision === expectedRevision + 1
+          && state["draft-token"] === locked.document["draft-token"]
+          && state["draft-target-id"] === locked["target-id"];
+        let nextRevision = state.revision;
+        if (!isStaged) {
+          if (state.revision !== expectedRevision || state["published-revision"] !== expectedRevision) {
+            throw new Error("公開基準が変更されています。下書きを保持しています。");
+          }
+          onProgress("保存済み申請から確定処理を再試行しています…");
+          const input = await loadScopedTournamentCalculation(baseUrl, token, proposalId);
+          const calculated = await calculateScopedTournament(input);
+          const result = await commitScopedTournament(baseUrl, token, proposalId, calculated);
+          nextRevision = result.revision;
+        }
+        await handleRetryCloudflarePreview(nextRevision, onProgress);
+        return;
+      }
       // 公開済み基準から大会revisionを取得します。端末内の編集回数は基準にしません。
       const published = await loadInitialPublishedWorkspaceData(ensurePrivateDataKeyDocument);
       if (published.state !== "ready" || published.data["cloudflare-preview-revision"] !== revision) {
