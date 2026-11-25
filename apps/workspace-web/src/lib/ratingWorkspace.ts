@@ -1,6 +1,6 @@
 import { currentTimestamp } from "@shared/date";
 import type { RatingStateDocument } from "@shared/types";
-import { ratingReplayEvents, replayRatings, recalculateRatings, createInitialRatingState, privateRatingChangesByMatch } from "@core/index";
+import { ratingReplayEvents, replayRatings, recalculateRatings, createInitialRatingState, privateRatingChangesByMatch, buildMatchRatingBasis } from "@core/index";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 
 /** Cloudflare版は確定済み履歴を再利用し、変更位置からだけ計算します。 */
@@ -40,8 +40,10 @@ export function recalculateWorkspaceData(source: WorkspaceData): WorkspaceData {
     const id = bundle.tournament["tournament-id"];
     const ratings = calculation["public-ratings-by-tournament"][id];
     if (!ratings) return bundle;
+    const ratingResult = calculation["tournament-results"][id];
     return {
       ...bundle,
+      ...(replay ? { "match-rating-basis": buildMatchRatingBasis(ratingResult) } : {}),
       tournament: { ...bundle.tournament, "public-ratings": ratings },
       "rating-changes-by-match": privateRatingChangesByMatch(calculation["tournament-results"][id]),
     };

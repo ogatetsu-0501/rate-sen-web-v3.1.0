@@ -38,7 +38,9 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
     const ratings = bundle?.tournament["public-ratings"];
     const changes = bundle?.["rating-changes-by-match"];
     if (!ratings || !changes) throw new Error("大会別レートの計算結果が不足しています。");
-    return { "tournament-id": id, "public-ratings": ratings, "rating-changes-by-match": changes };
+    const basis = bundle?.["match-rating-basis"];
+    if (!basis) throw new Error("試合別レート復元用データが不足しています。");
+    return { "tournament-id": id, "public-ratings": ratings, "rating-changes-by-match": changes, "match-rating-basis": basis };
   });
   const statistics = await generateStatisticsInWorker(result.tournaments, input.masters.parts, input.settings, ratingState["updated-at"]);
   return { "expected-revision": input.revision, "rating-updates": updates, checkpoints, "rating-state": ratingState, statistics };

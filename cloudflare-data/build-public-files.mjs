@@ -143,6 +143,7 @@ function buildPrivateData(snapshot) {
       ? {}
       : (snapshot.tournament["bey-entries"] ?? {}),
     "rating-changes-by-match": snapshot["rating-changes-by-match"] ?? {},
+    ...(snapshot["match-rating-basis"] ? { "match-rating-basis": snapshot["match-rating-basis"] } : {}),
     "grants-next-placement-rating-protection":
       !!snapshot.tournament["grants-next-placement-rating-protection"],
   };

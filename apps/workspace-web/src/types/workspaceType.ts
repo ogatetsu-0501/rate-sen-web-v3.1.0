@@ -1,5 +1,6 @@
 import type {
   MatchRecord,
+  MatchRatingBasis,
   NoticeEntry,
   PlayerRecord,
   RatingStateDocument,
@@ -11,6 +12,7 @@ export interface TournamentBundle {
   tournament: TournamentRecord;
   matches: MatchRecord[];
   /** 共通レート計算から導出する試合別変動です。 */
+  "match-rating-basis"?: Record<string, MatchRatingBasis>;
   "rating-changes-by-match"?: Record<string, Record<string, number>>;
 }
 

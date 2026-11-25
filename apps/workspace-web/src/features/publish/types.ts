@@ -1,10 +1,11 @@
-import type { MatchRecord, NoticesData, PartsData, PublicPlayersData, PublicStatisticsData, RatingStateDocument, RatingReplayHistory, TournamentRecord } from "@shared/types";
+import type { MatchRatingBasis, MatchRecord, NoticesData, PartsData, PublicPlayersData, PublicStatisticsData, RatingStateDocument, RatingReplayHistory, TournamentRecord } from "@shared/types";
 
 /** 管理者端末で計算済みの大会を、検証用Workerへ渡す単位です。 */
 export interface CloudflarePreviewSnapshot {
   version: 1;
   tournament: TournamentRecord;
   matches: MatchRecord[];
+  "match-rating-basis"?: Record<string, MatchRatingBasis>;
   "rating-changes-by-match"?: Record<string, Record<string, number>>;
   "rating-state": RatingStateDocument;
   statistics: PublicStatisticsData;
@@ -80,6 +81,7 @@ export interface ScopedTournamentCommitInput {
   "rating-updates": {
     "tournament-id": string;
     "public-ratings": NonNullable<TournamentRecord["public-ratings"]>;
+    "match-rating-basis"?: Record<string, MatchRatingBasis>;
     "rating-changes-by-match": Record<string, Record<string, number>>;
   }[];
   checkpoints: RatingReplayHistory["checkpoints"];

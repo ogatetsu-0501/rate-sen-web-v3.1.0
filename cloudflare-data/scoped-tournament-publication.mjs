@@ -70,12 +70,21 @@ function readRatingUpdates(input, scope) {
     const hasValidChanges = Object.entries(changes).every(([matchId, values]) =>
       matchIds.has(matchId) && isRecord(values) && Object.entries(values).every(([playerId, value]) =>
         participants.has(playerId) && Number.isFinite(value)));
-    if (!hasValidRatings || !hasValidChanges) throw new PublicationRequestError("大会別レートの保存形式が不正です。");
+    // 計算の正しさではなく、参加者IDと数値フィールドの形式だけを確認します。
+    const basis = update["match-rating-basis"];
+    const basisFields = ["rating-before", "deviation-before", "rating-after", "contribution-deviation"];
+    const hasValidBasis = !Object.hasOwn(update, "match-rating-basis") || (isRecord(basis)
+      && Object.keys(basis).length === participants.size
+      && Object.entries(basis).every(([playerId, value]) => participants.has(playerId)
+        && isRecord(value) && basisFields.every(field => Number.isFinite(value[field]))
+        && value["deviation-before"] > 0 && value["contribution-deviation"] > 0));
+    if (!hasValidRatings || !hasValidChanges || !hasValidBasis) throw new PublicationRequestError("大会別レートの保存形式が不正です。");
     byId.set(id, {
       "public-ratings": ratings.map(rating => ({
         "player-id": rating["player-id"], rating: rating.rating, "rating-change": rating["rating-change"],
       })),
       "rating-changes-by-match": changes,
+      ...(basis ? { "match-rating-basis": Object.fromEntries(Object.entries(basis).map(([id, value]) => [id, Object.fromEntries(basisFields.map(field => [field, value[field]]))])) } : {}),
     });
   }
   return { byId, nextCheckpoints, ratingState, statistics };
@@ -141,6 +150,7 @@ export async function stageTournamentPublication(bucket, admin, proposalId, inpu
       tournament: { ...bundle.tournament, "public-ratings": update["public-ratings"] },
       matches: bundle.matches,
       "rating-changes-by-match": update["rating-changes-by-match"],
+      ...(update["match-rating-basis"] ? { "match-rating-basis": update["match-rating-basis"] } : {}),
       "rating-state": nextRatingState,
       statistics,
     };
