@@ -2,6 +2,31 @@
 const CURRENT_KEY = "preview/publications/current.json";
 const CANDIDATE_PREFIX = "preview/publications/candidates/";
 
+// 公開配信番号と、計算・編集対象の版を分離します。
+export const PUBLICATION_DOMAINS = Object.freeze(["tournament-rating", "players", "parts", "notices"]);
+
+/** 旧候補は全系統を既存公開番号から開始し、移行時に原本を変更しません。 */
+export function readDomainRevisions(head) {
+  const revisions = head.record?.["domain-revisions"];
+  return Object.fromEntries(PUBLICATION_DOMAINS.map(domain => {
+    const revision = revisions?.[domain] ?? head.revision;
+    if (!Number.isSafeInteger(revision) || revision < 0 || revision > head.revision) {
+      throw new Error("系統別公開リビジョンが不正です。");
+    }
+    return [domain, revision];
+  }));
+}
+
+/** 更新対象だけ版を進めます。未指定の旧全体更新は全系統を進めます。 */
+export function nextDomainRevisions(head, domains = PUBLICATION_DOMAINS) {
+  if (!Array.isArray(domains) || !domains.length || domains.some(domain => !PUBLICATION_DOMAINS.includes(domain))) {
+    throw new Error("公開更新の対象系統が不正です。");
+  }
+  const revisions = readDomainRevisions(head);
+  for (const domain of new Set(domains)) revisions[domain] += 1;
+  return revisions;
+}
+
 export class PublicationConflictError extends Error {
   constructor() {
     super("公開リビジョンが変更されています。最新データを読み直してください。");
@@ -48,6 +73,7 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     throw new Error("公開ファイル一式が不足しています。");
   }
   const revision = expectedRevision + 1;
+  const domainRevisions = nextDomainRevisions(head, context["updated-domains"]);
   const index = JSON.parse(indexText);
   const hasMatchingRevision = index["publish-revision"] === revision;
   const hasTournaments = Array.isArray(index.tournaments) && !!index.tournaments.length;
@@ -70,13 +96,14 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
 
   // 候補の保存が完了してから、唯一の参照先をETagで切り替えます。
   const key = CANDIDATE_PREFIX + crypto.randomUUID() + ".json";
-  await bucket.put(key, JSON.stringify({ revision, files, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
+  await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, files, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
     httpMetadata: { contentType: "application/json" },
   });
   const onlyIf = head.etag ? { etagMatches: head.etag } : { etagDoesNotMatch: "*" };
   const updated = await bucket.put(CURRENT_KEY, JSON.stringify({
     revision,
     "candidate-key": key,
+    "domain-revisions": domainRevisions,
     status: "staged",
     "scoped-publisher-uid": context["scoped-publisher-uid"],
     "proposal-id": context["proposal-id"],

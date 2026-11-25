@@ -86,6 +86,7 @@ export async function stageNoticePublication(bucket, admin, input) {
   return stagePublication(bucket, expected, nextFiles, ids, {
     "calculation-players": candidate["calculation-players"],
     "rating-replay-history": candidate["rating-replay-history"],
+    "updated-domains": ["notices"],
     "scoped-publisher-uid": admin.uid,
   });
 }

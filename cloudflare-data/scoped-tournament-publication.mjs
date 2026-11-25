@@ -175,6 +175,7 @@ export async function stageTournamentPublication(bucket, admin, proposalId, inpu
   const result = await stagePublication(bucket, scope.revision, files, [...ids.values()], {
     "calculation-players": scope["calculation-players"],
     "rating-replay-history": history,
+    "updated-domains": ["tournament-rating"],
     "scoped-publisher-uid": admin.uid,
     "proposal-id": proposalId,
     "draft-token": proposal["draft-token"],
