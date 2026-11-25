@@ -2,7 +2,7 @@
   // 公開中のData Workerとは別名を使い、Firebase Hosting本番を変更しません。
   "name": "beyrate-data-preview",
   "main": "./entry.mjs",
-  "tsconfig": "../tsconfig.json",
+  // WorkerはJavaScript（.mjs）のみで構成するため、tsconfigの明示指定は不要です。
   "compatibility_date": "2026-11-20",
   "workers_dev": true,
   "vars": {
