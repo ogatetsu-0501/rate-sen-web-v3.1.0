@@ -219,3 +219,16 @@ test("通常管理者は全体スナップショットを保存できない", as
     storage.restore();
   }
 });
+
+test("履歴APIは数字のリビジョンを受け付け、未配信時は409を返す", async () => {
+  const storage = mockEnvironment("admin");
+  try {
+    const response = await worker.fetch(new Request("https://preview.workers.dev/api/preview/rating-history?revision=0", {
+      headers: { authorization: "Bearer " + makeToken() },
+    }), storage.env);
+    assert.equal(response.status, 409);
+    assert.equal(storage.saved.size, 0);
+  } finally {
+    storage.restore();
+  }
+});
