@@ -83,3 +83,26 @@ export async function hydrateDomainCandidate(bucket, candidate) {
   }
   return { ...candidate, files };
 }
+
+/** 更新対象の系統だけ保存し、他系統の参照はそのまま引き継ぎます。
+ * 呼び出し元で編集権限と系統ロックを確認することが前提です。
+ */
+export async function storeChangedCandidateDomains(bucket, changedFiles, previousReferences, updatedDomains) {
+  const domains = Object.keys(groupCandidateFiles({}));
+  const validDomains = Array.isArray(updatedDomains) && !!updatedDomains.length
+    && updatedDomains.every(domain => domains.includes(domain));
+  if (!validDomains) throw new Error("更新対象の系統が不正です。");
+  const selected = new Set(updatedDomains);
+  const groups = groupCandidateFiles(changedFiles);
+  const changed = {};
+  for (const domain of domains) {
+    if (selected.has(domain)) {
+      changed[domain] = groups[domain];
+      continue;
+    }
+    if (groups[domain] !== "{}") throw new Error("更新対象外のファイルが含まれています。");
+    if (!HASH.test(previousReferences?.[domain] ?? "")) throw new Error("既存系統の参照が不正です。");
+  }
+  const references = await storeCandidateFiles(bucket, changed, previousReferences);
+  return Object.fromEntries(domains.map(domain => [domain, references[domain] ?? previousReferences[domain]]));
+}

@@ -54,3 +54,22 @@ test("domain storage uses four reads and one write for notice changes", async ()
   objects.set("preview/publications/objects/" + next.notices + ".json", "破損");
   await assert.rejects(hydrateDomainCandidate(bucket, { "domain-references": next }), /一致しません/);
 });
+
+import { storeChangedCandidateDomains } from "../publication-candidate-storage.mjs";
+
+// 更新対象外のデータを取得せず、参照だけでお知らせを更新します。
+test("partial domain update requires no reads and only one write", async () => {
+  let writes = 0;
+  const bucket = {
+    async put() { writes++; },
+    async get() { assert.fail("更新対象外の読み込みは禁止"); },
+  };
+  const previous = Object.fromEntries(["tournament-rating", "players", "parts", "notices"].map(domain => [domain, "a".repeat(64)]));
+  const next = await storeChangedCandidateDomains(bucket, { "/data/notices.json": '["更新"]' }, previous, ["notices"]);
+  assert.equal(writes, 1);
+  assert.equal(next.players, previous.players);
+  assert.equal(next["tournament-rating"], previous["tournament-rating"]);
+  assert.notEqual(next.notices, previous.notices);
+  await assert.rejects(storeChangedCandidateDomains(bucket, { "/data/players.json": "[]" }, previous, ["notices"]));
+  assert.equal(writes, 1);
+});
