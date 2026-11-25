@@ -28,3 +28,20 @@ test("migration masters reject missing, duplicated, or stale player records", ()
   stale[0]["is-active"] = false;
   assert.throws(() => buildMigrationMasters(players, stale, {}, {}), /一致しません/);
 });
+
+test("migration masters accept legacy flags using the same defaults as the workspace", () => {
+  const legacy = structuredClone(records);
+  delete legacy[0]["is-active"];
+  delete legacy[0]["is-rating-participant"];
+  const result = buildMigrationMasters(players, legacy, { parts: [] }, { notices: [] });
+  assert.deepEqual(result["rating-participant-ids"], ["0001"]);
+  assert.deepEqual(result["calculation-players"], records.map(record => ({
+    "management-id": record["management-id"], "created-at": record["created-at"],
+  })));
+});
+
+test("migration masters report missing creation dates instead of inventing them", () => {
+  const legacy = structuredClone(records);
+  delete legacy[0]["created-at"];
+  assert.throws(() => buildMigrationMasters(players, legacy, {}, {}), /"invalid-created-at":\["0001"\]/);
+});
