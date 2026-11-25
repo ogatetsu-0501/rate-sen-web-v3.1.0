@@ -9,6 +9,7 @@ import {
   collection,
   doc,
   getDoc,
+  deleteDoc,
   getDocs,
   query,
   setDoc,
@@ -100,6 +101,30 @@ describe("Firestore Security Rules", () => {
 
   afterAll(async () => {
     await testEnvironment.cleanup();
+  });
+
+  it("大会一時保存は有効な本人管理者だけが読み書きできる", async () => {
+    const owner = testEnvironment.authenticatedContext("organizer-uid").firestore();
+    const other = testEnvironment.authenticatedContext(CONTROL_UID).firestore();
+    const player = testEnvironment.authenticatedContext(PLAYER_UID).firestore();
+    const anonymous = testEnvironment.unauthenticatedContext().firestore();
+    const reference = (database: typeof owner) => doc(database, "workspace-drafts", "organizer-uid", "tournament-drafts", "t-1");
+    const value = {
+      version: 1, "tournament-id": "t-1", "base-revision": 1,
+      "draft-token": "00000000-0000-4000-8000-000000000000",
+      "saved-at": "2026-11-25T00:00:00.000Z", payload: "{}",
+    };
+    await assertSucceeds(setDoc(reference(owner), value));
+    await assertSucceeds(getDoc(reference(owner)));
+    await assertSucceeds(getDocs(collection(owner, "workspace-drafts", "organizer-uid", "tournament-drafts")));
+    await assertFails(getDoc(reference(other)));
+    await assertFails(setDoc(reference(other), value));
+    await assertFails(deleteDoc(reference(other)));
+    await assertFails(getDoc(reference(player)));
+    await assertFails(getDoc(reference(anonymous)));
+    await assertFails(setDoc(reference(owner), { ...value, "tournament-id": "wrong" }));
+    await assertFails(setDoc(reference(owner), { ...value, extra: "not-allowed" }));
+    await assertSucceeds(deleteDoc(reference(owner)));
   });
 
   it("未ログイン利用者はFirestore内部データを読めない", async () => {

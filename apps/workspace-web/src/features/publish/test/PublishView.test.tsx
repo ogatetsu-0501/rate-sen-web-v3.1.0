@@ -25,14 +25,11 @@ function setup(state = staged) {
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
 describe("Cloudflare公開管理", () => {
-  it("画面を開くと公開状態を復元し、統計未生成でも保存できる", async () => {
+  it("公開画面からR2への一時保存操作を取り除く", async () => {
     const handlers = setup();
     expect(await screen.findByText("公開待ち")).toBeInTheDocument();
-    const save = screen.getByRole("button", { name: "大会情報を保存" });
-    expect(save).toBeEnabled();
-    fireEvent.click(save);
-    await waitFor(() => expect(handlers.onSaveCloudflarePreview).toHaveBeenCalledWith(expect.any(Function), false));
-    await waitFor(() => expect(handlers.onLoadCloudflarePreviewStatus).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("button", { name: "大会情報を保存" })).not.toBeInTheDocument();
+    expect(handlers.onSaveCloudflarePreview).not.toHaveBeenCalled();
   });
 
   it("公開情報を更新すると保存と配信を要求する", async () => {
@@ -45,7 +42,7 @@ describe("Cloudflare公開管理", () => {
   it("配信確認待ちの候補は新規保存せず同じ番号で再試行する", async () => {
     const handlers = setup({ ...staged, status: "activation-uncertain" });
     await screen.findByText("配信状態の再確認が必要");
-    expect(screen.getByRole("button", { name: "大会情報を保存" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "大会情報を保存" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "公開情報を更新" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "保存済み公開候補を配信・再試行" }));
     await waitFor(() => expect(handlers.onRetryCloudflarePreview).toHaveBeenCalledWith(2, expect.any(Function)));
@@ -55,7 +52,7 @@ describe("Cloudflare公開管理", () => {
   it("公開中は新規保存も再試行もできない", async () => {
     setup({ ...staged, status: "publishing" });
     expect(await screen.findByText("公開中")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "大会情報を保存" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "大会情報を保存" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "保存済み公開候補を配信・再試行" })).not.toBeInTheDocument();
   });
 });

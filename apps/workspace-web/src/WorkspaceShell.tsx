@@ -101,6 +101,12 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
     );
   }
 
+  const hasPreview = !!import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL;
+  const selectedBundle = workspace.data.tournaments.find(bundle =>
+    bundle.tournament["tournament-id"] === workspace.selectedTournamentId);
+  const canSaveSelected = !!selectedBundle && workspace.canEditTournament(selectedBundle.tournament);
+  const isTournamentPage = ["tournaments", "beys", "matches"].includes(workspace.currentPage);
+
   const finalizedTournamentCount = workspace.data.tournaments.filter((bundle) => {
     return !!bundle.tournament["finalized-at"];
   }).length;
@@ -134,6 +140,18 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
       <main className="workspace-main">
         {!!workspace.error && <p className="workspace-error" role="alert">{workspace.error}</p>}
         {!!workspace.status && <p className="workspace-status" role="status">{workspace.status}</p>}
+
+        {hasPreview && isTournamentPage && (
+          <div className="editor-card">
+            <p>Firestore一時保存{selectedBundle ? `：${selectedBundle.tournament["tournament-name"]}` : ""}</p>
+            {canSaveSelected && (
+              <button type="button" className="secondary-action" disabled={workspace.isBusy}
+                onClick={() => void workspace.handleSaveTournamentDraft()}>大会情報を保存</button>
+            )}
+            <button type="button" className="secondary-action" disabled={workspace.isBusy}
+              onClick={() => void workspace.handleRestoreTournamentDrafts()}>一時保存した大会を復元</button>
+          </div>
+        )}
 
         <Suspense fallback={<div className="workspace-loading" role="status">画面を読み込んでいます…</div>}>
         {workspace.currentPage === "players" && (
@@ -240,7 +258,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
 
       <footer className="workspace-footer">
         <span>{user.email?.split("@").at(0)}（{isSuperAdmin ? "スーパー管理者" : "管理者"}）</span>
-        <span>端末内 = 大会・お知らせ作業 / Hosting = 公開データ / Firestore = 認証・選手・鍵</span>
+        <span>{hasPreview ? "端末内 = 作業 / Firestore = 大会一時保存・認証・選手・鍵 / R2 = 確定大会" : "端末内 = 大会・お知らせ作業 / Hosting = 公開データ / Firestore = 認証・選手・鍵"}</span>
       </footer>
     </div>
   );

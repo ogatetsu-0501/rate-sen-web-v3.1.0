@@ -63,6 +63,7 @@ import {
   statisticsSourceKey,
 } from "@workspace/lib/statisticsStore";
 import { loadWorkspaceDraft, saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
+import { loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
 import type {
   TournamentBundle,
   WorkspaceData,
@@ -99,6 +100,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  // 下書きの取得時に確認したトークンだけを使い、別端末の更新を保護します。
+  const [draftTokens, setDraftTokens] = useState<Record<string, string>>({});
   // 権限チェック関数は安定した参照にして、大会フォームの再初期化を防ぎます。
   const canEditTournamentForAccess = useCallback(
     (tournament: TournamentRecord) => canEditTournament(access, tournament),
@@ -402,6 +405,56 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     if (!canManageGlobalData(access)) {
       throw new Error("この操作はスーパー管理者専用です。");
     }
+  }
+
+  /** 選択中の大会だけをFirestoreへ一時保存します。未確定大会も対象です。 */
+  async function handleSaveTournamentDraft() {
+    const bundle = data.tournaments.find(item => item.tournament["tournament-id"] === selectedTournamentId);
+    if (!bundle) {
+      setError("一時保存する大会を選択してください。");
+      return;
+    }
+    await runBusy(async () => {
+      assertCanEditTournament(bundle.tournament);
+      const saved = await saveTournamentDraft({
+        uid: access.uid,
+        bundle,
+        baseRevision: data["cloudflare-preview-revision"] ?? 0,
+        expectedToken: draftTokens[selectedTournamentId],
+      });
+      setDraftTokens(current => ({ ...current, [selectedTournamentId]: saved["draft-token"] }));
+    }, "大会情報をFirestoreへ一時保存しました。公開は行っていません。");
+  }
+
+  /** 明示復元時だけ本人の保存済み大会を端末へ取り込みます。 */
+  async function handleRestoreTournamentDrafts() {
+    if (!window.confirm("Firestoreに保存した大会情報で同じ大会の端末入力を置き換えます。続けますか？")) return;
+    await runBusy(async () => {
+      const drafts = await loadTournamentDrafts(access.uid);
+      const baseRevision = data["cloudflare-preview-revision"] ?? 0;
+      const hasStaleDraft = drafts.some(item => item.document["base-revision"] !== baseRevision);
+      if (hasStaleDraft) throw new Error("公開リビジョンの異なる一時保存があります。最新公開情報との照合が必要です。");
+      let nextData = data;
+      const nextTokens: Record<string, string> = {};
+      for (const item of drafts) {
+        const tournament = item.bundle.tournament;
+        const id = tournament["tournament-id"];
+        const existing = nextData.tournaments.find(bundle => bundle.tournament["tournament-id"] === id);
+        assertCanEditTournament(tournament);
+        if (existing) {
+          assertCanEditTournament(existing.tournament);
+          nextData = replaceTournamentBundle(nextData, item.bundle);
+        } else {
+          nextData = { ...nextData, tournaments: [item.bundle, ...nextData.tournaments] };
+        }
+        nextTokens[id] = item.document["draft-token"];
+      }
+      // 復元による計算結果の変更は既存の差分再計算経路へ任せます。
+      const restoredData = drafts.length ? await recalculateWorkspaceInWorker(nextData) : nextData;
+      setData(restoredData);
+      setDraftTokens(nextTokens);
+      setSelectedTournamentId(current => current || drafts.at(0)?.document["tournament-id"] || "");
+    }, "Firestoreに一時保存した大会情報を復元しました。");
   }
 
   async function handleCreateTournament(bundle: TournamentBundle) {
@@ -993,6 +1046,11 @@ export function useWorkspaceController(access: WorkspaceAccess) {
    * データ公開や既存Firebase Hostingへの書き込みは行いません。
    */
   async function handleSaveCloudflarePreview(onProgress: (message: string) => void, shouldDeploy = false) {
+    // 旧保存ボタン経路でもR2には書き込まず、明示公開時だけ確定保存へ進みます。
+    if (!shouldDeploy) {
+      await handleSaveTournamentDraft();
+      return;
+    }
     assertCanManageGlobal();
     const baseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
     if (!baseUrl) {
@@ -1008,7 +1066,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     setIsBusy(true);
     setError("");
     try {
-      // 保存・公開のどちらでも最新の大会からレートと統計を生成します。
+      // 明示公開時だけ最新の大会からレートと統計を生成します。
       onProgress("レートと統計を再計算しています…");
       const publishData = await recalculateWorkspaceInWorker(data);
       const statistics = await generateStatisticsInWorker(
@@ -1154,6 +1212,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     handleDeletePlayerDraft,
     handleApplyPlayers,
     handleCreateTournament,
+    handleSaveTournamentDraft,
+    handleRestoreTournamentDrafts,
     handleUpdateTournament,
     handleUpdateTournamentManagers,
     handleSaveBeyTournament,
