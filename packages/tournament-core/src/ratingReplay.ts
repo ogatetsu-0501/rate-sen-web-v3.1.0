@@ -34,18 +34,13 @@ export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMa
     const checkpoint = history.checkpoints[index];
     canReuse = canReuse && checkpoint?.["event-key"] === event.key;
     if (canReuse) {
-      // 移行時に確定した状態をそのまま引き継ぎます。
-      const previousStates = states;
-      states = structuredClone(checkpoint.players);
-      // 移行前のチェックポイントには最終参加日がないため、直前の値を引き継ぎます。
-      for (const [id, state] of Object.entries(states)) {
-        const previousDate = previousStates[id]?.["last-participated-on"];
-        const isReset = "reset" in event;
-        if (!isReset && !state["last-participated-on"] && previousDate) {
-          states[id] = { ...state, "last-participated-on": previousDate };
-        }
+      // 共通形式の確定済み状態をそのまま使います。不足した日付を推測で補完しません。
+      if ("bundle" in event) {
+        const hasMissingDate = event.bundle.tournament["participant-ids"].some(id =>
+          checkpoint.players[id]?.["last-participated-on"] !== event.date);
+        if (hasMissingDate) throw new Error("確定済みレート履歴の最終参加日が不正です。");
       }
-      // 既存履歴に日付が未保存の場合も、補完後の状態をチェックポイントへ残します。
+      states = structuredClone(checkpoint.players);
     } else if ("reset" in event) {
       states = Object.fromEntries(players.map(player => [player["management-id"], createInitialRatingState()]));
     } else {
@@ -71,15 +66,8 @@ export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMa
       recalculated.push(id);
     }
 
-    // 旧チェックポイントには参加日がないため、再利用時だけ該当大会の参加者を補完します。
-    // 保存済みレート値は変更せず、後続の差分計算に必要な日付のみ記録します。
+    // 確定済みチェックポイントの値を変更せず、参照用スナップショットを保持します。
     if ("bundle" in event) {
-      if (canReuse) {
-        for (const id of event.bundle.tournament["participant-ids"]) {
-          const state = states[id];
-          if (state) states[id] = { ...state, "last-participated-on": event.date };
-        }
-      }
       snapshots[event.bundle.tournament["tournament-id"]] = structuredClone(states);
     }
     checkpoints.push({ "event-key": event.key, players: structuredClone(states) });
