@@ -142,12 +142,34 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     setIsLoading(true);
     try {
       // IndexedDB下書きの有無を先に確認し、初回起動と復元を区別します。
-      const [committed, localDraft, currentPublishedRatingState, serverDraft] = await Promise.all([
+      const [committed, localDraft, currentPublishedRatingState, initialServerDraft] = await Promise.all([
         loadCommittedPlayers(),
         loadWorkspaceDraft(access.uid, canManageGlobalData(access)),
         loadPublishedRatingState().catch(() => null),
         hasPreview ? loadActiveWorkspaceDraft(access.uid) : Promise.resolve(undefined),
       ]);
+
+      // 公開済みの候補と一致する下書きだけを復旧時に削除します。
+      let serverDraft = initialServerDraft;
+      setActiveDraft(serverDraft);
+      if (hasPreview && serverDraft?.["draft-kind"] === "tournament-drafts") {
+        const state = await handleLoadCloudflarePreviewStatus();
+        const isPublishedDraft = state.status === "published"
+          && state["published-revision"] === state.revision
+          && state.revision === serverDraft.document["base-revision"] + 1
+          && state["draft-target-id"] === serverDraft["target-id"]
+          && state["draft-token"] === serverDraft.document["draft-token"];
+        if (isPublishedDraft) {
+          const result = await deleteMatchingWorkspaceDraft({
+            uid: access.uid, collection: "tournament-drafts",
+            id: serverDraft["target-id"], expected: serverDraft.document,
+          });
+          // 削除と並行して別端末が保存した場合も、最新の下書きを取得します。
+          serverDraft = await loadActiveWorkspaceDraft(access.uid);
+          setActiveDraft(serverDraft);
+          if (result === "changed" && !serverDraft) throw new Error("一時保存が変更されました。再読み込みしてください。");
+        }
+      }
 
       let loadedData: WorkspaceData;
       let resolvedLoadState: WorkspaceLoadState = "ready";
@@ -229,6 +251,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
           loadedData = { ...loadedData, notices: sortNotices(notices) };
         }
         setMasterDraftTokens({ [`${kind}:${id}`]: document["draft-token"] });
+        setCurrentPage(value.kind === "player" ? "players" : value.kind === "parts" ? "parts" : "notices");
       }
       if (hasPreview) {
         if (serverDraft?.["draft-kind"] === "parts-drafts") savePartsDraft(loadedParts, loadedParts["updated-at"]);
