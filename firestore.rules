@@ -202,6 +202,34 @@ service cloud.firestore {
       allow create, update: if canUseDraft() && isValidDraft();
     }
 
+    // 本人専用のマスター下書き。通常管理者は選手のみ使用可能です。
+    match /workspace-drafts/{accountId}/{draftKind}/{recordId} {
+      function canUseMasterDraft() {
+        return isSignedInAs(accountId)
+          && (
+            (draftKind == 'player-drafts' && hasControlAccess()
+              && (isSuperAdmin() || get(
+                /databases/$(database)/documents/control-users/$(request.auth.uid)
+              ).data.role == 'admin'))
+            || (draftKind in ['parts-drafts', 'notice-drafts'] && isSuperAdmin())
+          );
+      }
+      function isValidMasterDraft() {
+        let data = request.resource.data;
+        return data.keys().hasAll(['version', 'record-id', 'base-revision', 'draft-token', 'saved-at', 'payload'])
+          && data.keys().hasOnly(['version', 'record-id', 'base-revision', 'draft-token', 'saved-at', 'payload'])
+          && data.version == 1 && data['record-id'] == recordId
+          && recordId.matches('^[a-zA-Z0-9_-]{1,128}$')
+          && (draftKind != 'parts-drafts' || recordId == 'master')
+          && data['base-revision'] is int && data['base-revision'] >= 0
+          && data['draft-token'] is string && data['draft-token'].size() == 36
+          && data['saved-at'] is string
+          && data.payload is string && data.payload.size() <= 700000;
+      }
+      allow read, delete: if canUseMasterDraft();
+      allow create, update: if canUseMasterDraft() && isValidMasterDraft();
+    }
+
     match /private-config/{documentId} {
       allow read: if hasControlAccess()
         || (documentId == 'private-data' && isEnabledCurrentAccount());

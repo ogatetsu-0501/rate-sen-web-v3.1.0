@@ -127,6 +127,25 @@ describe("Firestore Security Rules", () => {
     await assertSucceeds(deleteDoc(reference(owner)));
   });
 
+  it("マスター下書きは本人と管理者種別で分離する", async () => {
+    const admin = testEnvironment.authenticatedContext("organizer-uid").firestore();
+    const superAdmin = testEnvironment.authenticatedContext(CONTROL_UID).firestore();
+    const player = testEnvironment.authenticatedContext(PLAYER_UID).firestore();
+    const value = { version: 1, "record-id": "p1", "base-revision": 1,
+      "draft-token": "00000000-0000-4000-8000-000000000000", "saved-at": "2026-11-25T00:00:00.000Z", payload: "{}" };
+    const playerRef = (db: typeof admin) => doc(db, "workspace-drafts", "organizer-uid", "player-drafts", "p1");
+    await assertSucceeds(setDoc(playerRef(admin), value));
+    await assertSucceeds(getDoc(playerRef(admin)));
+    await assertFails(getDoc(playerRef(superAdmin)));
+    await assertFails(getDoc(playerRef(player)));
+    await assertFails(setDoc(doc(admin, "workspace-drafts", "organizer-uid", "parts-drafts", "master"), { ...value, "record-id": "master" }));
+    await assertFails(setDoc(doc(admin, "workspace-drafts", "organizer-uid", "notice-drafts", "p1"), value));
+    await assertFails(setDoc(doc(admin, "workspace-drafts", "organizer-uid", "unknown-drafts", "p1"), value));
+    await assertSucceeds(setDoc(doc(superAdmin, "workspace-drafts", CONTROL_UID, "parts-drafts", "master"), { ...value, "record-id": "master" }));
+    await assertSucceeds(setDoc(doc(superAdmin, "workspace-drafts", CONTROL_UID, "notice-drafts", "p1"), value));
+    await assertFails(setDoc(doc(superAdmin, "workspace-drafts", CONTROL_UID, "parts-drafts", "wrong"), { ...value, "record-id": "wrong" }));
+  });
+
   it("未ログイン利用者はFirestore内部データを読めない", async () => {
     const database = testEnvironment.unauthenticatedContext().firestore();
     await assertFails(getDoc(doc(database, "players", "0001")));
