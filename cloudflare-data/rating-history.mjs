@@ -1,7 +1,5 @@
 import { PublicationConflictError, readPublicationHead } from "./publication-store.mjs";
 
-const LEGACY_KEY = "data/seasons/legacy-rating-snapshots.json";
-
 /** 旧スナップショットを再計算せず変換します。大会原本との照合は必須です。 */
 export function convertLegacyRatingHistory(legacy, snapshots) {
   const entries = legacy?.tournaments;
@@ -99,16 +97,8 @@ export async function loadPublishedRatingHistory(bucket, revision) {
   if (revision !== publishedRevision || head.status === "activation-uncertain" || head.status === "publishing") {
     throw new PublicationConflictError();
   }
-  if (!revision) {
-    const object = await bucket.get(LEGACY_KEY);
-    if (!object) throw new Error("移行用レート履歴が不足しています。");
-    const legacy = await object.json();
-    const valid = legacy?.version === 1 && legacy["season-id"] === "legacy" && legacy.verified === true
-      && !!legacy.tournaments && typeof legacy.tournaments === "object" && !Array.isArray(legacy.tournaments)
-      && Object.values(legacy.tournaments).every(entry => validStates(entry?.["rating-states"]));
-    if (!valid) throw new Error("移行用レート履歴の形式を確認してください。");
-    return { revision, legacy };
-  }
+  // revision 0は未配信です。旧形式は通常の取得APIから返しません。
+  if (!revision) throw new PublicationConflictError();
   const key = head.record?.["published-candidate-key"] ?? (head.status === "published" ? head.candidateKey : null);
   if (!key) throw new Error("配信済み候補の参照が不足しています。");
   const object = await bucket.get(key);
