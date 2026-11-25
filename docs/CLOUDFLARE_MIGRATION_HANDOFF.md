@@ -180,6 +180,14 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - 添付実データで最新40選手の状態完全一致、8大会のイベントrevision/created-atと全最終参加日一致、337試合のphase再構築一致を読み取り確認。前回の履歴SHA-256も一致。
 - 残り：新規CI確認、Firestoreの計算用選手属性をローカル取得するCLI、実原本での変換検証、通常保存API接続、旧形式分岐除去。今回CLI・実環境保存は未実施。mainマージ・本番配信・R2書込み・再計算なし。
 
+## 2026-11-25 初回移行CLI（最新）
+
+- `c058513` のCloudflare専用CI成功、全体CIは確認時点で実行中。
+- `a2502fb`：`cloudflare-data/initial-migration-cli.mjs` を追加。Firestore playersの4属性のみselectし、公開選手マスターのID・active一致を検証。既存鍵で月別原本をローカル復号し、通常のv2公開生成と復号比較をメモリ上で実施。件数のみ出力。ファイル保存・R2書込み・配信・再計算なし。
+- `69946be`：選手属性抽出・不一致拒否の合成テスト2件追加。今回のCI結果は未確認。
+- Windows実行：PRブランチのコードを取得し、node cloudflare-data/initial-migration-cli.mjs に公開JSONフォルダ、rating-replay-history-verified.json、private-data.json、service-account.json の絶対パスを順に指定。firebase-adminは履歴JSONと同じフォルダの既存node_modulesを参照。鍵共有不要。
+- 実Firestore/実鍵でのCLI実行は未実施。次は実行ログ確認、通常の認証済み保存APIへの接続、旧形式分岐除去。mainマージ、本番変更なし。
+
 ## 次回の具体的な順序
 
 1. PR #24のHEADと両CIを確認。失敗があれば先に修正。
