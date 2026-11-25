@@ -49,6 +49,7 @@ export interface CloudflarePreviewDeploymentStatus {
   "error-code": string;
   "draft-token"?: string;
   "draft-target-id"?: string;
+  "published-draft-receipt"?: { revision: number; "draft-token": string; "draft-target-id": string };
 }
 
 /** 公開対象大会だけを送信し、他の下書きを混ぜないための入力です。 */

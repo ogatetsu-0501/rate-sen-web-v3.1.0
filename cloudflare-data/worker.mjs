@@ -139,6 +139,8 @@ export default {
         const head = await readPublicationHead(env.TOURNAMENT_R2);
         return respond(request, env, {
           ...publicDeploymentStatus(head),
+          "published-draft-receipt": Object.hasOwn(head.record?.["published-draft-receipts"] ?? {}, admin.uid)
+            ? head.record["published-draft-receipts"][admin.uid] : undefined,
           // 本人の候補だけに復旧用トークンを返します。
           ...(head.record?.["scoped-publisher-uid"] === admin.uid ? {
             "draft-token": head.record["draft-token"], "draft-target-id": head.record["draft-target-id"],

@@ -67,7 +67,16 @@ export async function deployPublication(bucket, config, revision, operations = D
     await operations.activate(config, prepared);
     const active = await operations.active(config);
     if (active.versionId !== prepared.versionId) throw new Error("配信版の確認に失敗しました。");
+    // 配信成功と本人の復旧記録を同じETag更新で確定します。
+    const receipts = { ...head.record["published-draft-receipts"] };
+    const uid = head.record["scoped-publisher-uid"];
+    if (uid && head.record["draft-token"] && head.record["draft-target-id"]) {
+      Object.defineProperty(receipts, uid, { enumerable: true, configurable: true, writable: true, value: {
+        revision, "draft-token": head.record["draft-token"], "draft-target-id": head.record["draft-target-id"],
+      } });
+    }
     head = await updatePublicationState(bucket, head, {
+      "published-draft-receipts": receipts,
       status: "published", phase: "complete",
       "published-revision": revision,
       "published-candidate-key": head.candidateKey,

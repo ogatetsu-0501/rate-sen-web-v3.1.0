@@ -154,11 +154,14 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       setActiveDraft(serverDraft);
       if (hasPreview && serverDraft?.["draft-kind"] === "tournament-drafts") {
         const state = await handleLoadCloudflarePreviewStatus();
-        const isPublishedDraft = state.status === "published"
-          && state["published-revision"] === state.revision
-          && state.revision === serverDraft.document["base-revision"] + 1
-          && state["draft-target-id"] === serverDraft["target-id"]
-          && state["draft-token"] === serverDraft.document["draft-token"];
+        // 最新候補が別管理者のものでも、本人の配信成功記録で復旧できます。
+        const receipt = state["published-draft-receipt"];
+        const confirmed = receipt ?? (state.status === "published" && state["published-revision"] === state.revision ? state : undefined);
+        const isPublishedDraft = !!confirmed
+          && confirmed.revision <= state["published-revision"]
+          && confirmed.revision === serverDraft.document["base-revision"] + 1
+          && confirmed["draft-target-id"] === serverDraft["target-id"]
+          && confirmed["draft-token"] === serverDraft.document["draft-token"];
         if (isPublishedDraft) {
           const result = await deleteMatchingWorkspaceDraft({
             uid: access.uid, collection: "tournament-drafts",
