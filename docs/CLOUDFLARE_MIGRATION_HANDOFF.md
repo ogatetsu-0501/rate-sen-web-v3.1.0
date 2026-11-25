@@ -1,6 +1,6 @@
 # BEYRate Cloudflare移行 — 唯一の作業引き継ぎ資料
 
-> **運用ルール**：このファイルを毎回上書き更新する。チャット末尾に長大な引き継ぎコードブロックを作らない。最新のGitHubコードとCIを必ず確認する。記載は2026-11-24時点の状態。
+> **運用ルール**：このファイルを毎回上書き更新する。チャット末尾に長大な引き継ぎコードブロックを作らない。最新のGitHubコードとCIを必ず確認する。最新確認は2026-11-25。
 
 ## 目的・採用理由
 
@@ -135,6 +135,14 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - 現在の接続ツールには非公開R2の直接読み取り機能がない。実原本を推測して移行しない。
 - Windowsの既存認証済みWrangler環境で `npx wrangler r2 object get beyrate-tournament-data/data/seasons/legacy.json --remote --file legacy.json` と `npx wrangler r2 object get beyrate-tournament-data/data/seasons/legacy-rating-snapshots.json --remote --file legacy-rating-snapshots.json` を実行し、読み取り専用のローカルコピーを取得する。認証情報は共有不要。原本に個人情報が含まれる場合は共有前に確認する。
 - 実データ未取得のため変換実行・R2保存は未実施。今回の変更は引き継ぎ整理のみ。
+
+## 2026-11-25 実データ取得・照合（最新）
+
+- Firestoreのルートコレクション件数を読み取り確認：accounts 9、battle-analysis-batches 15、control-users 2、players 42、private-config 2。大会ルートコレクションなし。選手原本の取得は未実施。認証・設定・詳細対戦は既存環境を維持。
+- ユーザー提供のR2バックアップと最新Firebase Hosting公開JSONのZIPをローカルで解析。公開9ファイルすべてJSONとして読める。大会一覧と月別IDが一致。最新8大会・337試合・選手マスター42人・計算状態40人・パーツ260件/10カテゴリー・お知らせ10件・大会別統計8件/月別3件。11月24日の大会が追加（12人・28試合）。
+- 旧7大会の内部レートを小数第1位に丸めると最新公開レートと全件一致。最新rating-state.jsonの最終大会IDは11月24日大会で、40人分のレートも小数第1位で全件一致。RD・Volatility・absence-countの形式は正常。既存数値を再計算せず、旧7チェックポイント＋最新確定状態を8番目として使う方針。最終参加日は移行時に補完する。
+- **取得時の文字化けを検出**：PowerShell Invoke-WebRequestのContent経由でUTF-8の日本語が誤解釈されている。旧7大会の公開試合の差はroundの文字化けのみ。大会名等も文字化け。OutFileでHTTP応答のバイトを直接保存して再取得する。最新原本のrevision・updated-at等は旧R2と異なるため、最新Firebase原本を採用し、暗号化された試合結果・試合別変動はローカル復号で照合してからチェックポイントを紐付ける。
+- 変換・再計算・配信・R2変更は未実施。個人情報・実原本・鍵はコミットしない。次はUTF-8で公開JSONを再取得し、暗号化原本の照合と共通形式の移行検証を行う。
 
 ## 次回の具体的な順序
 
