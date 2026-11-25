@@ -22,9 +22,10 @@ function isValidOptionalUrl(value: string): boolean {
 }
 
 /** TOPとお知らせ一覧へ公開する記事を端末内で追加・編集します。 */
-export function NoticesView({ notices, isBusy, onSave, onDelete }: NoticesViewProps) {
+export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = false }: NoticesViewProps) {
   const [draft, setDraft] = useState<NoticeDraftInput>(EMPTY_DRAFT);
   const [formError, setFormError] = useState("");
+  const [isEditing, setIsEditing] = useState(false);
   const sortedNotices = useMemo(() => sortNotices(notices), [notices]);
 
   function selectNotice(noticeId: string) {
@@ -84,8 +85,16 @@ export function NoticesView({ notices, isBusy, onSave, onDelete }: NoticesViewPr
         <span className="status-chip">{notices.length}件</span>
       </header>
 
-      <div className="split-layout">
-        <div className="list-panel">
+      {integrated && (
+        <div className="workspace-submenu">
+          <button type="button" className="secondary-action" aria-pressed={!isEditing}
+            onClick={() => { createNewNotice(); setIsEditing(false); }}>新規作成</button>
+          <button type="button" className="secondary-action" aria-pressed={isEditing}
+            onClick={() => { createNewNotice(); setIsEditing(true); }}>修正</button>
+        </div>
+      )}
+      <div className={integrated ? "integrated-tournament-fields" : "split-layout"}>
+        {(!integrated || isEditing) && <div className="list-panel">
           <button className="secondary-action notice-new-button" type="button" onClick={createNewNotice}>
             ＋ 新しいお知らせ
           </button>
@@ -102,9 +111,9 @@ export function NoticesView({ notices, isBusy, onSave, onDelete }: NoticesViewPr
               <small>{notice.url || "リンクなし"}</small>
             </button>
           ))}
-        </div>
+        </div>}
 
-        <div className="editor-card">
+        {(!integrated || !isEditing || !!draft["notice-id"]) && <div className="editor-card">
           <h3>{draft["notice-id"] ? "お知らせを編集" : "お知らせを追加"}</h3>
           <div className="form-grid">
             <label>
@@ -143,8 +152,8 @@ export function NoticesView({ notices, isBusy, onSave, onDelete }: NoticesViewPr
               <button className="danger-button" type="button" disabled={isBusy} onClick={deleteSelectedNotice}>削除</button>
             )}
           </div>
-          <p className="field-note">端末内へ保存した後、「公開」からHostingへ反映してください。</p>
-        </div>
+          <p className="field-note">{integrated ? "現在は端末内の編集です。Firestore一時保存・個別公開は次の実装で追加します。" : "端末内へ保存した後、「公開」からHostingへ反映してください。"}</p>
+        </div>}
       </div>
     </section>
   );

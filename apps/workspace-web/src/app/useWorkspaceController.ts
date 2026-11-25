@@ -63,7 +63,8 @@ import {
   statisticsSourceKey,
 } from "@workspace/lib/statisticsStore";
 import { loadWorkspaceDraft, saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
-import { loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
+import { loadTournamentDraft, loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
+import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
 import type {
   TournamentBundle,
   WorkspaceData,
@@ -93,7 +94,9 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   const [partsData, setPartsData] = useState<PartsData | null>(null);
   const [partsDirty, setPartsDirty] = useState(false);
   const [statisticsDraft, setStatisticsDraft] = useState(loadStatisticsDraft);
-  const [currentPage, setCurrentPage] = useState<WorkspacePageKey>("players");
+  const [currentPage, setCurrentPage] = useState<WorkspacePageKey>(
+    import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL ? "export" : "players",
+  );
   const [selectedTournamentId, setSelectedTournamentId] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [loadState, setLoadState] = useState<WorkspaceLoadState>("loading");
@@ -426,34 +429,39 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }, "大会情報をFirestoreへ一時保存しました。公開は行っていません。");
   }
 
-  /** 明示復元時だけ本人の保存済み大会を端末へ取り込みます。 */
-  async function handleRestoreTournamentDrafts() {
-    if (!window.confirm("Firestoreに保存した大会情報で同じ大会の端末入力を置き換えます。続けますか？")) return;
+  /** 本人の下書き一覧を取得し、復元する大会を選択できるようにします。 */
+  async function handleLoadTournamentDrafts(): Promise<TournamentDraftSummary[]> {
+    const drafts = await loadTournamentDrafts(access.uid);
+    return drafts.map(item => ({
+      id: item.document["tournament-id"],
+      name: item.bundle.tournament["tournament-name"],
+      heldOn: item.bundle.tournament["held-on"],
+      savedAt: item.document["saved-at"],
+      token: item.document["draft-token"],
+    }));
+  }
+
+  /** 選択した1大会だけを復元し、他の端末入力は変更しません。 */
+  async function handleRestoreTournamentDraft(summary: TournamentDraftSummary) {
     await runBusy(async () => {
-      const drafts = await loadTournamentDrafts(access.uid);
+      const item = await loadTournamentDraft(access.uid, summary.id);
       const baseRevision = data["cloudflare-preview-revision"] ?? 0;
-      const hasStaleDraft = drafts.some(item => item.document["base-revision"] !== baseRevision);
-      if (hasStaleDraft) throw new Error("公開リビジョンの異なる一時保存があります。最新公開情報との照合が必要です。");
-      let nextData = data;
-      const nextTokens: Record<string, string> = {};
-      for (const item of drafts) {
-        const tournament = item.bundle.tournament;
-        const id = tournament["tournament-id"];
-        const existing = nextData.tournaments.find(bundle => bundle.tournament["tournament-id"] === id);
-        assertCanEditTournament(tournament);
-        if (existing) {
-          assertCanEditTournament(existing.tournament);
-          nextData = replaceTournamentBundle(nextData, item.bundle);
-        } else {
-          nextData = { ...nextData, tournaments: [item.bundle, ...nextData.tournaments] };
-        }
-        nextTokens[id] = item.document["draft-token"];
-      }
-      // 復元による計算結果の変更は既存の差分再計算経路へ任せます。
-      const restoredData = drafts.length ? await recalculateWorkspaceInWorker(nextData) : nextData;
-      setData(restoredData);
-      setDraftTokens(nextTokens);
-      setSelectedTournamentId(current => current || drafts.at(0)?.document["tournament-id"] || "");
+      const isCurrentDraft = item.document["draft-token"] === summary.token;
+      if (!isCurrentDraft) throw new Error("別端末で一時保存が更新されました。一覧を再取得してください。");
+      const isMatchingBase = item.document["base-revision"] === baseRevision;
+      if (!isMatchingBase) throw new Error("公開リビジョンの異なる一時保存です。最新公開情報との照合が必要です。");
+      const tournament = item.bundle.tournament;
+      const existing = data.tournaments.find(bundle => bundle.tournament["tournament-id"] === summary.id);
+      assertCanEditTournament(tournament);
+      if (existing) assertCanEditTournament(existing.tournament);
+      const nextData = existing
+        ? replaceTournamentBundle(data, item.bundle)
+        : { ...data, tournaments: [item.bundle, ...data.tournaments] };
+      // 復元後のレートは既存の差分計算経路を利用します。
+      const restored = await recalculateWorkspaceInWorker(nextData);
+      setData(restored);
+      setDraftTokens(current => ({ ...current, [summary.id]: summary.token }));
+      setSelectedTournamentId(summary.id);
     }, "Firestoreに一時保存した大会情報を復元しました。");
   }
 
@@ -1213,7 +1221,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     handleApplyPlayers,
     handleCreateTournament,
     handleSaveTournamentDraft,
-    handleRestoreTournamentDrafts,
+    handleLoadTournamentDrafts,
+    handleRestoreTournamentDraft,
     handleUpdateTournament,
     handleUpdateTournamentManagers,
     handleSaveBeyTournament,

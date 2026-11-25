@@ -1,4 +1,4 @@
-import { collection, doc, getDocsFromServer, runTransaction } from "firebase/firestore";
+import { collection, doc, getDocFromServer, getDocsFromServer, runTransaction } from "firebase/firestore";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase/clients";
 import { parseTournamentDraft, resolveDraftWrite, serializeTournamentDraft } from "./draftModel";
 import type { StoredTournamentDraft, TournamentDraftDocument, TournamentDraftInput } from "./types";
@@ -40,4 +40,11 @@ export async function saveTournamentDraft(input: TournamentDraftInput): Promise<
 export async function loadTournamentDrafts(uid: string): Promise<StoredTournamentDraft[]> {
   const snapshot = await getDocsFromServer(getDraftCollection(uid));
   return snapshot.docs.map(record => parseTournamentDraft(record.data(), record.id));
+}
+
+/** 選択された下書き1件だけを最新の状態で読み直します。 */
+export async function loadTournamentDraft(uid: string, tournamentId: string): Promise<StoredTournamentDraft> {
+  const snapshot = await getDocFromServer(doc(getDraftCollection(uid), tournamentId));
+  if (!snapshot.exists()) throw new Error("一時保存が見つかりません。再取得してください。");
+  return parseTournamentDraft(snapshot.data(), tournamentId);
 }

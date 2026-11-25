@@ -32,3 +32,6 @@ export interface TournamentManagersUpdateInput {
   "owner-uid": string;
   "manager-uids": string[];
 }
+
+/** 統合タブでは新規と修正を切り替え、旧Firebase画面は両方を表示します。 */
+export type TournamentEditorMode = "all" | "create" | "edit";

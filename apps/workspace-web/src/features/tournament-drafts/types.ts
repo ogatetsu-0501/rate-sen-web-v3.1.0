@@ -21,3 +21,12 @@ export interface StoredTournamentDraft {
   document: TournamentDraftDocument;
   bundle: TournamentBundle;
 }
+
+/** 一覧表示用。大会の原本・試合データは画面に渡しません。 */
+export interface TournamentDraftSummary {
+  id: string;
+  name: string;
+  heldOn: string;
+  savedAt: string;
+  token: string;
+}

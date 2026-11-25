@@ -4,6 +4,7 @@ import type { CloudflarePreviewDeploymentStatus } from "./types";
 
 interface PublishViewProps {
   isBusy: boolean;
+  allowNewPublication?: boolean;
   partsDirty: boolean;
   finalizedTournamentCount: number;
   statisticsGeneratedAt: string;
@@ -18,6 +19,7 @@ interface PublishViewProps {
 /** 端末内の大会正データとパーツ下書きから月別静的JSONを生成し、Hosting REST APIで公開します。 */
 export function PublishView({
   isBusy,
+  allowNewPublication = true,
   partsDirty,
   finalizedTournamentCount,
   statisticsGeneratedAt,
@@ -53,7 +55,7 @@ export function PublishView({
     published: "公開済み", failed: "公開失敗", "activation-uncertain": "配信状態の再確認が必要",
   };
   const isLocked = previewState?.status === "publishing" || previewState?.status === "activation-uncertain";
-  const canSave = !!previewState && !isLocked && !isBusy && !isPreviewBusy && !!finalizedTournamentCount;
+  const canSave = allowNewPublication && !!previewState && !isLocked && !isBusy && !isPreviewBusy && !!finalizedTournamentCount;
   const canRetry = !!previewState && ["staged", "failed", "activation-uncertain"].includes(previewState.status)
     && !isBusy && !isPreviewBusy;
   const hasConfig = !!import.meta.env.VITE_DATA_HOSTING_SITE_ID
@@ -117,6 +119,7 @@ export function PublishView({
         <span className="status-chip">{partsDirty ? "パーツ変更あり" : "パーツ変更なし"}</span>
       </header>
 
+      {!hasPreview && <>
       <div className="editor-card publish-settings-card">
         <h3>静的JSONを公開</h3>
         <p>
@@ -172,6 +175,7 @@ export function PublishView({
           </p>
         )}
       </div>
+      </>}
       {hasPreview && (
         <div className="editor-card publish-settings-card">
           <h3>Cloudflare公開管理（検証環境）</h3>
@@ -182,6 +186,8 @@ export function PublishView({
             <div><dt>公開状態</dt><dd>{previewState ? stateLabels[previewState.status] : "未確認"}</dd></div>
           </dl>
           {!!previewError && <p className="form-error" role="alert">{previewError}</p>}
+          {!!progress && <p className="workspace-status" role="status">{progress}</p>}
+          {!allowNewPublication && <p className="field-note">大会単位の公開処理を準備中です。他の未公開編集を巻き込まないよう、新規公開を停止しています。</p>}
           <button type="button" className="secondary-action" disabled={isPreviewBusy || isBusy} onClick={() => void refreshPreview()}>
             公開状態を確認
           </button>

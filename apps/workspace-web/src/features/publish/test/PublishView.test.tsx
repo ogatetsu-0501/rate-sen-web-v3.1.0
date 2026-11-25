@@ -30,6 +30,8 @@ describe("Cloudflare公開管理", () => {
     expect(await screen.findByText("公開待ち")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "大会情報を保存" })).not.toBeInTheDocument();
     expect(handlers.onSaveCloudflarePreview).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Googleで認可して公開" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Googleで認可して大会データだけ再公開" })).not.toBeInTheDocument();
   });
 
   it("公開情報を更新すると保存と配信を要求する", async () => {
