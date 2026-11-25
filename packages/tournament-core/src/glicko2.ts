@@ -19,6 +19,8 @@ export interface OpponentResult {
 
 export interface GlickoUpdate {
   state: RatingState;
+  /** RD上限適用前の終了RD。試合別変動の復元に使用します。 */
+  "contribution-deviation": number;
   "raw-contributions": Record<string, number>;
   "rating-contributions": Record<string, number>;
 }
@@ -163,6 +165,7 @@ export function updateRating(
         volatility: state.volatility,
         "absence-count": state["absence-count"],
       },
+      "contribution-deviation": preDeviation * RATING_SCALE,
       "raw-contributions": {},
       "rating-contributions": {},
     };
@@ -221,6 +224,7 @@ export function updateRating(
       volatility: nextVolatility,
       "absence-count": state["absence-count"],
     },
+    "contribution-deviation": RATING_SCALE * nextInternalDeviation,
     "raw-contributions": rawContributions,
     "rating-contributions": ratingContributions,
   };
@@ -240,6 +244,6 @@ export function restoreMatchRatingContributions(
     const opponentRating = (result["opponent-rating"] - INITIAL_RATING) / RATING_SCALE;
     const opponentDeviation = result["opponent-deviation"] / RATING_SCALE;
     const expected = expectedScore(internalRating, opponentRating, opponentDeviation);
-    return [result["match-id"], scale * g(opponentDeviation) * (result.score - expected)];
+    return [result["match-id"], scale * (g(opponentDeviation) * (result.score - expected))];
   }));
 }
