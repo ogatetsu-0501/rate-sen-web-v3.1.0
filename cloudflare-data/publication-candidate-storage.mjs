@@ -42,3 +42,44 @@ export async function hydrateCandidate(bucket, candidate) {
   }
   return { ...candidate, files };
 }
+
+/** 公開ファイルを更新系統ごとにまとめます。一覧は大会系統に含めます。 */
+export function groupCandidateFiles(files) {
+  const groups = { "tournament-rating": {}, players: {}, parts: {}, notices: {} };
+  const masterPaths = {
+    "/data/players.json": "players",
+    "/data/parts.json": "parts",
+    "/data/notices.json": "notices",
+  };
+  for (const [path, content] of Object.entries(files).sort(([a], [b]) => a.localeCompare(b))) {
+    const domain = masterPaths[path] ?? "tournament-rating";
+    Object.defineProperty(groups[domain], path, { value: content, enumerable: true });
+  }
+  return Object.fromEntries(Object.entries(groups).map(([domain, group]) => [domain, JSON.stringify(group)]));
+}
+
+/** 4系統の内容を保存し、未変更系統の参照を再利用します。 */
+export async function storeCandidateDomains(bucket, files, previousReferences = {}) {
+  return storeCandidateFiles(bucket, groupCandidateFiles(files), previousReferences);
+}
+
+/** 系統別参照を復元し、従来の公開ファイル一覧に戻します。 */
+export async function hydrateDomainCandidate(bucket, candidate) {
+  if (!candidate["domain-references"]) return hydrateCandidate(bucket, candidate);
+  const references = candidate["domain-references"];
+  const domains = Object.keys(groupCandidateFiles({}));
+  if (Object.keys(references).length !== domains.length || !domains.every(domain => Object.hasOwn(references, domain))) {
+    throw new Error("公開候補の系統参照が不正です。");
+  }
+  const restored = await hydrateCandidate(bucket, { "file-references": references });
+  const files = {};
+  for (const domain of domains) {
+    const group = JSON.parse(restored.files[domain]);
+    if (!group || typeof group !== "object" || Array.isArray(group)) throw new Error("公開系統の形式が不正です。");
+    for (const [path, content] of Object.entries(group)) {
+      if (Object.hasOwn(files, path) || typeof content !== "string") throw new Error("公開系統のファイルが不正です。");
+      Object.defineProperty(files, path, { value: content, enumerable: true });
+    }
+  }
+  return { ...candidate, files };
+}

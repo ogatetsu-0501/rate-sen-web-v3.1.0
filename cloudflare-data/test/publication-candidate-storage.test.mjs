@@ -24,3 +24,33 @@ test("unchanged files reuse references and legacy candidates remain readable", a
   objects.clear();
   await assert.rejects(hydrateCandidate(bucket, { "file-references": next }));
 });
+
+import { storeCandidateDomains, hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
+
+// 大会数に依存せず4回で復元でき、お知らせ変更では1系統だけ保存します。
+test("domain storage uses four reads and one write for notice changes", async () => {
+  const objects = new Map();
+  let reads = 0;
+  let writes = 0;
+  const bucket = {
+    async put(key, value) { writes++; objects.set(key, value); },
+    async get(key) { reads++; return objects.has(key) ? { text: async () => objects.get(key) } : null; },
+  };
+  const files = {
+    "/data/players.json": '{"name":"選手A"}',
+    "/data/parts.json": "[]",
+    "/data/notices.json": "[]",
+    "/data/rating-state.json": "{}",
+  };
+  for (let i = 0; i < 100; i++) files["/data/tournaments/2026-11/" + i + ".json"] = JSON.stringify({ id: i });
+  const first = await storeCandidateDomains(bucket, files);
+  assert.equal(writes, 4);
+  files["/data/notices.json"] = '["更新"]';
+  const next = await storeCandidateDomains(bucket, files, first);
+  assert.equal(writes, 5);
+  assert.equal(next["tournament-rating"], first["tournament-rating"]);
+  assert.deepEqual((await hydrateDomainCandidate(bucket, { "domain-references": next })).files, files);
+  assert.equal(reads, 4);
+  objects.set("preview/publications/objects/" + next.notices + ".json", "破損");
+  await assert.rejects(hydrateDomainCandidate(bucket, { "domain-references": next }), /一致しません/);
+});
