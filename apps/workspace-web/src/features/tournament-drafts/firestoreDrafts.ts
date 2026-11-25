@@ -1,5 +1,4 @@
-import { doc, getDocFromServer, getDocsFromServer } from "firebase/firestore";
-import { workspaceDraftCollection, writeWorkspaceDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
+import { loadActiveWorkspaceDraft, writeWorkspaceDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
 import { parseTournamentDraft, serializeTournamentDraft } from "./draftModel";
 import type { StoredTournamentDraft, TournamentDraftDocument, TournamentDraftInput } from "./types";
 
@@ -22,20 +21,20 @@ export async function saveTournamentDraft(input: TournamentDraftInput): Promise<
 
 /** 明示復元ではオフラインキャッシュでなくサーバーの下書きを取得します。 */
 export async function loadTournamentDrafts(uid: string): Promise<StoredTournamentDraft[]> {
-  const snapshot = await getDocsFromServer(workspaceDraftCollection(uid, DRAFTS));
-  return snapshot.docs.map(record => parseTournamentDraft(record.data(), record.id));
+  const active = await loadActiveWorkspaceDraft(uid);
+  return active?.["draft-kind"] === DRAFTS ? [parseTournamentDraft(active.document, active["target-id"])] : [];
 }
 
 /** 公開前に下書きの有無を確認します。通信エラーは未保存扱いにしません。 */
 export async function findTournamentDraft(uid: string, tournamentId: string): Promise<StoredTournamentDraft | undefined> {
-  const snapshot = await getDocFromServer(doc(workspaceDraftCollection(uid, DRAFTS), tournamentId));
-  if (!snapshot.exists()) return undefined;
-  return parseTournamentDraft(snapshot.data(), tournamentId);
+  const active = await loadActiveWorkspaceDraft(uid);
+  if (active?.["draft-kind"] !== DRAFTS || active["target-id"] !== tournamentId) return undefined;
+  return parseTournamentDraft(active.document, tournamentId);
 }
 
 /** 選択された下書き1件だけを最新の状態で読み直します。 */
 export async function loadTournamentDraft(uid: string, tournamentId: string): Promise<StoredTournamentDraft> {
-  const snapshot = await getDocFromServer(doc(workspaceDraftCollection(uid, DRAFTS), tournamentId));
-  if (!snapshot.exists()) throw new Error("一時保存が見つかりません。再取得してください。");
-  return parseTournamentDraft(snapshot.data(), tournamentId);
+  const draft = await findTournamentDraft(uid, tournamentId);
+  if (!draft) throw new Error("一時保存が見つかりません。再取得してください。");
+  return draft;
 }

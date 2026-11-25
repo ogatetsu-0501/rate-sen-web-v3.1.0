@@ -38,3 +38,10 @@ export interface DraftCleanupInput {
   expected: DraftMetadata;
 }
 export type DraftCleanupResult = "deleted" | "missing" | "changed";
+
+/** 管理者ごとに唯一の編集中レコードです。 */
+export interface ActiveWorkspaceDraft {
+  "draft-kind": DraftCollection;
+  "target-id": string;
+  document: DraftMetadata;
+}
