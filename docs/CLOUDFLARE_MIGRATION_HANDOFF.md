@@ -284,12 +284,21 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - 補助ツールのNode構文検査、合成データの正常・履歴改変・原本改変・暗号文改変の4チェック、ZIP検査成功。Windows PowerShell実行と実R2照合は未確認。GitHubアプリコードは変更せず、ツールはチャット添付のみ。
 - 次はWindowsでZIPを展開し verify-staged-migration.ps1 を実行して件数と VERIFIED 行を確認。正式側の更新停止を維持。配信機能有効化・Secrets設定・実配信は別途承認後。今回の資料更新後CIは未確認。今回の作業による追加R2書込み・本番変更・mainマージなし。
 
+## 2026-11-25 R2初回保存後の実データ照合成功（最新）
+
+- ユーザー提示の verify-staged-migration.ps1 実行ログで、非公開R2のcurrent.json、参照先候補、8大会スナップショットの実取得と比較が成功。大会8、試合337、選手42、レート対象40、計算チェックポイント8、公開JSON14、正式Firebase公開JSON9件一致。原本・履歴・公開候補の照合成功と VERIFIED: revision 1 staged; published revision 0; head unchanged. を確認。既存レートの再計算・配信なし。credentials非推奨警告のみ。
+- HEAD 065c137 のCloudflare専用CI（45532015585）・全体CI（45532015579）は両方success。PR #24はDraft。
+- データ移行の保存・読み戻し照合は完了。Cloudflareでの公開配信は未実施。正式側の更新停止を維持する。
+- 配信コードを再読込し、現状のwrangler.jsoncにはENABLE_PREVIEW_DEPLOYMENT、CF_ACCOUNT_ID、CF_API_TOKENがないことを確認。Workerは配信APIを503で拒否する設定。配信実装は専用Worker名固定、Assets Direct Upload、基準版モジュール・_headers・バインディング継承、新版作成、100%配信、R2状態更新の順。Cloudflare公式Direct Uploadおよびbeta version APIのハッシュ・アップロード・inherit仕様を確認したが、実APIの権限、応答形式、CPU制限、Secret継承は未検証。
+- 次はユーザーの別途明示承認後に、専用Workerに限定できる最小権限のAPIトークン設定、実環境の配信事前確認、配信機能有効化、revision 1の配信を実施する。可能な限り読み取り専用で基準版と権限を先に確認し、トークンをチャット・GitHub・ログへ出さない。既存Firebase/Pages正式環境は変更しない。公開URLの14 JSONとR2候補の一致、認証API、CORS、キャッシュ、配信版とheadの一致を検証する。
+- 今回は引き継ぎ資料更新のみ。アプリコード変更、追加R2書込み、Secrets設定、Worker再デプロイ、実配信、mainマージなし。今回更新後CIは未確認。
+
 ## 次回の具体的な順序
 
 1. 専用Workerのdry-run・新規デプロイ、静的health応答、CORS、未認証拒否を確認済み。
 2. 認証済みスーパー管理者で公開headが空（revision 0 / published-revision 0 / empty）であることを確認済み。非公開バケット設定を維持する。
 3. 正式側の更新停止・初回保存の承認済み。初回移行CLIの--stage実行成功（revision 1 / staged / published-revision 0）。
-4. 保存された候補・原本・共通計算履歴の一致を検証する。配信は別途承認後。
+4. 保存された候補・原本・共通計算履歴の実R2読み戻し照合は成功。次は別途承認後に専用Workerの配信設定・実配信と公開JSON照合を行う。
 5. 通常管理者の公開処理、手動レートリセット、並行環境総合検証を完成させる。
 6. 本番切り替えはユーザーの明示承認後。既存正式環境を保全する。
 
