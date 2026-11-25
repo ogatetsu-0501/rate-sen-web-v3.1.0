@@ -7,7 +7,7 @@ import { saveTournamentProposal, readTournamentProposal } from "./tournament-pro
 import { loadScopedPublicationInput } from "./scoped-publication.mjs";
 import { stageTournamentPublication } from "./scoped-tournament-publication.mjs";
 import { stageNoticePublication } from "./scoped-notice-publication.mjs";
-import { deployPublication, publicDeploymentStatus } from "./publication-deployment.mjs";
+import { assertScopedDeploymentAccess, deployPublication, publicDeploymentStatus } from "./publication-deployment.mjs";
 
 /**
  * プレビュー用Data Worker。
@@ -135,7 +135,7 @@ export default {
       }
       // 全体公開候補はスーパー管理者のみ作成できます。まだ配信は行いません。
       if (url.pathname === "/api/preview/publications" && request.method === "GET") {
-        assertGlobalPublisher(admin);
+        // 状態には内部キーや個人情報を含めません。通常管理者も競合を確認できます。
         const head = await readPublicationHead(env.TOURNAMENT_R2);
         return respond(request, env, publicDeploymentStatus(head));
       }
@@ -162,7 +162,6 @@ export default {
       }
       // 実配信は設定済みのプレビュー環境でのみ明示的に実行します。
       if (url.pathname === "/api/preview/publications/deploy" && request.method === "POST") {
-        assertGlobalPublisher(admin);
         if (env.ENABLE_PREVIEW_DEPLOYMENT !== "true") {
           return respond(request, env, { error: "プレビュー配信は無効です。" }, 503);
         }
@@ -171,6 +170,9 @@ export default {
         if (!isValidRevision) {
           return respond(request, env, { error: "公開リビジョンが不正です。" }, 400);
         }
+        const head = await readPublicationHead(env.TOURNAMENT_R2);
+        if (head.revision !== payload.revision) throw new PublicationConflictError();
+        assertScopedDeploymentAccess(admin, head);
         const status = await deployPublication(env.TOURNAMENT_R2, {
           accountId: env.CF_ACCOUNT_ID, apiToken: env.CF_API_TOKEN,
         }, payload.revision);

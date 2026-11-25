@@ -8,6 +8,13 @@ const DEFAULT_OPERATIONS = {
   active: readActivePreviewDeployment,
 };
 
+/** 通常管理者は自分が確定した候補だけを配信・再試行できます。 */
+export function assertScopedDeploymentAccess(admin, head) {
+  const canDeploy = admin.role === "super-admin"
+    || (!!admin.uid && head.record?.["scoped-publisher-uid"] === admin.uid);
+  if (!canDeploy) throw new PublicationRequestError("この公開候補を配信する権限がありません。", 403);
+}
+
 /** ブラウザには公開状態だけを返し、R2の内部キーや認証情報を返しません。 */
 export function publicDeploymentStatus(head) {
   return {
