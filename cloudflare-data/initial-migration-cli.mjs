@@ -5,6 +5,8 @@ import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { buildInitialMigrationInput } from "./initial-migration.mjs";
 import { buildPreviewPublicCatalog } from "./build-public-files.mjs";
+import { stageInitialMigration } from "./initial-migration-stage.mjs";
+import { signInMigrationAdmin, readMigrationCredentials } from "./initial-migration-auth.mjs";
 
 const PROJECT_ID = "beyrate-prod";
 const PLAYER_FIELDS = ["management-id", "created-at", "is-rating-participant", "is-active"];
@@ -117,7 +119,7 @@ export async function verifyInitialMigration(publicDir, history, keyDocument, re
   }
 
   // 出力するのは件数だけです。生成した暗号文・原本・鍵はファイルに書き出しません。
-  return {
+  const report = {
     tournaments: input.snapshots.length,
     matches: input.snapshots.reduce((sum, snapshot) => sum + snapshot.matches.length, 0),
     players: records.length,
@@ -125,6 +127,7 @@ export async function verifyInitialMigration(publicDir, history, keyDocument, re
     checkpoints: history.checkpoints.length,
     "public-files": Object.keys(files).length,
   };
+  return { report, input };
 }
 
 /** 以前の移行作業フォルダにインストール済みのfirebase-adminを使用します。 */
@@ -144,16 +147,36 @@ async function loadCalculationPlayers(serviceAccountPath, historyPath) {
   }
 }
 
-async function main() {
-  const [publicDir, historyPath, keyPath, serviceAccountPath] = process.argv.slice(2);
-  if (!publicDir || !historyPath || !keyPath || !serviceAccountPath) {
-    throw new Error("Usage: node initial-migration-cli.mjs <public-dir> <history-json> <key-json> <service-account-json>");
+/** 引数なしの追加オプションは検証のみ。保存は明示指定した場合に限ります。 */
+export function parseMigrationArguments(args) {
+  const [publicDir, historyPath, keyPath, serviceAccountPath, mode, apiBaseUrl, apiKey] = args;
+  const isVerify = args.length === 4;
+  const isStage = args.length === 7 && mode === "--stage" && !!apiBaseUrl && !!apiKey;
+  const hasPaths = [publicDir, historyPath, keyPath, serviceAccountPath].every(Boolean);
+  if (!hasPaths || (!isVerify && !isStage)) {
+    throw new Error("Usage: node initial-migration-cli.mjs <public-dir> <history-json> <key-json> <service-account-json> [--stage <preview-url> <firebase-api-key>]");
   }
-  const [history, keyDocument] = await Promise.all([readJson(historyPath), readJson(keyPath)]);
-  const records = await loadCalculationPlayers(serviceAccountPath, historyPath);
-  const report = await verifyInitialMigration(publicDir, history, keyDocument, records);
+  return { publicDir, historyPath, keyPath, serviceAccountPath, isStage, apiBaseUrl, apiKey };
+}
+
+async function main() {
+  const options = parseMigrationArguments(process.argv.slice(2));
+  // 認証情報は保存モードの場合だけ標準入力から受け取り、ディスクには保存しません。
+  const credentials = options.isStage ? await readMigrationCredentials(process.stdin) : null;
+  const [history, keyDocument] = await Promise.all([readJson(options.historyPath), readJson(options.keyPath)]);
+  const records = await loadCalculationPlayers(options.serviceAccountPath, options.historyPath);
+  const { report, input } = await verifyInitialMigration(options.publicDir, history, keyDocument, records);
   console.table(report);
-  console.log("検証成功: レート再計算・R2保存・配信は行っていません。");
+  if (!options.isStage) {
+    console.log("検証成功: レート再計算・R2保存・配信は行っていません。");
+    return;
+  }
+
+  // 実データ検証の成功後だけ既存スーパー管理者としてログインし、通常APIで保存します。
+  const token = await signInMigrationAdmin(options.apiKey, credentials);
+  const result = await stageInitialMigration(input, options.apiBaseUrl, token);
+  console.table({ revision: result.revision, status: result.status, "published-revision": 0 });
+  console.log("初回公開候補を保存しました。レート再計算・配信は行っていません。");
 }
 
 // テストから読み込むだけではFirestoreに接続しません。
