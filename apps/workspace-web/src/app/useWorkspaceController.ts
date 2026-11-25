@@ -1232,6 +1232,17 @@ export function useWorkspaceController(access: WorkspaceAccess) {
           message += " 一時保存の削除に失敗しました。下書きを保持しています。";
         }
       }
+      // R2確定後の配信失敗は確定失敗と区別し、保存済み候補から再試行します。
+      setStatus(message);
+      onProgress("R2確定完了。公開サイトへ配信しています…");
+      try {
+        const state = await deployCloudflarePreviewPublication(baseUrl, token, result.revision);
+        if (state.status !== "published") throw new Error("配信完了を確認できません。");
+        message = `公開リビジョン ${result.revision} の配信が完了しました。` + message.slice(message.indexOf("サイト配信は未実施です。") + "サイト配信は未実施です。".length);
+      } catch (error) {
+        message += " 保存済み公開候補から再試行してください。";
+        setError(error instanceof Error ? error.message : "配信に失敗しました。");
+      }
       // 他大会の下書きに新しい基準番号を付けないため、端末全体のrevisionは変更しません。
       setStatus(message);
       onProgress(message);
@@ -1247,7 +1258,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   const handleLoadCloudflarePreviewStatus = useCallback(async () => {
     const baseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
     const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!baseUrl || !user || user.uid !== access.uid || access.role !== "super-admin") {
+    if (!baseUrl || !user || user.uid !== access.uid) {
       throw new Error("検証用APIの設定または管理者権限を確認してください。");
     }
     return loadCloudflarePreviewDeploymentStatus(baseUrl, await user.getIdToken());
@@ -1255,7 +1266,6 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
   /** 再試行は既存の公開候補だけに対して行い、端末変更を混ぜません。 */
   async function handleRetryCloudflarePreview(revision: number, onProgress: (message: string) => void) {
-    assertCanManageGlobal();
     const baseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
     const user = getWorkspaceFirebaseClients().auth.currentUser;
     if (!baseUrl || !user || user.uid !== access.uid) {
@@ -1269,6 +1279,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       if (state.status !== "published") {
         throw new Error("公開が完了していません。公開状態を確認してください。");
       }
+      setStatus(`公開リビジョン ${revision} の配信が完了しました。`);
       onProgress(`公開リビジョン ${revision} の配信が完了しました。`);
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "公開の再試行に失敗しました。");

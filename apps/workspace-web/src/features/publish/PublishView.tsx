@@ -48,7 +48,7 @@ export function PublishView({
   // 画面を開くたびにサーバー側の状態を取得します。
   useEffect(() => {
     if (hasPreview) void refreshPreview();
-  }, [hasPreview, refreshPreview]);
+  }, [hasPreview, refreshPreview, isBusy]);
 
   const stateLabels: Record<CloudflarePreviewDeploymentStatus["status"], string> = {
     empty: "未保存", staged: "公開待ち", publishing: "公開中",
@@ -187,13 +187,15 @@ export function PublishView({
           </dl>
           {!!previewError && <p className="form-error" role="alert">{previewError}</p>}
           {!!progress && <p className="workspace-status" role="status">{progress}</p>}
-          {!allowNewPublication && <p className="field-note">大会単位の公開処理を準備中です。他の未公開編集を巻き込まないよう、新規公開を停止しています。</p>}
+          {!allowNewPublication && <p className="field-note">新規公開は大会画面の「公開情報を更新」から実行してください。</p>}
           <button type="button" className="secondary-action" disabled={isPreviewBusy || isBusy} onClick={() => void refreshPreview()}>
             公開状態を確認
           </button>
-          <button type="button" className="primary-action" disabled={!canSave} onClick={() => void handleSaveCloudflarePreview(true)}>
-            公開情報を更新
-          </button>
+          {allowNewPublication && (
+            <button type="button" className="primary-action" disabled={!canSave} onClick={() => void handleSaveCloudflarePreview(true)}>
+              公開情報を更新
+            </button>
+          )}
           {canRetry && (
             <button type="button" className="secondary-action" onClick={() => void handleRetryPreview()}>
               保存済み公開候補を配信・再試行

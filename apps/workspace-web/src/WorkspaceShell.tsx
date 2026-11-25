@@ -243,7 +243,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             <button type="button" className="secondary-action" disabled={workspace.isBusy}
               onClick={() => void workspace.handleSaveTournamentDraft().catch(() => { /* コントローラーでエラー表示済み */ })}>大会情報を保存</button>
             <button type="button" className="primary-action" disabled={workspace.isBusy}
-              onClick={() => void workspace.handleSaveCloudflarePreview(() => {}, true).catch(() => { /* コントローラーでエラー表示済み */ })}>大会をR2に確定保存</button>
+              onClick={() => void workspace.handleSaveCloudflarePreview(() => {}, true).catch(() => { /* コントローラーでエラー表示済み */ })}>公開情報を更新</button>
           </section>
         )}
         {workspace.currentPage === "export" && <ExportView players={workspace.data.players} />}
@@ -272,7 +272,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
         {isSuperAdmin && workspace.currentPage === "admin-users" && (
           <AdminUsersView currentUid={currentAccess.uid} players={workspace.committedPlayers} />
         )}
-        {isSuperAdmin && ((!hasPreview && workspace.currentPage === "publish") || showTournamentWorkflow) && (
+        {((isSuperAdmin && !hasPreview && workspace.currentPage === "publish") || showTournamentWorkflow) && (
           <PublishView
             allowNewPublication={!hasPreview}
             isBusy={workspace.isBusy}
