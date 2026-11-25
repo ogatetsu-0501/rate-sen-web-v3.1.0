@@ -188,6 +188,13 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - Windows実行：PRブランチのコードを取得し、node cloudflare-data/initial-migration-cli.mjs に公開JSONフォルダ、rating-replay-history-verified.json、private-data.json、service-account.json の絶対パスを順に指定。firebase-adminは履歴JSONと同じフォルダの既存node_modulesを参照。鍵共有不要。
 - 実Firestore/実鍵でのCLI実行は未実施。次は実行ログ確認、通常の認証済み保存APIへの接続、旧形式分岐除去。mainマージ、本番変更なし。
 
+## 2026-11-25 Firestore選手マスター照合の修正（最新）
+
+- `dbcaf3e` の全体CI・Cloudflare専用CIは両方success。
+- Windowsで初回移行CLIを実行、Firestore接続成功後に選手マスター不一致で停止。実際の差分は未確定。正式管理画面の `apps/workspace-web/src/lib/firebase/players.ts` の normalizeStoredPlayer を確認し、旧レコードのis-active/is-rating-participant未設定をtrueと扱う既存仕様に合わせた。
+- `0e2ba59`：CLIを修正し、件数、Firestore欠落/余剰管理ID、登録日時不正、active差分、重複・空IDを診断出力。登録日時は推測補完しない。`b2350ef`：旧フラグ未設定と登録日時欠落の回帰テスト追加。
+- Windowsの migration-source を git pull --ff-only で更新して同じCLIを再実行する。実際の不一致原因と最新CIは未確認。R2書込み、配信、再計算なし。
+
 ## 次回の具体的な順序
 
 1. PR #24のHEADと両CIを確認。失敗があれば先に修正。
