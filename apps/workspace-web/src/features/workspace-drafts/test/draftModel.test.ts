@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlayerRecord } from "@shared/types";
-import { draftPlayerRecord, parseMasterDraft, playerDraftBaseKey, resolveDraftWrite, serializeDraft } from "../draftModel";
+import { draftCleanupDecision, draftPlayerRecord, parseMasterDraft, playerDraftBaseKey, resolveDraftWrite, serializeDraft } from "../draftModel";
 import type { MasterDraftDocument } from "../types";
 
 const player: PlayerRecord = {
@@ -32,6 +32,15 @@ describe("共通一時保存", () => {
     expect(parseMasterDraft({ ...doc, "record-id": "master", payload: serializeDraft({ kind: "parts", parts }) }, "master", "parts-drafts").value).toEqual({ kind: "parts", parts });
     const notice = { "notice-id": "p1", "published-on": "2026-11-25", title: "検証", url: "", "created-at": "", "updated-at": "" };
     expect(parseMasterDraft({ ...doc, payload: serializeDraft({ kind: "notice", notice }) }, "p1", "notice-drafts").value).toEqual({ kind: "notice", notice });
+  });
+  it("確定後は同じ保存内容だけを削除対象にする", () => {
+    expect(draftCleanupDecision(doc, "p1", doc)).toBe("deleted");
+    expect(draftCleanupDecision(undefined, "p1", doc)).toBe("missing");
+    expect(draftCleanupDecision({ ...doc, "draft-token": "new" }, "p1", doc)).toBe("changed");
+    expect(draftCleanupDecision({ ...doc, payload: "new" }, "p1", doc)).toBe("changed");
+    expect(draftCleanupDecision({ ...doc, "base-revision": 2 }, "p1", doc)).toBe("changed");
+    expect(draftCleanupDecision({ ...doc, "saved-at": "2026-11-26T00:00:00.000Z" }, "p1", doc)).toBe("changed");
+    expect(draftCleanupDecision({}, "p1", doc)).toBe("changed");
   });
   it("古いトークンと容量超過を拒否する", () => {
     const changed = { ...doc, payload: "new", "draft-token": "new" };

@@ -1,5 +1,5 @@
 import type { PlayerRecord } from "@shared/types";
-import type { DraftMetadata, MasterDraftCollection, MasterDraftDocument, MasterDraftValue, StoredMasterDraft } from "./types";
+import type { DraftCleanupResult, DraftMetadata, MasterDraftCollection, MasterDraftDocument, MasterDraftValue, StoredMasterDraft } from "./types";
 
 const MAX_PAYLOAD_BYTES = 700_000;
 const ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -90,4 +90,15 @@ export function parseMasterDraft(value: unknown, id: string, collection: MasterD
   }
   if (!isValid) throw new Error("一時保存内容が不正です。");
   return { document, value: parsed as unknown as MasterDraftValue };
+}
+
+/** R2確定後の削除判定。トークンだけでなく基準版と内容も比較します。 */
+export function draftCleanupDecision(value: unknown, id: string, expected: DraftMetadata): DraftCleanupResult {
+  if (value === undefined) return "missing";
+  if (!isDraftMetadata(value, id)) return "changed";
+  const isSame = value["draft-token"] === expected["draft-token"]
+    && value["base-revision"] === expected["base-revision"]
+    && value.payload === expected.payload
+    && value["saved-at"] === expected["saved-at"];
+  return isSame ? "deleted" : "changed";
 }

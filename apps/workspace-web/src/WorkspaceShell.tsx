@@ -209,19 +209,6 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             onUpdate={workspace.handleUpdateTournament}
           />
         )}
-        {((!hasPreview && workspace.currentPage === "beys") || showTournamentWorkflow) && (
-          <BeyRegistrationView
-            players={workspace.data.players}
-            tournaments={workspace.data.tournaments}
-            selectedTournamentId={workspace.selectedTournamentId}
-            partsData={workspace.partsData}
-            isBusy={workspace.isBusy}
-            canEditTournament={workspace.canEditTournament}
-            onSelectTournament={workspace.setSelectedTournamentId}
-            onSaveTournament={workspace.handleSaveBeyTournament}
-            onOpenResults={workspace.openResults}
-          />
-        )}
         {((!hasPreview && workspace.currentPage === "matches") || showTournamentWorkflow) && (
           <MatchEntryView
             players={workspace.data.players}
@@ -233,6 +220,21 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             onSaveMatch={workspace.handleSaveMatch}
             onFinalizePreliminary={workspace.handleFinalizePreliminary}
             onFinalizeTournament={workspace.handleFinalizeTournament}
+          />
+        )}
+        {((!hasPreview && workspace.currentPage === "beys") || showTournamentWorkflow) && (
+          <BeyRegistrationView
+            integrated={hasPreview}
+            key={hasPreview ? workspace.selectedTournamentId : "legacy-bey-registration"}
+            players={workspace.data.players}
+            tournaments={workspace.data.tournaments}
+            selectedTournamentId={workspace.selectedTournamentId}
+            partsData={workspace.partsData}
+            isBusy={workspace.isBusy}
+            canEditTournament={workspace.canEditTournament}
+            onSelectTournament={workspace.setSelectedTournamentId}
+            onSaveTournament={workspace.handleSaveBeyTournament}
+            onOpenResults={workspace.openResults}
           />
         )}
         {showTournamentWorkflow && canSaveSelected && (

@@ -83,6 +83,7 @@ function renderView(
   onSaveTournament = vi.fn(async () => {}),
   tournament = tournamentRecord(),
   onOpenResults = vi.fn(),
+  integrated = false,
 ) {
   const bundle: TournamentBundle = {
     tournament,
@@ -96,6 +97,7 @@ function renderView(
       selectedTournamentId="tournament-1"
       partsData={partsData}
       isBusy={false}
+      integrated={integrated}
       onSelectTournament={vi.fn()}
       onSaveTournament={onSaveTournament}
       onOpenResults={onOpenResults}
@@ -151,6 +153,22 @@ describe("BeyRegistrationView", () => {
     fireEvent.change(partInput, { target: { value: "ラチェットA" } });
 
     expect(typeSelect.value).toBe("Ra");
+  });
+
+  it("Cloudflare版は上位リーグから帳票順に進み、旧結果移動ボタンを表示しない", async () => {
+    const onSave = vi.fn(async () => {});
+    const tournament: TournamentRecord = {
+      ...tournamentRecord(), "preliminary-league-count": 2,
+      "preliminary-groups": { B: ["player-a"], A: ["player-b"] },
+    };
+    renderView(onSave, tournament, vi.fn(), true);
+    await screen.findByRole("heading", { name: "ベータ" });
+    expect(screen.getByRole("heading", { name: "グレードリーグ" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "オープンリーグ" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "結果入力を開始" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "この人の3ベイを保存" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole("heading", { name: "アルファ" })).toBeInTheDocument();
   });
 
   it("保存後は登録済みでも参加者一覧の次の人へ進む", async () => {

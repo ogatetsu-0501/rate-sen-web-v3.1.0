@@ -29,3 +29,12 @@ export interface StoredMasterDraft {
   document: MasterDraftDocument;
   value: MasterDraftValue;
 }
+
+/** 確定処理が取得した下書きの同一性。確定済み内容に対応する場合だけ削除します。 */
+export interface DraftCleanupInput {
+  uid: string;
+  collection: DraftCollection;
+  id: string;
+  expected: DraftMetadata;
+}
+export type DraftCleanupResult = "deleted" | "missing" | "changed";

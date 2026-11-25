@@ -1,7 +1,7 @@
 import { collection, doc, getDocFromServer, getDocsFromServer, runTransaction } from "firebase/firestore";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase/clients";
-import { parseMasterDraft, resolveDraftWrite, serializeDraft } from "./draftModel";
-import type { DraftCollection, DraftMetadata, MasterDraftCollection, MasterDraftDocument, MasterDraftInput, StoredMasterDraft } from "./types";
+import { draftCleanupDecision, parseMasterDraft, resolveDraftWrite, serializeDraft } from "./draftModel";
+import type { DraftCleanupInput, DraftCleanupResult, DraftCollection, DraftMetadata, MasterDraftCollection, MasterDraftDocument, MasterDraftInput, StoredMasterDraft } from "./types";
 
 const ROOT = "workspace-drafts";
 
@@ -46,4 +46,18 @@ export async function loadMasterDraft(uid: string, kind: MasterDraftCollection, 
   const snapshot = await getDocFromServer(doc(workspaceDraftCollection(uid, kind), id));
   if (!snapshot.exists()) throw new Error("一時保存が見つかりません。再取得してください。");
   return parseMasterDraft(snapshot.data(), id, kind);
+}
+
+/** R2確定が確認できた呼び出し元からのみ利用する、冪等な条件付き削除です。
+ * 他端末で変更された下書きは削除せず、通信失敗時は同じ条件で再試行できます。
+ */
+export async function deleteMatchingWorkspaceDraft(input: DraftCleanupInput): Promise<DraftCleanupResult> {
+  const reference = doc(workspaceDraftCollection(input.uid, input.collection), input.id);
+  return runTransaction(reference.firestore, async transaction => {
+    const current = await transaction.get(reference);
+    const value = current.exists() ? current.data() : undefined;
+    const decision = draftCleanupDecision(value, input.id, input.expected);
+    if (decision === "deleted") transaction.delete(reference);
+    return decision;
+  });
 }
