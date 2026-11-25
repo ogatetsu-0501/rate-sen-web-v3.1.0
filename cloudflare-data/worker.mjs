@@ -123,7 +123,7 @@ export default {
       if (url.pathname === "/api/preview/rating-history" && request.method === "GET") {
         const rawRevision = url.searchParams.get("revision");
         const revision = Number(rawRevision);
-        const isValidRevision = !!rawRevision && /^\\d+$/.test(rawRevision) && Number.isSafeInteger(revision);
+        const isValidRevision = !!rawRevision && /^\d+$/.test(rawRevision) && Number.isSafeInteger(revision);
         if (!isValidRevision) {
           return respond(request, env, { error: "公開リビジョンが不正です。" }, 400);
         }
