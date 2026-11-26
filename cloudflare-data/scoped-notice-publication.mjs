@@ -77,22 +77,13 @@ async function stageLockedNoticePublication(bucket, admin, expected, id, notice,
     && Array.isArray(ids) && ids.length === index.tournaments.length
     && new Set(ids).size === ids.length;
   if (!hasValidBase) throw new PublicationRequestError("配信済み候補の形式が不正です。", 503);
-  const matches = previous.notices.filter(item => item["notice-id"] === id);
-  if (matches.length > 1) throw new PublicationRequestError("お知らせIDが重複しています。", 503);
-  const existing = matches.at(0);
-  if (notice === null && !existing) throw new PublicationRequestError("削除対象のお知らせが見つかりません。", 404);
-
   const timestamp = new Date().toISOString();
-  const notices = previous.notices.filter(item => item["notice-id"] !== id);
-  if (notice !== null) notices.push(normalizeNotice(notice, id, existing, timestamp));
-  notices.sort((left, right) => right["published-on"].localeCompare(left["published-on"])
-    || right["updated-at"].localeCompare(left["updated-at"])
-    || left["notice-id"].localeCompare(right["notice-id"]));
+  const nextNotices = updateNoticeDocument(previous, id, notice, timestamp);
 
   // 一覧revisionだけは候補の番号に同期し、その他の公開ファイルはバイト単位で保持します。
   const nextFiles = {
     ...files,
-    [NOTICE_PATH]: JSON.stringify({ version: 1, "generated-at": timestamp, notices }),
+    [NOTICE_PATH]: JSON.stringify(nextNotices),
     [INDEX_PATH]: JSON.stringify({ ...index, "publish-revision": expected + 1, "generated-at": timestamp }),
   };
   return stagePublication(bucket, expected, nextFiles, ids, {
@@ -102,4 +93,23 @@ async function stageLockedNoticePublication(bucket, admin, expected, id, notice,
     "publication-lock": lock,
     "scoped-publisher-uid": admin.uid, ...draftContext,
   });
+}
+
+/** R2旧経路とStatic Assets新経路で、お知らせ1件の検証・更新を共通化します。 */
+export function updateNoticeDocument(previous, id, notice, timestamp) {
+  if (!Array.isArray(previous?.notices) || typeof id !== "string" || !ID_PATTERN.test(id)) {
+    throw new PublicationRequestError("お知らせ一覧またはIDが不正です。");
+  }
+  const matches = previous.notices.filter(item => item["notice-id"] === id);
+  if (matches.length > 1) throw new PublicationRequestError("お知らせIDが重複しています。", 503);
+  const existing = matches.at(0);
+  if (notice === null && !existing) throw new PublicationRequestError("削除対象のお知らせが見つかりません。", 404);
+
+  const notices = previous.notices.filter(item => item["notice-id"] !== id);
+  if (notice !== null) notices.push(normalizeNotice(notice, id, existing, timestamp));
+  notices.sort((left, right) => right["published-on"].localeCompare(left["published-on"])
+    || right["updated-at"].localeCompare(left["updated-at"])
+    || left["notice-id"].localeCompare(right["notice-id"]));
+
+  return { version: 1, "generated-at": timestamp, notices };
 }

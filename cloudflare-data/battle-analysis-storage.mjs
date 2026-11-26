@@ -74,7 +74,7 @@ async function importKey(keys, id) {
 }
 
 /** 1投稿の暗号化済みJSONが、そのままR2原本兼配信ファイルになります。 */
-async function encrypt(batch, keys) {
+export async function encryptAnalysisBatch(batch, keys) {
   const id = keys["active-key-id"];
   const key = await importKey(keys, id);
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -88,10 +88,15 @@ async function encrypt(batch, keys) {
 async function readBatch(bucket, id, keys) {
   const object = await bucket.get(PREFIX + id + ".json");
   if (!object) throw new PublicationRequestError("詳細対戦原本が不足しています。", 503);
+  return decodeAnalysisBatch(await object.json(), id, keys);
+}
+
+/** 共通の暗号化JSONを復号し、全シュートとバッチIDを照合します。 */
+export async function decodeAnalysisBatch(stored, id, keys) {
   try {
-    const stored = await object.json();
     const data = stored["private-data"];
-    if (stored.version !== 1 || !data) throw new Error("version");
+    if (stored.version !== 1 || !hasFields(stored, ["version", "private-data"])
+      || !hasFields(data, ["key-id", "iv", "ciphertext"])) throw new Error("version");
     const key = await importKey(keys, data["key-id"]);
     const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: decode(data.iv) }, key, decode(data.ciphertext));
     const batch = validateAnalysisBatch(JSON.parse(new TextDecoder().decode(plaintext)), "", true);
@@ -137,7 +142,7 @@ export async function saveAnalysisBatch(bucket, value, uid, keys, isImport = fal
   if (!bucket) throw new PublicationRequestError("詳細対戦分析の保存先が未設定です。", 503);
   const head = await readIndex(bucket, isImport);
   const id = batch["batch-id"];
-  const result = await bucket.put(PREFIX + id + ".json", await encrypt(batch, keys), {
+  const result = await bucket.put(PREFIX + id + ".json", await encryptAnalysisBatch(batch, keys), {
     onlyIf: { etagDoesNotMatch: "*" },
     httpMetadata: { ...JSON_METADATA, cacheControl: "public, max-age=31536000, immutable" },
   });

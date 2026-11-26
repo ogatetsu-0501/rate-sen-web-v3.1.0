@@ -18,7 +18,7 @@ interface PublishedAnalysisArchive {
 // Cloudflare版だけ明示設定し、Firebase版の既存投稿経路を変更しません。
 const CLOUDFLARE_API = (import.meta.env.VITE_BATTLE_ANALYSIS_API_BASE_URL ?? "").trim().replace(/\/$/, "");
 const PENDING_PREFIX = "beyrate-analysis-pending-v1:";
-const STATIC_ROOT = "/data/battle-analysis/v3/";
+const STATIC_ROOT = "/data/battle-analysis/";
 const BATCH_ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const STATIC_FETCH_GROUP = 8;
 
@@ -27,7 +27,7 @@ async function analysisRequest(batch: BattleAnalysisBatch): Promise<Response> {
   const user = getFirebaseClients().auth.currentUser;
   if (!user) throw new Error("ログインしてください。");
   const token = await user.getIdToken();
-  const response = await fetch(CLOUDFLARE_API + "/api/preview/battle-analysis/batches", {
+  const response = await fetch(CLOUDFLARE_API + "/api/preview/static/battle-analysis/batches", {
     method: "POST", body: JSON.stringify(batch), cache: "no-store", redirect: "error",
     headers: { authorization: "Bearer " + token, "content-type": "application/json" },
   });
@@ -68,17 +68,24 @@ async function loadCloudflareBatches(): Promise<BattleAnalysisBatch[]> {
   const root = baseUrl + STATIC_ROOT;
   const response = await fetch(root + "index.json", { cache: "no-store", redirect: "error" });
   if (!response.ok) throw new Error("詳細対戦一覧のJSONを取得できません。");
-  const index = await response.json() as { version: number; "batch-ids": string[] };
-  const ids = index["batch-ids"];
-  const valid = index.version === 1 && Array.isArray(ids) && new Set(ids).size === ids.length
-    && ids.every(id => typeof id === "string" && BATCH_ID.test(id));
+  const index = await response.json() as { version: number; batches: { "batch-id": string; "asset-path": string }[] };
+  const entries = index.batches;
+  const valid = index.version === 1 && Array.isArray(entries)
+    && entries.every(entry => {
+      const id = entry?.["batch-id"];
+      const path = entry?.["asset-path"];
+      const match = typeof path === "string" && /^\/data\/battle-analysis\/\d{4}-(?:0[1-9]|1[0-2])\/([a-zA-Z0-9_-]{1,128})\.json$/.exec(path);
+      return typeof id === "string" && BATCH_ID.test(id) && !!match && match[1] === id;
+    })
+    && new Set(entries.map(entry => entry["batch-id"])).size === entries.length;
   if (!valid) throw new Error("詳細対戦一覧の形式が不正です。");
   const keyDocument = await loadAnalysisKeyDocument();
   const batches: BattleAnalysisBatch[] = [];
   // 一度に多数の接続を作らず、未変更の個別JSONは通常のブラウザキャッシュを使用します。
-  for (let start = 0; start < ids.length; start += STATIC_FETCH_GROUP) {
-    const group = await Promise.all(ids.slice(start, start + STATIC_FETCH_GROUP).map(async id => {
-      const result = await fetch(root + "batches/" + id + ".json", { redirect: "error" });
+  for (let start = 0; start < entries.length; start += STATIC_FETCH_GROUP) {
+    const group = await Promise.all(entries.slice(start, start + STATIC_FETCH_GROUP).map(async entry => {
+      const id = entry["batch-id"];
+      const result = await fetch(baseUrl + entry["asset-path"], { redirect: "error" });
       if (!result.ok) throw new Error("詳細対戦投稿のJSONを取得できません。");
       const archive = await result.json() as PublishedAnalysisArchive;
       const keyId = archive["private-data"]?.["key-id"];

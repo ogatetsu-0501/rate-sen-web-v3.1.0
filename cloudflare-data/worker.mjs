@@ -9,6 +9,9 @@ import { loadAdminKeyDocument } from "./static-admin-crypto.mjs";
 import { loadMigrationPlayers, readStaticAdminPlayers } from "./static-player-master.mjs";
 import { loadConfirmedStaticCatalog, readStaticAdminTournament, readStaticRatingHistory } from "./static-admin-read.mjs";
 import { CoordinatorError } from "./static-publication-coordinator.mjs";
+import { publishStaticBattleBatch } from "./static-battle-analysis.mjs";
+import { publishStaticNotice } from "./static-notice-publication.mjs";
+import { reconcileStaticUpdate } from "./static-update.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
 import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "./tournament-proposals.mjs";
@@ -139,6 +142,25 @@ export default {
 
     try {
       // 一般利用者の対戦投稿だけを処理します。閲覧は静的JSONから直接取得します。
+      // Static Assets版では投稿・配信照合だけをWorkerで処理し、読み取りは静的JSONに限定します。
+      const staticBattle = url.pathname === "/api/preview/static/battle-analysis/batches";
+      const staticReconcile = url.pathname === "/api/preview/static/reconcile";
+      if ((staticBattle || staticReconcile) && request.method === "POST") {
+        const { uid, token } = await authenticateUser(request, env);
+        if (staticReconcile) {
+          // 管理者は従来の認可、一般利用者は有効アカウントで本人の処理だけを照合します。
+          let actor;
+          try { actor = await assertWorkspaceAdmin(token, env.FIREBASE_PROJECT_ID, uid); }
+          catch { await assertEnabledAccount(token, env.FIREBASE_PROJECT_ID, uid); actor = { uid, role: "user" }; }
+          return respond(request, env, await reconcileStaticUpdate(env, actor));
+        }
+        await assertEnabledAccount(token, env.FIREBASE_PROJECT_ID, uid);
+        const source = await request.text();
+        if (new TextEncoder().encode(source).byteLength > 64 * 1024) return respond(request, env, { error: "詳細対戦投稿が大きすぎます。" }, 413);
+        const keys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
+        const result = await publishStaticBattleBatch(env, uid, JSON.parse(source), keys);
+        return respond(request, env, result.value, result.reused ? 200 : 201);
+      }
       const analysisPath = "/api/preview/battle-analysis/batches";
       const isAnalysis = url.pathname === analysisPath;
       const isImport = url.pathname === analysisPath + "/import";
@@ -172,6 +194,10 @@ export default {
           () => loadMigrationPlayers(admin, token, env.FIREBASE_PROJECT_ID));
         return respond(request, env, { status: "dry-run", revision, "tournament-count": result["tournament-count"],
           "player-count": result["player-count"], "file-count": Object.keys(result.prepared.manifest).length, "ready-for-cutover": false });
+      }
+      if (url.pathname === "/api/preview/static/notices" && request.method === "POST") {
+        const result = await publishStaticNotice(env, admin, await request.json());
+        return respond(request, env, { revision: result.revision, status: "published" });
       }
       // 新形式は専用URLでのみ取得します。未移行の場合は旧R2へフォールバックしません。
       const staticTournament = /^\/api\/preview\/static\/tournaments\/([a-zA-Z0-9_-]{1,128})$/.exec(url.pathname);

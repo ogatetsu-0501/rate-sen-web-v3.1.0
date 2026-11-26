@@ -37,14 +37,14 @@ describe("Cloudflare版の静的対戦JSON", () => {
     const encrypted = await encryptJson(batch, "test", key);
     mocks.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ keys: { test: key } }) });
     const fetchMock = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json({ version: 1, "batch-ids": [id] }))
+      .mockResolvedValueOnce(Response.json({ version: 1, batches: [{ "batch-id": id, "asset-path": "/data/battle-analysis/2026-11/" + id + ".json" }] }))
       .mockResolvedValueOnce(Response.json({ version: 1, "private-data": encrypted }));
     vi.stubGlobal("fetch", fetchMock);
     const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
     await expect(loadBattleAnalysisBatches()).resolves.toEqual([batch]);
     expect(fetchMock.mock.calls.map(call => call[0])).toEqual([
-      "https://static.example.com/data/battle-analysis/v3/index.json",
-      "https://static.example.com/data/battle-analysis/v3/batches/" + id + ".json",
+      "https://static.example.com/data/battle-analysis/index.json",
+      "https://static.example.com/data/battle-analysis/2026-11/" + id + ".json",
     ]);
     expect(mocks.getDocs).not.toHaveBeenCalled();
     expect(mocks.getIdToken).not.toHaveBeenCalled();
@@ -63,7 +63,7 @@ describe("Cloudflare版の静的対戦JSON", () => {
     const result = await submitBattleAnalysisBatch({ ...input, "created-at": "2026-11-26T01:00:00Z" });
     expect(result["batch-id"]).toBeTruthy();
     expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(fetchMock.mock.calls[0]?.[1]?.body);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://write.example.com/api/preview/battle-analysis/batches");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://write.example.com/api/preview/static/battle-analysis/batches");
     expect(mocks.addDoc).not.toHaveBeenCalled();
   });
 });
