@@ -6,6 +6,7 @@ import {
   buildPublicationAssetsInWorker,
   calculateRatingFallbackInWorker,
   generateStatisticsInWorker,
+  generateStatisticsFromInputsInWorker,
   recalculateWorkspaceInWorker,
 } from "../workspaceWorkerClient";
 
@@ -115,4 +116,15 @@ describe("workspaceWorkerClient", () => {
     await expect(promise).rejects.toThrow("中断");
     expect(worker.terminated).toBe(true);
   });
+});
+
+
+it("軽量統計入力をWorker非対応環境でも集計できる", async () => {
+  vi.stubGlobal("Worker", undefined);
+  try {
+    const result = await generateStatisticsFromInputsInWorker({ inputs: [], parts: emptyParts, generatedAt: "2026-11-26" });
+    expect(result).toEqual(await generateStatisticsInWorker([], emptyParts, { tournament: 10, month: 10, cumulative: 10 }, "2026-11-26"));
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

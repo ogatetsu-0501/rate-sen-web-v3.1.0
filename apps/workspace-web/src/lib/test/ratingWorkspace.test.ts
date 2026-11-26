@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PlayerRecord, TournamentRecord, MatchRecord } from "@shared/types";
+import type { PlayerRecord, TournamentRecord, MatchRecord, RatingReplayPrefixTournament } from "@shared/types";
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import { calculateTournamentRatingPeriod, createInitialRatingState } from "@core/index";
 import { recalculateWorkspaceData } from "../ratingWorkspace";
@@ -146,5 +146,29 @@ describe("Cloudflare差分計算", () => {
 
   it("既存大会の計算履歴がない場合は再計算を拒否する", () => {
     expect(() => calculate(workspace([bundle("legacy", "2026-09-01")]))).toThrow("確定済みレート履歴");
+  });
+});
+
+
+describe("軽量公開計算", () => {
+  it("先頭大会を要約だけで照合しても、全原本と同じレート・履歴・試合変動を返す", () => {
+    const a = bundle("a", "2026-09-01");
+    const b = bundle("b", "2026-10-01");
+    const c = bundle("c", "2026-11-01", true);
+    const before = recalculateWorkspaceData({ ...workspace([a, b, c]), "rating-replay-history": { version: 1, checkpoints: [], resets: [] } });
+    const changed = bundle("c", "2026-11-01");
+    changed.tournament.revision = 2;
+    const full = recalculateWorkspaceData({ ...before, tournaments: [a, b, changed] });
+    const prefix: RatingReplayPrefixTournament[] = [a, b].map(({ tournament: t }) => ({
+      "tournament-id": t["tournament-id"], "held-on": t["held-on"], "created-at": t["created-at"],
+      "finalized-at": t["finalized-at"], "participant-ids": t["participant-ids"], revision: t.revision,
+    }));
+    const compact = recalculateWorkspaceData({ ...before, tournaments: [changed], "rating-replay-prefix": prefix });
+    expect(compact["rating-state"]?.players).toEqual(full["rating-state"]?.players);
+    expect(compact["rating-state"]?.["last-tournament-id"]).toBe("c");
+    expect(compact["rating-replay-history"]).toEqual(full["rating-replay-history"]);
+    expect(compact.tournaments).toEqual([full.tournaments[2]]);
+    const invalid = prefix.map(item => ({ ...item, revision: 99 }));
+    expect(() => recalculateWorkspaceData({ ...before, tournaments: [changed], "rating-replay-prefix": invalid })).toThrow("要約");
   });
 });

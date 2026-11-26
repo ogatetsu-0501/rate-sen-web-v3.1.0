@@ -1,6 +1,6 @@
 import type { PlayerRecord, PrivateDataKeyDocument } from "@shared/types";
 import type { ScopedTournamentCalculationInput, ScopedTournamentCommitInput } from "./types";
-import { recalculateWorkspaceInWorker, generateStatisticsInWorker, buildPublicationAssetsInWorker } from "@workspace/lib/workspaceWorkerClient";
+import { recalculateWorkspaceInWorker, generateStatisticsInWorker, generateStatisticsFromInputsInWorker, buildPublicationAssetsInWorker } from "@workspace/lib/workspaceWorkerClient";
 
 /** R2から受け取った確定原本だけで計算し、後続大会の派生値だけを返します。 */
 export async function calculateScopedTournament(input: ScopedTournamentCalculationInput, keyDocument: PrivateDataKeyDocument): Promise<ScopedTournamentCommitInput> {
@@ -14,6 +14,28 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
     && Array.isArray(ids) && ids.includes(input.tournamentId);
   if (!hasValidScope) throw new Error("確定済み計算履歴または更新範囲が不正です。");
 
+  // 軽量形式は全大会が統計入力または実原本に対応する場合だけ使用します。
+  const prefix = input["rating-prefix"];
+  const statisticsInputs = input["statistics-inputs"];
+  const isCompact = prefix !== undefined || statisticsInputs !== undefined;
+  if (isCompact) {
+    if (!Array.isArray(prefix) || !Array.isArray(statisticsInputs)) throw new Error("軽量計算入力が不足しています。");
+    const tournamentIds = new Set(input.bundles.map(bundle => bundle.tournament["tournament-id"]));
+    const updatedIds = new Set(ids);
+    const allTournaments = [...input.bundles.map(bundle => bundle.tournament), ...prefix];
+    const allIds = new Set(allTournaments.map(tournament => tournament["tournament-id"]));
+    const statisticsById = new Map(statisticsInputs.map(item => [item["tournament-id"], item]));
+    const isValid = tournamentIds.size === input.bundles.length && tournamentIds.size === updatedIds.size
+      && ids.every(id => tournamentIds.has(id)) && allIds.size === allTournaments.length
+      && statisticsById.size === allIds.size && statisticsInputs.length === allIds.size
+      && allTournaments.every(tournament => {
+        const item = statisticsById.get(tournament["tournament-id"]);
+        return item?.version === 1 && item.revision === tournament.revision
+          && item["held-on"] === tournament["held-on"] && item["created-at"] === tournament["created-at"];
+      });
+    if (!isValid) throw new Error("軽量計算入力の大会一覧が一致しません。");
+  }
+
   // レート計算に必要な選手属性だけを使用し、ログイン情報や端末下書きは参照しません。
   const players: PlayerRecord[] = input["calculation-players"].map(player => ({
     "management-id": player["management-id"], "created-at": player["created-at"],
@@ -23,7 +45,7 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
   }));
   const result = await recalculateWorkspaceInWorker({
     players, tournaments: input.bundles, notices: [], "rating-state": null,
-    "rating-replay-history": history, "cloudflare-preview-revision": input.revision,
+    "rating-replay-history": history, "rating-replay-prefix": prefix, "cloudflare-preview-revision": input.revision,
   });
   const checkpoints = result["rating-replay-history"]?.checkpoints.slice(start);
   const ratingState = result["rating-state"];
@@ -41,7 +63,9 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
     // 新形式だけを送信します。旧大会の保存済み変動は更新対象外です。
     return { "tournament-id": id, "public-ratings": ratings, "match-rating-basis": basis };
   });
-  const statistics = await generateStatisticsInWorker(result.tournaments, input.masters.parts, input.settings, ratingState["updated-at"]);
+  const statistics = statisticsInputs
+    ? await generateStatisticsFromInputsInWorker({ inputs: statisticsInputs, parts: input.masters.parts, settings: input.settings, generatedAt: ratingState["updated-at"] })
+    : await generateStatisticsInWorker(result.tournaments, input.masters.parts, input.settings, ratingState["updated-at"]);
   // 公開対象選手だけを掲載し、確定対象の大会だけ暗号化します。
   const visibleIds = new Set(players.filter(player => player["is-rating-participant"])
     .map(player => player["management-id"]));

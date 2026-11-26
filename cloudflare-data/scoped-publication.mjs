@@ -3,6 +3,7 @@ import { readPublicationHead, PublicationConflictError } from "./publication-sto
 import { PublicationRequestError } from "./publication-api.mjs";
 import { readTournamentProposal, assertTournamentProposalBase, assertTournamentRecoveryBase } from "./tournament-proposals.mjs";
 import { validateSnapshot } from "./validate.mjs";
+import { collectTournamentStatisticsInput } from "../packages/shared/src/statistics-input.mjs";
 import { hasCompleteStatisticsInputs, matchesSnapshotCatalog, readSnapshotCatalog } from "./snapshot-catalog.mjs";
 import { ratingHistoryEventKeys, validateRatingHistory } from "./rating-history.mjs";
 
@@ -11,7 +12,7 @@ const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const OWNERSHIP_FIELDS = ["created-by-uid", "owner-uid", "manager-uids"];
 
 /** 確定済み公開一覧に対応する原本だけを取り出します。 */
-async function loadTrustedCatalog(bucket, head, commitContext) {
+async function loadTrustedCatalog(bucket, head, scopedContext) {
   const object = await bucket.get(head.candidateKey);
   if (!object) throw new PublicationRequestError("確定済み公開候補がありません。", 503);
   const candidate = await hydrateDomainCandidate(bucket, await object.json());
@@ -50,16 +51,16 @@ async function loadTrustedCatalog(bucket, head, commitContext) {
     return { id, snapshot, summary };
   }
 
-  // 確定時は原本一覧から更新範囲を特定し、対象外の原本を再読込しません。
-  // 計算入力取得と旧候補は従来どおり全原本を検証します。
-  // 旧一覧の統計入力が不足する場合だけ全原本を読み、新形式へ更新します。
-  if (hasCompleteStatisticsInputs(catalog) && commitContext) {
+  // 軽量形式対応の計算入力と確定時は、更新対象の原本だけを読み込みます。
+  // 旧クライアント・旧一覧は従来の全件取得を維持します。
+  const isCompact = hasCompleteStatisticsInputs(catalog) && !!scopedContext;
+  if (isCompact) {
     for (const entry of catalog) {
       originals.set(entry.tournament["tournament-id"], { id: entry.id, summary: entry,
         snapshot: { tournament: entry.tournament, matches: [] } });
     }
     validateRatingHistory(history, [...originals.values()].map(entry => entry.snapshot));
-    const { proposal, admin } = commitContext;
+    const { proposal, admin } = scopedContext;
     const merged = mergeProposal(originals, proposal, admin);
     const range = calculationRange(merged.bundles, history);
     const updateIds = new Set(range["recalculated-tournament-ids"]);
@@ -79,6 +80,7 @@ async function loadTrustedCatalog(bucket, head, commitContext) {
 
   return {
     originals,
+    isCompact,
     files,
     index,
     calculationPlayers: candidate["calculation-players"],
@@ -158,7 +160,7 @@ function calculationRange(bundles, history) {
  * 計算入力は確定済み原本から構築し、端末の他大会・未公開マスターを採用しません。
  * 公開中・未配信の別候補を勝手に引き継いで公開しないよう、配信済み版に限定します。
  */
-export async function loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase = false, includeStorageBase = false, recoveryReservationToken } = {}) {
+export async function loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase = false, includeStorageBase = false, recoveryReservationToken, compact = false } = {}) {
   const proposal = await readTournamentProposal(bucket, admin, proposalId);
   if (proposal["submitted-by-uid"] !== admin.uid) {
     throw new PublicationRequestError("自分の大会変更申請だけを公開できます。", 403);
@@ -170,8 +172,8 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
   } else {
     assertTournamentProposalBase(head, proposal);
   }
-  const commitContext = requireCalculationBase && includeStorageBase ? { proposal, admin } : undefined;
-  const { originals, files, index, masters, settings, calculationPlayers, history, playerAddedRevisions } = await loadTrustedCatalog(bucket, head, commitContext);
+  const scopedContext = requireCalculationBase && (includeStorageBase || compact) ? { proposal, admin } : undefined;
+  const { originals, isCompact, files, index, masters, settings, calculationPlayers, history, playerAddedRevisions } = await loadTrustedCatalog(bucket, head, scopedContext);
   if (requireCalculationBase) {
     // 旧大会の計算結果を推測で補完しないよう、履歴と確定選手属性が揃うまで停止します。
     try {
@@ -197,13 +199,30 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
   }
   // 計算自体ではなく更新範囲の確定です。開催日変更による順序入れ替えにも対応します。
   const recalculation = requireCalculationBase ? calculationRange(merged.bundles, history) : undefined;
+  // 対応ブラウザだけに、更新対象の実原本と再利用する先頭大会の要約を分離して返します。
+  const useCompactResponse = isCompact && compact && !includeStorageBase;
+  const updateIds = new Set(recalculation?.["recalculated-tournament-ids"] ?? []);
+  const compactResponse = useCompactResponse ? {
+    "rating-prefix": merged.bundles.filter(bundle => !updateIds.has(bundle.tournament["tournament-id"]))
+      .map(bundle => {
+        const t = bundle.tournament;
+        const input = originals.get(t["tournament-id"]).summary["statistics-input"];
+        return { "tournament-id": t["tournament-id"], "held-on": t["held-on"], "created-at": t["created-at"],
+          revision: t.revision, "participant-ids": t["participant-ids"], "finalized-at": input["finalized-at"] };
+      }),
+    // 集計順序は従来のmerged.bundlesと同じです。変更大会のみ入力を作り直します。
+    "statistics-inputs": merged.bundles.map(bundle => bundle.tournament["tournament-id"] === merged.tournamentId
+      ? collectTournamentStatisticsInput(bundle)
+      : originals.get(bundle.tournament["tournament-id"]).summary["statistics-input"]),
+  } : {};
   return {
     ...(recalculation ?? {}),
+    ...compactResponse,
     ...(includeStorageBase ? { "storage-base": { originals, files, index, playerAddedRevisions } } : {}),
     revision: head.revision,
     proposalId,
     tournamentId: merged.tournamentId,
-    bundles: merged.bundles,
+    bundles: useCompactResponse ? merged.bundles.filter(bundle => updateIds.has(bundle.tournament["tournament-id"])) : merged.bundles,
     masters,
     settings,
     "calculation-players": calculationPlayers,

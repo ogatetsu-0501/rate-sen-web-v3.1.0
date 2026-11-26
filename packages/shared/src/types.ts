@@ -460,3 +460,8 @@ export interface BuildStatisticsFromInputsRequest {
   settings?: Partial<StatisticsTopNSettings>;
   generatedAt?: string;
 }
+
+
+/** 確定済みレート履歴の照合にだけ使用する大会要約。試合計算には使用しません。 */
+export type RatingReplayPrefixTournament = Pick<TournamentRecord,
+  "tournament-id" | "held-on" | "created-at" | "finalized-at" | "participant-ids" | "revision">;

@@ -13,7 +13,9 @@ export function recalculateWorkspaceData(source: WorkspaceData): WorkspaceData {
     throw new Error("確定済みレート履歴がありません。移行データを復元してください。");
   }
   const replayHistory = history ?? (hasPreview ? { version: 1 as const, checkpoints: [], resets: [] } : undefined);
-  const replay = replayHistory ? replayRatings(source.players, source.tournaments, replayHistory) : undefined;
+  const prefix = source["rating-replay-prefix"];
+  if (prefix?.length && !history) throw new Error("確定済みレート履歴がありません。");
+  const replay = replayHistory ? replayRatings(source.players, source.tournaments, replayHistory, prefix) : undefined;
   // Firebase正式版の既存経路は変更しません。
   const calculation = replay ?? recalculateRatings(source.players, source.tournaments);
   const lastEvent = replayHistory

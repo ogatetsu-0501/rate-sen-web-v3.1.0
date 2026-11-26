@@ -1,4 +1,4 @@
-import type { MatchRatingBasis, MatchRecord, NoticesData, PartsData, PublicPlayersData, PublicStatisticsData, RatingStateDocument, RatingReplayHistory, TournamentRecord } from "@shared/types";
+import type { MatchRatingBasis, MatchRecord, NoticesData, PartsData, PublicPlayersData, PublicStatisticsData, RatingStateDocument, RatingReplayHistory, TournamentRecord, RatingReplayPrefixTournament, TournamentStatisticsInput } from "@shared/types";
 
 /** 管理者端末で計算済みの大会を、検証用Workerへ渡す単位です。 */
 export interface CloudflarePreviewSnapshot {
@@ -69,6 +69,9 @@ export interface ScopedTournamentCalculationInput {
   proposalId: string;
   tournamentId: string;
   bundles: import("@workspace/types/workspaceType").TournamentBundle[];
+  /** 新APIは更新対象外の原本を返さず、確定済み履歴の照合用要約を返します。 */
+  "rating-prefix"?: RatingReplayPrefixTournament[];
+  "statistics-inputs"?: TournamentStatisticsInput[];
   masters: { players: PublicPlayersData; parts: PartsData; notices: NoticesData };
   settings: import("@shared/types").StatisticsTopNSettings;
   "calculation-players": Pick<import("@shared/types").PlayerRecord, "management-id" | "created-at" | "is-rating-participant">[];

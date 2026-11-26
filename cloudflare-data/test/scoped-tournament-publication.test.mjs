@@ -10,6 +10,7 @@ import { saveTournamentProposal, readTournamentProposal } from "../tournament-pr
 import { stagePublication } from "../publication-store.mjs";
 import { reservePublication } from "../publication-reservation.mjs";
 import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
+import { collectTournamentStatisticsInput } from "../../packages/shared/src/statistics-input.mjs";
 import { stageNoticePublication } from "../scoped-notice-publication.mjs";
 import { buildTournamentAsset } from "../build-public-files.mjs";
 import { ratingHistoryEventKeys } from "../rating-history.mjs";
@@ -505,8 +506,10 @@ test("公開処理の負荷計測", { skip: process.env.BEYRATE_PUBLICATION_BENC
     }
     await reservePublication(bucket, admin.uid, { token: reservationToken, "expected-revision": initial.revision });
     const scope = await measure("calculation-input", () =>
-      loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true }));
+      loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true, compact: true }));
     assert.equal(scope["recalculated-tournament-ids"].length, changed);
+    assert.equal(scope.bundles.length, changed);
+    assert.equal(rows.at(-1).snapshotGets, changed);
     // 数式計算はここでは実行しません。既存テストの計算値を使い、端末生成アセットの経路を測定します。
     const input = await inputFor(bucket);
     input["reservation-token"] = reservationToken;
@@ -577,4 +580,29 @@ test("統計入力を持たない旧候補は原本を一度読み直し、新�
   assert.equal(metrics.snapshotGets, 3);
   const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
   assert.equal(next["snapshot-catalog"].filter(entry => entry["statistics-input"]?.version === 1).length, 3);
+});
+
+
+test("軽量計算入力は対象原本だけ読み、従来形式と同じ統計入力を返す", async () => {
+  const { bucket, base, originals, metrics } = setup(10, 9);
+  base["snapshot-catalog"] = originals.map((snapshot, index) => snapshotCatalogEntry(base["snapshot-ids"][index], snapshot.tournament, snapshot.matches));
+  const legacy = await loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true });
+  assert.equal(legacy.bundles.length, 10);
+  assert.equal(legacy["rating-prefix"], undefined);
+  metrics.snapshotGets = 0;
+  const compact = await loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true, compact: true });
+  assert.equal(metrics.snapshotGets, 1);
+  assert.equal(compact.bundles.length, 1);
+  assert.equal(compact["rating-prefix"].length, 9);
+  assert.deepEqual(compact["statistics-inputs"], legacy.bundles.map(bundle => collectTournamentStatisticsInput(bundle)));
+  assert.deepEqual(compact["checkpoint-event-keys"], legacy["checkpoint-event-keys"]);
+  assert.deepEqual(compact.bundles[0], legacy.bundles.at(-1));
+});
+
+test("旧候補は軽量入力要求でも全原本を返す", async () => {
+  const { bucket } = setup();
+  const result = await loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true, compact: true });
+  assert.equal(result.bundles.length, 3);
+  assert.equal(result["statistics-inputs"], undefined);
+  assert.equal(result["rating-prefix"], undefined);
 });

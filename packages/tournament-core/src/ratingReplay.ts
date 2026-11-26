@@ -1,9 +1,10 @@
-import type { PlayerRecord, RatingReplayHistory, RatingReplayResult, RatingState, RatingResetEvent } from "@shared/types";
+import type { PlayerRecord, RatingReplayHistory, RatingReplayResult, RatingState, RatingResetEvent, RatingReplayPrefixTournament } from "@shared/types";
 import { applyInactivityDeviation, calculateTournamentRatingPeriod, type TournamentWithMatches } from "./rating";
 import { createInitialRatingState } from "./glicko2";
 
 type Event = { key: string; date: string; created: string; bundle: TournamentWithMatches }
   | { key: string; date: string; created: string; reset: RatingResetEvent };
+type ReplayEvent = Event | { key: string; date: string; created: string; prefix: RatingReplayPrefixTournament };
 
 /** 大会の変更・追加・削除・並び替えを順序付きキーの差分で検出します。 */
 export function ratingReplayEvents(bundles: TournamentWithMatches[], resets: RatingResetEvent[]): Event[] {
@@ -20,8 +21,16 @@ export function ratingReplayEvents(bundles: TournamentWithMatches[], resets: Rat
 }
 
 /** 一致する先頭の確定結果を保持し、最初の差分から新RD方式で計算します。 */
-export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMatches[], history: RatingReplayHistory): RatingReplayResult {
-  const events = ratingReplayEvents(bundles, history.resets);
+export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMatches[], history: RatingReplayHistory,
+  prefix: RatingReplayPrefixTournament[] = []): RatingReplayResult {
+  const events: ReplayEvent[] = ratingReplayEvents(bundles, history.resets);
+  // 確定済み先頭大会はイベントキーと参加者だけで照合し、原本の試合を必要としません。
+  for (const tournament of prefix) {
+    if (!tournament["finalized-at"]) throw new Error("確定済み大会の要約が不正です。");
+    events.push({ key: JSON.stringify(["tournament", tournament["tournament-id"], tournament.revision,
+      tournament["held-on"], tournament["created-at"]]), date: tournament["held-on"], created: tournament["created-at"], prefix: tournament });
+  }
+  if (prefix.length) events.sort((a, b) => a.date.localeCompare(b.date) || a.created.localeCompare(b.created) || a.key.localeCompare(b.key));
   const checkpoints: RatingReplayHistory["checkpoints"] = [];
   const results: RatingReplayResult["tournament-results"] = {};
   const ratings: RatingReplayResult["public-ratings-by-tournament"] = {};
@@ -35,12 +44,16 @@ export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMa
     canReuse = canReuse && checkpoint?.["event-key"] === event.key;
     if (canReuse) {
       // 共通形式の確定済み状態をそのまま使います。不足した日付を推測で補完しません。
-      if ("bundle" in event) {
-        const hasMissingDate = event.bundle.tournament["participant-ids"].some(id =>
+      const tournament = "bundle" in event ? event.bundle.tournament : "prefix" in event ? event.prefix : undefined;
+      if (tournament) {
+        const hasMissingDate = tournament["participant-ids"].some(id =>
           checkpoint.players[id]?.["last-participated-on"] !== event.date);
         if (hasMissingDate) throw new Error("確定済みレート履歴の最終参加日が不正です。");
       }
       states = structuredClone(checkpoint.players);
+    } else if ("prefix" in event) {
+      // 履歴が一致しない要約を空試合として再計算することを禁止します。
+      throw new Error("確定済み大会の要約とレート履歴が一致しません。");
     } else if ("reset" in event) {
       states = Object.fromEntries(players.map(player => [player["management-id"], createInitialRatingState()]));
     } else {

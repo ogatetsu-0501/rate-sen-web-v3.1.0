@@ -236,7 +236,8 @@ export async function loadScopedTournamentCalculation(
 ): Promise<import("@workspace/features/publish/types").ScopedTournamentCalculationInput> {
   const base = validateConnection(apiBaseUrl, idToken);
   if (!/^[0-9a-f-]{36}$/.test(proposalId)) throw new Error("申請IDが不正です。");
-  const recoveryQuery = recoveryReservationToken ? "?recovery-reservation-token=" + encodeURIComponent(recoveryReservationToken) : "";
+  // 旧Workerは未知のクエリを無視して全原本を返すため、移行中も利用できます。
+  const recoveryQuery = "?compact=1" + (recoveryReservationToken ? "&recovery-reservation-token=" + encodeURIComponent(recoveryReservationToken) : "");
   const response = await fetch(base + "/api/preview/tournament-proposals/" + proposalId + "/calculation-input" + recoveryQuery, {
     headers: { authorization: `Bearer ${idToken}` }, cache: "no-store",
   });

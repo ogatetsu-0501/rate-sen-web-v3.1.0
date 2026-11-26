@@ -5,6 +5,7 @@ import type {
   PlayerRecord,
   RatingStateDocument,
   RatingReplayHistory,
+  RatingReplayPrefixTournament,
   TournamentRecord,
 } from "@shared/types";
 
@@ -23,6 +24,8 @@ export interface WorkspaceData {
   "rating-state": RatingStateDocument | null;
   /** 保存済みの大会終了時レートと手動リセット履歴です。 */
   "rating-replay-history"?: RatingReplayHistory;
+  /** 公開計算専用。履歴と照合する更新対象外大会の要約です。 */
+  "rating-replay-prefix"?: RatingReplayPrefixTournament[];
   /** 下書きが基準にしているCloudflare検証用公開リビジョンです。 */
   "cloudflare-preview-revision"?: number;
 }

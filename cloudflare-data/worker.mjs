@@ -239,7 +239,7 @@ export default {
       const calculationMatch = /^\/api\/preview\/tournament-proposals\/([0-9a-f-]{36})\/calculation-input$/.exec(url.pathname);
       if (calculationMatch && request.method === "GET") {
         const recoveryReservationToken = url.searchParams.get("recovery-reservation-token") ?? undefined;
-        const input = await loadScopedPublicationInput(env.TOURNAMENT_R2, admin, calculationMatch[1], { requireCalculationBase: true, recoveryReservationToken });
+        const input = await loadScopedPublicationInput(env.TOURNAMENT_R2, admin, calculationMatch[1], { requireCalculationBase: true, recoveryReservationToken, compact: url.searchParams.get("compact") === "1" });
         // 内部R2参照は返さず、計算に必要な入力のみを返します。
         const { "snapshot-ids-by-tournament": _, ...calculationInput } = input;
         return respond(request, env, calculationInput);

@@ -4,6 +4,7 @@ import type {
   PublicStatisticsData,
   RatingState,
   StatisticsTopNSettings,
+  BuildStatisticsFromInputsRequest,
 } from "@shared/types";
 import type { PublicationAssetsInput, PublicationAssetsResult } from "@shared/publication-assets";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
@@ -11,6 +12,7 @@ import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspace
 /** UIと管理Workerの間でやり取りする計算指示です。 */
 export type WorkspaceCalculationRequest =
   | { type: "build-publication-assets"; data: PublicationAssetsInput }
+  | { type: "generate-statistics-from-inputs"; data: BuildStatisticsFromInputsRequest }
   | {
     type: "recalculate-workspace";
     data: WorkspaceData;

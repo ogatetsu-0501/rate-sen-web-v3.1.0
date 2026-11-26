@@ -4,6 +4,7 @@ import type {
   PublicStatisticsData,
   RatingState,
   StatisticsTopNSettings,
+  BuildStatisticsFromInputsRequest,
 } from "@shared/types";
 import type { PublicationAssetsInput, PublicationAssetsResult } from "@shared/publication-assets";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
@@ -26,6 +27,10 @@ async function calculateWithoutWorker(
   if (request.type === "recalculate-workspace") {
     const { recalculateWorkspaceData } = await import("./ratingWorkspace");
     return { type: "workspace-recalculated", data: recalculateWorkspaceData(request.data) };
+  }
+  if (request.type === "generate-statistics-from-inputs") {
+    const { buildStatisticsFromInputs } = await import("@core/statistics");
+    return { type: "statistics-generated", data: buildStatisticsFromInputs(request.data) };
   }
   if (request.type === "generate-statistics") {
     const { buildPublicStatisticsData } = await import("@core/statistics");
@@ -157,5 +162,13 @@ export async function calculateRatingFallbackInWorker(
 export async function buildPublicationAssetsInWorker(data: PublicationAssetsInput): Promise<PublicationAssetsResult> {
   const result = await executeWorkspaceWorker({ type: "build-publication-assets", data });
   if (result.type !== "publication-assets-built") throw new Error("公開ファイル生成の応答形式が不正です。");
+  return result.data;
+}
+
+
+/** 保存済み大会別入力から、従来と同じ統計をバックグラウンドで構築します。 */
+export async function generateStatisticsFromInputsInWorker(data: BuildStatisticsFromInputsRequest): Promise<PublicStatisticsData> {
+  const result = await executeWorkspaceWorker({ type: "generate-statistics-from-inputs", data });
+  if (result.type !== "statistics-generated") throw new Error("統計計算の応答形式が不正です。");
   return result.data;
 }
