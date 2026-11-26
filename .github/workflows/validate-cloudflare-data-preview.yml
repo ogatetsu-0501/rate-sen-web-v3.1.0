@@ -27,3 +27,9 @@ jobs:
       # R2とFirebaseはすべてモック化しているため、本番環境にはアクセスしません。
       - name: Test authenticated Worker and snapshot schema
         run: node --test cloudflare-data/test/*.test.mjs
+
+      # 合成データの大会総数と更新数を変えて、CPU・R2操作数・通信量を計測します。
+      - name: Measure publication scaling with synthetic data
+        env:
+          BEYRATE_PUBLICATION_BENCHMARK: "1"
+        run: node --test --test-name-pattern="公開処理の負荷計測" cloudflare-data/test/scoped-tournament-publication.test.mjs

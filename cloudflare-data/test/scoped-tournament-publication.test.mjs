@@ -1,7 +1,7 @@
 import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 import { loadScopedPublicationInput } from "../scoped-publication.mjs";
 import { stageTournamentPublication } from "../scoped-tournament-publication.mjs";
 import { stagePlayerDisplayPublication, stagePlayerAddition, loadCommittedPlayer } from "../scoped-player-publication.mjs";
@@ -23,18 +23,18 @@ const keyDocument = { "active-key-id": "test", keys: { test: Buffer.alloc(32, 1)
 const loadKey = async () => keyDocument;
 
 // 独立した3大会を用意し、中央の大会を通常管理者が修正します。
-function setup() {
-  const originals = [0, 1, 2].map(index => {
+function setup(tournamentCount = 3, targetIndex = 1) {
+  const originals = Array.from({ length: tournamentCount }, (_, index) => {
     const snapshot = structuredClone(fixture);
     Object.assign(snapshot.tournament, {
-      "tournament-id": "event-" + index, "held-on": "2026-11-" + (20 + index),
-      "created-at": "2026-11-01T00:00:00Z", "owner-uid": index === 1 ? admin.uid : "other",
+      "tournament-id": "event-" + index, "held-on": new Date(Date.UTC(2026, 10, 20 + index)).toISOString().slice(0, 10),
+      "created-at": "2026-11-01T00:00:00Z", "owner-uid": index === targetIndex ? admin.uid : "other",
       "public-ratings": [{ "player-id": "0001", rating: 1510 + index, "rating-change": 10 }],
     });
     snapshot["rating-changes-by-match"] = { "m-1": { "0001": 10 } };
     return snapshot;
   });
-  const ids = originals.map((_, i) => "00000000-0000-4000-8000-00000000000" + (i + 1));
+  const ids = originals.map((_, i) => "00000000-0000-4000-8000-" + String(i + 1).padStart(12, "0"));
   const players = ["0001", "0002"].map(id => ({
     "management-id": id, "created-at": "2026-11-01T00:00:00Z", "is-rating-participant": id === "0001",
   }));
@@ -45,7 +45,7 @@ function setup() {
     "/data/statistics.json": JSON.stringify(fixture.statistics),
   };
   const tournaments = originals.map(({ tournament }) => {
-    const path = "/data/tournaments/2026-11/" + tournament["tournament-id"] + ".json";
+    const path = "/data/tournaments/" + tournament["held-on"].slice(0, 7) + "/" + tournament["tournament-id"] + ".json";
     files[path] = JSON.stringify(tournament);
     return { "tournament-id": tournament["tournament-id"], "held-on": tournament["held-on"], "asset-path": path };
   });
@@ -57,25 +57,33 @@ function setup() {
   const proposal = {
     id: proposalId, "submitted-by-uid": admin.uid, "submitted-at": "2026-11-25T00:00:00Z",
     "expected-revision": 1, "expected-tournament-revision": 1,
-    tournament: { ...originals[1].tournament, revision: 2, "tournament-name": "修正済み" },
-    matches: originals[1].matches,
+    tournament: { ...originals[targetIndex].tournament, revision: 2, "tournament-name": "修正済み" },
+    matches: originals[targetIndex].matches,
   };
   const objects = new Map([[currentKey, { revision: 1, status: "published", "published-revision": 1, "candidate-key": candidateKey }],
     [candidateKey, base], [proposalKey, proposal],
     ...ids.map((id, i) => ["preview/snapshots/" + id + ".json", { snapshot: originals[i] }])]);
+  // モックR2の操作数・UTF-8サイズを記録し、実サービスには接続しません。
+  const metrics = { gets: 0, puts: 0, snapshotGets: 0, snapshotPuts: 0, readBytes: 0, writeBytes: 0 };
   const bucket = {
     async get(key) {
+      metrics.gets++;
+      if (key.startsWith("preview/snapshots/")) metrics.snapshotGets++;
       if (!objects.has(key)) return null;
       const value = JSON.stringify(objects.get(key));
+      metrics.readBytes += Buffer.byteLength(value);
       return { etag: value, async json() { return JSON.parse(value); }, async text() { return value; } };
     },
     async put(key, value, options) {
       if (options?.onlyIf?.etagMatches && JSON.stringify(objects.get(key)) !== options.onlyIf.etagMatches) return null;
+      metrics.puts++;
+      if (key.startsWith("preview/snapshots/")) metrics.snapshotPuts++;
+      metrics.writeBytes += Buffer.byteLength(value);
       objects.set(key, JSON.parse(value));
       return {};
     },
   };
-  return { bucket, objects, base, originals, proposal };
+  return { bucket, objects, base, originals, proposal, metrics };
 }
 
 async function inputFor(bucket, recoveryReservationToken) {
@@ -453,4 +461,75 @@ test("復旧でも対象大会のrevisionが変わっていれば拒否する", 
   await reservePublication(bucket, admin.uid, { token, "expected-revision": 1 });
   await assert.rejects(() => inputFor(bucket, token), { name: "PublicationConflictError" });
   assert.equal(objects.get(currentKey).revision, 1);
+});
+
+
+// CIの明示的な計測実行だけで使用します。通常の単体テストでは実行しません。
+test("公開処理の負荷計測", { skip: process.env.BEYRATE_PUBLICATION_BENCHMARK !== "1" }, async () => {
+  const rows = [];
+  const cases = [[10, 1], [50, 1], [100, 1], [100, 10], [100, 100]];
+  // 先行公開を含まない固定データで、大会総数と実更新数を独立に比較します。
+  for (const [total, changed] of cases) {
+    const { bucket, objects, base, originals, proposal, metrics } = setup(total, total - changed);
+    const files = { ...base.files };
+    // 初期候補を現行の暗号化アセット・系統別R2形式に変換します。
+    for (const snapshot of originals) {
+      const asset = await buildTournamentAsset(snapshot, keyDocument);
+      files[asset.path] = JSON.stringify(asset.data);
+    }
+    files["/data/tournaments/index.json"] = JSON.stringify({
+      ...JSON.parse(files["/data/tournaments/index.json"]), "publish-revision": 2,
+    });
+    const initial = await stagePublication(bucket, 1, files, base["snapshot-ids"], {
+      "calculation-players": base["calculation-players"], "rating-replay-history": base["rating-replay-history"],
+    });
+    objects.set(currentKey, { ...objects.get(currentKey), status: "published", "published-revision": initial.revision });
+    proposal["expected-revision"] = initial.revision;
+    const reservationToken = "00000000-0000-4000-8000-000000000099";
+
+    // 計算入力の取得と確定処理を別々に計測します。CPUはNodeプロセスの使用時間です。
+    async function measure(phase, operation) {
+      for (const key of Object.keys(metrics)) metrics[key] = 0;
+      const cpuStart = process.cpuUsage();
+      const start = performance.now();
+      const rssStart = process.memoryUsage().rss;
+      const result = await operation();
+      const cpu = process.cpuUsage(cpuStart);
+      rows.push({ total, changed, phase, wallMs: Number((performance.now() - start).toFixed(2)),
+        cpuMs: Number(((cpu.user + cpu.system) / 1000).toFixed(2)), rssBeforeBytes: rssStart,
+        rssAfterBytes: process.memoryUsage().rss, processMaxRssKiB: process.resourceUsage().maxRSS,
+        ...metrics, payloadBytes: Buffer.byteLength(JSON.stringify(result)) });
+      return result;
+    }
+    await reservePublication(bucket, admin.uid, { token: reservationToken, "expected-revision": initial.revision });
+    const scope = await measure("calculation-input", () =>
+      loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true }));
+    assert.equal(scope["recalculated-tournament-ids"].length, changed);
+    // 数式計算はここでは実行しません。既存テストの計算値を使い、端末生成アセットの経路を測定します。
+    const input = await inputFor(bucket);
+    input["reservation-token"] = reservationToken;
+    for (const update of input["rating-updates"]) {
+      const bundle = scope.bundles.find(item => item.tournament["tournament-id"] === update["tournament-id"]);
+      const snapshot = { ...fixture, tournament: { ...bundle.tournament, "public-ratings": update["public-ratings"] },
+        matches: bundle.matches, "rating-changes-by-match": update["rating-changes-by-match"] };
+      const asset = await buildTournamentAsset(snapshot, keyDocument);
+      update["prepared-asset"] = JSON.stringify(asset.data);
+    }
+    const inputBytes = Buffer.byteLength(JSON.stringify(input));
+    const result = await measure("commit", () => stageTournamentPublication(bucket, admin, proposalId, input, loadKey));
+    rows.at(-1).payloadBytes = inputBytes;
+    assert.equal(result.revision, 3);
+    assert.equal(rows.at(-1).snapshotPuts, changed);
+  }
+  // 計測値をCIログ・ジョブサマリーへ出力します。認証情報や大会内容は出しません。
+  for (const row of rows) console.log("PUBLICATION_BENCHMARK " + JSON.stringify(row));
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (summaryPath) {
+    const header = "| 全大会 | 更新大会 | 段階 | 経過ms | CPU ms | R2 GET | R2 PUT | 原本GET | 原本PUT | 読取B | 書込B | 通信B |";
+    const separator = "|" + Array(12).fill("---").join("|") + "|";
+    const table = rows.map(row => "| " + [row.total, row.changed, row.phase, row.wallMs, row.cpuMs, row.gets, row.puts,
+      row.snapshotGets, row.snapshotPuts, row.readBytes, row.writeBytes, row.payloadBytes].join(" | ") + " |");
+    await appendFile(summaryPath, ["## 公開処理の合成データ負荷計測", "", header, separator, ...table, "",
+      "NodeのCPU・モックR2の測定です。Cloudflare実CPU・ブラウザ計算時間ではありません。最大RSSはプロセス全体の累積値としてログに記録します。", ""].join("\n"));
+  }
 });
