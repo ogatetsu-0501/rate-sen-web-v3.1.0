@@ -2,7 +2,7 @@ import { verifyFirebaseIdToken, assertWorkspaceAdmin } from "./auth.mjs";
 import { validateSnapshot, buildPreviewStatistics } from "./validate.mjs";
 import { assertGlobalPublisher, preparePublication, loadPublicationKey, PublicationRequestError } from "./publication-api.mjs";
 import { loadPublishedRatingHistory } from "./rating-history.mjs";
-import { readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
+import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
 import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "./tournament-proposals.mjs";
 import { loadScopedPublicationInput } from "./scoped-publication.mjs";
@@ -142,6 +142,8 @@ export default {
         const head = await readPublicationHead(env.TOURNAMENT_R2);
         return respond(request, env, {
           ...publicDeploymentStatus(head),
+          // 再読込で先行ブラウザの確定前ロックを解除しないため、予約の有無だけを返します。
+          "publication-reserved": !!activePublicationReservation(head),
           "published-draft-receipt": Object.hasOwn(head.record?.["published-draft-receipts"] ?? {}, admin.uid)
             ? head.record["published-draft-receipts"][admin.uid] : undefined,
           // 本人の候補だけに復旧用トークンを返します。

@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { webcrypto } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlayerRecord } from "@shared/types";
-import { draftCleanupDecision, draftPlayerRecord, parseMasterDraft, playerDraftBaseKey, resolveDraftWrite, serializeDraft } from "../draftModel";
+import { assertDraftRebase, draftTargetKey, draftCleanupDecision, draftPlayerRecord, parseMasterDraft, playerDraftBaseKey, resolveDraftWrite, serializeDraft } from "../draftModel";
 import type { MasterDraftDocument } from "../types";
 
 const player: PlayerRecord = {
@@ -47,5 +48,47 @@ describe("共通一時保存", () => {
     expect(() => resolveDraftWrite(doc, changed, "stale")).toThrow();
     expect(resolveDraftWrite(doc, changed, "old")).toBe(changed);
     expect(() => serializeDraft("あ".repeat(240_000))).toThrow();
+  });
+});
+
+
+describe("公開競合後の基準更新", () => {
+  const key = "a".repeat(64);
+  const active = { "draft-kind": "notice-drafts" as const, "target-id": "p1",
+    document: { ...doc, "base-target-key": key } };
+  it("別の対象の公開で全体番号だけ進んだ場合は更新できる", () => {
+    expect(() => assertDraftRebase({ draft: active, revision: 2, targetKey: key })).not.toThrow();
+  });
+  it("同じ対象の変更、比較値のない旧下書き、確定開始済みは拒否する", () => {
+    expect(() => assertDraftRebase({ draft: active, revision: 2, targetKey: "b".repeat(64) })).toThrow();
+    expect(() => assertDraftRebase({ draft: { ...active, document: doc }, revision: 2, targetKey: key })).toThrow();
+    expect(() => assertDraftRebase({ draft: { ...active, "is-publishing": true }, revision: 2, targetKey: key })).toThrow();
+    expect(() => assertDraftRebase({ draft: active, revision: 0, targetKey: key })).toThrow();
+  });
+  it("選手は既存の確定原本比較を使い、ID衝突を拒否する", () => {
+    const playerDraft = { ...active, "draft-kind": "player-drafts" as const, document: doc };
+    expect(() => assertDraftRebase({ draft: playerDraft, revision: 2, isPlayerBaseMatching: true })).not.toThrow();
+    expect(() => assertDraftRebase({ draft: playerDraft, revision: 2, isPlayerBaseMatching: false })).toThrow();
+  });
+  it("比較値が異なる下書きは同一内容として扱わない", () => {
+    const next = { ...doc, "base-target-key": key, "draft-token": "new" };
+    expect(resolveDraftWrite(doc, next, "old")).toBe(next);
+    expect(draftCleanupDecision(next, "p1", { ...next, "base-target-key": "b".repeat(64) })).toBe("changed");
+  });
+});
+
+
+describe("公開対象の比較キー", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("お知らせの対象外変更を無視し、同じ対象の変更を検出する", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const notice = { "notice-id": "n1", "published-on": "2026-11-26", title: "元の本文", url: "", "created-at": "", "updated-at": "" };
+    const base = { revision: 1, data: { tournaments: [], notices: [notice] },
+      parts: { version: 1 as const, "updated-at": "", categories: [], parts: [] } };
+    const key = await draftTargetKey({ kind: "notice-drafts", id: "n1", base });
+    const unrelated = { ...base, revision: 2, data: { tournaments: [], notices: [notice, { ...notice, "notice-id": "n2" }] } };
+    const changed = { ...base, revision: 2, data: { tournaments: [], notices: [{ ...notice, title: "別の本文" }] } };
+    expect(await draftTargetKey({ kind: "notice-drafts", id: "n1", base: unrelated })).toBe(key);
+    expect(await draftTargetKey({ kind: "notice-drafts", id: "n1", base: changed })).not.toBe(key);
   });
 });

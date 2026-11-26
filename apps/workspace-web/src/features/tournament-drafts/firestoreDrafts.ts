@@ -14,6 +14,7 @@ export async function saveTournamentDraft(input: TournamentDraftInput): Promise<
     "draft-token": crypto.randomUUID(),
     "saved-at": new Date().toISOString(),
     payload: serializeTournamentDraft(input.bundle),
+    ...(input.baseTargetKey ? { "base-target-key": input.baseTargetKey } : {}),
   };
   return writeWorkspaceDraft(input.uid, DRAFTS, tournamentId, next,
     value => parseTournamentDraft(value, tournamentId).document, input.expectedToken, input.isPublishing);

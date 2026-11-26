@@ -46,6 +46,7 @@ export interface CloudflarePreviewDeploymentStatus {
   revision: number;
   status: "empty" | "staged" | "publishing" | "published" | "failed" | "activation-uncertain";
   "published-revision": number;
+  "publication-reserved"?: boolean;
   "updated-at": string;
   "error-code": string;
   "draft-token"?: string;

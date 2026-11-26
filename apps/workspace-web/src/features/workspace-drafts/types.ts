@@ -1,9 +1,12 @@
 import type { NoticeEntry, PartsData, PlayerRecord } from "@shared/types";
+import type { WorkspaceData } from "@workspace/types/workspaceType";
 
 /** 保存対象に共通する版・競合情報です。 */
 export interface DraftMetadata {
   version: 1;
   "base-revision": number;
+  /** 編集開始時の対象だけを識別する比較値。旧下書きでは未設定です。 */
+  "base-target-key"?: string;
   "draft-token": string;
   "saved-at": string;
   payload: string;
@@ -22,6 +25,7 @@ export interface MasterDraftInput {
   collection: MasterDraftCollection;
   id: string;
   baseRevision: number;
+  baseTargetKey?: string;
   value: MasterDraftValue;
   expectedToken?: string;
   isPublishing?: boolean;
@@ -49,4 +53,25 @@ export interface ActiveWorkspaceDraft {
   "is-publishing"?: boolean;
   "commit-started"?: boolean;
   "proposal-id"?: string;
+}
+
+
+/** 公開済みの入力を編集用データと分離して保持します。 */
+export interface PublishedDraftBase {
+  revision: number;
+  data: Pick<WorkspaceData, "tournaments" | "notices">;
+  parts: PartsData;
+}
+
+export interface DraftTargetKeyInput {
+  kind: DraftCollection;
+  id: string;
+  base: PublishedDraftBase;
+}
+
+export interface DraftRebaseInput {
+  draft: ActiveWorkspaceDraft;
+  revision: number;
+  targetKey?: string;
+  isPlayerBaseMatching?: boolean;
 }

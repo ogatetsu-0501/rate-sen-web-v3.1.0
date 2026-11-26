@@ -41,6 +41,7 @@ export async function writeWorkspaceDraft<T extends DraftMetadata>(
     const existing = active ? parse(active.document) : undefined;
     // 公開ロックは一つの処理だけが取得できます。同一内容でも別端末には渡しません。
     if (active?.["is-publishing"]) throw new Error("公開処理中です。公開状態を確認してください。");
+    // 取得済みの下書きからだけ新しい基準を設定できるようにします。
     const result = resolveDraftWrite(existing, next, expectedToken);
     if (isPublishing) {
       if (existing && existing["draft-token"] !== expectedToken) throw new Error("一時保存が更新されています。再読み込みしてください。");
@@ -57,6 +58,7 @@ export async function saveMasterDraft(input: MasterDraftInput): Promise<MasterDr
   const next: MasterDraftDocument = {
     version: 1, "record-id": input.id, "base-revision": input.baseRevision,
     "draft-token": crypto.randomUUID(), "saved-at": new Date().toISOString(), payload: serializeDraft(input.value),
+    ...(input.baseTargetKey ? { "base-target-key": input.baseTargetKey } : {}),
   };
   return writeWorkspaceDraft(input.uid, input.collection, input.id, next,
     value => parseMasterDraft(value, input.id, input.collection).document, input.expectedToken, input.isPublishing);

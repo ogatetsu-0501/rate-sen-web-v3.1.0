@@ -10,6 +10,7 @@ export interface TournamentDraftInput {
   uid: string;
   bundle: TournamentBundle;
   baseRevision: number;
+  baseTargetKey?: string;
   expectedToken?: string;
   isPublishing?: boolean;
 }
