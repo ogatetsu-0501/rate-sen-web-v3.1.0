@@ -1,9 +1,9 @@
-import type { PlayerRecord } from "@shared/types";
+import type { PlayerRecord, PrivateDataKeyDocument } from "@shared/types";
 import type { ScopedTournamentCalculationInput, ScopedTournamentCommitInput } from "./types";
-import { recalculateWorkspaceInWorker, generateStatisticsInWorker } from "@workspace/lib/workspaceWorkerClient";
+import { recalculateWorkspaceInWorker, generateStatisticsInWorker, buildPublicationAssetsInWorker } from "@workspace/lib/workspaceWorkerClient";
 
 /** R2から受け取った確定原本だけで計算し、後続大会の派生値だけを返します。 */
-export async function calculateScopedTournament(input: ScopedTournamentCalculationInput): Promise<ScopedTournamentCommitInput> {
+export async function calculateScopedTournament(input: ScopedTournamentCalculationInput, keyDocument: PrivateDataKeyDocument): Promise<ScopedTournamentCommitInput> {
   const history = input["rating-replay-history"];
   const start = input["recalculation-start-index"];
   const keys = input["checkpoint-event-keys"];
@@ -37,10 +37,32 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
     const bundle = bundles.get(id);
     const ratings = bundle?.tournament["public-ratings"];
     const basis = bundle?.["match-rating-basis"];
-    if (!ratings || !basis) throw new Error("大会別レートの計算結果が不足しています。");
+    if (!bundle || !ratings || !basis) throw new Error("大会別レートの計算結果が不足しています。");
     // 新形式だけを送信します。旧大会の保存済み変動は更新対象外です。
     return { "tournament-id": id, "public-ratings": ratings, "match-rating-basis": basis };
   });
   const statistics = await generateStatisticsInWorker(result.tournaments, input.masters.parts, input.settings, ratingState["updated-at"]);
-  return { "expected-revision": input.revision, "rating-updates": updates, checkpoints, "rating-state": ratingState, statistics };
+  // 公開対象選手だけを掲載し、確定対象の大会だけ暗号化します。
+  const visibleIds = new Set(players.filter(player => player["is-rating-participant"])
+    .map(player => player["management-id"]));
+  const tournaments = updates.map(update => {
+    const bundle = bundles.get(update["tournament-id"]);
+    if (!bundle) throw new Error("公開対象の大会が見つかりません。");
+    return {
+      tournament: { ...bundle.tournament, "public-ratings": update["public-ratings"]
+        .filter(rating => visibleIds.has(rating["player-id"])) },
+      matches: bundle.matches,
+      "match-rating-basis": update["match-rating-basis"],
+    };
+  });
+  const assets = await buildPublicationAssetsInWorker({ tournaments, files: {}, keyDocument });
+  // 送信するのは大会JSONのみ。Base64とハッシュの配信経路は後続工程で接続します。
+  const preparedUpdates = updates.map((update, index) => {
+    const tournament = tournaments[index].tournament;
+    const path = `/data/tournaments/${tournament["held-on"].slice(0, 7)}/${update["tournament-id"]}.json`;
+    const text = assets.files[path];
+    if (!text) throw new Error("生成済み大会JSONが不足しています。");
+    return { ...update, "prepared-asset": text };
+  });
+  return { "expected-revision": input.revision, "rating-updates": preparedUpdates, checkpoints, "rating-state": ratingState, statistics };
 }

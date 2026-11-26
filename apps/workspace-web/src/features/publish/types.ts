@@ -82,6 +82,8 @@ export interface ScopedTournamentCommitInput {
     "tournament-id": string;
     "public-ratings": NonNullable<TournamentRecord["public-ratings"]>;
     "match-rating-basis": Record<string, MatchRatingBasis>;
+    /** 管理者ブラウザが暗号化・生成した大会JSONです。 */
+    "prepared-asset": string;
   }[];
   checkpoints: RatingReplayHistory["checkpoints"];
   "rating-state": RatingStateDocument;

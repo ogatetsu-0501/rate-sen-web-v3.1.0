@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { loadScopedPublicationInput } from "../scoped-publication.mjs";
 import { stageTournamentPublication } from "../scoped-tournament-publication.mjs";
+import { buildTournamentAsset } from "../build-public-files.mjs";
 import { ratingHistoryEventKeys } from "../rating-history.mjs";
 
 const fixture = JSON.parse(await readFile(new URL("../fixtures/sample-snapshot.json", import.meta.url), "utf8"));
@@ -152,4 +153,31 @@ test("新形式だけの更新を確定し、旧大会の原本は変更しな�
     assert.deepEqual(snapshot["match-rating-basis"], basis);
     assert.equal(Object.hasOwn(snapshot, "rating-changes-by-match"), false);
   }
+});
+
+test("端末生成済みの大会JSONだけをそのまま保存し、不一致の場合は候補を確定しない", async () => {
+  const { bucket, objects, base } = setup();
+  const input = await inputFor(bucket);
+  const scope = await loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true });
+  const prepared = new Map();
+  for (const update of input["rating-updates"]) {
+    const bundle = scope.bundles.find(item => item.tournament["tournament-id"] === update["tournament-id"]);
+    const snapshot = { ...fixture, tournament: { ...bundle.tournament, "public-ratings": update["public-ratings"] },
+      matches: bundle.matches, "rating-changes-by-match": update["rating-changes-by-match"] };
+    const asset = await buildTournamentAsset(snapshot, keyDocument);
+    update["prepared-asset"] = JSON.stringify(asset.data);
+    prepared.set(asset.path, update["prepared-asset"]);
+  }
+  const invalid = structuredClone(input);
+  const asset = JSON.parse(invalid["rating-updates"][1]["prepared-asset"]);
+  asset["public-data"]["owner-uid"] = "private";
+  invalid["rating-updates"][1]["prepared-asset"] = JSON.stringify(asset);
+  const objectCount = objects.size;
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, invalid, loadKey), { status: 400 });
+  assert.equal(objects.size, objectCount);
+  assert.equal(objects.get(currentKey).revision, 1);
+  await stageTournamentPublication(bucket, admin, proposalId, input, loadKey);
+  const next = objects.get(objects.get(currentKey)["candidate-key"]);
+  for (const [path, text] of prepared) assert.equal(next.files[path], text);
+  assert.equal(next.files["/data/tournaments/2026-11/event-0.json"], base.files["/data/tournaments/2026-11/event-0.json"]);
 });

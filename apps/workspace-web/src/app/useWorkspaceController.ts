@@ -1320,7 +1320,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
           }
           onProgress("保存済み申請から確定処理を再試行しています…");
           const input = await loadScopedTournamentCalculation(baseUrl, token, proposalId);
-          const calculated = await calculateScopedTournament(input);
+          const calculated = await calculateScopedTournament(input, await ensurePrivateDataKeyDocument());
           const result = await commitScopedTournament(baseUrl, token, proposalId, calculated);
           nextRevision = result.revision;
         }
@@ -1353,7 +1353,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       });
       onProgress("確定済み原本からレートと統計を計算しています…");
       const input = await loadScopedTournamentCalculation(baseUrl, token, proposalId);
-      const calculated = await calculateScopedTournament(input);
+      const calculated = await calculateScopedTournament(input, await ensurePrivateDataKeyDocument());
       // Firestore上で確定開始を記録してからR2へ送信します。解除済みなら送信しません。
       const canCommit = await transitionPublicationLock(publicationLock, "commit", proposalId);
       if (!canCommit) throw new Error("公開準備が取り消されました。再読み込みしてください。");

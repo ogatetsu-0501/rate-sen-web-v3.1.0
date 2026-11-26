@@ -3,7 +3,7 @@ import { readTournamentProposal } from "./tournament-proposals.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
 import { validStates } from "./rating-history.mjs";
-import { buildTournamentAsset, buildTournamentIndexEntry } from "./build-public-files.mjs";
+import { buildTournamentAsset, buildTournamentIndexEntry, acceptPreparedTournamentAsset } from "./build-public-files.mjs";
 import { validateSnapshot } from "./validate.mjs";
 
 const INDEX_PATH = "/data/tournaments/index.json";
@@ -81,8 +81,12 @@ function readRatingUpdates(input, scope) {
         && value["deviation-before"] > 0 && value["contribution-deviation"] > 0);
     // 旧管理画面の送信形式も移行期間中は受け付けます。新形式がある場合はそちらだけを採用します。
     const hasValidRatingData = hasBasis ? hasValidBasis : hasValidChanges;
-    if (!hasValidRatings || !hasValidRatingData) throw new PublicationRequestError("大会別レートの保存形式が不正です。");
+    const hasPreparedAsset = Object.hasOwn(update, "prepared-asset");
+    const isValidPreparedAsset = !hasPreparedAsset
+      || (typeof update["prepared-asset"] === "string" && !!update["prepared-asset"]);
+    if (!hasValidRatings || !hasValidRatingData || !isValidPreparedAsset) throw new PublicationRequestError("大会別レートの保存形式が不正です。");
     byId.set(id, {
+      ...(hasPreparedAsset ? { "prepared-asset": update["prepared-asset"] } : {}),
       "public-ratings": ratings.map(rating => ({
         "player-id": rating["player-id"], rating: rating.rating, "rating-change": rating["rating-change"],
       })),
@@ -160,14 +164,28 @@ export async function stageTournamentPublication(bucket, admin, proposalId, inpu
       statistics,
     };
     const serialized = validateSnapshot(snapshot);
-    const asset = await buildTournamentAsset({
+    const publicSnapshot = {
       ...snapshot, tournament: {
         ...snapshot.tournament, "public-ratings": update["public-ratings"].filter(rating => visibleIds.has(rating["player-id"])),
       },
-    }, key);
+    };
+    let asset;
+    if (update["prepared-asset"]) {
+      // JSONを再暗号化せず、確定対象との対応だけ確認して端末生成の文字列を保持します。
+      try {
+        asset = await acceptPreparedTournamentAsset(publicSnapshot, key, update["prepared-asset"]);
+        // ブラウザのJSON.stringify形式に限定し、重複キーや余分な平文を残しません。
+        if (asset.text !== JSON.stringify(asset.data)) throw new Error("非正規JSON");
+      } catch {
+        throw new PublicationRequestError("生成済み大会JSONが確定対象と一致しません。");
+      }
+    } else {
+      // 旧管理画面からの送信は移行期間中のみ従来処理で受け付けます。
+      asset = await buildTournamentAsset(publicSnapshot, key);
+    }
     const previousPath = entries.get(id)?.["asset-path"];
     if (previousPath && previousPath !== asset.path) delete files[previousPath];
-    files[asset.path] = JSON.stringify(asset.data);
+    files[asset.path] = asset.text ?? JSON.stringify(asset.data);
     entries.set(id, buildTournamentIndexEntry(snapshot.tournament, asset.path));
     const snapshotId = crypto.randomUUID();
     ids.set(id, snapshotId);
