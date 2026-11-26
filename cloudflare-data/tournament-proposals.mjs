@@ -1,5 +1,6 @@
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { validateSnapshot } from "./validate.mjs";
+import { readSnapshotCatalog, snapshotCatalogEntry } from "./snapshot-catalog.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
 import { readPublicationHead, readDomainRevisions, readPartsCalculationRevision, readPlayersCalculationRevision, assertPublicationReservation, PublicationConflictError } from "./publication-store.mjs";
 
@@ -88,7 +89,11 @@ async function loadProposalBase(bucket, head, tournamentId) {
   if (!Array.isArray(ids) || !ids.length) {
     throw new PublicationRequestError("基準大会原本の参照が不足しています。", 503);
   }
-  for (const id of ids) {
+  // 新形式では対象大会の原本だけを取得します。旧形式は従来の探索を維持します。
+  const catalog = readSnapshotCatalog(candidate, index);
+  const summary = catalog?.find(item => item.tournament["tournament-id"] === tournamentId);
+  if (catalog && !summary) throw new PublicationRequestError("基準大会原本が見つかりません。", 503);
+  for (const id of summary ? [summary.id] : ids) {
     if (typeof id !== "string" || !UUID_PATTERN.test(id)) {
       throw new PublicationRequestError("基準大会原本の参照が不正です。", 503);
     }
@@ -100,7 +105,8 @@ async function loadProposalBase(bucket, head, tournamentId) {
     const tournament = record.snapshot?.tournament;
     if (tournament?.["tournament-id"] === tournamentId) {
       const asset = JSON.parse(candidate.files[entry["asset-path"]]);
-      if (asset.revision !== tournament.revision) {
+      const matchesSummary = !summary || JSON.stringify(snapshotCatalogEntry(id, tournament)) === JSON.stringify(summary);
+      if (asset.revision !== tournament.revision || !matchesSummary) {
         throw new PublicationRequestError("基準大会のリビジョンが一致しません。", 503);
       }
       return { tournament, parts };

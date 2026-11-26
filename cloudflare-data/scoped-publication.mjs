@@ -3,6 +3,7 @@ import { readPublicationHead, PublicationConflictError } from "./publication-sto
 import { PublicationRequestError } from "./publication-api.mjs";
 import { readTournamentProposal, assertTournamentProposalBase, assertTournamentRecoveryBase } from "./tournament-proposals.mjs";
 import { validateSnapshot } from "./validate.mjs";
+import { readSnapshotCatalog, snapshotCatalogEntry } from "./snapshot-catalog.mjs";
 import { ratingHistoryEventKeys, validateRatingHistory } from "./rating-history.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -10,7 +11,7 @@ const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const OWNERSHIP_FIELDS = ["created-by-uid", "owner-uid", "manager-uids"];
 
 /** 確定済み公開一覧に対応する原本だけを取り出します。 */
-async function loadTrustedCatalog(bucket, head) {
+async function loadTrustedCatalog(bucket, head, commitContext) {
   const object = await bucket.get(head.candidateKey);
   if (!object) throw new PublicationRequestError("確定済み公開候補がありません。", 503);
   const candidate = await hydrateDomainCandidate(bucket, await object.json());
@@ -27,23 +28,51 @@ async function loadTrustedCatalog(bucket, head) {
   const originals = new Map();
   const entries = new Map(index.tournaments.map(entry => [entry["tournament-id"], entry]));
   if (entries.size !== ids.length) throw new PublicationRequestError("公開大会IDが重複しています。", 503);
-  for (const id of ids) {
+  const catalog = readSnapshotCatalog(candidate, index);
+  const history = candidate["rating-replay-history"];
+
+  /** 読み込んだ原本を公開一覧と照合します。 */
+  async function readOriginal(id, summary) {
     if (typeof id !== "string" || !UUID.test(id)) throw new PublicationRequestError("原本参照が不正です。", 503);
-    const snapshotObject = await bucket.get("preview/snapshots/" + id + ".json");
-    if (!snapshotObject) throw new PublicationRequestError("大会原本がありません。", 503);
-    const { snapshot } = await snapshotObject.json();
+    const object = await bucket.get("preview/snapshots/" + id + ".json");
+    if (!object) throw new PublicationRequestError("大会原本がありません。", 503);
+    const { snapshot } = await object.json();
     validateSnapshot(snapshot);
     const tournament = snapshot.tournament;
     const tournamentId = tournament["tournament-id"];
     const entry = entries.get(tournamentId);
-    if (!entry || originals.has(tournamentId)) {
-      throw new PublicationRequestError("公開一覧と大会原本が一致しません。", 503);
-    }
+    if (!entry) throw new PublicationRequestError("公開一覧と大会原本が一致しません。", 503);
     const asset = JSON.parse(files[entry["asset-path"]]);
     const matchesIndex = asset["tournament-id"] === tournamentId
       && asset["held-on"] === tournament["held-on"] && asset.revision === tournament.revision;
-    if (!matchesIndex) throw new PublicationRequestError("公開大会のリビジョンが一致しません。", 503);
-    originals.set(tournamentId, { id, snapshot });
+    const matchesSummary = !summary || JSON.stringify(snapshotCatalogEntry(id, tournament)) === JSON.stringify(summary);
+    if (!matchesIndex || !matchesSummary) throw new PublicationRequestError("公開大会のリビジョンまたは原本一覧が一致しません。", 503);
+    return { id, snapshot };
+  }
+
+  // 確定時は原本一覧から更新範囲を特定し、対象外の原本を再読込しません。
+  // 計算入力取得と旧候補は従来どおり全原本を検証します。
+  if (catalog && commitContext) {
+    for (const entry of catalog) {
+      originals.set(entry.tournament["tournament-id"], { id: entry.id, snapshot: { tournament: entry.tournament, matches: [] } });
+    }
+    validateRatingHistory(history, [...originals.values()].map(entry => entry.snapshot));
+    const { proposal, admin } = commitContext;
+    const merged = mergeProposal(originals, proposal, admin);
+    const range = calculationRange(merged.bundles, history);
+    const updateIds = new Set(range["recalculated-tournament-ids"]);
+    updateIds.add(merged.tournamentId);
+    for (const entry of catalog) {
+      const id = entry.tournament["tournament-id"];
+      if (updateIds.has(id)) originals.set(id, await readOriginal(entry.id, entry));
+    }
+  } else {
+    for (const [position, id] of ids.entries()) {
+      const original = await readOriginal(id, catalog?.[position]);
+      const tournamentId = original.snapshot.tournament["tournament-id"];
+      if (originals.has(tournamentId)) throw new PublicationRequestError("公開一覧と大会原本が一致しません。", 503);
+      originals.set(tournamentId, original);
+    }
   }
 
   return {
@@ -52,7 +81,7 @@ async function loadTrustedCatalog(bucket, head) {
     index,
     calculationPlayers: candidate["calculation-players"],
     playerAddedRevisions: candidate["player-added-revisions"] ?? {},
-    history: candidate["rating-replay-history"],
+    history,
     masters: {
       players: JSON.parse(files["/data/players.json"]),
       parts: JSON.parse(files["/data/parts.json"]),
@@ -108,6 +137,20 @@ function mergeProposal(originals, proposal, admin) {
   return { tournamentId, bundles };
 }
 
+/** レート履歴と開催順から再計算が必要な最初のイベントを求めます。 */
+function calculationRange(bundles, history) {
+  const keys = ratingHistoryEventKeys(bundles, history.resets);
+  let start = 0;
+  while (start < keys.length && keys[start] === history.checkpoints[start]?.["event-key"]) start++;
+  const suffix = keys.slice(start);
+  return {
+    "recalculation-start-index": start,
+    "recalculated-tournament-ids": suffix.map(key => JSON.parse(key))
+      .filter(event => event[0] === "tournament").map(event => event[1]),
+    "checkpoint-event-keys": suffix,
+  };
+}
+
 /**
  * 通常管理者が自動公開するための信頼済み入力を組み立てます。
  * 計算入力は確定済み原本から構築し、端末の他大会・未公開マスターを採用しません。
@@ -125,7 +168,8 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
   } else {
     assertTournamentProposalBase(head, proposal);
   }
-  const { originals, files, index, masters, settings, calculationPlayers, history, playerAddedRevisions } = await loadTrustedCatalog(bucket, head);
+  const commitContext = requireCalculationBase && includeStorageBase ? { proposal, admin } : undefined;
+  const { originals, files, index, masters, settings, calculationPlayers, history, playerAddedRevisions } = await loadTrustedCatalog(bucket, head, commitContext);
   if (requireCalculationBase) {
     // 旧大会の計算結果を推測で補完しないよう、履歴と確定選手属性が揃うまで停止します。
     try {
@@ -150,19 +194,7 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
     if (hasUnknownParticipant) throw new PublicationRequestError("確定選手マスターに未登録の参加者がいます。");
   }
   // 計算自体ではなく更新範囲の確定です。開催日変更による順序入れ替えにも対応します。
-  let recalculation;
-  if (requireCalculationBase) {
-    const keys = ratingHistoryEventKeys(merged.bundles, history.resets);
-    let start = 0;
-    while (start < keys.length && keys[start] === history.checkpoints[start]?.["event-key"]) start++;
-    const suffix = keys.slice(start);
-    recalculation = {
-      "recalculation-start-index": start,
-      "recalculated-tournament-ids": suffix.map(key => JSON.parse(key))
-        .filter(event => event[0] === "tournament").map(event => event[1]),
-      "checkpoint-event-keys": suffix,
-    };
-  }
+  const recalculation = requireCalculationBase ? calculationRange(merged.bundles, history) : undefined;
   return {
     ...(recalculation ?? {}),
     ...(includeStorageBase ? { "storage-base": { originals, files, index, playerAddedRevisions } } : {}),

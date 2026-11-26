@@ -1,6 +1,7 @@
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { validateRatingHistory } from "./rating-history.mjs";
 import { buildPreviewPublicCatalog } from "./build-public-files.mjs";
+import { snapshotCatalogEntry } from "./snapshot-catalog.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
 
 const SNAPSHOT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -183,5 +184,8 @@ export async function preparePublication(bucket, admin, payload, loadKey) {
       "is-rating-participant": visibleIds.has(player["management-id"]),
     }));
   }
-  return stagePublication(bucket, expectedRevision, files, ids, { "calculation-players": calculationPlayers, "rating-replay-history": history });
+  return stagePublication(bucket, expectedRevision, files, ids, {
+    "calculation-players": calculationPlayers, "rating-replay-history": history,
+    "snapshot-catalog": snapshots.map((snapshot, index) => snapshotCatalogEntry(ids[index], snapshot.tournament)),
+  });
 }

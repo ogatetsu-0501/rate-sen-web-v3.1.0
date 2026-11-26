@@ -9,6 +9,7 @@ import { stagePartAdditions } from "../scoped-parts-publication.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "../tournament-proposals.mjs";
 import { stagePublication } from "../publication-store.mjs";
 import { reservePublication } from "../publication-reservation.mjs";
+import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
 import { stageNoticePublication } from "../scoped-notice-publication.mjs";
 import { buildTournamentAsset } from "../build-public-files.mjs";
 import { ratingHistoryEventKeys } from "../rating-history.mjs";
@@ -482,6 +483,7 @@ test("公開処理の負荷計測", { skip: process.env.BEYRATE_PUBLICATION_BENC
     });
     const initial = await stagePublication(bucket, 1, files, base["snapshot-ids"], {
       "calculation-players": base["calculation-players"], "rating-replay-history": base["rating-replay-history"],
+      "snapshot-catalog": originals.map((snapshot, index) => snapshotCatalogEntry(base["snapshot-ids"][index], snapshot.tournament)),
     });
     objects.set(currentKey, { ...objects.get(currentKey), status: "published", "published-revision": initial.revision });
     proposal["expected-revision"] = initial.revision;
@@ -520,6 +522,7 @@ test("公開処理の負荷計測", { skip: process.env.BEYRATE_PUBLICATION_BENC
     rows.at(-1).payloadBytes = inputBytes;
     assert.equal(result.revision, 3);
     assert.equal(rows.at(-1).snapshotPuts, changed);
+    assert.equal(rows.at(-1).snapshotGets, changed);
   }
   // 計測値をCIログ・ジョブサマリーへ出力します。認証情報や大会内容は出しません。
   for (const row of rows) console.log("PUBLICATION_BENCHMARK " + JSON.stringify(row));
@@ -532,4 +535,32 @@ test("公開処理の負荷計測", { skip: process.env.BEYRATE_PUBLICATION_BENC
     await appendFile(summaryPath, ["## 公開処理の合成データ負荷計測", "", header, separator, ...table, "",
       "NodeのCPU・モックR2の測定です。Cloudflare実CPU・ブラウザ計算時間ではありません。最大RSSはプロセス全体の累積値としてログに記録します。", ""].join("\n"));
   }
+});
+
+
+test("原本一覧がある候補は確定時に更新対象のみを読み、先頭の原本を保持する", async () => {
+  const { bucket, objects, base, originals, metrics } = setup(10, 9);
+  base["snapshot-catalog"] = originals.map((snapshot, index) => snapshotCatalogEntry(base["snapshot-ids"][index], snapshot.tournament));
+  const input = await inputFor(bucket);
+  metrics.snapshotGets = 0;
+  const result = await stageTournamentPublication(bucket, admin, proposalId, input, loadKey);
+  assert.equal(result.revision, 2);
+  assert.equal(metrics.snapshotGets, 1);
+  const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
+  assert.deepEqual(next["snapshot-ids"].slice(0, 9), base["snapshot-ids"].slice(0, 9));
+  assert.equal(next["snapshot-catalog"].at(-1).tournament.revision, 2);
+  assert.equal(next["snapshot-catalog"].at(-1).id, next["snapshot-ids"].at(-1));
+});
+
+test("原本一覧の破損や対象原本の欠落は確定しない", async () => {
+  const { bucket, objects, base, originals } = setup();
+  base["snapshot-catalog"] = originals.map((snapshot, index) => snapshotCatalogEntry(base["snapshot-ids"][index], snapshot.tournament));
+  const input = await inputFor(bucket);
+  const target = base["snapshot-catalog"][1];
+  target.tournament.revision = 99;
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, input, loadKey));
+  target.tournament.revision = 1;
+  objects.delete("preview/snapshots/" + target.id + ".json");
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, input, loadKey), { status: 503 });
+  assert.equal(objects.get(currentKey).revision, 1);
 });

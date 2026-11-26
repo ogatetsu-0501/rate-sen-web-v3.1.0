@@ -1,5 +1,6 @@
 import { buildAssetManifest } from "../packages/shared/src/asset-manifest.mjs";
 import { hydrateDomainCandidate, storePublicationDomains } from "./publication-candidate-storage.mjs";
+import { unchangedSnapshotCatalog } from "./snapshot-catalog.mjs";
 
 // プレビュー専用のキーに限定し、既存の大会原本には触れません。
 const CURRENT_KEY = "preview/publications/current.json";
@@ -215,9 +216,11 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     ? { files: previous.files, manifest: previous["asset-manifest"] } : undefined);
   const storedDomains = await storePublicationDomains(bucket, files, previous);
 
+  // 原本一覧は確定時に生成し、原本参照が変わらないマスター更新では再利用します。
+  const snapshotCatalog = context["snapshot-catalog"] ?? unchangedSnapshotCatalog(previous, snapshotIds);
   // 候補の保存が完了してから、唯一の参照先をETagで切り替えます。
   const key = CANDIDATE_PREFIX + crypto.randomUUID() + ".json";
-  await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, "parts-calculation-revision": partsCalculationRevision, "players-calculation-revision": playersCalculationRevision, "player-added-revisions": playerAddedRevisions, ...storedDomains, "asset-manifest": manifest, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
+  await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, "parts-calculation-revision": partsCalculationRevision, "players-calculation-revision": playersCalculationRevision, "player-added-revisions": playerAddedRevisions, ...storedDomains, "asset-manifest": manifest, "snapshot-ids": snapshotIds, "snapshot-catalog": snapshotCatalog, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
     httpMetadata: { contentType: "application/json" },
   });
   // 候補生成中に予約・確定ロックが失効した場合も参照先を変更しません。

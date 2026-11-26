@@ -7,6 +7,7 @@ import { PublicationRequestError } from "./publication-api.mjs";
 import { validStates } from "./rating-history.mjs";
 import { buildTournamentAsset, buildTournamentIndexEntry, acceptPreparedTournamentAsset } from "./build-public-files.mjs";
 import { validateSnapshot } from "./validate.mjs";
+import { snapshotCatalogEntry } from "./snapshot-catalog.mjs";
 
 const INDEX_PATH = "/data/tournaments/index.json";
 const RATING_PATH = "/data/rating-state.json";
@@ -242,7 +243,11 @@ async function stageLockedTournamentPublication(bucket, admin, proposalId, input
       "schema-version": 1, "saved-by-uid": admin.uid, "saved-at": timestamp, snapshot: record.snapshot,
     }), { httpMetadata: { contentType: "application/json" } });
   }
+  // 更新後の大会情報と原本IDを対応させ、次回の全原本再読込を省きます。
+  const tournamentsById = new Map(scope.bundles.map(bundle => [bundle.tournament["tournament-id"], bundle.tournament]));
+  const snapshotCatalog = [...ids].map(([id, snapshotId]) => snapshotCatalogEntry(snapshotId, tournamentsById.get(id)));
   const result = await stagePublication(bucket, scope.revision, files, [...ids.values()], {
+    "snapshot-catalog": snapshotCatalog,
     "calculation-players": scope["calculation-players"],
     "rating-replay-history": history,
     "updated-domains": ["tournament-rating"],
