@@ -100,7 +100,7 @@ function mergeProposal(originals, proposal, admin) {
   const bundles = [];
   for (const { snapshot } of originals.values()) {
     if (snapshot.tournament["tournament-id"] === tournamentId) continue;
-    bundles.push({ tournament: snapshot.tournament, matches: snapshot.matches, ...(snapshot["rating-changes-by-match"] ? { "rating-changes-by-match": snapshot["rating-changes-by-match"] } : {}) });
+    bundles.push({ tournament: snapshot.tournament, matches: snapshot.matches, ...(snapshot["rating-changes-by-match"] ? { "rating-changes-by-match": snapshot["rating-changes-by-match"] } : {}), ...(snapshot["match-rating-basis"] ? { "match-rating-basis": snapshot["match-rating-basis"] } : {}) });
   }
   bundles.push({ tournament, matches: proposal.matches });
   return { tournamentId, bundles };

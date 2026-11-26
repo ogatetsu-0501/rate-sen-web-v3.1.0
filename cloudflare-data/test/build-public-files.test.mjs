@@ -169,7 +169,7 @@ test("試合別レート変動は暗号化領域だけに格納され、復号�
   assert.deepEqual(decoded["rating-changes-by-match"], input["rating-changes-by-match"]);
 });
 
-test("復元用レートは暗号化領域で丸めずに保持し、旧形式も維持する", async () => {
+test("復元用レートは暗号化領域で丸めずに保持し、重複する旧形式は保存しない", async () => {
   // 上限適用前RDと小数精度を含む合成データで往復を確認します。
   const input = structuredClone(snapshot);
   input["match-rating-basis"] = {
@@ -189,5 +189,5 @@ test("復元用レートは暗号化領域で丸めずに保持し、旧形式�
   );
   const decoded = JSON.parse(new TextDecoder().decode(plaintext));
   assert.deepEqual(decoded["match-rating-basis"], input["match-rating-basis"]);
-  assert.deepEqual(decoded["rating-changes-by-match"], input["rating-changes-by-match"]);
+  assert.equal(Object.hasOwn(decoded, "rating-changes-by-match"), false);
 });

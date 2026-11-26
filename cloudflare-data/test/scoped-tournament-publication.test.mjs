@@ -127,3 +127,29 @@ test("先頭大会への不正な差分、欠落、他人の申請は確定し�
   await assert.rejects(() => stageTournamentPublication(bucket, { uid: "other", role: "admin" }, proposalId, input, loadKey), { status: 403 });
   assert.equal(objects.get(currentKey).revision, 1);
 });
+
+test("新形式だけの更新を確定し、旧大会の原本は変更しない", async () => {
+  const { bucket, objects, base } = setup();
+  const input = await inputFor(bucket);
+  const basis = {
+    "0001": { "rating-before": 1500, "deviation-before": 100, "rating-after": 1510, "contribution-deviation": 90 },
+    "0002": { "rating-before": 1500, "deviation-before": 100, "rating-after": 1490, "contribution-deviation": 90 },
+  };
+  for (const update of input["rating-updates"]) {
+    delete update["rating-changes-by-match"];
+    update["match-rating-basis"] = basis;
+  }
+  // 参加者の欠落は拒否します。数式の再計算は行いません。
+  const invalid = structuredClone(input);
+  delete invalid["rating-updates"][0]["match-rating-basis"]["0002"];
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, invalid, loadKey), { status: 400 });
+  await stageTournamentPublication(bucket, admin, proposalId, input, loadKey);
+  const next = objects.get(objects.get(currentKey)["candidate-key"]);
+  assert.equal(next["snapshot-ids"][0], base["snapshot-ids"][0]);
+  assert.equal(next.files["/data/tournaments/2026-11/event-0.json"], base.files["/data/tournaments/2026-11/event-0.json"]);
+  for (const id of next["snapshot-ids"].slice(1)) {
+    const { snapshot } = objects.get("preview/snapshots/" + id + ".json");
+    assert.deepEqual(snapshot["match-rating-basis"], basis);
+    assert.equal(Object.hasOwn(snapshot, "rating-changes-by-match"), false);
+  }
+});

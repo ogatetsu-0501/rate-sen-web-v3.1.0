@@ -81,8 +81,7 @@ export interface ScopedTournamentCommitInput {
   "rating-updates": {
     "tournament-id": string;
     "public-ratings": NonNullable<TournamentRecord["public-ratings"]>;
-    "match-rating-basis"?: Record<string, MatchRatingBasis>;
-    "rating-changes-by-match": Record<string, Record<string, number>>;
+    "match-rating-basis": Record<string, MatchRatingBasis>;
   }[];
   checkpoints: RatingReplayHistory["checkpoints"];
   "rating-state": RatingStateDocument;

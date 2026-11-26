@@ -111,7 +111,11 @@ function reconstructBundle(
     };
   });
   // 再計算対象外の大会でも、確定済みの試合別レート変動を維持します。
-  return { tournament, matches, "rating-changes-by-match": privateEntry["rating-changes-by-match"] };
+  return {
+    tournament, matches,
+    "rating-changes-by-match": privateEntry["rating-changes-by-match"],
+    "match-rating-basis": privateEntry["match-rating-basis"],
+  };
 }
 
 /**

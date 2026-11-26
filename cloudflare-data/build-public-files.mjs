@@ -142,8 +142,9 @@ function buildPrivateData(snapshot) {
     "bey-entries": snapshot.tournament["collect-bey-data"] === false
       ? {}
       : (snapshot.tournament["bey-entries"] ?? {}),
-    "rating-changes-by-match": snapshot["rating-changes-by-match"] ?? {},
-    ...(snapshot["match-rating-basis"] ? { "match-rating-basis": snapshot["match-rating-basis"] } : {}),
+    ...(snapshot["match-rating-basis"]
+      ? { "match-rating-basis": snapshot["match-rating-basis"] }
+      : { "rating-changes-by-match": snapshot["rating-changes-by-match"] ?? {} }),
     "grants-next-placement-rating-protection":
       !!snapshot.tournament["grants-next-placement-rating-protection"],
   };

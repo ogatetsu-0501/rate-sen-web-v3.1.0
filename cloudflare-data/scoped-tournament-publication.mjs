@@ -60,31 +60,35 @@ function readRatingUpdates(input, scope) {
     const changes = update?.["rating-changes-by-match"];
     const bundle = bundles.get(id);
     const hasValidTarget = expected.has(id) && !byId.has(id) && !!bundle
-      && Array.isArray(ratings) && isRecord(changes);
+      && Array.isArray(ratings);
     if (!hasValidTarget) throw new PublicationRequestError("レートの更新対象大会が不正です。");
     const participants = new Set(bundle.tournament["participant-ids"]);
     const matchIds = new Set(bundle.matches.map(match => match["match-id"]));
     const hasValidRatings = ratings.every(rating => participants.has(rating?.["player-id"])
       && Number.isFinite(rating.rating) && Number.isFinite(rating["rating-change"]))
       && new Set(ratings.map(rating => rating["player-id"])).size === ratings.length;
-    const hasValidChanges = Object.entries(changes).every(([matchId, values]) =>
+    const hasValidChanges = isRecord(changes) && Object.entries(changes).every(([matchId, values]) =>
       matchIds.has(matchId) && isRecord(values) && Object.entries(values).every(([playerId, value]) =>
         participants.has(playerId) && Number.isFinite(value)));
     // 計算の正しさではなく、参加者IDと数値フィールドの形式だけを確認します。
     const basis = update["match-rating-basis"];
     const basisFields = ["rating-before", "deviation-before", "rating-after", "contribution-deviation"];
-    const hasValidBasis = !Object.hasOwn(update, "match-rating-basis") || (isRecord(basis)
+    const hasBasis = Object.hasOwn(update, "match-rating-basis");
+    const hasValidBasis = isRecord(basis)
       && Object.keys(basis).length === participants.size
       && Object.entries(basis).every(([playerId, value]) => participants.has(playerId)
         && isRecord(value) && basisFields.every(field => Number.isFinite(value[field]))
-        && value["deviation-before"] > 0 && value["contribution-deviation"] > 0));
-    if (!hasValidRatings || !hasValidChanges || !hasValidBasis) throw new PublicationRequestError("大会別レートの保存形式が不正です。");
+        && value["deviation-before"] > 0 && value["contribution-deviation"] > 0);
+    // 旧管理画面の送信形式も移行期間中は受け付けます。新形式がある場合はそちらだけを採用します。
+    const hasValidRatingData = hasBasis ? hasValidBasis : hasValidChanges;
+    if (!hasValidRatings || !hasValidRatingData) throw new PublicationRequestError("大会別レートの保存形式が不正です。");
     byId.set(id, {
       "public-ratings": ratings.map(rating => ({
         "player-id": rating["player-id"], rating: rating.rating, "rating-change": rating["rating-change"],
       })),
-      "rating-changes-by-match": changes,
-      ...(basis ? { "match-rating-basis": Object.fromEntries(Object.entries(basis).map(([id, value]) => [id, Object.fromEntries(basisFields.map(field => [field, value[field]]))])) } : {}),
+      ...(hasBasis
+        ? { "match-rating-basis": Object.fromEntries(Object.entries(basis).map(([id, value]) => [id, Object.fromEntries(basisFields.map(field => [field, value[field]]))])) }
+        : { "rating-changes-by-match": changes }),
     });
   }
   return { byId, nextCheckpoints, ratingState, statistics };
@@ -149,8 +153,9 @@ export async function stageTournamentPublication(bucket, admin, proposalId, inpu
       version: 1,
       tournament: { ...bundle.tournament, "public-ratings": update["public-ratings"] },
       matches: bundle.matches,
-      "rating-changes-by-match": update["rating-changes-by-match"],
-      ...(update["match-rating-basis"] ? { "match-rating-basis": update["match-rating-basis"] } : {}),
+      ...(update["match-rating-basis"]
+        ? { "match-rating-basis": update["match-rating-basis"] }
+        : { "rating-changes-by-match": update["rating-changes-by-match"] }),
       "rating-state": nextRatingState,
       statistics,
     };
