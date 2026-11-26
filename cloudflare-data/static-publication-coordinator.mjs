@@ -54,22 +54,25 @@ function initialize(state, input) {
 }
 
 /** 同一配信先に対する更新は、最新版と照合してから一つだけ予約します。 */
-function reserve(state, input, now) {
+function reserve(state, input, now, isCode = false) {
   const valid = validOwner(input.owner) && typeof input.token === "string" && UUID.test(input.token)
     && Number.isSafeInteger(input.revision) && input.revision >= 0 && validVersion(input.active);
   if (!valid) throw new CoordinatorError("公開予約の入力が不正です。", 400);
   if (state.revision !== input.revision || !sameVersion(state.active, input.active)) {
     throw new CoordinatorError("最新の配信版から計算し直してください。");
   }
+  if (isCode && (!state["catalog-digest"] || input["catalog-digest"] !== state["catalog-digest"])) throw new CoordinatorError("コード更新の基準データが一致しません。");
   const current = state.reservation;
   if (current && !isExpired(current, now)) {
-    const isRetry = current.owner === input.owner && current.token === input.token && current.phase === "reserved";
+    const isRetry = current.owner === input.owner && current.token === input.token && current.phase === "reserved"
+      && (current.kind === "code") === isCode;
     if (isRetry) return state;
     throw new CoordinatorError("別の公開処理が進行中です。");
   }
   return { ...state, reservation: {
     owner: input.owner, token: input.token, fence: crypto.randomUUID(),
     phase: "reserved", "expires-at": now + LEASE_MS,
+    ...(isCode ? { kind: "code" } : {}),
   } };
 }
 
@@ -81,6 +84,7 @@ function advance(state, action, input, now) {
     if (phase === "activation") throw new CoordinatorError("配信結果の照合が必要です。");
     return { ...state, reservation: null };
   }
+  if (reservation.kind === "code" && ["bind-target", "bind-proposal"].includes(action)) throw new CoordinatorError("コード更新の予約をデータ更新に使用できません。");
   if (action === "bind-target" && phase === "reserved") {
     const target = input["draft-target-id"];
     if (typeof target !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(target)) throw new CoordinatorError("公開対象IDが不正です。", 400);
@@ -106,7 +110,8 @@ function advance(state, action, input, now) {
       && prepared.previousVersionId === state.active.versionId
       && prepared.previousDeploymentId === state.active.deploymentId
       && typeof input["catalog-digest"] === "string" && DIGEST.test(input["catalog-digest"]);
-    if (!valid) throw new CoordinatorError("準備済み配信版の基準が一致しません。");
+    const keepsCatalog = reservation.kind !== "code" || input["catalog-digest"] === state["catalog-digest"];
+    if (!valid || !keepsCatalog) throw new CoordinatorError("準備済み配信版の基準が一致しません。");
     const checkpoint = { versionId: prepared.versionId, previousVersionId: prepared.previousVersionId,
       previousDeploymentId: prepared.previousDeploymentId };
     return { ...state, reservation: { ...reservation, phase: "activation-ready",
@@ -119,6 +124,8 @@ function advance(state, action, input, now) {
   if (action === "complete" && phase === "activation") {
     const matches = validVersion(input.active) && input.active.versionId === reservation.prepared.versionId;
     if (!matches) throw new CoordinatorError("実際の配信版が準備済み版と一致しません。");
+    // コードだけ更新した場合は、公開番号・成功記録・データハッシュを変更しません。
+    if (reservation.kind === "code") return { ...state, active: input.active, reservation: null };
     return { revision: state.revision + 1, active: input.active, reservation: null,
       "catalog-digest": reservation["catalog-digest"],
       "last-receipt": { owner: reservation.owner, token: reservation.token, revision: state.revision + 1,
@@ -133,6 +140,7 @@ export function transitionPublication(state, action, input, now = Date.now()) {
   if (action === "status") return state ?? null;
   if (!state) throw new CoordinatorError("公開状態が初期化されていません。", 503);
   if (action === "reserve") return reserve(state, input, now);
+  if (action === "reserve-code") return reserve(state, input, now, true);
   if (action === "release-reserved") {
     const reservation = state.reservation;
     if (!reservation || isExpired(reservation, now)) return state;
@@ -154,7 +162,7 @@ export class PublicationCoordinator {
     try {
       if (request.method !== "POST") throw new CoordinatorError("内部操作が不正です。", 405);
       const { action, input = {} } = await request.json();
-      const allowed = ["initialize", "status", "status-for-owner", "reserve", "release", "release-reserved", "bind-target", "bind-proposal", "start-upload", "prepare", "begin-activation", "complete"];
+      const allowed = ["initialize", "status", "status-for-owner", "reserve", "reserve-code", "release", "release-reserved", "bind-target", "bind-proposal", "start-upload", "prepare", "begin-activation", "complete"];
       if (!allowed.includes(action)) throw new CoordinatorError("内部操作が不正です。", 400);
       const state = await this.storage.transaction(async txn => {
         const previous = await txn.get(STATE_KEY);
@@ -166,7 +174,7 @@ export class PublicationCoordinator {
         }
         const next = transitionPublication(previous, action, input);
         if (action !== "status" && next !== previous) await txn.put(STATE_KEY, next);
-        if (action === "complete" && next["last-receipt"]?.["draft-target-id"]) {
+        if (action === "complete" && previous?.reservation?.kind !== "code" && next["last-receipt"]?.["draft-target-id"]) {
           const receipt = next["last-receipt"];
           await txn.put("receipt:" + receipt.owner, receipt);
         }

@@ -17,6 +17,7 @@ import { publishStaticParts, publishStaticPlayer } from "./static-master-publica
 import { loadStaticTournamentCalculation, commitStaticTournament } from "./static-tournament-publication.mjs";
 import { loadStaticCommittedPlayer } from "./static-player-master.mjs";
 import { reconcileStaticUpdate } from "./static-update.mjs";
+import { readStaticCodeBase, publishStaticCode } from "./static-code-publication.mjs";
 import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "./static-publication-status.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
 import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
@@ -224,6 +225,15 @@ export default {
             "ready-for-cutover": false });
         }
         return respond(request, env, { error: "移行APIが見つかりません。" }, 404);
+      }
+      if (url.pathname === "/api/preview/static/code-update/base" && request.method === "GET") {
+        return respond(request, env, await readStaticCodeBase(env, admin));
+      }
+      if (url.pathname === "/api/preview/static/code-update" && request.method === "POST") {
+        assertGlobalPublisher(admin);
+        const source = await request.text();
+        if (new TextEncoder().encode(source).byteLength > 2 * 1024 * 1024 + 4096) return respond(request, env, { error: "コード更新の入力が大きすぎます。" }, 413);
+        return respond(request, env, await publishStaticCode(env, admin, JSON.parse(source)));
       }
       if (url.pathname === "/api/preview/static/status" && request.method === "GET") {
         return respond(request, env, await loadStaticPublicationStatus(env, admin));

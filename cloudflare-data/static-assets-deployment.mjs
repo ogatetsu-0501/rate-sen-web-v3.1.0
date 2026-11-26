@@ -70,7 +70,9 @@ function cloneVersion(base, completionToken, revision) {
     modules: modules.map(module => ({
       name: module.name, content_type: module.content_type, content_base64: module.content_base64,
     })),
-    bindings: bindings.map(binding => ({ name: binding.name, type: "inherit", version_id: base.id })),
+    bindings: bindings.map(binding => binding.type === "assets"
+      ? { name: binding.name, type: "assets" }
+      : { name: binding.name, type: "inherit", version_id: base.id }),
     assets: { jwt: completionToken, config: assetConfig },
     annotations: { "workers/message": "BEYRate preview publication " + revision },
   };
@@ -89,7 +91,7 @@ export async function createStaticCatalogVersion(config, prepared, revision, fet
   return createVersion(config, revision, fetcher, () => uploadPreparedPreviewAssets(config, prepared, fetcher));
 }
 
-async function createVersion(config, revision, fetcher, uploadAssets) {
+async function createVersion(config, revision, fetcher, uploadAssets, replaceCode) {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開リビジョンが不正です。");
   const client = createClient(config, fetcher);
   const active = await activeDeployment(client);
@@ -99,6 +101,7 @@ async function createVersion(config, revision, fetcher, uploadAssets) {
   if (base.id !== active.versionId) throw new Error("基準Workerバージョンが一致しません。");
   // 不足設定がある場合は差分アップロードの前に停止します。
   const metadata = cloneVersion(base, "", revision);
+  if (replaceCode) replaceCode(metadata, base);
   const upload = await uploadAssets();
   metadata.assets.jwt = upload.completionToken;
   const created = await client(versionPath + "?deploy=false", "POST", metadata);
@@ -112,6 +115,21 @@ async function createVersion(config, revision, fetcher, uploadAssets) {
     fileCount: upload.fileCount,
     uploadedCount: upload.uploadedCount,
   };
+}
+
+/** コードだけを差し替え、データ・ヘッダー・設定・秘密鍵は基準配信版から継承します。 */
+export async function createStaticCodeVersion(config, prepared, revision, code, fetcher = fetch) {
+  return createVersion(config, revision, fetcher, () => uploadPreparedPreviewAssets(config, prepared, fetcher), (metadata, base) => {
+    const required = ["PUBLICATION_COORDINATOR", "STATIC_ASSETS", "STATIC_ADMIN_KEYS", "STATIC_CODE_UPDATE_KEY", "STATIC_MIGRATION_FREEZE"];
+    if (!required.every(name => base.bindings.some(binding => binding.name === name))) throw new Error("コード更新に必要なバインディングが不足しています。");
+    if (typeof code !== "string" || !code || code.length > 2 * 1024 * 1024 || !/^[A-Za-z0-9+/]+={0,2}$/.test(code) || code.length % 4) {
+      throw new Error("コード更新のモジュールが不正です。");
+    }
+    const headers = metadata.modules.find(module => module.name === "_headers");
+    metadata.main_module = "entry.js";
+    metadata.modules = [{ name: "entry.js", content_type: "application/javascript+module", content_base64: code }, headers];
+    metadata.annotations = { "workers/message": "BEYRate preview code update (data " + revision + ")" };
+  });
 }
 
 /**

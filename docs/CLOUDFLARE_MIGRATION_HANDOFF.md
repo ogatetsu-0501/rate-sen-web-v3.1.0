@@ -604,3 +604,8 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - 旧管理画面・旧Firebase投稿/選手編集・旧公開Actions・手動R2更新/Cloudflareデプロイを停止し、実行中の処理がないことを確認。 `node cloudflare-data/bootstrap-worker-cli.mjs check C:\\beyrate-bootstrap <旧revision> LEGACY_WRITES_STOPPED` で、退避ファイルの全内容と最新R2/配信状態を再照合する。チェック後も停止状態を維持。
 - まだ実行しないこと: 初回更新の実環境手順は `npx wrangler@4.168.0 deploy --config cloudflare-data/wrangler.jsonc --assets C:\\beyrate-bootstrap\\assets --keep-vars --var STATIC_MIGRATION_FREEZE:true --dry-run` で検証し、結果確認後だけ --dry-run を外す。必要な管理用Secret設定・権限を確認してから実行する。旧ヘッダーと全JSONを同梱し、元のリポジトリ内assetsは配信しない。手動チェックとdeployの間に他の更新を行わないこと。
 - 更新後は `node cloudflare-data/bootstrap-worker-cli.mjs verify C:\\beyrate-bootstrap <旧revision>` でDO/Assets binding・新バージョン・全旧JSON・ヘッダー・R2の不変を照合する。その後のみ初回Static Assets移行のdry-runへ進む。現段階では実行環境でのWrangler動作・管理用Secret継承は未検証。DO初期化後の通常コード更新は別の排他制御付き経路を実装するまで禁止。
+
+## DO初期化後のコード更新（実環境未検証）
+- 通常のWorkerコード更新は新しいコード専用予約 reserve-code を使用し、データ公開と直列化する。公開リビジョン、catalogの元バイト列、全ファイルハッシュ、管理者の確定記録を維持し、配信版IDだけ更新する。既存設定・ヘッダー・Secretを基準版から継承。Assets bindingは明示的に type=assets を使用。
+- GET /api/preview/static/code-update/base で基準版を取得、POST /api/preview/static/code-update で単一のESMバンドルのBase64を送る。スーパー管理者のFirebaseトークンに加え、別管理の32バイト乱数のHMAC鍵 STATIC_CODE_UPDATE_KEY で署名が必須。管理用暗号鍵や一般鍵とは別に管理し、初回配信前の設定時にSecretとして投入する。ソースコードはDOに保存しない。署名対象は codeUpdateMessage の固定配列。実行者は信頼済みコードを用意すること（署名鍵保持者はWorker上で任意コードを実行できるため、アカウント管理者相当の権限）。バンドルのBase64上限2MiB。配信後の復旧は既存reconcileを使う。
+- 実環境APIの継承・DO binding・コード更新後のヘルス/JSON照合は未検証。通常のwrangler deployや外部の手動切替は禁止。新しいbinding追加・DO schema migrationはこの経路の対象外。ローカル実行CLIは別途追加する。

@@ -5,6 +5,8 @@ import { reserveStaticPublication, runStaticPublication, reconcileStaticPublicat
 import { MIGRATION_CONFIRMATION, publishInitialStaticMigration, verifyInitialStaticMigration } from "../static-initial-publication.mjs";
 import { prepareStaticCatalog } from "../static-data-catalog.mjs";
 import { reserveStaticDraft } from "../static-publication-status.mjs";
+import { readStaticCodeBase, publishStaticCode, codeUpdateMessage } from "../static-code-publication.mjs";
+import { preserveStaticCatalog } from "../static-data-catalog.mjs";
 
 const base = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };
 const next = { versionId: "00000000-0000-4000-8000-000000000003", deploymentId: "00000000-0000-4000-8000-000000000004" };
@@ -224,4 +226,114 @@ test("初回配信応答喪失時は通常更新と同様に照合だけで復�
   assert.equal(confirmed.revision, 8);
   assert.equal(creates(), 1);
   assert.equal((await verifyInitialStaticMigration(env, admin, 8, operations)).status, "verified");
+});
+
+
+const codeKey = Buffer.alloc(32, 19);
+const codeBundle = Buffer.from("export default {fetch(){return new Response('ok')}}").toString("base64");
+async function signCode(input) {
+  const key = await crypto.subtle.importKey("raw", codeKey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return { ...input, signature: Buffer.from(await crypto.subtle.sign("HMAC", key, codeUpdateMessage(input))).toString("hex") };
+}
+
+/** 既存のデータ公開を一度確定し、その後にコードだけを更新する環境を再現します。 */
+async function codeSetup() {
+  const { call, namespace } = setup();
+  const plan = await prepareStaticCatalog(undefined, undefined, 7, { "/data/players.json": '{"players":[]}' });
+  const assets = new Map(await Promise.all(Object.entries(plan.manifest).map(async ([path, entry]) =>
+    [path, Buffer.from(await plan.get(entry.hash), "base64").toString("utf8")])));
+  const env = { PUBLICATION_COORDINATOR: namespace, STATIC_CODE_UPDATE_KEY: codeKey.toString("base64"),
+    STATIC_ASSETS: { async fetch(request) {
+      const path = new URL(request.url).pathname;
+      return assets.has(path) ? new Response(assets.get(path)) : new Response(null, { status: 404 });
+    } },
+  };
+  await call("initialize", { revision: 7, active: base, "catalog-digest": plan["catalog-digest"] });
+  const admin = { uid: "super", role: "super-admin" };
+  const owner = "other-admin";
+  const dataReservation = (await call("reserve", { owner, token: tokenB, revision: 7, active: base })).reservation;
+  const dataInput = { owner, fence: dataReservation.fence };
+  await call("bind-target", { ...dataInput, "draft-target-id": "old-tournament" });
+  await call("start-upload", dataInput);
+  // 直近のデータ公開成功記録を持つ状態を作成します。
+  const dataPlan = await prepareStaticCatalog(env.STATIC_ASSETS, plan.catalog, 8, { "/data/players.json": '{"players":["new"]}' });
+  await call("prepare", { ...dataInput, prepared, "catalog-digest": dataPlan["catalog-digest"] });
+  await call("begin-activation", dataInput);
+  await call("complete", { ...dataInput, active: next });
+  for (const [path, entry] of Object.entries(dataPlan.manifest)) assets.set(path, Buffer.from(await dataPlan.get(entry.hash), "base64").toString("utf8"));
+  let active = next;
+  const newActive = { versionId: "00000000-0000-4000-8000-000000000071", deploymentId: "00000000-0000-4000-8000-000000000072" };
+  let creates = 0;
+  const operations = {
+    async active() { return active; },
+    async create(_config, preserved, revision, code) {
+      creates++;
+      assert.equal(code, codeBundle);
+      assert.equal(revision, 8);
+      assert.deepEqual(preserved.manifest, dataPlan.manifest);
+      for (const [path, entry] of Object.entries(preserved.manifest)) {
+        assert.equal(Buffer.from(await preserved.get(entry.hash), "base64").toString("utf8"), assets.get(path));
+      }
+      return { versionId: newActive.versionId, previousVersionId: active.versionId, previousDeploymentId: active.deploymentId };
+    },
+    async activate(_config, _prepared, _fetcher, beforeSwitch) { await beforeSwitch(); active = newActive; },
+  };
+  const input = await signCode({ ...await readStaticCodeBase(env, admin, operations), "update-token": tokenA, code: codeBundle });
+  return { call, env, admin, input, operations, assets, newActive, creates: () => creates, owner };
+}
+
+test("コード更新は全JSON・公開リビジョン・確定記録を維持し、署名済みの古い要求を再実行しない", async () => {
+  const { env, admin, input, operations, call, assets, newActive, creates, owner } = await codeSetup();
+  const before = await call("status");
+  const beforeReceipt = await call("status-for-owner", { owner });
+  const beforeAssets = new Map(assets);
+  const result = await publishStaticCode(env, admin, input, operations);
+  assert.equal(result.revision, 8);
+  assert.deepEqual(result.active, newActive);
+  assert.equal(result["catalog-digest"], before["catalog-digest"]);
+  assert.deepEqual(assets, beforeAssets);
+  const after = await call("status");
+  assert.deepEqual(after["last-receipt"], before["last-receipt"]);
+  assert.deepEqual((await call("status-for-owner", { owner })).receipt, beforeReceipt.receipt);
+  assert.equal(after.reservation, null);
+  await assert.rejects(() => publishStaticCode(env, admin, input, operations), { status: 409 });
+  assert.equal(creates(), 1);
+});
+
+test("不正署名・通常管理者・コード改変を拒否し、予約を取らない", async () => {
+  const { env, admin, input, operations, call, creates } = await codeSetup();
+  await assert.rejects(() => publishStaticCode(env, admin, { ...input, signature: "a".repeat(64) }, operations), { status: 403 });
+  await assert.rejects(() => publishStaticCode(env, admin, { ...input, code: Buffer.from("evil").toString("base64") }, operations), { status: 403 });
+  await assert.rejects(() => publishStaticCode(env, { uid: "normal", role: "admin" }, input, operations), { status: 403 });
+  assert.equal((await call("status")).reservation, null);
+  assert.equal(creates(), 0);
+});
+
+test("コード更新予約とデータ公開予約は同じトークンでも共用できない", async () => {
+  const { env, admin, input, operations, call } = await codeSetup();
+  const state = await call("status");
+  const args = { owner: admin.uid, token: input["update-token"], revision: state.revision, active: state.active,
+    "catalog-digest": state["catalog-digest"] };
+  const reserved = await call("reserve-code", args);
+  await assert.rejects(() => call("reserve", args), { status: 409 });
+  await assert.rejects(() => call("bind-proposal", { owner: admin.uid, fence: reserved.reservation.fence, "proposal-digest": "b".repeat(64) }), { status: 409 });
+  await assert.rejects(() => publishStaticCode(env, admin, input, operations), { status: 409 });
+  await call("release", { owner: admin.uid, fence: reserved.reservation.fence });
+  await call("reserve", args);
+  await assert.rejects(() => call("reserve-code", args), { status: 409 });
+});
+
+test("コード更新の応答喪失は実配信版の照合だけで復元し、データ版を増やさない", async () => {
+  const { env, admin, input, operations, call, creates } = await codeSetup();
+  const before = await call("status");
+  const failing = { ...operations, async activate(...args) { await operations.activate(...args); throw new Error("lost"); } };
+  await assert.rejects(() => publishStaticCode(env, admin, input, failing), { status: 503 });
+  const state = await call("status");
+  assert.equal(state.reservation.kind, "code");
+  assert.equal(state.reservation.phase, "activation");
+  const result = await reconcileStaticPublication(env.PUBLICATION_COORDINATOR, {}, operations);
+  assert.equal(result.revision, before.revision);
+  assert.deepEqual(result["last-receipt"], before["last-receipt"]);
+  assert.equal(result["catalog-digest"], before["catalog-digest"]);
+  assert.equal(creates(), 1);
 });

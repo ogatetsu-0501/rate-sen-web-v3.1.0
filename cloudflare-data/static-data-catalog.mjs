@@ -38,12 +38,33 @@ async function readAsset(assets, path) {
   return response.text();
 }
 
-export async function readStaticCatalog(assets, state) {
+async function readVerifiedCatalogText(assets, state) {
   const expected = state?.["catalog-digest"];
   if (typeof expected !== "string" || !DIGEST.test(expected)) throw new Error("静的データの移行が完了していません。");
   const text = await readAsset(assets, CATALOG_PATH);
   if (await digest(text) !== expected) throw new Error("確定済み静的データ一覧が一致しません。");
-  return validateCatalog(JSON.parse(text), state.revision);
+  return { catalog: validateCatalog(JSON.parse(text), state.revision), text };
+}
+
+export async function readStaticCatalog(assets, state) {
+  return (await readVerifiedCatalogText(assets, state)).catalog;
+}
+
+/** コード更新では元のcatalogを1バイトも変更せず、全ファイルを同じmanifestで再登録します。 */
+export async function preserveStaticCatalog(assets, state) {
+  const { catalog, text } = await readVerifiedCatalogText(assets, state);
+  const original = await encodeAsset(text);
+  const paths = new Map(Object.entries(catalog.manifest).map(([path, entry]) => [entry.hash, path]));
+  return {
+    catalog, "catalog-digest": state["catalog-digest"], manifest: { ...catalog.manifest, [CATALOG_PATH]: original.entry },
+    has(hash) { return hash === original.entry.hash || paths.has(hash); },
+    async get(hash) {
+      if (hash === original.entry.hash) return original.base64;
+      const path = paths.get(hash);
+      if (!path) throw new Error("静的データのハッシュが不正です。");
+      return (await readCatalogAsset(assets, catalog, path)).base64;
+    },
+  };
 }
 
 /** 必要なファイルだけ読み取り、確定済みハッシュとサイズを照合します。 */

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPreviewAssetVersion, activatePreviewAssetVersion } from "../static-assets-deployment.mjs";
+import { createPreviewAssetVersion, activatePreviewAssetVersion, createStaticCodeVersion } from "../static-assets-deployment.mjs";
 
 const config = { accountId: "a".repeat(32), apiToken: "mock-token" };
 const oldVersion = "00000000-0000-4000-8000-000000000001";
@@ -105,4 +105,31 @@ test("確定記録の保存に失敗したら外部切り替え要求を送信�
   }), /checkpoint failed/);
   assert.equal(mock.state.versionId, prepared.previousVersionId);
   assert.equal(mock.calls.filter(call => call.url.endsWith("/deployments") && call.options.method === "POST").length, 0);
+});
+
+
+test("コード更新で既存ヘッダー・設定・Secret継承・全データmanifestを維持する", async () => {
+  const mock = createMock();
+  mock.base.bindings.push({ name: "STATIC_ASSETS", type: "assets" },
+    ...["PUBLICATION_COORDINATOR", "STATIC_ADMIN_KEYS", "STATIC_CODE_UPDATE_KEY", "STATIC_MIGRATION_FREEZE"].map(name => ({ name })));
+  const code = Buffer.from("export default {}").toString("base64");
+  const manifest = { "/data/catalog.json": { hash: "a".repeat(32), size: 42 } };
+  const plan = { manifest, has: () => true, async get() { assert.fail("差分なしのため取得不要"); } };
+  const result = await createStaticCodeVersion(config, plan, 7, code, mock.fetcher);
+  assert.equal(result.previousVersionId, oldVersion);
+  const session = JSON.parse(mock.calls.find(call => call.url.endsWith("assets-upload-session")).options.body);
+  assert.deepEqual(session.manifest, manifest);
+  const body = JSON.parse(mock.calls.at(-1).options.body);
+  assert.equal(body.main_module, "entry.js");
+  assert.deepEqual(body.modules, [{ name: "entry.js", content_type: "application/javascript+module", content_base64: code }, mock.base.modules[1]]);
+  assert.deepEqual(body.assets.config, mock.base.assets.config);
+  assert.deepEqual(body.bindings.find(binding => binding.name === "STATIC_ASSETS"), { name: "STATIC_ASSETS", type: "assets" });
+  assert.deepEqual(body.bindings.find(binding => binding.name === "STATIC_CODE_UPDATE_KEY"), { name: "STATIC_CODE_UPDATE_KEY", type: "inherit", version_id: oldVersion });
+  assert.equal(mock.calls.some(call => call.url.endsWith("/deployments") && call.options.method === "POST"), false);
+});
+
+test("コード更新は署名鍵の継承設定がない版をアップロード前に拒否する", async () => {
+  const mock = createMock();
+  await assert.rejects(() => createStaticCodeVersion(config, { manifest: {} }, 7, "ZXhwb3J0IHt9", mock.fetcher), /不足/);
+  assert.equal(mock.calls.length, 2);
 });

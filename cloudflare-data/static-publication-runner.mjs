@@ -17,8 +17,12 @@ export async function runStaticPublication(namespace, config, reservation, asset
   let state = await callPublicationCoordinator(namespace, "start-upload", input);
   let activationStarted = false;
   try {
-    if (assets.catalog?.revision !== state.revision + 1) throw new CoordinatorError("静的データ一覧のリビジョンが不正です。");
-    const prepared = await operations.create(config, assets, state.revision + 1);
+    const isCode = reservation.kind === "code";
+    const nextRevision = state.revision + (isCode ? 0 : 1);
+    const sameKind = (state.reservation.kind === "code") === isCode;
+    const keepsCatalog = !isCode || assets["catalog-digest"] === state["catalog-digest"];
+    if (!sameKind || !keepsCatalog || assets.catalog?.revision !== nextRevision) throw new CoordinatorError("静的データ一覧のリビジョンまたはハッシュが不正です。");
+    const prepared = await operations.create(config, assets, nextRevision);
     state = await callPublicationCoordinator(namespace, "prepare", { ...input, prepared, "catalog-digest": assets["catalog-digest"] });
     await operations.activate(config, prepared, undefined, async () => {
       // 状態の書き込み応答が失われた場合も、切り替え要求を送らず照合待ちにします。
