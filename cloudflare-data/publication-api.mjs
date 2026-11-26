@@ -2,7 +2,7 @@ import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { validateRatingHistory } from "./rating-history.mjs";
 import { buildPreviewPublicCatalog } from "./build-public-files.mjs";
 import { snapshotCatalogEntry } from "./snapshot-catalog.mjs";
-import { validateSnapshot } from "./validate.mjs";
+import { validateSnapshot, toTournamentSnapshot } from "./validate.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
 
 const SNAPSHOT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -191,8 +191,19 @@ export async function preparePublication(bucket, admin, payload, loadKey) {
       "is-rating-participant": visibleIds.has(player["management-id"]),
     }));
   }
-  return stagePublication(bucket, expectedRevision, files, ids, {
-    "calculation-players": calculationPlayers, "rating-replay-history": history,
-    "snapshot-catalog": snapshots.map((snapshot, index) => snapshotCatalogEntry(ids[index], snapshot.tournament, snapshot.matches)),
+  // 旧全体公開の入力も確定時に新形式へ変換します。旧入力は移行元の原本として残します。
+  const nextIds = [];
+  const catalog = [];
+  for (const snapshot of snapshots) {
+    const local = toTournamentSnapshot(snapshot);
+    const id = crypto.randomUUID();
+    await bucket.put("preview/snapshots/" + id + ".json", JSON.stringify({
+      "schema-version": 1, "saved-by-uid": admin.uid, "saved-at": publication["generated-at"], snapshot: local,
+    }), { httpMetadata: { contentType: "application/json" } });
+    nextIds.push(id);
+    catalog.push(snapshotCatalogEntry(id, local.tournament, local.matches));
+  }
+  return stagePublication(bucket, expectedRevision, files, nextIds, {
+    "calculation-players": calculationPlayers, "rating-replay-history": history, "snapshot-catalog": catalog,
   });
 }

@@ -2,6 +2,7 @@ import { verifyFirebaseIdToken, assertWorkspaceAdmin } from "./auth.mjs";
 import { validateSnapshot, buildPreviewStatistics } from "./validate.mjs";
 import { assertGlobalPublisher, preparePublication, loadPublicationKey, PublicationRequestError } from "./publication-api.mjs";
 import { loadPublishedRatingHistory } from "./rating-history.mjs";
+import { migrateTournamentSnapshots } from "./migrate-tournament-snapshots.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
 import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "./tournament-proposals.mjs";
@@ -164,6 +165,10 @@ export default {
         const payload = await request.json();
         await releasePublicationReservation(env.TOURNAMENT_R2, admin.uid, payload?.token);
         return respond(request, env, { released: true });
+      }
+      if (url.pathname === "/api/preview/publications/migrate-snapshots" && request.method === "POST") {
+        const result = await migrateTournamentSnapshots(env.TOURNAMENT_R2, admin, await request.json());
+        return respond(request, env, result);
       }
       if (url.pathname === "/api/preview/publications" && request.method === "POST") {
         assertGlobalPublisher(admin);

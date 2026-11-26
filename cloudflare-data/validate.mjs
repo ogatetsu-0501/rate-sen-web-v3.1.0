@@ -98,3 +98,17 @@ export function buildPreviewStatistics(snapshot) {
   validateSnapshot(parsed);
   return JSON.stringify(parsed.statistics);
 }
+
+
+/** 移行入力だけ旧形式を受け付け、大会固有の保存内容を新形式に正規化します。 */
+export function toTournamentSnapshot(value) {
+  validateTournamentSnapshot(value);
+  const snapshot = {
+    version: 2, tournament: value.tournament, matches: value.matches,
+  };
+  for (const key of ["match-rating-basis", "rating-changes-by-match"]) {
+    if (Object.hasOwn(value, key)) snapshot[key] = value[key];
+  }
+  validateTournamentSnapshot(snapshot);
+  return snapshot;
+}

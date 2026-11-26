@@ -10,6 +10,7 @@ import { saveTournamentProposal, readTournamentProposal } from "../tournament-pr
 import { stagePublication } from "../publication-store.mjs";
 import { reservePublication } from "../publication-reservation.mjs";
 import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
+import { migrateTournamentSnapshots } from "../migrate-tournament-snapshots.mjs";
 import { collectTournamentStatisticsInput } from "../../packages/shared/src/statistics-input.mjs";
 import { stageNoticePublication } from "../scoped-notice-publication.mjs";
 import { buildTournamentAsset } from "../build-public-files.mjs";
@@ -750,4 +751,69 @@ test("旧版と大会専用版の混在候補から次回の大会更新を実�
   await stageTournamentPublication(bucket, admin, proposalId, nextInput, loadKey);
   assert.equal(objects.get(currentKey).revision, 3);
   assert.deepEqual(objects.get("preview/snapshots/" + base["snapshot-ids"][0] + ".json").snapshot, originals[0]);
+});
+
+
+test("既存公開の全大会を新形式へ変換し、公開ファイル・版・レート履歴を完全に維持する", async () => {
+  const { bucket, objects, base, originals, metrics } = setup();
+  const superAdmin = { uid: "super", role: "super-admin" };
+  const dry = await migrateTournamentSnapshots(bucket, superAdmin, { "expected-revision": 1, mode: "dry-run" });
+  assert.equal(dry["converted-count"], 3);
+  assert.ok(dry["after-bytes"] < dry["before-bytes"]);
+  assert.equal(metrics.puts, 0);
+  await assert.rejects(() => migrateTournamentSnapshots(bucket, admin, { "expected-revision": 1, mode: "apply" }), { status: 403 });
+  const result = await migrateTournamentSnapshots(bucket, superAdmin, { "expected-revision": 1, mode: "apply" });
+  assert.equal(result.status, "migrated");
+  const head = objects.get(currentKey);
+  assert.equal(head.revision, 1);
+  assert.equal(head["published-revision"], 1);
+  assert.equal(head.status, "published");
+  assert.equal(head["snapshot-migration-backup-key"], candidateKey);
+  assert.equal(head["candidate-key"], head["published-candidate-key"]);
+  const next = await hydrateDomainCandidate(bucket, objects.get(head["candidate-key"]));
+  assert.deepEqual(next.files, base.files);
+  assert.deepEqual(next["rating-replay-history"], base["rating-replay-history"]);
+  assert.deepEqual(next["calculation-players"], base["calculation-players"]);
+  for (const [index, id] of next["snapshot-ids"].entries()) {
+    const snapshot = objects.get("preview/snapshots/" + id + ".json").snapshot;
+    assert.equal(snapshot.version, 2);
+    assert.deepEqual(snapshot.tournament, originals[index].tournament);
+    assert.deepEqual(snapshot.matches, originals[index].matches);
+    assert.deepEqual(snapshot["rating-changes-by-match"], originals[index]["rating-changes-by-match"]);
+    assert.equal(Object.hasOwn(snapshot, "rating-state"), false);
+    assert.equal(Object.hasOwn(snapshot, "statistics"), false);
+    assert.deepEqual(objects.get("preview/snapshots/" + base["snapshot-ids"][index] + ".json").snapshot, originals[index]);
+  }
+  assert.equal(next["snapshot-catalog"].length, 3);
+  const writes = metrics.puts;
+  const repeated = await migrateTournamentSnapshots(bucket, superAdmin, { "expected-revision": 1, mode: "apply" });
+  assert.equal(repeated.status, "already-migrated");
+  assert.equal(metrics.puts, writes);
+  const scope = await loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true, compact: true, browserStatistics: true });
+  assert.equal(scope.revision, 1);
+  assert.equal(scope["statistics-input-mode"], "browser-v1");
+  assert.equal(scope.bundles.length, 2);
+});
+
+test("移行中の書き込み失敗では元の候補を維持し、最初から再実行できる", async () => {
+  const { bucket, objects } = setup();
+  const superAdmin = { uid: "super", role: "super-admin" };
+  const before = structuredClone(objects.get(currentKey));
+  const failing = { get: bucket.get, async put(key, value, options) {
+    if (key.startsWith("preview/publications/candidates/")) throw new Error("write interrupted");
+    return bucket.put(key, value, options);
+  } };
+  await assert.rejects(() => migrateTournamentSnapshots(failing, superAdmin, { "expected-revision": 1, mode: "apply" }), /interrupted/);
+  assert.deepEqual(objects.get(currentKey), before);
+  const result = await migrateTournamentSnapshots(bucket, superAdmin, { "expected-revision": 1, mode: "apply" });
+  assert.equal(result.status, "migrated");
+});
+
+test("他の公開予約中は移行しない", async () => {
+  const { bucket, objects } = setup();
+  const superAdmin = { uid: "super", role: "super-admin" };
+  const token = "00000000-0000-4000-8000-000000000099";
+  await reservePublication(bucket, admin.uid, { token, "expected-revision": 1 });
+  await assert.rejects(() => migrateTournamentSnapshots(bucket, superAdmin, { "expected-revision": 1, mode: "apply" }), { name: "PublicationBusyError" });
+  assert.equal(objects.get(currentKey)["candidate-key"], candidateKey);
 });

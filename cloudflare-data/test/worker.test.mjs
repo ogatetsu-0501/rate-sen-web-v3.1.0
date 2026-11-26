@@ -197,7 +197,12 @@ test("スーパー管理者は保存済み大会から公開候補を生成で�
       const text = storage.saved.get(key);
       return text ? { async text() { return text; } } : null;
     } }, JSON.parse(storage.saved.get(candidate["candidate-key"])));
-    assert.deepEqual(record["snapshot-ids"], [id]);
+    assert.equal(record["snapshot-ids"].length, 1);
+    assert.notEqual(record["snapshot-ids"][0], id);
+    const converted = JSON.parse(storage.saved.get("preview/snapshots/" + record["snapshot-ids"][0] + ".json")).snapshot;
+    assert.equal(converted.version, 2);
+    assert.equal(Object.hasOwn(converted, "rating-state"), false);
+    assert.equal(Object.hasOwn(converted, "statistics"), false);
     const players = JSON.parse(record.files["/data/players.json"]).players;
     assert.equal(Object.hasOwn(players[0], "login-id"), false);
     const conflict = await worker.fetch(new Request(base + "publications", {
