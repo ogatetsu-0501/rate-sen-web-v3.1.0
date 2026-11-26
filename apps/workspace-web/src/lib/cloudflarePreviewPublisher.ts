@@ -163,13 +163,14 @@ export async function deployCloudflarePreviewPublication(
     headers: { authorization: `Bearer ${idToken}`, "content-type": "application/json" },
     body: JSON.stringify({ revision }),
   });
+  await assertPublicationNotBusy(response);
   if (response.status === 409) throw new Error("公開処理が競合しています。公開状態を確認してください。");
   if (!response.ok && response.status !== 503) {
     throw new Error(`公開処理に失敗しました (HTTP ${response.status})。`);
   }
   const body = await response.json();
   if (!response.ok && !body?.status) {
-    throw new Error("プレビュー配信が無効、または配信設定を確認できません。");
+    throw new Error(typeof body?.error === "string" ? body.error : "プレビュー配信が無効、または配信設定を確認できません。");
   }
   const state = parseDeploymentStatus(body);
   if (state.revision !== revision) throw new Error("配信対象リビジョンが一致しません。");
