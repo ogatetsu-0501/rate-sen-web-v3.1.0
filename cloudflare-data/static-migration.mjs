@@ -9,6 +9,7 @@ import { sealAdminAsset } from "./static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "./static-data-catalog.mjs";
 import { ADMIN_PLAYERS_PATH, buildStaticPlayerMaster } from "./static-player-master.mjs";
 import { collectUsedPartIds } from "./static-master-publication.mjs";
+import { buildStaticBattleChanges } from "./static-battle-analysis.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -106,7 +107,7 @@ export async function buildStaticMigrationChanges(candidate, loadSnapshot, publi
 }
 
 /** 一括移行の準備だけを実行します。R2書き込み・デプロイ・DO初期化は行いません。 */
-export async function prepareR2StaticMigration(bucket, expectedRevision, publicKeys, adminKeys, loadPlayers) {
+export async function prepareR2StaticMigration(bucket, expectedRevision, publicKeys, adminKeys, loadPlayers, loadBattles) {
   const head = await readPublicationHead(bucket);
   const isPublished = head.status === "published" && head.revision === expectedRevision
     && head.record["published-revision"] === expectedRevision && !!head.candidateKey
@@ -126,11 +127,17 @@ export async function prepareR2StaticMigration(bucket, expectedRevision, publicK
   const players = await loadPlayers();
   result.changes[ADMIN_PLAYERS_PATH] = await buildStaticPlayerMaster(JSON.parse(candidate.files["/data/players.json"]),
     candidate["calculation-players"], players, adminKeys);
+  // 詳細対戦の全保存先を統合し、移行時にも投稿単位の新形式で復号照合します。
+  const battle = await loadBattles();
+  const battleChanges = await buildStaticBattleChanges(battle.batches, publicKeys);
+  Object.assign(result.changes, battleChanges);
   const prepared = await prepareStaticCatalog(undefined, undefined, expectedRevision, result.changes);
   // 読取中に公開・予約が変わった場合は最初からやり直します。
   const latest = await readPublicationHead(bucket);
   if (latest.etag !== head.etag || latest.candidateKey !== head.candidateKey) {
     throw new Error("移行元の公開状態が変更されました。");
   }
-  return { ...result, "player-count": players.length, prepared };
+  return { ...result, "player-count": players.length, "battle-count": battle.batches.length,
+    "battle-event-count": battle["event-count"], "battle-source-counts": battle.counts,
+    "battle-archive-present": battle["archive-present"], "battle-unindexed-count": battle["unindexed-count"], prepared };
 }

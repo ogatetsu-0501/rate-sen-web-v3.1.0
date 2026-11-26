@@ -5,6 +5,7 @@ import { loadPublishedRatingHistory } from "./rating-history.mjs";
 import { saveAnalysisBatch, loadAnalysisKeys } from "./battle-analysis-storage.mjs";
 import { migrateTournamentSnapshots } from "./migrate-tournament-snapshots.mjs";
 import { prepareR2StaticMigration } from "./static-migration.mjs";
+import { loadBattleMigrationSources, loadFirestoreMigrationBatches } from "./static-battle-migration.mjs";
 import { loadAdminKeyDocument } from "./static-admin-crypto.mjs";
 import { loadMigrationPlayers, readStaticAdminPlayers } from "./static-player-master.mjs";
 import { loadConfirmedStaticCatalog, readStaticAdminTournament, readStaticRatingHistory, readEditableStaticTournamentIds } from "./static-admin-read.mjs";
@@ -195,9 +196,14 @@ export default {
         const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
         const adminKeys = loadAdminKeyDocument(env, publicKeys);
         const result = await prepareR2StaticMigration(env.TOURNAMENT_R2, revision, publicKeys, adminKeys,
-          () => loadMigrationPlayers(admin, token, env.FIREBASE_PROJECT_ID));
+          () => loadMigrationPlayers(admin, token, env.FIREBASE_PROJECT_ID),
+          () => loadBattleMigrationSources(env.BATTLE_ANALYSIS_R2, publicKeys,
+            () => loadFirestoreMigrationBatches(admin, token, env.FIREBASE_PROJECT_ID)));
         return respond(request, env, { status: "dry-run", revision, "tournament-count": result["tournament-count"],
-          "player-count": result["player-count"], "file-count": Object.keys(result.prepared.manifest).length, "ready-for-cutover": false });
+          "player-count": result["player-count"], "file-count": Object.keys(result.prepared.manifest).length,
+          "battle-count": result["battle-count"], "battle-event-count": result["battle-event-count"],
+          "battle-source-counts": result["battle-source-counts"], "battle-archive-present": result["battle-archive-present"],
+          "battle-unindexed-count": result["battle-unindexed-count"], "ready-for-cutover": false });
       }
       if (url.pathname === "/api/preview/static/status" && request.method === "GET") {
         return respond(request, env, await loadStaticPublicationStatus(env, admin));

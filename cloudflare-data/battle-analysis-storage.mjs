@@ -91,15 +91,24 @@ async function readBatch(bucket, id, keys) {
   return decodeAnalysisBatch(await object.json(), id, keys);
 }
 
+/** 旧一括暗号化アーカイブと投稿別暗号化JSONの復号処理を共通化します。 */
+export async function decryptAnalysisPayload(data, keys) {
+  if (!hasFields(data, ["key-id", "iv", "ciphertext"])) throw new Error("暗号化形式が不正です。");
+  const key = await importKey(keys, data["key-id"]);
+  const iv = decode(data.iv);
+  const ciphertext = decode(data.ciphertext);
+  if (iv.length !== 12 || ciphertext.length < 16) throw new Error("暗号化形式が不正です。");
+  const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plaintext));
+}
+
 /** 共通の暗号化JSONを復号し、全シュートとバッチIDを照合します。 */
 export async function decodeAnalysisBatch(stored, id, keys) {
   try {
     const data = stored["private-data"];
     if (stored.version !== 1 || !hasFields(stored, ["version", "private-data"])
       || !hasFields(data, ["key-id", "iv", "ciphertext"])) throw new Error("version");
-    const key = await importKey(keys, data["key-id"]);
-    const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: decode(data.iv) }, key, decode(data.ciphertext));
-    const batch = validateAnalysisBatch(JSON.parse(new TextDecoder().decode(plaintext)), "", true);
+    const batch = validateAnalysisBatch(await decryptAnalysisPayload(data, keys), "", true);
     if (id !== batch["batch-id"]) throw new Error("id");
     return batch;
   } catch {

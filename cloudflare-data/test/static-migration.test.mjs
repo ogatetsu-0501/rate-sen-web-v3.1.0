@@ -128,15 +128,18 @@ test("dry-runはR2を更新せず、元データと公開番号を維持する",
   const { bucket, objects, master } = await setup();
   const before = structuredClone(objects);
   const loadPlayers = async () => master;
-  const result = await prepareR2StaticMigration(bucket, 7, publicKeys, adminKeys, loadPlayers);
+  const loadBattles = async () => ({ batches: [], counts: { firestore: 0 }, "event-count": 0, "archive-present": {}, "unindexed-count": 0 });
+  const result = await prepareR2StaticMigration(bucket, 7, publicKeys, adminKeys, loadPlayers, loadBattles);
   assert.equal(result["player-count"], 2);
+  assert.equal(result["battle-count"], 0);
+  assert.deepEqual(JSON.parse(result.changes["/data/battle-analysis/index.json"]), { version: 1, batches: [] });
   assert.equal(result.changes["/data/admin/players.json"].includes("匿名者の実名"), false);
   assert.equal(result["tournament-count"], 1);
   assert.equal(result.prepared.catalog.revision, 7);
   assert.deepEqual(objects, before);
-  await assert.rejects(() => prepareR2StaticMigration(bucket, 6, publicKeys, adminKeys, loadPlayers), /単一公開版/);
+  await assert.rejects(() => prepareR2StaticMigration(bucket, 6, publicKeys, adminKeys, loadPlayers, loadBattles), /単一公開版/);
   objects.get(currentKey).status = "staged";
-  await assert.rejects(() => prepareR2StaticMigration(bucket, 7, publicKeys, adminKeys, loadPlayers), /単一公開版/);
+  await assert.rejects(() => prepareR2StaticMigration(bucket, 7, publicKeys, adminKeys, loadPlayers, loadBattles), /単一公開版/);
 });
 
 test("公開JSON・レート履歴・公開選手の不一致を検出して停止する", async () => {

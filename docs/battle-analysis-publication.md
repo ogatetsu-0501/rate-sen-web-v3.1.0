@@ -91,3 +91,10 @@ Firebase Hostingの `VITE_DATA_SITE_BASE_URL` とは独立しています。Web�
 - Firebase署名と有効アカウントを検証するため、認証・暗号鍵のFirestore参照は残る。投稿コレクションはCloudflare版から参照しない。
 - 旧投稿はスーパー管理者限定POST /api/preview/battle-analysis/batches/import で元ID・所有者を保持して投入可能。Firestoreと旧R2の全件照合、移行用CLI、実環境の移行・照合は別途実施する。旧経路と新経路の同時書込による欠落を避けるため、切替前に旧投稿を停止して最終差分を移す。移行完了まで新環境変数を有効にしない。
 - 静的配信元のCORS許可・既存バケットの全オブジェクトに平文秘密情報がないことを確認する。r2.devは検証用途のみ、本番の静的配信方式は別途確定する。バケット公開設定や本番は未変更。
+
+
+## Static Assets移行時の全件照合
+- スーパー管理者専用 `POST /api/preview/static-migration/dry-run` に大会・選手・詳細対戦の全件移行検証を統合。
+- 旧R2 `data/battle-analysis/batches.json` (v1)、`data/battle-analysis/batches.v2.json` (v2)、`data/battle-analysis/v3/index.json` と投稿別原本、Firestore投稿を取得し、同一IDの完全一致だけ統合。v3一覧にない原本も回収し件数を報告する。
+- v2は投稿ごとの暗号文に完全なv1投稿が入る形式を検証する。実データの暗号化形式・オブジェクトキーが異なれば移行を中止し、実物に合わせて調整する。アーカイブ欠落は明示的に報告し、切替前にバックアップとの照合が必要。
+- 新形式の保存先は `/data/battle-analysis/index.json` と月別投稿JSON。旧R2のv3方式は移行元に限定する予定。dry-runはR2・Firestore・DO・配信へ書き込まない。
