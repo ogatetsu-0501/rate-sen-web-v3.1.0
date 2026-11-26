@@ -13,14 +13,14 @@ export function masterDraftContext(input, targetId) {
   return { "draft-token": token, "draft-target-id": targetId };
 }
 
-/** 自分の同一トークン・対象・基準版の確定済み候補または配信記録だけを返します。 */
+/** 固定トークン・対象・本人の一致を優先し、基準更新後も二重確定を防ぎます。 */
 export async function findMasterPublicationReceipt(bucket, admin, input, context) {
   const token = context["draft-token"];
   if (!token) return undefined;
   const head = await readPublicationHead(bucket);
   const record = head.record;
-  const expectedRevision = input["expected-revision"] + 1;
-  const matches = item => item?.revision === expectedRevision && item["draft-token"] === token
+  const matches = item => Number.isSafeInteger(item?.revision) && item.revision >= 1
+    && item["draft-token"] === token
     && item["draft-target-id"] === context["draft-target-id"];
   if (record?.["scoped-publisher-uid"] === admin.uid && matches(record)) {
     return { revision: head.revision, status: head.status, "published-revision": record["published-revision"] };

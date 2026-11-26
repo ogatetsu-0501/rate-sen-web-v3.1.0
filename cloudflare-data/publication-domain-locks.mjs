@@ -1,20 +1,20 @@
-import { PUBLICATION_DOMAINS, PublicationBusyError, PublicationConflictError, assertPublicationReservation, readDomainRevisions, readPublicationHead, updatePublicationState } from "./publication-store.mjs";
+import { PUBLICATION_DOMAINS, PUBLICATION_RESERVATION_MS, PublicationBusyError, PublicationConflictError, activePublicationDomainLocks, activePublicationReservation, assertPublicationReservation, readDomainRevisions, readPublicationHead, updatePublicationState } from "./publication-store.mjs";
 import { requiredPublicationDomains } from "./publication-domain-policy.mjs";
 
 const MAX_ATTEMPTS = 4;
 
 /** 複数系統の依存ロックも一つのETag更新で取得します。 */
-export function planDomainLock(head, domains, owner, token) {
+export function planDomainLock(head, domains, owner, token, expiresAt) {
   if (!Array.isArray(domains) || !domains.length || domains.some(domain => !PUBLICATION_DOMAINS.includes(domain))
     || typeof owner !== "string" || !owner || typeof token !== "string" || !token) {
     throw new Error("公開ロックの指定が不正です。");
   }
-  const locks = head.record?.["domain-locks"] ?? {};
+  const locks = activePublicationDomainLocks(head);
   const revisions = readDomainRevisions(head);
   const next = { ...locks };
   for (const domain of new Set(domains)) {
     if (Object.hasOwn(locks, domain)) throw new PublicationConflictError();
-    next[domain] = { owner, token, revision: revisions[domain] };
+    next[domain] = { owner, token, revision: revisions[domain], ...(expiresAt ? { "expires-at": expiresAt } : {}) };
   }
   return next;
 }
@@ -35,8 +35,10 @@ export async function acquireDomainLocks(bucket, domains, owner, token, expected
     if (!isPublished || !hasExpectedRevision) throw new PublicationConflictError();
     assertPublicationReservation(head, owner, reservationToken);
     // 公開処理は先着1件に統一します。独立系統でも後続は待機案内にします。
-    if (Object.keys(head.record?.["domain-locks"] ?? {}).length) throw new PublicationBusyError();
-    const locks = planDomainLock(head, domains, owner, token);
+    const now = Date.now();
+    if (Object.keys(activePublicationDomainLocks(head, now)).length) throw new PublicationBusyError();
+    const expiresAt = activePublicationReservation(head, now)?.["expires-at"] ?? now + PUBLICATION_RESERVATION_MS;
+    const locks = planDomainLock(head, domains, owner, token, expiresAt);
     try {
       return await updatePublicationState(bucket, head, { "domain-locks": locks });
     } catch (error) {

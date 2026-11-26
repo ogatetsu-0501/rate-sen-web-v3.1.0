@@ -64,6 +64,16 @@ export class PublicationBusyError extends PublicationConflictError {
   }
 }
 
+// 予約・Worker確定ロックは同じ最長保持時間を使用します。
+export const PUBLICATION_RESERVATION_MS = 15 * 60 * 1000;
+
+/** 期限を明示した確定ロックだけを失効扱いにします。移行前のロックは勝手に奪いません。 */
+export function activePublicationDomainLocks(head, now = Date.now()) {
+  const locks = head.record?.["domain-locks"] ?? {};
+  return Object.fromEntries(Object.entries(locks).filter(([, lock]) =>
+    !Number.isFinite(lock["expires-at"]) || lock["expires-at"] > now));
+}
+
 /** 有効期限を過ぎた予約は新規取得できます。古い予約トークンでの確定は拒否します。 */
 export function activePublicationReservation(head, now = Date.now()) {
   const reservation = head.record?.["publication-reservation"];
@@ -96,11 +106,11 @@ export async function readPublicationHead(bucket) {
 
 /** 確定対象のロックを照合し、成功時にだけ自分のロックを解除する計画を返します。 */
 function locksAfterStage(head, context) {
-  const locks = head.record?.["domain-locks"] ?? {};
+  const locks = activePublicationDomainLocks(head);
   const domains = context["updated-domains"] ?? PUBLICATION_DOMAINS;
   const lock = context["publication-lock"];
   if (!lock) {
-    if (domains.some(domain => Object.hasOwn(locks, domain))) throw new PublicationConflictError();
+    if (Object.keys(locks).length) throw new PublicationBusyError();
     return locks;
   }
 
@@ -210,8 +220,9 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
   await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, "parts-calculation-revision": partsCalculationRevision, "players-calculation-revision": playersCalculationRevision, "player-added-revisions": playerAddedRevisions, ...storedDomains, "asset-manifest": manifest, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
     httpMetadata: { contentType: "application/json" },
   });
-  // 候補生成中に予約期限を過ぎた場合も参照先を変更しません。
+  // 候補生成中に予約・確定ロックが失効した場合も参照先を変更しません。
   assertPublicationReservation(head, lock?.owner, lock?.reservationToken);
+  locksAfterStage(head, context);
   const onlyIf = head.etag ? { etagMatches: head.etag } : { etagDoesNotMatch: "*" };
   const updated = await bucket.put(CURRENT_KEY, JSON.stringify({
     revision,

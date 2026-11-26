@@ -54,15 +54,17 @@ export function buildMasterPublicationRequest(draft: StoredMasterDraft, previous
 
 /** 本人の固定下書きと一致する確定候補・配信記録だけを再利用します。 */
 export function resolveMasterPublicationRevision(draft: ActiveWorkspaceDraft, state: CloudflarePreviewDeploymentStatus): { revision: number; isPublished: boolean } | undefined {
-  const revision = draft.document["base-revision"] + 1;
+  const baseRevision = draft.document["base-revision"];
+  const canRecoverLaterRevision = !!draft["is-publishing"] && !!draft["commit-started"];
   const matches = (record: Pick<CloudflarePreviewDeploymentStatus, "revision" | "draft-token" | "draft-target-id">) =>
-    record.revision === revision && record["draft-token"] === draft.document["draft-token"]
+    (canRecoverLaterRevision ? record.revision > baseRevision : record.revision === baseRevision + 1)
+      && record["draft-token"] === draft.document["draft-token"]
       && record["draft-target-id"] === draft["target-id"];
   const receipt = state["published-draft-receipt"];
-  if (receipt && matches(receipt) && state["published-revision"] >= revision) return { revision, isPublished: true };
+  if (receipt && matches(receipt) && state["published-revision"] >= receipt.revision) return { revision: receipt.revision, isPublished: true };
   if (!matches(state)) return undefined;
-  const isPublished = state.status === "published" && state["published-revision"] === revision;
-  return { revision, isPublished };
+  const isPublished = state.status === "published" && state["published-revision"] === state.revision;
+  return { revision: state.revision, isPublished };
 }
 
 

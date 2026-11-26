@@ -189,3 +189,22 @@ test("期限切れ予約は再取得でき、古い処理は確定も解除も�
   await releasePublicationReservation(bucket, "b", secondToken);
   assert.equal((await readPublicationHead(bucket)).record["publication-reservation"], null);
 });
+
+
+test("Worker確定途中の異常終了も期限後に予約を再取得できる", async () => {
+  const bucket = await publishedBucket();
+  const now = Date.now();
+  await reservePublication(bucket, "a", { token: firstToken, "expected-revision": 1 }, now);
+  await acquireDomainLocks(bucket, ["players"], "a", "old-worker", 1, firstToken);
+  await releasePublicationReservation(bucket, "a", firstToken);
+  assert.equal((await readPublicationHead(bucket)).record["publication-reservation"].token, firstToken);
+  await reservePublication(bucket, "b", { token: secondToken, "expected-revision": 1 }, now + PUBLICATION_RESERVATION_MS + 1);
+  const head = await readPublicationHead(bucket);
+  assert.deepEqual(head.record["domain-locks"], {});
+  await assert.rejects(() => stagePublication(bucket, 1, createFiles(2), [], {
+    "updated-domains": ["players"],
+    "publication-lock": { owner: "a", token: "old-worker", domains: ["players"], reservationToken: firstToken },
+  }), PublicationBusyError);
+  await releaseDomainLocks(bucket, "a", "old-worker");
+  assert.equal((await readPublicationHead(bucket)).record["publication-reservation"].token, secondToken);
+});

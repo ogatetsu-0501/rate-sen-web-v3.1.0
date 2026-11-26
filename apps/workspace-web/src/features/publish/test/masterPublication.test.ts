@@ -49,6 +49,13 @@ describe("マスター公開の固定下書き", () => {
     expect(resolveMasterPublicationRevision(draft, { ...state, revision: 5 })).toBeUndefined();
   });
 
+  it("基準を変更して確定した場合も固定トークンで復旧する", () => {
+    const locked = { ...draft, "is-publishing": true, "commit-started": true };
+    expect(resolveMasterPublicationRevision(locked, { ...state, revision: 7, "published-revision": 6 })).toEqual({ revision: 7, isPublished: false });
+    expect(resolveMasterPublicationRevision(locked, { ...state, revision: 7, status: "published", "published-revision": 7 })).toEqual({ revision: 7, isPublished: true });
+    expect(resolveMasterPublicationRevision(locked, { ...state, revision: 3 })).toBeUndefined();
+  });
+
   it("後続の公開後も一致する本人の配信済み記録で復旧する", () => {
     expect(resolveMasterPublicationRevision(draft, { ...state, revision: 5, status: "published", "published-revision": 5,
       "draft-token": "other", "published-draft-receipt": { revision: 4, "draft-token": document["draft-token"], "draft-target-id": "notice-1" } }))

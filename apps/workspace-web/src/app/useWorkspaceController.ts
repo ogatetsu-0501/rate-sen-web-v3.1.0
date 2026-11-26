@@ -1374,8 +1374,21 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         // 先行公開中なら、Firestoreの選手原本や固定下書きに触れずに停止します。
         reservationToken = crypto.randomUUID();
         reservationAuthToken = token;
-        await reserveCloudflarePublication(baseUrl, token, revision, reservationToken);
+        const isRecovering = !!active["is-publishing"] && !!active["commit-started"];
+        const expectedRevision = isRecovering ? state.revision : revision;
+        if (expectedRevision < revision) throw new Error("公開基準が不正です。");
+        await reserveCloudflarePublication(baseUrl, token, expectedRevision, reservationToken);
         const previousParts = kind === "parts-drafts" ? await loadPublishedPartsData() : undefined;
+        // 確定開始後は下書き・選手原本のトークンを変更しません。別の公開が先行した場合も対象を照合します。
+        if (isRecovering && expectedRevision > revision && kind !== "player-drafts") {
+          const published = await loadInitialPublishedWorkspaceData(ensurePrivateDataKeyDocument);
+          if (published.state !== "ready" || published.data["cloudflare-preview-revision"] !== expectedRevision) {
+            throw new Error("最新の公開基準を確認できません。");
+          }
+          const parts = previousParts ?? await loadPublishedPartsData();
+          const targetKey = await draftTargetKey({ kind, id, base: { revision: expectedRevision, data: published.data, parts } });
+          if (targetKey !== draft.document["base-target-key"]) throw new Error("同じ編集対象が変更されています。一時保存は保持しています。");
+        }
         // ロック取得前に独立公開の対象外の変更を拒否します。
         const input = buildMasterPublicationRequest(draft, previousParts);
         if (active["is-publishing"]) {
@@ -1414,6 +1427,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         if (kind === "player-drafts" && active["commit-started"]) await commitPlayerMasterDraft({ access, draft: fixed });
         setStatus("一時保存したマスターをR2へ確定しています…");
         input["reservation-token"] = reservationToken;
+        input["expected-revision"] = expectedRevision;
         const result = await stageScopedMasterPublication(baseUrl, token, input);
         nextRevision = result.revision;
         isPublished = result.status === "published" && result["published-revision"] === nextRevision;

@@ -1,8 +1,8 @@
-import { PublicationBusyError, PublicationConflictError, activePublicationReservation, readPublicationHead, updatePublicationState } from "./publication-store.mjs";
+import { PUBLICATION_RESERVATION_MS, PublicationBusyError, PublicationConflictError, activePublicationDomainLocks, activePublicationReservation, readPublicationHead, updatePublicationState } from "./publication-store.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
 
 // ブラウザが異常終了しても、永久に公開できなくなることを防ぎます。
-export const PUBLICATION_RESERVATION_MS = 15 * 60 * 1000;
+export { PUBLICATION_RESERVATION_MS };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function validateToken(token) {
@@ -17,8 +17,9 @@ export async function reservePublication(bucket, owner, input, now = Date.now())
   if (!Number.isSafeInteger(revision) || revision < 1) throw new PublicationRequestError("公開基準が不正です。");
   const head = await readPublicationHead(bucket);
   const current = activePublicationReservation(head, now);
+  const locks = activePublicationDomainLocks(head, now);
   if (head.status !== "published" || head.record?.["published-revision"] !== head.revision
-    || Object.keys(head.record?.["domain-locks"] ?? {}).length) throw new PublicationBusyError();
+    || Object.keys(locks).length) throw new PublicationBusyError();
   if (current) {
     if (current.owner !== owner || current.token !== token) throw new PublicationBusyError();
     if (head.revision !== revision) throw new PublicationConflictError();
@@ -27,7 +28,8 @@ export async function reservePublication(bucket, owner, input, now = Date.now())
   if (head.revision !== revision) throw new PublicationConflictError();
   const reservation = { owner, token, "expires-at": now + PUBLICATION_RESERVATION_MS };
   try {
-    await updatePublicationState(bucket, head, { "publication-reservation": reservation });
+    // 期限切れロックの除去と次の予約を一つのETag更新で実行します。
+    await updatePublicationState(bucket, head, { "publication-reservation": reservation, "domain-locks": locks });
   } catch (error) {
     if (error instanceof PublicationConflictError) throw new PublicationBusyError();
     throw error;
@@ -41,5 +43,7 @@ export async function releasePublicationReservation(bucket, owner, token) {
   const head = await readPublicationHead(bucket);
   const current = head.record?.["publication-reservation"];
   if (current?.owner !== owner || current.token !== token) return;
+  // 通信応答を失っても、Worker確定中の予約はブラウザから解放させません。
+  if (Object.keys(activePublicationDomainLocks(head)).length) return;
   await updatePublicationState(bucket, head, { "publication-reservation": null });
 }
