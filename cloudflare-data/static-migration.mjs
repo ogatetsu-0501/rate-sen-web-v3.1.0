@@ -7,6 +7,7 @@ import { acceptPreparedTournamentAsset } from "./build-public-files.mjs";
 import { buildStaticTournamentAsset } from "../packages/shared/src/tournament-asset.mjs";
 import { sealAdminAsset } from "./static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "./static-data-catalog.mjs";
+import { ADMIN_PLAYERS_PATH, buildStaticPlayerMaster } from "./static-player-master.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -103,7 +104,7 @@ export async function buildStaticMigrationChanges(candidate, loadSnapshot, publi
 }
 
 /** 一括移行の準備だけを実行します。R2書き込み・デプロイ・DO初期化は行いません。 */
-export async function prepareR2StaticMigration(bucket, expectedRevision, publicKeys, adminKeys) {
+export async function prepareR2StaticMigration(bucket, expectedRevision, publicKeys, adminKeys, loadPlayers) {
   const head = await readPublicationHead(bucket);
   const isPublished = head.status === "published" && head.revision === expectedRevision
     && head.record["published-revision"] === expectedRevision && !!head.candidateKey
@@ -119,11 +120,15 @@ export async function prepareR2StaticMigration(bucket, expectedRevision, publicK
     if (!object) throw new Error("大会原本が不足しています。");
     return (await object.json()).snapshot;
   }, publicKeys, adminKeys);
+  // 全選手を確定候補と突き合わせるため、未公開追加・表示変更も見逃さず停止します。
+  const players = await loadPlayers();
+  result.changes[ADMIN_PLAYERS_PATH] = await buildStaticPlayerMaster(JSON.parse(candidate.files["/data/players.json"]),
+    candidate["calculation-players"], players, adminKeys);
   const prepared = await prepareStaticCatalog(undefined, undefined, expectedRevision, result.changes);
   // 読取中に公開・予約が変わった場合は最初からやり直します。
   const latest = await readPublicationHead(bucket);
   if (latest.etag !== head.etag || latest.candidateKey !== head.candidateKey) {
     throw new Error("移行元の公開状態が変更されました。");
   }
-  return { ...result, prepared };
+  return { ...result, "player-count": players.length, prepared };
 }

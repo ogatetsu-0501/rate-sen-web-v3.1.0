@@ -1,0 +1,94 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ADMIN_PLAYERS_PATH, loadMigrationPlayers, buildStaticPlayerMaster, readStaticAdminPlayers } from "../static-player-master.mjs";
+import { openAdminAsset } from "../static-admin-crypto.mjs";
+import { prepareStaticCatalog } from "../static-data-catalog.mjs";
+
+const keys = { "active-key-id": "admin", keys: { admin: Buffer.alloc(32, 11).toString("base64") } };
+const owner = { uid: "owner", role: "admin" };
+const superAdmin = { uid: "super", role: "super-admin" };
+const players = [
+  { "management-id": "0001", "created-by-uid": "owner", "player-name": "匿名者の本名",
+    "is-anonymous": true, "login-id": "secret-login", "firebase-uid": "private-uid",
+    "is-active": true, "is-rating-participant": true, "is-login-enabled": true,
+    "created-at": "2026-11-01T00:00:00Z", "updated-at": "2026-11-01T00:00:00Z" },
+  { "management-id": "0002", "created-by-uid": "other", "player-name": "公開選手",
+    "is-anonymous": false, "login-id": "other-login", "firebase-uid": "other-uid",
+    "is-active": false, "is-rating-participant": false, "is-login-enabled": false,
+    "created-at": "2026-11-01T00:00:00Z", "updated-at": "2026-11-01T00:00:00Z" },
+];
+const publicData = { version: 1, players: [
+  { "player-id": "0001", "public-name": "ユーザー001", "is-active": true },
+  { "player-id": "0002", "public-name": "公開選手", "is-active": false },
+] };
+const calculation = players.map(player => ({
+  "management-id": player["management-id"], "created-at": player["created-at"],
+  "is-rating-participant": player["is-rating-participant"],
+}));
+
+// REST APIで返るFirestore値を再現し、外部サービスを変更しません。
+function firestoreDocument(player) {
+  return { name: "projects/test/databases/(default)/documents/players/" + player["management-id"],
+    fields: Object.fromEntries(Object.entries(player).map(([key, value]) => [key,
+      typeof value === "boolean" ? { booleanValue: value } : { stringValue: value }])) };
+}
+
+test("スーパー管理者のみ全選手をページ取得でき、必要項目だけ要求する", async () => {
+  let calls = 0;
+  const fetcher = async (url, options) => {
+    const parsed = new URL(url);
+    assert.equal(parsed.hostname, "firestore.googleapis.com");
+    assert.equal(options.headers.authorization, "Bearer token");
+    assert.equal(options.redirect, "error");
+    assert.ok(parsed.searchParams.getAll("mask.fieldPaths").includes("`player-name`"));
+    assert.equal(parsed.searchParams.get("pageToken"), calls ? "next" : null);
+    const document = firestoreDocument(players[calls++]);
+    return Response.json({ documents: [document], ...(calls === 1 ? { nextPageToken: "next" } : {}) });
+  };
+  await assert.rejects(() => loadMigrationPlayers(owner, "token", "test", fetcher), { status: 403 });
+  assert.equal(calls, 0);
+  assert.deepEqual(await loadMigrationPlayers(superAdmin, "token", "test", fetcher), players);
+  assert.equal(calls, 2);
+});
+
+test("匿名者の本名・ログイン属性を管理専用暗号文として保持する", async () => {
+  const text = await buildStaticPlayerMaster(publicData, calculation, players, keys);
+  assert.equal(text.includes("匿名者の本名"), false);
+  assert.equal(text.includes("secret-login"), false);
+  assert.equal(text.includes("private-uid"), false);
+  assert.deepEqual(await openAdminAsset(ADMIN_PLAYERS_PATH, text, keys), { version: 1, players });
+  const prepared = await prepareStaticCatalog(undefined, undefined, 1, { [ADMIN_PLAYERS_PATH]: text });
+  const assets = { async fetch(request) {
+    assert.equal(new URL(request.url).pathname, ADMIN_PLAYERS_PATH);
+    return new Response(text);
+  } };
+  const result = await readStaticAdminPlayers(assets, prepared.catalog, owner, keys);
+  assert.deepEqual(result[0], players[0]);
+  assert.equal(result[1]["player-name"], "公開選手");
+  assert.equal(Object.hasOwn(result[1], "login-id"), false);
+  assert.equal(Object.hasOwn(result[1], "firebase-uid"), false);
+  assert.deepEqual(await readStaticAdminPlayers(assets, prepared.catalog, superAdmin, keys), players);
+  await assert.rejects(() => readStaticAdminPlayers(assets, prepared.catalog, { uid: "owner", role: "user" }, keys), { status: 403 });
+});
+
+test("未公開の追加・匿名名不一致・計算属性変更を拒否する", async () => {
+  const extra = { ...players[0], "management-id": "0003" };
+  await assert.rejects(() => buildStaticPlayerMaster(publicData, calculation, players.concat(extra), keys), /一致/);
+  const leaked = structuredClone(publicData);
+  leaked.players[0]["public-name"] = players[0]["player-name"];
+  await assert.rejects(() => buildStaticPlayerMaster(leaked, calculation, players, keys), /一致/);
+  const changed = structuredClone(calculation);
+  changed[0]["is-rating-participant"] = false;
+  await assert.rejects(() => buildStaticPlayerMaster(publicData, changed, players, keys), /一致/);
+});
+
+test("不正な選手文書・重複ページ・欠損した日時は移行を止める", async () => {
+  const wrong = firestoreDocument(players[0]);
+  wrong.name = wrong.name.replace("0001", "0009");
+  await assert.rejects(() => loadMigrationPlayers(superAdmin, "token", "test", async () => Response.json({ documents: [wrong] })), /ID/);
+  const missing = firestoreDocument(players[0]);
+  delete missing.fields["created-at"];
+  await assert.rejects(() => loadMigrationPlayers(superAdmin, "token", "test", async () => Response.json({ documents: [missing] })), /必須項目/);
+  const repeated = async () => Response.json({ documents: [firestoreDocument(players[0])], nextPageToken: "same" });
+  await assert.rejects(() => loadMigrationPlayers(superAdmin, "token", "test", repeated), /重複/);
+});

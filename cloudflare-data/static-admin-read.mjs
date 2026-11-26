@@ -3,6 +3,7 @@ import { openAdminAsset } from "./static-admin-crypto.mjs";
 import { callPublicationCoordinator } from "./static-publication-coordinator.mjs";
 import { validateTournamentSnapshot } from "./validate.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
+import { validStates } from "./rating-history.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
@@ -31,4 +32,16 @@ export async function readStaticAdminTournament(assets, catalog, admin, id, keys
   const canRead = admin.role === "super-admin" || (admin.role === "admin" && (isOwner || isCoManager));
   if (!canRead) throw new PublicationRequestError("大会原本の閲覧権限がありません。", 403);
   return snapshot;
+}
+
+/** 既存管理者向けレート履歴APIと同じ閲覧範囲で、確定済み静的履歴を読みます。 */
+export async function readStaticRatingHistory(assets, catalog, admin, keys) {
+  if (!admin.uid || !["admin", "super-admin"].includes(admin.role)) throw new PublicationRequestError("レート履歴の閲覧権限がありません。", 403);
+  const path = "/data/admin/rating-history.json";
+  const { text } = await readCatalogAsset(assets, catalog, path);
+  const history = await openAdminAsset(path, text, keys);
+  const valid = history?.version === 1 && Array.isArray(history.resets) && Array.isArray(history.checkpoints)
+    && history.checkpoints.every(checkpoint => typeof checkpoint?.["event-key"] === "string" && validStates(checkpoint.players));
+  if (!valid) throw new PublicationRequestError("確定レート履歴が不正です。", 503);
+  return { revision: catalog.revision, history };
 }

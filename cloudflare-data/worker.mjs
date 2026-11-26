@@ -6,6 +6,9 @@ import { saveAnalysisBatch, loadAnalysisKeys } from "./battle-analysis-storage.m
 import { migrateTournamentSnapshots } from "./migrate-tournament-snapshots.mjs";
 import { prepareR2StaticMigration } from "./static-migration.mjs";
 import { loadAdminKeyDocument } from "./static-admin-crypto.mjs";
+import { loadMigrationPlayers, readStaticAdminPlayers } from "./static-player-master.mjs";
+import { loadConfirmedStaticCatalog, readStaticAdminTournament, readStaticRatingHistory } from "./static-admin-read.mjs";
+import { CoordinatorError } from "./static-publication-coordinator.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
 import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "./tournament-proposals.mjs";
@@ -165,9 +168,29 @@ export default {
         if (!Number.isSafeInteger(revision) || revision < 1) throw new PublicationRequestError("基準公開リビジョンが不正です。");
         const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
         const adminKeys = loadAdminKeyDocument(env, publicKeys);
-        const result = await prepareR2StaticMigration(env.TOURNAMENT_R2, revision, publicKeys, adminKeys);
+        const result = await prepareR2StaticMigration(env.TOURNAMENT_R2, revision, publicKeys, adminKeys,
+          () => loadMigrationPlayers(admin, token, env.FIREBASE_PROJECT_ID));
         return respond(request, env, { status: "dry-run", revision, "tournament-count": result["tournament-count"],
-          "file-count": Object.keys(result.prepared.manifest).length, "ready-for-cutover": false });
+          "player-count": result["player-count"], "file-count": Object.keys(result.prepared.manifest).length, "ready-for-cutover": false });
+      }
+      // 新形式は専用URLでのみ取得します。未移行の場合は旧R2へフォールバックしません。
+      const staticTournament = /^\/api\/preview\/static\/tournaments\/([a-zA-Z0-9_-]{1,128})$/.exec(url.pathname);
+      const isStaticPlayers = url.pathname === "/api/preview/static/players";
+      const isStaticHistory = url.pathname === "/api/preview/static/rating-history";
+      if ((staticTournament || isStaticPlayers || isStaticHistory) && request.method === "GET") {
+        const rawRevision = url.searchParams.get("revision");
+        const revision = Number(rawRevision);
+        const valid = !!rawRevision && /^\d+$/.test(rawRevision) && Number.isSafeInteger(revision) && revision >= 1;
+        if (!valid) throw new PublicationRequestError("基準公開リビジョンが不正です。");
+        const catalog = await loadConfirmedStaticCatalog(env, revision);
+        const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
+        const keys = loadAdminKeyDocument(env, publicKeys);
+        if (isStaticPlayers) {
+          const players = await readStaticAdminPlayers(env.STATIC_ASSETS, catalog, admin, keys);
+          return respond(request, env, { revision, players });
+        }
+        if (isStaticHistory) return respond(request, env, await readStaticRatingHistory(env.STATIC_ASSETS, catalog, admin, keys));
+        return respond(request, env, await readStaticAdminTournament(env.STATIC_ASSETS, catalog, admin, staticTournament[1], keys));
       }
       // 認証済み管理者は公開済み版の計算履歴を取得できます。
       // 保存途中の候補を公開版として誤取得しないようリビジョンを指定します。
@@ -325,7 +348,7 @@ export default {
       if (error instanceof PublicationConflictError) {
         return respond(request, env, { error: error.message }, 409);
       }
-      if (error instanceof PublicationRequestError) {
+      if (error instanceof PublicationRequestError || error instanceof CoordinatorError) {
         return respond(request, env, { error: error.message }, error.status);
       }
       const isSyntaxError = error instanceof SyntaxError;
