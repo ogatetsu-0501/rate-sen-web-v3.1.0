@@ -157,6 +157,22 @@ export async function buildTournamentAsset(snapshot, keyDocument) {
   return assembleTournamentAsset(snapshot, encrypted);
 }
 
+/** Static Assets版の一般用鍵には、運営権限や管理専用フラグを含めません。
+ * Firebase版・旧Cloudflare版の生成処理は移行完了まで変更しません。
+ */
+export function buildStaticPrivateData(snapshot) {
+  const data = buildPrivateData(snapshot);
+  for (const field of ["created-by-uid", "owner-uid", "manager-uids", "grants-next-placement-rating-protection"]) {
+    delete data[field];
+  }
+  return data;
+}
+
+export async function buildStaticTournamentAsset(snapshot, keyDocument) {
+  const encrypted = await encryptJson(buildStaticPrivateData(snapshot), keyDocument);
+  return assembleTournamentAsset(snapshot, encrypted);
+}
+
 /** 共通の公開項目と暗号化済み詳細から大会ファイルを組み立てます。 */
 export function assembleTournamentAsset(snapshot, encrypted) {
   const tournament = snapshot.tournament;

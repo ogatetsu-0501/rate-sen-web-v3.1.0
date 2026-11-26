@@ -569,3 +569,5 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - 本番・実データ未変更。DOの実Cloudflare環境検証と移行は未実施。
 
 - Static Assets正本用のcatalog.jsonを追加。全パス・Cloudflareハッシュ・サイズを管理し、catalog自身のSHA-256だけをDOに保存して実配信版と照合する。変更パスだけハッシュ計算し、未変更ファイルは参照を維持。Cloudflareから要求された場合のみ旧ファイルを取得して再照合する。管理用JSONは /data/admin/ 以下に分離し、Worker secret STATIC_ADMIN_KEYS（{"active-key-id":"admin-v1","keys":{"admin-v1":"32バイトのBase64鍵"}}）でAES-GCM暗号化、パスをAADに使用。一般鍵とのID・鍵本体重複を拒否。鍵は管理者ブラウザにも渡さない。通常API・移行の接続、一般公開用大会JSONから運営情報を取り除く処理は別途必要。従来APIの本番動作・Firestore rulesは未変更。
+
+- R2確定済み大会のStatic Assets変換処理とスーパー管理者専用 dry-run API `/api/preview/static-migration/dry-run`（POST expected-revision）を追加。旧公開JSONの公開部分・暗号化領域を原本と照合し、管理権限・運営フラグを一般用暗号化領域から除外。大会原本、履歴、計算属性、統計入力は管理用暗号化JSONとして別保存できる形式へ変換。既存公開レート・統計・マスター・大会一覧は維持。管理用大会原本の読み取り関数は所有者・共同管理者・スーパー管理者のみに制限するが通常APIへの接続は未実施。dry-runは件数のみ返し、R2・DO・配信に一切書き込まない。選手の本名等のFirestore原本と詳細対戦の移行、通常公開APIの接続、実環境の検証が残るため切替不可。

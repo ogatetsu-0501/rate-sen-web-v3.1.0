@@ -4,6 +4,8 @@ import { assertGlobalPublisher, preparePublication, loadPublicationKey, Publicat
 import { loadPublishedRatingHistory } from "./rating-history.mjs";
 import { saveAnalysisBatch, loadAnalysisKeys } from "./battle-analysis-storage.mjs";
 import { migrateTournamentSnapshots } from "./migrate-tournament-snapshots.mjs";
+import { prepareR2StaticMigration } from "./static-migration.mjs";
+import { loadAdminKeyDocument } from "./static-admin-crypto.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
 import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "./tournament-proposals.mjs";
@@ -155,6 +157,18 @@ export default {
         return respond(request, env, { error: "APIが見つかりません。" }, 404);
       }
       const { admin, token } = await authenticate(request, env);
+      // 移行確認専用。全件照合・暗号化の検証結果だけを返し、実データは更新しません。
+      if (url.pathname === "/api/preview/static-migration/dry-run" && request.method === "POST") {
+        assertGlobalPublisher(admin);
+        const input = await request.json();
+        const revision = input?.["expected-revision"];
+        if (!Number.isSafeInteger(revision) || revision < 1) throw new PublicationRequestError("基準公開リビジョンが不正です。");
+        const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
+        const adminKeys = loadAdminKeyDocument(env, publicKeys);
+        const result = await prepareR2StaticMigration(env.TOURNAMENT_R2, revision, publicKeys, adminKeys);
+        return respond(request, env, { status: "dry-run", revision, "tournament-count": result["tournament-count"],
+          "file-count": Object.keys(result.prepared.manifest).length, "ready-for-cutover": false });
+      }
       // 認証済み管理者は公開済み版の計算履歴を取得できます。
       // 保存途中の候補を公開版として誤取得しないようリビジョンを指定します。
       if (url.pathname === "/api/preview/rating-history" && request.method === "GET") {
