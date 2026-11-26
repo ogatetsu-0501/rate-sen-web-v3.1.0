@@ -18,7 +18,7 @@ export async function loadCommittedPlayer(token, projectId, id, fetcher = fetch)
   const endpoint = "https://firestore.googleapis.com/v1/projects/" + encodeURIComponent(projectId)
     + "/databases/(default)/documents/players/" + encodeURIComponent(id);
   const mask = new URLSearchParams();
-  for (const field of ["management-id", "created-by-uid", "player-name", "is-anonymous", "is-active", "is-rating-participant", "created-at"]) {
+  for (const field of ["management-id", "created-by-uid", "player-name", "is-anonymous", "is-active", "is-rating-participant", "created-at", "publication-draft-token"]) {
     mask.append("mask.fieldPaths", "`" + field + "`");
   }
   const response = await fetcher(endpoint + "?" + mask, { headers: { authorization: "Bearer " + token } });
@@ -32,6 +32,7 @@ export async function loadCommittedPlayer(token, projectId, id, fetcher = fetch)
     "is-active": fields?.["is-active"]?.booleanValue ?? true,
     "is-rating-participant": fields?.["is-rating-participant"]?.booleanValue ?? true,
     "created-at": fields?.["created-at"]?.stringValue,
+    "publication-draft-token": fields?.["publication-draft-token"]?.stringValue,
   };
 }
 
@@ -84,6 +85,11 @@ async function stagePlayerPublication(bucket, admin, input, loadPlayer, isAdditi
     const player = await loadPlayer(id);
     const canEdit = admin.role === "super-admin" || (!!player?.["created-by-uid"] && player["created-by-uid"] === admin.uid);
     if (!canEdit) throw new PublicationRequestError("この選手の編集権限がありません。", 403);
+    // 新管理画面からの申請は、Firestoreで確定した同じトークンに限定します。
+    const token = draftContext["draft-token"];
+    if (token && player?.["publication-draft-token"] !== token) {
+      throw new PublicationRequestError("確定選手と一時保存トークンが一致しません。", 409);
+    }
     const hasValidPlayer = player?.["management-id"] === id
       && typeof player["player-name"] === "string" && !!player["player-name"].trim()
       && typeof player["is-anonymous"] === "boolean" && typeof player["is-active"] === "boolean"

@@ -37,6 +37,7 @@ import { deployCloudflarePreviewPublication, loadCloudflarePreviewDeploymentStat
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase";
 
 import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
+import { commitPlayerMasterDraft } from "@workspace/lib/firebase/players";
 import { prepareTournamentStaticRepublishFiles } from "@workspace/lib/tournamentStaticRepublish";
 import {
   isPartsDraftDirty,
@@ -249,7 +250,9 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         if (kind !== "player-drafts" && !canManageGlobalData(access)) throw new Error("編集権限がありません。");
         if (value.kind === "player") {
           const original = committed.find(player => player["management-id"] === id);
-          if (playerDraftBaseKey(original) !== value["base-player-key"]) throw new Error("確定選手情報が変更されています。");
+          const isCommittedDraft = !!serverDraft["commit-started"] && !!value.player
+            && playerDraftBaseKey(original) === playerDraftBaseKey(value.player);
+          if (!isCommittedDraft && playerDraftBaseKey(original) !== value["base-player-key"]) throw new Error("確定選手情報が変更されています。");
           if ([original, value.player].some(player => !!player && !canEditPlayer(access, player))) throw new Error("選手の編集権限がありません。");
           const players = loadedData.players.filter(player => player["management-id"] !== id);
           if (value.player) players.push(draftPlayerRecord(value.player));
@@ -1272,7 +1275,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   }
 
 
-  /** パーツ・お知らせの固定下書きだけを確定し、配信失敗時も同じ申請を再利用します。 */
+  /** 選手・パーツ・お知らせの固定下書きだけを確定し、配信失敗時も同じ申請を再利用します。 */
   async function handlePublishMasterDraft() {
     const baseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
     const user = getWorkspaceFirebaseClients().auth.currentUser;
@@ -1286,12 +1289,12 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     let publicationLock: DraftCleanupInput | undefined;
     let hasCommitStarted = false;
     try {
-      assertCanManageGlobal();
       const active = await loadActiveWorkspaceDraft(access.uid);
-      if (!active || (active["draft-kind"] !== "parts-drafts" && active["draft-kind"] !== "notice-drafts")) {
-        throw new Error("公開するパーツ・お知らせを一時保存してください。");
+      if (!active || active["draft-kind"] === "tournament-drafts") {
+        throw new Error("公開するマスターを一時保存してください。");
       }
       const kind = active["draft-kind"];
+      if (kind !== "player-drafts") assertCanManageGlobal();
       const id = active["target-id"];
       const draft = parseMasterDraft(active.document, id, kind);
       const revision = draft.document["base-revision"];
@@ -1332,13 +1335,20 @@ export function useWorkspaceController(access: WorkspaceAccess) {
           setActiveDraft(fixed);
           setMasterDraftTokens({ [`${kind}:${id}`]: saved["draft-token"] });
           // マスター公開には別の申請IDがないため、固定下書きトークンを申請IDとして使用します。
-          const canCommit = await transitionPublicationLock(publicationLock, "commit", saved["draft-token"]);
-          if (!canCommit) throw new Error("公開準備が取り消されました。再読み込みしてください。");
+          if (kind === "player-drafts") {
+            // Firestoreの選手原本と確定開始フラグを一括確定します。
+            await commitPlayerMasterDraft({ access, draft: fixed });
+          } else {
+            const canCommit = await transitionPublicationLock(publicationLock, "commit", saved["draft-token"]);
+            if (!canCommit) throw new Error("公開準備が取り消されました。再読み込みしてください。");
+          }
           hasCommitStarted = true;
           fixed = { ...fixed, "commit-started": true, "proposal-id": saved["draft-token"] };
           setActiveDraft(fixed);
           input["draft-token"] = saved["draft-token"];
         }
+        // 再試行時もFirestore原本とトークンの一致を確認してから送信します。
+        if (kind === "player-drafts" && active["commit-started"]) await commitPlayerMasterDraft({ access, draft: fixed });
         setStatus("一時保存したマスターをR2へ確定しています…");
         const result = await stageScopedMasterPublication(baseUrl, token, input);
         nextRevision = result.revision;

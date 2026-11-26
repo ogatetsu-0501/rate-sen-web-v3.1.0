@@ -1,6 +1,8 @@
-import type { PartsData, PartCategory, PartEntry } from "@shared/types";
+import type { PartsData, PartCategory, PartEntry, PlayerRecord } from "@shared/types";
+import { canEditPlayer } from "@shared/access";
+import { playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
 import type { ActiveWorkspaceDraft, StoredMasterDraft } from "@workspace/features/workspace-drafts/types";
-import type { CloudflarePreviewDeploymentStatus, ScopedMasterPublicationRequest } from "./types";
+import type { CloudflarePreviewDeploymentStatus, ScopedMasterPublicationRequest, ValidatePlayerMasterInput } from "./types";
 
 /** 純粋追加か確認し、既存パーツの変更を黙って無視しないようにします。 */
 export function collectPartAdditions(previous: PartsData, draft: PartsData): Pick<PartEntry, "type-id" | "name">[] {
@@ -45,7 +47,9 @@ export function buildMasterPublicationRequest(draft: StoredMasterDraft, previous
     return { ...base, kind: "notice-update", "notice-id": document["record-id"],
       notice: notice ? { "published-on": notice["published-on"], title: notice.title, url: notice.url } : null };
   }
-  throw new Error("選手の独立公開には確定マスターとの連携が必要です。");
+  if (!value.player) throw new Error("選手削除は独立公開の対象外です。");
+  const kind = value["base-player-key"] ? "player-display-update" : "player-add";
+  return { ...base, kind, "player-id": document["record-id"] };
 }
 
 /** 本人の固定下書きと一致する確定候補・配信記録だけを再利用します。 */
@@ -59,4 +63,30 @@ export function resolveMasterPublicationRevision(draft: ActiveWorkspaceDraft, st
   if (!matches(state)) return undefined;
   const isPublished = state.status === "published" && state["published-revision"] === revision;
   return { revision, isPublished };
+}
+
+
+/** 公開対象外の変更をFirestoreへ書き込む前に拒否します。 */
+export function validatePlayerMasterPublication(input: ValidatePlayerMasterInput): PlayerRecord {
+  const { access, value, current } = input;
+  const player = value.player;
+  if (!player) throw new Error("選手削除は独立公開の対象外です。");
+  const isMatchingBase = playerDraftBaseKey(current) === value["base-player-key"];
+  if (!isMatchingBase) throw new Error("確定選手情報が変更されています。IDまたは編集内容を確認してください。");
+  if (!canEditPlayer(access, player) || (current && !canEditPlayer(access, current))) throw new Error("選手の編集権限がありません。");
+  const hasValidName = !!player["player-name"].trim();
+  const hasValidDates = Number.isFinite(Date.parse(player["created-at"])) && Number.isFinite(Date.parse(player["updated-at"]));
+  if (!hasValidName || !hasValidDates) throw new Error("選手名・登録日時を確認してください。");
+  if (!current) {
+    const hasLogin = !!player["login-id"] || !!player["firebase-uid"];
+    if (hasLogin) throw new Error("ログインID付き選手の個別登録は未対応です。");
+    if (player["created-by-uid"] !== access.uid) throw new Error("新規選手の作成者が不正です。");
+    return player;
+  }
+  // 独立表示更新ではレート計算属性・所有者・認証設定を変更しません。
+  const protectedFields = ["management-id", "created-by-uid", "created-at", "is-rating-participant",
+    "login-id", "firebase-uid", "is-login-enabled"] as const;
+  const hasProtectedChange = protectedFields.some(field => current[field] !== player[field]);
+  if (hasProtectedChange) throw new Error("計算属性・所有者・ログイン設定の変更は独立公開の対象外です。");
+  return player;
 }

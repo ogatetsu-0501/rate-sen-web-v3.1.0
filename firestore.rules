@@ -148,16 +148,43 @@ service cloud.firestore {
 
     match /players/{playerId} {
       allow read: if hasControlAccess();
-      allow create: if isSuperAdmin()
+      // 選手の公開確定トークンは同じ管理者の固定下書きに紐付けます。
+      function matchesPlayerPublication(draft, token) {
+        return token is string && token.size() == 36
+          && draft['draft-kind'] == 'player-drafts' && draft['target-id'] == playerId
+          && draft.get('is-publishing', false) && draft.get('commit-started', false)
+          && draft.document['draft-token'] == token && draft.get('proposal-id', '') == token;
+      }
+
+      function validNewPublicationToken() {
+        let token = request.resource.data.get('publication-draft-token', '');
+        let draftPath = /databases/$(database)/documents/workspace-drafts/$(request.auth.uid);
+        return !('publication-draft-token' in request.resource.data)
+          || (existsAfter(draftPath) && matchesPlayerPublication(getAfter(draftPath).data, token));
+      }
+
+      function canChangePublicationToken() {
+        let draftPath = /databases/$(database)/documents/workspace-drafts/$(request.auth.uid);
+        return !('publication-draft-token' in resource.data)
+          ? validNewPublicationToken()
+          : (exists(draftPath) && matchesPlayerPublication(get(draftPath).data, resource.data['publication-draft-token'])
+            && !existsAfter(draftPath)
+            && !('publication-draft-token' in request.resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['publication-draft-token']));
+      }
+
+      allow create: if (isSuperAdmin()
         || (hasControlAccess()
-          && request.resource.data['created-by-uid'] == request.auth.uid);
-      allow update: if isSuperAdmin() || canUpdateOwnedPlayer();
-      allow delete: if isSuperAdmin() || isOwnedByCurrentAdmin(resource.data);
+          && request.resource.data['created-by-uid'] == request.auth.uid))
+        && validNewPublicationToken();
+      allow update: if (isSuperAdmin() || canUpdateOwnedPlayer()) && canChangePublicationToken();
+      allow delete: if (isSuperAdmin() || isOwnedByCurrentAdmin(resource.data))
+        && !('publication-draft-token' in resource.data);
 
       // 初回設定はlogin-id一致、通常ログイン後は同じUIDへ紐づく有効プレイヤーだけ読めます。
       allow read: if hasMatchingLoginEmail(resource.data)
         || isOwnEnabledPlayer(resource.data);
-      allow update: if canClaimPlayer();
+      allow update: if canClaimPlayer() && !('publication-draft-token' in resource.data);
     }
 
     match /accounts/{accountId} {
@@ -199,7 +226,15 @@ service cloud.firestore {
           && draft['saved-at'] is string
           && draft.payload is string && draft.payload.size() <= 700000;
       }
-      allow read, delete: if isSignedInAs(accountId) && hasControlAccess();
+      // 確定済み選手の下書きだけを単独削除すると原本がロックされたままになるため禁止します。
+      function canDeleteActiveDraft() {
+        let playerPath = /databases/$(database)/documents/players/$(resource.data['target-id']);
+        return resource.data['draft-kind'] != 'player-drafts' || !resource.data.get('commit-started', false)
+          || !existsAfter(playerPath)
+          || !('publication-draft-token' in getAfter(playerPath).data);
+      }
+      allow read: if isSignedInAs(accountId) && hasControlAccess();
+      allow delete: if isSignedInAs(accountId) && hasControlAccess() && canDeleteActiveDraft();
       allow create: if isSignedInAs(accountId) && hasControlAccess() && validActiveDraft();
       allow update: if isSignedInAs(accountId) && hasControlAccess() && validActiveDraft()
         && request.resource.data['draft-kind'] == resource.data['draft-kind']

@@ -1,4 +1,4 @@
-import { collection, doc, getDocFromServer, runTransaction } from "firebase/firestore";
+import { collection, deleteField, doc, getDocFromServer, runTransaction } from "firebase/firestore";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase/clients";
 import { draftCleanupDecision, parseMasterDraft, resolveDraftWrite, serializeDraft } from "./draftModel";
 import type { ActiveWorkspaceDraft, DraftCleanupInput, DraftCleanupResult, DraftCollection, DraftMetadata, MasterDraftCollection, MasterDraftDocument, MasterDraftInput, StoredMasterDraft } from "./types";
@@ -83,7 +83,15 @@ export async function deleteMatchingWorkspaceDraft(input: DraftCleanupInput): Pr
     if (active["draft-kind"] !== input.collection || active["target-id"] !== input.id) return "changed";
     if (active["is-publishing"] && !input.allowPublishing) return "changed";
     const decision = draftCleanupDecision(active.document, input.id, input.expected);
-    if (decision === "deleted") transaction.delete(reference);
+    if (decision !== "deleted") return decision;
+    // 配信成功後だけ選手原本の確定トークンと下書きを同時に解除します。
+    if (input.collection === "player-drafts" && active["commit-started"]) {
+      const playerRef = doc(reference.firestore, "players", input.id);
+      const player = await transaction.get(playerRef);
+      if (player.data()?.["publication-draft-token"] !== input.expected["draft-token"]) return "changed";
+      transaction.update(playerRef, { "publication-draft-token": deleteField() });
+    }
+    transaction.delete(reference);
     return decision;
   });
 }

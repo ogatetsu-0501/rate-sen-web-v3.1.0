@@ -1,8 +1,13 @@
-import { collection, doc, getDocs, getDocsFromServer, writeBatch } from "firebase/firestore";
+import { collection, doc, getDocs, getDocsFromServer, runTransaction, writeBatch } from "firebase/firestore";
 import { currentTimestamp } from "@shared/date";
 import type { AccountRecord, PendingLoginCredential, PlayerRecord } from "@shared/types";
 import { createOrRecoverAuthUser } from "./auth";
 import { getWorkspaceFirebaseClients } from "./clients";
+import { canEditPlayer } from "@shared/access";
+import { draftCleanupDecision, parseMasterDraft, playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
+import type { ActiveWorkspaceDraft } from "@workspace/features/workspace-drafts/types";
+import { validatePlayerMasterPublication } from "@workspace/features/publish/masterPublication";
+import type { CommitPlayerMasterDraftInput } from "@workspace/features/publish/types";
 
 function normalizeStoredPlayer(stored: Record<string, unknown>): PlayerRecord {
   const isActive = stored["is-active"] !== false;
@@ -199,4 +204,49 @@ export async function applyPlayersToFirebase(
 
   await batch.commit();
   return resolvedPlayers.sort((left, right) => left["management-id"].localeCompare(right["management-id"]));
+}
+
+
+/** 選手1件の確定と再送トークンを原子的に記録します。ID衝突時は何も書き込みません。 */
+export async function commitPlayerMasterDraft(input: CommitPlayerMasterDraftInput): Promise<void> {
+  const { access, draft } = input;
+  const { auth, database } = getWorkspaceFirebaseClients();
+  if (auth.currentUser?.uid !== access.uid || draft["draft-kind"] !== "player-drafts") {
+    throw new Error("管理者ログイン・選手下書きを確認してください。");
+  }
+  const id = draft["target-id"];
+  const token = draft.document["draft-token"];
+  const draftRef = doc(database, "workspace-drafts", access.uid);
+  const playerRef = doc(database, "players", id);
+  await runTransaction(database, async transaction => {
+    const draftSnapshot = await transaction.get(draftRef);
+    const playerSnapshot = await transaction.get(playerRef);
+    const active = draftSnapshot.exists() ? draftSnapshot.data() as ActiveWorkspaceDraft : undefined;
+    const isMatching = active?.["draft-kind"] === "player-drafts" && active["target-id"] === id
+      && !!active["is-publishing"] && draftCleanupDecision(active.document, id, draft.document) === "deleted";
+    if (!isMatching || !active) throw new Error("選手の公開ロックが変更されています。");
+    const { value } = parseMasterDraft(active.document, id, "player-drafts");
+    if (value.kind !== "player" || !value.player) throw new Error("公開する選手を確認してください。");
+    const raw = playerSnapshot.data();
+    const current = raw ? normalizeStoredPlayer(raw) : undefined;
+    const pendingToken = raw?.["publication-draft-token"];
+    // トランザクション応答を失った場合も同じ原本を再利用し、再書込みしません。
+    if (active["commit-started"]) {
+      const isSameCommit = active["proposal-id"] === token && pendingToken === token
+        && !!current && canEditPlayer(access, current)
+        && playerDraftBaseKey(current) === playerDraftBaseKey(value.player);
+      if (!isSameCommit) throw new Error("確定済み選手の内容が変更されています。公開を停止しました。");
+      return;
+    }
+    if (pendingToken) throw new Error("別の選手公開が完了していません。");
+    const player = validatePlayerMasterPublication({ access, value, current });
+    // 旧マスターの拡張項目を消さないよう、既存レコードは変更対象だけを更新します。
+    if (current) {
+      transaction.update(playerRef, { "player-name": player["player-name"], "is-anonymous": player["is-anonymous"],
+        "is-active": player["is-active"], "updated-at": player["updated-at"], "publication-draft-token": token });
+    } else {
+      transaction.set(playerRef, { ...player, "publication-draft-token": token });
+    }
+    transaction.update(draftRef, { "commit-started": true, "proposal-id": token });
+  });
 }

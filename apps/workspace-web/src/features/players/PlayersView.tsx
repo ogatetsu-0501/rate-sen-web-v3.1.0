@@ -213,7 +213,7 @@ export function PlayersView({
           >
             {isBusy ? "反映中…" : "Firestoreに反映"}
           </button>}
-          {integrated && <p className="field-note">個別確定処理を準備中です。パスワードは一時保存しません。復元後は必要に応じて再入力してください。</p>}
+          {integrated && <p className="field-note">一時保存後に「公開情報を更新」で基本登録・表示変更を公開できます。削除・ログイン設定変更・既存選手のレート対象変更は未対応です。</p>}
           <button className="secondary-action" type="button" onClick={resetForNewPlayer}>
             新規追加
           </button>

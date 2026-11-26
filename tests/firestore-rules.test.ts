@@ -7,6 +7,7 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   collection,
+  deleteField,
   doc,
   getDoc,
   deleteDoc,
@@ -144,6 +145,32 @@ describe("Firestore Security Rules", () => {
     await assertSucceeds(setDoc(doc(superAdmin, "workspace-drafts", CONTROL_UID, "parts-drafts", "master"), { ...value, "record-id": "master" }));
     await assertSucceeds(setDoc(doc(superAdmin, "workspace-drafts", CONTROL_UID, "notice-drafts", "p1"), value));
     await assertFails(setDoc(doc(superAdmin, "workspace-drafts", CONTROL_UID, "parts-drafts", "wrong"), { ...value, "record-id": "wrong" }));
+  });
+
+  it("選手確定トークンは固定下書きと一括登録し、公開完了まで他の書込みを拒否する", async () => {
+    const admin = testEnvironment.authenticatedContext("organizer-uid").firestore();
+    const other = testEnvironment.authenticatedContext(CONTROL_UID).firestore();
+    const token = "00000000-0000-4000-8000-000000000099";
+    const draft = doc(admin, "workspace-drafts", "organizer-uid");
+    const player = doc(admin, "players", "new-player");
+    const value = { "management-id": "new-player", "created-by-uid": "organizer-uid", "player-name": "新規",
+      "publication-draft-token": token };
+    await assertFails(setDoc(player, value));
+    await assertSucceeds(setDoc(draft, { "draft-kind": "player-drafts", "target-id": "new-player",
+      "is-publishing": true, "commit-started": false, document: { version: 1, "record-id": "new-player",
+        "base-revision": 1, "draft-token": token, "saved-at": "2026-11-26T00:00:00Z", payload: "{}" } }));
+    const commit = writeBatch(admin);
+    commit.set(player, value);
+    commit.update(draft, { "commit-started": true, "proposal-id": token });
+    await assertSucceeds(commit.commit());
+    await assertFails(setDoc(doc(other, "players", "new-player"), { "player-name": "別管理者" }, { merge: true }));
+    await assertFails(deleteDoc(doc(other, "players", "new-player")));
+    await assertFails(deleteDoc(draft));
+    const cleanup = writeBatch(admin);
+    cleanup.update(player, { "publication-draft-token": deleteField() });
+    cleanup.delete(draft);
+    await assertSucceeds(cleanup.commit());
+    await assertSucceeds(setDoc(doc(other, "players", "new-player"), { "player-name": "解除後" }, { merge: true }));
   });
 
   it("未ログイン利用者はFirestore内部データを読めない", async () => {

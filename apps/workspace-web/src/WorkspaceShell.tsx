@@ -72,7 +72,8 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
   const [tournamentMode, setTournamentMode] = useState<"create" | "edit">("create");
   const hasPreview = !!import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL;
   const draftKind = workspace.activeDraft?.["draft-kind"];
-  const canPublishMaster = hasPreview && isSuperAdmin && (draftKind === "parts-drafts" || draftKind === "notice-drafts");
+  const canPublishMaster = hasPreview && (draftKind === "player-drafts"
+    || (isSuperAdmin && (draftKind === "parts-drafts" || draftKind === "notice-drafts")));
 
   if (workspace.isLoading) {
     return <main className="workspace-loading" role="status">読み込み中…</main>;
@@ -152,7 +153,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
         {!!activeDraft && <section className="editor-card">
           <p>一時保存中です。対象を確定または破棄するまで他の編集はできません。</p>
           {canPublishMaster && <>
-            <p className="field-note">一時保存した内容だけを公開します。パーツは既存種類への追加のみ対応しています。</p>
+            <p className="field-note">一時保存した内容だけを公開します。選手は基本登録・表示変更、パーツは既存種類への追加に対応しています。</p>
             <button type="button" className="primary-action" disabled={workspace.isBusy}
               onClick={() => void workspace.handlePublishMasterDraft()}>{activeDraft["is-publishing"] ? "公開情報を更新（再試行）" : "公開情報を更新"}</button>
           </>}

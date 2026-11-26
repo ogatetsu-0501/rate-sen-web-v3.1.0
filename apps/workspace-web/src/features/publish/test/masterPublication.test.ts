@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { PartsData } from "@shared/types";
-import { buildMasterPublicationRequest, collectPartAdditions, resolveMasterPublicationRevision } from "../masterPublication";
+import type { PartsData, PlayerRecord } from "@shared/types";
+import { playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
+import { buildMasterPublicationRequest, collectPartAdditions, resolveMasterPublicationRevision, validatePlayerMasterPublication } from "../masterPublication";
 import type { ActiveWorkspaceDraft, StoredMasterDraft } from "@workspace/features/workspace-drafts/types";
 import type { CloudflarePreviewDeploymentStatus } from "../types";
 
@@ -52,5 +53,30 @@ describe("マスター公開の固定下書き", () => {
     expect(resolveMasterPublicationRevision(draft, { ...state, revision: 5, status: "published", "published-revision": 5,
       "draft-token": "other", "published-draft-receipt": { revision: 4, "draft-token": document["draft-token"], "draft-target-id": "notice-1" } }))
       .toEqual({ revision: 4, isPublished: true });
+  });
+});
+
+
+describe("選手原本の独立確定", () => {
+  const access = { uid: "owner", role: "admin" as const };
+  const player: PlayerRecord = {
+    "management-id": "0001", "player-name": "選手", "created-by-uid": "owner", "is-anonymous": false,
+    "login-id": "", "firebase-uid": "", "is-active": true, "is-login-enabled": true, "is-rating-participant": true,
+    "created-at": "2026-11-26T00:00:00Z", "updated-at": "2026-11-26T00:00:00Z",
+  };
+  const value = { kind: "player" as const, "base-player-key": "", player };
+  it("新規登録を許可し、同じIDに既存選手がいれば拒否する", () => {
+    expect(validatePlayerMasterPublication({ access, value })).toEqual(player);
+    expect(() => validatePlayerMasterPublication({ access, value, current: player })).toThrow("確定選手情報");
+  });
+  it("他管理者の選手・ログイン設定付きの新規選手を拒否する", () => {
+    expect(() => validatePlayerMasterPublication({ access, value: { ...value, player: { ...player, "created-by-uid": "other" } } })).toThrow("編集権限");
+    expect(() => validatePlayerMasterPublication({ access, value: { ...value, player: { ...player, "login-id": "new-login" } } })).toThrow("ログインID");
+  });
+  it("表示変更だけを許可し、計算属性や認証設定変更を拒否する", () => {
+    const edited = { ...value, "base-player-key": playerDraftBaseKey(player), player: { ...player, "player-name": "変更", "is-anonymous": true } };
+    expect(validatePlayerMasterPublication({ access, value: edited, current: player })).toEqual(edited.player);
+    expect(() => validatePlayerMasterPublication({ access, current: player, value: { ...edited, player: { ...edited.player, "is-rating-participant": false } } })).toThrow("計算属性");
+    expect(() => validatePlayerMasterPublication({ access, current: player, value: { ...edited, player: { ...edited.player, "is-login-enabled": false } } })).toThrow("ログイン設定");
   });
 });
