@@ -20,6 +20,15 @@ export function readDomainRevisions(head) {
   }));
 }
 
+/** 純粋追加では変わらない、統計計算用パーツマスターの版です。旧候補は通常の版を使用します。 */
+export function readPartsCalculationRevision(head) {
+  const partsRevision = readDomainRevisions(head).parts;
+  const revision = head.record?.["parts-calculation-revision"] ?? partsRevision;
+  const isValid = Number.isSafeInteger(revision) && revision >= 0 && revision <= partsRevision;
+  if (!isValid) throw new Error("パーツ計算リビジョンが不正です。");
+  return revision;
+}
+
 /** 更新対象だけ版を進めます。未指定の旧全体更新は全系統を進めます。 */
 export function nextDomainRevisions(head, domains = PUBLICATION_DOMAINS) {
   if (!Array.isArray(domains) || !domains.length || domains.some(domain => !PUBLICATION_DOMAINS.includes(domain))) {
@@ -101,7 +110,14 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     throw new Error("公開ファイル一式が不足しています。");
   }
   const revision = expectedRevision + 1;
-  const domainRevisions = nextDomainRevisions(head, context["updated-domains"]);
+  const domains = context["updated-domains"] ?? PUBLICATION_DOMAINS;
+  const domainRevisions = nextDomainRevisions(head, domains);
+  // 既存項目と使用済みIDを検査した追加専用APIだけが計算版を維持できます。
+  const isAdditionOnly = context["parts-additions-only"] === true
+    && domains.length === 1 && domains.includes("parts") && !!context["publication-lock"];
+  const changesPartsCalculation = domains.includes("parts") && !isAdditionOnly;
+  const partsCalculationRevision = changesPartsCalculation
+    ? domainRevisions.parts : readPartsCalculationRevision(head);
   const index = JSON.parse(indexText);
   const hasMatchingRevision = index["publish-revision"] === revision;
   const hasTournaments = Array.isArray(index.tournaments) && !!index.tournaments.length;
@@ -138,7 +154,7 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
 
   // 候補の保存が完了してから、唯一の参照先をETagで切り替えます。
   const key = CANDIDATE_PREFIX + crypto.randomUUID() + ".json";
-  await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, ...storedDomains, "asset-manifest": manifest, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
+  await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, "parts-calculation-revision": partsCalculationRevision, ...storedDomains, "asset-manifest": manifest, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
     httpMetadata: { contentType: "application/json" },
   });
   const onlyIf = head.etag ? { etagMatches: head.etag } : { etagDoesNotMatch: "*" };
@@ -146,6 +162,7 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     revision,
     "candidate-key": key,
     "domain-revisions": domainRevisions,
+    "parts-calculation-revision": partsCalculationRevision,
     "domain-locks": nextLocks,
     status: "staged",
     "scoped-publisher-uid": context["scoped-publisher-uid"],

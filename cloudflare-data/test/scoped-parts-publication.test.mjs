@@ -65,6 +65,8 @@ test("既存種類へのパーツ追加は採番を維持し、パーツ系統�
   assert.deepEqual(raw["snapshot-ids"], original["snapshot-ids"]);
   assert.deepEqual(raw["rating-replay-history"], original["rating-replay-history"]);
   assert.deepEqual(raw["domain-revisions"], { "tournament-rating": 1, players: 1, parts: 2, notices: 1 });
+  assert.equal(raw["parts-calculation-revision"], 1);
+  assert.equal(JSON.parse(objects.get(HEAD))["parts-calculation-revision"], 1);
 });
 
 test("既存大会で使われた未登録IDは統計更新なしで追加しない", async () => {

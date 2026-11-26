@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { loadScopedPublicationInput } from "../scoped-publication.mjs";
 import { stageTournamentPublication } from "../scoped-tournament-publication.mjs";
+import { stagePartAdditions } from "../scoped-parts-publication.mjs";
+import { saveTournamentProposal, readTournamentProposal } from "../tournament-proposals.mjs";
+import { stagePublication } from "../publication-store.mjs";
 import { stageNoticePublication } from "../scoped-notice-publication.mjs";
 import { buildTournamentAsset } from "../build-public-files.mjs";
 import { ratingHistoryEventKeys } from "../rating-history.mjs";
@@ -226,4 +229,76 @@ test("計算依存版が変わった場合や旧申請の基準が変わった�
     await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, input, loadKey), { name: "PublicationConflictError" });
     assert.deepEqual(objects.get(currentKey)["domain-locks"] ?? {}, {});
   }
+});
+
+/** 申請前に登録済みのパーツだけを使う大会について、追加後も同じ計算値を確定します。 */
+test("パーツの純粋追加が先行しても大会計算結果を再利用できる", async () => {
+  const { bucket, objects, proposal, base } = setup();
+  base.files["/data/parts.json"] = JSON.stringify({
+    version: 1, categories: [{ "type-id": "Bl", name: "ブレード", "sort-order": 6, enabled: true, "next-part-number": 2 }],
+    parts: [{ "part-id": "Bl-0001", "type-id": "Bl", "part-name-id": "0001", name: "既存", enabled: true }],
+  });
+  const submitted = await saveTournamentProposal(bucket, admin, {
+    "expected-revision": 1, "expected-tournament-revision": 1,
+    tournament: { ...proposal.tournament, "bey-entries": { "0001": [{ parts: ["Bl-0001"] }] } },
+    matches: proposal.matches,
+  });
+  const saved = await readTournamentProposal(bucket, admin, submitted.id);
+  assert.equal(saved["parts-calculation-revision"], 1);
+  // 既存の計算結果フィクスチャに、新しい申請のイベントキーを反映します。
+  const scope = await loadScopedPublicationInput(bucket, admin, submitted.id, { requireCalculationBase: true });
+  const input = await inputFor(bucket);
+  input.checkpoints.forEach((checkpoint, index) => { checkpoint["event-key"] = scope["checkpoint-event-keys"][index]; });
+
+  const added = await stagePartAdditions(bucket, { uid: "super", role: "super-admin" }, {
+    "expected-revision": 1, additions: [{ "type-id": "Bl", name: "新パーツ" }],
+  });
+  const staged = objects.get(currentKey);
+  assert.equal(staged["parts-calculation-revision"], 1);
+  assert.equal(staged["domain-revisions"].parts, 2);
+  objects.set(currentKey, { ...staged, status: "published", "published-revision": 2 });
+  const result = await stageTournamentPublication(bucket, admin, submitted.id, input, loadKey);
+  assert.deepEqual(result, { revision: 3, status: "staged", "published-revision": 2 });
+  const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
+  const previous = await hydrateDomainCandidate(bucket, objects.get(added["candidate-key"]));
+  assert.equal(next.files["/data/parts.json"], previous.files["/data/parts.json"]);
+  assert.equal(next["domain-references"].parts, previous["domain-references"].parts);
+  assert.equal(JSON.parse(next.files["/data/rating-state.json"]).players["0001"].rating, 1888.123456789);
+  assert.equal(next["parts-calculation-revision"], 1);
+});
+
+test("申請時に未登録のパーツを使用していた場合は追加後の旧計算を拒否する", async () => {
+  const { bucket, objects, proposal, base } = setup();
+  base.files["/data/parts.json"] = JSON.stringify({
+    version: 1, categories: [{ "type-id": "Bl", name: "ブレード", "sort-order": 6, enabled: true }],
+    parts: [],
+  });
+  const submitted = await saveTournamentProposal(bucket, admin, {
+    "expected-revision": 1, "expected-tournament-revision": 1,
+    tournament: { ...proposal.tournament, "bey-entries": { "0001": [{ parts: ["Bl-0001"] }] } },
+    matches: proposal.matches,
+  });
+  const saved = await readTournamentProposal(bucket, admin, submitted.id);
+  assert.equal(Object.hasOwn(saved, "parts-calculation-revision"), false);
+  await stagePartAdditions(bucket, { uid: "super", role: "super-admin" }, {
+    "expected-revision": 1, additions: [{ "type-id": "Bl", name: "新パーツ" }],
+  });
+  objects.set(currentKey, { ...objects.get(currentKey), status: "published", "published-revision": 2 });
+  await assert.rejects(() => loadScopedPublicationInput(bucket, admin, submitted.id, { requireCalculationBase: true }), { name: "PublicationConflictError" });
+});
+
+test("通常のパーツ更新は計算版も進め、旧計算を拒否する", async () => {
+  const { bucket, objects, proposal, base } = setup();
+  proposal["calculation-domain-revisions"] = { "tournament-rating": 1, players: 1, parts: 1 };
+  proposal["parts-calculation-revision"] = 1;
+  const input = await inputFor(bucket);
+  const files = { ...base.files, "/data/parts.json": '{"parts":[{"part-id":"Bl-0001","name":"変更"}]}' };
+  files["/data/tournaments/index.json"] = JSON.stringify({
+    ...JSON.parse(files["/data/tournaments/index.json"]), "publish-revision": 2,
+  });
+  await stagePublication(bucket, 1, files, base["snapshot-ids"], { "updated-domains": ["parts"] });
+  const head = objects.get(currentKey);
+  assert.equal(head["parts-calculation-revision"], 2);
+  objects.set(currentKey, { ...head, status: "published", "published-revision": 2 });
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, input, loadKey), { name: "PublicationConflictError" });
 });

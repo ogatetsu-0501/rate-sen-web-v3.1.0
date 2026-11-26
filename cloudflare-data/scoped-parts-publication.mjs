@@ -113,6 +113,7 @@ export async function stagePartAdditions(bucket, admin, input) {
       "calculation-players": candidate["calculation-players"],
       "rating-replay-history": candidate["rating-replay-history"],
       "updated-domains": ["parts"],
+      "parts-additions-only": true,
       "publication-lock": lock,
       "scoped-publisher-uid": admin.uid,
     });

@@ -1,14 +1,14 @@
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { validateSnapshot } from "./validate.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
-import { readPublicationHead, readDomainRevisions, PublicationConflictError } from "./publication-store.mjs";
+import { readPublicationHead, readDomainRevisions, readPartsCalculationRevision, PublicationConflictError } from "./publication-store.mjs";
 
 const ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PROPOSAL_PREFIX = "preview/tournament-proposals/";
 const OWNERSHIP_FIELDS = ["created-by-uid", "owner-uid", "manager-uids"];
 
-// 選手・パーツの独立更新は計算への影響を分離できるまで保守的に扱います。
+// 選手マスターは計算への影響を分離するまで保守的に扱います。
 const CALCULATION_DOMAINS = ["tournament-rating", "players", "parts"];
 
 /** サーバーが申請時に記録した依存版だけを照合します。旧申請は従来の全体番号で照合します。 */
@@ -24,9 +24,19 @@ export function assertTournamentProposalBase(head, proposal) {
     return;
   }
   const current = readDomainRevisions(head);
-  const hasMatchingBase = CALCULATION_DOMAINS.every(domain =>
-    Number.isSafeInteger(base[domain]) && base[domain] >= 0
-    && base[domain] <= expected && base[domain] === current[domain]);
+  const partsCalculationBase = proposal["parts-calculation-revision"];
+  const hasMatchingBase = CALCULATION_DOMAINS.every(domain => {
+    const revision = base[domain];
+    const isValidRevision = Number.isSafeInteger(revision) && revision >= 0 && revision <= expected;
+    if (!isValidRevision) return false;
+    // 申請時に全参照パーツが登録済みだった場合のみ、追加による版の進行を許容します。
+    if (domain === "parts" && partsCalculationBase !== undefined) {
+      return Number.isSafeInteger(partsCalculationBase) && partsCalculationBase >= 0
+        && partsCalculationBase <= revision && current.parts >= revision
+        && readPartsCalculationRevision(head) === partsCalculationBase;
+    }
+    return revision === current[domain];
+  });
   if (!hasMatchingBase) throw new PublicationConflictError();
 }
 
@@ -41,16 +51,18 @@ function canEditTournament(admin, tournament) {
 }
 
 /** 確定済み候補に紐づく原本を取得します。欠落時は新規扱いにしません。 */
-async function findTrustedTournament(bucket, head, tournamentId) {
+async function loadProposalBase(bucket, head, tournamentId) {
   const object = await bucket.get(head.candidateKey);
   if (!object) {
     throw new PublicationRequestError("基準公開候補が見つかりません。", 503);
   }
   const candidate = await hydrateDomainCandidate(bucket, await object.json());
   const index = JSON.parse(candidate.files["/data/tournaments/index.json"]);
+  const partsText = candidate.files["/data/parts.json"];
+  const parts = partsText ? JSON.parse(partsText) : undefined;
   const entry = index.tournaments.find(item => item["tournament-id"] === tournamentId);
   if (!entry) {
-    return null;
+    return { tournament: null, parts };
   }
   const ids = candidate["snapshot-ids"];
   if (!Array.isArray(ids) || !ids.length) {
@@ -71,10 +83,20 @@ async function findTrustedTournament(bucket, head, tournamentId) {
       if (asset.revision !== tournament.revision) {
         throw new PublicationRequestError("基準大会のリビジョンが一致しません。", 503);
       }
-      return tournament;
+      return { tournament, parts };
     }
   }
   throw new PublicationRequestError("基準大会原本が見つかりません。", 503);
+}
+
+/** 大会申請内の全パーツIDが、申請時の確定マスターに存在するか確認します。 */
+function hasRegisteredParts(tournament, parts) {
+  if (!Array.isArray(parts?.parts)) return false;
+  const ids = new Set(parts.parts.map(part => part["part-id"]));
+  const entries = tournament["bey-entries"] ?? {};
+  if (typeof entries !== "object" || Array.isArray(entries)) return false;
+  return Object.values(entries).every(beys => Array.isArray(beys)
+    && beys.every(bey => Array.isArray(bey?.parts) && bey.parts.every(id => ids.has(id))));
 }
 
 /**
@@ -103,7 +125,7 @@ export async function saveTournamentProposal(bucket, admin, payload) {
   if (!head.candidateKey) {
     throw new PublicationRequestError("初回の全体公開候補を確定してください。", 409);
   }
-  const trusted = await findTrustedTournament(bucket, head, tournamentId);
+  const { tournament: trusted, parts } = await loadProposalBase(bucket, head, tournamentId);
   if (trusted && !canEditTournament(admin, trusted)) {
     throw new PublicationRequestError("この大会の編集権限がありません。", 403);
   }
@@ -143,6 +165,9 @@ export async function saveTournamentProposal(bucket, admin, payload) {
 
   const draftToken = payload["draft-token"];
   if (draftToken !== undefined && (typeof draftToken !== "string" || !UUID_PATTERN.test(draftToken))) throw new PublicationRequestError("一時保存トークンが不正です。");
+  // 申請時に未登録IDを使用していた場合は、後からそのIDが追加されると統計が変わるため
+  // 従来どおりパーツ系統の版が完全一致する場合に限ります。
+  const canReuseAfterPartAddition = hasRegisteredParts(proposed, parts);
   const id = crypto.randomUUID();
   const record = {
     version: 1,
@@ -155,6 +180,7 @@ export async function saveTournamentProposal(bucket, admin, payload) {
     // クライアント指定の版ではなく、実際に参照した確定候補の版を固定します。
     "calculation-domain-revisions": Object.fromEntries(CALCULATION_DOMAINS.map(domain =>
       [domain, readDomainRevisions(head)[domain]])),
+    ...(canReuseAfterPartAddition ? { "parts-calculation-revision": readPartsCalculationRevision(head) } : {}),
     "expected-tournament-revision": expectedTournamentRevision,
     tournament: proposed,
     matches,
