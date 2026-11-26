@@ -1,3 +1,4 @@
+import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { validateSnapshot } from "./validate.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
 import { readPublicationHead, PublicationConflictError } from "./publication-store.mjs";
@@ -23,7 +24,7 @@ async function findTrustedTournament(bucket, head, tournamentId) {
   if (!object) {
     throw new PublicationRequestError("基準公開候補が見つかりません。", 503);
   }
-  const candidate = await object.json();
+  const candidate = await hydrateDomainCandidate(bucket, await object.json());
   const index = JSON.parse(candidate.files["/data/tournaments/index.json"]);
   const entry = index.tournaments.find(item => item["tournament-id"] === tournamentId);
   if (!entry) {

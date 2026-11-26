@@ -1,3 +1,4 @@
+import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, createSign } from "node:crypto";
@@ -62,7 +63,7 @@ function mockEnvironment(role = "admin") {
       async get(key) {
         const text = saved.get(key);
         if (!text) return null;
-        return { etag: text, async json() { return JSON.parse(text); } };
+        return { etag: text, async json() { return JSON.parse(text); }, async text() { return text; } };
       },
     },
   };
@@ -192,7 +193,10 @@ test("スーパー管理者は保存済み大会から公開候補を生成で�
     const candidate = await result.json();
     assert.equal(candidate.revision, 1);
     assert.equal(candidate.status, "staged");
-    const record = JSON.parse(storage.saved.get(candidate["candidate-key"]));
+    const record = await hydrateDomainCandidate({ async get(key) {
+      const text = storage.saved.get(key);
+      return text ? { async text() { return text; } } : null;
+    } }, JSON.parse(storage.saved.get(candidate["candidate-key"])));
     assert.deepEqual(record["snapshot-ids"], [id]);
     const players = JSON.parse(record.files["/data/players.json"]).players;
     assert.equal(Object.hasOwn(players[0], "login-id"), false);

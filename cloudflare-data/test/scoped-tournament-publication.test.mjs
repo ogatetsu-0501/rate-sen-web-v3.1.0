@@ -1,3 +1,4 @@
+import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -60,7 +61,7 @@ function setup() {
     async get(key) {
       if (!objects.has(key)) return null;
       const value = JSON.stringify(objects.get(key));
-      return { etag: value, async json() { return JSON.parse(value); } };
+      return { etag: value, async json() { return JSON.parse(value); }, async text() { return value; } };
     },
     async put(key, value, options) {
       if (options?.onlyIf?.etagMatches && JSON.stringify(objects.get(key)) !== options.onlyIf.etagMatches) return null;
@@ -94,7 +95,7 @@ test("通常管理者の計算値をそのまま確定し先頭大会と他大�
   assert.deepEqual(input["rating-updates"].map(update => update["tournament-id"]), ["event-1", "event-2"]);
   const result = await stageTournamentPublication(bucket, admin, proposalId, input, loadKey);
   assert.deepEqual(result, { revision: 2, status: "staged", "published-revision": 1 });
-  const next = objects.get(objects.get(currentKey)["candidate-key"]);
+  const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
   assert.equal(next["snapshot-ids"][0], base["snapshot-ids"][0]);
   assert.deepEqual(next["rating-replay-history"].checkpoints[0], base["rating-replay-history"].checkpoints[0]);
   for (const path of ["/data/players.json", "/data/parts.json", "/data/notices.json", "/data/tournaments/2026-11/event-0.json"]) {
@@ -145,7 +146,7 @@ test("新形式だけの更新を確定し、旧大会の原本は変更しな�
   delete invalid["rating-updates"][0]["match-rating-basis"]["0002"];
   await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, invalid, loadKey), { status: 400 });
   await stageTournamentPublication(bucket, admin, proposalId, input, loadKey);
-  const next = objects.get(objects.get(currentKey)["candidate-key"]);
+  const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
   assert.equal(next["snapshot-ids"][0], base["snapshot-ids"][0]);
   assert.equal(next.files["/data/tournaments/2026-11/event-0.json"], base.files["/data/tournaments/2026-11/event-0.json"]);
   for (const id of next["snapshot-ids"].slice(1)) {
@@ -177,7 +178,7 @@ test("端末生成済みの大会JSONだけをそのまま保存し、不一致�
   assert.equal(objects.size, objectCount);
   assert.equal(objects.get(currentKey).revision, 1);
   await stageTournamentPublication(bucket, admin, proposalId, input, loadKey);
-  const next = objects.get(objects.get(currentKey)["candidate-key"]);
+  const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
   for (const [path, text] of prepared) assert.equal(next.files[path], text);
   assert.equal(next.files["/data/tournaments/2026-11/event-0.json"], base.files["/data/tournaments/2026-11/event-0.json"]);
 });

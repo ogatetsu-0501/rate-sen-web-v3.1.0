@@ -1,3 +1,4 @@
+import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "./publication-api.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
 
@@ -55,7 +56,7 @@ export async function stageNoticePublication(bucket, admin, input) {
 
   const object = await bucket.get(head.candidateKey);
   if (!object) throw new PublicationRequestError("配信済み候補が不足しています。", 503);
-  const candidate = await object.json();
+  const candidate = await hydrateDomainCandidate(bucket, await object.json());
   const files = candidate.files;
   const index = JSON.parse(files[INDEX_PATH]);
   const previous = JSON.parse(files[NOTICE_PATH]);

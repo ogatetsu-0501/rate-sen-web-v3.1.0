@@ -1,3 +1,4 @@
+import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "../publication-store.mjs";
@@ -12,7 +13,7 @@ function createBucket() {
     async get(key) {
       const object = objects.get(key);
       if (!object) return null;
-      return { etag: object.etag, async json() { return JSON.parse(object.text); } };
+      return { etag: object.etag, async json() { return JSON.parse(object.text); }, async text() { return object.text; } };
     },
     async put(key, text, options = {}) {
       const existing = objects.get(key);
@@ -97,4 +98,23 @@ test("確定候補にmanifestを保存し、変更されていないファイル
   assert.ok(old["asset-manifest"]);
   assert.deepEqual(next["asset-manifest"]["/data/players.json"], old["asset-manifest"]["/data/players.json"]);
   assert.notEqual(next["asset-manifest"]["/data/tournaments/index.json"].hash, old["asset-manifest"]["/data/tournaments/index.json"].hash);
+});
+
+test("系統別保存では一覧の公開番号変更だけで大会原本を書き換えない", async () => {
+  const bucket = createBucket();
+  const first = await stagePublication(bucket, 0, createFiles(1));
+  const old = JSON.parse(bucket.objects.get(first["candidate-key"]).text);
+  assert.equal(Object.hasOwn(old, "files"), false);
+  assert.equal(Object.keys(old["domain-references"]).length, 4);
+  const files = createFiles(2);
+  files["/data/notices.json"] = '{"notices":["更新"]}';
+  const second = await stagePublication(bucket, 1, files, [], { "updated-domains": ["notices"] });
+  const next = JSON.parse(bucket.objects.get(second["candidate-key"]).text);
+  for (const domain of ["tournament-rating", "players", "parts"]) {
+    assert.equal(next["domain-references"][domain], old["domain-references"][domain]);
+  }
+  assert.notEqual(next["domain-references"].notices, old["domain-references"].notices);
+  assert.equal([...bucket.objects.keys()].filter(key => key.includes("/objects/")).length, 5);
+  assert.deepEqual((await hydrateDomainCandidate(bucket, next)).files, files);
+  assert.deepEqual((await hydrateDomainCandidate(bucket, old)).files, createFiles(1));
 });

@@ -1,4 +1,5 @@
 import { buildAssetManifest } from "../packages/shared/src/asset-manifest.mjs";
+import { hydrateDomainCandidate, storePublicationDomains } from "./publication-candidate-storage.mjs";
 
 // プレビュー専用のキーに限定し、既存の大会原本には触れません。
 const CURRENT_KEY = "preview/publications/current.json";
@@ -103,15 +104,16 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
   if (head.candidateKey) {
     const object = await bucket.get(head.candidateKey);
     if (!object) throw new Error("基準公開候補が見つかりません。");
-    const candidate = await object.json();
-    if (candidate.revision !== head.revision) throw new PublicationConflictError();
-    previous = { files: candidate.files, manifest: candidate["asset-manifest"] };
+    previous = await hydrateDomainCandidate(bucket, await object.json());
+    if (previous.revision !== head.revision) throw new PublicationConflictError();
   }
-  const { manifest } = await buildAssetManifest(files, previous);
+  const { manifest } = await buildAssetManifest(files, previous
+    ? { files: previous.files, manifest: previous["asset-manifest"] } : undefined);
+  const storedDomains = await storePublicationDomains(bucket, files, previous);
 
   // 候補の保存が完了してから、唯一の参照先をETagで切り替えます。
   const key = CANDIDATE_PREFIX + crypto.randomUUID() + ".json";
-  await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, files, "asset-manifest": manifest, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
+  await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, ...storedDomains, "asset-manifest": manifest, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
     httpMetadata: { contentType: "application/json" },
   });
   const onlyIf = head.etag ? { etagMatches: head.etag } : { etagDoesNotMatch: "*" };

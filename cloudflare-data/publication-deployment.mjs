@@ -1,3 +1,4 @@
+import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { readPublicationHead, updatePublicationState, PublicationConflictError } from "./publication-store.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
 import { createPreviewAssetVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "./static-assets-deployment.mjs";
@@ -44,7 +45,7 @@ export async function deployPublication(bucket, config, revision, operations = D
   // 候補全体を検証してからロックを取得します。
   const object = await bucket.get(head.candidateKey);
   if (!object) throw new PublicationRequestError("公開候補が見つかりません。", 503);
-  const candidate = await object.json();
+  const candidate = await hydrateDomainCandidate(bucket, await object.json());
   if (candidate.revision !== revision || !candidate.files) {
     throw new PublicationRequestError("公開候補が不正です。", 503);
   }

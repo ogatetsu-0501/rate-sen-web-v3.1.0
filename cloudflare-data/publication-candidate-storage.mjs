@@ -1,6 +1,17 @@
 // 公開ファイルを内容ハッシュで識別し、変更のないファイルを再保存しません。
 const PREFIX = "preview/publications/objects/";
 const HASH = /^[a-f0-9]{64}$/;
+const INDEX_PATH = "/data/tournaments/index.json";
+const MASTER_DOMAINS = {
+  "/data/players.json": "players",
+  "/data/parts.json": "parts",
+  "/data/notices.json": "notices",
+};
+
+/** 大会一覧以外の公開ファイルを所属系統へ割り当てます。 */
+function fileDomain(path) {
+  return Object.hasOwn(MASTER_DOMAINS, path) ? MASTER_DOMAINS[path] : "tournament-rating";
+}
 
 /** UTF-8の内容から不変オブジェクトの識別子を生成します。 */
 async function digest(text) {
@@ -46,13 +57,9 @@ export async function hydrateCandidate(bucket, candidate) {
 /** 公開ファイルを更新系統ごとにまとめます。一覧は大会系統に含めます。 */
 export function groupCandidateFiles(files) {
   const groups = { "tournament-rating": {}, players: {}, parts: {}, notices: {} };
-  const masterPaths = {
-    "/data/players.json": "players",
-    "/data/parts.json": "parts",
-    "/data/notices.json": "notices",
-  };
   for (const [path, content] of Object.entries(files).sort(([a], [b]) => a.localeCompare(b))) {
-    const domain = masterPaths[path] ?? "tournament-rating";
+    if (typeof content !== "string") throw new Error("公開ファイルの形式が不正です。");
+    const domain = fileDomain(path);
     Object.defineProperty(groups[domain], path, { value: content, enumerable: true });
   }
   return Object.fromEntries(Object.entries(groups).map(([domain, group]) => [domain, JSON.stringify(group)]));
@@ -68,7 +75,8 @@ export async function hydrateDomainCandidate(bucket, candidate) {
   if (!candidate["domain-references"]) return hydrateCandidate(bucket, candidate);
   const references = candidate["domain-references"];
   const domains = Object.keys(groupCandidateFiles({}));
-  if (Object.keys(references).length !== domains.length || !domains.every(domain => Object.hasOwn(references, domain))) {
+  if (typeof references !== "object" || Array.isArray(references)
+    || Object.keys(references).length !== domains.length || !domains.every(domain => Object.hasOwn(references, domain))) {
     throw new Error("公開候補の系統参照が不正です。");
   }
   const restored = await hydrateCandidate(bucket, { "file-references": references });
@@ -77,9 +85,18 @@ export async function hydrateDomainCandidate(bucket, candidate) {
     const group = JSON.parse(restored.files[domain]);
     if (!group || typeof group !== "object" || Array.isArray(group)) throw new Error("公開系統の形式が不正です。");
     for (const [path, content] of Object.entries(group)) {
-      if (Object.hasOwn(files, path) || typeof content !== "string") throw new Error("公開系統のファイルが不正です。");
-      Object.defineProperty(files, path, { value: content, enumerable: true });
+      const isValid = !Object.hasOwn(files, path) && typeof content === "string" && fileDomain(path) === domain;
+      if (!isValid) throw new Error("公開系統のファイルが不正です。");
+      Object.defineProperty(files, path, { value: content, enumerable: true, writable: true, configurable: true });
     }
+  }
+  // 新形式の一覧は全体公開番号と一緒に候補メタデータへ保存します。
+  // 旧参照形式の一覧は大会系統に含まれているので、そのまま復元します。
+  if (Object.hasOwn(candidate, "index-file")) {
+    if (typeof candidate["index-file"] !== "string" || Object.hasOwn(files, INDEX_PATH)) {
+      throw new Error("公開一覧の保存形式が不正です。");
+    }
+    files[INDEX_PATH] = candidate["index-file"];
   }
   return { ...candidate, files };
 }
@@ -105,4 +122,33 @@ export async function storeChangedCandidateDomains(bucket, changedFiles, previou
   }
   const references = await storeCandidateFiles(bucket, changed, previousReferences);
   return Object.fromEntries(domains.map(domain => [domain, references[domain] ?? previousReferences[domain]]));
+}
+
+/**
+ * 大会一覧の全体公開番号は毎回更新されるため、系統から切り離します。
+ * 同じ内容の系統は原本の参照を引き継ぎ、変更系統だけハッシュ計算・保存します。
+ */
+export async function storePublicationDomains(bucket, files, previous) {
+  const { [INDEX_PATH]: indexFile, ...domainFiles } = files;
+  if (typeof indexFile !== "string") throw new Error("公開一覧が不足しています。");
+
+  const previousReferences = previous?.["index-file"] ? previous["domain-references"] : undefined;
+  const groups = groupCandidateFiles(domainFiles);
+  const changed = {};
+  const references = {};
+  const previousFiles = previous?.files ?? {};
+  for (const domain of Object.keys(groups)) {
+    const oldEntries = Object.entries(previousFiles).filter(([path]) => path !== INDEX_PATH && fileDomain(path) === domain);
+    const newEntries = Object.entries(domainFiles).filter(([path]) => fileDomain(path) === domain);
+    const sameContent = oldEntries.length === newEntries.length
+      && newEntries.every(([path, content]) => previousFiles[path] === content);
+    const reference = previousReferences?.[domain];
+    if (sameContent && typeof reference === "string" && HASH.test(reference)) {
+      references[domain] = reference;
+    } else {
+      changed[domain] = groups[domain];
+    }
+  }
+  const saved = await storeCandidateFiles(bucket, changed, previousReferences);
+  return { "index-file": indexFile, "domain-references": { ...references, ...saved } };
 }

@@ -1,3 +1,4 @@
+import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { readPublicationHead, PublicationConflictError } from "./publication-store.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
 import { readTournamentProposal } from "./tournament-proposals.mjs";
@@ -12,7 +13,7 @@ const OWNERSHIP_FIELDS = ["created-by-uid", "owner-uid", "manager-uids"];
 async function loadTrustedCatalog(bucket, head) {
   const object = await bucket.get(head.candidateKey);
   if (!object) throw new PublicationRequestError("確定済み公開候補がありません。", 503);
-  const candidate = await object.json();
+  const candidate = await hydrateDomainCandidate(bucket, await object.json());
   const files = candidate.files;
   const ids = candidate["snapshot-ids"];
   const index = JSON.parse(files["/data/tournaments/index.json"]);

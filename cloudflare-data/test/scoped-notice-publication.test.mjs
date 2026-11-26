@@ -1,3 +1,4 @@
+import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { stageNoticePublication } from "../scoped-notice-publication.mjs";
@@ -32,7 +33,7 @@ function setup() {
     async get(key) {
       if (!objects.has(key)) return null;
       const value = JSON.stringify(objects.get(key));
-      return { etag: value, async json() { return JSON.parse(value); } };
+      return { etag: value, async json() { return JSON.parse(value); }, async text() { return value; } };
     },
     async put(key, value, options) {
       if (options?.onlyIf?.etagMatches && JSON.stringify(objects.get(key)) !== options.onlyIf.etagMatches) return null;
@@ -45,7 +46,7 @@ function setup() {
 test("新記事だけを確定し、他の公開ファイルと計算履歴を保持する", async () => {
   const { bucket, objects, base } = setup();
   const result = await stageNoticePublication(bucket, admin, input);
-  const candidate = objects.get(result["candidate-key"]);
+  const candidate = await hydrateDomainCandidate(bucket, objects.get(result["candidate-key"]));
   assert.equal(result.revision, 2);
   assert.equal(result.status, "staged");
   assert.equal((await readPublicationHead(bucket)).record["published-revision"], 1);
@@ -61,12 +62,12 @@ test("新記事だけを確定し、他の公開ファイルと計算履歴を�
 test("修正は作成日時を保ち、削除は指定記事だけに限定する", async () => {
   const edited = setup();
   const result = await stageNoticePublication(edited.bucket, admin, { ...input, "notice-id": notice["notice-id"] });
-  const [entry] = JSON.parse(edited.objects.get(result["candidate-key"]).files["/data/notices.json"]).notices;
+  const [entry] = JSON.parse((await hydrateDomainCandidate(edited.bucket, edited.objects.get(result["candidate-key"]))).files["/data/notices.json"]).notices;
   assert.equal(entry.title, "新記事");
   assert.equal(entry["created-at"], notice["created-at"]);
   const removed = setup();
   const deletion = await stageNoticePublication(removed.bucket, admin, { ...input, "notice-id": notice["notice-id"], notice: null });
-  assert.deepEqual(JSON.parse(removed.objects.get(deletion["candidate-key"]).files["/data/notices.json"]).notices, []);
+  assert.deepEqual(JSON.parse((await hydrateDomainCandidate(removed.bucket, removed.objects.get(deletion["candidate-key"]))).files["/data/notices.json"]).notices, []);
 });
 test("権限・古い基準・未配信・不正本文を拒否しheadを変更しない", async () => {
   const { bucket, objects } = setup();
