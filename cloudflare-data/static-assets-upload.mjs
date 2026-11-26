@@ -1,7 +1,7 @@
 // このモジュールはプレビュー専用です。本番Worker名をリクエストから受け取りません。
 const SCRIPT_NAME = "beyrate-data-preview";
 const API_ROOT = "https://api.cloudflare.com/client/v4";
-import { buildAssetManifest } from "../packages/shared/src/asset-manifest.mjs";
+import { buildAssetManifest, readStoredAssetManifest } from "../packages/shared/src/asset-manifest.mjs";
 export { buildAssetManifest };
 
 /** APIエラー本文やJWTを上位へ返さず、操作段階とHTTPステータスだけを報告します。 */
@@ -22,7 +22,7 @@ async function requestCloudflare(fetcher, url, options, operation) {
  * 完了JWTを取得するだけで、Workerバージョン作成・配信切替は行いません。
  * 完了JWTは呼び出し元のWorker内部だけで扱い、ブラウザやR2には返しません。
  */
-export async function uploadPreviewAssets(config, files, fetcher = fetch) {
+export async function uploadPreviewAssets(config, files, fetcher = fetch, storedManifest) {
   const accountId = config?.accountId;
   const apiToken = config?.apiToken;
   const hasAccount = typeof accountId === "string" && /^[a-f0-9]{32}$/i.test(accountId);
@@ -30,7 +30,12 @@ export async function uploadPreviewAssets(config, files, fetcher = fetch) {
     throw new Error("Cloudflareプレビュー用の認証設定が不足しています。");
   }
 
-  const { manifest, contents } = await buildAssetManifest(files);
+  // 保存済み候補は全ファイルの再ハッシュを省きます。旧候補だけ従来方式を使います。
+  const prepared = storedManifest
+    ? readStoredAssetManifest(files, storedManifest)
+    : await buildAssetManifest(files);
+  const { manifest } = prepared;
+  const contents = prepared.contents ?? prepared;
   const accountUrl = API_ROOT + "/accounts/" + accountId;
   const sessionUrl = accountUrl + "/workers/scripts/" + SCRIPT_NAME + "/assets-upload-session";
   const { result: session } = await requestCloudflare(fetcher, sessionUrl, {
@@ -64,7 +69,7 @@ export async function uploadPreviewAssets(config, files, fetcher = fetch) {
   for (const [index, bucket] of session.buckets.entries()) {
     const form = new FormData();
     for (const hash of bucket) {
-      form.append(hash, new Blob([contents.get(hash)], { type: "application/json" }), hash);
+      form.append(hash, new Blob([await contents.get(hash)], { type: "application/json" }), hash);
     }
     const { status, result } = await requestCloudflare(fetcher,
       accountUrl + "/workers/assets/upload?base64=true", {

@@ -80,7 +80,7 @@ function cloneVersion(base, completionToken, revision) {
  * 配信中のコードを基準に静的ファイルだけを変更した新バージョンを作成します。
  * 作成時には配信を変更しません。呼び出し元で排他制御することが前提です。
  */
-export async function createPreviewAssetVersion(config, files, revision, fetcher = fetch) {
+export async function createPreviewAssetVersion(config, files, revision, fetcher = fetch, storedManifest) {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開リビジョンが不正です。");
   const client = createClient(config, fetcher);
   const active = await activeDeployment(client);
@@ -90,7 +90,7 @@ export async function createPreviewAssetVersion(config, files, revision, fetcher
   if (base.id !== active.versionId) throw new Error("基準Workerバージョンが一致しません。");
   // 不足設定がある場合は差分アップロードの前に停止します。
   const metadata = cloneVersion(base, "", revision);
-  const upload = await uploadPreviewAssets(config, files, fetcher);
+  const upload = await uploadPreviewAssets(config, files, fetcher, storedManifest);
   metadata.assets.jwt = upload.completionToken;
   const created = await client(versionPath + "?deploy=false", "POST", metadata);
   if (!UUID.test(created.id ?? "") || created.id === active.versionId) {

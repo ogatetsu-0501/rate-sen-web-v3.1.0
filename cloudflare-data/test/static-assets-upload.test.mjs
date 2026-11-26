@@ -81,3 +81,46 @@ test("非公開R2原本のパスと不正なJSONを拒否する", async () => {
   await assert.rejects(() => buildAssetManifest({ "/preview/snapshots/raw.json": "{}" }), /パス/);
   await assert.rejects(() => buildAssetManifest({ "/data/players.json": "invalid" }), SyntaxError);
 });
+
+test("保存済みmanifestは要求されたファイルだけ変換する", async () => {
+  const { manifest } = await buildAssetManifest(files);
+  const hash = manifest["/data/players.json"].hash;
+  let calls = 0;
+  const result = await uploadPreviewAssets(config, files, async (url, options) => {
+    calls++;
+    if (calls === 1) {
+      assert.deepEqual(JSON.parse(options.body).manifest, manifest);
+      return success({ jwt: "session", buckets: [[hash]] });
+    }
+    assert.equal(await options.body.get(hash).text(), Buffer.from(files["/data/players.json"]).toString("base64"));
+    return success({ jwt: "complete" }, 201);
+  }, manifest);
+  assert.equal(result.uploadedCount, 1);
+  assert.equal(calls, 2);
+});
+
+test("保存済みmanifestの欠落や要求されたファイルの内容不一致は拒否する", async () => {
+  const { manifest } = await buildAssetManifest(files);
+  const changed = { ...files, "/data/players.json": '{"players":[]}' };
+  let calls = 0;
+  await assert.rejects(() => uploadPreviewAssets(config, changed, async () => {
+    calls++;
+    return success({ jwt: "session", buckets: [[manifest["/data/players.json"].hash]] });
+  }, manifest), /内容が一致/);
+  assert.equal(calls, 1);
+  delete manifest["/data/parts.json"];
+  await assert.rejects(() => uploadPreviewAssets(config, files, async () => {
+    throw new Error("APIを呼び出してはいけません");
+  }, manifest), /アセット情報/);
+});
+
+test("更新されたファイルだけハッシュを計算し、削除したパスは残さない", async () => {
+  const previous = await buildAssetManifest(files);
+  const nextFiles = { "/data/players.json": files["/data/players.json"], "/data/notices.json": '{"notices":[]}' };
+  const next = await buildAssetManifest(nextFiles, { files, manifest: previous.manifest });
+  const full = await buildAssetManifest(nextFiles);
+  assert.deepEqual(next.manifest, full.manifest);
+  assert.equal(next.contents.size, 1);
+  assert.equal(Object.hasOwn(next.manifest, "/data/parts.json"), false);
+  assert.equal(next.contents.has(next.manifest["/data/players.json"].hash), false);
+});

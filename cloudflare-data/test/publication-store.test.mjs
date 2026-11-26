@@ -87,3 +87,14 @@ test("大会ファイルが不足している場合は確定しない", async ()
   assert.equal((await readPublicationHead(bucket)).revision, 0);
   assert.equal(bucket.objects.size, 0);
 });
+
+test("確定候補にmanifestを保存し、変更されていないファイルの情報を保持する", async () => {
+  const bucket = createBucket();
+  const first = await stagePublication(bucket, 0, createFiles(1));
+  const old = JSON.parse(bucket.objects.get(first["candidate-key"]).text);
+  const second = await stagePublication(bucket, 1, createFiles(2));
+  const next = JSON.parse(bucket.objects.get(second["candidate-key"]).text);
+  assert.ok(old["asset-manifest"]);
+  assert.deepEqual(next["asset-manifest"]["/data/players.json"], old["asset-manifest"]["/data/players.json"]);
+  assert.notEqual(next["asset-manifest"]["/data/tournaments/index.json"].hash, old["asset-manifest"]["/data/tournaments/index.json"].hash);
+});

@@ -1,3 +1,5 @@
+import { buildAssetManifest } from "../packages/shared/src/asset-manifest.mjs";
+
 // プレビュー専用のキーに限定し、既存の大会原本には触れません。
 const CURRENT_KEY = "preview/publications/current.json";
 const CANDIDATE_PREFIX = "preview/publications/candidates/";
@@ -94,9 +96,22 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     seen.add(path);
   }
 
+  // 前の確定候補から、同一内容のハッシュだけを再利用します。
+  // クライアントの未検証ハッシュを採用すると別ファイルが配信される恐れがあるため、
+  // 新規・変更分はここで1度だけ算出し、確定済み候補の一部として保存します。
+  let previous;
+  if (head.candidateKey) {
+    const object = await bucket.get(head.candidateKey);
+    if (!object) throw new Error("基準公開候補が見つかりません。");
+    const candidate = await object.json();
+    if (candidate.revision !== head.revision) throw new PublicationConflictError();
+    previous = { files: candidate.files, manifest: candidate["asset-manifest"] };
+  }
+  const { manifest } = await buildAssetManifest(files, previous);
+
   // 候補の保存が完了してから、唯一の参照先をETagで切り替えます。
   const key = CANDIDATE_PREFIX + crypto.randomUUID() + ".json";
-  await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, files, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
+  await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, files, "asset-manifest": manifest, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
     httpMetadata: { contentType: "application/json" },
   });
   const onlyIf = head.etag ? { etagMatches: head.etag } : { etagDoesNotMatch: "*" };

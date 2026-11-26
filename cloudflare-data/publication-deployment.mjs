@@ -59,7 +59,7 @@ export async function deployPublication(bucket, config, revision, operations = D
   try {
     // 外部サービスに切り替えを要求する前に、対象バージョンを必ず永続化します。
     if (!prepared) {
-      prepared = await operations.create(config, candidate.files, revision);
+      prepared = await operations.create(config, candidate.files, revision, undefined, candidate["asset-manifest"]);
       head = await updatePublicationState(bucket, head, {
         "prepared-version": prepared, phase: "activation",
       });
