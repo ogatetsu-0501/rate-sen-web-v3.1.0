@@ -80,6 +80,7 @@ export interface ScopedTournamentCalculationInput {
 
 export interface ScopedTournamentCommitInput {
   "reservation-token"?: string;
+  "recalculate-from-latest"?: boolean;
   "expected-revision": number;
   "rating-updates": {
     "tournament-id": string;

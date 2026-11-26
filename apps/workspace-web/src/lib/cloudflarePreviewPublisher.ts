@@ -231,11 +231,12 @@ export async function submitScopedTournament(
 
 /** R2確定済み原本を基準とする計算入力を取得します。 */
 export async function loadScopedTournamentCalculation(
-  apiBaseUrl: string, idToken: string, proposalId: string,
+  apiBaseUrl: string, idToken: string, proposalId: string, recoveryReservationToken?: string,
 ): Promise<import("@workspace/features/publish/types").ScopedTournamentCalculationInput> {
   const base = validateConnection(apiBaseUrl, idToken);
   if (!/^[0-9a-f-]{36}$/.test(proposalId)) throw new Error("申請IDが不正です。");
-  const response = await fetch(base + "/api/preview/tournament-proposals/" + proposalId + "/calculation-input", {
+  const recoveryQuery = recoveryReservationToken ? "?recovery-reservation-token=" + encodeURIComponent(recoveryReservationToken) : "";
+  const response = await fetch(base + "/api/preview/tournament-proposals/" + proposalId + "/calculation-input" + recoveryQuery, {
     headers: { authorization: `Bearer ${idToken}` }, cache: "no-store",
   });
   if (!response.ok) throw new Error(`確定済み計算入力の取得に失敗しました (HTTP ${response.status})。`);

@@ -1,7 +1,7 @@
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { readPublicationHead, PublicationConflictError } from "./publication-store.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
-import { readTournamentProposal, assertTournamentProposalBase } from "./tournament-proposals.mjs";
+import { readTournamentProposal, assertTournamentProposalBase, assertTournamentRecoveryBase } from "./tournament-proposals.mjs";
 import { validateSnapshot } from "./validate.mjs";
 import { ratingHistoryEventKeys, validateRatingHistory } from "./rating-history.mjs";
 
@@ -113,14 +113,18 @@ function mergeProposal(originals, proposal, admin) {
  * 計算入力は確定済み原本から構築し、端末の他大会・未公開マスターを採用しません。
  * 公開中・未配信の別候補を勝手に引き継いで公開しないよう、配信済み版に限定します。
  */
-export async function loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase = false, includeStorageBase = false } = {}) {
+export async function loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase = false, includeStorageBase = false, recoveryReservationToken } = {}) {
   const proposal = await readTournamentProposal(bucket, admin, proposalId);
   if (proposal["submitted-by-uid"] !== admin.uid) {
     throw new PublicationRequestError("自分の大会変更申請だけを公開できます。", 403);
   }
   const head = await readPublicationHead(bucket);
   // お知らせだけの先行公開なら最新の配信済み候補から読み直します。
-  assertTournamentProposalBase(head, proposal);
+  if (recoveryReservationToken !== undefined) {
+    assertTournamentRecoveryBase(head, proposal, admin, recoveryReservationToken);
+  } else {
+    assertTournamentProposalBase(head, proposal);
+  }
   const { originals, files, index, masters, settings, calculationPlayers, history, playerAddedRevisions } = await loadTrustedCatalog(bucket, head);
   if (requireCalculationBase) {
     // 旧大会の計算結果を推測で補完しないよう、履歴と確定選手属性が揃うまで停止します。

@@ -46,6 +46,20 @@ export function assertTournamentProposalBase(head, proposal) {
   if (!hasMatchingBase) throw new PublicationConflictError();
 }
 
+/** 復旧時は有効な本人予約を必須にし、最新基準から再計算する場合だけ旧依存版を許容します。 */
+export function assertTournamentRecoveryBase(head, proposal, admin, reservationToken) {
+  if (typeof reservationToken !== "string" || !UUID_PATTERN.test(reservationToken)) {
+    throw new PublicationRequestError("復旧用の公開予約が不正です。");
+  }
+  assertPublicationReservation(head, admin.uid, reservationToken);
+  const expected = proposal["expected-revision"];
+  const isPublished = head.status === "published" && head.record?.["published-revision"] === head.revision;
+  if (!isPublished || !Number.isSafeInteger(expected) || expected < 1 || head.revision < expected) {
+    throw new PublicationConflictError();
+  }
+  // 対象大会の版・編集権限はmergeProposalで改めて検証します。
+}
+
 /** 主担当と共同管理者を確定済み原本から判断します。 */
 function canEditTournament(admin, tournament) {
   const isSuperAdmin = admin.role === "super-admin";

@@ -1,7 +1,7 @@
 import { createInitialRatingState } from "../packages/shared/src/initial-rating-state.mjs";
 import { withPublicationDomainLock } from "./publication-domain-locks.mjs";
 import { loadScopedPublicationInput } from "./scoped-publication.mjs";
-import { readTournamentProposal, assertTournamentProposalBase } from "./tournament-proposals.mjs";
+import { readTournamentProposal, assertTournamentProposalBase, assertTournamentRecoveryBase } from "./tournament-proposals.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
 import { validStates } from "./rating-history.mjs";
@@ -130,9 +130,16 @@ export async function stageTournamentPublication(bucket, admin, proposalId, inpu
   if (head.record?.["proposal-id"] === proposalId && head.record?.["scoped-publisher-uid"] === admin.uid) {
     return { revision: head.revision, status: head.status, "published-revision": head.record["published-revision"] };
   }
-  assertTournamentProposalBase(head, proposal);
-  // 計算開始後にお知らせが公開されても、依存版が一致する限り旧計算を利用できます。
+  const isRecovery = input?.["recalculate-from-latest"] === true;
   const inputRevision = input?.["expected-revision"];
+  if (isRecovery) {
+    assertTournamentRecoveryBase(head, proposal, admin, input["reservation-token"]);
+    // 復旧時は最新の計算結果のみ受け付け、以前の計算結果の再送を禁止します。
+    if (inputRevision !== head.revision) throw new PublicationConflictError();
+  } else {
+    assertTournamentProposalBase(head, proposal);
+  }
+  // 旧画面との互換経路では依存版が一致する場合だけ旧計算を利用できます。
   const hasValidInputRevision = Number.isSafeInteger(inputRevision)
     && inputRevision >= proposal["expected-revision"] && inputRevision <= head.revision;
   if (!hasValidInputRevision) throw new PublicationConflictError();
@@ -145,6 +152,7 @@ export async function stageTournamentPublication(bucket, admin, proposalId, inpu
 async function stageLockedTournamentPublication(bucket, admin, proposalId, input, loadKey, proposal, lock) {
   const scope = await loadScopedPublicationInput(bucket, admin, proposalId, {
     requireCalculationBase: true, includeStorageBase: true,
+    recoveryReservationToken: input["recalculate-from-latest"] ? lock.reservationToken : undefined,
   });
   const { byId, nextCheckpoints, ratingState, statistics } = readRatingUpdates(input, scope);
   const { originals, files: previousFiles, index } = scope["storage-base"];

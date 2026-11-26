@@ -8,6 +8,7 @@ import { stagePlayerDisplayPublication, stagePlayerAddition, loadCommittedPlayer
 import { stagePartAdditions } from "../scoped-parts-publication.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "../tournament-proposals.mjs";
 import { stagePublication } from "../publication-store.mjs";
+import { reservePublication } from "../publication-reservation.mjs";
 import { stageNoticePublication } from "../scoped-notice-publication.mjs";
 import { buildTournamentAsset } from "../build-public-files.mjs";
 import { ratingHistoryEventKeys } from "../rating-history.mjs";
@@ -77,8 +78,8 @@ function setup() {
   return { bucket, objects, base, originals, proposal };
 }
 
-async function inputFor(bucket) {
-  const scope = await loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true });
+async function inputFor(bucket, recoveryReservationToken) {
+  const scope = await loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true, recoveryReservationToken });
   const states = structuredClone(fixture["rating-state"].players);
   states["0001"].rating = 1888.123456789;
   return {
@@ -417,4 +418,39 @@ test("既存選手と過去大会で使用済みのIDは新規登録として扱
     async () => ({ ...displayPlayer(), "management-id": "0003" })), { status: 409 });
   assert.equal(objects.get(currentKey).revision, 1);
   assert.deepEqual(objects.get(currentKey)["domain-locks"], {});
+});
+
+
+test("固定申請の復旧は最新基準で再計算し、旧計算と他人の予約を拒否する", async () => {
+  const { bucket, objects, base } = setup();
+  const oldInput = await inputFor(bucket);
+  // 対象大会を変更せず、別の計算系統更新が先行した状態を模擬します。
+  const files = { ...base.files, "/data/tournaments/index.json": JSON.stringify({
+    ...JSON.parse(base.files["/data/tournaments/index.json"]), "publish-revision": 2,
+  }) };
+  const staged = await stagePublication(bucket, 1, files, base["snapshot-ids"], {
+    "calculation-players": base["calculation-players"], "rating-replay-history": base["rating-replay-history"],
+  });
+  objects.set(currentKey, { ...objects.get(currentKey), status: "published", "published-revision": staged.revision });
+  const token = "00000000-0000-4000-8000-000000000099";
+  await reservePublication(bucket, admin.uid, { token, "expected-revision": 2 });
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, {
+    ...oldInput, "reservation-token": token, "recalculate-from-latest": true,
+  }, loadKey), { name: "PublicationConflictError" });
+  await assert.rejects(() => inputFor(bucket, "00000000-0000-4000-8000-000000000098"), { name: "PublicationBusyError" });
+  const next = await inputFor(bucket, token);
+  assert.equal(next["expected-revision"], 2);
+  const result = await stageTournamentPublication(bucket, admin, proposalId, {
+    ...next, "reservation-token": token, "recalculate-from-latest": true,
+  }, loadKey);
+  assert.equal(result.revision, 3);
+});
+
+test("復旧でも対象大会のrevisionが変わっていれば拒否する", async () => {
+  const { bucket, objects, proposal } = setup();
+  const token = "00000000-0000-4000-8000-000000000099";
+  proposal["expected-tournament-revision"] = 0;
+  await reservePublication(bucket, admin.uid, { token, "expected-revision": 1 });
+  await assert.rejects(() => inputFor(bucket, token), { name: "PublicationConflictError" });
+  assert.equal(objects.get(currentKey).revision, 1);
 });
