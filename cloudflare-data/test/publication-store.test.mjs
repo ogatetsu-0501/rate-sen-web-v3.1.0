@@ -1,3 +1,4 @@
+import { acquireDomainLocks, releaseDomainLocks } from "../publication-domain-locks.mjs";
 import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -117,4 +118,30 @@ test("系統別保存では一覧の公開番号変更だけで大会原本を�
   assert.equal([...bucket.objects.keys()].filter(key => key.includes("/objects/")).length, 5);
   assert.deepEqual((await hydrateDomainCandidate(bucket, next)).files, files);
   assert.deepEqual((await hydrateDomainCandidate(bucket, old)).files, createFiles(1));
+});
+
+test("系統ロックは確定と同時に解除され、別系統のロックは維持する", async () => {
+  const bucket = createBucket();
+  await stagePublication(bucket, 0, createFiles(1));
+  // 配信済み状態を模擬し、独立した2系統のロックを取得します。
+  const key = "preview/publications/current.json";
+  const current = JSON.parse(bucket.objects.get(key).text);
+  await bucket.put(key, JSON.stringify({ ...current, status: "published", "published-revision": 1 }));
+  await acquireDomainLocks(bucket, ["tournament-rating"], "admin-a", "token-a", 1);
+  await acquireDomainLocks(bucket, ["notices"], "admin-b", "token-b", 1);
+  await assert.rejects(() => acquireDomainLocks(bucket, ["tournament-rating"], "admin-c", "token-c", 1), PublicationConflictError);
+  await assert.rejects(() => stagePublication(bucket, 1, createFiles(2)), PublicationConflictError);
+  await assert.rejects(() => stagePublication(bucket, 1, createFiles(2), [], {
+    "updated-domains": ["notices"], "publication-lock": { owner: "admin-b", token: "wrong", domains: ["notices"] },
+  }), PublicationConflictError);
+  await stagePublication(bucket, 1, createFiles(2), [], {
+    "updated-domains": ["notices"], "publication-lock": { owner: "admin-b", token: "token-b", domains: ["notices"] },
+  });
+  const head = await readPublicationHead(bucket);
+  assert.equal(head.record["domain-locks"].notices, undefined);
+  assert.equal(head.record["domain-locks"]["tournament-rating"].token, "token-a");
+  await releaseDomainLocks(bucket, "admin-a", "wrong");
+  assert.equal((await readPublicationHead(bucket)).record["domain-locks"]["tournament-rating"].token, "token-a");
+  await releaseDomainLocks(bucket, "admin-a", "token-a");
+  assert.deepEqual((await readPublicationHead(bucket)).record["domain-locks"], {});
 });

@@ -1,3 +1,4 @@
+import { withPublicationDomainLock } from "./publication-domain-locks.mjs";
 import { loadScopedPublicationInput } from "./scoped-publication.mjs";
 import { readTournamentProposal } from "./tournament-proposals.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
@@ -114,6 +115,12 @@ export async function stageTournamentPublication(bucket, admin, proposalId, inpu
   }
   if (input?.["expected-revision"] !== proposal["expected-revision"]) throw new PublicationConflictError();
 
+  return withPublicationDomainLock(bucket, "tournament-update", admin.uid, proposal["expected-revision"], lock =>
+    stageLockedTournamentPublication(bucket, admin, proposalId, input, loadKey, proposal, lock));
+}
+
+/** ロック取得後に確定済み基準を読み直し、公開候補の切替まで保持します。 */
+async function stageLockedTournamentPublication(bucket, admin, proposalId, input, loadKey, proposal, lock) {
   const scope = await loadScopedPublicationInput(bucket, admin, proposalId, {
     requireCalculationBase: true, includeStorageBase: true,
   });
@@ -209,6 +216,7 @@ export async function stageTournamentPublication(bucket, admin, proposalId, inpu
     "calculation-players": scope["calculation-players"],
     "rating-replay-history": history,
     "updated-domains": ["tournament-rating"],
+    "publication-lock": lock,
     "scoped-publisher-uid": admin.uid,
     "proposal-id": proposalId,
     "draft-token": proposal["draft-token"],

@@ -1,4 +1,7 @@
 import { PUBLICATION_DOMAINS, PublicationConflictError, readDomainRevisions, readPublicationHead, updatePublicationState } from "./publication-store.mjs";
+import { requiredPublicationDomains } from "./publication-domain-policy.mjs";
+
+const MAX_ATTEMPTS = 4;
 
 /** 複数系統の依存ロックも一つのETag更新で取得します。 */
 export function planDomainLock(head, domains, owner, token) {
@@ -23,16 +26,51 @@ export function planDomainRelease(head, owner, token) {
     lock.owner !== owner || lock.token !== token));
 }
 
-/** 現在の公開管理レコードを使用し、別のロック取得との競合を防ぎます。 */
-export async function acquireDomainLocks(bucket, domains, owner, token) {
-  const head = await readPublicationHead(bucket);
-  const locks = planDomainLock(head, domains, owner, token);
-  return updatePublicationState(bucket, head, { "domain-locks": locks });
+/** 独立した系統のETag競合だけを再試行し、基準公開番号は変更しません。 */
+export async function acquireDomainLocks(bucket, domains, owner, token, expectedRevision) {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const head = await readPublicationHead(bucket);
+    const isPublished = head.status === "published" && head.record?.["published-revision"] === head.revision;
+    const hasExpectedRevision = expectedRevision === undefined || head.revision === expectedRevision;
+    if (!isPublished || !hasExpectedRevision) throw new PublicationConflictError();
+    const locks = planDomainLock(head, domains, owner, token);
+    try {
+      return await updatePublicationState(bucket, head, { "domain-locks": locks });
+    } catch (error) {
+      if (!(error instanceof PublicationConflictError)) throw error;
+    }
+  }
+  throw new PublicationConflictError();
 }
 
-/** 自分の申請に対応するロックだけを解除します。 */
+/** 自分の申請に対応するロックだけを解除します。確定済みなら書き込み不要です。 */
 export async function releaseDomainLocks(bucket, owner, token) {
-  const head = await readPublicationHead(bucket);
-  const locks = planDomainRelease(head, owner, token);
-  return updatePublicationState(bucket, head, { "domain-locks": locks });
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const head = await readPublicationHead(bucket);
+    const current = head.record?.["domain-locks"] ?? {};
+    const locks = planDomainRelease(head, owner, token);
+    if (Object.keys(current).length === Object.keys(locks).length) return head;
+    try {
+      return await updatePublicationState(bucket, head, { "domain-locks": locks });
+    } catch (error) {
+      if (!(error instanceof PublicationConflictError)) throw error;
+    }
+  }
+  throw new PublicationConflictError();
+}
+
+/**
+ * サーバー処理の間だけロックを保持します。
+ * 同じ申請の同時再送も別トークンにして、他リクエストの解除を防ぎます。
+ */
+export async function withPublicationDomainLock(bucket, operation, owner, expectedRevision, callback) {
+  const token = crypto.randomUUID();
+  const domains = requiredPublicationDomains(operation);
+  await acquireDomainLocks(bucket, domains, owner, token, expectedRevision);
+  try {
+    return await callback({ owner, token, domains });
+  } finally {
+    // 成功時は候補切替と同時に解除済み。失敗時だけ残った自分のロックを除去します。
+    await releaseDomainLocks(bucket, owner, token);
+  }
 }

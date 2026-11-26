@@ -41,6 +41,9 @@ export async function deployPublication(bucket, config, revision, operations = D
   if (head.status === "published") return publicDeploymentStatus(head);
   const canStart = ["staged", "failed", "activation-uncertain"].includes(head.status);
   if (!canStart) throw new PublicationConflictError();
+  // 別の候補確定処理が残っている場合は、ロック解除後に配信を再試行します。
+  const hasDomainLocks = !!Object.keys(head.record?.["domain-locks"] ?? {}).length;
+  if (hasDomainLocks) throw new PublicationConflictError();
 
   // 候補全体を検証してからロックを取得します。
   const object = await bucket.get(head.candidateKey);

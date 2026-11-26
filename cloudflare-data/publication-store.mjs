@@ -50,6 +50,29 @@ export async function readPublicationHead(bucket) {
   return { revision: head.revision, etag: object.etag, candidateKey: head["candidate-key"], status: head.status, record: head };
 }
 
+/** 確定対象のロックを照合し、成功時にだけ自分のロックを解除する計画を返します。 */
+function locksAfterStage(head, context) {
+  const locks = head.record?.["domain-locks"] ?? {};
+  const domains = context["updated-domains"] ?? PUBLICATION_DOMAINS;
+  const lock = context["publication-lock"];
+  if (!lock) {
+    if (domains.some(domain => Object.hasOwn(locks, domain))) throw new PublicationConflictError();
+    return locks;
+  }
+
+  const revisions = readDomainRevisions(head);
+  const isPublished = head.status === "published" && head.record?.["published-revision"] === head.revision;
+  const validDomains = Array.isArray(lock.domains) && lock.domains.length === domains.length
+    && domains.every(domain => lock.domains.includes(domain));
+  const ownsLocks = validDomains && domains.every(domain => {
+    const current = locks[domain];
+    return !!current && current.owner === lock.owner && current.token === lock.token
+      && current.revision === revisions[domain];
+  });
+  if (!isPublished || !ownsLocks) throw new PublicationConflictError();
+  return Object.fromEntries(Object.entries(locks).filter(([domain]) => !domains.includes(domain)));
+}
+
 /**
  * 完成済みの公開ファイル一式を不変オブジェクトとして保存します。
  * この段階ではStatic Assetsをデプロイしません。
@@ -64,6 +87,8 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
   if (head.revision !== expectedRevision || head.status === "publishing" || head.status === "activation-uncertain") {
     throw new PublicationConflictError();
   }
+
+  const nextLocks = locksAfterStage(head, context);
 
   // 一覧と全大会ファイルが揃っている場合だけ候補を確定します。
   const indexText = files?.["/data/tournaments/index.json"];
@@ -121,7 +146,7 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     revision,
     "candidate-key": key,
     "domain-revisions": domainRevisions,
-    "domain-locks": head.record?.["domain-locks"] ?? {},
+    "domain-locks": nextLocks,
     status: "staged",
     "scoped-publisher-uid": context["scoped-publisher-uid"],
     "proposal-id": context["proposal-id"],

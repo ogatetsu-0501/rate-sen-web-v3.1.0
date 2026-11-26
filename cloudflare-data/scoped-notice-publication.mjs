@@ -1,3 +1,4 @@
+import { withPublicationDomainLock } from "./publication-domain-locks.mjs";
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "./publication-api.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
@@ -50,6 +51,12 @@ export async function stageNoticePublication(bucket, admin, input) {
     && typeof id === "string" && ID_PATTERN.test(id)
     && Object.hasOwn(input, "notice");
   if (!isValid) throw new PublicationRequestError("お知らせIDまたは基準公開リビジョンが不正です。");
+  return withPublicationDomainLock(bucket, "notice-update", admin.uid, expected, lock =>
+    stageLockedNoticePublication(bucket, admin, expected, id, notice, lock));
+}
+
+/** お知らせの系統だけをロックし、確定直前に基準を再確認します。 */
+async function stageLockedNoticePublication(bucket, admin, expected, id, notice, lock) {
   const head = await readPublicationHead(bucket);
   const isPublishedBase = head.status === "published" && head.record?.["published-revision"] === head.revision;
   if (!isPublishedBase || head.revision !== expected) throw new PublicationConflictError();
@@ -88,6 +95,7 @@ export async function stageNoticePublication(bucket, admin, input) {
     "calculation-players": candidate["calculation-players"],
     "rating-replay-history": candidate["rating-replay-history"],
     "updated-domains": ["notices"],
+    "publication-lock": lock,
     "scoped-publisher-uid": admin.uid,
   });
 }
