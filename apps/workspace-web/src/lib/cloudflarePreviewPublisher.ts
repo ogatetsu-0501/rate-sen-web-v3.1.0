@@ -219,6 +219,7 @@ export async function submitScopedTournament(
     method: "POST", headers: { authorization: `Bearer ${idToken}`, "content-type": "application/json" },
     body: JSON.stringify(input),
   });
+  await assertPublicationNotBusy(response);
   if (!response.ok) throw new Error(`大会申請に失敗しました (HTTP ${response.status})。`);
   const result = await response.json();
   const isValid = /^[0-9a-f-]{36}$/.test(result.id ?? "")
@@ -254,6 +255,7 @@ export async function commitScopedTournament(
     method: "POST", headers: { authorization: `Bearer ${idToken}`, "content-type": "application/json" },
     body: JSON.stringify(input),
   });
+  await assertPublicationNotBusy(response);
   if (!response.ok) throw new Error(`大会確定に失敗しました (HTTP ${response.status})。`);
   const result = await response.json();
   // 独立系統の公開が先行すると、今回の確定番号は計算開始時より2以上進むことがあります。
@@ -287,6 +289,7 @@ export async function stageScopedMasterPublication(
     method: "POST", headers: { authorization: `Bearer ${idToken}`, "content-type": "application/json" },
     body: JSON.stringify(payload),
   });
+  await assertPublicationNotBusy(response);
   if (!response.ok) throw new Error(`マスター公開の確定に失敗しました (HTTP ${response.status})。`);
   const result = await response.json();
   const validResult = result.revision === revision + 1
@@ -297,4 +300,37 @@ export async function stageScopedMasterPublication(
   if (published !== revision && published !== result.revision) throw new Error("配信済み番号が不正です。");
   if (result.status === "published" && published !== result.revision) throw new Error("配信完了を確認できません。");
   return { revision: result.revision, status: result.status, "published-revision": published };
+}
+
+
+const PUBLICATION_BUSY_MESSAGE = "別の公開処理が進行中です。時間をおいてから再度実行してください。";
+
+/** 競合を通常の通信エラーと区別し、後続処理を開始しません。 */
+async function assertPublicationNotBusy(response: Response): Promise<void> {
+  if (response.status !== 409) return;
+  const body = await response.clone().json().catch(() => null);
+  if (body?.code === "publication-busy") throw new Error(PUBLICATION_BUSY_MESSAGE);
+}
+
+/** ブラウザ計算・Firestore確定の前に公開枠を取得します。 */
+export async function reserveCloudflarePublication(apiBaseUrl: string, idToken: string, revision: number, token: string): Promise<void> {
+  const base = validateConnection(apiBaseUrl, idToken);
+  const response = await fetch(base + "/api/preview/publications/reserve", {
+    method: "POST", headers: { authorization: `Bearer ${idToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ "expected-revision": revision, token }),
+  });
+  await assertPublicationNotBusy(response);
+  if (!response.ok) throw new Error("公開基準が変更されたか、公開予約を取得できませんでした。最新情報を確認してください。");
+  const result = await response.json();
+  if (result.token !== token || !Number.isFinite(result["expires-at"])) throw new Error("公開予約の応答が不正です。");
+}
+
+/** 失敗・中断時は自分の予約のみ解放します。 */
+export async function releaseCloudflarePublication(apiBaseUrl: string, idToken: string, token: string): Promise<void> {
+  const base = validateConnection(apiBaseUrl, idToken);
+  const response = await fetch(base + "/api/preview/publications/release", {
+    method: "POST", headers: { authorization: `Bearer ${idToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  if (!response.ok) throw new Error("公開予約を解除できませんでした。");
 }

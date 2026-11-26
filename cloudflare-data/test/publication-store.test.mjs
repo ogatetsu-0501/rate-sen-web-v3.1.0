@@ -1,8 +1,9 @@
 import { acquireDomainLocks, releaseDomainLocks } from "../publication-domain-locks.mjs";
 import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
+import { reservePublication, releasePublicationReservation, PUBLICATION_RESERVATION_MS } from "../publication-reservation.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readPublicationHead, stagePublication, PublicationConflictError } from "../publication-store.mjs";
+import { readPublicationHead, stagePublication, assertPublicationReservation, PublicationBusyError, PublicationConflictError } from "../publication-store.mjs";
 
 // R2の条件付きPUTを模擬します。外部サービスへの通信は行いません。
 function createBucket() {
@@ -120,28 +121,71 @@ test("系統別保存では一覧の公開番号変更だけで大会原本を�
   assert.deepEqual((await hydrateDomainCandidate(bucket, old)).files, createFiles(1));
 });
 
-test("系統ロックは確定と同時に解除され、別系統のロックは維持する", async () => {
+// 既存の系統別ロックも公開処理としては直列化します。
+test("先行の系統ロックがあれば他系統も待機し、確定時に解除する", async () => {
   const bucket = createBucket();
   await stagePublication(bucket, 0, createFiles(1));
-  // 配信済み状態を模擬し、独立した2系統のロックを取得します。
   const key = "preview/publications/current.json";
   const current = JSON.parse(bucket.objects.get(key).text);
   await bucket.put(key, JSON.stringify({ ...current, status: "published", "published-revision": 1 }));
   await acquireDomainLocks(bucket, ["tournament-rating"], "admin-a", "token-a", 1);
-  await acquireDomainLocks(bucket, ["notices"], "admin-b", "token-b", 1);
-  await assert.rejects(() => acquireDomainLocks(bucket, ["tournament-rating"], "admin-c", "token-c", 1), PublicationConflictError);
+  await assert.rejects(() => acquireDomainLocks(bucket, ["notices"], "admin-b", "token-b", 1), PublicationBusyError);
   await assert.rejects(() => stagePublication(bucket, 1, createFiles(2)), PublicationConflictError);
-  await assert.rejects(() => stagePublication(bucket, 1, createFiles(2), [], {
-    "updated-domains": ["notices"], "publication-lock": { owner: "admin-b", token: "wrong", domains: ["notices"] },
-  }), PublicationConflictError);
-  await stagePublication(bucket, 1, createFiles(2), [], {
-    "updated-domains": ["notices"], "publication-lock": { owner: "admin-b", token: "token-b", domains: ["notices"] },
-  });
-  const head = await readPublicationHead(bucket);
-  assert.equal(head.record["domain-locks"].notices, undefined);
-  assert.equal(head.record["domain-locks"]["tournament-rating"].token, "token-a");
   await releaseDomainLocks(bucket, "admin-a", "wrong");
   assert.equal((await readPublicationHead(bucket)).record["domain-locks"]["tournament-rating"].token, "token-a");
-  await releaseDomainLocks(bucket, "admin-a", "token-a");
+  await stagePublication(bucket, 1, createFiles(2), [], {
+    "updated-domains": ["tournament-rating"], "publication-lock": { owner: "admin-a", token: "token-a", domains: ["tournament-rating"] },
+  });
   assert.deepEqual((await readPublicationHead(bucket)).record["domain-locks"], {});
+});
+
+const firstToken = "00000000-0000-4000-8000-000000000001";
+const secondToken = "00000000-0000-4000-8000-000000000002";
+
+async function publishedBucket() {
+  const bucket = createBucket();
+  await stagePublication(bucket, 0, createFiles(1));
+  const key = "preview/publications/current.json";
+  const current = JSON.parse(bucket.objects.get(key).text);
+  await bucket.put(key, JSON.stringify({ ...current, status: "published", "published-revision": 1 }));
+  return bucket;
+}
+
+test("同時予約は先着だけ成功し、別管理者・旧画面の確定を拒否する", async () => {
+  const bucket = await publishedBucket();
+  const results = await Promise.allSettled([
+    reservePublication(bucket, "a", { token: firstToken, "expected-revision": 1 }),
+    reservePublication(bucket, "b", { token: secondToken, "expected-revision": 1 }),
+  ]);
+  assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+  assert.ok(results.find(result => result.status === "rejected").reason instanceof PublicationBusyError);
+  const head = await readPublicationHead(bucket);
+  const reservation = head.record["publication-reservation"];
+  await assert.rejects(() => acquireDomainLocks(bucket, ["notices"], "legacy", "lock", 1), PublicationBusyError);
+  await assert.rejects(() => stagePublication(bucket, 1, createFiles(2)), PublicationBusyError);
+  await releasePublicationReservation(bucket, "other", reservation.token);
+  assert.deepEqual((await readPublicationHead(bucket)).record["publication-reservation"], reservation);
+  await acquireDomainLocks(bucket, ["tournament-rating"], reservation.owner, "lock", 1, reservation.token);
+  await stagePublication(bucket, 1, createFiles(2), [], {
+    "updated-domains": ["tournament-rating"],
+    "publication-lock": { owner: reservation.owner, token: "lock", domains: ["tournament-rating"], reservationToken: reservation.token },
+  });
+  assert.equal((await readPublicationHead(bucket)).record["publication-reservation"], undefined);
+  await assert.rejects(() => reservePublication(bucket, "other", { token: secondToken, "expected-revision": 2 }), PublicationBusyError);
+});
+
+test("期限切れ予約は再取得でき、古い処理は確定も解除もできない", async () => {
+  const bucket = await publishedBucket();
+  const now = Date.now();
+  await reservePublication(bucket, "a", { token: firstToken, "expected-revision": 1 }, now);
+  const afterExpiry = now + PUBLICATION_RESERVATION_MS + 1;
+  const expiredHead = await readPublicationHead(bucket);
+  assert.throws(() => assertPublicationReservation(expiredHead, "a", firstToken, afterExpiry), PublicationBusyError);
+  await reservePublication(bucket, "b", { token: secondToken, "expected-revision": 1 }, afterExpiry);
+  await releasePublicationReservation(bucket, "a", firstToken);
+  const head = await readPublicationHead(bucket);
+  assert.throws(() => assertPublicationReservation(head, "a", firstToken, afterExpiry), PublicationBusyError);
+  assert.doesNotThrow(() => assertPublicationReservation(head, "b", secondToken, afterExpiry));
+  await releasePublicationReservation(bucket, "b", secondToken);
+  assert.equal((await readPublicationHead(bucket)).record["publication-reservation"], null);
 });

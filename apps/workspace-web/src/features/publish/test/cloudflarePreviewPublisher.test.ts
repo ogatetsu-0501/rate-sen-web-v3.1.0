@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { stageScopedMasterPublication, commitScopedTournament, saveCloudflarePreviewSnapshots, stageCloudflarePreviewPublication, loadCloudflarePreviewDeploymentStatus, deployCloudflarePreviewPublication } from "@workspace/lib/cloudflarePreviewPublisher";
+import { reserveCloudflarePublication, releaseCloudflarePublication, stageScopedMasterPublication, commitScopedTournament, saveCloudflarePreviewSnapshots, stageCloudflarePreviewPublication, loadCloudflarePreviewDeploymentStatus, deployCloudflarePreviewPublication } from "@workspace/lib/cloudflarePreviewPublisher";
 import type { CloudflarePreviewPublicationInput, CloudflarePreviewSnapshot, ScopedTournamentCommitInput } from "../types";
 
 /** テスト専用の最小データ。Worker側の完全な検証は別のNodeテストで実施します。 */
@@ -203,5 +203,31 @@ describe("独立マスター公開API", () => {
     await expect(stageScopedMasterPublication(base, "token", input)).rejects.toThrow("応答が不正");
     await expect(stageScopedMasterPublication(base, "token", { ...input, "draft-token": "" })).rejects.toThrow("一時保存トークン");
     expect(mock).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe("先着公開予約", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const base = "https://preview.example.workers.dev";
+  const token = "00000000-0000-4000-8000-000000000099";
+
+  it("先行公開中は待機案内を表示し、確定処理を開始しない", async () => {
+    const mock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ code: "publication-busy" }, { status: 409 }));
+    vi.stubGlobal("fetch", mock);
+    await expect(reserveCloudflarePublication(base, "auth", 3, token)).rejects.toThrow("時間をおいてから再度実行");
+    expect(mock).toHaveBeenCalledTimes(1);
+    expect(mock.mock.calls[0]?.[0]).toBe(base + "/api/preview/publications/reserve");
+  });
+
+  it("取得した予約トークンだけを解放する", async () => {
+    const mock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ token, "expires-at": Date.now() + 900000 }))
+      .mockResolvedValueOnce(Response.json({ released: true }));
+    vi.stubGlobal("fetch", mock);
+    await reserveCloudflarePublication(base, "auth", 3, token);
+    await releaseCloudflarePublication(base, "auth", token);
+    expect(JSON.parse(String(mock.mock.calls[0]?.[1]?.body))).toEqual({ token, "expected-revision": 3 });
+    expect(JSON.parse(String(mock.mock.calls[1]?.[1]?.body))).toEqual({ token });
   });
 });

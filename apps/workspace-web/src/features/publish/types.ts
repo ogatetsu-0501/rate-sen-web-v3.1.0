@@ -55,6 +55,7 @@ export interface CloudflarePreviewDeploymentStatus {
 
 /** 公開対象大会だけを送信し、他の下書きを混ぜないための入力です。 */
 export interface ScopedTournamentRequest {
+  "reservation-token"?: string;
   "expected-revision": number;
   "expected-tournament-revision": number;
   "draft-token"?: string;
@@ -77,6 +78,7 @@ export interface ScopedTournamentCalculationInput {
 }
 
 export interface ScopedTournamentCommitInput {
+  "reservation-token"?: string;
   "expected-revision": number;
   "rating-updates": {
     "tournament-id": string;
@@ -94,6 +96,7 @@ export type ScopedTournamentCommitResult = Pick<CloudflarePreviewDeploymentStatu
 
 /** マスター公開は保存済み下書きのトークンを使い、再送でも同じ候補を参照します。 */
 export type ScopedMasterPublicationRequest = {
+  "reservation-token"?: string;
   "expected-revision": number;
   "draft-token": string;
 } & (

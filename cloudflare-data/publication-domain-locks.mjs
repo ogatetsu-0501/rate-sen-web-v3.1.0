@@ -1,4 +1,4 @@
-import { PUBLICATION_DOMAINS, PublicationConflictError, readDomainRevisions, readPublicationHead, updatePublicationState } from "./publication-store.mjs";
+import { PUBLICATION_DOMAINS, PublicationBusyError, PublicationConflictError, assertPublicationReservation, readDomainRevisions, readPublicationHead, updatePublicationState } from "./publication-store.mjs";
 import { requiredPublicationDomains } from "./publication-domain-policy.mjs";
 
 const MAX_ATTEMPTS = 4;
@@ -27,12 +27,15 @@ export function planDomainRelease(head, owner, token) {
 }
 
 /** 独立した系統のETag競合だけを再試行し、基準公開番号は変更しません。 */
-export async function acquireDomainLocks(bucket, domains, owner, token, expectedRevision) {
+export async function acquireDomainLocks(bucket, domains, owner, token, expectedRevision, reservationToken) {
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const head = await readPublicationHead(bucket);
     const isPublished = head.status === "published" && head.record?.["published-revision"] === head.revision;
     const hasExpectedRevision = expectedRevision === undefined || head.revision === expectedRevision;
     if (!isPublished || !hasExpectedRevision) throw new PublicationConflictError();
+    assertPublicationReservation(head, owner, reservationToken);
+    // 公開処理は先着1件に統一します。独立系統でも後続は待機案内にします。
+    if (Object.keys(head.record?.["domain-locks"] ?? {}).length) throw new PublicationBusyError();
     const locks = planDomainLock(head, domains, owner, token);
     try {
       return await updatePublicationState(bucket, head, { "domain-locks": locks });
@@ -63,12 +66,12 @@ export async function releaseDomainLocks(bucket, owner, token) {
  * サーバー処理の間だけロックを保持します。
  * 同じ申請の同時再送も別トークンにして、他リクエストの解除を防ぎます。
  */
-export async function withPublicationDomainLock(bucket, operation, owner, expectedRevision, callback) {
+export async function withPublicationDomainLock(bucket, operation, owner, expectedRevision, callback, reservationToken) {
   const token = crypto.randomUUID();
   const domains = requiredPublicationDomains(operation);
-  await acquireDomainLocks(bucket, domains, owner, token, expectedRevision);
+  await acquireDomainLocks(bucket, domains, owner, token, expectedRevision, reservationToken);
   try {
-    return await callback({ owner, token, domains });
+    return await callback({ owner, token, domains, reservationToken });
   } finally {
     // 成功時は候補切替と同時に解除済み。失敗時だけ残った自分のロックを除去します。
     await releaseDomainLocks(bucket, owner, token);

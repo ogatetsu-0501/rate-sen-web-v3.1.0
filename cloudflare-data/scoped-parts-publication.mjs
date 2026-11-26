@@ -123,5 +123,5 @@ export async function stagePartAdditions(bucket, admin, input) {
       "scoped-publisher-uid": admin.uid,
       ...draftContext,
     });
-  });
+  }, input["reservation-token"]);
 }

@@ -138,7 +138,7 @@ export async function stageTournamentPublication(bucket, admin, proposalId, inpu
   if (!hasValidInputRevision) throw new PublicationConflictError();
 
   return withPublicationDomainLock(bucket, "tournament-update", admin.uid, head.revision, lock =>
-    stageLockedTournamentPublication(bucket, admin, proposalId, input, loadKey, proposal, lock));
+    stageLockedTournamentPublication(bucket, admin, proposalId, input, loadKey, proposal, lock), input["reservation-token"]);
 }
 
 /** ロック取得後に確定済み基準を読み直し、公開候補の切替まで保持します。 */

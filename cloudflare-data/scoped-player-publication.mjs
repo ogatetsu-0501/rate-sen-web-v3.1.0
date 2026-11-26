@@ -52,7 +52,7 @@ async function stagePlayerPublication(bucket, admin, input, loadPlayer, isAdditi
   const id = input?.["player-id"];
   const isValid = Number.isSafeInteger(expected) && expected >= 1
     && typeof id === "string" && ID_PATTERN.test(id)
-    && Object.keys(input).every(key => ["expected-revision", "player-id", "draft-token"].includes(key));
+    && Object.keys(input).every(key => ["expected-revision", "player-id", "draft-token", "reservation-token"].includes(key));
   if (!isValid) throw new PublicationRequestError("選手IDまたは基準公開番号が不正です。");
 
   const draftContext = masterDraftContext(input, id);
@@ -129,7 +129,7 @@ async function stagePlayerPublication(bucket, admin, input, loadPlayer, isAdditi
       ...(isAddition ? { "added-player-id": id } : { "players-display-only": true }),
       "publication-lock": lock, "scoped-publisher-uid": admin.uid, ...draftContext,
     });
-  });
+  }, input["reservation-token"]);
 }
 
 /** 過去に使用された選手IDを新規登録として初期化しないよう、確定履歴と原本を確認します。 */

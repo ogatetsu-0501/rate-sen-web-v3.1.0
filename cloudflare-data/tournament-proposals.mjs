@@ -1,7 +1,7 @@
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { validateSnapshot } from "./validate.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
-import { readPublicationHead, readDomainRevisions, readPartsCalculationRevision, readPlayersCalculationRevision, PublicationConflictError } from "./publication-store.mjs";
+import { readPublicationHead, readDomainRevisions, readPartsCalculationRevision, readPlayersCalculationRevision, assertPublicationReservation, PublicationConflictError } from "./publication-store.mjs";
 
 const ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -125,6 +125,7 @@ export async function saveTournamentProposal(bucket, admin, payload) {
 
   // 全体の初回移行が済むまでは、旧大会と新規大会を区別できないため拒否します。
   const head = await readPublicationHead(bucket);
+  assertPublicationReservation(head, admin.uid, payload["reservation-token"]);
   if (head.revision !== expectedRevision) {
     throw new PublicationConflictError();
   }

@@ -2,7 +2,8 @@ import { verifyFirebaseIdToken, assertWorkspaceAdmin } from "./auth.mjs";
 import { validateSnapshot, buildPreviewStatistics } from "./validate.mjs";
 import { assertGlobalPublisher, preparePublication, loadPublicationKey, PublicationRequestError } from "./publication-api.mjs";
 import { loadPublishedRatingHistory } from "./rating-history.mjs";
-import { readPublicationHead, PublicationConflictError } from "./publication-store.mjs";
+import { readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
+import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "./tournament-proposals.mjs";
 import { loadScopedPublicationInput } from "./scoped-publication.mjs";
 import { stageTournamentPublication } from "./scoped-tournament-publication.mjs";
@@ -149,6 +150,16 @@ export default {
           } : {}),
         });
       }
+      // 全公開対象で共通の先着予約を、ブラウザ計算・Firestore確定より前に取得します。
+      if (url.pathname === "/api/preview/publications/reserve" && request.method === "POST") {
+        const result = await reservePublication(env.TOURNAMENT_R2, admin.uid, await request.json());
+        return respond(request, env, result);
+      }
+      if (url.pathname === "/api/preview/publications/release" && request.method === "POST") {
+        const payload = await request.json();
+        await releasePublicationReservation(env.TOURNAMENT_R2, admin.uid, payload?.token);
+        return respond(request, env, { released: true });
+      }
       if (url.pathname === "/api/preview/publications" && request.method === "POST") {
         assertGlobalPublisher(admin);
         const source = await request.text();
@@ -256,6 +267,9 @@ export default {
       }
       return respond(request, env, { error: "APIが見つかりません。" }, 404);
     } catch (error) {
+      if (error instanceof PublicationBusyError) {
+        return respond(request, env, { error: error.message, code: "publication-busy" }, 409);
+      }
       if (error instanceof PublicationConflictError) {
         return respond(request, env, { error: error.message }, 409);
       }

@@ -56,7 +56,7 @@ export async function stageNoticePublication(bucket, admin, input) {
   const receipt = await findMasterPublicationReceipt(bucket, admin, input, draftContext);
   if (receipt) return receipt;
   return withPublicationDomainLock(bucket, "notice-update", admin.uid, expected, lock =>
-    stageLockedNoticePublication(bucket, admin, expected, id, notice, lock, draftContext));
+    stageLockedNoticePublication(bucket, admin, expected, id, notice, lock, draftContext), input["reservation-token"]);
 }
 
 /** お知らせの系統だけをロックし、確定直前に基準を再確認します。 */

@@ -55,6 +55,32 @@ export class PublicationConflictError extends Error {
   }
 }
 
+/** 先行公開がある場合は再試行を促し、公開基準の不一致とは区別します。 */
+export class PublicationBusyError extends PublicationConflictError {
+  constructor() {
+    super();
+    this.name = "PublicationBusyError";
+    this.message = "別の公開処理が進行中です。時間をおいてから再度実行してください。";
+  }
+}
+
+/** 有効期限を過ぎた予約は新規取得できます。古い予約トークンでの確定は拒否します。 */
+export function activePublicationReservation(head, now = Date.now()) {
+  const reservation = head.record?.["publication-reservation"];
+  return reservation && reservation["expires-at"] > now ? reservation : undefined;
+}
+
+export function assertPublicationReservation(head, owner, token, now = Date.now()) {
+  const reservation = activePublicationReservation(head, now);
+  if (token !== undefined) {
+    if (!reservation || reservation.owner !== owner || reservation.token !== token) {
+      throw new PublicationBusyError();
+    }
+  } else if (reservation) {
+    throw new PublicationBusyError();
+  }
+}
+
 /** 現在の公開候補と条件付き更新に必要なETagを取得します。 */
 export async function readPublicationHead(bucket) {
   const object = await bucket.get(CURRENT_KEY);
@@ -106,6 +132,9 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     throw new PublicationConflictError();
   }
 
+  // 予約取得後の旧クライアントや、期限切れ・解除済みの計算結果を確定させません。
+  const lock = context["publication-lock"];
+  assertPublicationReservation(head, lock?.owner, lock?.reservationToken);
   const nextLocks = locksAfterStage(head, context);
 
   // 一覧と全大会ファイルが揃っている場合だけ候補を確定します。
@@ -181,6 +210,8 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
   await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, "parts-calculation-revision": partsCalculationRevision, "players-calculation-revision": playersCalculationRevision, "player-added-revisions": playerAddedRevisions, ...storedDomains, "asset-manifest": manifest, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
     httpMetadata: { contentType: "application/json" },
   });
+  // 候補生成中に予約期限を過ぎた場合も参照先を変更しません。
+  assertPublicationReservation(head, lock?.owner, lock?.reservationToken);
   const onlyIf = head.etag ? { etagMatches: head.etag } : { etagDoesNotMatch: "*" };
   const updated = await bucket.put(CURRENT_KEY, JSON.stringify({
     revision,
