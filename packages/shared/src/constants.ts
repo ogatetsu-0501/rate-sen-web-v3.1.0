@@ -1,6 +1,6 @@
 export const APP_NAME = "BEYRate";
 export const PSEUDO_EMAIL_DOMAIN = "rate-sen.invalid";
-export const ANONYMOUS_DISPLAY_PREFIX = "ユーザー";
+export { ANONYMOUS_DISPLAY_PREFIX } from "./public-player-name.mjs";
 
 export const INITIAL_RATING = 1500;
 export const INITIAL_DEVIATION = 350;

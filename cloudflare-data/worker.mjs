@@ -8,6 +8,7 @@ import { loadScopedPublicationInput } from "./scoped-publication.mjs";
 import { stageTournamentPublication } from "./scoped-tournament-publication.mjs";
 import { stageNoticePublication } from "./scoped-notice-publication.mjs";
 import { stagePartAdditions } from "./scoped-parts-publication.mjs";
+import { stagePlayerDisplayPublication, loadCommittedPlayer } from "./scoped-player-publication.mjs";
 import { assertScopedDeploymentAccess, deployPublication, publicDeploymentStatus } from "./publication-deployment.mjs";
 
 /**
@@ -177,6 +178,16 @@ export default {
           return respond(request, env, { error: "パーツの公開リクエストが大きすぎます。" }, 413);
         }
         const result = await stagePartAdditions(env.TOURNAMENT_R2, admin, JSON.parse(source));
+        return respond(request, env, result, 201);
+      }
+      // 既存選手の表示情報だけを確定済みFirestoreマスターから公開します。
+      if (url.pathname === "/api/preview/publications/players/display" && request.method === "POST") {
+        const source = await request.text();
+        if (new TextEncoder().encode(source).byteLength > 4096) {
+          return respond(request, env, { error: "選手の公開リクエストが大きすぎます。" }, 413);
+        }
+        const result = await stagePlayerDisplayPublication(env.TOURNAMENT_R2, admin, JSON.parse(source),
+          id => loadCommittedPlayer(token, env.FIREBASE_PROJECT_ID, id));
         return respond(request, env, result, 201);
       }
       // 実配信は設定済みのプレビュー環境でのみ明示的に実行します。

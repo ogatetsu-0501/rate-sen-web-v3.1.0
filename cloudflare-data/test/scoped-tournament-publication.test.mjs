@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { loadScopedPublicationInput } from "../scoped-publication.mjs";
 import { stageTournamentPublication } from "../scoped-tournament-publication.mjs";
+import { stagePlayerDisplayPublication, loadCommittedPlayer } from "../scoped-player-publication.mjs";
 import { stagePartAdditions } from "../scoped-parts-publication.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "../tournament-proposals.mjs";
 import { stagePublication } from "../publication-store.mjs";
@@ -301,4 +302,62 @@ test("通常のパーツ更新は計算版も進め、旧計算を拒否する",
   assert.equal(head["parts-calculation-revision"], 2);
   objects.set(currentKey, { ...head, status: "published", "published-revision": 2 });
   await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, input, loadKey), { name: "PublicationConflictError" });
+});
+
+/** Firestore確定済み属性のうち表示情報だけを変更します。 */
+function displayPlayer() {
+  return { "management-id": "0001", "created-by-uid": admin.uid, "player-name": "非公開の実名",
+    "is-anonymous": true, "is-active": true, "is-rating-participant": true,
+    "created-at": "2026-11-01T00:00:00Z", "login-id": "private-login", "firebase-uid": "private-uid" };
+}
+
+test("選手の表示更新を先行公開しても大会計算値と匿名設定を保持する", async () => {
+  const { bucket, objects, proposal, base } = setup();
+  const submitted = await saveTournamentProposal(bucket, admin, {
+    "expected-revision": 1, "expected-tournament-revision": 1, tournament: proposal.tournament, matches: proposal.matches,
+  });
+  const input = await inputFor(bucket);
+  const scope = await loadScopedPublicationInput(bucket, admin, submitted.id, { requireCalculationBase: true });
+  input.checkpoints.forEach((checkpoint, index) => { checkpoint["event-key"] = scope["checkpoint-event-keys"][index]; });
+  const result = await stagePlayerDisplayPublication(bucket, admin, { "expected-revision": 1, "player-id": "0001" }, async () => displayPlayer());
+  const staged = objects.get(currentKey);
+  assert.equal(staged["players-calculation-revision"], 1);
+  assert.equal(staged["domain-revisions"].players, 2);
+  const displayed = await hydrateDomainCandidate(bucket, objects.get(result["candidate-key"]));
+  assert.deepEqual(JSON.parse(displayed.files["/data/players.json"]).players[0], {
+    "player-id": "0001", "public-name": "ユーザー001", "is-active": true,
+  });
+  assert.equal(displayed.files["/data/statistics.json"], base.files["/data/statistics.json"]);
+  assert.equal(displayed.files["/data/rating-state.json"], base.files["/data/rating-state.json"]);
+  objects.set(currentKey, { ...staged, status: "published", "published-revision": 2 });
+  const committed = await stageTournamentPublication(bucket, admin, submitted.id, input, loadKey);
+  assert.equal(committed.revision, 3);
+  const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
+  assert.equal(next.files["/data/players.json"], displayed.files["/data/players.json"]);
+  assert.equal(next["domain-references"].players, displayed["domain-references"].players);
+  assert.equal(JSON.parse(next.files["/data/rating-state.json"]).players["0001"].rating, 1888.123456789);
+});
+
+test("他人の選手、計算属性変更、新規選手、余分な入力を表示更新として受け付けない", async () => {
+  const { bucket, objects } = setup();
+  const input = { "expected-revision": 1, "player-id": "0001" };
+  await assert.rejects(() => stagePlayerDisplayPublication(bucket, { uid: "other", role: "admin" }, input, async () => displayPlayer()), { status: 403 });
+  await assert.rejects(() => stagePlayerDisplayPublication(bucket, admin, input, async () => ({ ...displayPlayer(), "is-rating-participant": false })), { status: 409 });
+  await assert.rejects(() => stagePlayerDisplayPublication(bucket, admin, { ...input, "player-id": "0003" }, async () => displayPlayer()), { status: 409 });
+  await assert.rejects(() => stagePlayerDisplayPublication(bucket, admin, { ...input, "public-name": "偽名" }, async () => displayPlayer()), { status: 400 });
+  assert.equal(objects.get(currentKey).revision, 1);
+  assert.deepEqual(objects.get(currentKey)["domain-locks"], {});
+});
+
+test("Firestore取得ではBearer認証を使用しログイン情報を返さない", async () => {
+  const fields = Object.fromEntries(Object.entries(displayPlayer()).map(([key, value]) =>
+    [key, typeof value === "boolean" ? { booleanValue: value } : { stringValue: value }]));
+  const player = await loadCommittedPlayer("token", "project", "0001", async (url, options) => {
+    assert.ok(new URL(url).pathname.endsWith("/documents/players/0001"));
+    assert.equal(options.headers.authorization, "Bearer token");
+    return Response.json({ fields });
+  });
+  assert.equal(player["created-by-uid"], admin.uid);
+  assert.equal(Object.hasOwn(player, "login-id"), false);
+  assert.equal(Object.hasOwn(player, "firebase-uid"), false);
 });

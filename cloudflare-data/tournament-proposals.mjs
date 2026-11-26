@@ -1,14 +1,14 @@
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { validateSnapshot } from "./validate.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
-import { readPublicationHead, readDomainRevisions, readPartsCalculationRevision, PublicationConflictError } from "./publication-store.mjs";
+import { readPublicationHead, readDomainRevisions, readPartsCalculationRevision, readPlayersCalculationRevision, PublicationConflictError } from "./publication-store.mjs";
 
 const ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PROPOSAL_PREFIX = "preview/tournament-proposals/";
 const OWNERSHIP_FIELDS = ["created-by-uid", "owner-uid", "manager-uids"];
 
-// 選手マスターは計算への影響を分離するまで保守的に扱います。
+// 選手とパーツの表示系統版は計算依存版と区別します。
 const CALCULATION_DOMAINS = ["tournament-rating", "players", "parts"];
 
 /** サーバーが申請時に記録した依存版だけを照合します。旧申請は従来の全体番号で照合します。 */
@@ -25,6 +25,7 @@ export function assertTournamentProposalBase(head, proposal) {
   }
   const current = readDomainRevisions(head);
   const partsCalculationBase = proposal["parts-calculation-revision"];
+  const playersCalculationBase = proposal["players-calculation-revision"];
   const hasMatchingBase = CALCULATION_DOMAINS.every(domain => {
     const revision = base[domain];
     const isValidRevision = Number.isSafeInteger(revision) && revision >= 0 && revision <= expected;
@@ -34,6 +35,11 @@ export function assertTournamentProposalBase(head, proposal) {
       return Number.isSafeInteger(partsCalculationBase) && partsCalculationBase >= 0
         && partsCalculationBase <= revision && current.parts >= revision
         && readPartsCalculationRevision(head) === partsCalculationBase;
+    }
+    if (domain === "players" && playersCalculationBase !== undefined) {
+      return Number.isSafeInteger(playersCalculationBase) && playersCalculationBase >= 0
+        && playersCalculationBase <= revision && current.players >= revision
+        && readPlayersCalculationRevision(head) === playersCalculationBase;
     }
     return revision === current[domain];
   });
@@ -180,6 +186,7 @@ export async function saveTournamentProposal(bucket, admin, payload) {
     // クライアント指定の版ではなく、実際に参照した確定候補の版を固定します。
     "calculation-domain-revisions": Object.fromEntries(CALCULATION_DOMAINS.map(domain =>
       [domain, readDomainRevisions(head)[domain]])),
+    "players-calculation-revision": readPlayersCalculationRevision(head),
     ...(canReuseAfterPartAddition ? { "parts-calculation-revision": readPartsCalculationRevision(head) } : {}),
     "expected-tournament-revision": expectedTournamentRevision,
     tournament: proposed,

@@ -29,6 +29,15 @@ export function readPartsCalculationRevision(head) {
   return revision;
 }
 
+/** 表示情報の更新では変わらない選手計算用の版です。 */
+export function readPlayersCalculationRevision(head) {
+  const playersRevision = readDomainRevisions(head).players;
+  const revision = head.record?.["players-calculation-revision"] ?? playersRevision;
+  const isValid = Number.isSafeInteger(revision) && revision >= 0 && revision <= playersRevision;
+  if (!isValid) throw new Error("選手計算リビジョンが不正です。");
+  return revision;
+}
+
 /** 更新対象だけ版を進めます。未指定の旧全体更新は全系統を進めます。 */
 export function nextDomainRevisions(head, domains = PUBLICATION_DOMAINS) {
   if (!Array.isArray(domains) || !domains.length || domains.some(domain => !PUBLICATION_DOMAINS.includes(domain))) {
@@ -118,6 +127,11 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
   const changesPartsCalculation = domains.includes("parts") && !isAdditionOnly;
   const partsCalculationRevision = changesPartsCalculation
     ? domainRevisions.parts : readPartsCalculationRevision(head);
+  const isPlayerDisplayOnly = !!context["players-display-only"]
+    && domains.length === 1 && domains.includes("players") && !!context["publication-lock"];
+  const changesPlayersCalculation = domains.includes("players") && !isPlayerDisplayOnly;
+  const playersCalculationRevision = changesPlayersCalculation
+    ? domainRevisions.players : readPlayersCalculationRevision(head);
   const index = JSON.parse(indexText);
   const hasMatchingRevision = index["publish-revision"] === revision;
   const hasTournaments = Array.isArray(index.tournaments) && !!index.tournaments.length;
@@ -154,7 +168,7 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
 
   // 候補の保存が完了してから、唯一の参照先をETagで切り替えます。
   const key = CANDIDATE_PREFIX + crypto.randomUUID() + ".json";
-  await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, "parts-calculation-revision": partsCalculationRevision, ...storedDomains, "asset-manifest": manifest, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
+  await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, "parts-calculation-revision": partsCalculationRevision, "players-calculation-revision": playersCalculationRevision, ...storedDomains, "asset-manifest": manifest, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
     httpMetadata: { contentType: "application/json" },
   });
   const onlyIf = head.etag ? { etagMatches: head.etag } : { etagDoesNotMatch: "*" };
@@ -163,6 +177,7 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     "candidate-key": key,
     "domain-revisions": domainRevisions,
     "parts-calculation-revision": partsCalculationRevision,
+    "players-calculation-revision": playersCalculationRevision,
     "domain-locks": nextLocks,
     status: "staged",
     "scoped-publisher-uid": context["scoped-publisher-uid"],

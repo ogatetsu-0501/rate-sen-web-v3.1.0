@@ -1,8 +1,8 @@
 import {
-  ANONYMOUS_DISPLAY_PREFIX,
   PRELIMINARY_ROUND,
   STATIC_DATA_PATHS,
 } from "@shared/constants";
+import { publicPlayerName } from "@shared/public-player-name.mjs";
 import { encryptJson } from "@shared/crypto";
 import type {
   MatchRecord,
@@ -20,20 +20,6 @@ import type {
   TournamentRecord,
 } from "@shared/types";
 import { recalculateRatings, type TournamentWithMatches } from "./rating";
-
-function anonymousPlayerName(playerId: string): string {
-  const numericId = Number.parseInt(playerId, 10);
-  const displayId = Number.isNaN(numericId)
-    ? playerId
-    : String(numericId).padStart(3, "0");
-  return `${ANONYMOUS_DISPLAY_PREFIX}${displayId}`;
-}
-
-function publicPlayerName(player: PlayerRecord): string {
-  return player["is-anonymous"]
-    ? anonymousPlayerName(player["management-id"])
-    : player["player-name"];
-}
 
 function latestTimestamp(values: string[]): string {
   return values.filter((value) => !!value).sort().at(-1) ?? "";
