@@ -677,7 +677,10 @@ export function buildStatisticsFromInputs(request: BuildStatisticsFromInputsRequ
     .sort((left, right) => left["held-on"].localeCompare(right["held-on"])
       || left["created-at"].localeCompare(right["created-at"]));
 
-  const tournamentPeriods = finalized.map(input => buildPeriod(
+  // 差分計算でも累計の母数は全大会とし、公開済みの丸め値を加減算しません。
+  const selectedTournamentIds = request.selection ? new Set(request.selection["tournament-ids"]) : undefined;
+  const selectedMonths = request.selection ? new Set(request.selection.months) : undefined;
+  const tournamentPeriods = finalized.filter(input => !selectedTournamentIds || selectedTournamentIds.has(input["tournament-id"])).map(input => buildPeriod(
     "tournament", input["tournament-id"], input["held-on"] + "｜" + input["tournament-name"],
     [input], partsData, settings,
   )).toReversed();
@@ -689,7 +692,8 @@ export function buildStatisticsFromInputs(request: BuildStatisticsFromInputsRequ
     current.push(input);
     inputsByMonth.set(month, current);
   }
-  const monthPeriods = [...inputsByMonth.entries()].sort(([left], [right]) => right.localeCompare(left))
+  const monthPeriods = [...inputsByMonth.entries()].filter(([month]) => !selectedMonths || selectedMonths.has(month))
+    .sort(([left], [right]) => right.localeCompare(left))
     .map(([month, monthInputs]) => buildPeriod("month", month, monthLabel(month), monthInputs, partsData, settings));
 
   return {

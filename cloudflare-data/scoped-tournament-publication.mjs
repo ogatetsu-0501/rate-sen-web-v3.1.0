@@ -8,6 +8,7 @@ import { validStates } from "./rating-history.mjs";
 import { buildTournamentAsset, buildTournamentIndexEntry, acceptPreparedTournamentAsset } from "./build-public-files.mjs";
 import { validateSnapshot } from "./validate.mjs";
 import { snapshotCatalogEntry } from "./snapshot-catalog.mjs";
+import { resolveStatisticsUpdate } from "./statistics-delta.mjs";
 
 const INDEX_PATH = "/data/tournaments/index.json";
 const RATING_PATH = "/data/rating-state.json";
@@ -155,8 +156,11 @@ async function stageLockedTournamentPublication(bucket, admin, proposalId, input
     requireCalculationBase: true, includeStorageBase: true,
     recoveryReservationToken: input["recalculate-from-latest"] ? lock.reservationToken : undefined,
   });
-  const { byId, nextCheckpoints, ratingState, statistics } = readRatingUpdates(input, scope);
-  const { originals, files: previousFiles, index } = scope["storage-base"];
+  const { byId, nextCheckpoints, ratingState } = readRatingUpdates(input, scope);
+  const { originals, files: previousFiles, index, statisticsPlan } = scope["storage-base"];
+  // 差分の基準が変わった場合は最初から計算させ、他の公開結果を上書きしません。
+  if (input["statistics-mode"] === "delta-v1" && input["expected-revision"] !== scope.revision) throw new PublicationConflictError();
+  const { statistics, reusable } = resolveStatisticsUpdate(input, statisticsPlan);
   const previousHistory = scope["rating-replay-history"];
   const history = {
     version: 1, resets: previousHistory.resets,
@@ -253,6 +257,7 @@ async function stageLockedTournamentPublication(bucket, admin, proposalId, input
   });
   const result = await stagePublication(bucket, scope.revision, files, [...ids.values()], {
     "snapshot-catalog": snapshotCatalog,
+    "statistics-reuse-version": reusable ? 1 : null,
     "calculation-players": scope["calculation-players"],
     "rating-replay-history": history,
     "updated-domains": ["tournament-rating"],

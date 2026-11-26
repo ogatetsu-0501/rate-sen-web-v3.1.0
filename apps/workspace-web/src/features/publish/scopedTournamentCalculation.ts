@@ -63,8 +63,9 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
     // 新形式だけを送信します。旧大会の保存済み変動は更新対象外です。
     return { "tournament-id": id, "public-ratings": ratings, "match-rating-basis": basis };
   });
+  const selection = input["statistics-delta-plan"];
   const statistics = statisticsInputs
-    ? await generateStatisticsFromInputsInWorker({ inputs: statisticsInputs, parts: input.masters.parts, settings: input.settings, generatedAt: ratingState["updated-at"] })
+    ? await generateStatisticsFromInputsInWorker({ inputs: statisticsInputs, parts: input.masters.parts, settings: input.settings, generatedAt: ratingState["updated-at"], selection })
     : await generateStatisticsInWorker(result.tournaments, input.masters.parts, input.settings, ratingState["updated-at"]);
   // 公開対象選手だけを掲載し、確定対象の大会だけ暗号化します。
   const visibleIds = new Set(players.filter(player => player["is-rating-participant"])
@@ -88,5 +89,6 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
     if (!text) throw new Error("生成済み大会JSONが不足しています。");
     return { ...update, "prepared-asset": text };
   });
-  return { "expected-revision": input.revision, "rating-updates": preparedUpdates, checkpoints, "rating-state": ratingState, statistics };
+  return { "expected-revision": input.revision, "rating-updates": preparedUpdates, checkpoints, "rating-state": ratingState, statistics,
+    "statistics-mode": selection ? "delta-v1" : "full-v1" };
 }

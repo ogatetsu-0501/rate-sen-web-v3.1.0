@@ -218,9 +218,13 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
 
   // 原本一覧は確定時に生成し、原本参照が変わらないマスター更新では再利用します。
   const snapshotCatalog = context["snapshot-catalog"] ?? unchangedSnapshotCatalog(previous, snapshotIds);
+  const canKeepStatistics = !domains.includes("tournament-rating") && !changesPartsCalculation
+    && previous?.files["/data/statistics.json"] === files["/data/statistics.json"];
+  const statisticsReuseVersion = context["statistics-reuse-version"] === 1
+    || (canKeepStatistics && previous?.["statistics-reuse-version"] === 1) ? 1 : undefined;
   // 候補の保存が完了してから、唯一の参照先をETagで切り替えます。
   const key = CANDIDATE_PREFIX + crypto.randomUUID() + ".json";
-  await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, "parts-calculation-revision": partsCalculationRevision, "players-calculation-revision": playersCalculationRevision, "player-added-revisions": playerAddedRevisions, ...storedDomains, "asset-manifest": manifest, "snapshot-ids": snapshotIds, "snapshot-catalog": snapshotCatalog, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
+  await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, "parts-calculation-revision": partsCalculationRevision, "players-calculation-revision": playersCalculationRevision, "player-added-revisions": playerAddedRevisions, ...storedDomains, "asset-manifest": manifest, "snapshot-ids": snapshotIds, "snapshot-catalog": snapshotCatalog, "statistics-reuse-version": statisticsReuseVersion, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
     httpMetadata: { contentType: "application/json" },
   });
   // 候補生成中に予約・確定ロックが失効した場合も参照先を変更しません。

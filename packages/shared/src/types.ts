@@ -454,11 +454,18 @@ export interface TournamentStatisticsInput {
   entries: StatisticsRegisteredEntry[];
 }
 
+/** 変更大会と影響する月だけを再集計します。累計は常に生成します。 */
+export interface StatisticsDeltaPlan {
+  "tournament-ids": string[];
+  months: string[];
+}
+
 export interface BuildStatisticsFromInputsRequest {
   inputs: TournamentStatisticsInput[];
   parts: PartsData;
   settings?: Partial<StatisticsTopNSettings>;
   generatedAt?: string;
+  selection?: StatisticsDeltaPlan;
 }
 
 

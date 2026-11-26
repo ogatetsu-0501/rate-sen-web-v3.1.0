@@ -189,3 +189,18 @@ describe("大会別統計入力", () => {
     expect(data.cumulative?.["participant-entry-count"]).toBe(6);
   });
 });
+
+
+it("差分統計は変更大会と対象月だけを生成し、累計は全体計算と一致する", () => {
+  const bundles = [
+    { tournament: tournament(), matches: [match("a", "p1", "p2", 4, 2)] },
+    { tournament: { ...tournament(), "tournament-id": "t-2", "held-on": "2026-11-01" }, matches: [match("b", "p2", "p1", 4, 0)] },
+    { tournament: { ...tournament(), "tournament-id": "t-3", "held-on": "2026-11-02" }, matches: [] },
+  ];
+  const inputs = bundles.map(bundle => collectTournamentStatisticsInput(bundle, TOURNAMENT_BEY_COUNT));
+  const full = buildStatisticsFromInputs({ inputs, parts: partsData });
+  const delta = buildStatisticsFromInputs({ inputs, parts: partsData, selection: { "tournament-ids": ["t-2"], months: ["2026-11"] } });
+  expect(delta.tournaments).toEqual(full.tournaments.filter(period => period["scope-key"] === "t-2"));
+  expect(delta.months).toEqual(full.months.filter(period => period["scope-key"] === "2026-11"));
+  expect(delta.cumulative).toEqual(full.cumulative);
+});

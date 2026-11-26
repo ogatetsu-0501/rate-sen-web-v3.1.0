@@ -4,6 +4,7 @@ import { PublicationRequestError } from "./publication-api.mjs";
 import { readTournamentProposal, assertTournamentProposalBase, assertTournamentRecoveryBase } from "./tournament-proposals.mjs";
 import { validateSnapshot } from "./validate.mjs";
 import { collectTournamentStatisticsInput } from "../packages/shared/src/statistics-input.mjs";
+import { planStatisticsUpdate } from "./statistics-delta.mjs";
 import { hasCompleteStatisticsInputs, matchesSnapshotCatalog, readSnapshotCatalog } from "./snapshot-catalog.mjs";
 import { ratingHistoryEventKeys, validateRatingHistory } from "./rating-history.mjs";
 
@@ -81,6 +82,7 @@ async function loadTrustedCatalog(bucket, head, scopedContext) {
   return {
     originals,
     isCompact,
+    candidate,
     files,
     index,
     calculationPlayers: candidate["calculation-players"],
@@ -173,7 +175,7 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
     assertTournamentProposalBase(head, proposal);
   }
   const scopedContext = requireCalculationBase && (includeStorageBase || compact) ? { proposal, admin } : undefined;
-  const { originals, isCompact, files, index, masters, settings, calculationPlayers, history, playerAddedRevisions } = await loadTrustedCatalog(bucket, head, scopedContext);
+  const { originals, isCompact, candidate, files, index, masters, settings, calculationPlayers, history, playerAddedRevisions } = await loadTrustedCatalog(bucket, head, scopedContext);
   if (requireCalculationBase) {
     // 旧大会の計算結果を推測で補完しないよう、履歴と確定選手属性が揃うまで停止します。
     try {
@@ -201,6 +203,9 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
   const recalculation = requireCalculationBase ? calculationRange(merged.bundles, history) : undefined;
   // 対応ブラウザだけに、更新対象の実原本と再利用する先頭大会の要約を分離して返します。
   const useCompactResponse = isCompact && compact && !includeStorageBase;
+  const statisticsPlan = requireCalculationBase && (includeStorageBase || useCompactResponse)
+    ? planStatisticsUpdate(candidate, [...originals.values()].map(entry => entry.snapshot.tournament),
+      merged.bundles.map(bundle => bundle.tournament), merged.tournamentId) : undefined;
   const updateIds = new Set(recalculation?.["recalculated-tournament-ids"] ?? []);
   const compactResponse = useCompactResponse ? {
     "rating-prefix": merged.bundles.filter(bundle => !updateIds.has(bundle.tournament["tournament-id"]))
@@ -218,7 +223,8 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
   return {
     ...(recalculation ?? {}),
     ...compactResponse,
-    ...(includeStorageBase ? { "storage-base": { originals, files, index, playerAddedRevisions } } : {}),
+    ...(useCompactResponse && statisticsPlan?.canReuse ? { "statistics-delta-plan": statisticsPlan.selection } : {}),
+    ...(includeStorageBase ? { "storage-base": { originals, files, index, playerAddedRevisions, statisticsPlan } } : {}),
     revision: head.revision,
     proposalId,
     tournamentId: merged.tournamentId,

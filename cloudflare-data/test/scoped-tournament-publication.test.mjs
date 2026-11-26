@@ -606,3 +606,82 @@ test("旧候補は軽量入力要求でも全原本を返す", async () => {
   assert.equal(result["statistics-inputs"], undefined);
   assert.equal(result["rating-prefix"], undefined);
 });
+
+
+// 集計値の数式はブラウザ側テストで検証し、ここでは期間の合流・完全性を検証します。
+function statisticsPeriod(scope, key, label = key) {
+  return { ...structuredClone(fixture.statistics.cumulative), "scope-type": scope, "scope-key": key, label };
+}
+
+function completeStatistics(originals) {
+  return {
+    ...structuredClone(fixture.statistics),
+    tournaments: originals.map(({ tournament }) => statisticsPeriod("tournament", tournament["tournament-id"])).reverse(),
+    months: [...new Set(originals.map(({ tournament }) => tournament["held-on"].slice(0, 7)))].sort().reverse()
+      .map(month => statisticsPeriod("month", month)),
+  };
+}
+
+test("統計差分を確定し変更対象外の大会・月を保持する", async () => {
+  const { bucket, objects, base, originals, proposal } = setup(14, 13);
+  base["snapshot-catalog"] = originals.map((snapshot, index) => snapshotCatalogEntry(base["snapshot-ids"][index], snapshot.tournament, snapshot.matches));
+  base["statistics-reuse-version"] = 1;
+  const previous = completeStatistics(originals);
+  base.files["/data/statistics.json"] = JSON.stringify(previous);
+  const scope = await loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true, compact: true });
+  const target = proposal.tournament["tournament-id"];
+  assert.deepEqual(scope["statistics-delta-plan"], { "tournament-ids": [target], months: ["2026-12"] });
+  const input = await inputFor(bucket);
+  input["statistics-mode"] = "delta-v1";
+  input.statistics = { ...previous, tournaments: [statisticsPeriod("tournament", target, "更新後")],
+    months: [statisticsPeriod("month", "2026-12", "更新月")], cumulative: statisticsPeriod("cumulative", "all", "更新累計") };
+  const result = await stageTournamentPublication(bucket, admin, proposalId, input, loadKey);
+  const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
+  const stats = JSON.parse(next.files["/data/statistics.json"]);
+  assert.equal(result.revision, 2);
+  assert.equal(next["statistics-reuse-version"], 1);
+  assert.equal(stats.tournaments.length, 14);
+  assert.equal(stats.tournaments[0].label, "更新後");
+  assert.deepEqual(stats.tournaments.slice(1), previous.tournaments.slice(1));
+  assert.equal(stats.months[0].label, "更新月");
+  assert.deepEqual(stats.months[1], previous.months[1]);
+  assert.equal(stats.cumulative.label, "更新累計");
+});
+
+test("開催月の移動で空になった旧月を削除し、差分不足・過剰を拒否する", async () => {
+  const { bucket, objects, base, originals, proposal } = setup(12, 11);
+  base["snapshot-catalog"] = originals.map((snapshot, index) => snapshotCatalogEntry(base["snapshot-ids"][index], snapshot.tournament, snapshot.matches));
+  base["statistics-reuse-version"] = 1;
+  const previous = completeStatistics(originals);
+  base.files["/data/statistics.json"] = JSON.stringify(previous);
+  proposal.tournament["held-on"] = "2027-01-01";
+  const scope = await loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true, compact: true });
+  assert.deepEqual(scope["statistics-delta-plan"], { "tournament-ids": ["event-11"], months: ["2027-01"] });
+  const input = await inputFor(bucket);
+  input["statistics-mode"] = "delta-v1";
+  input.statistics = { ...previous, tournaments: [statisticsPeriod("tournament", "event-11")], months: [] };
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, input, loadKey), { status: 400 });
+  input.statistics.months = [statisticsPeriod("month", "2027-01"), statisticsPeriod("month", "2026-12")];
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, input, loadKey), { status: 400 });
+  input.statistics.months.pop();
+  await stageTournamentPublication(bucket, admin, proposalId, input, loadKey);
+  const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
+  assert.deepEqual(JSON.parse(next.files["/data/statistics.json"]).months.map(period => period["scope-key"]), ["2027-01", "2026-11"]);
+});
+
+test("旧統計や欠落時は全体生成へ戻し、全期間の確定後に差分を許可する", async () => {
+  const { bucket, objects, base, originals } = setup();
+  base["snapshot-catalog"] = originals.map((snapshot, index) => snapshotCatalogEntry(base["snapshot-ids"][index], snapshot.tournament, snapshot.matches));
+  base["statistics-reuse-version"] = 1;
+  const scope = await loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true, compact: true });
+  assert.equal(scope["statistics-delta-plan"], undefined);
+  const input = await inputFor(bucket);
+  input["statistics-mode"] = "delta-v1";
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, input, loadKey), { status: 400 });
+  input["statistics-mode"] = "full-v1";
+  input.statistics = completeStatistics(originals);
+  await stageTournamentPublication(bucket, admin, proposalId, input, loadKey);
+  const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
+  assert.equal(next["statistics-reuse-version"], 1);
+  assert.equal(JSON.parse(next.files["/data/statistics.json"]).tournaments.length, 3);
+});
