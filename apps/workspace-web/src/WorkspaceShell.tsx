@@ -70,6 +70,9 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
   const isSuperAdmin = canManageGlobalData(currentAccess);
   const workspace = useWorkspaceController(currentAccess);
   const [tournamentMode, setTournamentMode] = useState<"create" | "edit">("create");
+  const hasPreview = !!import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL;
+  const draftKind = workspace.activeDraft?.["draft-kind"];
+  const canPublishMaster = hasPreview && isSuperAdmin && (draftKind === "parts-drafts" || draftKind === "notice-drafts");
 
   if (workspace.isLoading) {
     return <main className="workspace-loading" role="status">読み込み中…</main>;
@@ -82,6 +85,9 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
           <span>{workspace.error || "データの整合性を確認できませんでした。"}</span>
           <p>データ保護のため操作・公開・自動保存を停止しています。読み込みを再試行してください。</p>
           {!!workspace.activeDraft && <button type="button" className="secondary-action" disabled={workspace.isBusy || !!workspace.activeDraft?.["is-publishing"]} onClick={() => void workspace.handleDiscardActiveDraft()}>一時保存を破棄</button>}
+          {canPublishMaster && workspace.activeDraft?.["is-publishing"] && (
+            <button type="button" className="primary-action" disabled={workspace.isBusy} onClick={() => void workspace.handlePublishMasterDraft()}>公開情報を更新（再試行）</button>
+          )}
           <button className="secondary-action" type="button" onClick={() => void workspace.refreshData()}>
             再読み込み
           </button>
@@ -90,7 +96,6 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
     );
   }
 
-  const hasPreview = !!import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL;
   const selectedBundle = workspace.data.tournaments.find(bundle =>
     bundle.tournament["tournament-id"] === workspace.selectedTournamentId);
   const canSaveSelected = !!selectedBundle && workspace.canEditTournament(selectedBundle.tournament);
@@ -146,10 +151,15 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
         {!!workspace.status && <p className="workspace-status" role="status">{workspace.status}</p>}
         {!!activeDraft && <section className="editor-card">
           <p>一時保存中です。対象を確定または破棄するまで他の編集はできません。</p>
+          {canPublishMaster && <>
+            <p className="field-note">一時保存した内容だけを公開します。パーツは既存種類への追加のみ対応しています。</p>
+            <button type="button" className="primary-action" disabled={workspace.isBusy}
+              onClick={() => void workspace.handlePublishMasterDraft()}>{activeDraft["is-publishing"] ? "公開情報を更新（再試行）" : "公開情報を更新"}</button>
+          </>}
           <button type="button" className="secondary-action" disabled={workspace.isBusy || !!workspace.activeDraft?.["is-publishing"]} onClick={() => void workspace.handleDiscardActiveDraft()}>一時保存を破棄</button>
         </section>}
         {isLockedPage && <p className="field-note">別のデータを編集中のため、この画面の編集操作は停止しています。</p>}
-        <fieldset disabled={isLockedPage} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}> 
+        <fieldset disabled={isLockedPage || (canPublishMaster && !!activeDraft?.["is-publishing"])} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}> 
 
         {isIntegratedTournament && (
           <div className="workspace-submenu">

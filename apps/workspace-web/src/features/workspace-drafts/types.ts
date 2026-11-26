@@ -24,6 +24,7 @@ export interface MasterDraftInput {
   baseRevision: number;
   value: MasterDraftValue;
   expectedToken?: string;
+  isPublishing?: boolean;
 }
 export interface StoredMasterDraft {
   document: MasterDraftDocument;

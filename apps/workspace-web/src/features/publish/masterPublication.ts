@@ -1,4 +1,6 @@
 import type { PartsData, PartCategory, PartEntry } from "@shared/types";
+import type { ActiveWorkspaceDraft, StoredMasterDraft } from "@workspace/features/workspace-drafts/types";
+import type { CloudflarePreviewDeploymentStatus, ScopedMasterPublicationRequest } from "./types";
 
 /** 純粋追加か確認し、既存パーツの変更を黙って無視しないようにします。 */
 export function collectPartAdditions(previous: PartsData, draft: PartsData): Pick<PartEntry, "type-id" | "name">[] {
@@ -26,4 +28,35 @@ export function collectPartAdditions(previous: PartsData, draft: PartsData): Pic
   if (!validAdditions) throw new Error("公開可能な追加パーツを確認してください。");
   // 採番はサーバーの確定値を使用し、端末の仮IDを送信しません。
   return additions.map(part => ({ "type-id": part["type-id"], name: part.name.trim() }));
+}
+
+
+/** 保存済みの下書きから独立公開の入力を作ります。編集途中の画面値は使用しません。 */
+export function buildMasterPublicationRequest(draft: StoredMasterDraft, previousParts?: PartsData): ScopedMasterPublicationRequest {
+  const { document, value } = draft;
+  const base = { "expected-revision": document["base-revision"], "draft-token": document["draft-token"] };
+  if (value.kind === "parts") {
+    if (!previousParts) throw new Error("公開済みパーツを確認してください。");
+    return { ...base, kind: "part-add", additions: collectPartAdditions(previousParts, value.parts) };
+  }
+  if (value.kind === "notice") {
+    const notice = value.notice;
+    // 作成・更新日時はサーバーで確定します。nullは明示的な削除です。
+    return { ...base, kind: "notice-update", "notice-id": document["record-id"],
+      notice: notice ? { "published-on": notice["published-on"], title: notice.title, url: notice.url } : null };
+  }
+  throw new Error("選手の独立公開には確定マスターとの連携が必要です。");
+}
+
+/** 本人の固定下書きと一致する確定候補・配信記録だけを再利用します。 */
+export function resolveMasterPublicationRevision(draft: ActiveWorkspaceDraft, state: CloudflarePreviewDeploymentStatus): { revision: number; isPublished: boolean } | undefined {
+  const revision = draft.document["base-revision"] + 1;
+  const matches = (record: Pick<CloudflarePreviewDeploymentStatus, "revision" | "draft-token" | "draft-target-id">) =>
+    record.revision === revision && record["draft-token"] === draft.document["draft-token"]
+      && record["draft-target-id"] === draft["target-id"];
+  const receipt = state["published-draft-receipt"];
+  if (receipt && matches(receipt) && state["published-revision"] >= revision) return { revision, isPublished: true };
+  if (!matches(state)) return undefined;
+  const isPublished = state.status === "published" && state["published-revision"] === revision;
+  return { revision, isPublished };
 }

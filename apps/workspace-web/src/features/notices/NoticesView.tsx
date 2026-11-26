@@ -169,7 +169,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
               <button className="danger-button" type="button" disabled={isBusy} onClick={() => void deleteSelectedNotice()}>削除</button>
             )}
           </div>
-          <p className="field-note">{integrated ? "Firestoreに一時保存します。個別公開は準備中です。" : "端末内へ保存した後、「公開」からHostingへ反映してください。"}</p>
+          <p className="field-note">{integrated ? "Firestoreに一時保存した後、「公開情報を更新」で個別公開できます。" : "端末内へ保存した後、「公開」からHostingへ反映してください。"}</p>
         </div>}
       </div>
     </section>

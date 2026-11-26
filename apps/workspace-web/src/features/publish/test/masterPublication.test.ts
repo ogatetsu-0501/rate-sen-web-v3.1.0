@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PartsData } from "@shared/types";
-import { collectPartAdditions } from "../masterPublication";
+import { buildMasterPublicationRequest, collectPartAdditions, resolveMasterPublicationRevision } from "../masterPublication";
+import type { ActiveWorkspaceDraft, StoredMasterDraft } from "@workspace/features/workspace-drafts/types";
+import type { CloudflarePreviewDeploymentStatus } from "../types";
 
 const previous: PartsData = {
   version: 1, "updated-at": "",
@@ -23,5 +25,32 @@ describe("パーツ下書きから独立追加を抽出する", () => {
     const reordered = structuredClone(previous);
     reordered.categories[0]["sort-order"] = 1;
     expect(() => collectPartAdditions(previous, reordered)).toThrow("既存種類・パーツ");
+  });
+});
+
+
+describe("マスター公開の固定下書き", () => {
+  const document = { version: 1 as const, "record-id": "notice-1", "base-revision": 3,
+    "draft-token": "00000000-0000-4000-8000-000000000001", "saved-at": "", payload: "" };
+  const draft: ActiveWorkspaceDraft = { "draft-kind": "notice-drafts", "target-id": "notice-1", document };
+  const state: CloudflarePreviewDeploymentStatus = { revision: 4, status: "staged", "published-revision": 3,
+    "updated-at": "", "error-code": "", "draft-token": document["draft-token"], "draft-target-id": "notice-1" };
+
+  it("保存済みのお知らせから明示的な削除要求を生成する", () => {
+    const stored: StoredMasterDraft = { document, value: { kind: "notice", notice: null } };
+    expect(buildMasterPublicationRequest(stored)).toEqual({ kind: "notice-update", "notice-id": "notice-1", notice: null,
+      "expected-revision": 3, "draft-token": document["draft-token"] });
+  });
+
+  it("一致する未配信候補を再利用し、他の下書きと混同しない", () => {
+    expect(resolveMasterPublicationRevision(draft, state)).toEqual({ revision: 4, isPublished: false });
+    expect(resolveMasterPublicationRevision(draft, { ...state, "draft-token": "other" })).toBeUndefined();
+    expect(resolveMasterPublicationRevision(draft, { ...state, revision: 5 })).toBeUndefined();
+  });
+
+  it("後続の公開後も一致する本人の配信済み記録で復旧する", () => {
+    expect(resolveMasterPublicationRevision(draft, { ...state, revision: 5, status: "published", "published-revision": 5,
+      "draft-token": "other", "published-draft-receipt": { revision: 4, "draft-token": document["draft-token"], "draft-target-id": "notice-1" } }))
+      .toEqual({ revision: 4, isPublished: true });
   });
 });

@@ -59,7 +59,7 @@ export async function saveMasterDraft(input: MasterDraftInput): Promise<MasterDr
     "draft-token": crypto.randomUUID(), "saved-at": new Date().toISOString(), payload: serializeDraft(input.value),
   };
   return writeWorkspaceDraft(input.uid, input.collection, input.id, next,
-    value => parseMasterDraft(value, input.id, input.collection).document, input.expectedToken);
+    value => parseMasterDraft(value, input.id, input.collection).document, input.expectedToken, input.isPublishing);
 }
 
 /** 既存の一覧呼び出しも最大1件に統一します。 */
