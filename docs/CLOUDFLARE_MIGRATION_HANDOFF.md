@@ -597,3 +597,10 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - 同じfreeze済み配信版で POST /api/preview/static-migration/apply に expected-revision、source-digest、expected-active、migration-token（UUID）、confirmation="PUBLISH_VERIFIED_STATIC_MIGRATION" を送る。dry-runと同じ移行元のみ許可。旧公開番号から+1の一覧を作成、DOを初回登録、同じ公開runnerで配信する。配信切替直前にも選手・投稿・R2の基準を再確認する。旧データは削除しない。
 - 配信結果不明時は既存 /api/preview/static/reconcile で実配信版照合のみ行う。再POSTや手動切替禁止。配信済みなら /api/preview/static-migration/verify に新revisionを送り、実配信版と全ファイルハッシュを照合する。旧移行元の復元やDOの手動修正は別途運用手順が必要。
 - 実環境でのfreeze、初回コード配信、apply、verify、旧R2依存削除は未実施。Worker無料枠CPU/サブリクエスト/メモリ上限は全件移行時に別途測定する。
+
+## 初回DO導入のためのコード更新・静的ファイル退避
+- Cloudflare公式のDO migrationsの仕様上、初回DO導入時は `wrangler deploy` が必要。通常のコード更新とは区別する。今回追加の bootstrap-worker-cli は旧R2の確定候補と配信中の全公開JSON・ヘルスチェックを照合し、既存_headersをそのまま別フォルダに退避する。R2 GETとCloudflare version/deployment GETのみ使用し、書き込み・削除はしない。R2の記録版と実配信版の不一致、予約、DO導入済み版、未知のパス、ファイル欠落で停止する。
+- Windowsの認証済み端末で環境変数 CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN を設定（Workers読み取り・R2読み取りが必要。トークンはログやGitに出さない）。旧R2確定番号を指定し、Git外の新規フォルダに `node cloudflare-data/bootstrap-worker-cli.mjs prepare C:\\beyrate-bootstrap <旧revision>` を実行。既存フォルダの上書き不可。
+- 旧管理画面・旧Firebase投稿/選手編集・旧公開Actions・手動R2更新/Cloudflareデプロイを停止し、実行中の処理がないことを確認。 `node cloudflare-data/bootstrap-worker-cli.mjs check C:\\beyrate-bootstrap <旧revision> LEGACY_WRITES_STOPPED` で、退避ファイルの全内容と最新R2/配信状態を再照合する。チェック後も停止状態を維持。
+- まだ実行しないこと: 初回更新の実環境手順は `npx wrangler@4.168.0 deploy --config cloudflare-data/wrangler.jsonc --assets C:\\beyrate-bootstrap\\assets --keep-vars --var STATIC_MIGRATION_FREEZE:true --dry-run` で検証し、結果確認後だけ --dry-run を外す。必要な管理用Secret設定・権限を確認してから実行する。旧ヘッダーと全JSONを同梱し、元のリポジトリ内assetsは配信しない。手動チェックとdeployの間に他の更新を行わないこと。
+- 更新後は `node cloudflare-data/bootstrap-worker-cli.mjs verify C:\\beyrate-bootstrap <旧revision>` でDO/Assets binding・新バージョン・全旧JSON・ヘッダー・R2の不変を照合する。その後のみ初回Static Assets移行のdry-runへ進む。現段階では実行環境でのWrangler動作・管理用Secret継承は未検証。DO初期化後の通常コード更新は別の排他制御付き経路を実装するまで禁止。

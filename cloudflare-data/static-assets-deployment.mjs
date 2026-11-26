@@ -143,6 +143,15 @@ export async function activatePreviewAssetVersion(config, prepared, fetcher = fe
   return { deploymentId: result.id, versionId: prepared.versionId };
 }
 
+/** 初回コード更新時の設定確認。呼び出し元は秘密情報を含み得る全体を出力しません。 */
+export async function readActivePreviewVersion(config, fetcher = fetch) {
+  const client = createClient(config, fetcher);
+  const active = await activeDeployment(client);
+  const version = await client("workers/" + SCRIPT_NAME + "/versions/" + active.versionId + "?include=modules");
+  if (version.id !== active.versionId) throw new Error("基準Workerバージョンが一致しません。");
+  return { active, version };
+}
+
 /** 配信状態の照合に使用し、認証情報は返しません。 */
 export async function readActivePreviewDeployment(config, fetcher = fetch) {
   return activeDeployment(createClient(config, fetcher));
