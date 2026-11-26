@@ -38,6 +38,7 @@ export async function publishStaticUpdate(env, owner, token, expectedRevision, b
   result.changes[INDEX] = JSON.stringify({ ...index, "publish-revision": revision, "generated-at": new Date().toISOString() });
   const prepared = await prepareStaticCatalog(env.STATIC_ASSETS, catalog, revision, result.changes);
   const reserved = await reserveStaticPublication(namespace, config, owner, token, state.revision, operations);
+  if (reserved.reservation["proposal-digest"]) throw new CoordinatorError("大会公開の予約を他の更新には使用できません。");
   const confirmed = await runStaticPublication(namespace, config, reserved.reservation, prepared, operations);
   return { revision: confirmed.revision, value: result.value, reused: false };
 }

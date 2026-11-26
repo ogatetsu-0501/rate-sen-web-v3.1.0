@@ -19,7 +19,7 @@ function isRecord(value) {
 }
 
 /** 計算値はそのまま使用し、レート状態に無関係なフィールドは公開しません。 */
-function selectStates(players) {
+export function selectStates(players) {
   return Object.fromEntries(Object.entries(players).map(([id, state]) => {
     const next = {
       rating: state.rating, deviation: state.deviation,
@@ -33,7 +33,7 @@ function selectStates(players) {
 }
 
 /** 数式・計算値は検証しません。対象IDと保存形式のみを確認します。 */
-function readRatingUpdates(input, scope) {
+export function readRatingUpdates(input, scope) {
   const updates = input?.["rating-updates"];
   const keys = scope["checkpoint-event-keys"];
   const expected = new Set(scope["recalculated-tournament-ids"]);
@@ -152,7 +152,7 @@ export async function stageTournamentPublication(bucket, admin, proposalId, inpu
 }
 
 /** 通常APIでは端末生成の新形式を必須にします。旧形式にフォールバックしません。 */
-function assertBrowserCommit(input) {
+export function assertBrowserCommit(input) {
   const updates = input?.["rating-updates"];
   const isValid = Array.isArray(updates) && !!updates.length
     && updates.every(update => isRecord(update?.["match-rating-basis"])
@@ -164,7 +164,7 @@ function assertBrowserCommit(input) {
 }
 
 /** 統計入力の数式は実行せず、必要な大会だけが提出されていることを検証します。 */
-function readBrowserStatisticsInputs(input, scope) {
+export function readBrowserStatisticsInputs(input, scope) {
   const provided = input["statistics-input-updates"];
   if (provided === undefined) return undefined;
   if (input["expected-revision"] !== scope.revision) throw new PublicationConflictError();

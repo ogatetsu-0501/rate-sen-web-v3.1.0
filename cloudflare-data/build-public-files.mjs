@@ -1,5 +1,5 @@
 import { validateSnapshot, validateTournamentSnapshot } from "./validate.mjs";
-import { buildTournamentAsset as createTournamentAsset, buildTournamentIndexEntry, assembleTournamentAsset, buildPrivateData } from "../packages/shared/src/tournament-asset.mjs";
+import { buildTournamentAsset as createTournamentAsset, buildTournamentIndexEntry, assembleTournamentAsset, buildPrivateData, buildStaticPrivateData } from "../packages/shared/src/tournament-asset.mjs";
 
 export { buildTournamentIndexEntry };
 
@@ -28,7 +28,7 @@ function sameJson(left, right) {
  * 公開フィールドの追加・改変と、別大会の暗号文の流用を防止します。
  * レーティングや統計の計算結果そのものは検証・再計算しません。
  */
-export async function acceptPreparedTournamentAsset(snapshot, keyDocument, text) {
+export async function acceptPreparedTournamentAsset(snapshot, keyDocument, text, { staticFormat = false } = {}) {
   validateTournamentSnapshot(snapshot);
   const isValidText = typeof text === "string" && !!text.length
     && new TextEncoder().encode(text).byteLength <= 25 * 1024 * 1024;
@@ -59,7 +59,8 @@ export async function acceptPreparedTournamentAsset(snapshot, keyDocument, text)
   const key = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["decrypt"]);
   const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
   const decoded = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plaintext));
-  if (!sameJson(decoded, buildPrivateData(snapshot))) {
+  const expectedPrivateData = staticFormat ? buildStaticPrivateData(snapshot) : buildPrivateData(snapshot);
+  if (!sameJson(decoded, expectedPrivateData)) {
     throw new Error("公開大会JSONの非公開項目が一致しません。");
   }
 

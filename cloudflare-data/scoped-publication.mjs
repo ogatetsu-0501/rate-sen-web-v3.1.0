@@ -105,7 +105,7 @@ async function loadTrustedCatalog(bucket, head, scopedContext) {
 }
 
 /** 保存済み申請でも、使用直前に現在の所有者・共同管理者を確認します。 */
-function mergeProposal(originals, proposal, admin) {
+export function mergeProposal(originals, proposal, admin) {
   const source = proposal.tournament;
   const tournamentId = source?.["tournament-id"];
   if (typeof tournamentId !== "string" || !ID.test(tournamentId)) {
@@ -151,7 +151,7 @@ function mergeProposal(originals, proposal, admin) {
 }
 
 /** レート履歴と開催順から再計算が必要な最初のイベントを求めます。 */
-function calculationRange(bundles, history) {
+export function calculationRange(bundles, history) {
   const keys = ratingHistoryEventKeys(bundles, history.resets);
   let start = 0;
   while (start < keys.length && keys[start] === history.checkpoints[start]?.["event-key"]) start++;

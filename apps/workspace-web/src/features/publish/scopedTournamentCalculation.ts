@@ -85,7 +85,7 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
       "match-rating-basis": update["match-rating-basis"],
     };
   });
-  const assets = await buildPublicationAssetsInWorker({ tournaments, files: {}, keyDocument });
+  const assets = await buildPublicationAssetsInWorker({ tournaments, files: {}, keyDocument, ...(input["asset-format"] ? { "asset-format": input["asset-format"] } : {}) });
   // 送信するのは大会JSONのみ。Base64とハッシュの配信経路は後続工程で接続します。
   const preparedUpdates = updates.map((update, index) => {
     const tournament = tournaments[index].tournament;

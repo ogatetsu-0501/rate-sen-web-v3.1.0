@@ -30,13 +30,13 @@ export function collectUsedPartIds(tournament) {
   return Array.from(ids).sort();
 }
 
-async function readAdminJson(env, catalog, path, keys) {
+export async function readAdminJson(env, catalog, path, keys) {
   const { text } = await readCatalogAsset(env.STATIC_ASSETS, catalog, path);
   return openAdminAsset(path, text, keys);
 }
 
 /** 管理用要約と静的原本の参照を照合し、パーツ追加・選手追加に原本全件読取りを不要にします。 */
-async function readMasterState(env, catalog, keys) {
+export async function readMasterState(env, catalog, keys) {
   const state = await readAdminJson(env, catalog, STATE_PATH, keys);
   const entries = state?.["snapshot-catalog"];
   const attributes = state?.["calculation-players"];

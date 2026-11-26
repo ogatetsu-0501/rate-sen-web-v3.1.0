@@ -12,4 +12,5 @@ export interface TournamentAssetResult {
   data: PublicTournamentAssetV2;
 }
 export function buildTournamentAsset(snapshot: TournamentAssetInput, keyDocument: PrivateDataKeyDocument): Promise<TournamentAssetResult>;
+export function buildStaticTournamentAsset(snapshot: TournamentAssetInput, keyDocument: PrivateDataKeyDocument): Promise<TournamentAssetResult>;
 export function buildTournamentIndexEntry(tournament: TournamentRecord, path: string): PublicTournamentIndexEntry;

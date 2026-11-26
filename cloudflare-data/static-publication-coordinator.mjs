@@ -81,6 +81,15 @@ function advance(state, action, input, now) {
     if (phase === "activation") throw new CoordinatorError("配信結果の照合が必要です。");
     return { ...state, reservation: null };
   }
+  if (action === "bind-proposal" && phase === "reserved") {
+    const digest = input["proposal-digest"];
+    if (typeof digest !== "string" || !DIGEST.test(digest)) throw new CoordinatorError("大会申請のハッシュが不正です。", 400);
+    if (reservation["proposal-digest"]) {
+      if (reservation["proposal-digest"] !== digest) throw new CoordinatorError("予約済み大会申請が変更されています。");
+      return state;
+    }
+    return { ...state, reservation: { ...reservation, "proposal-digest": digest, "submitted-at": new Date(now).toISOString() } };
+  }
   if (action === "start-upload" && phase === "reserved") {
     return { ...state, reservation: { ...reservation, phase: "upload", "expires-at": now + LEASE_MS } };
   }
@@ -130,7 +139,7 @@ export class PublicationCoordinator {
     try {
       if (request.method !== "POST") throw new CoordinatorError("内部操作が不正です。", 405);
       const { action, input = {} } = await request.json();
-      const allowed = ["initialize", "status", "reserve", "release", "start-upload", "prepare", "begin-activation", "complete"];
+      const allowed = ["initialize", "status", "reserve", "release", "bind-proposal", "start-upload", "prepare", "begin-activation", "complete"];
       if (!allowed.includes(action)) throw new CoordinatorError("内部操作が不正です。", 400);
       const state = await this.storage.transaction(async txn => {
         const previous = await txn.get(STATE_KEY);

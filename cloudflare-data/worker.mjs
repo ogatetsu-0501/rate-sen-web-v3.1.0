@@ -12,6 +12,7 @@ import { CoordinatorError } from "./static-publication-coordinator.mjs";
 import { publishStaticBattleBatch } from "./static-battle-analysis.mjs";
 import { publishStaticNotice } from "./static-notice-publication.mjs";
 import { publishStaticParts, publishStaticPlayer } from "./static-master-publication.mjs";
+import { loadStaticTournamentCalculation, commitStaticTournament } from "./static-tournament-publication.mjs";
 import { loadStaticCommittedPlayer } from "./static-player-master.mjs";
 import { reconcileStaticUpdate } from "./static-update.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
@@ -196,6 +197,17 @@ export default {
           () => loadMigrationPlayers(admin, token, env.FIREBASE_PROJECT_ID));
         return respond(request, env, { status: "dry-run", revision, "tournament-count": result["tournament-count"],
           "player-count": result["player-count"], "file-count": Object.keys(result.prepared.manifest).length, "ready-for-cutover": false });
+      }
+      const isStaticCalculation = url.pathname === "/api/preview/static/tournament-calculation";
+      const isStaticCommit = url.pathname === "/api/preview/static/tournament-commit";
+      if ((isStaticCalculation || isStaticCommit) && request.method === "POST") {
+        const input = await request.json();
+        const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
+        const keys = loadAdminKeyDocument(env, publicKeys);
+        const result = isStaticCalculation
+          ? await loadStaticTournamentCalculation(env, admin, input, keys)
+          : await commitStaticTournament(env, admin, input.proposal, input.commit, keys, publicKeys);
+        return respond(request, env, result);
       }
       const staticParts = url.pathname === "/api/preview/static/parts";
       const staticPlayerAdd = url.pathname === "/api/preview/static/players/add";

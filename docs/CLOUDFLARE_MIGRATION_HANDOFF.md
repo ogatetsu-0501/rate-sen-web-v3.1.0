@@ -577,3 +577,6 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - Static Assets新形式の公開APIとして詳細対戦POST `/api/preview/static/battle-analysis/batches` とスーパー管理者のお知らせPOST `/api/preview/static/notices` を追加。全体catalog/実配信版照合→対象差分作成→共通DO予約→差分アップロード→配信確定。大会一覧の全体revisionは同期し、それ以外の未変更ファイルはハッシュ参照を維持。詳細対戦の新一覧は `/data/battle-analysis/index.json`、月/投稿ID.json。ブラウザのCloudflare設定時だけこの新静的形式を使用し、旧Firebase版は維持。既存投稿の移行とDO初期化が終わるまで新経路は有効化しない。旧R2投稿経路は移行完了後削除予定。本人またはスーパー管理者による照合POST `/api/preview/static/reconcile` を追加。一般ユーザーに管理鍵は渡さない。大会書込・管理画面お知らせ接続・実データ移行は未実施。
 
 - 新Static Assetsパーツ追加・選手表示更新/新規追加APIを追加（POST `/api/preview/static/parts`, `/api/preview/static/players/display`, `/api/preview/static/players/add`）。既存の固定下書きで確定した選手をFirestoreから1件照合し、公開名・管理用原本を同じ静的配信版で更新する。認証設定/所有者/計算属性の変更は独立更新の対象外。パーツ採番処理は旧経路と共通。移行時の大会要約に使用済み全パーツIDを保持し、過去に使用されたIDの再利用を原本全件読取りなしで拒否する。新大会公開でもこの要約を更新する必要がある。ブラウザ接続・確定応答回復のマスター下書き連携・大会公開・初回切替は未実施。Firebase認証関連と旧経路は維持。
+
+- Static Assets大会計算入力と確定の専用POST APIを追加。申請本文は永続化せずDOにハッシュ・予約・固定時刻を保持し、確定時に同じ申請と基準版を照合する。要約と履歴から必要な原本のみ復号し、既存ブラウザの統計入力・レート差分検証を再利用。管理用原本と一般用鍵から運営情報を除いた端末生成公開JSONを同時確定する。日付移動時の旧パス除去、使用済みパーツ要約更新も行う。管理画面の新API接続、予約解除・復旧UI、初期データ移行・実環境試験は未実施。
+- ブラウザ計算入力の asset-format=static-v1 に対応する共通WebWorker生成処理を追加。旧計算入力は従来形式を維持し、新APIは一般鍵から運営情報を除いたJSONだけを受理する。API呼び出し元の切替は次工程。

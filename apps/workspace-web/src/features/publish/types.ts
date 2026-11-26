@@ -73,6 +73,7 @@ export interface ScopedTournamentCalculationInput {
   "rating-prefix": RatingReplayPrefixTournament[];
   "statistics-inputs": TournamentStatisticsInput[];
   "statistics-input-mode": "browser-v1";
+  "asset-format"?: "static-v1";
   "statistics-delta-plan"?: StatisticsDeltaPlan;
   masters: { players: PublicPlayersData; parts: PartsData; notices: NoticesData };
   settings: import("@shared/types").StatisticsTopNSettings;
