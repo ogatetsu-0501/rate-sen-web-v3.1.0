@@ -3,6 +3,7 @@ const STATE_KEY = "publication-state";
 const COORDINATOR_NAME = "static-assets-publication";
 const LEASE_MS = 15 * 60 * 1000;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const DIGEST = /^[a-f0-9]{64}$/;
 
 export class CoordinatorError extends Error {
   constructor(message, status = 409) {
@@ -38,16 +39,18 @@ function assertReservation(state, input, now) {
 
 /** 配信済み版の初期登録は信頼済みWorkerからだけ実行し、既存状態の上書きを禁止します。 */
 function initialize(state, input) {
-  if (!Number.isSafeInteger(input.revision) || input.revision < 0 || !validVersion(input.active)) {
+  const digest = input["catalog-digest"] ?? null;
+  const validDigest = digest === null || (typeof digest === "string" && DIGEST.test(digest));
+  if (!Number.isSafeInteger(input.revision) || input.revision < 0 || !validVersion(input.active) || !validDigest) {
     throw new CoordinatorError("初期公開状態が不正です。", 400);
   }
   if (state) {
-    if (state.revision !== input.revision || !sameVersion(state.active, input.active)) {
+    if (state.revision !== input.revision || !sameVersion(state.active, input.active) || state["catalog-digest"] !== digest) {
       throw new CoordinatorError("既存の公開状態が初期登録と一致しません。");
     }
     return state;
   }
-  return { revision: input.revision, active: input.active, reservation: null };
+  return { revision: input.revision, active: input.active, "catalog-digest": digest, reservation: null };
 }
 
 /** 同一配信先に対する更新は、最新版と照合してから一つだけ予約します。 */
@@ -86,12 +89,13 @@ function advance(state, action, input, now) {
     const valid = typeof prepared?.versionId === "string" && UUID.test(prepared.versionId)
       && prepared.versionId !== state.active.versionId
       && prepared.previousVersionId === state.active.versionId
-      && prepared.previousDeploymentId === state.active.deploymentId;
+      && prepared.previousDeploymentId === state.active.deploymentId
+      && typeof input["catalog-digest"] === "string" && DIGEST.test(input["catalog-digest"]);
     if (!valid) throw new CoordinatorError("準備済み配信版の基準が一致しません。");
     const checkpoint = { versionId: prepared.versionId, previousVersionId: prepared.previousVersionId,
       previousDeploymentId: prepared.previousDeploymentId };
     return { ...state, reservation: { ...reservation, phase: "activation-ready",
-      prepared: checkpoint, "expires-at": now + LEASE_MS } };
+      prepared: checkpoint, "catalog-digest": input["catalog-digest"], "expires-at": now + LEASE_MS } };
   }
   if (action === "begin-activation" && phase === "activation-ready") {
     // 外部POSTの直前に永続化し、以後は時間切れだけでは解除しません。
@@ -101,6 +105,7 @@ function advance(state, action, input, now) {
     const matches = validVersion(input.active) && input.active.versionId === reservation.prepared.versionId;
     if (!matches) throw new CoordinatorError("実際の配信版が準備済み版と一致しません。");
     return { revision: state.revision + 1, active: input.active, reservation: null,
+      "catalog-digest": reservation["catalog-digest"],
       "last-receipt": { owner: reservation.owner, token: reservation.token, revision: state.revision + 1 } };
   }
   throw new CoordinatorError("現在の公開段階では実行できません。");

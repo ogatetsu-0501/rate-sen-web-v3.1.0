@@ -23,6 +23,15 @@ async function requestCloudflare(fetcher, url, options, operation) {
  * 完了JWTは呼び出し元のWorker内部だけで扱い、ブラウザやR2には返しません。
  */
 export async function uploadPreviewAssets(config, files, fetcher = fetch, storedManifest) {
+  // 旧R2候補と新Static Assets候補で送信処理を共通化します。
+  const prepared = storedManifest
+    ? readStoredAssetManifest(files, storedManifest)
+    : await buildAssetManifest(files);
+  return uploadPreparedPreviewAssets(config, prepared, fetcher);
+}
+
+/** 検証済みmanifestと遅延取得可能な本体を使い、要求された差分だけ送信します。 */
+export async function uploadPreparedPreviewAssets(config, prepared, fetcher = fetch) {
   const accountId = config?.accountId;
   const apiToken = config?.apiToken;
   const hasAccount = typeof accountId === "string" && /^[a-f0-9]{32}$/i.test(accountId);
@@ -30,10 +39,6 @@ export async function uploadPreviewAssets(config, files, fetcher = fetch, stored
     throw new Error("Cloudflareプレビュー用の認証設定が不足しています。");
   }
 
-  // 保存済み候補は全ファイルの再ハッシュを省きます。旧候補だけ従来方式を使います。
-  const prepared = storedManifest
-    ? readStoredAssetManifest(files, storedManifest)
-    : await buildAssetManifest(files);
   const { manifest } = prepared;
   const contents = prepared.contents ?? prepared;
   const accountUrl = API_ROOT + "/accounts/" + accountId;

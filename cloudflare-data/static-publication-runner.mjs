@@ -1,8 +1,8 @@
 import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
-import { createPreviewAssetVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "./static-assets-deployment.mjs";
+import { createStaticCatalogVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "./static-assets-deployment.mjs";
 
 const DEFAULT_OPERATIONS = {
-  create: createPreviewAssetVersion, activate: activatePreviewAssetVersion, active: readActivePreviewDeployment,
+  create: createStaticCatalogVersion, activate: activatePreviewAssetVersion, active: readActivePreviewDeployment,
 };
 
 /** 最新の実配信版と照合してから予約を取得します。初期登録は移行処理に限定します。 */
@@ -12,13 +12,14 @@ export async function reserveStaticPublication(namespace, config, owner, token, 
 }
 
 /** 検証済み完全ファイル一覧を公開します。データをDOに保存しません。 */
-export async function runStaticPublication(namespace, config, reservation, files, operations = DEFAULT_OPERATIONS) {
+export async function runStaticPublication(namespace, config, reservation, assets, operations = DEFAULT_OPERATIONS) {
   const input = { owner: reservation.owner, fence: reservation.fence };
   let state = await callPublicationCoordinator(namespace, "start-upload", input);
   let activationStarted = false;
   try {
-    const prepared = await operations.create(config, files, state.revision + 1);
-    state = await callPublicationCoordinator(namespace, "prepare", { ...input, prepared });
+    if (assets.catalog?.revision !== state.revision + 1) throw new CoordinatorError("静的データ一覧のリビジョンが不正です。");
+    const prepared = await operations.create(config, assets, state.revision + 1);
+    state = await callPublicationCoordinator(namespace, "prepare", { ...input, prepared, "catalog-digest": assets["catalog-digest"] });
     await operations.activate(config, prepared, undefined, async () => {
       // 状態の書き込み応答が失われた場合も、切り替え要求を送らず照合待ちにします。
       activationStarted = true;

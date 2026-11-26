@@ -8,7 +8,7 @@ const next = { versionId: "00000000-0000-4000-8000-000000000003", deploymentId: 
 const tokenA = "00000000-0000-4000-8000-000000000005";
 const tokenB = "00000000-0000-4000-8000-000000000006";
 const config = {};
-const files = { "/data/index.json": "{}" };
+const files = { catalog: { revision: 8 }, "catalog-digest": "a".repeat(64) };
 const prepared = { versionId: next.versionId, previousVersionId: base.versionId, previousDeploymentId: base.deploymentId };
 
 // SQLiteのトランザクションとDOの単一IDを模擬します。外部サービスには接続しません。
@@ -82,6 +82,7 @@ test("公開完了後は前のリビジョンを拒否し、JSONをDOへ保存�
   const result = await runStaticPublication(namespace, config, reserved.reservation, files, operations);
   assert.equal(result.revision, 8);
   assert.deepEqual(result.active, next);
+  assert.equal(result["catalog-digest"], files["catalog-digest"]);
   assert.equal(result.reservation, null);
   assert.deepEqual(result["last-receipt"], { owner: "a", token: tokenA, revision: 8 });
   assert.deepEqual([...data.keys()], ["publication-state"]);
@@ -135,6 +136,6 @@ test("外部デプロイで基準版が変わった場合は予約・確定を�
   const reserved = await call("reserve", { owner: "a", token: tokenA, revision: 7, active: base });
   const input = { owner: "a", fence: reserved.reservation.fence };
   await call("start-upload", input);
-  await assert.rejects(() => call("prepare", { ...input, prepared: { ...prepared, previousDeploymentId: next.deploymentId } }), { status: 409 });
+  await assert.rejects(() => call("prepare", { ...input, prepared: { ...prepared, previousDeploymentId: next.deploymentId }, "catalog-digest": files["catalog-digest"] }), { status: 409 });
   assert.equal((await call("status")).revision, 7);
 });

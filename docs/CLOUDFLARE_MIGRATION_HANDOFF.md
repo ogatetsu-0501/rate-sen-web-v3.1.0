@@ -567,3 +567,5 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - 新runnerは既存Static Assets配信関数を利用。現段階は内部基盤であり、通常API・R2経路はまだ変更しない。次は全ファイルの安全な取得・マニフェスト継承、鍵分離、移行・認可付き更新APIを接続する。
 - 一般用鍵と管理用鍵を分離する。匿名者本名・非公開管理情報を一般用鍵で暗号化しない。既存の公開済み暗号文は鍵切替で自動的に失効しないため、既存配信内容の確認も必要。
 - 本番・実データ未変更。DOの実Cloudflare環境検証と移行は未実施。
+
+- Static Assets正本用のcatalog.jsonを追加。全パス・Cloudflareハッシュ・サイズを管理し、catalog自身のSHA-256だけをDOに保存して実配信版と照合する。変更パスだけハッシュ計算し、未変更ファイルは参照を維持。Cloudflareから要求された場合のみ旧ファイルを取得して再照合する。管理用JSONは /data/admin/ 以下に分離し、Worker secret STATIC_ADMIN_KEYS（{"active-key-id":"admin-v1","keys":{"admin-v1":"32バイトのBase64鍵"}}）でAES-GCM暗号化、パスをAADに使用。一般鍵とのID・鍵本体重複を拒否。鍵は管理者ブラウザにも渡さない。通常API・移行の接続、一般公開用大会JSONから運営情報を取り除く処理は別途必要。従来APIの本番動作・Firestore rulesは未変更。

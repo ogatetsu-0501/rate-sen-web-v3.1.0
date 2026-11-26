@@ -1,4 +1,4 @@
-import { uploadPreviewAssets } from "./static-assets-upload.mjs";
+import { uploadPreviewAssets, uploadPreparedPreviewAssets } from "./static-assets-upload.mjs";
 
 const SCRIPT_NAME = "beyrate-data-preview";
 const API_ROOT = "https://api.cloudflare.com/client/v4";
@@ -81,6 +81,15 @@ function cloneVersion(base, completionToken, revision) {
  * 作成時には配信を変更しません。呼び出し元で排他制御することが前提です。
  */
 export async function createPreviewAssetVersion(config, files, revision, fetcher = fetch, storedManifest) {
+  return createVersion(config, revision, fetcher, () => uploadPreviewAssets(config, files, fetcher, storedManifest));
+}
+
+/** 新形式は全本体を読み直さず、検証済みmanifestと差分取得関数で新バージョンを作成します。 */
+export async function createStaticCatalogVersion(config, prepared, revision, fetcher = fetch) {
+  return createVersion(config, revision, fetcher, () => uploadPreparedPreviewAssets(config, prepared, fetcher));
+}
+
+async function createVersion(config, revision, fetcher, uploadAssets) {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開リビジョンが不正です。");
   const client = createClient(config, fetcher);
   const active = await activeDeployment(client);
@@ -90,7 +99,7 @@ export async function createPreviewAssetVersion(config, files, revision, fetcher
   if (base.id !== active.versionId) throw new Error("基準Workerバージョンが一致しません。");
   // 不足設定がある場合は差分アップロードの前に停止します。
   const metadata = cloneVersion(base, "", revision);
-  const upload = await uploadPreviewAssets(config, files, fetcher, storedManifest);
+  const upload = await uploadAssets();
   metadata.assets.jwt = upload.completionToken;
   const created = await client(versionPath + "?deploy=false", "POST", metadata);
   if (!UUID.test(created.id ?? "") || created.id === active.versionId) {

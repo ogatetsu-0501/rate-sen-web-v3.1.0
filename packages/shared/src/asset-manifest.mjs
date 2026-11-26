@@ -25,7 +25,7 @@ function assetEntries(files) {
 }
 
 /** 1ファイル分のハッシュとBase64を生成します。 */
-async function encodeAsset(content) {
+export async function encodeAsset(content) {
   JSON.parse(content);
   const bytes = new TextEncoder().encode(content);
   if (bytes.byteLength > MAX_ASSET_BYTES) throw new Error("公開ファイルが25MiBを超えています。");
@@ -36,7 +36,7 @@ async function encodeAsset(content) {
   return { entry: { hash, size: bytes.byteLength }, base64 };
 }
 
-function isManifestEntry(value) {
+export function isManifestEntry(value) {
   return !!value && typeof value.hash === "string" && /^[a-f0-9]{32}$/.test(value.hash)
     && Number.isSafeInteger(value.size) && value.size > 0 && value.size <= MAX_ASSET_BYTES;
 }
