@@ -129,7 +129,11 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     ? domainRevisions.parts : readPartsCalculationRevision(head);
   const isPlayerDisplayOnly = !!context["players-display-only"]
     && domains.length === 1 && domains.includes("players") && !!context["publication-lock"];
-  const changesPlayersCalculation = domains.includes("players") && !isPlayerDisplayOnly;
+  const addedPlayerId = context["added-player-id"];
+  const isPlayerAddition = typeof addedPlayerId === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(addedPlayerId)
+    && domains.length === 1 && domains.includes("players") && !!context["publication-lock"];
+  if (addedPlayerId !== undefined && !isPlayerAddition) throw new Error("選手追加の確定条件が不正です。");
+  const changesPlayersCalculation = domains.includes("players") && !isPlayerDisplayOnly && !isPlayerAddition;
   const playersCalculationRevision = changesPlayersCalculation
     ? domainRevisions.players : readPlayersCalculationRevision(head);
   const index = JSON.parse(indexText);
@@ -162,13 +166,19 @@ export async function stagePublication(bucket, expectedRevision, files, snapshot
     previous = await hydrateDomainCandidate(bucket, await object.json());
     if (previous.revision !== head.revision) throw new PublicationConflictError();
   }
+  // 追加番号は信頼済み候補から引き継ぎ、全体の計算属性変更時は古い追加情報を破棄します。
+  const playerAddedRevisions = changesPlayersCalculation ? {} : { ...previous?.["player-added-revisions"] };
+  if (isPlayerAddition) {
+    if (Object.hasOwn(playerAddedRevisions, addedPlayerId)) throw new PublicationConflictError();
+    Object.defineProperty(playerAddedRevisions, addedPlayerId, { value: revision, enumerable: true });
+  }
   const { manifest } = await buildAssetManifest(files, previous
     ? { files: previous.files, manifest: previous["asset-manifest"] } : undefined);
   const storedDomains = await storePublicationDomains(bucket, files, previous);
 
   // 候補の保存が完了してから、唯一の参照先をETagで切り替えます。
   const key = CANDIDATE_PREFIX + crypto.randomUUID() + ".json";
-  await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, "parts-calculation-revision": partsCalculationRevision, "players-calculation-revision": playersCalculationRevision, ...storedDomains, "asset-manifest": manifest, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
+  await bucket.put(key, JSON.stringify({ revision, "domain-revisions": domainRevisions, "parts-calculation-revision": partsCalculationRevision, "players-calculation-revision": playersCalculationRevision, "player-added-revisions": playerAddedRevisions, ...storedDomains, "asset-manifest": manifest, "snapshot-ids": snapshotIds, "calculation-players": context["calculation-players"], "rating-replay-history": context["rating-replay-history"] }), {
     httpMetadata: { contentType: "application/json" },
   });
   const onlyIf = head.etag ? { etagMatches: head.etag } : { etagDoesNotMatch: "*" };

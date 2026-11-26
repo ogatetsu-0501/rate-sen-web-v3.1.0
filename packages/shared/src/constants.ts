@@ -2,9 +2,7 @@ export const APP_NAME = "BEYRate";
 export const PSEUDO_EMAIL_DOMAIN = "rate-sen.invalid";
 export { ANONYMOUS_DISPLAY_PREFIX } from "./public-player-name.mjs";
 
-export const INITIAL_RATING = 1500;
-export const INITIAL_DEVIATION = 350;
-export const INITIAL_VOLATILITY = 0.06;
+export { INITIAL_RATING, INITIAL_DEVIATION, INITIAL_VOLATILITY } from "./initial-rating-state.mjs";
 export const VOLATILITY_TAU = 0.5;
 export const CONVERGENCE_EPSILON = 0.000001;
 export const RATING_SCALE = 173.7178;

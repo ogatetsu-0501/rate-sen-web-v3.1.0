@@ -51,6 +51,7 @@ async function loadTrustedCatalog(bucket, head) {
     files,
     index,
     calculationPlayers: candidate["calculation-players"],
+    playerAddedRevisions: candidate["player-added-revisions"] ?? {},
     history: candidate["rating-replay-history"],
     masters: {
       players: JSON.parse(files["/data/players.json"]),
@@ -120,7 +121,7 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
   const head = await readPublicationHead(bucket);
   // お知らせだけの先行公開なら最新の配信済み候補から読み直します。
   assertTournamentProposalBase(head, proposal);
-  const { originals, files, index, masters, settings, calculationPlayers, history } = await loadTrustedCatalog(bucket, head);
+  const { originals, files, index, masters, settings, calculationPlayers, history, playerAddedRevisions } = await loadTrustedCatalog(bucket, head);
   if (requireCalculationBase) {
     // 旧大会の計算結果を推測で補完しないよう、履歴と確定選手属性が揃うまで停止します。
     try {
@@ -160,7 +161,7 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
   }
   return {
     ...(recalculation ?? {}),
-    ...(includeStorageBase ? { "storage-base": { originals, files, index } } : {}),
+    ...(includeStorageBase ? { "storage-base": { originals, files, index, playerAddedRevisions } } : {}),
     revision: head.revision,
     proposalId,
     tournamentId: merged.tournamentId,

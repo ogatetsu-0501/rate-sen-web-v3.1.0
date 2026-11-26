@@ -1,8 +1,6 @@
 import {
   CONVERGENCE_EPSILON,
-  INITIAL_DEVIATION,
   INITIAL_RATING,
-  INITIAL_VOLATILITY,
   MAX_DEVIATION,
   RATING_SCALE,
   VOLATILITY_TAU,
@@ -25,15 +23,7 @@ export interface GlickoUpdate {
   "rating-contributions": Record<string, number>;
 }
 
-/** 初期状態を都度生成し、参照共有による意図しない変更を防ぎます。 */
-export function createInitialRatingState(): RatingState {
-  return {
-    rating: INITIAL_RATING,
-    deviation: INITIAL_DEVIATION,
-    volatility: INITIAL_VOLATILITY,
-    "absence-count": 0,
-  };
-}
+export { createInitialRatingState } from "@shared/initial-rating-state.mjs";
 
 function g(deviation: number): number {
   return 1 / Math.sqrt(1 + (3 * deviation * deviation) / (Math.PI * Math.PI));

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { loadScopedPublicationInput } from "../scoped-publication.mjs";
 import { stageTournamentPublication } from "../scoped-tournament-publication.mjs";
-import { stagePlayerDisplayPublication, loadCommittedPlayer } from "../scoped-player-publication.mjs";
+import { stagePlayerDisplayPublication, stagePlayerAddition, loadCommittedPlayer } from "../scoped-player-publication.mjs";
 import { stagePartAdditions } from "../scoped-parts-publication.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "../tournament-proposals.mjs";
 import { stagePublication } from "../publication-store.mjs";
@@ -360,4 +360,61 @@ test("Firestore取得ではBearer認証を使用しログイン情報を返さ�
   assert.equal(player["created-by-uid"], admin.uid);
   assert.equal(Object.hasOwn(player, "login-id"), false);
   assert.equal(Object.hasOwn(player, "firebase-uid"), false);
+});
+
+test("計算開始後の未参加選手を初期値で追加し、大会の旧計算結果と合流する", async () => {
+  const { bucket, objects, proposal, base } = setup();
+  proposal["calculation-domain-revisions"] = { "tournament-rating": 1, players: 1, parts: 1 };
+  proposal["players-calculation-revision"] = 1;
+  const input = await inputFor(bucket);
+  const added = await stagePlayerAddition(bucket, admin, { "expected-revision": 1, "player-id": "0003" },
+    async () => ({ ...displayPlayer(), "management-id": "0003", "created-at": "2026-11-26T00:00:00Z" }));
+  const staged = objects.get(currentKey);
+  const addedCandidate = await hydrateDomainCandidate(bucket, objects.get(added["candidate-key"]));
+  const initial = { rating: 1500, deviation: 350, volatility: 0.06, "absence-count": 0 };
+  assert.deepEqual(JSON.parse(addedCandidate.files["/data/rating-state.json"]).players["0003"], initial);
+  assert.deepEqual(addedCandidate["rating-replay-history"], base["rating-replay-history"]);
+  assert.deepEqual(addedCandidate["snapshot-ids"], base["snapshot-ids"]);
+  assert.equal(staged["players-calculation-revision"], 1);
+  assert.equal(staged["domain-revisions"]["tournament-rating"], 1);
+  assert.equal(addedCandidate["player-added-revisions"]["0003"], 2);
+  objects.set(currentKey, { ...staged, status: "published", "published-revision": 2 });
+
+  // 既存選手の欠落と、計算開始後の選手への任意の数値の送信は拒否します。
+  const missing = structuredClone(input);
+  delete missing["rating-state"].players["0002"];
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, missing, loadKey), { status: 400 });
+  const unexpected = structuredClone(input);
+  unexpected["rating-state"].players["0003"] = { ...initial, rating: 3000 };
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, unexpected, loadKey), { status: 400 });
+
+  const result = await stageTournamentPublication(bucket, admin, proposalId, input, loadKey);
+  assert.equal(result.revision, 3);
+  const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
+  assert.equal(next.files["/data/players.json"], addedCandidate.files["/data/players.json"]);
+  assert.deepEqual(JSON.parse(next.files["/data/rating-state.json"]).players["0003"], initial);
+  assert.equal(JSON.parse(next.files["/data/rating-state.json"]).players["0001"].rating, 1888.123456789);
+  assert.deepEqual(next["rating-replay-history"].checkpoints[0], base["rating-replay-history"].checkpoints[0]);
+  assert.equal(next["player-added-revisions"]["0003"], 2);
+});
+
+test("未参加の非レート対象選手追加は公開レートJSONを変更しない", async () => {
+  const { bucket, objects, base } = setup();
+  const result = await stagePlayerAddition(bucket, admin, { "expected-revision": 1, "player-id": "0003" },
+    async () => ({ ...displayPlayer(), "management-id": "0003", "is-rating-participant": false }));
+  const next = await hydrateDomainCandidate(bucket, objects.get(result["candidate-key"]));
+  assert.equal(next.files["/data/rating-state.json"], base.files["/data/rating-state.json"]);
+  assert.equal(next["calculation-players"].length, 3);
+  assert.equal(next["player-added-revisions"]["0003"], 2);
+});
+
+test("既存選手と過去大会で使用済みのIDは新規登録として扱わない", async () => {
+  const { bucket, objects, originals } = setup();
+  const input = { "expected-revision": 1, "player-id": "0003" };
+  await assert.rejects(() => stagePlayerAddition(bucket, admin, { ...input, "player-id": "0001" }, async () => displayPlayer()), { status: 409 });
+  originals[0].tournament["participant-ids"].push("0003");
+  await assert.rejects(() => stagePlayerAddition(bucket, admin, input,
+    async () => ({ ...displayPlayer(), "management-id": "0003" })), { status: 409 });
+  assert.equal(objects.get(currentKey).revision, 1);
+  assert.deepEqual(objects.get(currentKey)["domain-locks"], {});
 });

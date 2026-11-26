@@ -1,3 +1,4 @@
+import { createInitialRatingState } from "../packages/shared/src/initial-rating-state.mjs";
 import { withPublicationDomainLock } from "./publication-domain-locks.mjs";
 import { loadScopedPublicationInput } from "./scoped-publication.mjs";
 import { readTournamentProposal, assertTournamentProposalBase } from "./tournament-proposals.mjs";
@@ -35,21 +36,32 @@ function readRatingUpdates(input, scope) {
   const keys = scope["checkpoint-event-keys"];
   const expected = new Set(scope["recalculated-tournament-ids"]);
   const players = new Set(scope["calculation-players"].map(player => player["management-id"]));
+  // 追加リビジョンが計算開始より後の選手だけを、旧計算の対象外とします。
+  const addedRevisions = scope["storage-base"].playerAddedRevisions;
+  const inputRevision = input?.["expected-revision"];
+  const latePlayers = new Set([...players].filter(id => {
+    const revision = Object.hasOwn(addedRevisions, id) ? addedRevisions[id] : 0;
+    return Number.isSafeInteger(revision) && revision > inputRevision && revision <= scope.revision;
+  }));
+  const calculatedPlayers = new Set([...players].filter(id => !latePlayers.has(id)));
+  const hasLateParticipant = scope.bundles.some(bundle =>
+    bundle.tournament["participant-ids"].some(id => latePlayers.has(id)));
+  if (hasLateParticipant) throw new PublicationConflictError();
   const checkpoints = input?.checkpoints;
   const ratingState = input?.["rating-state"];
   const statistics = input?.statistics;
   const hasValidShape = Array.isArray(updates) && updates.length === expected.size
     && Array.isArray(checkpoints) && checkpoints.length === keys.length
     && ratingState?.version === 1 && validStates(ratingState.players)
-    && Object.keys(ratingState.players).length === players.size
-    && Object.keys(ratingState.players).every(id => players.has(id))
+    && Object.keys(ratingState.players).length === calculatedPlayers.size
+    && Object.keys(ratingState.players).every(id => calculatedPlayers.has(id))
     && isRecord(statistics) && Array.isArray(statistics.tournaments)
     && Array.isArray(statistics.months) && isRecord(statistics.cumulative);
   if (!hasValidShape) throw new PublicationRequestError("計算結果の保存形式が不正です。");
 
   const nextCheckpoints = checkpoints.map((checkpoint, index) => {
     const isValid = checkpoint?.["event-key"] === keys[index] && validStates(checkpoint.players)
-      && Object.keys(checkpoint.players).every(id => players.has(id));
+      && Object.keys(checkpoint.players).every(id => calculatedPlayers.has(id));
     if (!isValid) throw new PublicationRequestError("更新対象のチェックポイントが不正です。");
     return { "event-key": keys[index], players: selectStates(checkpoint.players) };
   });
@@ -96,7 +108,12 @@ function readRatingUpdates(input, scope) {
         : { "rating-changes-by-match": changes }),
     });
   }
-  return { byId, nextCheckpoints, ratingState, statistics };
+  // 過去のチェックポイントを改変せず、最新状態にだけ追加選手の初期値を合流します。
+  const mergedPlayers = selectStates(ratingState.players);
+  for (const id of latePlayers) {
+    Object.defineProperty(mergedPlayers, id, { value: createInitialRatingState(), enumerable: true });
+  }
+  return { byId, nextCheckpoints, ratingState: { ...ratingState, players: mergedPlayers }, statistics };
 }
 
 /**

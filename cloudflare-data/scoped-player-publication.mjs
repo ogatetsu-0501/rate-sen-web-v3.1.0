@@ -1,3 +1,5 @@
+import { createInitialRatingState } from "../packages/shared/src/initial-rating-state.mjs";
+import { validStates } from "./rating-history.mjs";
 import { publicPlayerName } from "../packages/shared/src/public-player-name.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
@@ -6,6 +8,7 @@ import { readPublicationHead, stagePublication, PublicationConflictError } from 
 
 const PLAYERS_PATH = "/data/players.json";
 const INDEX_PATH = "/data/tournaments/index.json";
+const RATING_PATH = "/data/rating-state.json";
 const ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 
 /** 認証済み管理者のトークンで確定マスターを参照します。秘密のログイン属性は取得しません。 */
@@ -31,8 +34,18 @@ export async function loadCommittedPlayer(token, projectId, id, fetcher = fetch)
   };
 }
 
-/** 既存選手の表示情報だけを確定します。選手追加・削除・計算属性変更は別経路とします。 */
+/** 既存選手の表示情報だけを確定します。 */
 export async function stagePlayerDisplayPublication(bucket, admin, input, loadPlayer) {
+  return stagePlayerPublication(bucket, admin, input, loadPlayer, false);
+}
+
+/** 未参加の新規選手だけを確定し、初期レートを公開状態へ追加します。 */
+export async function stagePlayerAddition(bucket, admin, input, loadPlayer) {
+  return stagePlayerPublication(bucket, admin, input, loadPlayer, true);
+}
+
+/** 選手の追加と表示変更は同じ権限・原本確認を利用します。 */
+async function stagePlayerPublication(bucket, admin, input, loadPlayer, isAddition) {
   const expected = input?.["expected-revision"];
   const id = input?.["player-id"];
   const isValid = Number.isSafeInteger(expected) && expected >= 1
@@ -40,7 +53,8 @@ export async function stagePlayerDisplayPublication(bucket, admin, input, loadPl
     && Object.keys(input).length === 2;
   if (!isValid) throw new PublicationRequestError("選手IDまたは基準公開番号が不正です。");
 
-  return withPublicationDomainLock(bucket, "player-display-update", admin.uid, expected, async lock => {
+  const operation = isAddition ? "player-add" : "player-display-update";
+  return withPublicationDomainLock(bucket, operation, admin.uid, expected, async lock => {
     const head = await readPublicationHead(bucket);
     if (head.revision !== expected || head.status !== "published") throw new PublicationConflictError();
     const object = await bucket.get(head.candidateKey);
@@ -58,9 +72,9 @@ export async function stagePlayerDisplayPublication(bucket, admin, input, loadPl
 
     const existing = previous.players.filter(player => player["player-id"] === id);
     const attributes = calculationPlayers.filter(player => player["management-id"] === id);
-    if (existing.length !== 1 || attributes.length !== 1) {
-      throw new PublicationRequestError("既存選手の表示更新だけが対象です。", 409);
-    }
+    const hasValidTarget = isAddition ? !existing.length && !attributes.length
+      : existing.length === 1 && attributes.length === 1;
+    if (!hasValidTarget) throw new PublicationRequestError("選手の追加・表示更新の対象が一致しません。", 409);
     // 所有者はクライアントの申告ではなくFirestore原本で確認します。
     const player = await loadPlayer(id);
     const canEdit = admin.role === "super-admin" || (!!player?.["created-by-uid"] && player["created-by-uid"] === admin.uid);
@@ -68,26 +82,64 @@ export async function stagePlayerDisplayPublication(bucket, admin, input, loadPl
     const hasValidPlayer = player?.["management-id"] === id
       && typeof player["player-name"] === "string" && !!player["player-name"].trim()
       && typeof player["is-anonymous"] === "boolean" && typeof player["is-active"] === "boolean"
-      && typeof player["is-rating-participant"] === "boolean";
+      && typeof player["is-rating-participant"] === "boolean"
+      && typeof player["created-at"] === "string" && Number.isFinite(Date.parse(player["created-at"]));
     if (!hasValidPlayer) throw new PublicationRequestError("確定選手の形式が不正です。", 503);
-    const sameCalculation = player["created-at"] === attributes[0]["created-at"]
+    const sameCalculation = !isAddition && player["created-at"] === attributes[0]["created-at"]
       && player["is-rating-participant"] === attributes[0]["is-rating-participant"];
-    if (!sameCalculation) throw new PublicationRequestError("選手の計算属性が変更されています。", 409);
+    if (!isAddition && !sameCalculation) throw new PublicationRequestError("選手の計算属性が変更されています。", 409);
 
     // 公開可能な3項目だけを生成します。ログイン情報・UID・実名は匿名時に出力しません。
     const nextPlayer = { "player-id": id, "public-name": publicPlayerName(player), "is-active": player["is-active"] };
-    const players = previous.players.map(entry => entry["player-id"] === id ? nextPlayer : entry);
+    const players = isAddition ? [...previous.players, nextPlayer]
+      : previous.players.map(entry => entry["player-id"] === id ? nextPlayer : entry);
+    const nextCalculationPlayers = isAddition ? [...calculationPlayers, {
+      "management-id": id, "created-at": player["created-at"], "is-rating-participant": player["is-rating-participant"],
+    }] : calculationPlayers;
     const timestamp = new Date().toISOString();
     const files = {
       ...candidate.files,
       [PLAYERS_PATH]: JSON.stringify({ version: 1, "generated-at": timestamp, players }),
       [INDEX_PATH]: JSON.stringify({ ...index, "publish-revision": expected + 1, "generated-at": timestamp }),
     };
+    if (isAddition) {
+      const rating = JSON.parse(files[RATING_PATH]);
+      await assertNewPlayer(bucket, candidate, id, rating);
+      // レート計算を実行せず、公開対象者にだけ初期値を追加します。
+      if (player["is-rating-participant"]) {
+        Object.defineProperty(rating.players, id, { value: createInitialRatingState(), enumerable: true });
+        files[RATING_PATH] = JSON.stringify({ ...rating, "updated-at": timestamp });
+      }
+    }
     return stagePublication(bucket, expected, files, ids, {
-      "calculation-players": calculationPlayers,
+      "calculation-players": nextCalculationPlayers,
       "rating-replay-history": candidate["rating-replay-history"],
-      "updated-domains": ["players"], "players-display-only": true,
+      "updated-domains": ["players"],
+      ...(isAddition ? { "added-player-id": id } : { "players-display-only": true }),
       "publication-lock": lock, "scoped-publisher-uid": admin.uid,
     });
   });
+}
+
+/** 過去に使用された選手IDを新規登録として初期化しないよう、確定履歴と原本を確認します。 */
+async function assertNewPlayer(bucket, candidate, id, rating) {
+  const history = candidate["rating-replay-history"];
+  if (!validStates(rating?.players) || history?.version !== 1 || !Array.isArray(history.checkpoints)
+    || history.checkpoints.some(checkpoint => !validStates(checkpoint.players))) {
+    throw new PublicationRequestError("確定レート履歴が不足しています。", 503);
+  }
+  if (Object.hasOwn(rating.players, id) || history.checkpoints.some(checkpoint => Object.hasOwn(checkpoint.players, id))) {
+    throw new PublicationRequestError("使用済み選手IDを新規登録できません。", 409);
+  }
+  for (const snapshotId of candidate["snapshot-ids"]) {
+    if (typeof snapshotId !== "string" || !/^[a-f0-9-]{36}$/.test(snapshotId)) {
+      throw new PublicationRequestError("大会原本参照が不正です。", 503);
+    }
+    const object = await bucket.get("preview/snapshots/" + snapshotId + ".json");
+    if (!object) throw new PublicationRequestError("大会原本が不足しています。", 503);
+    const { snapshot } = await object.json();
+    const participants = snapshot?.tournament?.["participant-ids"];
+    if (!Array.isArray(participants)) throw new PublicationRequestError("大会原本が不正です。", 503);
+    if (participants.includes(id)) throw new PublicationRequestError("使用済み選手IDを新規登録できません。", 409);
+  }
 }
