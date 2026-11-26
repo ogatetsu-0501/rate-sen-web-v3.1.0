@@ -95,3 +95,14 @@ test("配信切り替え済みの場合は重複デプロイせず復元する",
   assert.deepEqual(result, { deploymentId: newDeployment, versionId: newVersion });
   assert.equal(mock.calls.length, 5);
 });
+
+
+test("確定記録の保存に失敗したら外部切り替え要求を送信しない", async () => {
+  const mock = createMock();
+  const prepared = await createPreviewAssetVersion(config, files, 7, mock.fetcher);
+  await assert.rejects(() => activatePreviewAssetVersion(config, prepared, mock.fetcher, async () => {
+    throw new Error("checkpoint failed");
+  }), /checkpoint failed/);
+  assert.equal(mock.state.versionId, prepared.previousVersionId);
+  assert.equal(mock.calls.filter(call => call.url.endsWith("/deployments") && call.options.method === "POST").length, 0);
+});

@@ -38,7 +38,10 @@ function createOperations() {
   return {
     state,
     async create() { state.creates++; return prepared; },
-    async activate() { state.activations++; state.activeVersion = prepared.versionId; },
+    async activate(_config, _prepared, _fetcher, beforeSwitch = async () => {}) {
+      await beforeSwitch();
+      state.activations++; state.activeVersion = prepared.versionId;
+    },
     async active() { return { versionId: state.activeVersion, deploymentId: "new-deployment" }; },
   };
 }
@@ -72,7 +75,7 @@ test("配信応答が失われた場合は保存済みバージョンで再確�
   const operations = createOperations();
   const uncertain = await deployPublication(bucket, config, 2, {
     ...operations,
-    async activate() { await operations.activate(); throw new Error("response lost"); },
+    async activate(...args) { await operations.activate(...args); throw new Error("response lost"); },
   });
   assert.equal(uncertain.status, "activation-uncertain");
   assert.equal(uncertain["published-revision"], 1);
@@ -182,4 +185,35 @@ test("期限のない旧配信中ロックは自動的に奪わない", async ()
   await updatePublicationState(bucket, await readPublicationHead(bucket), { status: "publishing", phase: "upload" });
   await assert.rejects(() => deployPublication(bucket, config, 2, operations), { name: "PublicationBusyError" });
   assert.equal(operations.state.creates, 0);
+});
+
+
+test("配信事前確認の失敗は旧公開を保ち、途中成果を破棄して最初から再実行する", async () => {
+  const bucket = createBucket();
+  const operations = createOperations();
+  const failed = await deployPublication(bucket, config, 2, {
+    ...operations, async activate() { throw new Error("preflight failed"); },
+  });
+  assert.equal(failed.status, "failed");
+  assert.equal(failed["published-revision"], 1);
+  const head = await readPublicationHead(bucket);
+  assert.equal(head.record["prepared-version"], null);
+  assert.equal(operations.state.activations, 0);
+  const recovered = await deployPublication(bucket, config, 2, operations);
+  assert.equal(recovered.status, "published");
+  assert.equal(operations.state.creates, 2);
+  assert.equal(operations.state.activations, 1);
+});
+
+test("切り替え準備直後の異常終了は期限後に同じ候補から再準備する", async () => {
+  const bucket = createBucket();
+  const operations = createOperations();
+  await updatePublicationState(bucket, await readPublicationHead(bucket), {
+    status: "publishing", phase: "activation-ready", "prepared-version": prepared,
+    "deployment-lease-until": Date.now() - 1,
+  });
+  const recovered = await deployPublication(bucket, config, 2, operations);
+  assert.equal(recovered.status, "published");
+  assert.equal(operations.state.creates, 1);
+  assert.equal(operations.state.activations, 1);
 });

@@ -110,7 +110,7 @@ export async function createPreviewAssetVersion(config, files, revision, fetcher
  * 配信前に基準版を再照合しますが、外部操作との完全なCASは提供されないため、
  * 呼び出し側の排他制御と手動デプロイ禁止の運用が必要です。
  */
-export async function activatePreviewAssetVersion(config, prepared, fetcher = fetch) {
+export async function activatePreviewAssetVersion(config, prepared, fetcher = fetch, beforeSwitch = async () => {}) {
   if (!UUID.test(prepared?.versionId ?? "") || !UUID.test(prepared.previousVersionId ?? "")
     || !UUID.test(prepared.previousDeploymentId ?? "")) {
     throw new Error("配信対象のバージョン情報が不正です。");
@@ -124,6 +124,8 @@ export async function activatePreviewAssetVersion(config, prepared, fetcher = fe
   const isSameBase = active.versionId === prepared.previousVersionId
     && active.deploymentId === prepared.previousDeploymentId;
   if (!isSameBase) throw new Error("配信中Workerが変更されています。配信切り替えを中止しました。");
+  // 外部POSTの直前で確定記録を保存します。失敗したら配信要求そのものを送りません。
+  await beforeSwitch();
   const result = await client("scripts/" + SCRIPT_NAME + "/deployments", "POST", {
     strategy: "percentage",
     versions: [{ version_id: prepared.versionId, percentage: 100 }],

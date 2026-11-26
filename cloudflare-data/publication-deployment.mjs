@@ -85,10 +85,13 @@ export async function deployPublication(bucket, config, revision, operations = D
   const isExpired = Number.isFinite(leaseUntil) && leaseUntil <= Date.now();
   if (isRunning && !isExpired) throw new PublicationBusyError();
   const hasActivationCheckpoint = !!head.record["prepared-version"];
-  if (head.status === "activation-uncertain" || (isRunning && hasActivationCheckpoint)) {
+  // 準備済みでも、切り替え要求をまだ送信していない段階なら安全に最初からやり直せます。
+  const isBeforeSwitch = head.record.phase === "activation-ready";
+  if (head.status === "activation-uncertain" || (isRunning && hasActivationCheckpoint && !isBeforeSwitch)) {
     return reconcileActivation(bucket, config, head, operations);
   }
-  const canRestartUpload = isRunning && isExpired && head.record.phase === "upload" && !hasActivationCheckpoint;
+  const canRestartUpload = isRunning && isExpired
+    && (isBeforeSwitch || (head.record.phase === "upload" && !hasActivationCheckpoint));
   const canStart = ["staged", "failed"].includes(head.status) || canRestartUpload;
   if (!canStart) throw new PublicationConflictError();
   // 別の候補確定処理が残っている場合は、ロック解除後に配信を再試行します。
@@ -102,32 +105,35 @@ export async function deployPublication(bucket, config, revision, operations = D
   if (candidate.revision !== revision || !candidate.files) {
     throw new PublicationRequestError("公開候補が不正です。", 503);
   }
-  let prepared = head.record["prepared-version"];
-  // 期限はアップロードと切り替えで個別に設定します。ロックの再取得は条件付きPUTだけで行います。
+  // 途中成果のバージョンは引き継がず、確定済み候補から配信準備をやり直します。
   head = await updatePublicationState(bucket, head, {
-    status: "publishing", "error-code": "", phase: prepared ? "activation" : "upload",
+    status: "publishing", "error-code": "", phase: "upload", "prepared-version": null,
     "deployment-lease-until": Date.now() + PUBLICATION_RESERVATION_MS,
   });
 
   try {
-    // 外部サービスに切り替えを要求する前に、対象バージョンを必ず永続化します。
-    if (!prepared) {
-      prepared = await operations.create(config, candidate.files, revision, undefined, candidate["asset-manifest"]);
+    const prepared = await operations.create(config, candidate.files, revision, undefined, candidate["asset-manifest"]);
+    head = await updatePublicationState(bucket, head, {
+      "prepared-version": prepared, phase: "activation-ready",
+      "deployment-lease-until": Date.now() + PUBLICATION_RESERVATION_MS,
+    });
+    // 事前照合と外部POSTを区別します。事前照合で止まった場合は安全に再準備できます。
+    await operations.activate(config, prepared, undefined, async () => {
       head = await updatePublicationState(bucket, head, {
-        "prepared-version": prepared, phase: "activation",
-        "deployment-lease-until": Date.now() + PUBLICATION_RESERVATION_MS,
+        phase: "activation", "deployment-lease-until": Date.now() + PUBLICATION_RESERVATION_MS,
       });
-    }
-    await operations.activate(config, prepared);
+    });
     const active = await operations.active(config);
     if (active.versionId !== prepared.versionId) throw new Error("配信版の確認に失敗しました。");
     return await finishDeployment(bucket, head, active);
   } catch {
-    // 切り替え要求後の失敗は未配信と決めつけず、同じ版を使って再照合します。
-    const hasActivationCheckpoint = !!head.record["prepared-version"];
+    // POST前の失敗は途中成果を破棄して再試行可能にします。POST後だけ結果を再照合します。
+    const mayHaveSwitched = head.record.phase === "activation";
     head = await updatePublicationState(bucket, head, {
-      status: hasActivationCheckpoint ? "activation-uncertain" : "failed",
-      "error-code": hasActivationCheckpoint ? "activation-check-required" : "asset-preparation-failed",
+      status: mayHaveSwitched ? "activation-uncertain" : "failed",
+      phase: mayHaveSwitched ? "activation" : "upload",
+      "prepared-version": mayHaveSwitched ? head.record["prepared-version"] : null,
+      "error-code": mayHaveSwitched ? "activation-check-required" : "asset-preparation-failed",
       "deployment-lease-until": null,
     });
     return publicDeploymentStatus(head);
