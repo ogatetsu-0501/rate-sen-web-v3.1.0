@@ -19,6 +19,11 @@
       "bucket_name": "beyrate-battle-analysis"
     }
   ],
+  // SQLite-backed DOを使い、確定済みデータはここへ保存しません。
+  "durable_objects": {
+    "bindings": [{ "name": "PUBLICATION_COORDINATOR", "class_name": "PublicationCoordinator" }]
+  },
+  "migrations": [{ "tag": "publication-coordinator-v1", "new_sqlite_classes": ["PublicationCoordinator"] }],
   "assets": {
     "directory": "./assets",
     "run_worker_first": ["/api/*"],

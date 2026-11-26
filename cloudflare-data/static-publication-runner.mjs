@@ -1,0 +1,52 @@
+import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
+import { createPreviewAssetVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "./static-assets-deployment.mjs";
+
+const DEFAULT_OPERATIONS = {
+  create: createPreviewAssetVersion, activate: activatePreviewAssetVersion, active: readActivePreviewDeployment,
+};
+
+/** 最新の実配信版と照合してから予約を取得します。初期登録は移行処理に限定します。 */
+export async function reserveStaticPublication(namespace, config, owner, token, revision, operations = DEFAULT_OPERATIONS) {
+  const active = await operations.active(config);
+  return callPublicationCoordinator(namespace, "reserve", { owner, token, revision, active });
+}
+
+/** 検証済み完全ファイル一覧を公開します。データをDOに保存しません。 */
+export async function runStaticPublication(namespace, config, reservation, files, operations = DEFAULT_OPERATIONS) {
+  const input = { owner: reservation.owner, fence: reservation.fence };
+  let state = await callPublicationCoordinator(namespace, "start-upload", input);
+  let activationStarted = false;
+  try {
+    const prepared = await operations.create(config, files, state.revision + 1);
+    state = await callPublicationCoordinator(namespace, "prepare", { ...input, prepared });
+    await operations.activate(config, prepared, undefined, async () => {
+      // 状態の書き込み応答が失われた場合も、切り替え要求を送らず照合待ちにします。
+      activationStarted = true;
+      await callPublicationCoordinator(namespace, "begin-activation", input);
+    });
+    const active = await operations.active(config);
+    return await callPublicationCoordinator(namespace, "complete", { ...input, active });
+  } catch (error) {
+    if (!activationStarted) {
+      // 準備中の失敗は候補を引き継がず、同じ確定版から再計算します。
+      await callPublicationCoordinator(namespace, "release", input).catch(() => {});
+      throw error;
+    }
+    // 外部POSTの成否が不明な場合は、解除・再送を禁止して実配信版を照合します。
+    throw new CoordinatorError("配信結果の照合が必要です。", 503);
+  }
+}
+
+/** 配信切り替えの応答喪失を、外部APIの読み取りだけで解決します。 */
+export async function reconcileStaticPublication(namespace, config, operations = DEFAULT_OPERATIONS) {
+  const state = await callPublicationCoordinator(namespace, "status");
+  const reservation = state?.reservation;
+  if (reservation?.phase !== "activation") throw new CoordinatorError("照合対象の配信処理がありません。");
+  const active = await operations.active(config);
+  if (active.versionId !== reservation.prepared.versionId) {
+    throw new CoordinatorError("配信結果が未確定です。別の公開は開始できません。", 503);
+  }
+  return callPublicationCoordinator(namespace, "complete", {
+    owner: reservation.owner, fence: reservation.fence, active,
+  });
+}

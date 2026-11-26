@@ -1,0 +1,155 @@
+// Static Assetsの公開状態だけを保持します。大会・対戦原本・鍵は保存しません。
+const STATE_KEY = "publication-state";
+const COORDINATOR_NAME = "static-assets-publication";
+const LEASE_MS = 15 * 60 * 1000;
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+
+export class CoordinatorError extends Error {
+  constructor(message, status = 409) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function validVersion(value) {
+  return typeof value?.versionId === "string" && UUID.test(value.versionId)
+    && typeof value.deploymentId === "string" && UUID.test(value.deploymentId);
+}
+
+function sameVersion(left, right) {
+  return validVersion(left) && validVersion(right)
+    && left.versionId === right.versionId && left.deploymentId === right.deploymentId;
+}
+
+function validOwner(value) {
+  return typeof value === "string" && !!value.trim() && value.length <= 128;
+}
+
+function isExpired(reservation, now) {
+  return reservation.phase !== "activation" && reservation["expires-at"] <= now;
+}
+
+function assertReservation(state, input, now) {
+  const reservation = state.reservation;
+  const matches = !!reservation && reservation.owner === input.owner && reservation.fence === input.fence;
+  if (!matches || isExpired(reservation, now)) throw new CoordinatorError("公開予約が失効または変更されています。");
+  return reservation;
+}
+
+/** 配信済み版の初期登録は信頼済みWorkerからだけ実行し、既存状態の上書きを禁止します。 */
+function initialize(state, input) {
+  if (!Number.isSafeInteger(input.revision) || input.revision < 0 || !validVersion(input.active)) {
+    throw new CoordinatorError("初期公開状態が不正です。", 400);
+  }
+  if (state) {
+    if (state.revision !== input.revision || !sameVersion(state.active, input.active)) {
+      throw new CoordinatorError("既存の公開状態が初期登録と一致しません。");
+    }
+    return state;
+  }
+  return { revision: input.revision, active: input.active, reservation: null };
+}
+
+/** 同一配信先に対する更新は、最新版と照合してから一つだけ予約します。 */
+function reserve(state, input, now) {
+  const valid = validOwner(input.owner) && typeof input.token === "string" && UUID.test(input.token)
+    && Number.isSafeInteger(input.revision) && input.revision >= 0 && validVersion(input.active);
+  if (!valid) throw new CoordinatorError("公開予約の入力が不正です。", 400);
+  if (state.revision !== input.revision || !sameVersion(state.active, input.active)) {
+    throw new CoordinatorError("最新の配信版から計算し直してください。");
+  }
+  const current = state.reservation;
+  if (current && !isExpired(current, now)) {
+    const isRetry = current.owner === input.owner && current.token === input.token && current.phase === "reserved";
+    if (isRetry) return state;
+    throw new CoordinatorError("別の公開処理が進行中です。");
+  }
+  return { ...state, reservation: {
+    owner: input.owner, token: input.token, fence: crypto.randomUUID(),
+    phase: "reserved", "expires-at": now + LEASE_MS,
+  } };
+}
+
+/** 外部デプロイの前後を区別し、期限切れの古い処理から状態を変更できないようにします。 */
+function advance(state, action, input, now) {
+  const reservation = assertReservation(state, input, now);
+  const phase = reservation.phase;
+  if (action === "release") {
+    if (phase === "activation") throw new CoordinatorError("配信結果の照合が必要です。");
+    return { ...state, reservation: null };
+  }
+  if (action === "start-upload" && phase === "reserved") {
+    return { ...state, reservation: { ...reservation, phase: "upload", "expires-at": now + LEASE_MS } };
+  }
+  if (action === "prepare" && phase === "upload") {
+    const prepared = input.prepared;
+    const valid = typeof prepared?.versionId === "string" && UUID.test(prepared.versionId)
+      && prepared.versionId !== state.active.versionId
+      && prepared.previousVersionId === state.active.versionId
+      && prepared.previousDeploymentId === state.active.deploymentId;
+    if (!valid) throw new CoordinatorError("準備済み配信版の基準が一致しません。");
+    const checkpoint = { versionId: prepared.versionId, previousVersionId: prepared.previousVersionId,
+      previousDeploymentId: prepared.previousDeploymentId };
+    return { ...state, reservation: { ...reservation, phase: "activation-ready",
+      prepared: checkpoint, "expires-at": now + LEASE_MS } };
+  }
+  if (action === "begin-activation" && phase === "activation-ready") {
+    // 外部POSTの直前に永続化し、以後は時間切れだけでは解除しません。
+    return { ...state, reservation: { ...reservation, phase: "activation", "expires-at": null } };
+  }
+  if (action === "complete" && phase === "activation") {
+    const matches = validVersion(input.active) && input.active.versionId === reservation.prepared.versionId;
+    if (!matches) throw new CoordinatorError("実際の配信版が準備済み版と一致しません。");
+    return { revision: state.revision + 1, active: input.active, reservation: null,
+      "last-receipt": { owner: reservation.owner, token: reservation.token, revision: state.revision + 1 } };
+  }
+  throw new CoordinatorError("現在の公開段階では実行できません。");
+}
+
+/** トランザクション内では小さな状態の読書きだけを実行し、外部通信は行いません。 */
+export function transitionPublication(state, action, input, now = Date.now()) {
+  if (action === "initialize") return initialize(state, input);
+  if (action === "status") return state ?? null;
+  if (!state) throw new CoordinatorError("公開状態が初期化されていません。", 503);
+  if (action === "reserve") return reserve(state, input, now);
+  return advance(state, action, input, now);
+}
+
+/** SQLite-backed Durable Object。外部へルーティングせず、Worker bindingからのみ使用します。 */
+export class PublicationCoordinator {
+  constructor(ctx) {
+    this.storage = ctx.storage;
+  }
+
+  async fetch(request) {
+    try {
+      if (request.method !== "POST") throw new CoordinatorError("内部操作が不正です。", 405);
+      const { action, input = {} } = await request.json();
+      const allowed = ["initialize", "status", "reserve", "release", "start-upload", "prepare", "begin-activation", "complete"];
+      if (!allowed.includes(action)) throw new CoordinatorError("内部操作が不正です。", 400);
+      const state = await this.storage.transaction(async txn => {
+        const previous = await txn.get(STATE_KEY);
+        const next = transitionPublication(previous, action, input);
+        if (action !== "status" && next !== previous) await txn.put(STATE_KEY, next);
+        return next;
+      });
+      return Response.json(state);
+    } catch (error) {
+      if (error instanceof CoordinatorError) return Response.json({ error: error.message }, { status: error.status });
+      return Response.json({ error: "公開状態を更新できません。" }, { status: 503 });
+    }
+  }
+}
+
+/** 一つの配信先につき常に同じDOを取得します。ユーザーごとには分けません。 */
+export async function callPublicationCoordinator(namespace, action, input = {}) {
+  if (!namespace) throw new CoordinatorError("公開制御の設定が不足しています。", 503);
+  const stub = namespace.get(namespace.idFromName(COORDINATOR_NAME));
+  const response = await stub.fetch("https://publication-coordinator.internal/transition", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action, input }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new CoordinatorError(result.error, response.status);
+  return result;
+}
