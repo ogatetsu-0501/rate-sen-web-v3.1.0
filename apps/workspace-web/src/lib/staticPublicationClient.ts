@@ -1,4 +1,5 @@
 import type { RatingReplayHistory } from "@shared/types";
+import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { CloudflarePreviewDeploymentStatus, ScopedTournamentCalculationInput, ScopedTournamentCommitResult,
   ScopedMasterPublicationRequest, StaticTournamentRequest, StaticTournamentCommitRequest } from "@workspace/features/publish/types";
 import { parseDeploymentStatus, validateConnection } from "./cloudflarePreviewPublisher";
@@ -77,4 +78,34 @@ export async function loadStaticRatingHistory(base: string, token: string, revis
   if (result?.revision !== revision || result.history?.version !== 1
     || !Array.isArray(result.history.checkpoints) || !Array.isArray(result.history.resets)) throw new Error("確定レート履歴が一致しません。");
   return result.history;
+}
+
+/** マスターのFirestore確定前に、固定下書きトークンで予約します。 */
+export async function reserveStaticDraft(base: string, token: string, revision: number, draftToken: string): Promise<void> {
+  const result = await request(base, token, "/reserve", { "expected-revision": revision, token: draftToken }) as { token: string; "expires-at": number };
+  if (result?.token !== draftToken || !Number.isFinite(result["expires-at"])) throw new Error("公開予約の応答が不正です。");
+}
+
+/** 編集権のある大会だけ管理用原本へ置換し、他大会の運営情報は取得しません。 */
+export async function loadStaticEditableTournaments(base: string, token: string, revision: number, bundles: TournamentBundle[]): Promise<TournamentBundle[]> {
+  const result = await request(base, token, "/editable-tournaments?revision=" + revision) as { revision: number; "tournament-ids": string[] };
+  const ids = result?.["tournament-ids"];
+  const published = new Map(bundles.map(bundle => [bundle.tournament["tournament-id"], bundle]));
+  const valid = result?.revision === revision && Array.isArray(ids) && new Set(ids).size === ids.length
+    && ids.every(id => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && published.has(id));
+  if (!valid) throw new Error("編集可能大会の一覧が不正です。");
+  const originals = new Map<string, TournamentBundle>();
+  // 同時通信数を抑え、確定原本の大会ID・revisionを照合します。
+  for (let start = 0; start < ids.length; start += 8) {
+    const group = await Promise.all(ids.slice(start, start + 8).map(async id => {
+      const item = await request(base, token, "/tournaments/" + id + "?revision=" + revision) as TournamentBundle & { version: number };
+      const previous = published.get(id);
+      if (item?.version !== 2 || item.tournament?.["tournament-id"] !== id || item.tournament.revision !== previous?.tournament.revision
+        || !Array.isArray(item.matches)) throw new Error("管理用大会原本が一致しません。");
+      const { version, ...bundle } = item;
+      return [id, bundle] as const;
+    }));
+    for (const [id, bundle] of group) originals.set(id, bundle);
+  }
+  return bundles.map(bundle => originals.get(bundle.tournament["tournament-id"]) ?? bundle);
 }

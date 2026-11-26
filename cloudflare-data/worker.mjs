@@ -7,7 +7,7 @@ import { migrateTournamentSnapshots } from "./migrate-tournament-snapshots.mjs";
 import { prepareR2StaticMigration } from "./static-migration.mjs";
 import { loadAdminKeyDocument } from "./static-admin-crypto.mjs";
 import { loadMigrationPlayers, readStaticAdminPlayers } from "./static-player-master.mjs";
-import { loadConfirmedStaticCatalog, readStaticAdminTournament, readStaticRatingHistory } from "./static-admin-read.mjs";
+import { loadConfirmedStaticCatalog, readStaticAdminTournament, readStaticRatingHistory, readEditableStaticTournamentIds } from "./static-admin-read.mjs";
 import { CoordinatorError } from "./static-publication-coordinator.mjs";
 import { publishStaticBattleBatch } from "./static-battle-analysis.mjs";
 import { publishStaticNotice } from "./static-notice-publication.mjs";
@@ -15,7 +15,7 @@ import { publishStaticParts, publishStaticPlayer } from "./static-master-publica
 import { loadStaticTournamentCalculation, commitStaticTournament } from "./static-tournament-publication.mjs";
 import { loadStaticCommittedPlayer } from "./static-player-master.mjs";
 import { reconcileStaticUpdate } from "./static-update.mjs";
-import { loadStaticPublicationStatus, releaseStaticDraftReservation } from "./static-publication-status.mjs";
+import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "./static-publication-status.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
 import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "./tournament-proposals.mjs";
@@ -202,6 +202,9 @@ export default {
       if (url.pathname === "/api/preview/static/status" && request.method === "GET") {
         return respond(request, env, await loadStaticPublicationStatus(env, admin));
       }
+      if (url.pathname === "/api/preview/static/reserve" && request.method === "POST") {
+        return respond(request, env, await reserveStaticDraft(env, admin, await request.json()));
+      }
       if (url.pathname === "/api/preview/static/release" && request.method === "POST") {
         return respond(request, env, await releaseStaticDraftReservation(env, admin, await request.json()));
       }
@@ -238,7 +241,8 @@ export default {
       const staticTournament = /^\/api\/preview\/static\/tournaments\/([a-zA-Z0-9_-]{1,128})$/.exec(url.pathname);
       const isStaticPlayers = url.pathname === "/api/preview/static/players";
       const isStaticHistory = url.pathname === "/api/preview/static/rating-history";
-      if ((staticTournament || isStaticPlayers || isStaticHistory) && request.method === "GET") {
+      const isStaticEditable = url.pathname === "/api/preview/static/editable-tournaments";
+      if ((staticTournament || isStaticPlayers || isStaticHistory || isStaticEditable) && request.method === "GET") {
         const rawRevision = url.searchParams.get("revision");
         const revision = Number(rawRevision);
         const valid = !!rawRevision && /^\d+$/.test(rawRevision) && Number.isSafeInteger(revision) && revision >= 1;
@@ -246,6 +250,7 @@ export default {
         const catalog = await loadConfirmedStaticCatalog(env, revision);
         const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
         const keys = loadAdminKeyDocument(env, publicKeys);
+        if (isStaticEditable) return respond(request, env, await readEditableStaticTournamentIds(env, catalog, admin, keys));
         if (isStaticPlayers) {
           const players = await readStaticAdminPlayers(env.STATIC_ASSETS, catalog, admin, keys);
           return respond(request, env, { revision, players });

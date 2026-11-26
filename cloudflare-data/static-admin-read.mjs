@@ -4,6 +4,7 @@ import { callPublicationCoordinator } from "./static-publication-coordinator.mjs
 import { validateTournamentSnapshot } from "./validate.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
 import { validStates } from "./rating-history.mjs";
+import { readMasterState } from "./static-master-publication.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
@@ -26,12 +27,16 @@ export async function readStaticAdminTournament(assets, catalog, admin, id, keys
   validateTournamentSnapshot(snapshot);
   const tournament = snapshot.tournament;
   if (snapshot.version !== 2 || tournament["tournament-id"] !== id) throw new PublicationRequestError("大会原本が一致しません。", 503);
+  if (!canReadTournament(admin, tournament)) throw new PublicationRequestError("大会原本の閲覧権限がありません。", 403);
+  return snapshot;
+}
+
+/** 原本・要約で同じ権限を使う。 */
+function canReadTournament(admin, tournament) {
   const owner = tournament["owner-uid"] || tournament["created-by-uid"];
   const isOwner = !!admin.uid && owner === admin.uid;
   const isCoManager = !!admin.uid && Array.isArray(tournament["manager-uids"]) && tournament["manager-uids"].includes(admin.uid);
-  const canRead = admin.role === "super-admin" || (admin.role === "admin" && (isOwner || isCoManager));
-  if (!canRead) throw new PublicationRequestError("大会原本の閲覧権限がありません。", 403);
-  return snapshot;
+  return !!admin.uid && (admin.role === "super-admin" || (admin.role === "admin" && (isOwner || isCoManager)));
 }
 
 /** 既存管理者向けレート履歴APIと同じ閲覧範囲で、確定済み静的履歴を読みます。 */
@@ -44,4 +49,12 @@ export async function readStaticRatingHistory(assets, catalog, admin, keys) {
     && history.checkpoints.every(checkpoint => typeof checkpoint?.["event-key"] === "string" && validStates(checkpoint.players));
   if (!valid) throw new PublicationRequestError("確定レート履歴が不正です。", 503);
   return { revision: catalog.revision, history };
+}
+
+/** 管理用原本を取得可能な大会IDだけ返し、他大会の所有者情報は返しません。 */
+export async function readEditableStaticTournamentIds(env, catalog, admin, keys) {
+  if (!admin.uid || !["admin", "super-admin"].includes(admin.role)) throw new PublicationRequestError("大会の閲覧権限がありません。", 403);
+  const state = await readMasterState(env, catalog, keys);
+  return { revision: catalog.revision, "tournament-ids": state["snapshot-catalog"]
+    .filter(entry => canReadTournament(admin, entry.tournament)).map(entry => entry.tournament["tournament-id"]) };
 }

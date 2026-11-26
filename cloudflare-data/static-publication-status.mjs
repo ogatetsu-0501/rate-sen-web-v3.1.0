@@ -1,5 +1,7 @@
 import { callPublicationCoordinator } from "./static-publication-coordinator.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
+import { reserveStaticPublication } from "./static-publication-runner.mjs";
+import { staticDeploymentConfig } from "./static-update.mjs";
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
@@ -26,4 +28,15 @@ export async function releaseStaticDraftReservation(env, admin, input) {
   if (typeof token !== "string" || !UUID.test(token)) throw new PublicationRequestError("公開予約トークンが不正です。");
   await callPublicationCoordinator(env.PUBLICATION_COORDINATOR, "release-reserved", { owner: admin.uid, token });
   return { status: "released" };
+}
+
+/** 固定済みマスター下書きの公開枠をFirestore確定前に取得します。 */
+export async function reserveStaticDraft(env, admin, input, operations) {
+  const revision = input?.["expected-revision"];
+  const token = input?.token;
+  const valid = Number.isSafeInteger(revision) && revision >= 1 && typeof token === "string" && UUID.test(token);
+  if (!valid) throw new PublicationRequestError("公開予約の入力が不正です。");
+  const state = await reserveStaticPublication(env.PUBLICATION_COORDINATOR, staticDeploymentConfig(env), admin.uid, token, revision, operations);
+  if (!state["catalog-digest"] || state.reservation["proposal-digest"]) throw new PublicationRequestError("マスター公開の予約が不正です。", 409);
+  return { token, "expires-at": state.reservation["expires-at"] };
 }

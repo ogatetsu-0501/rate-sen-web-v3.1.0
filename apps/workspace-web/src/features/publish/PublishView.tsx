@@ -179,7 +179,7 @@ export function PublishView({
       {hasPreview && (
         <div className="editor-card publish-settings-card">
           <h3>Cloudflare公開管理（検証環境）</h3>
-          <p>大会・結果・ベイ登録画面からFirestoreへ一時保存できます。公開情報を更新すると最新の確定大会・レート・統計をR2へ保存して配信します。Firebase正式版には反映しません。</p>
+          <p>大会・結果・ベイ登録画面からFirestoreへ一時保存できます。公開情報を更新すると最新の確定大会・レート・統計をStatic Assetsへ一括確定します。Firebase正式版には反映しません。</p>
           <dl className="publish-summary">
             <div><dt>保存済みリビジョン</dt><dd>{previewState?.revision ?? "—"}</dd></div>
             <div><dt>公開済みリビジョン</dt><dd>{previewState?.["published-revision"] ?? "—"}</dd></div>
