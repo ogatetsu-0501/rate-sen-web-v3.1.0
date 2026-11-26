@@ -1,12 +1,34 @@
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { validateSnapshot } from "./validate.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
-import { readPublicationHead, PublicationConflictError } from "./publication-store.mjs";
+import { readPublicationHead, readDomainRevisions, PublicationConflictError } from "./publication-store.mjs";
 
 const ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PROPOSAL_PREFIX = "preview/tournament-proposals/";
 const OWNERSHIP_FIELDS = ["created-by-uid", "owner-uid", "manager-uids"];
+
+// 選手・パーツの独立更新は計算への影響を分離できるまで保守的に扱います。
+const CALCULATION_DOMAINS = ["tournament-rating", "players", "parts"];
+
+/** サーバーが申請時に記録した依存版だけを照合します。旧申請は従来の全体番号で照合します。 */
+export function assertTournamentProposalBase(head, proposal) {
+  const expected = proposal["expected-revision"];
+  const base = proposal["calculation-domain-revisions"];
+  const isPublished = head.status === "published" && head.record?.["published-revision"] === head.revision;
+  if (!isPublished || !Number.isSafeInteger(expected) || expected < 1 || head.revision < expected) {
+    throw new PublicationConflictError();
+  }
+  if (!base) {
+    if (head.revision !== expected) throw new PublicationConflictError();
+    return;
+  }
+  const current = readDomainRevisions(head);
+  const hasMatchingBase = CALCULATION_DOMAINS.every(domain =>
+    Number.isSafeInteger(base[domain]) && base[domain] >= 0
+    && base[domain] <= expected && base[domain] === current[domain]);
+  if (!hasMatchingBase) throw new PublicationConflictError();
+}
 
 /** 主担当と共同管理者を確定済み原本から判断します。 */
 function canEditTournament(admin, tournament) {
@@ -130,6 +152,9 @@ export async function saveTournamentProposal(bucket, admin, payload) {
     "draft-token": draftToken,
     "submitted-at": new Date().toISOString(),
     "expected-revision": expectedRevision,
+    // クライアント指定の版ではなく、実際に参照した確定候補の版を固定します。
+    "calculation-domain-revisions": Object.fromEntries(CALCULATION_DOMAINS.map(domain =>
+      [domain, readDomainRevisions(head)[domain]])),
     "expected-tournament-revision": expectedTournamentRevision,
     tournament: proposed,
     matches,

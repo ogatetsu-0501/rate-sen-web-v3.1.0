@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { loadScopedPublicationInput } from "../scoped-publication.mjs";
 import { stageTournamentPublication } from "../scoped-tournament-publication.mjs";
+import { stageNoticePublication } from "../scoped-notice-publication.mjs";
 import { buildTournamentAsset } from "../build-public-files.mjs";
 import { ratingHistoryEventKeys } from "../rating-history.mjs";
 
@@ -181,4 +182,48 @@ test("端末生成済みの大会JSONだけをそのまま保存し、不一致�
   const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
   for (const [path, text] of prepared) assert.equal(next.files[path], text);
   assert.equal(next.files["/data/tournaments/2026-11/event-0.json"], base.files["/data/tournaments/2026-11/event-0.json"]);
+});
+
+/** お知らせ公開の完了を模擬し、計算済み大会の送信内容は変更しません。 */
+test("お知らせの先行公開後も旧計算結果を最新候補へ合流できる", async () => {
+  const { bucket, objects, proposal, base } = setup();
+  proposal["calculation-domain-revisions"] = { "tournament-rating": 1, players: 1, parts: 1 };
+  const input = await inputFor(bucket);
+  const notice = await stageNoticePublication(bucket, { uid: "super", role: "super-admin" }, {
+    "expected-revision": 1, "notice-id": "new-notice",
+    notice: { "published-on": "2026-11-26", title: "先行公開", url: "" },
+  });
+  const staged = objects.get(currentKey);
+  const noticeCandidate = await hydrateDomainCandidate(bucket, objects.get(notice["candidate-key"]));
+  objects.set(currentKey, { ...staged, status: "published", "published-revision": 2,
+    "published-candidate-key": notice["candidate-key"] });
+  const nextScope = await loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true });
+  assert.equal(nextScope.revision, 2);
+  assert.deepEqual(nextScope["checkpoint-event-keys"], input.checkpoints.map(item => item["event-key"]));
+
+  const result = await stageTournamentPublication(bucket, admin, proposalId, input, loadKey);
+  assert.deepEqual(result, { revision: 3, status: "staged", "published-revision": 2 });
+  const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
+  assert.equal(next.files["/data/notices.json"], noticeCandidate.files["/data/notices.json"]);
+  assert.equal(next["domain-references"].notices, noticeCandidate["domain-references"].notices);
+  assert.equal(next.files["/data/tournaments/2026-11/event-0.json"], base.files["/data/tournaments/2026-11/event-0.json"]);
+  assert.equal(JSON.parse(next.files["/data/rating-state.json"]).players["0001"].rating, 1888.123456789);
+  assert.deepEqual(next["domain-revisions"], { "tournament-rating": 2, players: 1, parts: 1, notices: 2 });
+  assert.deepEqual(await stageTournamentPublication(bucket, admin, proposalId, input, loadKey), result);
+});
+
+test("計算依存版が変わった場合や旧申請の基準が変わった場合は拒否する", async () => {
+  for (const changed of ["tournament-rating", "players", "parts", "legacy"]) {
+    const { bucket, objects, proposal } = setup();
+    if (changed !== "legacy") {
+      proposal["calculation-domain-revisions"] = { "tournament-rating": 1, players: 1, parts: 1 };
+    }
+    const input = await inputFor(bucket);
+    const revisions = { "tournament-rating": 1, players: 1, parts: 1, notices: 1 };
+    revisions[changed === "legacy" ? "notices" : changed] = 2;
+    objects.set(currentKey, { ...objects.get(currentKey), revision: 2, "published-revision": 2, "domain-revisions": revisions });
+    await assert.rejects(() => loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true }), { name: "PublicationConflictError" });
+    await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, input, loadKey), { name: "PublicationConflictError" });
+    assert.deepEqual(objects.get(currentKey)["domain-locks"] ?? {}, {});
+  }
 });

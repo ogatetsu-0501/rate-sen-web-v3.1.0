@@ -48,6 +48,7 @@ test("主担当・共同管理者の申請は保存されるが所有者は変�
     assert.equal(record.tournament["owner-uid"], "owner");
     assert.deepEqual(record.tournament["manager-uids"], ["co-host"]);
     assert.equal(record.tournament.revision, 3);
+    assert.deepEqual(record["calculation-domain-revisions"], { "tournament-rating": 4, players: 4, parts: 4 });
     assert.equal(bucket.values.get("preview/publications/current.json").revision, 4);
   }
 });

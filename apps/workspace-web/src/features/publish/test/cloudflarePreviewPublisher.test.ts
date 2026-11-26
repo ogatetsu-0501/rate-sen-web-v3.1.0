@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { saveCloudflarePreviewSnapshots, stageCloudflarePreviewPublication, loadCloudflarePreviewDeploymentStatus, deployCloudflarePreviewPublication } from "@workspace/lib/cloudflarePreviewPublisher";
-import type { CloudflarePreviewPublicationInput, CloudflarePreviewSnapshot } from "../types";
+import { commitScopedTournament, saveCloudflarePreviewSnapshots, stageCloudflarePreviewPublication, loadCloudflarePreviewDeploymentStatus, deployCloudflarePreviewPublication } from "@workspace/lib/cloudflarePreviewPublisher";
+import type { CloudflarePreviewPublicationInput, CloudflarePreviewSnapshot, ScopedTournamentCommitInput } from "../types";
 
 /** テスト専用の最小データ。Worker側の完全な検証は別のNodeテストで実施します。 */
 const snapshots = [
@@ -162,5 +162,21 @@ describe("Cloudflare公開状態と再試行", () => {
     vi.stubGlobal("fetch", fetchMock);
     await expect(deployCloudflarePreviewPublication(endpoint, "token", 4)).rejects.toThrow("公開済みリビジョン");
     await expect(deployCloudflarePreviewPublication(endpoint, "token", 4)).rejects.toThrow("競合");
+  });
+});
+
+describe("系統別の先行公開後の大会確定", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("計算基準より2以上進んだ確定番号も受け取れる", async () => {
+    const input: ScopedTournamentCommitInput = {
+      "expected-revision": 3, "rating-updates": [], checkpoints: [],
+      "rating-state": { version: 1, "updated-at": "", "last-tournament-id": "", players: {} },
+      statistics: {} as ScopedTournamentCommitInput["statistics"],
+    };
+    const result = { revision: 5, status: "staged", "published-revision": 4 };
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(result)));
+    await expect(commitScopedTournament("https://preview.example.workers.dev", "token",
+      "00000000-0000-4000-8000-000000000001", input)).resolves.toEqual(result);
   });
 });

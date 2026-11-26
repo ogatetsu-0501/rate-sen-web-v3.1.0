@@ -166,7 +166,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         const confirmed = receipt ?? (state.status === "published" && state["published-revision"] === state.revision ? state : undefined);
         const isPublishedDraft = !!confirmed
           && confirmed.revision <= state["published-revision"]
-          && confirmed.revision === serverDraft.document["base-revision"] + 1
+          && confirmed.revision > serverDraft.document["base-revision"]
           && confirmed["draft-target-id"] === serverDraft["target-id"]
           && confirmed["draft-token"] === serverDraft.document["draft-token"];
         if (isPublishedDraft) {
@@ -1305,17 +1305,19 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         const expectedRevision = locked.document["base-revision"];
         const receipt = state["published-draft-receipt"];
         const isPublished = receipt?.["draft-token"] === locked.document["draft-token"]
-          && receipt["draft-target-id"] === locked["target-id"] && receipt.revision === expectedRevision + 1;
+          && receipt["draft-target-id"] === locked["target-id"] && receipt.revision > expectedRevision
+          && receipt.revision <= state["published-revision"];
         if (isPublished) {
           await refreshData();
           return;
         }
-        const isStaged = state.revision === expectedRevision + 1
+        const isStaged = state.revision > expectedRevision
           && state["draft-token"] === locked.document["draft-token"]
           && state["draft-target-id"] === locked["target-id"];
         let nextRevision = state.revision;
         if (!isStaged) {
-          if (state.revision !== expectedRevision || state["published-revision"] !== expectedRevision) {
+          // 依存版の一致はサーバーが保存済み申請から判定します。
+          if (state.status !== "published" || state.revision < expectedRevision || state["published-revision"] !== state.revision) {
             throw new Error("公開基準が変更されています。下書きを保持しています。");
           }
           onProgress("保存済み申請から確定処理を再試行しています…");

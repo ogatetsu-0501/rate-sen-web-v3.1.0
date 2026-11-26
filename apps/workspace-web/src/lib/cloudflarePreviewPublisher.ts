@@ -256,9 +256,10 @@ export async function commitScopedTournament(
   });
   if (!response.ok) throw new Error(`大会確定に失敗しました (HTTP ${response.status})。`);
   const result = await response.json();
-  const isValid = result.revision === input["expected-revision"] + 1
+  // 独立系統の公開が先行すると、今回の確定番号は計算開始時より2以上進むことがあります。
+  const isValid = Number.isSafeInteger(result.revision) && result.revision > input["expected-revision"]
     && ["staged", "publishing", "published", "failed", "activation-uncertain"].includes(result.status)
-    && (result["published-revision"] === input["expected-revision"] || result["published-revision"] === result.revision);
+    && (result["published-revision"] === result.revision - 1 || result["published-revision"] === result.revision);
   if (!isValid) throw new Error("大会確定の応答が不正です。");
   return result;
 }

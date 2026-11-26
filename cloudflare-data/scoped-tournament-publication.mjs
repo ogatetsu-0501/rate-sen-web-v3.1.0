@@ -1,6 +1,6 @@
 import { withPublicationDomainLock } from "./publication-domain-locks.mjs";
 import { loadScopedPublicationInput } from "./scoped-publication.mjs";
-import { readTournamentProposal } from "./tournament-proposals.mjs";
+import { readTournamentProposal, assertTournamentProposalBase } from "./tournament-proposals.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
 import { validStates } from "./rating-history.mjs";
@@ -113,9 +113,14 @@ export async function stageTournamentPublication(bucket, admin, proposalId, inpu
   if (head.record?.["proposal-id"] === proposalId && head.record?.["scoped-publisher-uid"] === admin.uid) {
     return { revision: head.revision, status: head.status, "published-revision": head.record["published-revision"] };
   }
-  if (input?.["expected-revision"] !== proposal["expected-revision"]) throw new PublicationConflictError();
+  assertTournamentProposalBase(head, proposal);
+  // 計算開始後にお知らせが公開されても、依存版が一致する限り旧計算を利用できます。
+  const inputRevision = input?.["expected-revision"];
+  const hasValidInputRevision = Number.isSafeInteger(inputRevision)
+    && inputRevision >= proposal["expected-revision"] && inputRevision <= head.revision;
+  if (!hasValidInputRevision) throw new PublicationConflictError();
 
-  return withPublicationDomainLock(bucket, "tournament-update", admin.uid, proposal["expected-revision"], lock =>
+  return withPublicationDomainLock(bucket, "tournament-update", admin.uid, head.revision, lock =>
     stageLockedTournamentPublication(bucket, admin, proposalId, input, loadKey, proposal, lock));
 }
 

@@ -1,7 +1,7 @@
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { readPublicationHead, PublicationConflictError } from "./publication-store.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
-import { readTournamentProposal } from "./tournament-proposals.mjs";
+import { readTournamentProposal, assertTournamentProposalBase } from "./tournament-proposals.mjs";
 import { validateSnapshot } from "./validate.mjs";
 import { ratingHistoryEventKeys, validateRatingHistory } from "./rating-history.mjs";
 
@@ -118,10 +118,8 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
     throw new PublicationRequestError("自分の大会変更申請だけを公開できます。", 403);
   }
   const head = await readPublicationHead(bucket);
-  const hasPublishedBase = head.status === "published" && head.record?.["published-revision"] === head.revision;
-  if (!hasPublishedBase || head.revision !== proposal["expected-revision"]) {
-    throw new PublicationConflictError();
-  }
+  // お知らせだけの先行公開なら最新の配信済み候補から読み直します。
+  assertTournamentProposalBase(head, proposal);
   const { originals, files, index, masters, settings, calculationPlayers, history } = await loadTrustedCatalog(bucket, head);
   if (requireCalculationBase) {
     // 旧大会の計算結果を推測で補完しないよう、履歴と確定選手属性が揃うまで停止します。
