@@ -173,6 +173,7 @@ describe("系統別の先行公開後の大会確定", () => {
       "expected-revision": 3, "rating-updates": [], checkpoints: [],
       "rating-state": { version: 1, "updated-at": "", "last-tournament-id": "", players: {} },
       statistics: {} as ScopedTournamentCommitInput["statistics"],
+      "statistics-mode": "full-v1", "statistics-input-updates": [],
     };
     const result = { revision: 5, status: "staged", "published-revision": 4 };
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(result)));

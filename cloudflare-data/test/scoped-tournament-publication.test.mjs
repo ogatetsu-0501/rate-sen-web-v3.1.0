@@ -817,3 +817,38 @@ test("他の公開予約中は移行しない", async () => {
   await assert.rejects(() => migrateTournamentSnapshots(bucket, superAdmin, { "expected-revision": 1, mode: "apply" }), { name: "PublicationBusyError" });
   assert.equal(objects.get(currentKey)["candidate-key"], candidateKey);
 });
+
+
+test("通常公開APIは移行前の原本を拒否し、移行後の新形式だけで計算できる", async () => {
+  const { bucket, objects, originals } = setup();
+  const superAdmin = { uid: "super", role: "super-admin" };
+  const options = { requireCalculationBase: true, compact: true, browserStatistics: true, requireNewFormat: true };
+  await assert.rejects(() => loadScopedPublicationInput(bucket, admin, proposalId, options), { status: 503 });
+  const oldInput = await inputFor(bucket);
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, oldInput, loadKey, { requireNewFormat: true }), { status: 400 });
+  await migrateTournamentSnapshots(bucket, superAdmin, { "expected-revision": 1, mode: "apply" });
+  const scope = await loadScopedPublicationInput(bucket, admin, proposalId, options);
+  assert.equal(scope["statistics-input-mode"], "browser-v1");
+  assert.equal(scope["statistics-inputs"].length, 2);
+  assert.equal(scope.bundles.length, 2);
+  const input = await inputFor(bucket);
+  input["statistics-mode"] = "full-v1";
+  input.statistics = completeStatistics(originals);
+  input["statistics-input-updates"] = [collectTournamentStatisticsInput(scope.bundles.find(bundle => bundle.tournament["tournament-id"] === scope.tournamentId))];
+  const basis = {
+    "0001": { "rating-before": 1500, "deviation-before": 100, "rating-after": 1510, "contribution-deviation": 90 },
+    "0002": { "rating-before": 1500, "deviation-before": 100, "rating-after": 1490, "contribution-deviation": 90 },
+  };
+  for (const update of input["rating-updates"]) {
+    delete update["rating-changes-by-match"];
+    update["match-rating-basis"] = basis;
+    const bundle = scope.bundles.find(item => item.tournament["tournament-id"] === update["tournament-id"]);
+    const snapshot = { version: 2, tournament: { ...bundle.tournament, "public-ratings": update["public-ratings"] }, matches: bundle.matches,
+      "match-rating-basis": basis };
+    update["prepared-asset"] = JSON.stringify((await buildTournamentAsset(snapshot, keyDocument)).data);
+  }
+  await stageTournamentPublication(bucket, admin, proposalId, input, loadKey, { requireNewFormat: true });
+  const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
+  assert.equal(next["snapshot-format"], 2);
+  assert.equal(next["snapshot-catalog"].length, 3);
+});

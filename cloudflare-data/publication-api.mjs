@@ -204,6 +204,6 @@ export async function preparePublication(bucket, admin, payload, loadKey) {
     catalog.push(snapshotCatalogEntry(id, local.tournament, local.matches));
   }
   return stagePublication(bucket, expectedRevision, files, nextIds, {
-    "calculation-players": calculationPlayers, "rating-replay-history": history, "snapshot-catalog": catalog,
+    "calculation-players": calculationPlayers, "rating-replay-history": history, "snapshot-catalog": catalog, "snapshot-format": 2,
   });
 }

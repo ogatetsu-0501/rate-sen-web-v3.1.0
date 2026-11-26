@@ -122,7 +122,8 @@ function readRatingUpdates(input, scope) {
  * 管理者のブラウザが計算した差分を、R2確定済み原本へ反映します。
  * 過去の確定済み先頭部分・他大会の試合や設定はサーバーが保持し、再計算は行いません。
  */
-export async function stageTournamentPublication(bucket, admin, proposalId, input, loadKey) {
+export async function stageTournamentPublication(bucket, admin, proposalId, input, loadKey, { requireNewFormat = false } = {}) {
+  if (requireNewFormat) assertBrowserCommit(input);
   const proposal = await readTournamentProposal(bucket, admin, proposalId);
   if (proposal["submitted-by-uid"] !== admin.uid) {
     throw new PublicationRequestError("自分の大会変更申請だけを公開できます。", 403);
@@ -147,7 +148,19 @@ export async function stageTournamentPublication(bucket, admin, proposalId, inpu
   if (!hasValidInputRevision) throw new PublicationConflictError();
 
   return withPublicationDomainLock(bucket, "tournament-update", admin.uid, head.revision, lock =>
-    stageLockedTournamentPublication(bucket, admin, proposalId, input, loadKey, proposal, lock), input["reservation-token"]);
+    stageLockedTournamentPublication(bucket, admin, proposalId, input, loadKey, proposal, lock, requireNewFormat), input["reservation-token"]);
+}
+
+/** 通常APIでは端末生成の新形式を必須にします。旧形式にフォールバックしません。 */
+function assertBrowserCommit(input) {
+  const updates = input?.["rating-updates"];
+  const isValid = Array.isArray(updates) && !!updates.length
+    && updates.every(update => isRecord(update?.["match-rating-basis"])
+      && typeof update["prepared-asset"] === "string" && !!update["prepared-asset"]
+      && !Object.hasOwn(update, "rating-changes-by-match"))
+    && Array.isArray(input["statistics-input-updates"])
+    && ["full-v1", "delta-v1"].includes(input["statistics-mode"]);
+  if (!isValid) throw new PublicationRequestError("新管理画面で計算結果を生成し直してください。");
 }
 
 /** 統計入力の数式は実行せず、必要な大会だけが提出されていることを検証します。 */
@@ -170,9 +183,9 @@ function readBrowserStatisticsInputs(input, scope) {
 }
 
 /** ロック取得後に確定済み基準を読み直し、公開候補の切替まで保持します。 */
-async function stageLockedTournamentPublication(bucket, admin, proposalId, input, loadKey, proposal, lock) {
+async function stageLockedTournamentPublication(bucket, admin, proposalId, input, loadKey, proposal, lock, requireNewFormat) {
   const scope = await loadScopedPublicationInput(bucket, admin, proposalId, {
-    requireCalculationBase: true, includeStorageBase: true,
+    requireCalculationBase: true, includeStorageBase: true, requireNewFormat,
     recoveryReservationToken: input["recalculate-from-latest"] ? lock.reservationToken : undefined,
   });
   const { byId, nextCheckpoints, ratingState } = readRatingUpdates(input, scope);
@@ -284,6 +297,7 @@ async function stageLockedTournamentPublication(bucket, admin, proposalId, input
   });
   const result = await stagePublication(bucket, scope.revision, files, [...ids.values()], {
     "snapshot-catalog": snapshotCatalog,
+    "snapshot-format": scope["storage-base"].snapshotFormat,
     "statistics-reuse-version": reusable ? 1 : null,
     "calculation-players": scope["calculation-players"],
     "rating-replay-history": history,

@@ -73,7 +73,7 @@ export async function migrateTournamentSnapshots(bucket, admin, input) {
   const result = { revision: expected, "tournament-count": records.length, "converted-count": changed,
     "missing-statistics-input-count": missingInputs, "before-bytes": beforeBytes, "after-bytes": afterBytes };
   if (mode === "dry-run") return { ...result, status: "dry-run" };
-  if (!changed && !missingInputs && raw["domain-references"] && raw["index-file"]) return { ...result, status: "already-migrated" };
+  if (!changed && !missingInputs && raw["snapshot-format"] === 2 && raw["domain-references"] && raw["index-file"]) return { ...result, status: "already-migrated" };
 
   // 旧原本のIDは上書きしません。途中停止時は旧候補が参照されたままです。
   const nextIds = [];
@@ -102,7 +102,7 @@ export async function migrateTournamentSnapshots(bucket, admin, input) {
   const { files, "file-references": oldReferences, ...metadata } = raw;
   const key = CANDIDATE_PREFIX + crypto.randomUUID() + ".json";
   await bucket.put(key, JSON.stringify({ ...metadata, ...domains,
-    "snapshot-ids": nextIds, "snapshot-catalog": nextCatalog }), { httpMetadata: { contentType: "application/json" } });
+    "snapshot-ids": nextIds, "snapshot-catalog": nextCatalog, "snapshot-format": 2 }), { httpMetadata: { contentType: "application/json" } });
   // 新候補を再取得して、全公開ファイルがバイト単位で同一であることを確認します。
   const newObject = await bucket.get(key);
   const next = await hydrateDomainCandidate(bucket, await newObject.json());

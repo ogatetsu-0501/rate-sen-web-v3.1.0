@@ -70,9 +70,9 @@ export interface ScopedTournamentCalculationInput {
   tournamentId: string;
   bundles: import("@workspace/types/workspaceType").TournamentBundle[];
   /** 新APIは更新対象外の原本を返さず、確定済み履歴の照合用要約を返します。 */
-  "rating-prefix"?: RatingReplayPrefixTournament[];
-  "statistics-inputs"?: TournamentStatisticsInput[];
-  "statistics-input-mode"?: "browser-v1";
+  "rating-prefix": RatingReplayPrefixTournament[];
+  "statistics-inputs": TournamentStatisticsInput[];
+  "statistics-input-mode": "browser-v1";
   "statistics-delta-plan"?: StatisticsDeltaPlan;
   masters: { players: PublicPlayersData; parts: PartsData; notices: NoticesData };
   settings: import("@shared/types").StatisticsTopNSettings;
@@ -97,8 +97,8 @@ export interface ScopedTournamentCommitInput {
   checkpoints: RatingReplayHistory["checkpoints"];
   "rating-state": RatingStateDocument;
   statistics: PublicStatisticsData;
-  "statistics-mode"?: "full-v1" | "delta-v1";
-  "statistics-input-updates"?: TournamentStatisticsInput[];
+  "statistics-mode": "full-v1" | "delta-v1";
+  "statistics-input-updates": TournamentStatisticsInput[];
 }
 
 export type ScopedTournamentCommitResult = Pick<CloudflarePreviewDeploymentStatus, "revision" | "status" | "published-revision">;

@@ -32,6 +32,10 @@ async function loadTrustedCatalog(bucket, head, scopedContext) {
   if (entries.size !== ids.length) throw new PublicationRequestError("公開大会IDが重複しています。", 503);
   const catalog = readSnapshotCatalog(candidate, index);
   const history = candidate["rating-replay-history"];
+  // 通常のCloudflare APIは移行済みデータだけを使います。未移行なら全件取得で補完せず停止します。
+  if (scopedContext?.requireNewFormat && (candidate["snapshot-format"] !== 2 || !hasCompleteStatisticsInputs(catalog))) {
+    throw new PublicationRequestError("大会原本の新形式への移行が必要です。", 503);
+  }
 
   /** 読み込んだ原本を公開一覧と照合します。 */
   async function readOriginal(id, summary) {
@@ -40,6 +44,9 @@ async function loadTrustedCatalog(bucket, head, scopedContext) {
     if (!object) throw new PublicationRequestError("大会原本がありません。", 503);
     const { snapshot } = await object.json();
     validateTournamentSnapshot(snapshot);
+    if (scopedContext?.requireNewFormat && snapshot.version !== 2) {
+      throw new PublicationRequestError("大会原本の新形式への移行が必要です。", 503);
+    }
     const tournament = snapshot.tournament;
     const tournamentId = tournament["tournament-id"];
     const entry = entries.get(tournamentId);
@@ -162,7 +169,7 @@ function calculationRange(bundles, history) {
  * 計算入力は確定済み原本から構築し、端末の他大会・未公開マスターを採用しません。
  * 公開中・未配信の別候補を勝手に引き継いで公開しないよう、配信済み版に限定します。
  */
-export async function loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase = false, includeStorageBase = false, recoveryReservationToken, compact = false, browserStatistics = false } = {}) {
+export async function loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase = false, includeStorageBase = false, recoveryReservationToken, compact = false, browserStatistics = false, requireNewFormat = false } = {}) {
   const proposal = await readTournamentProposal(bucket, admin, proposalId);
   if (proposal["submitted-by-uid"] !== admin.uid) {
     throw new PublicationRequestError("自分の大会変更申請だけを公開できます。", 403);
@@ -174,7 +181,7 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
   } else {
     assertTournamentProposalBase(head, proposal);
   }
-  const scopedContext = requireCalculationBase && (includeStorageBase || compact) ? { proposal, admin } : undefined;
+  const scopedContext = requireCalculationBase && (includeStorageBase || compact) ? { proposal, admin, requireNewFormat } : undefined;
   const { originals, isCompact, candidate, files, index, masters, settings, calculationPlayers, history, playerAddedRevisions } = await loadTrustedCatalog(bucket, head, scopedContext);
   if (requireCalculationBase) {
     // 旧大会の計算結果を推測で補完しないよう、履歴と確定選手属性が揃うまで停止します。
@@ -227,7 +234,7 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
     ...compactResponse,
     ...(browserStatistics && requireCalculationBase && !includeStorageBase ? { "statistics-input-mode": "browser-v1" } : {}),
     ...(useCompactResponse && statisticsPlan?.canReuse ? { "statistics-delta-plan": statisticsPlan.selection } : {}),
-    ...(includeStorageBase ? { "storage-base": { originals, files, index, playerAddedRevisions, statisticsPlan, isCompact } } : {}),
+    ...(includeStorageBase ? { "storage-base": { originals, files, index, playerAddedRevisions, statisticsPlan, isCompact, snapshotFormat: candidate["snapshot-format"] } } : {}),
     revision: head.revision,
     proposalId,
     tournamentId: merged.tournamentId,

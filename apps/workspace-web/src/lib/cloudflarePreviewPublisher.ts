@@ -236,14 +236,15 @@ export async function loadScopedTournamentCalculation(
 ): Promise<import("@workspace/features/publish/types").ScopedTournamentCalculationInput> {
   const base = validateConnection(apiBaseUrl, idToken);
   if (!/^[0-9a-f-]{36}$/.test(proposalId)) throw new Error("申請IDが不正です。");
-  // 旧Workerは未知のクエリを無視して全原本を返すため、移行中も利用できます。
-  const recoveryQuery = "?compact=1&browser-statistics=1" + (recoveryReservationToken ? "&recovery-reservation-token=" + encodeURIComponent(recoveryReservationToken) : "");
+  const recoveryQuery = recoveryReservationToken ? "?recovery-reservation-token=" + encodeURIComponent(recoveryReservationToken) : "";
   const response = await fetch(base + "/api/preview/tournament-proposals/" + proposalId + "/calculation-input" + recoveryQuery, {
     headers: { authorization: `Bearer ${idToken}` }, cache: "no-store",
   });
   if (!response.ok) throw new Error(`確定済み計算入力の取得に失敗しました (HTTP ${response.status})。`);
   const result = await response.json();
   if (result.proposalId !== proposalId) throw new Error("計算入力の申請IDが一致しません。");
+  if (result["statistics-input-mode"] !== "browser-v1" || !Array.isArray(result["rating-prefix"])
+    || !Array.isArray(result["statistics-inputs"])) throw new Error("新形式の計算入力が不足しています。");
   return result;
 }
 
