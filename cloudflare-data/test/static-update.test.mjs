@@ -5,6 +5,9 @@ import { prepareStaticCatalog, CATALOG_PATH } from "../static-data-catalog.mjs";
 import { buildStaticBattleChanges, publishStaticBattleBatch, BATTLE_INDEX } from "../static-battle-analysis.mjs";
 import { publishStaticNotice } from "../static-notice-publication.mjs";
 import { reconcileStaticUpdate } from "../static-update.mjs";
+import { publishStaticParts, publishStaticPlayer, collectUsedPartIds } from "../static-master-publication.mjs";
+import { sealAdminAsset, openAdminAsset } from "../static-admin-crypto.mjs";
+import { buildStaticPlayerMaster, ADMIN_PLAYERS_PATH } from "../static-player-master.mjs";
 
 const INDEX = "/data/tournaments/index.json";
 const RATING = "/data/rating-state.json";
@@ -21,11 +24,11 @@ function batch(n, owner = "user") {
 }
 
 // DOの原子的状態更新とStatic Assetsの一括切替を模擬します。実サービスは使用しません。
-async function setup() {
+async function setup(extra = {}) {
   const initial = await prepareStaticCatalog(undefined, undefined, 7, {
     ...await buildStaticBattleChanges([], keys),
     [INDEX]: JSON.stringify({ version: 2, "publish-revision": 7, tournaments: [] }),
-    [RATING]: '{"players":{}}', [NOTICE]: '{"notices":[]}',
+    [RATING]: '{"players":{}}', [NOTICE]: '{"notices":[]}', ...extra,
   });
   let files = new Map();
   let active = version(7);
@@ -142,4 +145,106 @@ test("旧投稿の同一IDを統合し、異なる内容の重複を移行前に
   const edited = structuredClone(value);
   edited.events[0].finish = "burst";
   await assert.rejects(() => buildStaticBattleChanges([value, edited], keys), { status: 409 });
+});
+
+
+const STATE = "/data/admin/publication-state.json";
+const HISTORY = "/data/admin/rating-history.json";
+const PARTS = "/data/parts.json";
+const PLAYERS = "/data/players.json";
+const TOURNAMENT = "/data/admin/tournaments/test.json";
+const date = "2026-11-26T00:00:00Z";
+const existingPlayer = {
+  "management-id": "0001", "created-by-uid": "owner", "player-name": "匿名者の本名",
+  "is-anonymous": true, "login-id": "secret", "firebase-uid": "private-uid", "is-active": true,
+  "is-rating-participant": true, "is-login-enabled": true, "created-at": date, "updated-at": date,
+};
+const attrs = [{ "management-id": "0001", "created-at": date, "is-rating-participant": true }];
+const publicPlayers = { version: 1, players: [{ "player-id": "0001", "public-name": "ユーザー001", "is-active": true }] };
+const playerAdmin = { uid: "owner", role: "admin" };
+
+async function masterSetup(usedPartIds = []) {
+  const state = { version: 1, "calculation-players": attrs, "snapshot-catalog": [{
+    path: TOURNAMENT, tournament: { "tournament-id": "test", "participant-ids": ["0001"] },
+    "used-part-ids": usedPartIds,
+  }] };
+  const history = { version: 1, resets: [], checkpoints: [] };
+  const parts = { version: 1, categories: [{ "type-id": "blade", name: "Blade", "next-part-number": 2 }], parts: [
+    { "part-id": "blade-0001", "type-id": "blade", "part-name-id": "0001", name: "A", enabled: true },
+  ] };
+  const rating = { version: 1, players: { "0001": { rating: 1710, deviation: 100, volatility: 0.06, "absence-count": 0 } } };
+  return setup({
+    [STATE]: await sealAdminAsset(STATE, state, keys),
+    [HISTORY]: await sealAdminAsset(HISTORY, history, keys),
+    [TOURNAMENT]: await sealAdminAsset(TOURNAMENT, { version: 2 }, keys),
+    [ADMIN_PLAYERS_PATH]: await buildStaticPlayerMaster(publicPlayers, attrs, [existingPlayer], keys),
+    [PLAYERS]: JSON.stringify(publicPlayers), [PARTS]: JSON.stringify(parts), [RATING]: JSON.stringify(rating),
+  });
+}
+
+test("パーツの独立追加は既存採番を利用し、大会原本・レート・統計を変更しない", async () => {
+  const { env, operations, files } = await masterSetup();
+  const original = new Map(files());
+  const input = { "expected-revision": 7, "draft-token": uuid(301), additions: [{ "type-id": "blade", name: "B" }] };
+  await assert.rejects(() => publishStaticParts(env, playerAdmin, input, keys, operations), { status: 403 });
+  const result = await publishStaticParts(env, admin, input, keys, operations);
+  assert.equal(result.revision, 8);
+  const data = JSON.parse(files().get(PARTS));
+  assert.equal(data.parts.at(-1)["part-id"], "blade-0002");
+  assert.equal(data.categories[0]["next-part-number"], 3);
+  for (const path of [TOURNAMENT, STATE, HISTORY, RATING, PLAYERS, BATTLE_INDEX, ADMIN_PLAYERS_PATH]) {
+    assert.equal(files().get(path), original.get(path));
+  }
+});
+
+test("過去に使われた未登録パーツIDは要約だけで検出する", async () => {
+  const used = collectUsedPartIds({ "bey-entries": { "0001": [{ parts: ["blade-0002", ""] }] } });
+  assert.deepEqual(used, ["blade-0002"]);
+  const { env, operations, creates } = await masterSetup(used);
+  await assert.rejects(() => publishStaticParts(env, admin, {
+    "expected-revision": 7, "draft-token": uuid(301), additions: [{ "type-id": "blade", name: "B" }],
+  }, keys, operations), { status: 409 });
+  assert.equal(creates(), 0);
+});
+
+test("匿名選手の表示更新は公開名と管理原本のみ更新し、他担当選手や認証変更を拒否する", async () => {
+  const { env, operations, files, creates } = await masterSetup();
+  const input = { "expected-revision": 7, "draft-token": uuid(302), "player-id": "0001" };
+  const changed = { ...existingPlayer, "player-name": "変更後の本名", "is-active": false };
+  const load = async () => ({ player: changed, token: input["draft-token"] });
+  await assert.rejects(() => publishStaticPlayer(env, { uid: "other", role: "admin" }, input, keys, load, false, operations), { status: 403 });
+  await assert.rejects(() => publishStaticPlayer(env, playerAdmin, input, keys, async () => ({
+    player: { ...changed, "firebase-uid": "changed" }, token: input["draft-token"],
+  }), false, operations), { status: 409 });
+  await assert.rejects(() => publishStaticPlayer(env, playerAdmin, input, keys, async () => ({
+    player: changed, token: uuid(303),
+  }), false, operations), { status: 409 });
+  const previous = new Map(files());
+  const result = await publishStaticPlayer(env, playerAdmin, input, keys, load, false, operations);
+  assert.equal(result.revision, 8);
+  assert.equal(creates(), 1);
+  assert.deepEqual(JSON.parse(files().get(PLAYERS)).players, [{ "player-id": "0001", "public-name": "ユーザー001", "is-active": false }]);
+  assert.equal(files().get(PLAYERS).includes("変更後の本名"), false);
+  const originals = await openAdminAsset(ADMIN_PLAYERS_PATH, files().get(ADMIN_PLAYERS_PATH), keys);
+  assert.deepEqual(originals.players, [changed]);
+  for (const path of [STATE, HISTORY, RATING, TOURNAMENT, PARTS]) assert.equal(files().get(path), previous.get(path));
+});
+
+test("新規選手は既存レートを維持し、対象者にだけ初期レートを追加する", async () => {
+  const { env, operations, files } = await masterSetup();
+  const previous = JSON.parse(files().get(RATING));
+  const input = { "expected-revision": 7, "draft-token": uuid(304), "player-id": "0002" };
+  const player = { ...existingPlayer, "management-id": "0002", "player-name": "新規", "login-id": "", "firebase-uid": "" };
+  const load = async () => ({ player, token: input["draft-token"] });
+  const result = await publishStaticPlayer(env, playerAdmin, input, keys, load, true, operations);
+  assert.equal(result.revision, 8);
+  const rating = JSON.parse(files().get(RATING));
+  assert.deepEqual(rating.players["0001"], previous.players["0001"]);
+  assert.equal(rating.players["0002"].rating, 1500);
+  const state = await openAdminAsset(STATE, files().get(STATE), keys);
+  assert.equal(state["calculation-players"].length, 2);
+  const third = { ...player, "management-id": "0003", "is-rating-participant": false };
+  await publishStaticPlayer(env, playerAdmin, { ...input, "expected-revision": 8, "player-id": "0003", "draft-token": uuid(305) },
+    keys, async () => ({ player: third, token: uuid(305) }), true, operations);
+  assert.equal(Object.hasOwn(JSON.parse(files().get(RATING)).players, "0003"), false);
 });

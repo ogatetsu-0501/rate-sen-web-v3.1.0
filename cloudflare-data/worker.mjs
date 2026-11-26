@@ -11,6 +11,8 @@ import { loadConfirmedStaticCatalog, readStaticAdminTournament, readStaticRating
 import { CoordinatorError } from "./static-publication-coordinator.mjs";
 import { publishStaticBattleBatch } from "./static-battle-analysis.mjs";
 import { publishStaticNotice } from "./static-notice-publication.mjs";
+import { publishStaticParts, publishStaticPlayer } from "./static-master-publication.mjs";
+import { loadStaticCommittedPlayer } from "./static-player-master.mjs";
 import { reconcileStaticUpdate } from "./static-update.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
 import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
@@ -194,6 +196,20 @@ export default {
           () => loadMigrationPlayers(admin, token, env.FIREBASE_PROJECT_ID));
         return respond(request, env, { status: "dry-run", revision, "tournament-count": result["tournament-count"],
           "player-count": result["player-count"], "file-count": Object.keys(result.prepared.manifest).length, "ready-for-cutover": false });
+      }
+      const staticParts = url.pathname === "/api/preview/static/parts";
+      const staticPlayerAdd = url.pathname === "/api/preview/static/players/add";
+      const staticPlayerDisplay = url.pathname === "/api/preview/static/players/display";
+      if ((staticParts || staticPlayerAdd || staticPlayerDisplay) && request.method === "POST") {
+        if (staticParts) assertGlobalPublisher(admin);
+        const input = await request.json();
+        const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
+        const keys = loadAdminKeyDocument(env, publicKeys);
+        const result = staticParts
+          ? await publishStaticParts(env, admin, input, keys)
+          : await publishStaticPlayer(env, admin, input, keys,
+            id => loadStaticCommittedPlayer(token, env.FIREBASE_PROJECT_ID, id), staticPlayerAdd);
+        return respond(request, env, { revision: result.revision, status: "published" });
       }
       if (url.pathname === "/api/preview/static/notices" && request.method === "POST") {
         const result = await publishStaticNotice(env, admin, await request.json());

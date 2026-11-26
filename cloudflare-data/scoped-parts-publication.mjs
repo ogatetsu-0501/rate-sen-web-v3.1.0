@@ -34,7 +34,10 @@ async function assertUnusedPartIds(bucket, snapshotIds, newIds) {
 }
 
 /** 既存種類への追加だけを受け付けます。IDは現在の採番状態からサーバーで確定します。 */
-function appendParts(previous, additions) {
+export function appendParts(previous, additions) {
+  if (!Array.isArray(additions) || !additions.length || additions.length > MAX_ADDITIONS) {
+    throw new PublicationRequestError("追加パーツが不正です。");
+  }
   if (!Array.isArray(previous?.categories) || !Array.isArray(previous?.parts)) {
     throw new PublicationRequestError("確定パーツマスターが不正です。", 503);
   }

@@ -91,8 +91,27 @@ export async function loadMigrationPlayers(admin, token, projectId, fetcher = fe
   return result;
 }
 
+/** 既存の固定下書きからFirestoreで確定済みの選手1件だけを読みます。
+ * 新Static Assets経路でも認証との紐付けを維持し、未確定のブラウザ申告を採用しません。
+ */
+export async function loadStaticCommittedPlayer(token, projectId, id, fetcher = fetch) {
+  if (typeof id !== "string" || !ID.test(id)) throw new PublicationRequestError("選手IDが不正です。");
+  const url = "https://firestore.googleapis.com/v1/projects/" + encodeURIComponent(projectId)
+    + "/databases/(default)/documents/players/" + encodeURIComponent(id);
+  const query = new URLSearchParams();
+  for (const field of FIELDS.concat("user-id", "publication-draft-token")) query.append("mask.fieldPaths", "`" + field + "`");
+  const response = await fetcher(url + "?" + query, {
+    headers: { authorization: "Bearer " + token }, redirect: "error", cache: "no-store",
+  });
+  if (!response.ok) throw new PublicationRequestError("確定選手を取得できません。", response.status === 404 ? 404 : 503);
+  const document = await response.json();
+  const player = decodePlayer(document);
+  if (player["management-id"] !== id) throw new PublicationRequestError("確定選手のIDが一致しません。", 503);
+  return { player, token: document.fields?.["publication-draft-token"]?.stringValue };
+}
+
 /** 公開名・計算属性を原本と照合し、匿名者の実名や認証属性を一般公開へ混ぜません。 */
-export async function buildStaticPlayerMaster(publicData, calculationPlayers, players, adminKeys) {
+export function assertStaticPlayerMaster(publicData, calculationPlayers, players) {
   if (!Array.isArray(publicData?.players) || !Array.isArray(calculationPlayers) || !Array.isArray(players)
     || !players.every(validPlayer)) throw new Error("移行用選手原本が不正です。");
   const byId = new Map(players.map(player => [player["management-id"], player]));
@@ -111,6 +130,11 @@ export async function buildStaticPlayerMaster(publicData, calculationPlayers, pl
         && calculation["is-rating-participant"] === player["is-rating-participant"];
     });
   if (!valid) throw new Error("選手の公開名・計算属性・確定原本が一致しません。");
+}
+
+/** 検証済み原本を管理専用鍵で暗号化します。 */
+export async function buildStaticPlayerMaster(publicData, calculationPlayers, players, adminKeys) {
+  assertStaticPlayerMaster(publicData, calculationPlayers, players);
   const ordered = players.slice().sort((a, b) => a["management-id"].localeCompare(b["management-id"]));
   return sealAdminAsset(ADMIN_PLAYERS_PATH, { version: 1, players: ordered }, adminKeys);
 }
@@ -119,17 +143,23 @@ export async function buildStaticPlayerMaster(publicData, calculationPlayers, pl
 export async function readStaticAdminPlayers(assets, catalog, admin, keys) {
   const canRead = !!admin.uid && ["admin", "super-admin"].includes(admin.role);
   if (!canRead) throw new PublicationRequestError("選手原本の閲覧権限がありません。", 403);
-  const { text } = await readCatalogAsset(assets, catalog, ADMIN_PLAYERS_PATH);
-  const document = await openAdminAsset(ADMIN_PLAYERS_PATH, text, keys);
-  if (document?.version !== 1 || !Array.isArray(document.players) || !document.players.every(validPlayer)
-    || new Set(document.players.map(player => player["management-id"])).size !== document.players.length) {
-    throw new PublicationRequestError("確定選手原本が不正です。", 503);
-  }
-  return document.players.map(player => {
+  const players = await loadStaticPlayerOriginals(assets, catalog, keys);
+  return players.map(player => {
     const canEdit = admin.role === "super-admin" || player["created-by-uid"] === admin.uid;
     if (canEdit) return player;
     // 他管理者の選手は閲覧用情報だけを返し、ログインIDとFirebase UIDを配布しない。
     const { "login-id": loginId, "firebase-uid": firebaseUid, ...visible } = player;
     return visible;
   });
+}
+
+/** Worker内部の確定原本読み取り。認証・認可を済ませた呼び出し元だけが使用します。 */
+export async function loadStaticPlayerOriginals(assets, catalog, keys) {
+  const { text } = await readCatalogAsset(assets, catalog, ADMIN_PLAYERS_PATH);
+  const document = await openAdminAsset(ADMIN_PLAYERS_PATH, text, keys);
+  if (document?.version !== 1 || !Array.isArray(document.players) || !document.players.every(validPlayer)
+    || new Set(document.players.map(player => player["management-id"])).size !== document.players.length) {
+    throw new PublicationRequestError("確定選手原本が不正です。", 503);
+  }
+  return document.players;
 }

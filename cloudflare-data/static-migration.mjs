@@ -8,6 +8,7 @@ import { buildStaticTournamentAsset } from "../packages/shared/src/tournament-as
 import { sealAdminAsset } from "./static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "./static-data-catalog.mjs";
 import { ADMIN_PLAYERS_PATH, buildStaticPlayerMaster } from "./static-player-master.mjs";
+import { collectUsedPartIds } from "./static-master-publication.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -85,6 +86,7 @@ export async function buildStaticMigrationChanges(candidate, loadSnapshot, publi
     snapshots.push(snapshot);
     const summary = summaries?.[position];
     catalog.push({ path, tournament: snapshotCatalogEntry(snapshotId, tournament).tournament,
+      "used-part-ids": collectUsedPartIds(tournament),
       "statistics-input": summary?.["statistics-input"] ?? snapshotCatalogEntry(snapshotId, tournament, snapshot.matches)["statistics-input"] });
   }
   const expectedFiles = new Set([...MASTER_PATHS, INDEX, ...index.tournaments.map(entry => entry["asset-path"])]);
