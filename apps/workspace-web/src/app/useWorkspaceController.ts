@@ -1645,7 +1645,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       const id = locked["target-id"];
       const parts = await loadPublishedPartsData();
       const targetKey = await draftTargetKey({ kind: "tournament-drafts", id, base: { revision: state.revision,
-        data: { ...published.data, players: [] }, parts } });
+        data: published.data, parts } });
       if (targetKey !== locked.document["base-target-key"]) throw new Error("同じ大会が変更されています。下書きを保持しています。");
       if (proposalId !== locked.document["draft-token"]) throw new Error("旧形式の確定申請です。移行前に復旧してください。");
       const bundle = parseTournamentDraft(locked.document, id).bundle;
