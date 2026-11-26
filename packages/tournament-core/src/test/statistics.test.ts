@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MatchRecord, PartsData, TournamentRecord } from "@shared/types";
-import { buildPublicStatisticsData, buildStatisticsFromInputs } from "@core/statistics";
+import { buildPublicStatisticsData, buildStatisticsFromInputs, buildBrowserStatistics } from "@core/statistics";
 import { collectTournamentStatisticsInput } from "@shared/statistics-input.mjs";
 import { TOURNAMENT_BEY_COUNT } from "@shared/constants";
 
@@ -203,4 +203,15 @@ it("差分統計は変更大会と対象月だけを生成し、累計は全体�
   expect(delta.tournaments).toEqual(full.tournaments.filter(period => period["scope-key"] === "t-2"));
   expect(delta.months).toEqual(full.months.filter(period => period["scope-key"] === "2026-11"));
   expect(delta.cumulative).toEqual(full.cumulative);
+});
+
+
+it("ブラウザ生成では変更大会だけ抽出し、全原本の集計と一致する", () => {
+  const first = { tournament: tournament(), matches: [match("a", "p1", "p2", 4, 2)] };
+  const next = { tournament: { ...tournament(), "tournament-id": "t-2" }, matches: [match("b", "p2", "p1", 4, 0)] };
+  const cached = [collectTournamentStatisticsInput(first, TOURNAMENT_BEY_COUNT)];
+  const result = buildBrowserStatistics({ cached, bundles: [next], parts: partsData });
+  expect(result["statistics-input-updates"]).toEqual([collectTournamentStatisticsInput(next, TOURNAMENT_BEY_COUNT)]);
+  expect(result.statistics).toEqual(buildPublicStatisticsData([first, next], partsData));
+  expect(() => buildBrowserStatistics({ cached, bundles: [first], parts: partsData })).toThrow("重複");
 });

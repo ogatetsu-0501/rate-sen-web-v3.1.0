@@ -13,15 +13,13 @@ export function snapshotCatalogEntry(id, tournament, matches) {
 }
 
 /** 読み込んだ対象原本と、確定済みの要約を比較します。旧形式の比較も維持します。 */
-export function matchesSnapshotCatalog(summary, id, tournament, matches) {
-  const actual = snapshotCatalogEntry(id, tournament, summary["statistics-input"] ? matches : undefined);
-  const isSameTournament = summary.id === actual.id
-    && JSON.stringify(summary.tournament) === JSON.stringify(actual.tournament);
-  return isSameTournament && (!summary["statistics-input"] || !Array.isArray(matches)
-    || JSON.stringify(summary["statistics-input"]) === JSON.stringify(actual["statistics-input"]));
+export function matchesSnapshotCatalog(summary, id, tournament) {
+  // 確定済み集計を再計算せず、原本ID・大会版・参加者・所有者を照合します。
+  const actual = snapshotCatalogEntry(id, tournament);
+  return summary.id === actual.id && JSON.stringify(summary.tournament) === JSON.stringify(actual.tournament);
 }
 
-/** 新形式の集計入力の対応・型を検証します。集計内容はWorker生成の確定済み原本を信頼します。 */
+/** 新形式の集計入力の対応・型を検証します。勝敗の数値計算自体はブラウザに任せます。 */
 function validStatisticsInput(input, tournament) {
   if (!input || input.version !== 1 || input["tournament-id"] !== tournament["tournament-id"]
     || input.revision !== tournament.revision || input["held-on"] !== tournament["held-on"]
@@ -38,6 +36,33 @@ function validStatisticsInput(input, tournament) {
       && Array.isArray(entry.beys) && entry.beys.length === STATISTICS_REGISTERED_BEY_COUNT
       && entry.beys.every(bey => Array.isArray(bey?.parts) && !!bey.parts.length
         && bey.parts.every(part => typeof part === "string")));
+}
+
+/** ブラウザが生成した統計入力は、対象大会・元の登録ベイ・数値の範囲を検証します。 */
+export function validateBrowserStatisticsInput(input, bundle) {
+  const { tournament, matches } = bundle;
+  if (!validStatisticsInput(input, tournament)
+    || input["tournament-name"] !== tournament["tournament-name"]
+    || input["finalized-at"] !== tournament["finalized-at"]
+    || input["match-count"] > matches.length) return false;
+  const isCollected = tournament["collect-bey-data"] !== false;
+  const expectedCount = isCollected ? tournament["participant-ids"].length : 0;
+  if (input["participant-entry-count"] !== expectedCount) return false;
+  if (!isCollected) return !input["match-count"] && !input.entries.length;
+  const entries = new Map(input.entries.map(entry => [entry.key, entry]));
+  for (const id of tournament["participant-ids"]) {
+    const beys = tournament["bey-entries"]?.[id];
+    const complete = Array.isArray(beys) && beys.length === STATISTICS_REGISTERED_BEY_COUNT
+      && beys.every(bey => !!bey.parts.length);
+    const entry = entries.get(tournament["tournament-id"] + ":" + id);
+    if (!complete) {
+      if (entry) return false;
+      continue;
+    }
+    if (!entry || JSON.stringify(entry.beys) !== JSON.stringify(beys)
+      || entry.result.wins + entry.result.losses > input["match-count"]) return false;
+  }
+  return true;
 }
 
 export function hasCompleteStatisticsInputs(catalog) {

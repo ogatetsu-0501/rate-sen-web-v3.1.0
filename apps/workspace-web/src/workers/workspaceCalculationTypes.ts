@@ -5,6 +5,8 @@ import type {
   RatingState,
   StatisticsTopNSettings,
   BuildStatisticsFromInputsRequest,
+  BuildBrowserStatisticsRequest,
+  BrowserStatisticsResult,
 } from "@shared/types";
 import type { PublicationAssetsInput, PublicationAssetsResult } from "@shared/publication-assets";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
@@ -13,6 +15,7 @@ import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspace
 export type WorkspaceCalculationRequest =
   | { type: "build-publication-assets"; data: PublicationAssetsInput }
   | { type: "generate-statistics-from-inputs"; data: BuildStatisticsFromInputsRequest }
+  | { type: "build-browser-statistics"; data: BuildBrowserStatisticsRequest }
   | {
     type: "recalculate-workspace";
     data: WorkspaceData;
@@ -33,6 +36,7 @@ export type WorkspaceCalculationRequest =
 /** 計算が終わったら結果だけを画面側へ返します。 */
 export type WorkspaceCalculationResponse =
   | { type: "publication-assets-built"; data: PublicationAssetsResult }
+  | { type: "browser-statistics-built"; data: BrowserStatisticsResult }
   | {
     type: "workspace-recalculated";
     data: WorkspaceData;

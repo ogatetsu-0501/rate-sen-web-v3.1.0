@@ -469,6 +469,17 @@ export interface BuildStatisticsFromInputsRequest {
 }
 
 
+/** 公開計算用。新規に必要な原本だけを渡して、確定済み統計入力と結合します。 */
+export interface BuildBrowserStatisticsRequest extends Omit<BuildStatisticsFromInputsRequest, "inputs"> {
+  cached: TournamentStatisticsInput[];
+  bundles: { tournament: TournamentRecord; matches: MatchRecord[] }[];
+}
+
+export interface BrowserStatisticsResult {
+  statistics: PublicStatisticsData;
+  "statistics-input-updates": TournamentStatisticsInput[];
+}
+
 /** 確定済みレート履歴の照合にだけ使用する大会要約。試合計算には使用しません。 */
 export type RatingReplayPrefixTournament = Pick<TournamentRecord,
   "tournament-id" | "held-on" | "created-at" | "finalized-at" | "participant-ids" | "revision">;

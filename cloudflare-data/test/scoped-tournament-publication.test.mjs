@@ -506,13 +506,15 @@ test("公開処理の負荷計測", { skip: process.env.BEYRATE_PUBLICATION_BENC
     }
     await reservePublication(bucket, admin.uid, { token: reservationToken, "expected-revision": initial.revision });
     const scope = await measure("calculation-input", () =>
-      loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true, compact: true }));
+      loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true, compact: true, browserStatistics: true }));
     assert.equal(scope["recalculated-tournament-ids"].length, changed);
+    assert.equal(scope["statistics-inputs"].length, total - 1);
     assert.equal(scope.bundles.length, changed);
     assert.equal(rows.at(-1).snapshotGets, changed);
     // 数式計算はここでは実行しません。既存テストの計算値を使い、端末生成アセットの経路を測定します。
     const input = await inputFor(bucket);
     input["reservation-token"] = reservationToken;
+    input["statistics-input-updates"] = [collectTournamentStatisticsInput(scope.bundles.find(bundle => bundle.tournament["tournament-id"] === scope.tournamentId))];
     for (const update of input["rating-updates"]) {
       const bundle = scope.bundles.find(item => item.tournament["tournament-id"] === update["tournament-id"]);
       const snapshot = { ...fixture, tournament: { ...bundle.tournament, "public-ratings": update["public-ratings"] },
@@ -684,4 +686,38 @@ test("旧統計や欠落時は全体生成へ戻し、全期間の確定後に�
   const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
   assert.equal(next["statistics-reuse-version"], 1);
   assert.equal(JSON.parse(next.files["/data/statistics.json"]).tournaments.length, 3);
+});
+
+
+test("新ブラウザは変更大会の統計入力を生成して送信し、他大会を再集計しない", async () => {
+  const { bucket, objects, base, originals } = setup();
+  base["snapshot-catalog"] = originals.map((snapshot, index) => snapshotCatalogEntry(base["snapshot-ids"][index], snapshot.tournament, snapshot.matches));
+  const scope = await loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true, compact: true, browserStatistics: true });
+  assert.equal(scope["statistics-input-mode"], "browser-v1");
+  assert.deepEqual(scope["statistics-inputs"].map(item => item["tournament-id"]), ["event-0", "event-2"]);
+  const target = scope.bundles.find(bundle => bundle.tournament["tournament-id"] === scope.tournamentId);
+  const input = await inputFor(bucket);
+  const generated = collectTournamentStatisticsInput(target);
+  input["statistics-input-updates"] = [];
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, input, loadKey), { status: 400 });
+  input["statistics-input-updates"] = [{ ...generated, "match-count": target.matches.length + 1 }];
+  await assert.rejects(() => stageTournamentPublication(bucket, admin, proposalId, input, loadKey), { status: 400 });
+  input["statistics-input-updates"] = [generated];
+  await stageTournamentPublication(bucket, admin, proposalId, input, loadKey);
+  const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
+  assert.deepEqual(next["snapshot-catalog"][1]["statistics-input"], generated);
+  assert.deepEqual(next["snapshot-catalog"][2]["statistics-input"], base["snapshot-catalog"][2]["statistics-input"]);
+});
+
+test("旧候補の新ブラウザは全大会の統計入力を生成して移行できる", async () => {
+  const { bucket, objects } = setup();
+  const scope = await loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true, compact: true, browserStatistics: true });
+  assert.equal(scope["statistics-input-mode"], "browser-v1");
+  assert.equal(scope["statistics-inputs"], undefined);
+  const input = await inputFor(bucket);
+  input["statistics-input-updates"] = scope.bundles.map(bundle => collectTournamentStatisticsInput(bundle));
+  await stageTournamentPublication(bucket, admin, proposalId, input, loadKey);
+  const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
+  assert.equal(next["snapshot-catalog"].length, 3);
+  assert.equal(next["snapshot-catalog"].every(item => !!item["statistics-input"]), true);
 });

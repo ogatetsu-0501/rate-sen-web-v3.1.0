@@ -19,6 +19,8 @@ import type {
   StatisticsRegisteredEntry,
   TournamentStatisticsInput,
   BuildStatisticsFromInputsRequest,
+  BuildBrowserStatisticsRequest,
+  BrowserStatisticsResult,
 } from "@shared/types";
 import { collectTournamentStatisticsInput } from "@shared/statistics-input.mjs";
 import type { TournamentWithMatches } from "./rating";
@@ -704,4 +706,19 @@ export function buildStatisticsFromInputs(request: BuildStatisticsFromInputsRequ
     months: monthPeriods,
     cumulative: finalized.length ? buildPeriod("cumulative", "all", "累計", finalized, partsData, settings) : null,
   };
+}
+
+
+/** 管理者ブラウザで、必要な大会の統計入力と公開統計を一度に生成します。 */
+export function buildBrowserStatistics(request: BuildBrowserStatisticsRequest): BrowserStatisticsResult {
+  const updates = request.bundles.map(bundle => collectTournamentStatisticsInput(bundle, TOURNAMENT_BEY_COUNT));
+  const inputs = request.cached.concat(updates);
+  // 確定済み入力の重複・誤置換を防ぎます。
+  const ids = new Set(inputs.map(input => input["tournament-id"]));
+  if (ids.size !== inputs.length) throw new Error("大会別統計入力が重複しています。");
+  const statistics = buildStatisticsFromInputs({
+    inputs, parts: request.parts, settings: request.settings,
+    generatedAt: request.generatedAt, selection: request.selection,
+  });
+  return { statistics, "statistics-input-updates": updates };
 }

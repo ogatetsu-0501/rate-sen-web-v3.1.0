@@ -7,7 +7,7 @@ import { PublicationRequestError } from "./publication-api.mjs";
 import { validStates } from "./rating-history.mjs";
 import { buildTournamentAsset, buildTournamentIndexEntry, acceptPreparedTournamentAsset } from "./build-public-files.mjs";
 import { validateSnapshot } from "./validate.mjs";
-import { snapshotCatalogEntry } from "./snapshot-catalog.mjs";
+import { snapshotCatalogEntry, validateBrowserStatisticsInput } from "./snapshot-catalog.mjs";
 import { resolveStatisticsUpdate } from "./statistics-delta.mjs";
 
 const INDEX_PATH = "/data/tournaments/index.json";
@@ -150,6 +150,25 @@ export async function stageTournamentPublication(bucket, admin, proposalId, inpu
     stageLockedTournamentPublication(bucket, admin, proposalId, input, loadKey, proposal, lock), input["reservation-token"]);
 }
 
+/** 統計入力の数式は実行せず、必要な大会だけが提出されていることを検証します。 */
+function readBrowserStatisticsInputs(input, scope) {
+  const provided = input["statistics-input-updates"];
+  if (provided === undefined) return undefined;
+  if (input["expected-revision"] !== scope.revision) throw new PublicationConflictError();
+  const expected = scope["storage-base"].isCompact
+    ? scope.bundles.filter(bundle => bundle.tournament["tournament-id"] === scope.tournamentId)
+    : scope.bundles;
+  if (!Array.isArray(provided) || provided.length !== expected.length) {
+    throw new PublicationRequestError("大会別統計入力の更新対象が不正です。");
+  }
+  const byId = new Map(provided.map(item => [item?.["tournament-id"], item]));
+  if (byId.size !== expected.length || !expected.every(bundle =>
+    validateBrowserStatisticsInput(byId.get(bundle.tournament["tournament-id"]), bundle))) {
+    throw new PublicationRequestError("大会別統計入力が原本と一致しません。");
+  }
+  return byId;
+}
+
 /** ロック取得後に確定済み基準を読み直し、公開候補の切替まで保持します。 */
 async function stageLockedTournamentPublication(bucket, admin, proposalId, input, loadKey, proposal, lock) {
   const scope = await loadScopedPublicationInput(bucket, admin, proposalId, {
@@ -161,6 +180,7 @@ async function stageLockedTournamentPublication(bucket, admin, proposalId, input
   // 差分の基準が変わった場合は最初から計算させ、他の公開結果を上書きしません。
   if (input["statistics-mode"] === "delta-v1" && input["expected-revision"] !== scope.revision) throw new PublicationConflictError();
   const { statistics, reusable } = resolveStatisticsUpdate(input, statisticsPlan);
+  const browserStatistics = readBrowserStatisticsInputs(input, scope);
   const previousHistory = scope["rating-replay-history"];
   const history = {
     version: 1, resets: previousHistory.resets,
@@ -251,8 +271,16 @@ async function stageLockedTournamentPublication(bucket, admin, proposalId, input
   const bundleById = new Map(scope.bundles.map(bundle => [bundle.tournament["tournament-id"], bundle]));
   const snapshotCatalog = [...ids].map(([id, snapshotId]) => {
     const original = originals.get(id);
-    if (!byId.has(id) && original?.summary?.["statistics-input"]) return original.summary;
     const bundle = bundleById.get(id);
+    const generated = browserStatistics?.get(id);
+    // 新ブラウザからの入力は検証済みのものを保存し、他大会の統計入力は参照を引き継ぎます。
+    if (generated) return { ...snapshotCatalogEntry(snapshotId, bundle.tournament), "statistics-input": generated };
+    if (id !== scope.tournamentId && original?.summary?.["statistics-input"]) {
+      if (original.summary.id === snapshotId) return original.summary;
+      return { ...original.summary, id: snapshotId };
+    }
+    // 旧ブラウザに限り互換経路で集計入力を生成します。
+    if (browserStatistics) throw new PublicationRequestError("大会別統計入力が不足しています。");
     return snapshotCatalogEntry(snapshotId, bundle.tournament, bundle.matches);
   });
   const result = await stagePublication(bucket, scope.revision, files, [...ids.values()], {

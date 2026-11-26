@@ -105,7 +105,7 @@ async function loadProposalBase(bucket, head, tournamentId) {
     const tournament = record.snapshot?.tournament;
     if (tournament?.["tournament-id"] === tournamentId) {
       const asset = JSON.parse(candidate.files[entry["asset-path"]]);
-      const matchesSummary = !summary || matchesSnapshotCatalog(summary, id, tournament, record.snapshot.matches);
+      const matchesSummary = !summary || matchesSnapshotCatalog(summary, id, tournament);
       if (asset.revision !== tournament.revision || !matchesSummary) {
         throw new PublicationRequestError("基準大会のリビジョンが一致しません。", 503);
       }

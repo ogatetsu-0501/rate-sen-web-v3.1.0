@@ -47,7 +47,7 @@ async function loadTrustedCatalog(bucket, head, scopedContext) {
     const asset = JSON.parse(files[entry["asset-path"]]);
     const matchesIndex = asset["tournament-id"] === tournamentId
       && asset["held-on"] === tournament["held-on"] && asset.revision === tournament.revision;
-    const matchesSummary = !summary || matchesSnapshotCatalog(summary, id, tournament, snapshot.matches);
+    const matchesSummary = !summary || matchesSnapshotCatalog(summary, id, tournament);
     if (!matchesIndex || !matchesSummary) throw new PublicationRequestError("公開大会のリビジョンまたは原本一覧が一致しません。", 503);
     return { id, snapshot, summary };
   }
@@ -162,7 +162,7 @@ function calculationRange(bundles, history) {
  * 計算入力は確定済み原本から構築し、端末の他大会・未公開マスターを採用しません。
  * 公開中・未配信の別候補を勝手に引き継いで公開しないよう、配信済み版に限定します。
  */
-export async function loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase = false, includeStorageBase = false, recoveryReservationToken, compact = false } = {}) {
+export async function loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase = false, includeStorageBase = false, recoveryReservationToken, compact = false, browserStatistics = false } = {}) {
   const proposal = await readTournamentProposal(bucket, admin, proposalId);
   if (proposal["submitted-by-uid"] !== admin.uid) {
     throw new PublicationRequestError("自分の大会変更申請だけを公開できます。", 403);
@@ -215,16 +215,19 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
         return { "tournament-id": t["tournament-id"], "held-on": t["held-on"], "created-at": t["created-at"],
           revision: t.revision, "participant-ids": t["participant-ids"], "finalized-at": input["finalized-at"] };
       }),
-    // 集計順序は従来のmerged.bundlesと同じです。変更大会のみ入力を作り直します。
-    "statistics-inputs": merged.bundles.map(bundle => bundle.tournament["tournament-id"] === merged.tournamentId
-      ? collectTournamentStatisticsInput(bundle)
-      : originals.get(bundle.tournament["tournament-id"]).summary["statistics-input"]),
+    // 新ブラウザは変更大会の統計入力を自分で生成します。旧クライアントだけ従来の生成を維持します。
+    "statistics-inputs": merged.bundles
+      .filter(bundle => !browserStatistics || bundle.tournament["tournament-id"] !== merged.tournamentId)
+      .map(bundle => bundle.tournament["tournament-id"] === merged.tournamentId
+        ? collectTournamentStatisticsInput(bundle)
+        : originals.get(bundle.tournament["tournament-id"]).summary["statistics-input"]),
   } : {};
   return {
     ...(recalculation ?? {}),
     ...compactResponse,
+    ...(browserStatistics && requireCalculationBase && !includeStorageBase ? { "statistics-input-mode": "browser-v1" } : {}),
     ...(useCompactResponse && statisticsPlan?.canReuse ? { "statistics-delta-plan": statisticsPlan.selection } : {}),
-    ...(includeStorageBase ? { "storage-base": { originals, files, index, playerAddedRevisions, statisticsPlan } } : {}),
+    ...(includeStorageBase ? { "storage-base": { originals, files, index, playerAddedRevisions, statisticsPlan, isCompact } } : {}),
     revision: head.revision,
     proposalId,
     tournamentId: merged.tournamentId,

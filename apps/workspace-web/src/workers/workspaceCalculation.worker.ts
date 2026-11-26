@@ -1,5 +1,5 @@
 import { buildPublicationAssets } from "@shared/publication-assets";
-import { buildPublicStatisticsData, buildStatisticsFromInputs, recalculateRatings } from "@core/index";
+import { buildPublicStatisticsData, buildStatisticsFromInputs, buildBrowserStatistics, recalculateRatings } from "@core/index";
 import { recalculateWorkspaceData } from "@workspace/lib/ratingWorkspace";
 import type {
   WorkspaceCalculationRequest,
@@ -22,6 +22,8 @@ self.onmessage = async (event: MessageEvent<WorkspaceCalculationRequest>): Promi
         type: "workspace-recalculated",
         data: recalculateWorkspaceData(request.data),
       };
+    } else if (request.type === "build-browser-statistics") {
+      response = { type: "browser-statistics-built", data: buildBrowserStatistics(request.data) };
     } else if (request.type === "generate-statistics-from-inputs") {
       response = { type: "statistics-generated", data: buildStatisticsFromInputs(request.data) };
     } else if (request.type === "generate-statistics") {
