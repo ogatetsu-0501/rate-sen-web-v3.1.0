@@ -7,12 +7,16 @@
   "workers_dev": true,
   "vars": {
     "FIREBASE_PROJECT_ID": "beyrate-prod",
-    "ALLOWED_ORIGINS": "https://beyrate-admin.pages.dev"
+    "ALLOWED_ORIGINS": "https://beyrate-admin.pages.dev,https://beyrate.pages.dev"
   },
   "r2_buckets": [
     {
       "binding": "TOURNAMENT_R2",
       "bucket_name": "beyrate-tournament-data"
+    },
+    {
+      "binding": "BATTLE_ANALYSIS_R2",
+      "bucket_name": "beyrate-battle-analysis"
     }
   ],
   "assets": {

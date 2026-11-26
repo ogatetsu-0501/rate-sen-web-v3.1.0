@@ -15,10 +15,90 @@ interface PublishedAnalysisArchive {
   "private-data": EncryptedPayload;
 }
 
-/** 投稿は今までどおりFirestoreに追記し、公開処理が完了するまで残します。 */
-export async function submitBattleAnalysisBatch(batch: BattleAnalysisBatch): Promise<void> {
+// Cloudflare版だけ明示設定し、Firebase版の既存投稿経路を変更しません。
+const CLOUDFLARE_API = (import.meta.env.VITE_BATTLE_ANALYSIS_API_BASE_URL ?? "").trim().replace(/\/$/, "");
+const PENDING_PREFIX = "beyrate-analysis-pending-v1:";
+const STATIC_ROOT = "/data/battle-analysis/v3/";
+const BATCH_ID = /^[a-zA-Z0-9_-]{1,128}$/;
+const STATIC_FETCH_GROUP = 8;
+
+async function analysisRequest(batch: BattleAnalysisBatch): Promise<Response> {
+  if (!/^https:\/\/[a-z0-9.-]+$/i.test(CLOUDFLARE_API)) throw new Error("詳細対戦分析APIの接続設定が不正です。");
+  const user = getFirebaseClients().auth.currentUser;
+  if (!user) throw new Error("ログインしてください。");
+  const token = await user.getIdToken();
+  const response = await fetch(CLOUDFLARE_API + "/api/preview/battle-analysis/batches", {
+    method: "POST", body: JSON.stringify(batch), cache: "no-store", redirect: "error",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+  });
+  if (!response.ok) throw new Error(`詳細対戦分析APIに失敗しました (HTTP ${response.status})。`);
+  return response;
+}
+
+/** 同じ下書きの再送ではIDと作成時刻を保持し、応答喪失で二重投稿しません。 */
+export async function submitBattleAnalysisBatch(batch: BattleAnalysisBatch): Promise<BattleAnalysisBatch> {
+  if (!CLOUDFLARE_API) {
+    const { database } = getFirebaseClients();
+    const saved = await addDoc(collection(database, BATCH_COLLECTION), batch);
+    return { ...batch, "batch-id": saved.id };
+  }
+  const storageKey = PENDING_PREFIX + batch["owner-id"];
+  const fingerprint = JSON.stringify([batch["left-bey"], batch["right-bey"], batch.events]);
+  const saved = localStorage.getItem(storageKey);
+  const previous = saved ? JSON.parse(saved) as { fingerprint: string; id: string; createdAt: string } : undefined;
+  const pending = previous?.fingerprint === fingerprint ? previous : {
+    fingerprint, id: crypto.randomUUID(), createdAt: batch["created-at"],
+  };
+  // 先に保存することで再読込しても同じIDで再送できます。
+  localStorage.setItem(storageKey, JSON.stringify(pending));
+  const submitted = { ...batch, "batch-id": pending.id, "created-at": pending.createdAt };
+  const response = await analysisRequest(submitted);
+  const result: unknown = await response.json();
+  if (!isValidAnalysisBatch(result) || result["batch-id"] !== pending.id || result["owner-id"] !== batch["owner-id"]) {
+    throw new Error("詳細対戦投稿の応答が不正です。");
+  }
+  localStorage.removeItem(storageKey);
+  return result;
+}
+
+/** Cloudflare版の読み取りは静的ファイルだけ。鍵取得は既存認証のまま維持します。 */
+async function loadCloudflareBatches(): Promise<BattleAnalysisBatch[]> {
+  const baseUrl = (import.meta.env.VITE_BATTLE_ANALYSIS_STATIC_BASE_URL ?? "").trim().replace(/\/$/, "");
+  if (!/^https:\/\/[a-z0-9.-]+$/i.test(baseUrl)) throw new Error("詳細対戦分析の静的JSON配信先が未設定です。");
+  const root = baseUrl + STATIC_ROOT;
+  const response = await fetch(root + "index.json", { cache: "no-store", redirect: "error" });
+  if (!response.ok) throw new Error("詳細対戦一覧のJSONを取得できません。");
+  const index = await response.json() as { version: number; "batch-ids": string[] };
+  const ids = index["batch-ids"];
+  const valid = index.version === 1 && Array.isArray(ids) && new Set(ids).size === ids.length
+    && ids.every(id => typeof id === "string" && BATCH_ID.test(id));
+  if (!valid) throw new Error("詳細対戦一覧の形式が不正です。");
+  const keyDocument = await loadAnalysisKeyDocument();
+  const batches: BattleAnalysisBatch[] = [];
+  // 一度に多数の接続を作らず、未変更の個別JSONは通常のブラウザキャッシュを使用します。
+  for (let start = 0; start < ids.length; start += STATIC_FETCH_GROUP) {
+    const group = await Promise.all(ids.slice(start, start + STATIC_FETCH_GROUP).map(async id => {
+      const result = await fetch(root + "batches/" + id + ".json", { redirect: "error" });
+      if (!result.ok) throw new Error("詳細対戦投稿のJSONを取得できません。");
+      const archive = await result.json() as PublishedAnalysisArchive;
+      const keyId = archive["private-data"]?.["key-id"];
+      const key = Object.hasOwn(keyDocument.keys, keyId) && keyDocument.keys[keyId];
+      if (archive.version !== 1 || !key) throw new Error("詳細対戦分析の復号鍵が不足しています。");
+      const batch = await decryptJson<unknown>(archive["private-data"], key);
+      if (!isValidAnalysisBatch(batch) || batch["batch-id"] !== id) throw new Error("詳細対戦投稿の内容が一致しません。");
+      return batch;
+    }));
+    batches.push(...group);
+  }
+  return batches;
+}
+
+/** 旧Firebase版と新静的配信で同じ鍵文書を使用します。 */
+async function loadAnalysisKeyDocument(): Promise<PrivateDataKeyDocument> {
   const { database } = getFirebaseClients();
-  await addDoc(collection(database, BATCH_COLLECTION), batch);
+  const keySnapshot = await getDoc(doc(database, "private-config", PRIVATE_KEY_DOCUMENT));
+  if (!keySnapshot.exists()) throw new Error("詳細対戦分析を復号する鍵が見つかりません。");
+  return keySnapshot.data() as PrivateDataKeyDocument;
 }
 
 /** 公開済みデータを静的JSONから読み、既存の大会用暗号鍵で復号します。 */
@@ -39,12 +119,7 @@ async function loadPublishedBatches(): Promise<BattleAnalysisBatch[]> {
   }
 
   const archive = await response.json() as PublishedAnalysisArchive;
-  const { database } = getFirebaseClients();
-  const keySnapshot = await getDoc(doc(database, "private-config", PRIVATE_KEY_DOCUMENT));
-  if (!keySnapshot.exists()) {
-    throw new Error("詳細対戦分析を復号する鍵が見つかりません。");
-  }
-  const keyDocument = keySnapshot.data() as PrivateDataKeyDocument;
+  const keyDocument = await loadAnalysisKeyDocument();
   const keyId = archive["private-data"]["key-id"];
   const key = keyDocument.keys[keyId];
   if (!key) {
@@ -68,6 +143,7 @@ async function loadPendingBatches(): Promise<BattleAnalysisBatch[]> {
  * 公開直後など両方に同じIDが存在しても1回だけ集計します。
  */
 export async function loadBattleAnalysisBatches(): Promise<BattleAnalysisBatch[]> {
+  if (CLOUDFLARE_API) return loadCloudflareBatches();
   // 読込失敗を「履歴なし」と誤表示しないため、必ず両方の取得を検証します。
   const [publishedBatches, pendingBatches] = await Promise.all([
     loadPublishedBatches(),

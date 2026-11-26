@@ -81,3 +81,13 @@ Firebase Hostingの `VITE_DATA_SITE_BASE_URL` とは独立しています。Web�
 ## 年度レート
 
 2027年4月1日から4月始まりの新シーズンに移行します。2026年の計算方式はそのまま残し、2027年4月以降は参加者だけの大会更新と30日基準0.8倍のRD不参加増加を使用します。
+
+
+## Cloudflare版の静的JSON投稿経路（検証中）
+
+- Cloudflare版の投稿は `VITE_BATTLE_ANALYSIS_API_BASE_URL`、閲覧は `VITE_BATTLE_ANALYSIS_STATIC_BASE_URL` を設定。未設定のFirebase版は現状維持。両方を設定するまでは新経路を有効にしない。
+- R2の `data/battle-analysis/v3/batches/<batch-id>.json` に暗号化JSONを1投稿ずつ保存。原本と配信ファイルは同一。既存共通鍵によるAES-GCM、所有者と対戦内容は暗号化。一覧 `data/battle-analysis/v3/index.json` は投稿IDのみ、no-store。個別JSONは不変キャッシュ対象。
+- Workerは投稿時だけ認証・入力検証・暗号化・保存・一覧のETag条件付き更新を実行。競合時は一覧だけ再試行し、途中失敗時は同じ投稿IDで再送できる。GET APIは設けない。閲覧時は静的JSONを直接取得、端末で復号・集計。
+- Firebase署名と有効アカウントを検証するため、認証・暗号鍵のFirestore参照は残る。投稿コレクションはCloudflare版から参照しない。
+- 旧投稿はスーパー管理者限定POST /api/preview/battle-analysis/batches/import で元ID・所有者を保持して投入可能。Firestoreと旧R2の全件照合、移行用CLI、実環境の移行・照合は別途実施する。旧経路と新経路の同時書込による欠落を避けるため、切替前に旧投稿を停止して最終差分を移す。移行完了まで新環境変数を有効にしない。
+- 静的配信元のCORS許可・既存バケットの全オブジェクトに平文秘密情報がないことを確認する。r2.devは検証用途のみ、本番の静的配信方式は別途確定する。バケット公開設定や本番は未変更。

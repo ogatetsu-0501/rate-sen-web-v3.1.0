@@ -1,7 +1,8 @@
-import { verifyFirebaseIdToken, assertWorkspaceAdmin } from "./auth.mjs";
+import { verifyFirebaseIdToken, assertWorkspaceAdmin, assertEnabledAccount } from "./auth.mjs";
 import { validateSnapshot, buildPreviewStatistics } from "./validate.mjs";
 import { assertGlobalPublisher, preparePublication, loadPublicationKey, PublicationRequestError } from "./publication-api.mjs";
 import { loadPublishedRatingHistory } from "./rating-history.mjs";
+import { saveAnalysisBatch, loadAnalysisKeys } from "./battle-analysis-storage.mjs";
 import { migrateTournamentSnapshots } from "./migrate-tournament-snapshots.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
 import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
@@ -43,8 +44,8 @@ function respond(request, env, value, status = 200) {
   });
 }
 
-/** リクエストごとにFirebaseの署名とFirestoreの管理権限を検証します。 */
-async function authenticate(request, env) {
+/** 共通の署名検証。詳細対戦分析と管理者APIでは別々に権限確認します。 */
+async function authenticateUser(request, env) {
   const header = request.headers.get("authorization") ?? "";
   const matches = /^Bearer (\S+)$/.exec(header);
   if (!matches) {
@@ -52,6 +53,11 @@ async function authenticate(request, env) {
   }
   const token = matches[1];
   const uid = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID);
+  return { uid, token };
+}
+
+async function authenticate(request, env) {
+  const { uid, token } = await authenticateUser(request, env);
   const admin = await assertWorkspaceAdmin(token, env.FIREBASE_PROJECT_ID, uid);
   return { admin, token };
 }
@@ -127,6 +133,27 @@ export default {
     }
 
     try {
+      // 一般利用者の対戦投稿だけを処理します。閲覧は静的JSONから直接取得します。
+      const analysisPath = "/api/preview/battle-analysis/batches";
+      const isAnalysis = url.pathname === analysisPath;
+      const isImport = url.pathname === analysisPath + "/import";
+      if (isAnalysis || isImport) {
+        const { uid, token } = await authenticateUser(request, env);
+        if (isImport) {
+          const admin = await assertWorkspaceAdmin(token, env.FIREBASE_PROJECT_ID, uid);
+          assertGlobalPublisher(admin);
+        } else {
+          await assertEnabledAccount(token, env.FIREBASE_PROJECT_ID, uid);
+        }
+        if (request.method === "POST") {
+          const source = await request.text();
+          if (new TextEncoder().encode(source).byteLength > 64 * 1024) return respond(request, env, { error: "詳細対戦投稿が大きすぎます。" }, 413);
+          const keys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
+          const batch = await saveAnalysisBatch(env.BATTLE_ANALYSIS_R2, JSON.parse(source), uid, keys, isImport);
+          return respond(request, env, batch, 201);
+        }
+        return respond(request, env, { error: "APIが見つかりません。" }, 404);
+      }
       const { admin, token } = await authenticate(request, env);
       // 認証済み管理者は公開済み版の計算履歴を取得できます。
       // 保存途中の候補を公開版として誤取得しないようリビジョンを指定します。

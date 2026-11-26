@@ -77,7 +77,7 @@ function signedDifference(value: number | null): string {
 
 /**
  * 左右それぞれのベイを組み立て、勝った側の決まり手をタップして記録します。
- * 50件以上になるまでは端末内の下書きに保存し、送信後は専用Firestoreに追記します。
+ * 50件以上になるまでは端末内の下書きに保存し、送信後は専用データストアに追記します。
  */
 export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisViewProps) {
   const [draft, setDraft] = useState<BattleAnalysisDraft>(() => readDraft(user?.uid ?? ""));
@@ -295,8 +295,8 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
       "created-at": new Date().toISOString(),
     };
     try {
-      await submitBattleAnalysisBatch(batch);
-      setBatches((current) => [...current, batch]);
+      const saved = await submitBattleAnalysisBatch(batch);
+      setBatches((current) => current.filter(item => item["batch-id"] !== saved["batch-id"]).concat(saved));
       setDraft((current) => ({ ...current, events: [] }));
       setMessage(`${batch.events.length}件を送信しました。大会データには反映されません。`);
     } catch (caughtError) {

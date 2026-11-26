@@ -1,13 +1,14 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { User } from "firebase/auth";
+import type { BattleAnalysisBatch } from "../types";
 import type { PartsData } from "@shared/types";
 import { BattleAnalysisView } from "../BattleAnalysisView";
 import { loadBattleAnalysisBatches, submitBattleAnalysisBatch } from "../battleAnalysisStore";
 
 vi.mock("../battleAnalysisStore", () => ({
   loadBattleAnalysisBatches: vi.fn(async () => []),
-  submitBattleAnalysisBatch: vi.fn(async () => {}),
+  submitBattleAnalysisBatch: vi.fn(async (batch: BattleAnalysisBatch) => ({ ...batch, "batch-id": "test-batch" })),
 }));
 
 const parts: PartsData = {

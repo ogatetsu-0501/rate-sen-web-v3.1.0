@@ -97,3 +97,14 @@ export async function assertWorkspaceAdmin(token, projectId, uid, fetcher = fetc
   }
   return { uid, role: role || "super-admin" };
 }
+
+
+/** 詳細対戦分析は管理者ではなく、有効な一般アカウントを含めて利用できます。 */
+export async function assertEnabledAccount(token, projectId, uid, fetcher = fetch) {
+  const endpoint = "https://firestore.googleapis.com/v1/projects/" + encodeURIComponent(projectId)
+    + "/databases/(default)/documents/accounts/" + encodeURIComponent(uid);
+  const response = await fetcher(endpoint, { headers: { authorization: "Bearer " + token } });
+  if (!response.ok || (await response.json()).fields?.enabled?.booleanValue !== true) {
+    throw new Error("有効なアカウントではありません。");
+  }
+}
