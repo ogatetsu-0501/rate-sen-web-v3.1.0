@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { MatchRecord, PartsData, TournamentRecord } from "@shared/types";
-import { buildPublicStatisticsData } from "@core/statistics";
+import { buildPublicStatisticsData, buildStatisticsFromInputs } from "@core/statistics";
+import { collectTournamentStatisticsInput } from "@shared/statistics-input.mjs";
+import { TOURNAMENT_BEY_COUNT } from "@shared/constants";
 
 const partsData: PartsData = {
   version: 1,
@@ -159,5 +161,31 @@ describe("public statistics", () => {
     expect(cumulativeGroup?.ranking).toHaveLength(3);
     expect(tournamentGroup?.scatter.length).toBeGreaterThan(1);
     expect(tournamentGroup?.scatter.every((entry) => Number.isFinite(entry["adoption-delta"]))).toBe(true);
+  });
+});
+
+
+describe("大会別統計入力", () => {
+  it("複数月・同一選手・収集対象外を含め、圧縮済み入力と従来の原本入力が一致する", () => {
+    const first = { tournament: tournament(), matches: [match("m1", "p1", "p2", 4, 2)] };
+    const second = { tournament: { ...tournament(), "tournament-id": "t-2", "held-on": "2026-11-01" },
+      matches: [match("m2", "p2", "p1", 4, 0), match("m3", "p1", "p2", 2, 2)] };
+    const excluded = { tournament: { ...tournament(), "tournament-id": "t-3", "collect-bey-data": false },
+      matches: [match("m4", "p1", "p2", 4, 0)] };
+    const bundles = [first, second, excluded];
+    const inputs = bundles.map(bundle => collectTournamentStatisticsInput(bundle, TOURNAMENT_BEY_COUNT));
+    const settings = { tournament: 2, month: 3, cumulative: 4 };
+    const generatedAt = "2026-11-02T00:00:00Z";
+    expect(buildStatisticsFromInputs({ inputs, parts: partsData, settings, generatedAt }))
+      .toEqual(buildPublicStatisticsData(bundles, partsData, settings, generatedAt));
+    expect(inputs[0]["match-count"]).toBe(1);
+    expect(inputs[1]["match-count"]).toBe(1);
+    expect(inputs[1].entries.find(entry => entry.key === "t-2:p1")?.result).toEqual({ wins: 0, losses: 1 });
+    expect(inputs[2]["participant-entry-count"]).toBe(0);
+    expect(inputs[2].entries).toEqual([]);
+    const data = buildStatisticsFromInputs({ inputs, parts: partsData });
+    expect(data.cumulative?.["match-count"]).toBe(2);
+    expect(data.cumulative?.["registered-entry-count"]).toBe(4);
+    expect(data.cumulative?.["participant-entry-count"]).toBe(6);
   });
 });

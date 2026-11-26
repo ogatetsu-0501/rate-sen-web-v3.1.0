@@ -432,3 +432,31 @@ export interface MatchRatingBasis {
   "rating-after": number;
   "contribution-deviation": number;
 }
+
+
+/** 非公開の大会別統計入力。公開統計には参加者キーや登録ベイを含めません。 */
+export interface StatisticsRegisteredEntry {
+  key: string;
+  beys: BeyDefinition[];
+  result: { wins: number; losses: number };
+}
+
+export interface TournamentStatisticsInput {
+  version: 1;
+  "tournament-id": string;
+  "tournament-name": string;
+  "held-on": string;
+  "created-at": string;
+  "finalized-at": string;
+  revision: number;
+  "participant-entry-count": number;
+  "match-count": number;
+  entries: StatisticsRegisteredEntry[];
+}
+
+export interface BuildStatisticsFromInputsRequest {
+  inputs: TournamentStatisticsInput[];
+  parts: PartsData;
+  settings?: Partial<StatisticsTopNSettings>;
+  generatedAt?: string;
+}
