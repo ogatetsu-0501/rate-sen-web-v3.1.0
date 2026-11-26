@@ -168,3 +168,26 @@ test("試合別レート変動は暗号化領域だけに格納され、復号�
   const decoded = JSON.parse(new TextDecoder().decode(plaintext));
   assert.deepEqual(decoded["rating-changes-by-match"], input["rating-changes-by-match"]);
 });
+
+test("復元用レートは暗号化領域で丸めずに保持し、旧形式も維持する", async () => {
+  // 上限適用前RDと小数精度を含む合成データで往復を確認します。
+  const input = structuredClone(snapshot);
+  input["match-rating-basis"] = {
+    "0001": { "rating-before": 1500.123456789, "deviation-before": 350,
+      "rating-after": 1500.234567891, "contribution-deviation": 350.123456789 },
+    "0002": { "rating-before": 1600.987654321, "deviation-before": 120.123456789,
+      "rating-after": 1590.987654321, "contribution-deviation": 110.123456789 },
+  };
+  input["rating-changes-by-match"] = { "m-1": { "0001": 12.3, "0002": -12.3 } };
+  const { data } = await buildTournamentAsset(input, keys);
+  assert.equal(Object.hasOwn(data["public-data"], "match-rating-basis"), false);
+  const encrypted = data["private-data"];
+  const key = await webcrypto.subtle.importKey("raw", Buffer.from(keyBase64, "base64"), "AES-GCM", false, ["decrypt"]);
+  const plaintext = await webcrypto.subtle.decrypt(
+    { name: "AES-GCM", iv: Buffer.from(encrypted.iv, "base64") },
+    key, Buffer.from(encrypted.ciphertext, "base64"),
+  );
+  const decoded = JSON.parse(new TextDecoder().decode(plaintext));
+  assert.deepEqual(decoded["match-rating-basis"], input["match-rating-basis"]);
+  assert.deepEqual(decoded["rating-changes-by-match"], input["rating-changes-by-match"]);
+});
