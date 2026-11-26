@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { buildPreviewPublicCatalog, buildPreviewPublicFiles, buildTournamentAsset } from "../build-public-files.mjs";
+import { buildPreviewPublicCatalog, buildPreviewPublicFiles, buildTournamentAsset, acceptPreparedTournamentAsset } from "../build-public-files.mjs";
 
 /**
  * 合成大会だけを用いて、月別ディレクトリ・大会別JSONを確認します。
@@ -190,4 +190,39 @@ test("復元用レートは暗号化領域で丸めずに保持し、重複す�
   const decoded = JSON.parse(new TextDecoder().decode(plaintext));
   assert.deepEqual(decoded["match-rating-basis"], input["match-rating-basis"]);
   assert.equal(Object.hasOwn(decoded, "rating-changes-by-match"), false);
+});
+
+test("端末で生成した大会JSONは同じ文字列のまま採用する", async () => {
+  const asset = await buildTournamentAsset(snapshot, keys);
+  const text = JSON.stringify(asset.data, null, 2);
+  const accepted = await acceptPreparedTournamentAsset(snapshot, keys, text);
+  assert.equal(accepted.path, asset.path);
+  assert.equal(accepted.text, text);
+  assert.deepEqual(accepted.data, asset.data);
+});
+
+test("公開領域や暗号化領域への余分な平文の追加は拒否する", async () => {
+  const { data } = await buildTournamentAsset(snapshot, keys);
+  const changed = structuredClone(data);
+  changed["public-data"]["owner-uid"] = "private-value";
+  await assert.rejects(() => acceptPreparedTournamentAsset(snapshot, keys, JSON.stringify(changed)), /公開項目/);
+
+  const added = structuredClone(data);
+  added["private-data"].plaintext = "private-value";
+  await assert.rejects(() => acceptPreparedTournamentAsset(snapshot, keys, JSON.stringify(added)), /公開項目/);
+});
+
+test("別の試合結果を暗号化したファイルは採用しない", async () => {
+  const changed = structuredClone(snapshot);
+  changed.matches[0]["player-1-score"] = 3;
+  const { data } = await buildTournamentAsset(changed, keys);
+  await assert.rejects(() => acceptPreparedTournamentAsset(snapshot, keys, JSON.stringify(data)), /非公開項目/);
+});
+
+test("破損した暗号文は採用しない", async () => {
+  const { data } = await buildTournamentAsset(snapshot, keys);
+  const bytes = Buffer.from(data["private-data"].ciphertext, "base64");
+  bytes[0] ^= 1;
+  data["private-data"].ciphertext = bytes.toString("base64");
+  await assert.rejects(() => acceptPreparedTournamentAsset(snapshot, keys, JSON.stringify(data)));
 });

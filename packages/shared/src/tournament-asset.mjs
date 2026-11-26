@@ -116,7 +116,7 @@ function buildPublicData(snapshot) {
 }
 
 /** ログイン後の詳細表示や個人分析で使用するデータをまとめます。 */
-function buildPrivateData(snapshot) {
+export function buildPrivateData(snapshot) {
   const results = {};
   for (const match of snapshot.matches) {
     const isCompleted = match.status === "completed";
@@ -153,6 +153,12 @@ function buildPrivateData(snapshot) {
  * 公開部分と暗号化部分の両方を同じ大会リビジョンへ紐付けます。
  */
 export async function buildTournamentAsset(snapshot, keyDocument) {
+  const encrypted = await encryptJson(buildPrivateData(snapshot), keyDocument);
+  return assembleTournamentAsset(snapshot, encrypted);
+}
+
+/** 共通の公開項目と暗号化済み詳細から大会ファイルを組み立てます。 */
+export function assembleTournamentAsset(snapshot, encrypted) {
   const tournament = snapshot.tournament;
   const path = tournamentFilePath(tournament);
   const data = {
@@ -162,7 +168,7 @@ export async function buildTournamentAsset(snapshot, keyDocument) {
     "held-on": tournament["held-on"],
     revision: tournament.revision,
     "public-data": buildPublicData(snapshot),
-    "private-data": await encryptJson(buildPrivateData(snapshot), keyDocument),
+    "private-data": encrypted,
   };
 
   return { path, data };

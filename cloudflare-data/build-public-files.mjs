@@ -1,5 +1,5 @@
 import { validateSnapshot } from "./validate.mjs";
-import { buildTournamentAsset as createTournamentAsset, buildTournamentIndexEntry } from "../packages/shared/src/tournament-asset.mjs";
+import { buildTournamentAsset as createTournamentAsset, buildTournamentIndexEntry, assembleTournamentAsset, buildPrivateData } from "../packages/shared/src/tournament-asset.mjs";
 
 export { buildTournamentIndexEntry };
 
@@ -7,6 +7,64 @@ export { buildTournamentIndexEntry };
 export async function buildTournamentAsset(snapshot, keyDocument) {
   validateSnapshot(snapshot);
   return createTournamentAsset(snapshot, keyDocument);
+}
+
+
+/** JSONのキー順によらず比較します。数値の再計算や補正はしません。 */
+function canonicalJson(value) {
+  if (Array.isArray(value)) return value.map(canonicalJson);
+  if (!!value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalJson(value[key])]));
+  }
+  return value;
+}
+
+function sameJson(left, right) {
+  return JSON.stringify(canonicalJson(left)) === JSON.stringify(canonicalJson(right));
+}
+
+/**
+ * ブラウザで生成された大会ファイルを、確定対象の原本と対応付けます。
+ * 公開フィールドの追加・改変と、別大会の暗号文の流用を防止します。
+ * レーティングや統計の計算結果そのものは検証・再計算しません。
+ */
+export async function acceptPreparedTournamentAsset(snapshot, keyDocument, text) {
+  validateSnapshot(snapshot);
+  const isValidText = typeof text === "string" && !!text.length
+    && new TextEncoder().encode(text).byteLength <= 25 * 1024 * 1024;
+  if (!isValidText) throw new Error("公開大会JSONの形式が不正です。");
+
+  const supplied = JSON.parse(text);
+  const encrypted = supplied?.["private-data"];
+  const keyId = keyDocument?.["active-key-id"];
+  const encodedKey = keyDocument?.keys?.[keyId];
+  const hasEnvelope = !!keyId && !!encodedKey && encrypted?.["key-id"] === keyId
+    && typeof encrypted.iv === "string" && typeof encrypted.ciphertext === "string";
+  if (!hasEnvelope) throw new Error("公開大会JSONの暗号化形式が不正です。");
+
+  // 暗号化領域に追加された平文フィールドも許可しません。
+  const envelope = { "key-id": keyId, iv: encrypted.iv, ciphertext: encrypted.ciphertext };
+  const expected = assembleTournamentAsset(snapshot, envelope);
+  if (!sameJson(supplied, expected.data)) throw new Error("公開大会JSONの公開項目が一致しません。");
+
+  // AES-GCMで認証し、管理者権限情報や試合結果が確定対象原本と対応することを確認します。
+  // 計算済みレートの数学的妥当性を検証する処理ではありません。
+  const decode = value => Uint8Array.from(atob(value), character => character.charCodeAt(0));
+  const rawKey = decode(encodedKey);
+  const iv = decode(encrypted.iv);
+  const ciphertext = decode(encrypted.ciphertext);
+  if (rawKey.length !== 32 || iv.length !== 12 || ciphertext.length < 16) {
+    throw new Error("公開大会JSONの暗号化形式が不正です。");
+  }
+  const key = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["decrypt"]);
+  const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+  const decoded = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plaintext));
+  if (!sameJson(decoded, buildPrivateData(snapshot))) {
+    throw new Error("公開大会JSONの非公開項目が一致しません。");
+  }
+
+  // 元の文字列を保持することで、ブラウザで計算済みのハッシュと一致させます。
+  return { path: expected.path, data: supplied, text };
 }
 
 /**

@@ -65,8 +65,10 @@ describe("workspaceWorkerClient", () => {
 
   it("公開JSON生成をWorkerへ依頼し、結果受信後に終了する", async () => {
     vi.stubGlobal("Worker", FakeWorker);
-    const data = { tournaments: [], files: { "/data/notices.json": "{}" },
-      keyDocument: { "active-key-id": "test", keys: {} } } as Parameters<typeof buildPublicationAssetsInWorker>[0];
+    const data: Parameters<typeof buildPublicationAssetsInWorker>[0] = {
+      tournaments: [], files: { "/data/notices.json": "{}" },
+      keyDocument: { "active-key-id": "test", keys: {}, "updated-at": "" },
+    };
     const promise = buildPublicationAssetsInWorker(data);
     const worker = FakeWorker.instances[0];
     expect(worker.messages[0]).toEqual({ type: "build-publication-assets", data });
