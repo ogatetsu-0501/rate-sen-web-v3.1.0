@@ -1,11 +1,11 @@
-import { validateSnapshot } from "./validate.mjs";
+import { validateSnapshot, validateTournamentSnapshot } from "./validate.mjs";
 import { buildTournamentAsset as createTournamentAsset, buildTournamentIndexEntry, assembleTournamentAsset, buildPrivateData } from "../packages/shared/src/tournament-asset.mjs";
 
 export { buildTournamentIndexEntry };
 
 /** サーバー側では保存形式を確認し、ブラウザと同じ共通処理で公開JSONを作ります。 */
 export async function buildTournamentAsset(snapshot, keyDocument) {
-  validateSnapshot(snapshot);
+  validateTournamentSnapshot(snapshot);
   return createTournamentAsset(snapshot, keyDocument);
 }
 
@@ -29,7 +29,7 @@ function sameJson(left, right) {
  * レーティングや統計の計算結果そのものは検証・再計算しません。
  */
 export async function acceptPreparedTournamentAsset(snapshot, keyDocument, text) {
-  validateSnapshot(snapshot);
+  validateTournamentSnapshot(snapshot);
   const isValidText = typeof text === "string" && !!text.length
     && new TextEncoder().encode(text).byteLength <= 25 * 1024 * 1024;
   if (!isValidText) throw new Error("公開大会JSONの形式が不正です。");

@@ -119,6 +119,9 @@ test("通常管理者の計算値をそのまま確定し先頭大会と他大�
   }
   const later = objects.get("preview/snapshots/" + next["snapshot-ids"][2] + ".json").snapshot;
   assert.deepEqual(later.matches, originals[2].matches);
+  assert.equal(later.version, 2);
+  assert.equal(Object.hasOwn(later, "rating-state"), false);
+  assert.equal(Object.hasOwn(later, "statistics"), false);
   assert.equal(later.tournament.revision, 1);
   assert.equal(later.tournament["owner-uid"], "other");
   assert.equal(later.tournament["public-ratings"][0].rating, 1888.123456789);
@@ -720,4 +723,31 @@ test("旧候補の新ブラウザは全大会の統計入力を生成して移�
   const next = await hydrateDomainCandidate(bucket, objects.get(objects.get(currentKey)["candidate-key"]));
   assert.equal(next["snapshot-catalog"].length, 3);
   assert.equal(next["snapshot-catalog"].every(item => !!item["statistics-input"]), true);
+});
+
+
+test("旧版と大会専用版の混在候補から次回の大会更新を実行できる", async () => {
+  const { bucket, objects, base, originals, proposal } = setup();
+  const input = await inputFor(bucket);
+  await stageTournamentPublication(bucket, admin, proposalId, input, loadKey);
+  const head = objects.get(currentKey);
+  const next = await hydrateDomainCandidate(bucket, objects.get(head["candidate-key"]));
+  const preserved = objects.get("preview/snapshots/" + next["snapshot-ids"][0] + ".json").snapshot;
+  const updated = objects.get("preview/snapshots/" + next["snapshot-ids"][1] + ".json").snapshot;
+  assert.equal(preserved.version, 1);
+  assert.equal(updated.version, 2);
+  assert.equal(Object.hasOwn(updated, "rating-state"), false);
+  assert.equal(Object.hasOwn(updated, "statistics"), false);
+  // 次回公開の基準を模擬し、既存原本と新原本の両方を読めることを確認します。
+  objects.set(currentKey, { ...head, status: "published", "published-revision": 2, "proposal-id": null });
+  proposal["expected-revision"] = 2;
+  proposal["expected-tournament-revision"] = 2;
+  proposal.tournament.revision = 3;
+  const scope = await loadScopedPublicationInput(bucket, admin, proposalId, { requireCalculationBase: true, compact: true, browserStatistics: true });
+  assert.equal(scope.revision, 2);
+  assert.deepEqual(scope["recalculated-tournament-ids"], ["event-1", "event-2"]);
+  const nextInput = await inputFor(bucket);
+  await stageTournamentPublication(bucket, admin, proposalId, nextInput, loadKey);
+  assert.equal(objects.get(currentKey).revision, 3);
+  assert.deepEqual(objects.get("preview/snapshots/" + base["snapshot-ids"][0] + ".json").snapshot, originals[0]);
 });

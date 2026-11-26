@@ -2,7 +2,7 @@ import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { readPublicationHead, PublicationConflictError } from "./publication-store.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
 import { readTournamentProposal, assertTournamentProposalBase, assertTournamentRecoveryBase } from "./tournament-proposals.mjs";
-import { validateSnapshot } from "./validate.mjs";
+import { validateTournamentSnapshot } from "./validate.mjs";
 import { collectTournamentStatisticsInput } from "../packages/shared/src/statistics-input.mjs";
 import { planStatisticsUpdate } from "./statistics-delta.mjs";
 import { hasCompleteStatisticsInputs, matchesSnapshotCatalog, readSnapshotCatalog } from "./snapshot-catalog.mjs";
@@ -39,7 +39,7 @@ async function loadTrustedCatalog(bucket, head, scopedContext) {
     const object = await bucket.get("preview/snapshots/" + id + ".json");
     if (!object) throw new PublicationRequestError("大会原本がありません。", 503);
     const { snapshot } = await object.json();
-    validateSnapshot(snapshot);
+    validateTournamentSnapshot(snapshot);
     const tournament = snapshot.tournament;
     const tournamentId = tournament["tournament-id"];
     const entry = entries.get(tournamentId);

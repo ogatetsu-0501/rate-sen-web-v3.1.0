@@ -2,6 +2,7 @@ import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { validateRatingHistory } from "./rating-history.mjs";
 import { buildPreviewPublicCatalog } from "./build-public-files.mjs";
 import { snapshotCatalogEntry } from "./snapshot-catalog.mjs";
+import { validateSnapshot } from "./validate.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
 
 const SNAPSHOT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -50,6 +51,12 @@ async function loadSnapshots(bucket, ids, admin) {
     const record = await object.json();
     if (record["saved-by-uid"] !== admin.uid) {
       throw new PublicationRequestError("自分が保存した公開候補だけを指定してください。", 403);
+    }
+    // 全体公開の旧APIは全体計算結果付きの入力専用です。大会原本だけのIDは受理しません。
+    try {
+      validateSnapshot(record.snapshot);
+    } catch {
+      throw new PublicationRequestError("全体公開用の計算済みスナップショットを保存してください。");
     }
     snapshots.push(record.snapshot);
   }

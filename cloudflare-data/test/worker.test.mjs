@@ -258,3 +258,22 @@ test("存在しない大会申請の計算入力は取得できない", async ()
     assert.equal(storage.saved.size, 0);
   } finally { storage.restore(); }
 });
+
+
+test("大会専用原本を取得できるが、存在しない全体統計は返さない", async () => {
+  const storage = mockEnvironment("super-admin");
+  try {
+    const id = "00000000-0000-4000-8000-000000000001";
+    const snapshot = { version: 2, tournament: fixture.tournament, matches: fixture.matches };
+    storage.saved.set("preview/snapshots/" + id + ".json", JSON.stringify({ "saved-by-uid": "test-admin", snapshot }));
+    const base = "https://preview.workers.dev/api/preview/snapshots/" + id;
+    const headers = { authorization: "Bearer " + makeToken() };
+    const response = await worker.fetch(new Request(base, { headers }), storage.env);
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).snapshot, snapshot);
+    const statistics = await worker.fetch(new Request(base + "/statistics", { headers }), storage.env);
+    assert.equal(statistics.status, 404);
+  } finally {
+    storage.restore();
+  }
+});

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildPreviewStatistics, validateSnapshot } from "../validate.mjs";
+import { buildPreviewStatistics, validateSnapshot, validateTournamentSnapshot } from "../validate.mjs";
 
 /** 本番の選手情報を使わず、保存形式と集計JSONの互換性を確認します。 */
 function fixture() {
@@ -71,4 +71,16 @@ test("大きすぎるスナップショットは拒否する", () => {
   const data = fixture();
   data.tournament["tournament-name"] = "あ".repeat(800_000);
   assert.throws(() => validateSnapshot(data), /2MiB/);
+});
+
+
+test("大会専用版は全体レート・統計なしで保存でき、旧版も読み取れる", () => {
+  const legacy = fixture();
+  const slim = { version: 2, tournament: legacy.tournament, matches: legacy.matches };
+  assert.deepEqual(JSON.parse(validateTournamentSnapshot(slim)), slim);
+  assert.deepEqual(JSON.parse(validateTournamentSnapshot(legacy)), legacy);
+  assert.throws(() => validateSnapshot(slim), /不足/);
+  assert.throws(() => validateTournamentSnapshot({ ...slim, statistics: legacy.statistics }), /保存項目/);
+  assert.throws(() => validateTournamentSnapshot({ ...slim, version: 3 }), /不足/);
+  assert.throws(() => validateTournamentSnapshot({ ...slim, matches: [{ ...slim.matches[0], "player-2-management-id": "9999" }] }), /参加者/);
 });

@@ -101,7 +101,10 @@ async function readPreview(request, env, admin, id, statisticsOnly) {
     return respond(request, env, { error: "閲覧権限がありません。" }, 403);
   }
   if (statisticsOnly) {
-    // 統計は元データに再計算を加えず、管理者端末の結果を返します。
+    // 大会専用原本は全体統計を持ちません。別版の統計を混ぜて返すことも禁止します。
+    if (record.snapshot?.version === 2) {
+      return respond(request, env, { error: "大会専用原本に全体統計は保存されていません。公開候補の統計を確認してください。" }, 404);
+    }
     return respond(request, env, JSON.parse(buildPreviewStatistics(record.snapshot)));
   }
   return respond(request, env, record);

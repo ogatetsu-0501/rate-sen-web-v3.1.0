@@ -16,19 +16,25 @@ function isString(value) {
  * 登録内容を表示専用の計算結果へ変換せず、必要な構造だけ確認します。
  * 不正なデータをR2に確定しないための最初の境界です。
  */
-export function validateSnapshot(value) {
+function validateSnapshotData(value, allowTournamentOnly) {
   if (!isRecord(value)) {
     throw new Error("スナップショットはJSONオブジェクトで指定してください。");
   }
 
-  const isValidVersion = value.version === 1;
+  const isTournamentOnly = allowTournamentOnly && value.version === 2;
+  const isValidVersion = value.version === 1 || isTournamentOnly;
   const hasTournament = isRecord(value.tournament);
   const hasMatches = Array.isArray(value.matches);
   const hasRatings = isRecord(value["rating-state"]);
   const hasStatistics = isRecord(value.statistics);
-
-  if (!isValidVersion || !hasTournament || !hasMatches || !hasRatings || !hasStatistics) {
+  const hasGlobalResults = hasRatings && hasStatistics;
+  if (!isValidVersion || !hasTournament || !hasMatches || (!isTournamentOnly && !hasGlobalResults)) {
     throw new Error("version/tournament/matches/rating-state/statisticsが不足しています。");
+  }
+  // 新原本には大会固有のデータだけを保存します。全体データの再混入も拒否します。
+  const tournamentFields = new Set(["version", "tournament", "matches", "match-rating-basis", "rating-changes-by-match"]);
+  if (isTournamentOnly && Object.keys(value).some(key => !tournamentFields.has(key))) {
+    throw new Error("大会原本の保存項目を確認してください。");
   }
 
   const tournament = value.tournament;
@@ -43,12 +49,15 @@ export function validateSnapshot(value) {
     throw new Error("確定済み大会のID・名称・日付・参加者・リビジョンを確認してください。");
   }
 
-  const hasPlayerStates = isRecord(value["rating-state"].players);
-  const hasStatPeriods = Array.isArray(value.statistics.tournaments)
-    && Array.isArray(value.statistics.months)
-    && isRecord(value.statistics.cumulative);
-  if (!hasPlayerStates || !hasStatPeriods) {
-    throw new Error("管理者端末の計算済みレート・統計が不足しています。");
+  // 旧全体公開の入力契約は維持します。大会専用原本には全体計算結果を要求しません。
+  if (!isTournamentOnly) {
+    const hasPlayerStates = isRecord(value["rating-state"].players);
+    const hasStatPeriods = Array.isArray(value.statistics.tournaments)
+      && Array.isArray(value.statistics.months)
+      && isRecord(value.statistics.cumulative);
+    if (!hasPlayerStates || !hasStatPeriods) {
+      throw new Error("管理者端末の計算済みレート・統計が不足しています。");
+    }
   }
 
   const participantIds = new Set(tournament["participant-ids"]);
@@ -71,6 +80,16 @@ export function validateSnapshot(value) {
     throw new Error("スナップショットが2MiBを超えています。");
   }
   return text;
+}
+
+/** 旧全体公開用の保存APIは従来の入力だけを受け付けます。 */
+export function validateSnapshot(value) {
+  return validateSnapshotData(value, false);
+}
+
+/** 通常公開の原本読み書きは旧版・大会専用版の両方を受け付けます。 */
+export function validateTournamentSnapshot(value) {
+  return validateSnapshotData(value, true);
 }
 
 /** 公開データにはR2の管理用情報を混入させません。 */

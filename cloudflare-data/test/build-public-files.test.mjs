@@ -226,3 +226,16 @@ test("破損した暗号文は採用しない", async () => {
   data["private-data"].ciphertext = bytes.toString("base64");
   await assert.rejects(() => acceptPreparedTournamentAsset(snapshot, keys, JSON.stringify(data)));
 });
+
+
+test("大会専用原本からの公開アセットは旧原本のアセットと同じ公開・非公開内容になる", async () => {
+  const { statistics, "rating-state": ratingState, ...local } = snapshot;
+  const slim = { ...local, version: 2 };
+  const asset = await buildTournamentAsset(snapshot, keys);
+  const verified = await acceptPreparedTournamentAsset(slim, keys, JSON.stringify(asset.data));
+  assert.equal(verified.path, asset.path);
+  assert.deepEqual(verified.data, asset.data);
+  const next = await buildTournamentAsset(slim, keys);
+  assert.deepEqual(next.data["public-data"], asset.data["public-data"]);
+  await acceptPreparedTournamentAsset(snapshot, keys, JSON.stringify(next.data));
+});

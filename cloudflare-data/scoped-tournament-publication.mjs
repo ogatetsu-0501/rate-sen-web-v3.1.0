@@ -6,7 +6,7 @@ import { readPublicationHead, stagePublication, PublicationConflictError } from 
 import { PublicationRequestError } from "./publication-api.mjs";
 import { validStates } from "./rating-history.mjs";
 import { buildTournamentAsset, buildTournamentIndexEntry, acceptPreparedTournamentAsset } from "./build-public-files.mjs";
-import { validateSnapshot } from "./validate.mjs";
+import { validateTournamentSnapshot } from "./validate.mjs";
 import { snapshotCatalogEntry, validateBrowserStatisticsInput } from "./snapshot-catalog.mjs";
 import { resolveStatisticsUpdate } from "./statistics-delta.mjs";
 
@@ -216,16 +216,15 @@ async function stageLockedTournamentPublication(bucket, admin, proposalId, input
 
     // 後続大会は信頼済み原本の派生レートだけを更新します。
     const snapshot = {
-      version: 1,
+      version: 2,
       tournament: { ...bundle.tournament, "public-ratings": update["public-ratings"] },
       matches: bundle.matches,
       ...(update["match-rating-basis"]
         ? { "match-rating-basis": update["match-rating-basis"] }
         : { "rating-changes-by-match": update["rating-changes-by-match"] }),
-      "rating-state": nextRatingState,
-      statistics,
     };
-    const serialized = validateSnapshot(snapshot);
+    // 全体のレート・統計は公開候補だけに保存し、大会原本には複製しません。
+    const serialized = validateTournamentSnapshot(snapshot);
     const publicSnapshot = {
       ...snapshot, tournament: {
         ...snapshot.tournament, "public-ratings": update["public-ratings"].filter(rating => visibleIds.has(rating["player-id"])),
