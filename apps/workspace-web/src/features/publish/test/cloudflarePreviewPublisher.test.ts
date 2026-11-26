@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { commitScopedTournament, saveCloudflarePreviewSnapshots, stageCloudflarePreviewPublication, loadCloudflarePreviewDeploymentStatus, deployCloudflarePreviewPublication } from "@workspace/lib/cloudflarePreviewPublisher";
+import { stageScopedMasterPublication, commitScopedTournament, saveCloudflarePreviewSnapshots, stageCloudflarePreviewPublication, loadCloudflarePreviewDeploymentStatus, deployCloudflarePreviewPublication } from "@workspace/lib/cloudflarePreviewPublisher";
 import type { CloudflarePreviewPublicationInput, CloudflarePreviewSnapshot, ScopedTournamentCommitInput } from "../types";
 
 /** テスト専用の最小データ。Worker側の完全な検証は別のNodeテストで実施します。 */
@@ -178,5 +178,30 @@ describe("系統別の先行公開後の大会確定", () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(result)));
     await expect(commitScopedTournament("https://preview.example.workers.dev", "token",
       "00000000-0000-4000-8000-000000000001", input)).resolves.toEqual(result);
+  });
+});
+
+describe("独立マスター公開API", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const base = "https://preview.example.workers.dev";
+  const token = "00000000-0000-4000-8000-000000000099";
+  const input = { kind: "part-add" as const, "expected-revision": 3, "draft-token": token, additions: [{ "type-id": "Bl", name: "追加" }] };
+  it("固定APIに下書きトークンを送信し確定と配信完了を区別する", async () => {
+    const mock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ revision: 4, status: "staged" }, { status: 201 }))
+      .mockResolvedValueOnce(Response.json({ revision: 4, status: "published", "published-revision": 4 }));
+    vi.stubGlobal("fetch", mock);
+    await expect(stageScopedMasterPublication(base, "token", input)).resolves.toEqual({ revision: 4, status: "staged", "published-revision": 3 });
+    await expect(stageScopedMasterPublication(base, "token", input)).resolves.toEqual({ revision: 4, status: "published", "published-revision": 4 });
+    expect(mock.mock.calls[0]?.[0]).toBe(base + "/api/preview/publications/parts/additions");
+    expect(JSON.parse(String(mock.mock.calls[0]?.[1]?.body))).toEqual({ "expected-revision": 3, "draft-token": token, additions: input.additions });
+    expect(mock.mock.calls[1]?.[1]?.body).toBe(mock.mock.calls[0]?.[1]?.body);
+  });
+  it("異なるリビジョンと不正トークンを拒否する", async () => {
+    const mock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ revision: 5, status: "staged" }));
+    vi.stubGlobal("fetch", mock);
+    await expect(stageScopedMasterPublication(base, "token", input)).rejects.toThrow("応答が不正");
+    await expect(stageScopedMasterPublication(base, "token", { ...input, "draft-token": "" })).rejects.toThrow("一時保存トークン");
+    expect(mock).toHaveBeenCalledTimes(1);
   });
 });

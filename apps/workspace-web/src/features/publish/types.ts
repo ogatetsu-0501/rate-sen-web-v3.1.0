@@ -91,3 +91,14 @@ export interface ScopedTournamentCommitInput {
 }
 
 export type ScopedTournamentCommitResult = Pick<CloudflarePreviewDeploymentStatus, "revision" | "status" | "published-revision">;
+
+/** マスター公開は保存済み下書きのトークンを使い、再送でも同じ候補を参照します。 */
+export type ScopedMasterPublicationRequest = {
+  "expected-revision": number;
+  "draft-token": string;
+} & (
+  | { kind: "player-add" | "player-display-update"; "player-id": string }
+  | { kind: "part-add"; additions: Pick<import("@shared/types").PartEntry, "type-id" | "name">[] }
+  | { kind: "notice-update"; "notice-id": string; notice: Pick<import("@shared/types").NoticeEntry, "published-on" | "title" | "url"> | null }
+);
+export type ScopedMasterPublicationResult = ScopedTournamentCommitResult;

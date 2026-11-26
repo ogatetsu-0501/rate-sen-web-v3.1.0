@@ -1,3 +1,4 @@
+import { masterDraftContext, findMasterPublicationReceipt } from "./master-publication-receipt.mjs";
 import { withPublicationDomainLock } from "./publication-domain-locks.mjs";
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "./publication-api.mjs";
@@ -51,12 +52,15 @@ export async function stageNoticePublication(bucket, admin, input) {
     && typeof id === "string" && ID_PATTERN.test(id)
     && Object.hasOwn(input, "notice");
   if (!isValid) throw new PublicationRequestError("お知らせIDまたは基準公開リビジョンが不正です。");
+  const draftContext = masterDraftContext(input, id);
+  const receipt = await findMasterPublicationReceipt(bucket, admin, input, draftContext);
+  if (receipt) return receipt;
   return withPublicationDomainLock(bucket, "notice-update", admin.uid, expected, lock =>
-    stageLockedNoticePublication(bucket, admin, expected, id, notice, lock));
+    stageLockedNoticePublication(bucket, admin, expected, id, notice, lock, draftContext));
 }
 
 /** お知らせの系統だけをロックし、確定直前に基準を再確認します。 */
-async function stageLockedNoticePublication(bucket, admin, expected, id, notice, lock) {
+async function stageLockedNoticePublication(bucket, admin, expected, id, notice, lock, draftContext) {
   const head = await readPublicationHead(bucket);
   const isPublishedBase = head.status === "published" && head.record?.["published-revision"] === head.revision;
   if (!isPublishedBase || head.revision !== expected) throw new PublicationConflictError();
@@ -96,6 +100,6 @@ async function stageLockedNoticePublication(bucket, admin, expected, id, notice,
     "rating-replay-history": candidate["rating-replay-history"],
     "updated-domains": ["notices"],
     "publication-lock": lock,
-    "scoped-publisher-uid": admin.uid,
+    "scoped-publisher-uid": admin.uid, ...draftContext,
   });
 }

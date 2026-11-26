@@ -263,3 +263,38 @@ export async function commitScopedTournament(
   if (!isValid) throw new Error("大会確定の応答が不正です。");
   return result;
 }
+
+// 操作種別を固定APIへ割り当て、任意URLには送信しません。
+const MASTER_PUBLICATION_PATHS = {
+  "player-add": "/api/preview/publications/players/additions",
+  "player-display-update": "/api/preview/publications/players/display",
+  "part-add": "/api/preview/publications/parts/additions",
+  "notice-update": "/api/preview/publications/notices",
+} as const;
+
+/** 下書き単位の独立公開を確定し、通信失敗時も同一トークンで再送します。 */
+export async function stageScopedMasterPublication(
+  apiBaseUrl: string, idToken: string,
+  input: import("@workspace/features/publish/types").ScopedMasterPublicationRequest,
+): Promise<import("@workspace/features/publish/types").ScopedMasterPublicationResult> {
+  const base = validateConnection(apiBaseUrl, idToken);
+  const { kind, ...payload } = input;
+  const revision = input["expected-revision"];
+  const validRevision = Number.isSafeInteger(revision) && revision >= 1;
+  const validToken = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(input["draft-token"]);
+  if (!validRevision || !validToken) throw new Error("公開基準または一時保存トークンが不正です。");
+  const response = await fetch(base + MASTER_PUBLICATION_PATHS[kind], {
+    method: "POST", headers: { authorization: `Bearer ${idToken}`, "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) throw new Error(`マスター公開の確定に失敗しました (HTTP ${response.status})。`);
+  const result = await response.json();
+  const validResult = result.revision === revision + 1
+    && ["staged", "publishing", "published", "failed", "activation-uncertain"].includes(result.status);
+  if (!validResult) throw new Error("マスター公開の応答が不正です。");
+  // 初回の確定応答にはpublished-revisionがないため、基準版を使用します。
+  const published = result["published-revision"] ?? revision;
+  if (published !== revision && published !== result.revision) throw new Error("配信済み番号が不正です。");
+  if (result.status === "published" && published !== result.revision) throw new Error("配信完了を確認できません。");
+  return { revision: result.revision, status: result.status, "published-revision": published };
+}

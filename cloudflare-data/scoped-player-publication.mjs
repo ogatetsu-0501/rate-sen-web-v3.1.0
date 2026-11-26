@@ -1,3 +1,4 @@
+import { masterDraftContext, findMasterPublicationReceipt } from "./master-publication-receipt.mjs";
 import { createInitialRatingState } from "../packages/shared/src/initial-rating-state.mjs";
 import { validStates } from "./rating-history.mjs";
 import { publicPlayerName } from "../packages/shared/src/public-player-name.mjs";
@@ -50,8 +51,12 @@ async function stagePlayerPublication(bucket, admin, input, loadPlayer, isAdditi
   const id = input?.["player-id"];
   const isValid = Number.isSafeInteger(expected) && expected >= 1
     && typeof id === "string" && ID_PATTERN.test(id)
-    && Object.keys(input).length === 2;
+    && Object.keys(input).every(key => ["expected-revision", "player-id", "draft-token"].includes(key));
   if (!isValid) throw new PublicationRequestError("選手IDまたは基準公開番号が不正です。");
+
+  const draftContext = masterDraftContext(input, id);
+  const receipt = await findMasterPublicationReceipt(bucket, admin, input, draftContext);
+  if (receipt) return receipt;
 
   const operation = isAddition ? "player-add" : "player-display-update";
   return withPublicationDomainLock(bucket, operation, admin.uid, expected, async lock => {
@@ -116,7 +121,7 @@ async function stagePlayerPublication(bucket, admin, input, loadPlayer, isAdditi
       "rating-replay-history": candidate["rating-replay-history"],
       "updated-domains": ["players"],
       ...(isAddition ? { "added-player-id": id } : { "players-display-only": true }),
-      "publication-lock": lock, "scoped-publisher-uid": admin.uid,
+      "publication-lock": lock, "scoped-publisher-uid": admin.uid, ...draftContext,
     });
   });
 }

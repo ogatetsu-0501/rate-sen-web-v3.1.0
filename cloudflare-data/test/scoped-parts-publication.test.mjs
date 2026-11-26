@@ -90,3 +90,26 @@ test("権限・旧基準・重複名・既存項目変更・未知種類を拒�
   assert.equal(head.revision, 1);
   assert.deepEqual(head["domain-locks"], {});
 });
+
+test("下書きトークンの再送でパーツを二重追加せず、他人の記録は返さない", async () => {
+  const { bucket, objects } = await setup();
+  const token = "00000000-0000-4000-8000-000000000099";
+  const input = { "expected-revision": 1, additions: [addition], "draft-token": token };
+  const first = await stagePartAdditions(bucket, admin, input);
+  const count = objects.size;
+  assert.deepEqual(await stagePartAdditions(bucket, admin, input), { revision: 2, status: "staged", "published-revision": 1 });
+  assert.equal(objects.size, count);
+  await assert.rejects(() => stagePartAdditions(bucket, { uid: "another", role: "super-admin" }, input), { name: "PublicationConflictError" });
+  const current = JSON.parse(objects.get(HEAD));
+  assert.equal(current["draft-token"], token);
+  assert.equal(current["draft-target-id"], "master");
+
+  // 別の系統の公開後も本人の配信記録を利用できます。
+  const next = { ...current, revision: 3, status: "published", "published-revision": 3,
+    "scoped-publisher-uid": "another", "draft-token": "other",
+    "published-draft-receipts": { [admin.uid]: { revision: first.revision, "draft-token": token, "draft-target-id": "master" } } };
+  await bucket.put(HEAD, JSON.stringify(next));
+  assert.deepEqual(await stagePartAdditions(bucket, admin, input), { revision: 2, status: "published", "published-revision": 2 });
+  assert.equal(objects.size, count);
+  await assert.rejects(() => stagePartAdditions(bucket, admin, { ...input, "draft-token": "invalid" }), { status: 400 });
+});

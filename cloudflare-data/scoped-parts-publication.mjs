@@ -1,3 +1,4 @@
+import { masterDraftContext, findMasterPublicationReceipt } from "./master-publication-receipt.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "./publication-api.mjs";
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { withPublicationDomainLock } from "./publication-domain-locks.mjs";
@@ -87,6 +88,10 @@ export async function stagePartAdditions(bucket, admin, input) {
     && Array.isArray(additions) && !!additions.length && additions.length <= MAX_ADDITIONS;
   if (!isValid) throw new PublicationRequestError("追加パーツまたは基準公開番号が不正です。");
 
+  const draftContext = masterDraftContext(input, "master");
+  const receipt = await findMasterPublicationReceipt(bucket, admin, input, draftContext);
+  if (receipt) return receipt;
+
   return withPublicationDomainLock(bucket, "part-add", admin.uid, expected, async lock => {
     const head = await readPublicationHead(bucket);
     if (head.revision !== expected || head.status !== "published") throw new PublicationConflictError();
@@ -116,6 +121,7 @@ export async function stagePartAdditions(bucket, admin, input) {
       "parts-additions-only": true,
       "publication-lock": lock,
       "scoped-publisher-uid": admin.uid,
+      ...draftContext,
     });
   });
 }
