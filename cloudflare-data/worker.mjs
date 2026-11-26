@@ -7,6 +7,7 @@ import { saveTournamentProposal, readTournamentProposal } from "./tournament-pro
 import { loadScopedPublicationInput } from "./scoped-publication.mjs";
 import { stageTournamentPublication } from "./scoped-tournament-publication.mjs";
 import { stageNoticePublication } from "./scoped-notice-publication.mjs";
+import { stagePartAdditions } from "./scoped-parts-publication.mjs";
 import { assertScopedDeploymentAccess, deployPublication, publicDeploymentStatus } from "./publication-deployment.mjs";
 
 /**
@@ -166,6 +167,16 @@ export default {
           return respond(request, env, { error: "お知らせの公開リクエストが大きすぎます。" }, 413);
         }
         const result = await stageNoticePublication(env.TOURNAMENT_R2, admin, JSON.parse(source));
+        return respond(request, env, result, 201);
+      }
+      // 純粋なパーツ追加だけを独立した公開候補へ反映します。
+      if (url.pathname === "/api/preview/publications/parts/additions" && request.method === "POST") {
+        assertGlobalPublisher(admin);
+        const source = await request.text();
+        if (new TextEncoder().encode(source).byteLength > 128 * 1024) {
+          return respond(request, env, { error: "パーツの公開リクエストが大きすぎます。" }, 413);
+        }
+        const result = await stagePartAdditions(env.TOURNAMENT_R2, admin, JSON.parse(source));
         return respond(request, env, result, 201);
       }
       // 実配信は設定済みのプレビュー環境でのみ明示的に実行します。

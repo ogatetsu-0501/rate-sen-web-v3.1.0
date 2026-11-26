@@ -1,3 +1,4 @@
+import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { validateRatingHistory } from "./rating-history.mjs";
 import { buildPreviewPublicCatalog } from "./build-public-files.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
@@ -102,7 +103,7 @@ export async function preparePublication(bucket, admin, payload, loadKey) {
     if (!previousObject) {
       throw new PublicationRequestError("前回の公開候補を取得できません。", 503);
     }
-    const previous = await previousObject.json();
+    const previous = await hydrateDomainCandidate(bucket, await previousObject.json());
     const previousIndex = JSON.parse(previous.files["/data/tournaments/index.json"]);
     const nextIds = new Set(snapshots.map(snapshot => snapshot.tournament["tournament-id"]));
     if (previousIndex.tournaments.some(entry => !nextIds.has(entry["tournament-id"]))) {
