@@ -1,11 +1,47 @@
+import { collectTournamentStatisticsInput, STATISTICS_REGISTERED_BEY_COUNT } from "../packages/shared/src/statistics-input.mjs";
+
 // 確定済みの原本IDと、再計算範囲・権限判定に必要な最小限の大会情報です。
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const FIELDS = ["tournament-id", "held-on", "created-at", "revision", "participant-ids", "created-by-uid", "owner-uid", "manager-uids"];
 
 /** Workerが検証した大会からのみ生成します。 */
-export function snapshotCatalogEntry(id, tournament) {
-  return { id, tournament: Object.fromEntries(FIELDS.filter(field => Object.hasOwn(tournament, field))
+export function snapshotCatalogEntry(id, tournament, matches) {
+  const entry = { id, tournament: Object.fromEntries(FIELDS.filter(field => Object.hasOwn(tournament, field))
     .map(field => [field, tournament[field]])) };
+  if (Array.isArray(matches)) entry["statistics-input"] = collectTournamentStatisticsInput({ tournament, matches });
+  return entry;
+}
+
+/** 読み込んだ対象原本と、確定済みの要約を比較します。旧形式の比較も維持します。 */
+export function matchesSnapshotCatalog(summary, id, tournament, matches) {
+  const actual = snapshotCatalogEntry(id, tournament, summary["statistics-input"] ? matches : undefined);
+  const isSameTournament = summary.id === actual.id
+    && JSON.stringify(summary.tournament) === JSON.stringify(actual.tournament);
+  return isSameTournament && (!summary["statistics-input"] || !Array.isArray(matches)
+    || JSON.stringify(summary["statistics-input"]) === JSON.stringify(actual["statistics-input"]));
+}
+
+/** 新形式の集計入力の対応・型を検証します。集計内容はWorker生成の確定済み原本を信頼します。 */
+function validStatisticsInput(input, tournament) {
+  if (!input || input.version !== 1 || input["tournament-id"] !== tournament["tournament-id"]
+    || input.revision !== tournament.revision || input["held-on"] !== tournament["held-on"]
+    || input["created-at"] !== tournament["created-at"] || typeof input["tournament-name"] !== "string"
+    || typeof input["finalized-at"] !== "string" || !input["finalized-at"]) return false;
+  const validCount = value => Number.isSafeInteger(value) && value >= 0;
+  const participants = new Set(tournament["participant-ids"].map(id => tournament["tournament-id"] + ":" + id));
+  return validCount(input["participant-entry-count"]) && input["participant-entry-count"] <= participants.size
+    && validCount(input["match-count"]) && Array.isArray(input.entries)
+    && input.entries.length <= input["participant-entry-count"]
+    && new Set(input.entries.map(entry => entry?.key)).size === input.entries.length
+    && input.entries.every(entry => participants.has(entry?.key)
+      && validCount(entry.result?.wins) && validCount(entry.result?.losses)
+      && Array.isArray(entry.beys) && entry.beys.length === STATISTICS_REGISTERED_BEY_COUNT
+      && entry.beys.every(bey => Array.isArray(bey?.parts) && !!bey.parts.length
+        && bey.parts.every(part => typeof part === "string")));
+}
+
+export function hasCompleteStatisticsInputs(catalog) {
+  return !!catalog?.length && catalog.every(entry => !!entry["statistics-input"]);
 }
 
 /** 旧形式は未設定のまま扱い、新形式の破損は黙って無視しません。 */
@@ -30,7 +66,8 @@ export function readSnapshotCatalog(candidate, index) {
         && tournament.revision === asset.revision
         && typeof tournament["created-at"] === "string" && Number.isFinite(Date.parse(tournament["created-at"]))
         && Array.isArray(tournament["participant-ids"])
-        && tournament["participant-ids"].every(value => typeof value === "string");
+        && tournament["participant-ids"].every(value => typeof value === "string")
+        && (!Object.hasOwn(item, "statistics-input") || validStatisticsInput(item["statistics-input"], tournament));
       if (matches) seen.add(id);
       return matches;
     });

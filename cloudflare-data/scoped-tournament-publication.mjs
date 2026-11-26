@@ -244,8 +244,13 @@ async function stageLockedTournamentPublication(bucket, admin, proposalId, input
     }), { httpMetadata: { contentType: "application/json" } });
   }
   // 更新後の大会情報と原本IDを対応させ、次回の全原本再読込を省きます。
-  const tournamentsById = new Map(scope.bundles.map(bundle => [bundle.tournament["tournament-id"], bundle.tournament]));
-  const snapshotCatalog = [...ids].map(([id, snapshotId]) => snapshotCatalogEntry(snapshotId, tournamentsById.get(id)));
+  const bundleById = new Map(scope.bundles.map(bundle => [bundle.tournament["tournament-id"], bundle]));
+  const snapshotCatalog = [...ids].map(([id, snapshotId]) => {
+    const original = originals.get(id);
+    if (!byId.has(id) && original?.summary?.["statistics-input"]) return original.summary;
+    const bundle = bundleById.get(id);
+    return snapshotCatalogEntry(snapshotId, bundle.tournament, bundle.matches);
+  });
   const result = await stagePublication(bucket, scope.revision, files, [...ids.values()], {
     "snapshot-catalog": snapshotCatalog,
     "calculation-players": scope["calculation-players"],

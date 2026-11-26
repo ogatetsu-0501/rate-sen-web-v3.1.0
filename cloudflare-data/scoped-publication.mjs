@@ -3,7 +3,7 @@ import { readPublicationHead, PublicationConflictError } from "./publication-sto
 import { PublicationRequestError } from "./publication-api.mjs";
 import { readTournamentProposal, assertTournamentProposalBase, assertTournamentRecoveryBase } from "./tournament-proposals.mjs";
 import { validateSnapshot } from "./validate.mjs";
-import { readSnapshotCatalog, snapshotCatalogEntry } from "./snapshot-catalog.mjs";
+import { hasCompleteStatisticsInputs, matchesSnapshotCatalog, readSnapshotCatalog } from "./snapshot-catalog.mjs";
 import { ratingHistoryEventKeys, validateRatingHistory } from "./rating-history.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -45,16 +45,18 @@ async function loadTrustedCatalog(bucket, head, commitContext) {
     const asset = JSON.parse(files[entry["asset-path"]]);
     const matchesIndex = asset["tournament-id"] === tournamentId
       && asset["held-on"] === tournament["held-on"] && asset.revision === tournament.revision;
-    const matchesSummary = !summary || JSON.stringify(snapshotCatalogEntry(id, tournament)) === JSON.stringify(summary);
+    const matchesSummary = !summary || matchesSnapshotCatalog(summary, id, tournament, snapshot.matches);
     if (!matchesIndex || !matchesSummary) throw new PublicationRequestError("公開大会のリビジョンまたは原本一覧が一致しません。", 503);
-    return { id, snapshot };
+    return { id, snapshot, summary };
   }
 
   // 確定時は原本一覧から更新範囲を特定し、対象外の原本を再読込しません。
   // 計算入力取得と旧候補は従来どおり全原本を検証します。
-  if (catalog && commitContext) {
+  // 旧一覧の統計入力が不足する場合だけ全原本を読み、新形式へ更新します。
+  if (hasCompleteStatisticsInputs(catalog) && commitContext) {
     for (const entry of catalog) {
-      originals.set(entry.tournament["tournament-id"], { id: entry.id, snapshot: { tournament: entry.tournament, matches: [] } });
+      originals.set(entry.tournament["tournament-id"], { id: entry.id, summary: entry,
+        snapshot: { tournament: entry.tournament, matches: [] } });
     }
     validateRatingHistory(history, [...originals.values()].map(entry => entry.snapshot));
     const { proposal, admin } = commitContext;

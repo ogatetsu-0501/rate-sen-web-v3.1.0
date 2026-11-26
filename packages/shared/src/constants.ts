@@ -35,7 +35,7 @@ export const FINAL_ROUNDS = [
 ] as const;
 
 
-export const TOURNAMENT_BEY_COUNT = 3;
+export { STATISTICS_REGISTERED_BEY_COUNT as TOURNAMENT_BEY_COUNT } from "./statistics-input.mjs";
 export const PRIVATE_DATA_KEY_DOCUMENT_ID = "private-data";
 export const DEFAULT_PRIVATE_DATA_KEY_ID = "private-v1";
 

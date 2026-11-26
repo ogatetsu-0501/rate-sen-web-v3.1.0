@@ -186,6 +186,6 @@ export async function preparePublication(bucket, admin, payload, loadKey) {
   }
   return stagePublication(bucket, expectedRevision, files, ids, {
     "calculation-players": calculationPlayers, "rating-replay-history": history,
-    "snapshot-catalog": snapshots.map((snapshot, index) => snapshotCatalogEntry(ids[index], snapshot.tournament)),
+    "snapshot-catalog": snapshots.map((snapshot, index) => snapshotCatalogEntry(ids[index], snapshot.tournament, snapshot.matches)),
   });
 }

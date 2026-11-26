@@ -2,7 +2,9 @@
  * 大会の生試合を、統計計算に必要な参加者単位の勝敗・ベイ登録へ圧縮します。
  * パーツマスターに依存しないため、パーツ追加・修正後にも再集計できます。
  */
-export function collectTournamentStatisticsInput(bundle, beyCount) {
+export const STATISTICS_REGISTERED_BEY_COUNT = 3;
+
+export function collectTournamentStatisticsInput(bundle, beyCount = STATISTICS_REGISTERED_BEY_COUNT) {
   const tournament = bundle.tournament;
   const isCollected = tournament["collect-bey-data"] !== false;
   const entries = [];
