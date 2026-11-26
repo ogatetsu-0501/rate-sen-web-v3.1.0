@@ -5,10 +5,12 @@ import type {
   RatingState,
   StatisticsTopNSettings,
 } from "@shared/types";
+import type { PublicationAssetsInput, PublicationAssetsResult } from "@shared/publication-assets";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 
 /** UIと管理Workerの間でやり取りする計算指示です。 */
 export type WorkspaceCalculationRequest =
+  | { type: "build-publication-assets"; data: PublicationAssetsInput }
   | {
     type: "recalculate-workspace";
     data: WorkspaceData;
@@ -28,6 +30,7 @@ export type WorkspaceCalculationRequest =
 
 /** 計算が終わったら結果だけを画面側へ返します。 */
 export type WorkspaceCalculationResponse =
+  | { type: "publication-assets-built"; data: PublicationAssetsResult }
   | {
     type: "workspace-recalculated";
     data: WorkspaceData;

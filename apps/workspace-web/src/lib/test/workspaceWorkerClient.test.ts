@@ -3,6 +3,7 @@ import type { PartsData } from "@shared/types";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 import { recalculateWorkspaceData } from "../ratingWorkspace";
 import {
+  buildPublicationAssetsInWorker,
   calculateRatingFallbackInWorker,
   generateStatisticsInWorker,
   recalculateWorkspaceInWorker,
@@ -60,6 +61,19 @@ describe("workspaceWorkerClient", () => {
     const expected = recalculateWorkspaceData(emptyWorkspace);
     expect(actual.tournaments).toEqual(expected.tournaments);
     expect(actual["rating-state"]?.players).toEqual(expected["rating-state"]?.players);
+  });
+
+  it("公開JSON生成をWorkerへ依頼し、結果受信後に終了する", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const data = { tournaments: [], files: { "/data/notices.json": "{}" },
+      keyDocument: { "active-key-id": "test", keys: {} } } as Parameters<typeof buildPublicationAssetsInWorker>[0];
+    const promise = buildPublicationAssetsInWorker(data);
+    const worker = FakeWorker.instances[0];
+    expect(worker.messages[0]).toEqual({ type: "build-publication-assets", data });
+    const result = { files: data.files, manifest: {}, contents: new Map<string, string>() };
+    worker.reply({ type: "publication-assets-built", data: result });
+    expect(await promise).toEqual(result);
+    expect(worker.terminated).toBe(true);
   });
 
   it("統計計算をWorkerへ依頼し、返答後にWorkerを終了する", async () => {

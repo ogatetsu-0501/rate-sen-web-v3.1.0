@@ -5,6 +5,7 @@ import type {
   RatingState,
   StatisticsTopNSettings,
 } from "@shared/types";
+import type { PublicationAssetsInput, PublicationAssetsResult } from "@shared/publication-assets";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 import type {
   WorkspaceCalculationRequest,
@@ -18,6 +19,10 @@ import type {
 async function calculateWithoutWorker(
   request: WorkspaceCalculationRequest,
 ): Promise<WorkspaceCalculationResponse> {
+  if (request.type === "build-publication-assets") {
+    const { buildPublicationAssets } = await import("@shared/publication-assets");
+    return { type: "publication-assets-built", data: await buildPublicationAssets(request.data) };
+  }
   if (request.type === "recalculate-workspace") {
     const { recalculateWorkspaceData } = await import("./ratingWorkspace");
     return { type: "workspace-recalculated", data: recalculateWorkspaceData(request.data) };
@@ -146,4 +151,11 @@ export async function calculateRatingFallbackInWorker(
     throw new Error("レート計算の応答形式が不正です。");
   }
   return result["current-states"];
+}
+
+/** 公開JSONの暗号化とハッシュ生成を管理者ブラウザのWorkerで実行します。 */
+export async function buildPublicationAssetsInWorker(data: PublicationAssetsInput): Promise<PublicationAssetsResult> {
+  const result = await executeWorkspaceWorker({ type: "build-publication-assets", data });
+  if (result.type !== "publication-assets-built") throw new Error("公開ファイル生成の応答形式が不正です。");
+  return result.data;
 }
