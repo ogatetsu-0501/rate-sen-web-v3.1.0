@@ -68,7 +68,11 @@ export function buildPersonalMatchRows(personalData: LoadedPersonalData): Person
           score: ownWon ? 0 : 1,
         }]);
         // 復号済み原本を変更せず、表示値だけを生成します。
-        matchRatingChanges = { [personalData.playerId]: ownChanges[matchId], [opponentId]: opponentChanges[matchId] };
+        // 旧形式の保存精度（小数第1位）に合わせ、表示や集計の値を維持します。
+        matchRatingChanges = {
+          [personalData.playerId]: Math.round(ownChanges[matchId] * 10) / 10,
+          [opponentId]: Math.round(opponentChanges[matchId] * 10) / 10,
+        };
       }
 
       rows.push({

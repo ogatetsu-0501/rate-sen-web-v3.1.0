@@ -65,7 +65,7 @@ describe("personal match rating changes", () => {
     const basis = { "rating-before": 1500, "deviation-before": 100, "rating-after": 1500, "contribution-deviation": 90 };
     privateData["match-rating-basis"] = { a: basis, b: basis };
     const row = buildPersonalMatchRows(data)[0];
-    expect(row.ownRatingChange).toBeGreaterThan(0);
+    expect(row.ownRatingChange).toBe(22.2);
     expect(row.opponentRatingChange).toBeCloseTo(-(row.ownRatingChange ?? 0), 10);
     data.tournaments[0].publicData.matches[0]["is-forfeit"] = true;
     expect(buildPersonalMatchRows(data)[0].ownRatingChange).toBeNull();
