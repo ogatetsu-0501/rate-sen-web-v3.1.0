@@ -5,6 +5,7 @@ import { loadPublishedRatingHistory } from "./rating-history.mjs";
 import { saveAnalysisBatch, loadAnalysisKeys } from "./battle-analysis-storage.mjs";
 import { migrateTournamentSnapshots } from "./migrate-tournament-snapshots.mjs";
 import { prepareR2StaticMigration } from "./static-migration.mjs";
+import { isLegacyPublicationFrozen, readMigrationBase, publishInitialStaticMigration, verifyInitialStaticMigration } from "./static-initial-publication.mjs";
 import { loadBattleMigrationSources, loadFirestoreMigrationBatches } from "./static-battle-migration.mjs";
 import { loadAdminKeyDocument } from "./static-admin-crypto.mjs";
 import { loadMigrationPlayers, readStaticAdminPlayers } from "./static-player-master.mjs";
@@ -146,6 +147,11 @@ export default {
     }
 
     try {
+      // 初回移行用の停止フラグは旧R2 API全体に適用します。旧サイトのFirestore書込み停止は別途必要です。
+      const isNewApi = url.pathname.startsWith("/api/preview/static/") || url.pathname.startsWith("/api/preview/static-migration/");
+      if (isLegacyPublicationFrozen(env) && url.pathname.startsWith("/api/preview/") && !isNewApi) {
+        return respond(request, env, { error: "旧公開経路は停止しています。" }, 409);
+      }
       // 一般利用者の対戦投稿だけを処理します。閲覧は静的JSONから直接取得します。
       // Static Assets版では投稿・配信照合だけをWorkerで処理し、読み取りは静的JSONに限定します。
       const staticBattle = url.pathname === "/api/preview/static/battle-analysis/batches";
@@ -187,23 +193,37 @@ export default {
         return respond(request, env, { error: "APIが見つかりません。" }, 404);
       }
       const { admin, token } = await authenticate(request, env);
-      // 移行確認専用。全件照合・暗号化の検証結果だけを返し、実データは更新しません。
-      if (url.pathname === "/api/preview/static-migration/dry-run" && request.method === "POST") {
+      // 初回移行はスーパー管理者専用。dry-runでは実データを更新しません。
+      const migrationRoute = url.pathname.startsWith("/api/preview/static-migration/");
+      if (migrationRoute && request.method === "POST") {
         assertGlobalPublisher(admin);
         const input = await request.json();
         const revision = input?.["expected-revision"];
-        if (!Number.isSafeInteger(revision) || revision < 1) throw new PublicationRequestError("基準公開リビジョンが不正です。");
+        if (!Number.isSafeInteger(revision) || revision < 1 || revision >= Number.MAX_SAFE_INTEGER) throw new PublicationRequestError("基準公開リビジョンが不正です。");
+        if (url.pathname === "/api/preview/static-migration/verify") {
+          return respond(request, env, await verifyInitialStaticMigration(env, admin, revision));
+        }
         const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
         const adminKeys = loadAdminKeyDocument(env, publicKeys);
-        const result = await prepareR2StaticMigration(env.TOURNAMENT_R2, revision, publicKeys, adminKeys,
+        const loadMigration = sourceRevision => prepareR2StaticMigration(env.TOURNAMENT_R2, sourceRevision, publicKeys, adminKeys,
           () => loadMigrationPlayers(admin, token, env.FIREBASE_PROJECT_ID),
           () => loadBattleMigrationSources(env.BATTLE_ANALYSIS_R2, publicKeys,
-            () => loadFirestoreMigrationBatches(admin, token, env.FIREBASE_PROJECT_ID)));
-        return respond(request, env, { status: "dry-run", revision, "tournament-count": result["tournament-count"],
-          "player-count": result["player-count"], "file-count": Object.keys(result.prepared.manifest).length,
-          "battle-count": result["battle-count"], "battle-event-count": result["battle-event-count"],
-          "battle-source-counts": result["battle-source-counts"], "battle-archive-present": result["battle-archive-present"],
-          "battle-unindexed-count": result["battle-unindexed-count"], "ready-for-cutover": false });
+            () => loadFirestoreMigrationBatches(admin, token, env.FIREBASE_PROJECT_ID)), { targetRevision: sourceRevision + 1 });
+        if (url.pathname === "/api/preview/static-migration/apply") {
+          return respond(request, env, await publishInitialStaticMigration(env, admin, input, loadMigration));
+        }
+        if (url.pathname === "/api/preview/static-migration/dry-run") {
+          const active = await readMigrationBase(env, admin);
+          const result = await loadMigration(revision);
+          return respond(request, env, { status: "dry-run", revision, "target-revision": revision + 1,
+            "expected-active": active, "source-digest": result["source-digest"], "legacy-frozen": isLegacyPublicationFrozen(env),
+            "tournament-count": result["tournament-count"], "player-count": result["player-count"],
+            "file-count": Object.keys(result.prepared.manifest).length, "battle-count": result["battle-count"],
+            "battle-event-count": result["battle-event-count"], "battle-source-counts": result["battle-source-counts"],
+            "battle-archive-present": result["battle-archive-present"], "battle-unindexed-count": result["battle-unindexed-count"],
+            "ready-for-cutover": false });
+        }
+        return respond(request, env, { error: "移行APIが見つかりません。" }, 404);
       }
       if (url.pathname === "/api/preview/static/status" && request.method === "GET") {
         return respond(request, env, await loadStaticPublicationStatus(env, admin));

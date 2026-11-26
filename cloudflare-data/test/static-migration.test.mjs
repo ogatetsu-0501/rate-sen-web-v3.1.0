@@ -158,3 +158,23 @@ test("公開JSON・レート履歴・公開選手の不一致を検出して停�
   leaked.files["/data/players.json"] = JSON.stringify(players);
   await assert.rejects(() => buildStaticMigrationChanges(leaked, load, publicKeys, adminKeys), /選手/);
 });
+
+
+test("移行元ハッシュは暗号化の乱数に依存せず、初回配信は公開番号だけを進める", async () => {
+  const { bucket, master, candidate } = await setup();
+  const loadPlayers = async () => master;
+  const loadBattles = async () => ({ batches: [], counts: { firestore: 0 }, "event-count": 0, "archive-present": {}, "unindexed-count": 0 });
+  const first = await prepareR2StaticMigration(bucket, 7, publicKeys, adminKeys, loadPlayers, loadBattles, { targetRevision: 8 });
+  const second = await prepareR2StaticMigration(bucket, 7, publicKeys, adminKeys, loadPlayers, loadBattles, { targetRevision: 8 });
+  assert.match(first["source-digest"], /^[a-f0-9]{64}$/);
+  assert.equal(first["source-digest"], second["source-digest"]);
+  assert.notEqual(first.prepared["catalog-digest"], second.prepared["catalog-digest"]);
+  assert.equal(JSON.parse(first.changes[indexPath])["publish-revision"], 8);
+  assert.equal(first.changes["/data/rating-state.json"], candidate.files["/data/rating-state.json"]);
+  assert.equal(first.changes["/data/statistics.json"], candidate.files["/data/statistics.json"]);
+  await first.verifySource();
+  master[0]["player-name"] = "変更後の本名";
+  await assert.rejects(() => first.verifySource(), /変更/);
+  const changed = await prepareR2StaticMigration(bucket, 7, publicKeys, adminKeys, loadPlayers, loadBattles, { targetRevision: 8 });
+  assert.notEqual(changed["source-digest"], first["source-digest"]);
+});

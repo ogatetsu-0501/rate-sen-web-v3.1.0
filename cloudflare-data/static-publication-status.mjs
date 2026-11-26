@@ -36,6 +36,8 @@ export async function reserveStaticDraft(env, admin, input, operations) {
   const token = input?.token;
   const valid = Number.isSafeInteger(revision) && revision >= 1 && typeof token === "string" && UUID.test(token);
   if (!valid) throw new PublicationRequestError("公開予約の入力が不正です。");
+  const current = await callPublicationCoordinator(env.PUBLICATION_COORDINATOR, "status");
+  if (!current?.["catalog-digest"]) throw new PublicationRequestError("静的データの移行が完了していません。", 503);
   const state = await reserveStaticPublication(env.PUBLICATION_COORDINATOR, staticDeploymentConfig(env), admin.uid, token, revision, operations);
   if (!state["catalog-digest"] || state.reservation["proposal-digest"]) throw new PublicationRequestError("マスター公開の予約が不正です。", 409);
   return { token, "expires-at": state.reservation["expires-at"] };

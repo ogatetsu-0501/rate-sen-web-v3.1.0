@@ -282,3 +282,14 @@ test("大会専用原本を取得できるが、存在しない全体統計は�
     storage.restore();
   }
 });
+
+
+test("移行凍結中は旧公開・旧詳細対戦APIを停止する", async () => {
+  const env = { STATIC_MIGRATION_FREEZE: "true" };
+  for (const path of ["/api/preview/publications/deploy", "/api/preview/snapshots", "/api/preview/battle-analysis/batches"]) {
+    const result = await worker.fetch(new Request("https://preview.example.com" + path, { method: "POST" }), env);
+    assert.equal(result.status, 409);
+  }
+  const health = await worker.fetch(new Request("https://preview.example.com/api/health"), env);
+  assert.equal(health.status, 200);
+});

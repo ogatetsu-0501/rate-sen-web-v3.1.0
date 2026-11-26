@@ -589,3 +589,11 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - 管理画面のCloudflare経路をStatic Assets専用APIへ接続。固定下書きから計算・確定、マスター事前予約・確定、本人の配信成功記録を使う復旧、実配信照合のみの再試行を使用する。旧R2の申請・deployを呼ばない。Firebase版の動作は維持。管理画面の大会編集権は認可済み原本で復元する。選手の認証連携・Firestore一時保存は維持している。移行完了までこのブランチのCloudflare版を稼働させない。
 
 - 一括移行dry-runに詳細対戦のFirestore/R2 v1・v2・v3統合を追加。v3一覧外の原本も列挙して回収し、同一ID異内容・参照欠落・不正暗号文は停止。件数・シュート数・各ソースの存在/件数を返す。v2実物の形式とキー、Firestore読取り権限は実環境未確認。移行元を凍結する手順と初回配信処理は未実装。
+
+## Static Assets初回配信（実環境未実行）
+- 旧公開Workerの更新を止めるため、初回移行用設定 STATIC_MIGRATION_FREEZE=true を使用する。設定が有効なら旧 /api/preview/ APIを拒否する。移行後も解除しない。旧Firebase版のFirestore投稿、選手編集、旧公開Actions、別Worker/R2直接書き込み、手動Cloudflareデプロイはこの設定では止まらない。運用者が別途停止し、実行中処理の完了を確認すること。並行運用で新旧データを別々に更新することは禁止。
+- Workerのコード更新自体が既存静的ファイルを消す可能性があるため、wrangler deployをそのまま実行しない。既存配信版とデータを退避し、静的ファイルを維持するコード更新手順を確認してから移行する。
+- スーパー管理者 POST /api/preview/static-migration/dry-run に expected-revision（旧確定番号）を送信。source-digest・expected-active・各ソース件数・総シュート数を取得し、バックアップと比較する。v2の実形式も確認する。
+- 同じfreeze済み配信版で POST /api/preview/static-migration/apply に expected-revision、source-digest、expected-active、migration-token（UUID）、confirmation="PUBLISH_VERIFIED_STATIC_MIGRATION" を送る。dry-runと同じ移行元のみ許可。旧公開番号から+1の一覧を作成、DOを初回登録、同じ公開runnerで配信する。配信切替直前にも選手・投稿・R2の基準を再確認する。旧データは削除しない。
+- 配信結果不明時は既存 /api/preview/static/reconcile で実配信版照合のみ行う。再POSTや手動切替禁止。配信済みなら /api/preview/static-migration/verify に新revisionを送り、実配信版と全ファイルハッシュを照合する。旧移行元の復元やDOの手動修正は別途運用手順が必要。
+- 実環境でのfreeze、初回コード配信、apply、verify、旧R2依存削除は未実施。Worker無料枠CPU/サブリクエスト/メモリ上限は全件移行時に別途測定する。

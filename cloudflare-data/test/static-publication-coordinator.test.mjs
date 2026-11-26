@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PublicationCoordinator, callPublicationCoordinator } from "../static-publication-coordinator.mjs";
 import { reserveStaticPublication, runStaticPublication, reconcileStaticPublication } from "../static-publication-runner.mjs";
+import { MIGRATION_CONFIRMATION, publishInitialStaticMigration, verifyInitialStaticMigration } from "../static-initial-publication.mjs";
+import { prepareStaticCatalog } from "../static-data-catalog.mjs";
+import { reserveStaticDraft } from "../static-publication-status.mjs";
 
 const base = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };
 const next = { versionId: "00000000-0000-4000-8000-000000000003", deploymentId: "00000000-0000-4000-8000-000000000004" };
@@ -138,4 +141,87 @@ test("外部デプロイで基準版が変わった場合は予約・確定を�
   await call("start-upload", input);
   await assert.rejects(() => call("prepare", { ...input, prepared: { ...prepared, previousDeploymentId: next.deploymentId }, "catalog-digest": files["catalog-digest"] }), { status: 409 });
   assert.equal((await call("status")).revision, 7);
+});
+
+
+// 初回配信でも通常更新と同じDOを使用し、外部サービスには接続しません。
+async function migrationSetup() {
+  const { namespace, call } = setup();
+  const plan = await prepareStaticCatalog(undefined, undefined, 8, { "/data/players.json": '{"players":[]}' });
+  const digest = "b".repeat(64);
+  let active = base;
+  let createCount = 0;
+  let verifyCount = 0;
+  const assets = new Map();
+  const env = { STATIC_MIGRATION_FREEZE: "true", PUBLICATION_COORDINATOR: namespace,
+    STATIC_ASSETS: { async fetch(request) {
+      const path = new URL(request.url).pathname;
+      return assets.has(path) ? new Response(assets.get(path)) : new Response(null, { status: 404 });
+    } },
+  };
+  const input = { "expected-revision": 7, "migration-token": tokenA, "source-digest": digest,
+    "expected-active": base, confirmation: MIGRATION_CONFIRMATION };
+  const admin = { uid: "super", role: "super-admin" };
+  const load = async () => ({ "source-digest": digest, prepared: plan, async verifySource() { verifyCount++; } });
+  const operations = {
+    async active() { return active; },
+    async create(_config, received, revision) {
+      createCount++;
+      assert.equal(received, plan);
+      assert.equal(revision, 8);
+      return prepared;
+    },
+    async activate(_config, _prepared, _fetcher, beforeSwitch) {
+      await beforeSwitch();
+      for (const [path, entry] of Object.entries(plan.manifest)) {
+        assets.set(path, Buffer.from(await plan.get(entry.hash), "base64").toString("utf8"));
+      }
+      active = next;
+    },
+  };
+  return { call, env, input, admin, load, operations, assets, creates: () => createCount, verifies: () => verifyCount };
+}
+
+test("初回配信は凍結・承認・移行元ハッシュ・基準配信版を必須にし、成功後の再移行を拒否する", async () => {
+  const { call, env, input, admin, load, operations, assets, creates, verifies } = await migrationSetup();
+  await assert.rejects(() => publishInitialStaticMigration({ ...env, STATIC_MIGRATION_FREEZE: "" }, admin, input, load, operations), { status: 409 });
+  await assert.rejects(() => publishInitialStaticMigration(env, { uid: "normal", role: "admin" }, input, load, operations), { status: 403 });
+  await assert.rejects(() => publishInitialStaticMigration(env, admin, { ...input, confirmation: "" }, load, operations), { status: 400 });
+  await assert.rejects(() => publishInitialStaticMigration(env, admin, { ...input, "source-digest": "c".repeat(64) }, load, operations), { status: 409 });
+  await assert.rejects(() => publishInitialStaticMigration(env, admin, { ...input, "expected-active": next }, load, operations), { status: 409 });
+  assert.equal(await call("status"), null);
+  const result = await publishInitialStaticMigration(env, admin, input, load, operations);
+  assert.equal(result.revision, 8);
+  assert.equal(result.status, "published");
+  assert.equal(creates(), 1);
+  assert.equal(verifies(), 1);
+  assert.equal((await verifyInitialStaticMigration(env, admin, 8, operations)).status, "verified");
+  assets.set("/data/players.json", '{"players":["changed"]}');
+  await assert.rejects(() => verifyInitialStaticMigration(env, admin, 8, operations), /一致/);
+  await assert.rejects(() => publishInitialStaticMigration(env, admin, input, load, operations), { status: 409 });
+  assert.equal(creates(), 1);
+});
+
+test("配信直前の移行元変更は切替を止め、初期化途中の通常公開を拒否する", async () => {
+  const { call, env, input, admin, load, operations } = await migrationSetup();
+  const changed = async () => ({ ...await load(), async verifySource() { throw new Error("移行元が変更されました。"); } });
+  await assert.rejects(() => publishInitialStaticMigration(env, admin, input, changed, operations), /変更/);
+  const state = await call("status");
+  assert.equal(state.revision, 7);
+  assert.equal(state["catalog-digest"], null);
+  assert.equal(state.reservation, null);
+  await assert.rejects(() => reserveStaticDraft(env, admin, { "expected-revision": 7, token: tokenB }, operations), { status: 503 });
+  assert.equal((await publishInitialStaticMigration(env, admin, input, load, operations)).revision, 8);
+});
+
+test("初回配信応答喪失時は通常更新と同様に照合だけで復元する", async () => {
+  const { call, env, input, admin, load, operations, creates } = await migrationSetup();
+  const failing = { ...operations, async activate(...args) { await operations.activate(...args); throw new Error("response lost"); } };
+  await assert.rejects(() => publishInitialStaticMigration(env, admin, input, load, failing), { status: 503 });
+  assert.equal((await call("status")).reservation.phase, "activation");
+  await assert.rejects(() => publishInitialStaticMigration(env, admin, input, load, operations), { status: 409 });
+  const confirmed = await reconcileStaticPublication(env.PUBLICATION_COORDINATOR, {}, operations);
+  assert.equal(confirmed.revision, 8);
+  assert.equal(creates(), 1);
+  assert.equal((await verifyInitialStaticMigration(env, admin, 8, operations)).status, "verified");
 });

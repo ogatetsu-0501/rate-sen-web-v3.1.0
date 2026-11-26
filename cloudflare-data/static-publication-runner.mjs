@@ -12,7 +12,7 @@ export async function reserveStaticPublication(namespace, config, owner, token, 
 }
 
 /** 検証済み完全ファイル一覧を公開します。データをDOに保存しません。 */
-export async function runStaticPublication(namespace, config, reservation, assets, operations = DEFAULT_OPERATIONS) {
+export async function runStaticPublication(namespace, config, reservation, assets, operations = DEFAULT_OPERATIONS, verifyBeforeActivation = async () => {}) {
   const input = { owner: reservation.owner, fence: reservation.fence };
   let state = await callPublicationCoordinator(namespace, "start-upload", input);
   let activationStarted = false;
@@ -22,6 +22,7 @@ export async function runStaticPublication(namespace, config, reservation, asset
     state = await callPublicationCoordinator(namespace, "prepare", { ...input, prepared, "catalog-digest": assets["catalog-digest"] });
     await operations.activate(config, prepared, undefined, async () => {
       // 状態の書き込み応答が失われた場合も、切り替え要求を送らず照合待ちにします。
+      await verifyBeforeActivation();
       activationStarted = true;
       await callPublicationCoordinator(namespace, "begin-activation", input);
     });
