@@ -73,3 +73,34 @@ it("restores contributions when final deviation is capped", () => {
 it("restores an empty match list", () => {
   expect(restoreMatchRatingContributions(1500, 350, [])).toEqual({});
 });
+
+/** レート差・RD差・試合数・勝敗を変えて、保存値と復元値を比較します。 */
+it("restores contributions across diverse rating periods and match orders", () => {
+  for (const rating of [1000, 1500, 2000]) {
+    for (const deviation of [30, 100, 200, 350]) {
+      for (const count of [1, 3, 6, 12, 20]) {
+        const state = { rating, deviation, volatility: 0.06, "absence-count": 0 };
+        const results = Array.from({ length: count }, (_, index) => ({
+          "match-id": String(index),
+          "opponent-id": String(index % 7),
+          "opponent-rating": 900 + (index * 137) % 1500,
+          "opponent-deviation": 30 + (index * 53) % 321,
+          score: index % 3 ? 1 : 0,
+        }));
+        const update = updateRating(state, results);
+        // JSON往復後の値を使い、試合順も逆転させて復元します。
+        const basis = JSON.parse(JSON.stringify({
+          rating, deviation: update["contribution-deviation"],
+        }));
+        const restored = restoreMatchRatingContributions(basis.rating, basis.deviation, results.slice().reverse());
+        const reordered = updateRating(state, results.slice().reverse());
+        for (const result of results) {
+          const id = result["match-id"];
+          expect(restored[id]).toBeCloseTo(update["rating-contributions"][id], 10);
+          expect(reordered["rating-contributions"][id]).toBeCloseTo(update["rating-contributions"][id], 8);
+        }
+        expect(reordered.state.rating).toBeCloseTo(update.state.rating, 8);
+      }
+    }
+  }
+});
