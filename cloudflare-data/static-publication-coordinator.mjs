@@ -81,6 +81,12 @@ function advance(state, action, input, now) {
     if (phase === "activation") throw new CoordinatorError("配信結果の照合が必要です。");
     return { ...state, reservation: null };
   }
+  if (action === "bind-target" && phase === "reserved") {
+    const target = input["draft-target-id"];
+    if (typeof target !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(target)) throw new CoordinatorError("公開対象IDが不正です。", 400);
+    if (reservation["draft-target-id"] && reservation["draft-target-id"] !== target) throw new CoordinatorError("予約済み公開対象が変更されています。");
+    return { ...state, reservation: { ...reservation, "draft-target-id": target } };
+  }
   if (action === "bind-proposal" && phase === "reserved") {
     const digest = input["proposal-digest"];
     if (typeof digest !== "string" || !DIGEST.test(digest)) throw new CoordinatorError("大会申請のハッシュが不正です。", 400);
@@ -115,7 +121,8 @@ function advance(state, action, input, now) {
     if (!matches) throw new CoordinatorError("実際の配信版が準備済み版と一致しません。");
     return { revision: state.revision + 1, active: input.active, reservation: null,
       "catalog-digest": reservation["catalog-digest"],
-      "last-receipt": { owner: reservation.owner, token: reservation.token, revision: state.revision + 1 } };
+      "last-receipt": { owner: reservation.owner, token: reservation.token, revision: state.revision + 1,
+        ...(reservation["draft-target-id"] ? { "draft-target-id": reservation["draft-target-id"] } : {}) } };
   }
   throw new CoordinatorError("現在の公開段階では実行できません。");
 }
@@ -126,6 +133,14 @@ export function transitionPublication(state, action, input, now = Date.now()) {
   if (action === "status") return state ?? null;
   if (!state) throw new CoordinatorError("公開状態が初期化されていません。", 503);
   if (action === "reserve") return reserve(state, input, now);
+  if (action === "release-reserved") {
+    const reservation = state.reservation;
+    if (!reservation || isExpired(reservation, now)) return state;
+    if (reservation.owner !== input.owner || reservation.token !== input.token || reservation.phase !== "reserved") {
+      throw new CoordinatorError("実行中の公開予約は解除できません。");
+    }
+    return { ...state, reservation: null };
+  }
   return advance(state, action, input, now);
 }
 
@@ -139,12 +154,22 @@ export class PublicationCoordinator {
     try {
       if (request.method !== "POST") throw new CoordinatorError("内部操作が不正です。", 405);
       const { action, input = {} } = await request.json();
-      const allowed = ["initialize", "status", "reserve", "release", "bind-proposal", "start-upload", "prepare", "begin-activation", "complete"];
+      const allowed = ["initialize", "status", "status-for-owner", "reserve", "release", "release-reserved", "bind-target", "bind-proposal", "start-upload", "prepare", "begin-activation", "complete"];
       if (!allowed.includes(action)) throw new CoordinatorError("内部操作が不正です。", 400);
       const state = await this.storage.transaction(async txn => {
         const previous = await txn.get(STATE_KEY);
+        // 管理者ごとの直近確定記録は独立キーに保持し、他の投稿で消さない。
+        if (action === "status-for-owner") {
+          if (!validOwner(input.owner)) throw new CoordinatorError("利用者が不正です。", 400);
+          const receipt = await txn.get("receipt:" + input.owner);
+          return { state: previous ?? null, receipt: receipt ?? null };
+        }
         const next = transitionPublication(previous, action, input);
         if (action !== "status" && next !== previous) await txn.put(STATE_KEY, next);
+        if (action === "complete" && next["last-receipt"]?.["draft-target-id"]) {
+          const receipt = next["last-receipt"];
+          await txn.put("receipt:" + receipt.owner, receipt);
+        }
         return next;
       });
       return Response.json(state);

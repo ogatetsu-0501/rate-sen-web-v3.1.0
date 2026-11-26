@@ -2,7 +2,7 @@ import type { RatingReplayHistory } from "@shared/types";
 import type { CloudflarePreviewDeploymentStatus, CloudflarePreviewPublicationInput, CloudflarePreviewPublicationResult, CloudflarePreviewSaveResult, CloudflarePreviewSnapshot } from "@workspace/features/publish/types";
 
 /** APIの設定と認証情報を検証し、後続のリクエストで共通利用します。 */
-function validateConnection(apiBaseUrl: string, idToken: string): string {
+export function validateConnection(apiBaseUrl: string, idToken: string): string {
   const baseUrl = apiBaseUrl.trim().replace(/\/$/, "");
   const isHttpsUrl = /^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(baseUrl);
   if (!isHttpsUrl || !idToken) {
@@ -119,7 +119,7 @@ export async function stageCloudflarePreviewPublication(
 }
 
 /** 配信状態と公開番号の整合性を検証します。 */
-function parseDeploymentStatus(value: unknown): CloudflarePreviewDeploymentStatus {
+export function parseDeploymentStatus(value: unknown): CloudflarePreviewDeploymentStatus {
   const state = value as Partial<CloudflarePreviewDeploymentStatus> | null;
   const revision = state?.revision;
   const published = state?.["published-revision"];

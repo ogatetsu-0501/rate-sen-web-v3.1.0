@@ -15,6 +15,7 @@ import { publishStaticParts, publishStaticPlayer } from "./static-master-publica
 import { loadStaticTournamentCalculation, commitStaticTournament } from "./static-tournament-publication.mjs";
 import { loadStaticCommittedPlayer } from "./static-player-master.mjs";
 import { reconcileStaticUpdate } from "./static-update.mjs";
+import { loadStaticPublicationStatus, releaseStaticDraftReservation } from "./static-publication-status.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
 import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "./tournament-proposals.mjs";
@@ -197,6 +198,12 @@ export default {
           () => loadMigrationPlayers(admin, token, env.FIREBASE_PROJECT_ID));
         return respond(request, env, { status: "dry-run", revision, "tournament-count": result["tournament-count"],
           "player-count": result["player-count"], "file-count": Object.keys(result.prepared.manifest).length, "ready-for-cutover": false });
+      }
+      if (url.pathname === "/api/preview/static/status" && request.method === "GET") {
+        return respond(request, env, await loadStaticPublicationStatus(env, admin));
+      }
+      if (url.pathname === "/api/preview/static/release" && request.method === "POST") {
+        return respond(request, env, await releaseStaticDraftReservation(env, admin, await request.json()));
       }
       const isStaticCalculation = url.pathname === "/api/preview/static/tournament-calculation";
       const isStaticCommit = url.pathname === "/api/preview/static/tournament-commit";

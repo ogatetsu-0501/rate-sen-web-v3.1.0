@@ -74,7 +74,7 @@ export async function publishStaticParts(env, admin, input, keys, operations) {
     if (conflicts) throw new PublicationRequestError("既存大会で使用されたIDの追加には統計の更新が必要です。", 409);
     const next = { version: 1, "updated-at": new Date().toISOString(), categories, parts };
     return { changes: { [PARTS_PATH]: JSON.stringify(next) }, value: next };
-  }, operations);
+  }, operations, "master");
 }
 
 /** 選手の独立公開は追加と表示情報の変更だけ。計算属性・所有権・認証情報の変更は別の操作にします。 */
@@ -136,5 +136,5 @@ export async function publishStaticPlayer(env, admin, input, keys, loadPlayer, i
       }
     }
     return { changes, value: entry };
-  }, operations);
+  }, operations, id);
 }

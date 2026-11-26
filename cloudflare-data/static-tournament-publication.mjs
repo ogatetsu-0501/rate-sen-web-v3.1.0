@@ -151,7 +151,10 @@ export async function loadStaticTournamentCalculation(env, admin, payload, keys,
   const state = await callPublicationCoordinator(namespace, "bind-proposal", {
     owner: admin.uid, fence: reserved.reservation.fence, "proposal-digest": digest,
   });
-  const scope = await buildScope(env, catalog, admin, trustedProposal(payload, state.reservation), keys);
+  const bound = await callPublicationCoordinator(namespace, "bind-target", {
+    owner: admin.uid, fence: state.reservation.fence, "draft-target-id": payload.tournament["tournament-id"],
+  });
+  const scope = await buildScope(env, catalog, admin, trustedProposal(payload, bound.reservation), keys);
   return browserScope(scope);
 }
 
@@ -163,6 +166,7 @@ export async function commitStaticTournament(env, admin, payload, input, keys, p
   const digest = await proposalDigest(payload);
   const valid = reservation?.phase === "reserved" && reservation.owner === admin.uid
     && reservation.token === payload["draft-token"] && reservation["proposal-digest"] === digest
+    && reservation["draft-target-id"] === payload.tournament["tournament-id"]
     && reservation["expires-at"] > Date.now() && input?.["expected-revision"] === revision;
   if (!valid) throw new CoordinatorError("計算開始時の大会申請・予約と一致しません。");
   assertBrowserCommit(input);

@@ -1,0 +1,80 @@
+import type { RatingReplayHistory } from "@shared/types";
+import type { CloudflarePreviewDeploymentStatus, ScopedTournamentCalculationInput, ScopedTournamentCommitResult,
+  ScopedMasterPublicationRequest, StaticTournamentRequest, StaticTournamentCommitRequest } from "@workspace/features/publish/types";
+import { parseDeploymentStatus, validateConnection } from "./cloudflarePreviewPublisher";
+
+const ROOT = "/api/preview/static";
+const MASTER_PATHS = {
+  "player-add": "/players/add",
+  "player-display-update": "/players/display",
+  "part-add": "/parts",
+  "notice-update": "/notices",
+} as const;
+
+/** 新形式専用の固定API。失敗してもR2へフォールバックしない。 */
+async function request(base: string, token: string, path: string, body?: object): Promise<unknown> {
+  const url = validateConnection(base, token) + ROOT + path;
+  const response = await fetch(url, {
+    method: body ? "POST" : "GET",
+    headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    cache: "no-store", redirect: "error",
+  });
+  if (!response.ok) {
+    const message = response.status === 409 ? "公開処理が競合しています。最新の公開状態を確認してください。"
+      : "Static Assetsの公開操作に失敗しました (HTTP " + response.status + ")。";
+    throw new Error(message);
+  }
+  return response.json();
+}
+
+export async function loadStaticPublicationStatus(base: string, token: string): Promise<CloudflarePreviewDeploymentStatus> {
+  return parseDeploymentStatus(await request(base, token, "/status"));
+}
+
+/** 計算開始時に固定した申請を、そのまま確定リクエストにも使用する。 */
+export async function loadStaticTournamentCalculation(base: string, token: string, proposal: StaticTournamentRequest): Promise<ScopedTournamentCalculationInput> {
+  const result = await request(base, token, "/tournament-calculation", proposal) as ScopedTournamentCalculationInput;
+  const valid = result?.revision === proposal["expected-revision"] && result.proposalId === proposal["draft-token"]
+    && result.tournamentId === proposal.tournament["tournament-id"] && result["asset-format"] === "static-v1"
+    && result["statistics-input-mode"] === "browser-v1" && Array.isArray(result["rating-prefix"])
+    && Array.isArray(result["statistics-inputs"]) && Array.isArray(result.bundles);
+  if (!valid) throw new Error("確定済み計算入力が一致しません。");
+  return result;
+}
+
+function parseCommit(value: unknown, revision: number): ScopedTournamentCommitResult {
+  const result = value as Partial<ScopedTournamentCommitResult>;
+  if (result?.revision !== revision + 1 || result.status !== "published"
+    || result["published-revision"] !== result.revision) throw new Error("公開完了を確認できません。");
+  return { revision: result.revision, status: "published", "published-revision": result.revision };
+}
+
+/** 新APIは保存と配信を一度で確定するので、旧deploy APIを呼ばない。 */
+export async function commitStaticTournament(base: string, token: string, input: StaticTournamentCommitRequest): Promise<ScopedTournamentCommitResult> {
+  return parseCommit(await request(base, token, "/tournament-commit", input), input.proposal["expected-revision"]);
+}
+
+export async function publishStaticMaster(base: string, token: string, input: ScopedMasterPublicationRequest): Promise<ScopedTournamentCommitResult> {
+  const { kind, "reservation-token": reservation, ...payload } = input;
+  const result = await request(base, token, MASTER_PATHS[kind], payload) as { revision: number; status: string };
+  return parseCommit({ ...result, "published-revision": result.revision }, input["expected-revision"]);
+}
+
+/** 結果不明時は配信APIへの再POSTではなく、実配信版の照合だけを依頼する。 */
+export async function reconcileStaticPublication(base: string, token: string): Promise<CloudflarePreviewDeploymentStatus> {
+  await request(base, token, "/reconcile", {});
+  return loadStaticPublicationStatus(base, token);
+}
+
+export async function releaseStaticReservation(base: string, token: string, draftToken: string): Promise<void> {
+  await request(base, token, "/release", { token: draftToken });
+}
+
+export async function loadStaticRatingHistory(base: string, token: string, revision: number): Promise<RatingReplayHistory> {
+  if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開番号が不正です。");
+  const result = await request(base, token, "/rating-history?revision=" + revision) as { revision: number; history: RatingReplayHistory };
+  if (result?.revision !== revision || result.history?.version !== 1
+    || !Array.isArray(result.history.checkpoints) || !Array.isArray(result.history.resets)) throw new Error("確定レート履歴が一致しません。");
+  return result.history;
+}

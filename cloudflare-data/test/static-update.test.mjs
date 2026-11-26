@@ -5,6 +5,7 @@ import { prepareStaticCatalog, CATALOG_PATH } from "../static-data-catalog.mjs";
 import { buildStaticBattleChanges, publishStaticBattleBatch, BATTLE_INDEX } from "../static-battle-analysis.mjs";
 import { publishStaticNotice } from "../static-notice-publication.mjs";
 import { reconcileStaticUpdate } from "../static-update.mjs";
+import { loadStaticPublicationStatus, releaseStaticDraftReservation } from "../static-publication-status.mjs";
 import { loadStaticTournamentCalculation, commitStaticTournament } from "../static-tournament-publication.mjs";
 import { buildStaticTournamentAsset, buildTournamentAsset, buildTournamentIndexEntry } from "../../packages/shared/src/tournament-asset.mjs";
 import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
@@ -39,12 +40,12 @@ async function setup(extra = {}) {
   let files = new Map();
   let active = version(7);
   let prepared;
-  let state;
+  let state = new Map();
   let tail = Promise.resolve();
   const storage = { transaction(callback) {
     const work = tail.then(async () => {
       let draft = structuredClone(state);
-      const value = await callback({ async get() { return structuredClone(draft); }, async put(_key, next) { draft = structuredClone(next); } });
+      const value = await callback({ async get(key) { return structuredClone(draft.get(key)); }, async put(key, next) { draft.set(key, structuredClone(next)); } });
       state = draft;
       return value;
     });
@@ -345,4 +346,37 @@ test("他管理者の大会修正は予約を取る前に拒否する", async ()
     tournament: { ...old.tournament, revision: 2 }, matches: old.matches };
   await assert.rejects(() => loadStaticTournamentCalculation(env, playerAdmin, edited, keys, operations), { status: 403 });
   assert.equal((await call("status")).reservation, null);
+});
+
+
+test("本人の確定記録は他管理者や詳細対戦の後続公開で消えない", async () => {
+  const { env, operations } = await setup();
+  const input = { "expected-revision": 7, "notice-id": "notice-1", "draft-token": uuid(550),
+    notice: { "published-on": "2026-11-26", title: "お知らせ", url: "" } };
+  await publishStaticNotice(env, admin, input, operations);
+  await publishStaticBattleBatch(env, admin.uid, batch(551, admin.uid), keys, operations);
+  const other = { uid: "other", role: "super-admin" };
+  await publishStaticNotice(env, other, { ...input, "expected-revision": 9, "notice-id": "notice-2", "draft-token": uuid(552) }, operations);
+  const status = await loadStaticPublicationStatus(env, admin);
+  assert.equal(status.revision, 10);
+  assert.deepEqual(status["published-draft-receipt"], { revision: 8, "draft-token": uuid(550), "draft-target-id": "notice-1" });
+  const otherStatus = await loadStaticPublicationStatus(env, other);
+  assert.equal(otherStatus["published-draft-receipt"]["draft-token"], uuid(552));
+  assert.equal(JSON.stringify(otherStatus).includes(uuid(550)), false);
+  assert.equal(Object.hasOwn(status, "reservation"), false);
+});
+
+test("計算予約だけを本人が解除でき、別の予約や配信中の処理は解除できない", async () => {
+  const { env, operations, proposal, call } = await tournamentSetup();
+  await loadStaticTournamentCalculation(env, playerAdmin, proposal, keys, operations);
+  const token = proposal["draft-token"];
+  await assert.rejects(() => releaseStaticDraftReservation(env, admin, { token }), { status: 409 });
+  await assert.rejects(() => releaseStaticDraftReservation(env, playerAdmin, { token: uuid(599) }), { status: 409 });
+  assert.equal((await loadStaticPublicationStatus(env, playerAdmin))["publication-reserved"], true);
+  await releaseStaticDraftReservation(env, playerAdmin, { token });
+  assert.equal((await loadStaticPublicationStatus(env, playerAdmin))["publication-reserved"], false);
+  await loadStaticTournamentCalculation(env, playerAdmin, proposal, keys, operations);
+  const reservation = (await call("status")).reservation;
+  await call("start-upload", { owner: playerAdmin.uid, fence: reservation.fence });
+  await assert.rejects(() => releaseStaticDraftReservation(env, playerAdmin, { token }), { status: 409 });
 });

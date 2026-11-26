@@ -126,3 +126,11 @@ export interface ValidatePlayerMasterInput {
   value: Extract<import("@workspace/features/workspace-drafts/types").MasterDraftValue, { kind: "player" }>;
   current?: import("@shared/types").PlayerRecord;
 }
+
+
+/** 新Static Assets経路では、下書きトークンと確定大会revisionを必須にする。 */
+export type StaticTournamentRequest = Omit<ScopedTournamentRequest, "reservation-token" | "draft-token"> & { "draft-token": string };
+export interface StaticTournamentCommitRequest {
+  proposal: StaticTournamentRequest;
+  commit: ScopedTournamentCommitInput;
+}

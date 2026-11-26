@@ -15,7 +15,7 @@ export async function readStaticJson(assets, catalog, path) {
 }
 
 /** 既に公開済みの版を読み、変更だけを構築する。予約の時点で実配信版・revisionを再照合する。 */
-export async function publishStaticUpdate(env, owner, token, expectedRevision, buildChanges, operations) {
+export async function publishStaticUpdate(env, owner, token, expectedRevision, buildChanges, operations, targetId) {
   if (!owner || typeof token !== "string" || !UUID.test(token)) throw new PublicationRequestError("公開予約トークンが不正です。");
   const namespace = env.PUBLICATION_COORDINATOR;
   const config = staticDeploymentConfig(env);
@@ -39,7 +39,10 @@ export async function publishStaticUpdate(env, owner, token, expectedRevision, b
   const prepared = await prepareStaticCatalog(env.STATIC_ASSETS, catalog, revision, result.changes);
   const reserved = await reserveStaticPublication(namespace, config, owner, token, state.revision, operations);
   if (reserved.reservation["proposal-digest"]) throw new CoordinatorError("大会公開の予約を他の更新には使用できません。");
-  const confirmed = await runStaticPublication(namespace, config, reserved.reservation, prepared, operations);
+  const bound = targetId ? await callPublicationCoordinator(namespace, "bind-target", {
+    owner, fence: reserved.reservation.fence, "draft-target-id": targetId,
+  }) : reserved;
+  const confirmed = await runStaticPublication(namespace, config, bound.reservation, prepared, operations);
   return { revision: confirmed.revision, value: result.value, reused: false };
 }
 

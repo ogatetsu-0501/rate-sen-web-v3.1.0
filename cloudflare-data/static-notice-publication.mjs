@@ -16,5 +16,5 @@ export async function publishStaticNotice(env, admin, input, operations) {
     const previous = await readStaticJson(env.STATIC_ASSETS, catalog, NOTICE_PATH);
     const next = updateNoticeDocument(previous, id, input.notice, new Date().toISOString());
     return { changes: { [NOTICE_PATH]: JSON.stringify(next) }, value: next };
-  }, operations);
+  }, operations, id);
 }
