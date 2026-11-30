@@ -357,6 +357,25 @@ describe("Firestore Security Rules", () => {
       await assertSucceeds(batch.commit());
     });
 
+    it("移行照合中は専用Workerと本人の認証書込みを止め、既存の本人読取りを維持する", async () => {
+      await testEnvironment.withSecurityRulesDisabled(async context => {
+        const db = context.firestore();
+        await setDoc(doc(db, "system-config", "player-auth-mode"), { "writer-uid": writerUid, phase: "migration-pending" });
+        await setDoc(doc(db, "players", "0020"), { ...player("0020"), "login-id": "fresh-user" });
+      });
+      const writer = testEnvironment.authenticatedContext(writerUid, { "player-auth-writer": true }).firestore();
+      await assertFails(getDoc(doc(writer, "system-config", "player-auth-mode")));
+      await assertFails(setDoc(doc(writer, "players", "0010"), { "is-login-enabled": false }, { merge: true }));
+      const linked = testEnvironment.authenticatedContext("managed-uid", { email: "managed-user@rate-sen.invalid" }).firestore();
+      await assertSucceeds(getDoc(doc(linked, "players", "0010")));
+      await assertFails(setDoc(doc(linked, "players", "0011"), { "firebase-uid": "managed-uid" }, { merge: true }));
+      const fresh = testEnvironment.authenticatedContext("fresh-uid", { email: "fresh-user@rate-sen.invalid" }).firestore();
+      const batch = writeBatch(fresh);
+      batch.update(doc(fresh, "players", "0020"), { "firebase-uid": "fresh-uid", "updated-at": date });
+      batch.set(doc(fresh, "accounts", "fresh-uid"), { "player-id": "0020", enabled: true, "updated-at": date });
+      await assertFails(batch.commit());
+    });
+
     it("本人の初回設定を維持し、無効アカウントからの紐付けを拒否する", async () => {
       await testEnvironment.withSecurityRulesDisabled(async context => {
         const db = context.firestore();

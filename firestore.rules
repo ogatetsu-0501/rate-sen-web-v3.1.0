@@ -35,11 +35,18 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/system-config/player-auth-mode);
     }
 
+    // 移行確定から全件照合終了まで本人の初回紐付けも停止します。
+    function isPlayerAuthMigrationPending() {
+      return isManagedPlayerAuth()
+        && get(/databases/$(database)/documents/system-config/player-auth-mode).data.get('phase', '') == 'migration-pending';
+    }
+
     // 専用クレームと専用UIDの両方を要求します。
     function isPlayerAuthWriter() {
       return isSignedIn()
         && request.auth.token.get('player-auth-writer', false) == true
         && isManagedPlayerAuth()
+        && !isPlayerAuthMigrationPending()
         && request.auth.uid == get(
           /databases/$(database)/documents/system-config/player-auth-mode
         ).data.get('writer-uid', '');
@@ -225,7 +232,8 @@ service cloud.firestore {
       // 初回設定はlogin-id一致、通常ログイン後は同じUIDへ紐づく有効プレイヤーだけ読めます。
       allow read: if hasMatchingLoginEmail(resource.data)
         || isOwnEnabledPlayer(resource.data);
-      allow update: if canClaimPlayer() && !('publication-draft-token' in resource.data)
+      allow update: if canClaimPlayer() && !isPlayerAuthMigrationPending()
+        && !('publication-draft-token' in resource.data)
         && (!isManagedPlayerAuth() || (isValidAuthPlayer(request.resource.data)
           && getAfter(/databases/$(database)/documents/accounts/$(request.auth.uid)).data.enabled == true));
     }
@@ -236,7 +244,7 @@ service cloud.firestore {
       allow read: if isSuperAdmin() || isPlayerAuthWriter()
         || (hasControlAccess() && ownsLinkedPlayer(resource.data['player-id']))
         || (isSignedInAs(accountId) && resource.data.enabled == true);
-      allow create: if canCreateOwnAccount(accountId)
+      allow create: if (canCreateOwnAccount(accountId) && !isPlayerAuthMigrationPending())
         || (!isManagedPlayerAuth() && (isSuperAdmin()
           || (hasControlAccess() && ownsLinkedPlayer(request.resource.data['player-id']))));
       allow update: if !isManagedPlayerAuth() && (isSuperAdmin()

@@ -68,13 +68,13 @@ export async function loadMigrationAuthUsers(auth, players) {
   return [...users.values()];
 }
 
-function snapshotRows(snapshot) {
+export function snapshotRows(snapshot) {
   return snapshot.docs.map(document => ({ id: document.id, data: document.data(),
     "update-time": document.updateTime.seconds + ":" + document.updateTime.nanoseconds }));
 }
 
-/** 既存のローカル移行環境のfirebase-adminを再利用します。読み取りのみのトランザクションです。 */
-async function inspectFirestore(options, staticPlayers) {
+/** ローカル移行CLIだけが管理SDKを使用します。Workerへ管理SDK鍵は渡しません。 */
+export async function withMigrationFirebase(options, operation) {
   const account = await readJson(options.serviceAccountPath);
   if (account.project_id !== PROJECT_ID) throw new Error("対象Firebaseプロジェクトが一致しません。");
   const require = createRequire(join(resolve(options.sdkDir), "package.json"));
@@ -83,19 +83,28 @@ async function inspectFirestore(options, staticPlayers) {
   const { getAuth } = require("firebase-admin/auth");
   const app = initializeApp({ credential: cert(account), projectId: PROJECT_ID });
   try {
-    const db = getFirestore(app);
-    const auth = getAuth(app);
-    const read = () => db.runTransaction(async transaction => {
-      const players = snapshotRows(await transaction.get(db.collection("players")));
-      const accounts = snapshotRows(await transaction.get(db.collection("accounts")));
-      const mode = await transaction.get(db.doc("system-config/player-auth-mode"));
-      if (mode.exists) throw new Error("認証専用モードが既に有効です。移行前検証は実行できません。");
-      return { players, accounts };
-    }, { readOnly: true });
+    return await operation(getFirestore(app), getAuth(app));
+  } finally {
+    await deleteApp(app);
+  }
+}
+
+/** players/accounts/切替状態は同じFirestoreトランザクションで取得します。 */
+export async function readMigrationSource(db, transaction) {
+  const players = snapshotRows(await transaction.get(db.collection("players")));
+  const accounts = snapshotRows(await transaction.get(db.collection("accounts")));
+  const mode = await transaction.get(db.doc("system-config/player-auth-mode"));
+  return { players, accounts, mode: mode.exists ? mode.data() : null };
+}
+
+async function inspectFirestore(options, staticPlayers) {
+  return withMigrationFirebase(options, async (db, auth) => {
     const inspect = async () => {
-      const source = await read();
+      const source = await db.runTransaction(transaction => readMigrationSource(db, transaction), { readOnly: true });
+      if (source.mode) throw new Error("認証専用モードが既に有効です。移行前検証は実行できません。");
       const authUsers = await loadMigrationAuthUsers(auth, source.players);
-      return planPlayerAuthMigration({ ...source, staticPlayers, authUsers, revision: options.revision });
+      return planPlayerAuthMigration({ players: source.players, accounts: source.accounts,
+        staticPlayers, authUsers, revision: options.revision });
     };
     const first = await inspect();
     const second = await inspect();
@@ -103,9 +112,7 @@ async function inspectFirestore(options, staticPlayers) {
       throw new Error("検証中に認証原本が変更されました。再取得してください。");
     }
     return second.report;
-  } finally {
-    await deleteApp(app);
-  }
+  });
 }
 
 async function main() {
