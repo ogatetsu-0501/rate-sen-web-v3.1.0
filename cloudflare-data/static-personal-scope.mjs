@@ -67,9 +67,10 @@ export async function readStaticPersonalScope(env, catalog, actor, keys, loadLin
     const participants = new Set(tournaments.flatMap(entry => entry["participant-ids"]));
     visible = players.filter(player => participants.has(player["management-id"]));
   } else if (actor.role === "user") {
-    // 初回パスワード設定後のUID紐付けも、現在の認証原本で判定します。
+    // 現在のログイン可否は認証原本だけで判定します。
+    // 静的原本の移行時点の認証属性で、新しく有効化された選手を除外しません。
     const ids = await loadLinkedIds();
-    visible = players.filter(player => ids.has(player["management-id"]) && player["is-login-enabled"]);
+    visible = players.filter(player => ids.has(player["management-id"]));
   }
   return {
     revision: catalog.revision,

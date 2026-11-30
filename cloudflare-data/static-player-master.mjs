@@ -2,6 +2,7 @@ import { publicPlayerName } from "../packages/shared/src/public-player-name.mjs"
 import { sealAdminAsset, openAdminAsset } from "./static-admin-crypto.mjs";
 import { readCatalogAsset } from "./static-data-catalog.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
+import { assertPlayerAuthGroups } from "./player-auth-record.mjs";
 
 export const ADMIN_PLAYERS_PATH = "/data/admin/players.json";
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -41,12 +42,21 @@ function decodePlayer(document) {
   };
   const active = boolField("is-active", true);
   const owner = stringField("created-by-uid");
+  const explicitLoginId = stringField("login-id");
+  const loginId = explicitLoginId ?? stringField("user-id") ?? "";
+  const firebaseUid = stringField("firebase-uid") ?? "";
+  const hasLogin = !!loginId || !!firebaseUid;
+  // 旧表示マスターの既定値を認証設定へ暗黙適用しません。
+  // 現在の本人照会と初回設定は明示的な認証項目を使用するため、切替前に補正が必要です。
+  if (hasLogin && (explicitLoginId === undefined || fields?.["is-login-enabled"] === undefined)) {
+    throw new Error("ログイン設定に旧形式または有効状態の欠損があります。移行前に認証原本を確認してください。");
+  }
   const player = {
     "management-id": stringField("management-id"),
     "player-name": stringField("player-name"),
     "is-anonymous": boolField("is-anonymous", false),
-    "login-id": stringField("login-id") ?? stringField("user-id") ?? "",
-    "firebase-uid": stringField("firebase-uid") ?? "",
+    "login-id": loginId,
+    "firebase-uid": firebaseUid,
     "is-active": active,
     "is-rating-participant": boolField("is-rating-participant", true),
     "is-login-enabled": boolField("is-login-enabled", active),
@@ -88,6 +98,8 @@ export async function loadMigrationPlayers(admin, token, projectId, fetcher = fe
     if (typeof cursor !== "string" || cursors.has(cursor)) throw new Error("選手一覧の取得位置が不正です。");
     if (cursor) cursors.add(cursor);
   } while (cursor);
+  // ページをまたぐ共有ログインの衝突も、全件取得後にまとめて検査します。
+  assertPlayerAuthGroups(result);
   return result;
 }
 

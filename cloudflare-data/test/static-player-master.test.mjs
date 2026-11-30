@@ -51,6 +51,36 @@ test("スーパー管理者のみ全選手をページ取得でき、必要項�
   assert.equal(calls, 2);
 });
 
+test("ログイン設定の欠損と旧user-idだけの紐付けは移行前に停止する", async () => {
+  const missing = firestoreDocument(players[0]);
+  delete missing.fields["is-login-enabled"];
+  const legacy = firestoreDocument(players[0]);
+  legacy.fields["user-id"] = legacy.fields["login-id"];
+  delete legacy.fields["login-id"];
+  for (const document of [missing, legacy]) {
+    await assert.rejects(() => loadMigrationPlayers(superAdmin, "token", "test",
+      async () => Response.json({ documents: [document] })), /認証原本を確認/);
+  }
+  // ログイン未発行の旧選手はこれまでの既定値を維持します。
+  const unissued = firestoreDocument({ ...players[0], "login-id": "", "firebase-uid": "" });
+  delete unissued.fields["is-login-enabled"];
+  const result = await loadMigrationPlayers(superAdmin, "token", "test",
+    async () => Response.json({ documents: [unissued] }));
+  assert.equal(result[0]["is-login-enabled"], true);
+});
+
+test("共有ログインのUID衝突はページをまたいでも拒否する", async () => {
+  const first = firestoreDocument(players[0]);
+  const second = firestoreDocument({ ...players[1], "login-id": players[0]["login-id"] });
+  let calls = 0;
+  await assert.rejects(() => loadMigrationPlayers(superAdmin, "token", "test", async () => {
+    calls++;
+    return calls === 1 ? Response.json({ documents: [first], nextPageToken: "next" })
+      : Response.json({ documents: [second] });
+  }), /複数のFirebase UID/);
+  assert.equal(calls, 2);
+});
+
 test("匿名者の本名・ログイン属性を管理専用暗号文として保持する", async () => {
   const text = await buildStaticPlayerMaster(publicData, calculation, players, keys);
   assert.equal(text.includes("匿名者の本名"), false);

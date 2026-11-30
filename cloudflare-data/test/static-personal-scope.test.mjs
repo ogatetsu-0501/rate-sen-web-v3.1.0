@@ -46,9 +46,20 @@ test("一般利用者には現在のUID紐付けに対応する確定表示名�
   assert.deepEqual(result, { revision: 7, role: null, players: [
     { "management-id": "0001", "player-name": "変更済みの名前" },
     { "management-id": "0002", "player-name": "共有ログイン選手" },
+    { "management-id": "0004", "player-name": "無効選手" },
   ], "tournament-ids": ["own", "other"] });
   assert.equal(JSON.stringify(result).includes("private-login"), false);
   assert.equal(JSON.stringify(result).includes("別の匿名者"), false);
+});
+
+// 静的原本の設定が有効でも、現在の認証原本にない選手は表示しません。
+test("共有アカウントの現在の有効な紐付けだけを使用する", async () => {
+  const { env, catalog } = await setup();
+  const actor = { uid: "user", role: "user" };
+  const result = await readStaticPersonalScope(env, catalog, actor, keys, async () => new Set(["0004"]));
+  assert.deepEqual(result.players, [{ "management-id": "0004", "player-name": "無効選手" }]);
+  const empty = await readStaticPersonalScope(env, catalog, actor, keys, async () => new Set());
+  assert.deepEqual(empty.players, []);
 });
 
 test("通常管理者は共同管理大会の参加者だけ、スーパー管理者は全選手を取得する", async () => {
