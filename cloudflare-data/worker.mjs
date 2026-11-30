@@ -17,6 +17,7 @@ import { publishStaticParts, publishStaticPlayer } from "./static-master-publica
 import { loadStaticTournamentCalculation, commitStaticTournament } from "./static-tournament-publication.mjs";
 import { loadStaticPlayerDraft } from "./static-player-master.mjs";
 import { loadLinkedPlayerIds, readStaticPersonalScope } from "./static-personal-scope.mjs";
+import { assertStaticPlayerAuthEnabled, readStaticPlayerAuth, changeStaticPlayerAuth } from "./static-player-auth-api.mjs";
 import { reconcileStaticUpdate } from "./static-update.mjs";
 import { readStaticCodeBase, publishStaticCode, readStaticCodeReceipt, reconcileStaticCode } from "./static-code-publication.mjs";
 import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "./static-publication-status.mjs";
@@ -213,6 +214,29 @@ export default {
         return respond(request, env, result);
       }
       const { admin, token } = await authenticate(request, env);
+      // 認証管理は確定済み選手だけを対象とし、旧公開経路へフォールバックしません。
+      const playerAuth = /^\/api\/preview\/static\/players\/([a-zA-Z0-9_-]{1,128})\/auth$/.exec(url.pathname);
+      if (playerAuth && ["GET", "POST"].includes(request.method)) {
+        assertStaticPlayerAuthEnabled(env);
+        const rawRevision = url.searchParams.get("revision");
+        const revision = Number(rawRevision);
+        const validRevision = !!rawRevision && /^\d+$/.test(rawRevision) && Number.isSafeInteger(revision) && revision >= 1;
+        if (!validRevision) throw new PublicationRequestError("基準公開リビジョンが不正です。");
+        const catalog = await loadConfirmedStaticCatalog(env, revision);
+        const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
+        const keys = loadAdminKeyDocument(env, publicKeys);
+        const id = playerAuth[1];
+        if (request.method === "GET") {
+          const result = await readStaticPlayerAuth(env, catalog, admin, token, keys, id);
+          await loadConfirmedStaticCatalog(env, revision);
+          return respond(request, env, result);
+        }
+        const source = await request.text();
+        if (new TextEncoder().encode(source).byteLength > 4096) throw new PublicationRequestError("認証設定の入力が大きすぎます。", 413);
+        const input = JSON.parse(source);
+        await loadConfirmedStaticCatalog(env, revision);
+        return respond(request, env, await changeStaticPlayerAuth(env, catalog, admin, token, keys, id, input));
+      }
       // 初回移行はスーパー管理者専用。dry-runでは実データを更新しません。
       const migrationRoute = url.pathname.startsWith("/api/preview/static-migration/");
       if (migrationRoute && request.method === "POST") {

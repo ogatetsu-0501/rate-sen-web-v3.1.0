@@ -293,3 +293,20 @@ test("移行凍結中は旧公開・旧詳細対戦APIを停止する", async ()
   const health = await worker.fetch(new Request("https://preview.example.com/api/health"), env);
   assert.equal(health.status, 200);
 });
+
+test("認証設定APIは移行完了フラグと旧経路停止が揃うまで拒否する", async () => {
+  const storage = mockEnvironment("super-admin");
+  try {
+    const url = "https://preview.workers.dev/api/preview/static/players/0001/auth?revision=1";
+    for (const flags of [{}, { STATIC_PLAYER_AUTH_ENABLED: "true" }, { STATIC_MIGRATION_FREEZE: "true" }]) {
+      for (const method of ["GET", "POST"]) {
+        const response = await worker.fetch(new Request(url, {
+          method, headers: { authorization: "Bearer " + makeToken() },
+        }), Object.assign({}, storage.env, flags));
+        assert.equal(response.status, 409);
+        assert.match((await response.json()).error, /有効化/);
+      }
+    }
+    assert.equal(storage.saved.size, 0);
+  } finally { storage.restore(); }
+});

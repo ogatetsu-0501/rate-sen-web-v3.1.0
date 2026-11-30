@@ -31,6 +31,33 @@ function decodeRecord(document, root) {
   return record;
 }
 
+/** 現在の認証原本を1件取得します。静的原本の古い認証値は使用しません。 */
+export async function readPlayerAuthentication(admin, master, token, projectId, fetcher = fetch) {
+  const id = master?.["management-id"];
+  const canEdit = !!admin?.uid && (admin.role === "super-admin"
+    || (admin.role === "admin" && master?.["created-by-uid"] === admin.uid));
+  if (!canEdit) throw new PublicationRequestError("認証設定の編集権限がありません。", 403);
+  if (typeof id !== "string" || !ID.test(id) || typeof projectId !== "string" || !ID.test(projectId) || !token) {
+    throw new PublicationRequestError("認証設定の取得条件が不正です。");
+  }
+  const root = "projects/" + projectId + "/databases/(default)/documents";
+  const mask = new URLSearchParams();
+  for (const field of AUTH_FIELDS) mask.append("mask.fieldPaths", "`" + field + "`");
+  const response = await fetcher("https://firestore.googleapis.com/v1/" + root + "/players/" + id + "?" + mask, {
+    headers: { authorization: "Bearer " + token }, redirect: "error", cache: "no-store",
+  });
+  if (response.status === 404) {
+    if (master["login-id"] || master["firebase-uid"]) throw new PublicationRequestError("既存認証原本が見つかりません。", 409);
+    return null;
+  }
+  if (!response.ok) throw new PublicationRequestError("認証設定を取得できません。", 503);
+  const record = decodeRecord(await response.json(), root);
+  if (record["management-id"] !== id || (record["created-by-uid"] || "") !== (master["created-by-uid"] || "")) {
+    throw new PublicationRequestError("選手の所有者またはIDが一致しません。", 409);
+  }
+  return record;
+}
+
 function updateWrite(name, record, exists) {
   return {
     update: { name, fields: encodeFields(record) },

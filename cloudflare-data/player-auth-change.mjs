@@ -38,6 +38,10 @@ export function planPlayerAuthChange(admin, master, records, input, timestamp) {
   if (!validRecords) throw new PublicationRequestError("認証原本が不正です。", 409);
   assertPlayerAuthGroups(records);
   const current = byId.get(id);
+  // 移行済みの認証原本が欠落している場合は、既存アカウントを再発行しません。
+  if (!current && (master["login-id"] || master["firebase-uid"])) {
+    throw new PublicationRequestError("既存認証原本が見つかりません。運営データを確認してください。", 409);
+  }
   if (current && (current["created-by-uid"] || "") !== (master["created-by-uid"] || "")) {
     throw new PublicationRequestError("選手の所有者が一致しません。", 409);
   }
