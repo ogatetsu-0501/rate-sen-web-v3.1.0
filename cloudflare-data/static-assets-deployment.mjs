@@ -131,6 +131,21 @@ export async function createStaticWriterSecretVersion(config, prepared, revision
   });
 }
 
+/** 専用Secretを継承したまま、認証機能の固定フラグだけを有効化します。 */
+export async function createStaticAuthEnableVersion(config, prepared, revision, fetcher = fetch) {
+  return createVersion(config, revision, fetcher, () => uploadPreparedPreviewAssets(config, prepared, fetcher), (metadata, base) => {
+    const required = ["PUBLICATION_COORDINATOR", "STATIC_ASSETS", "STATIC_ADMIN_KEYS", "STATIC_CODE_UPDATE_KEY", "STATIC_MIGRATION_FREEZE"];
+    const secrets = ["UID", "EMAIL", "PASSWORD", "API_KEY"].map(name => "PLAYER_AUTH_WRITER_" + name);
+    if (!required.every(name => base.bindings.some(binding => binding.name === name))
+      || !secrets.every(name => base.bindings.some(binding => binding.name === name && binding.type === "secret_text"))) {
+      throw new Error("認証機能の有効化に必要な設定が不足しています。");
+    }
+    metadata.bindings = metadata.bindings.filter(binding => binding.name !== "STATIC_PLAYER_AUTH_ENABLED");
+    metadata.bindings.push({ name: "STATIC_PLAYER_AUTH_ENABLED", type: "plain_text", text: "true" });
+    metadata.annotations = { "workers/message": "BEYRate preview enable player authentication (data " + revision + ")" };
+  });
+}
+
 /** コードだけを差し替え、データ・ヘッダー・設定・秘密鍵は基準配信版から継承します。 */
 export async function createStaticCodeVersion(config, prepared, revision, code, fetcher = fetch) {
   return createVersion(config, revision, fetcher, () => uploadPreparedPreviewAssets(config, prepared, fetcher), (metadata, base) => {

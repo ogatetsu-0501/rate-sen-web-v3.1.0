@@ -43,7 +43,10 @@ export async function finishPlayerAuthMigration(backup, options, operations) {
   const before = await operations.read();
   const records = await assertMigratedRecords(before, backup);
   assertSameMigrationAuth(await operations.loadAuthUsers(before.players), backup.source.authUsers);
-  if (action === "activate") await operations.assertWriter(backup.mode["writer-uid"]);
+  if (action === "activate") {
+    await operations.assertWriter(backup.mode["writer-uid"]);
+    await operations.assertLivePending(backup.mode);
+  }
 
   const result = { revision: report.revision, "player-count": records.length, "account-count": before.accounts.length,
     "source-digest": report["source-digest"], "target-digest": report["target-digest"] };

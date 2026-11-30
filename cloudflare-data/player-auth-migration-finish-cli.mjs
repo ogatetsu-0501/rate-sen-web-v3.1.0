@@ -6,6 +6,8 @@ import { parsePlayerAuthMigrationArgs, loadVerifiedStaticPlayers, loadMigrationA
 import { decryptMigrationBackup, readBackupKey } from "./player-auth-migration-backup.mjs";
 import { assertMigrationWriter } from "./player-auth-migration-apply-cli.mjs";
 import { assertFinishConfirmation, finishPlayerAuthMigration } from "./player-auth-migration-finish.mjs";
+import { assertLivePendingAuth } from "./static-auth-activation-cli.mjs";
+import { readMigrationCredentials, signInMigrationAdmin } from "./initial-migration-auth.mjs";
 
 const USAGE = "Usage: node player-auth-migration-finish-cli.mjs <static-dir> <revision> <catalog-digest> <admin-keys-json> <service-account-json> <firebase-admin-installed-dir> <backup-path> <backup-key-file> <verify|activate|rollback> <confirmation>";
 
@@ -22,11 +24,15 @@ async function main() {
   const staticPlayers = await loadVerifiedStaticPlayers(options);
   const backupKey = readBackupKey(await readFile(options.backupKeyPath, "utf8"));
   const backup = decryptMigrationBackup(await readFile(options.backupPath, "utf8"), backupKey);
+  // activateだけはスーパー管理者の本人認証で稼働中Workerを直接確認します。
+  const token = options.action === "activate"
+    ? await signInMigrationAdmin(process.env.FIREBASE_WEB_API_KEY, await readMigrationCredentials(process.stdin)) : null;
   const report = await withMigrationFirebase(options, async (db, auth) =>
     finishPlayerAuthMigration(backup, { ...options, staticPlayers, catalogDigest: options.digest }, {
       read: () => db.runTransaction(tx => readMigrationSource(db, tx), { readOnly: true }),
       loadAuthUsers: players => loadMigrationAuthUsers(auth, players),
       assertWriter: uid => assertMigrationWriter(db, auth, uid),
+      assertLivePending: mode => assertLivePendingAuth(token, mode),
       commit: prepare => db.runTransaction(async tx => {
         const current = await readMigrationSource(db, tx);
         if (options.action === "activate") {

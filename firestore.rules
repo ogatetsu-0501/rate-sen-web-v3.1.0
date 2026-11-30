@@ -42,14 +42,18 @@ service cloud.firestore {
     }
 
     // 専用クレームと専用UIDの両方を要求します。
-    function isPlayerAuthWriter() {
+    function isConfiguredPlayerAuthWriter() {
       return isSignedIn()
         && request.auth.token.get('player-auth-writer', false) == true
         && isManagedPlayerAuth()
-        && !isPlayerAuthMigrationPending()
         && request.auth.uid == get(
           /databases/$(database)/documents/system-config/player-auth-mode
         ).data.get('writer-uid', '');
+    }
+
+    // 移行照合中は切替文書の確認だけ許可し、原本の操作はactive以降に限定します。
+    function isPlayerAuthWriter() {
+      return isConfiguredPlayerAuthWriter() && !isPlayerAuthMigrationPending();
     }
 
     function isOwnedByCurrentAdmin(playerData) {
@@ -172,7 +176,7 @@ service cloud.firestore {
 
     // 専用Workerだけが認証モードの設定を照合できます。作成・更新・削除はIAMに限定します。
     match /system-config/player-auth-mode {
-      allow get: if isPlayerAuthWriter();
+      allow get: if isConfiguredPlayerAuthWriter();
     }
 
     // 初期一覧はIAMによる移行時だけ作成。専用Workerは新規原本と同時にIDを1件追加できます。

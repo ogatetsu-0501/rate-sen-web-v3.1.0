@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, createSign } from "node:crypto";
-import { loadPlayerAuthWriterToken } from "../player-auth-writer.mjs";
+import { loadPlayerAuthWriterToken, readConfiguredWriterMode } from "../player-auth-writer.mjs";
 
 const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwk = pair.publicKey.export({ format: "jwk" });
@@ -85,4 +85,12 @@ test("認証失敗・切替文書未作成・UID不一致ではトークンを�
 test("ネットワークエラーの秘密情報を外部へ返さない", async () => {
   await assert.rejects(() => loadPlayerAuthWriterToken(env, () => { throw new Error(env.PLAYER_AUTH_WRITER_PASSWORD); }),
     error => error.status === 503 && !error.message.includes(env.PLAYER_AUTH_WRITER_PASSWORD));
+});
+
+test("移行中は専用切替文書の照合だけ可能で、原本操作用トークンを返さない", async () => {
+  const { fetcher, token } = mock({ phase: "migration-pending" });
+  const checked = await readConfiguredWriterMode({ ...env, STATIC_PLAYER_AUTH_ENABLED: "false" }, fetcher);
+  assert.equal(checked.token, token);
+  assert.equal(checked.fields.phase.stringValue, "migration-pending");
+  await assert.rejects(() => loadPlayerAuthWriterToken(env, fetcher), { status: 503 });
 });

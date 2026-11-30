@@ -40,13 +40,13 @@ export async function signInPlayerAuthWriter({ projectId, apiKey, uid, email, pa
  * Worker専用Firebase Authユーザーで認証します。
  * 資格情報はWorker環境のみ。ユーザーのIDトークンへの代替、管理SDK鍵、トークンの永続保存は行いません。
  */
-export async function loadPlayerAuthWriterToken(env, fetcher = fetch) {
+export async function readConfiguredWriterMode(env, fetcher = fetch) {
   const projectId = env.FIREBASE_PROJECT_ID;
   const apiKey = env.PLAYER_AUTH_WRITER_API_KEY;
   const uid = env.PLAYER_AUTH_WRITER_UID;
   const email = env.PLAYER_AUTH_WRITER_EMAIL;
   const password = env.PLAYER_AUTH_WRITER_PASSWORD;
-  const validConfig = env.STATIC_PLAYER_AUTH_ENABLED === "true" && env.STATIC_MIGRATION_FREEZE === "true"
+  const validConfig = env.STATIC_MIGRATION_FREEZE === "true"
     && typeof projectId === "string" && ID.test(projectId)
     && typeof apiKey === "string" && !!apiKey.trim()
     && typeof uid === "string" && ID.test(uid)
@@ -64,10 +64,17 @@ export async function loadPlayerAuthWriterToken(env, fetcher = fetch) {
     });
     if (!modeResponse.ok) throw unavailable();
     const mode = await modeResponse.json();
-    if (mode?.name !== name || mode.fields?.["writer-uid"]?.stringValue !== uid
-      || mode.fields?.phase?.stringValue !== "active") throw unavailable();
-    return token;
+    if (mode?.name !== name || mode.fields?.["writer-uid"]?.stringValue !== uid) throw unavailable();
+    return { token, uid, fields: mode.fields };
   } catch {
     throw unavailable();
   }
+}
+
+/** 本人の切替文書の読取りと、認証原本の操作許可は別に判定します。 */
+export async function loadPlayerAuthWriterToken(env, fetcher = fetch) {
+  if (env.STATIC_PLAYER_AUTH_ENABLED !== "true") throw unavailable();
+  const { token, fields } = await readConfiguredWriterMode(env, fetcher);
+  if (fields.phase?.stringValue !== "active") throw unavailable();
+  return token;
 }

@@ -28,6 +28,7 @@ async function setup(action = "verify") {
     async read() { state.calls.push("read"); return structuredClone(state.current); },
     async loadAuthUsers() { state.calls.push("auth"); return structuredClone(source.authUsers); },
     async assertWriter(uid) { state.calls.push("writer"); assert.equal(uid, "writer"); },
+    async assertLivePending(mode) { state.calls.push("live"); assert.deepEqual(mode, backup.mode); },
     async commit(prepare) {
       state.calls.push("commit");
       const changes = await prepare(state.current);
@@ -54,7 +55,7 @@ test("認証原本と専用アカウントを照合してactiveへ変更し、�
   assert.equal(state.current.mode.phase, "active");
   assert.deepEqual(state.current.players, previous.players);
   assert.deepEqual(state.current.accounts, previous.accounts);
-  assert.deepEqual(state.calls, ["read", "auth", "writer", "commit"]);
+  assert.deepEqual(state.calls, ["read", "auth", "writer", "live", "commit"]);
   await assert.rejects(() => finishPlayerAuthMigration(backup, options, operations), /切替状態/);
 });
 
@@ -88,6 +89,7 @@ test("バックアップ改変・版違い・専用アカウント無効では�
     fixture => { fixture.options.catalogDigest = "b".repeat(64); },
     fixture => { fixture.options.staticPlayers[0]["player-name"] = "別名"; },
     fixture => { fixture.operations.assertWriter = async () => { throw new Error("無効"); }; },
+    fixture => { fixture.operations.assertLivePending = async () => { throw new Error("実配信未確認"); }; },
   ]) {
     const fixture = await setup("activate");
     change(fixture);

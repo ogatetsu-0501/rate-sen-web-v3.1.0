@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPreviewAssetVersion, activatePreviewAssetVersion, createStaticCodeVersion, createStaticWriterSecretVersion } from "../static-assets-deployment.mjs";
+import { createPreviewAssetVersion, activatePreviewAssetVersion, createStaticCodeVersion, createStaticWriterSecretVersion, createStaticAuthEnableVersion } from "../static-assets-deployment.mjs";
 
 const config = { accountId: "a".repeat(32), apiToken: "mock-token" };
 const oldVersion = "00000000-0000-4000-8000-000000000001";
@@ -158,4 +158,23 @@ test("専用Secretの4項目だけを追加し、既存コード・manifest・�
   assert.equal(mock.calls.some(call => call.url.endsWith("/deployments") && call.options.method === "POST"), false);
   mock.base.bindings.push({ name: "PLAYER_AUTH_WRITER_UID", type: "secret_text" });
   await assert.rejects(() => createStaticWriterSecretVersion(config, plan, 7, credentials, mock.fetcher), /設定済み/);
+});
+
+test("認証有効化は4 Secretを継承し、固定フラグだけを置換する", async () => {
+  const mock = createMock();
+  mock.base.bindings.push({ name: "STATIC_ASSETS", type: "assets" },
+    ...["PUBLICATION_COORDINATOR", "STATIC_ADMIN_KEYS", "STATIC_CODE_UPDATE_KEY", "STATIC_MIGRATION_FREEZE"].map(name => ({ name })),
+    ...["UID", "EMAIL", "PASSWORD", "API_KEY"].map(name => ({ name: "PLAYER_AUTH_WRITER_" + name, type: "secret_text" })),
+    { name: "STATIC_PLAYER_AUTH_ENABLED", type: "plain_text", text: "false" });
+  const manifest = { "/data/catalog.json": { hash: "a".repeat(32), size: 42 } };
+  const plan = { manifest, has: () => true, async get() { assert.fail("差分なし"); } };
+  await createStaticAuthEnableVersion(config, plan, 7, mock.fetcher);
+  const body = JSON.parse(mock.calls.at(-1).options.body);
+  assert.deepEqual(body.modules, mock.base.modules);
+  assert.deepEqual(body.bindings.filter(binding => binding.name === "STATIC_PLAYER_AUTH_ENABLED"),
+    [{ name: "STATIC_PLAYER_AUTH_ENABLED", type: "plain_text", text: "true" }]);
+  assert.deepEqual(body.bindings.filter(binding => binding.name.startsWith("PLAYER_AUTH_WRITER_")),
+    ["UID", "EMAIL", "PASSWORD", "API_KEY"].map(name => ({ name: "PLAYER_AUTH_WRITER_" + name, type: "inherit", version_id: oldVersion })));
+  mock.base.bindings = mock.base.bindings.filter(binding => binding.name !== "PLAYER_AUTH_WRITER_PASSWORD");
+  await assert.rejects(() => createStaticAuthEnableVersion(config, plan, 7, mock.fetcher), /不足/);
 });

@@ -436,7 +436,11 @@ describe("Firestore Security Rules", () => {
         await setDoc(doc(db, "players", "0020"), { ...player("0020"), "login-id": "fresh-user" });
       });
       const writer = testEnvironment.authenticatedContext(writerUid, { "player-auth-writer": true }).firestore();
-      await assertFails(getDoc(doc(writer, "system-config", "player-auth-mode")));
+      await assertSucceeds(getDoc(doc(writer, "system-config", "player-auth-mode")));
+      await assertFails(getDoc(doc(writer, "system-config", "player-auth-registry")));
+      await assertFails(getDoc(doc(writer, "players", "0010")));
+      await assertFails(getDocs(collection(writer, "accounts")));
+      await assertFails(setDoc(doc(writer, "system-config", "player-auth-mode"), { phase: "active" }, { merge: true }));
       await assertFails(setDoc(doc(writer, "players", "0010"), { "is-login-enabled": false }, { merge: true }));
       const linked = testEnvironment.authenticatedContext("managed-uid", { email: "managed-user@rate-sen.invalid" }).firestore();
       await assertSucceeds(getDoc(doc(linked, "players", "0010")));

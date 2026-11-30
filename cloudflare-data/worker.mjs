@@ -21,6 +21,7 @@ import { assertStaticPlayerAuthEnabled, readStaticPlayerAuth, changeReservedStat
 import { reconcileStaticUpdate } from "./static-update.mjs";
 import { readStaticCodeBase, publishStaticCode, readStaticCodeReceipt, reconcileStaticCode } from "./static-code-publication.mjs";
 import { publishStaticWriterSecrets } from "./static-writer-secret-publication.mjs";
+import { inspectStaticAuthActivation, enableStaticAuth } from "./static-auth-activation.mjs";
 import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "./static-publication-status.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
 import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
@@ -278,6 +279,19 @@ export default {
       }
       if (url.pathname === "/api/preview/static/code-update/base" && request.method === "GET") {
         return respond(request, env, await readStaticCodeBase(env, admin));
+      }
+      if (url.pathname === "/api/preview/static/auth-activation" && request.method === "GET") {
+        return respond(request, env, await inspectStaticAuthActivation(env, admin));
+      }
+      if (url.pathname === "/api/preview/static/auth-activation" && request.method === "POST") {
+        assertGlobalPublisher(admin);
+        const source = await request.text();
+        if (new TextEncoder().encode(source).byteLength > 4096) throw new PublicationRequestError("認証有効化の入力が大きすぎます。", 413);
+        try { return respond(request, env, await enableStaticAuth(env, admin, JSON.parse(source))); }
+        catch (error) {
+          if (error instanceof PublicationRequestError || error instanceof CoordinatorError) throw error;
+          throw new PublicationRequestError("認証機能の有効化を確認できません。", 503);
+        }
       }
       if (url.pathname === "/api/preview/static/writer-secret-update" && request.method === "POST") {
         assertGlobalPublisher(admin);
