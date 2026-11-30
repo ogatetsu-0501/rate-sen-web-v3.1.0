@@ -1,5 +1,5 @@
 import { verifyFirebaseIdToken, assertWorkspaceAdmin } from "./auth.mjs";
-import { PublicationRequestError } from "./publication-api.mjs";
+import { PublicationRequestError, PublicationConflictError } from "./publication-errors.mjs";
 import { CoordinatorError } from "./static-publication-coordinator.mjs";
 
 /** 認証・CORS・エラー応答を旧移行入口と通常運用入口で共有します。 */
@@ -47,6 +47,7 @@ export async function authenticate(request, env) {
 }
 
 export function respondWorkerError(request, env, error) {
+  if (error instanceof PublicationConflictError) return respond(request, env, { error: error.message }, 409);
   if (error instanceof PublicationRequestError || error instanceof CoordinatorError) {
     return respond(request, env, { error: error.message }, error.status);
   }

@@ -1,3 +1,5 @@
+import { PublicationRequestError, assertGlobalPublisher } from "./publication-errors.mjs";
+export { PublicationRequestError, assertGlobalPublisher } from "./publication-errors.mjs";
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { validateRatingHistory } from "./rating-history.mjs";
 import { buildPreviewPublicCatalog } from "./build-public-files.mjs";
@@ -7,20 +9,6 @@ import { readPublicationHead, stagePublication, PublicationConflictError } from 
 
 const SNAPSHOT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_SNAPSHOTS = 200;
-
-export class PublicationRequestError extends Error {
-  constructor(message, status = 400) {
-    super(message);
-    this.status = status;
-  }
-}
-
-/** 全体公開は既存管理画面と同じくスーパー管理者のみに許可します。 */
-export function assertGlobalPublisher(admin) {
-  if (admin.role !== "super-admin") {
-    throw new PublicationRequestError("全体公開の権限がありません。", 403);
-  }
-}
 
 /** Firebaseの既存共通鍵をサーバー側で読み取り、応答やR2には保存しません。 */
 export async function loadPublicationKey(token, projectId, fetcher = fetch) {

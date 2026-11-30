@@ -1,3 +1,5 @@
+import { PublicationConflictError } from "./publication-errors.mjs";
+export { PublicationConflictError } from "./publication-errors.mjs";
 import { buildAssetManifest } from "../packages/shared/src/asset-manifest.mjs";
 import { hydrateDomainCandidate, storePublicationDomains } from "./publication-candidate-storage.mjs";
 import { unchangedSnapshotCatalog } from "./snapshot-catalog.mjs";
@@ -47,13 +49,6 @@ export function nextDomainRevisions(head, domains = PUBLICATION_DOMAINS) {
   const revisions = readDomainRevisions(head);
   for (const domain of new Set(domains)) revisions[domain] += 1;
   return revisions;
-}
-
-export class PublicationConflictError extends Error {
-  constructor() {
-    super("公開リビジョンが変更されています。最新データを読み直してください。");
-    this.name = "PublicationConflictError";
-  }
 }
 
 /** 先行公開がある場合は再試行を促し、公開基準の不一致とは区別します。 */

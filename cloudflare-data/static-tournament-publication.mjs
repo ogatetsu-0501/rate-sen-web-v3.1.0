@@ -1,5 +1,5 @@
-import { mergeProposal, calculationRange } from "./scoped-publication.mjs";
-import { selectStates, readRatingUpdates, assertBrowserCommit, readBrowserStatisticsInputs } from "./scoped-tournament-publication.mjs";
+import { mergeProposal, calculationRange } from "./tournament-proposal-validation.mjs";
+import { selectStates, readRatingUpdates, assertBrowserCommit, readBrowserStatisticsInputs } from "./tournament-commit-validation.mjs";
 import { readAdminJson, readMasterState, collectUsedPartIds } from "./static-master-publication.mjs";
 import { readStaticJson, staticDeploymentConfig } from "./static-update.mjs";
 import { readStaticCatalog, prepareStaticCatalog } from "./static-data-catalog.mjs";
@@ -7,11 +7,11 @@ import { reserveStaticPublication, runStaticPublication } from "./static-publica
 import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
 import { sealAdminAsset } from "./static-admin-crypto.mjs";
 import { validateTournamentSnapshot } from "./validate.mjs";
-import { validateRatingHistory } from "./rating-history.mjs";
+import { validateRatingHistory } from "./rating-history-validation.mjs";
 import { snapshotCatalogEntry } from "./snapshot-catalog.mjs";
 import { acceptPreparedTournamentAsset, buildTournamentIndexEntry } from "./build-public-files.mjs";
 import { planStatisticsUpdate, resolveStatisticsUpdate } from "./statistics-delta.mjs";
-import { PublicationRequestError } from "./publication-api.mjs";
+import { PublicationRequestError } from "./publication-errors.mjs";
 
 const INDEX = "/data/tournaments/index.json";
 const RATING = "/data/rating-state.json";

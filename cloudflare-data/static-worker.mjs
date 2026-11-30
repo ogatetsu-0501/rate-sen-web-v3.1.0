@@ -1,6 +1,6 @@
 import { assertWorkspaceAdmin, assertEnabledAccount } from "./auth.mjs";
-import { assertGlobalPublisher, PublicationRequestError } from "./publication-api.mjs";
-import { loadAnalysisKeys } from "./battle-analysis-storage.mjs";
+import { assertGlobalPublisher, PublicationRequestError } from "./publication-errors.mjs";
+import { loadAnalysisKeys } from "./battle-analysis-codec.mjs";
 import { verifyInitialStaticMigration } from "./static-initial-publication.mjs";
 import { readStaticAdminPlayers, loadStaticPlayerDraft } from "./static-player-master.mjs";
 import { CoordinatorError } from "./static-publication-coordinator.mjs";
