@@ -1,15 +1,9 @@
 import type { RatingReplayHistory } from "@shared/types";
 import type { CloudflarePreviewDeploymentStatus, CloudflarePreviewPublicationInput, CloudflarePreviewPublicationResult, CloudflarePreviewSaveResult, CloudflarePreviewSnapshot } from "@workspace/features/publish/types";
 
-/** APIの設定と認証情報を検証し、後続のリクエストで共通利用します。 */
-export function validateConnection(apiBaseUrl: string, idToken: string): string {
-  const baseUrl = apiBaseUrl.trim().replace(/\/$/, "");
-  const isHttpsUrl = /^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(baseUrl);
-  if (!isHttpsUrl || !idToken) {
-    throw new Error("Cloudflare検証用APIのURLまたは認証情報が不正です。");
-  }
-  return baseUrl;
-}
+// 旧R2移行用クライアント。現行画面からは参照しません。
+import { validateConnection, parseDeploymentStatus } from "./cloudflarePublicationProtocol";
+export { validateConnection, parseDeploymentStatus } from "./cloudflarePublicationProtocol";
 
 /**
  * Cloudflareの検証専用Workerへ確定済み大会を送信します。
@@ -119,23 +113,6 @@ export async function stageCloudflarePreviewPublication(
 }
 
 /** 配信状態と公開番号の整合性を検証します。 */
-export function parseDeploymentStatus(value: unknown): CloudflarePreviewDeploymentStatus {
-  const state = value as Partial<CloudflarePreviewDeploymentStatus> | null;
-  const revision = state?.revision;
-  const published = state?.["published-revision"];
-  const hasValidRevision = typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 0
-    && typeof published === "number" && Number.isSafeInteger(published) && published >= 0 && published <= revision;
-  const hasValidStatus = !!state?.status && ["empty", "staged", "publishing", "published", "failed", "activation-uncertain"].includes(state.status);
-  if (!state || !hasValidRevision || !hasValidStatus || typeof state["updated-at"] !== "string"
-    || typeof state["error-code"] !== "string") {
-    throw new Error("公開状態の応答が不正です。");
-  }
-  if (state.status === "published" && published !== revision) {
-    throw new Error("公開済みリビジョンが一致しません。");
-  }
-  return state as CloudflarePreviewDeploymentStatus;
-}
-
 /** 再読み込み時もR2の状態を表示し、端末の基準リビジョンは変更しません。 */
 export async function loadCloudflarePreviewDeploymentStatus(
   apiBaseUrl: string,

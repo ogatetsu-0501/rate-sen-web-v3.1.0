@@ -2,7 +2,7 @@ import type { PlayerRecord, RatingReplayHistory, WorkspaceAccess } from "@shared
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { CloudflarePreviewDeploymentStatus, ScopedTournamentCalculationInput, ScopedTournamentCommitResult,
   ScopedMasterPublicationRequest, StaticTournamentRequest, StaticTournamentCommitRequest } from "@workspace/features/publish/types";
-import { parseDeploymentStatus, validateConnection } from "./cloudflarePreviewPublisher";
+import { parseDeploymentStatus, validateConnection } from "./cloudflarePublicationProtocol";
 
 const ROOT = "/api/preview/static";
 const MASTER_PATHS = {
