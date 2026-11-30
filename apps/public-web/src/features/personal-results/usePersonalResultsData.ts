@@ -1,19 +1,14 @@
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
-import type { PlayerRecord, PublicTournamentIndexEntry } from "@shared/types";
-import { canManageTournamentByUid } from "@shared/access";
-import {
-  loadPublicWorkspaceRole,
-  loadAllPlayersForAdmin,
-  loadLinkedPlayers,
-  loadPersonalAccount,
-  loadPrivateDataKeys,
-} from "@public/lib/firebase";
+import type { PublicTournamentIndexEntry } from "@shared/types";
+import { loadPersonalScope } from "@public/lib/personalScope";
+import type { PersonalScopePlayer } from "@public/lib/personalScopeTypes";
+import { loadPrivateDataKeys } from "@public/lib/firebase";
 import { loadPersonalTournamentData } from "./personalDataLoader";
 import type { LoadedPersonalData } from "./types";
 
 interface PersonalResultsDataState {
-  linkedPlayers: PlayerRecord[];
+  linkedPlayers: PersonalScopePlayer[];
   selectedPlayerId: string;
   setSelectedPlayerId: (playerId: string) => void;
   personalData: LoadedPersonalData | null;
@@ -25,8 +20,9 @@ interface PersonalResultsDataState {
 export function usePersonalResultsData(
   user: User | null,
   tournaments: PublicTournamentIndexEntry[],
+  revision?: number,
 ): PersonalResultsDataState {
-  const [linkedPlayers, setLinkedPlayers] = useState<PlayerRecord[]>([]);
+  const [linkedPlayers, setLinkedPlayers] = useState<PersonalScopePlayer[]>([]);
   const [visibleTournaments, setVisibleTournaments] = useState<PublicTournamentIndexEntry[]>([]);
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const [personalData, setPersonalData] = useState<LoadedPersonalData | null>(null);
@@ -53,24 +49,7 @@ export function usePersonalResultsData(
     setIsLoadingAccount(true);
     setLoadError("");
 
-    void loadPublicWorkspaceRole(user.uid).then(async (role) => {
-      const managedTournaments = role === "admin"
-        ? tournaments.filter((entry) => canManageTournamentByUid(user.uid, entry))
-        : tournaments;
-      const participantIds = new Set(
-        managedTournaments.flatMap((entry) => entry["participant-ids"]),
-      );
-      const players = role
-        ? await loadAllPlayersForAdmin()
-        : await Promise.all([
-            loadPersonalAccount(user.uid),
-            loadLinkedPlayers(user.uid),
-          ]).then(([, linkedPlayers]) => linkedPlayers);
-      const visiblePlayers = role === "admin"
-        ? players.filter((player) => participantIds.has(player["management-id"]))
-        : players;
-      return { role, managedTournaments, visiblePlayers };
-    }).then(({ role, managedTournaments, visiblePlayers }) => {
+    void loadPersonalScope(user, tournaments, revision).then(({ role, managedTournaments, visiblePlayers }) => {
       if (!visiblePlayers.length) {
         throw new Error(role === "admin"
           ? "担当する公開大会の参加選手がまだ登録されていません。"
@@ -106,7 +85,7 @@ export function usePersonalResultsData(
     return () => {
       cancelled = true;
     };
-  }, [user, tournaments]);
+  }, [user, tournaments, revision]);
 
   useEffect(() => {
     if (!user || !selectedPlayerId) {

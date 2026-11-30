@@ -11,6 +11,7 @@ export interface StatisticsViewerContext {
   parts: PartsData;
   ranking: DerivedRankingEntry[];
   tournaments: PublicTournamentIndexEntry[];
+  revision?: number;
   playerNames: ReadonlyMap<string, string>;
 }
 

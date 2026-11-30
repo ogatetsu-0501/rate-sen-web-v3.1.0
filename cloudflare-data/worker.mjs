@@ -16,6 +16,7 @@ import { publishStaticNotice } from "./static-notice-publication.mjs";
 import { publishStaticParts, publishStaticPlayer } from "./static-master-publication.mjs";
 import { loadStaticTournamentCalculation, commitStaticTournament } from "./static-tournament-publication.mjs";
 import { loadStaticPlayerDraft } from "./static-player-master.mjs";
+import { loadLinkedPlayerIds, readStaticPersonalScope } from "./static-personal-scope.mjs";
 import { reconcileStaticUpdate } from "./static-update.mjs";
 import { readStaticCodeBase, publishStaticCode, readStaticCodeReceipt, reconcileStaticCode } from "./static-code-publication.mjs";
 import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "./static-publication-status.mjs";
@@ -192,6 +193,24 @@ export default {
           return respond(request, env, batch, 201);
         }
         return respond(request, env, { error: "APIが見つかりません。" }, 404);
+      }
+      // 個人戦績・統計はログイン本人または認可済み管理者だけに表示名と対象大会IDを返します。
+      if (url.pathname === "/api/preview/static/personal-scope" && request.method === "GET") {
+        const { uid, token } = await authenticateUser(request, env);
+        let actor;
+        try { actor = await assertWorkspaceAdmin(token, env.FIREBASE_PROJECT_ID, uid); }
+        catch { await assertEnabledAccount(token, env.FIREBASE_PROJECT_ID, uid); actor = { uid, role: "user" }; }
+        const raw = url.searchParams.get("revision");
+        const revision = Number(raw);
+        if (!raw || !/^\d+$/.test(raw) || !Number.isSafeInteger(revision) || revision < 1) throw new PublicationRequestError("基準公開リビジョンが不正です。");
+        const catalog = await loadConfirmedStaticCatalog(env, revision);
+        const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
+        const keys = loadAdminKeyDocument(env, publicKeys);
+        const result = await readStaticPersonalScope(env, catalog, actor, keys,
+          () => loadLinkedPlayerIds(token, env.FIREBASE_PROJECT_ID, uid));
+        // 処理中に配信が切り替わった場合は古い認可結果を返しません。
+        await loadConfirmedStaticCatalog(env, revision);
+        return respond(request, env, result);
       }
       const { admin, token } = await authenticate(request, env);
       // 初回移行はスーパー管理者専用。dry-runでは実データを更新しません。

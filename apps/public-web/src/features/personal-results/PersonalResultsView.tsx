@@ -74,7 +74,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
     isAdmin,
     isLoading,
     loadError,
-  } = usePersonalResultsData(user, publicData.tournaments.tournaments);
+  } = usePersonalResultsData(user, publicData.tournaments.tournaments, publicData.tournaments["publish-revision"]);
 
   async function handleSignIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
