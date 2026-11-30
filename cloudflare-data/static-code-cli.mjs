@@ -24,18 +24,18 @@ function sameActive(a, b) {
   return a.versionId === b.versionId && a.deploymentId === b.deploymentId;
 }
 
-function validBase(base) {
+export function validBase(base) {
   return Number.isSafeInteger(base?.["expected-revision"]) && base["expected-revision"] >= 1
     && validActive(base["expected-active"]) && typeof base["catalog-digest"] === "string" && DIGEST.test(base["catalog-digest"]);
 }
 
-function sameBase(a, b) {
+export function sameBase(a, b) {
   return validBase(a) && validBase(b) && a["expected-revision"] === b["expected-revision"]
     && a["catalog-digest"] === b["catalog-digest"] && sameActive(a["expected-active"], b["expected-active"]);
 }
 
 /** 更新先は固定。失敗した応答の本文、資格情報、署名済み要求をログに出さない。 */
-async function request(token, path, body, fetcher) {
+export async function requestVersionUpdate(token, path, body, fetcher) {
   const response = await fetcher(ROOT + path, {
     method: body ? "POST" : "GET", redirect: "error", cache: "no-store",
     headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) },
@@ -51,7 +51,7 @@ export async function planCodeUpdate(token, bundle, fetcher = fetch) {
   // 単一JavaScriptバンドルを想定。UTF-8でないファイルやNUL入りバイナリは拒否します。
   const source = new TextDecoder("utf-8", { fatal: true }).decode(bundle);
   if (!source.trim() || source.includes("\0")) throw new Error("コードバンドルが不正です。");
-  const base = await request(token, "/static/code-update/base", undefined, fetcher);
+  const base = await requestVersionUpdate(token, "/static/code-update/base", undefined, fetcher);
   if (!validBase(base)) throw new Error("基準配信版の応答が不正です。");
   return { version: 1, "expected-revision": base["expected-revision"], "expected-active": base["expected-active"],
     "catalog-digest": base["catalog-digest"], "update-token": randomUUID(), "code-digest": digest(bundle), "code-size": bundle.length };
@@ -64,7 +64,7 @@ function assertPlan(plan) {
   if (!valid) throw new Error("コード更新計画が不正です。");
 }
 
-function assertReceipt(plan, result) {
+export function assertReceipt(plan, result) {
   const valid = result?.status === "published" && result.revision === plan["expected-revision"]
     && result["catalog-digest"] === plan["catalog-digest"] && validActive(result.active)
     && result.active.versionId !== plan["expected-active"].versionId
@@ -81,14 +81,14 @@ export async function applyCodeUpdate(token, bundle, plan, encodedKey, confirmat
   }
   const key = Buffer.from(encodedKey ?? "", "base64");
   if (key.length !== 32 || key.toString("base64") !== encodedKey) throw new Error("コード更新用署名鍵の設定が不正です。");
-  const base = await request(token, "/static/code-update/base", undefined, fetcher);
+  const base = await requestVersionUpdate(token, "/static/code-update/base", undefined, fetcher);
   if (!sameBase(plan, base)) throw new Error("計画作成後に配信版が変更されています。");
   const input = { "expected-revision": plan["expected-revision"], "expected-active": plan["expected-active"],
     "catalog-digest": plan["catalog-digest"], "update-token": plan["update-token"], code: bundle.toString("base64") };
   input.signature = createHmac("sha256", key).update(codeUpdateMessage(input)).digest("hex");
   let result;
   try {
-    result = await request(token, "/static/code-update", input, fetcher);
+    result = await requestVersionUpdate(token, "/static/code-update", input, fetcher);
     assertReceipt(plan, result);
   } catch {
     // タイムアウト等では外部POSTが成功した可能性があるため、自動再送はしない。
@@ -100,21 +100,31 @@ export async function applyCodeUpdate(token, bundle, plan, encodedKey, confirmat
 /** 応答喪失時は本人の確定記録を照合し、別のコード更新を成功と誤認しない。 */
 export async function readCodeReceipt(token, plan, fetcher = fetch) {
   assertPlan(plan);
-  const result = await request(token, "/static/code-update/receipt?token=" + encodeURIComponent(plan["update-token"]), undefined, fetcher);
+  return readVersionReceipt(token, plan, fetcher);
+}
+
+/** 呼び出し元で計画形式を確認してから共通の配信記録を取得します。 */
+export async function readVersionReceipt(token, plan, fetcher = fetch) {
+  const result = await requestVersionUpdate(token, "/static/code-update/receipt?token=" + encodeURIComponent(plan["update-token"]), undefined, fetcher);
   assertReceipt(plan, result);
   return result;
 }
 
 /** 確定記録と現在の実配信版、全静的JSONのハッシュを照合する。 */
 export async function verifyCodeUpdate(token, plan, fetcher = fetch) {
-  const receipt = await readCodeReceipt(token, plan, fetcher);
-  const base = await request(token, "/static/code-update/base", undefined, fetcher);
+  assertPlan(plan);
+  return verifyVersionUpdate(token, plan, fetcher);
+}
+
+export async function verifyVersionUpdate(token, plan, fetcher = fetch) {
+  const receipt = await readVersionReceipt(token, plan, fetcher);
+  const base = await requestVersionUpdate(token, "/static/code-update/base", undefined, fetcher);
   if (!validBase(base) || base["expected-revision"] !== receipt.revision || base["catalog-digest"] !== receipt["catalog-digest"]
     || !sameActive(base["expected-active"], receipt.active)) throw new Error("コード更新後に別の公開が行われています。");
-  const verified = await request(token, "/static-migration/verify", { "expected-revision": receipt.revision }, fetcher);
+  const verified = await requestVersionUpdate(token, "/static-migration/verify", { "expected-revision": receipt.revision }, fetcher);
   if (verified?.status !== "verified" || verified.revision !== receipt.revision || verified["catalog-digest"] !== receipt["catalog-digest"]
     || !Number.isSafeInteger(verified["file-count"]) || verified["file-count"] < 1) throw new Error("静的JSONの配信照合に失敗しました。");
-  const after = await request(token, "/static/code-update/base", undefined, fetcher);
+  const after = await requestVersionUpdate(token, "/static/code-update/base", undefined, fetcher);
   if (!sameBase(base, after)) throw new Error("照合中に配信版が変更されました。");
   return { status: "verified", revision: receipt.revision, active: receipt.active, "catalog-digest": receipt["catalog-digest"], "file-count": verified["file-count"] };
 }
@@ -122,7 +132,11 @@ export async function verifyCodeUpdate(token, plan, fetcher = fetch) {
 /** 配信要求を再送せず、実配信状態だけを照合した後、本人の確定記録を確認する。 */
 export async function reconcileCodeUpdate(token, plan, fetcher = fetch) {
   assertPlan(plan);
-  const result = await request(token, "/static/code-update/reconcile", { token: plan["update-token"] }, fetcher);
+  return reconcileVersionUpdate(token, plan, fetcher);
+}
+
+export async function reconcileVersionUpdate(token, plan, fetcher = fetch) {
+  const result = await requestVersionUpdate(token, "/static/code-update/reconcile", { token: plan["update-token"] }, fetcher);
   assertReceipt(plan, result);
   return result;
 }

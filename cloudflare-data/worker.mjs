@@ -20,6 +20,7 @@ import { loadLinkedPlayerIds, readStaticPersonalScope } from "./static-personal-
 import { assertStaticPlayerAuthEnabled, readStaticPlayerAuth, changeReservedStaticPlayerAuth } from "./static-player-auth-api.mjs";
 import { reconcileStaticUpdate } from "./static-update.mjs";
 import { readStaticCodeBase, publishStaticCode, readStaticCodeReceipt, reconcileStaticCode } from "./static-code-publication.mjs";
+import { publishStaticWriterSecrets } from "./static-writer-secret-publication.mjs";
 import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "./static-publication-status.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
 import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
@@ -277,6 +278,16 @@ export default {
       }
       if (url.pathname === "/api/preview/static/code-update/base" && request.method === "GET") {
         return respond(request, env, await readStaticCodeBase(env, admin));
+      }
+      if (url.pathname === "/api/preview/static/writer-secret-update" && request.method === "POST") {
+        assertGlobalPublisher(admin);
+        const source = await request.text();
+        if (new TextEncoder().encode(source).byteLength > 4096) throw new PublicationRequestError("認証Secret更新の入力が大きすぎます。", 413);
+        try { return respond(request, env, await publishStaticWriterSecrets(env, admin, JSON.parse(source))); }
+        catch (error) {
+          if (error instanceof PublicationRequestError || error instanceof CoordinatorError) throw error;
+          throw new PublicationRequestError("認証Secret更新を確認できません。", 503);
+        }
       }
       if (url.pathname === "/api/preview/static/code-update" && request.method === "POST") {
         assertGlobalPublisher(admin);

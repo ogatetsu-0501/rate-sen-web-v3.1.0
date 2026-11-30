@@ -12,7 +12,7 @@ export { codeUpdateMessage } from "./static-code-signature.mjs";
 const FIELDS = ["expected-revision", "expected-active", "catalog-digest", "update-token", "code", "signature"];
 const DEFAULT_OPERATIONS = { create: createStaticCodeVersion, activate: activatePreviewAssetVersion, active: readActivePreviewDeployment };
 
-function sameVersion(a, b) {
+export function sameVersion(a, b) {
   return !!a && !!b && a.versionId === b.versionId && a.deploymentId === b.deploymentId;
 }
 
@@ -20,13 +20,13 @@ function bytes(value) {
   return Uint8Array.from(atob(value), ch => ch.charCodeAt(0));
 }
 
-async function verifySignature(env, input) {
+export async function verifyVersionUpdateSignature(env, input, message) {
   try {
     const raw = bytes(env.STATIC_CODE_UPDATE_KEY ?? "");
     if (raw.length !== 32) throw new Error("key");
     const key = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
     const signature = Uint8Array.from(input.signature.match(/../g), pair => parseInt(pair, 16));
-    if (await crypto.subtle.verify("HMAC", key, signature, codeUpdateMessage(input))) return;
+    if (await crypto.subtle.verify("HMAC", key, signature, message(input))) return;
   } catch { /* 秘密鍵・署名の詳細は返さない。 */ }
   throw new PublicationRequestError("コード更新の署名を確認できません。", 403);
 }
@@ -57,7 +57,7 @@ export async function publishStaticCode(env, admin, input, operations = DEFAULT_
     && typeof input.code === "string" && !!input.code && input.code.length <= MAX_CODE
     && input.code.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(input.code);
   if (!valid) throw new PublicationRequestError("コード更新の入力が不正です。");
-  await verifySignature(env, input);
+  await verifyVersionUpdateSignature(env, input, codeUpdateMessage);
   const base = await readStaticCodeBase(env, admin, operations);
   const matches = base["expected-revision"] === input["expected-revision"]
     && base["catalog-digest"] === input["catalog-digest"] && sameVersion(base["expected-active"], active);

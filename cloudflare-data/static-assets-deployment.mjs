@@ -1,4 +1,5 @@
 import { uploadPreviewAssets, uploadPreparedPreviewAssets } from "./static-assets-upload.mjs";
+import { writerSecretValues } from "./player-auth-writer-credentials.mjs";
 
 const SCRIPT_NAME = "beyrate-data-preview";
 const API_ROOT = "https://api.cloudflare.com/client/v4";
@@ -19,7 +20,7 @@ function createClient(config, fetcher) {
       headers: { authorization: "Bearer " + config.apiToken, "content-type": "application/json" },
     };
     if (body) options.body = JSON.stringify(body);
-    const response = await fetcher(root + path, options);
+    const response = await fetcher(root + path, { ...options, redirect: "error", cache: "no-store" });
     if (!response.ok) throw new Error("Cloudflareバージョン操作に失敗しました (HTTP " + response.status + ")。");
     const envelope = await response.json();
     if (!envelope.success || !envelope.result) throw new Error("Cloudflareバージョン操作の応答が不正です。");
@@ -115,6 +116,19 @@ async function createVersion(config, revision, fetcher, uploadAssets, replaceCod
     fileCount: upload.fileCount,
     uploadedCount: upload.uploadedCount,
   };
+}
+
+/** 専用認証の4 Secretだけを差し替え、コード・データ・既存のバインディングを維持します。 */
+export async function createStaticWriterSecretVersion(config, prepared, revision, credentials, fetcher = fetch) {
+  const values = writerSecretValues(credentials);
+  return createVersion(config, revision, fetcher, () => uploadPreparedPreviewAssets(config, prepared, fetcher), (metadata, base) => {
+    const required = ["PUBLICATION_COORDINATOR", "STATIC_ASSETS", "STATIC_ADMIN_KEYS", "STATIC_CODE_UPDATE_KEY", "STATIC_MIGRATION_FREEZE"];
+    if (!required.every(name => base.bindings.some(binding => binding.name === name))) throw new Error("認証Secret更新に必要なバインディングが不足しています。");
+    // 初回設定限定。既存の資格情報を誤って上書きしない。
+    if (base.bindings.some(binding => Object.hasOwn(values, binding.name))) throw new Error("認証Secretが設定済みです。");
+    for (const [name, value] of Object.entries(values)) metadata.bindings.push({ name, type: "secret_text", text: value });
+    metadata.annotations = { "workers/message": "BEYRate preview writer secret installation (data " + revision + ")" };
+  });
 }
 
 /** コードだけを差し替え、データ・ヘッダー・設定・秘密鍵は基準配信版から継承します。 */

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPreviewAssetVersion, activatePreviewAssetVersion, createStaticCodeVersion } from "../static-assets-deployment.mjs";
+import { createPreviewAssetVersion, activatePreviewAssetVersion, createStaticCodeVersion, createStaticWriterSecretVersion } from "../static-assets-deployment.mjs";
 
 const config = { accountId: "a".repeat(32), apiToken: "mock-token" };
 const oldVersion = "00000000-0000-4000-8000-000000000001";
@@ -132,4 +132,30 @@ test("コード更新は署名鍵の継承設定がない版をアップロー�
   const mock = createMock();
   await assert.rejects(() => createStaticCodeVersion(config, { manifest: {} }, 7, "ZXhwb3J0IHt9", mock.fetcher), /不足/);
   assert.equal(mock.calls.length, 2);
+});
+
+test("専用Secretの4項目だけを追加し、既存コード・manifest・バインディングを維持する", async () => {
+  const mock = createMock();
+  mock.base.bindings.push({ name: "STATIC_ASSETS", type: "assets" },
+    ...["PUBLICATION_COORDINATOR", "STATIC_ADMIN_KEYS", "STATIC_CODE_UPDATE_KEY", "STATIC_MIGRATION_FREEZE"].map(name => ({ name })));
+  const uid = "auth-writer-" + "a".repeat(32);
+  const credentials = { version: 1, projectId: "beyrate-prod", uid, email: uid + "@beyrate-worker.invalid",
+    password: "b".repeat(43), apiKey: "c".repeat(30) };
+  const manifest = { "/data/catalog.json": { hash: "a".repeat(32), size: 42 } };
+  const plan = { manifest, has: () => true, async get() { assert.fail("差分なし"); } };
+  await createStaticWriterSecretVersion(config, plan, 7, credentials, mock.fetcher);
+  const body = JSON.parse(mock.calls.at(-1).options.body);
+  assert.deepEqual(body.modules, mock.base.modules);
+  assert.deepEqual(body.assets.config, mock.base.assets.config);
+  assert.deepEqual(body.bindings.slice(-4), [
+    { name: "PLAYER_AUTH_WRITER_UID", type: "secret_text", text: uid },
+    { name: "PLAYER_AUTH_WRITER_EMAIL", type: "secret_text", text: credentials.email },
+    { name: "PLAYER_AUTH_WRITER_PASSWORD", type: "secret_text", text: credentials.password },
+    { name: "PLAYER_AUTH_WRITER_API_KEY", type: "secret_text", text: credentials.apiKey },
+  ]);
+  assert.equal(body.bindings.some(binding => binding.name === "STATIC_PLAYER_AUTH_ENABLED"), false);
+  assert.deepEqual(JSON.parse(mock.calls.find(call => call.url.endsWith("assets-upload-session")).options.body).manifest, manifest);
+  assert.equal(mock.calls.some(call => call.url.endsWith("/deployments") && call.options.method === "POST"), false);
+  mock.base.bindings.push({ name: "PLAYER_AUTH_WRITER_UID", type: "secret_text" });
+  await assert.rejects(() => createStaticWriterSecretVersion(config, plan, 7, credentials, mock.fetcher), /設定済み/);
 });

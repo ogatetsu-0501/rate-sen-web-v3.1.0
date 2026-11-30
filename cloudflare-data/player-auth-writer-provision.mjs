@@ -1,12 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { signInPlayerAuthWriter } from "./player-auth-writer.mjs";
 
-export const WRITER_PROJECT = "beyrate-prod";
-export const WRITER_CREDENTIAL_CONTEXT = "beyrate-player-auth-writer-credentials-v1";
+import { WRITER_PROJECT, validateWriterCredentials } from "./player-auth-writer-credentials.mjs";
+export { WRITER_PROJECT, WRITER_CREDENTIAL_CONTEXT, validateWriterCredentials, writerSecretValues } from "./player-auth-writer-credentials.mjs";
 const PREFIX = "auth-writer-";
 const DOMAIN = "@beyrate-worker.invalid";
-const UID = /^auth-writer-[a-f0-9]{32}$/;
-const PASSWORD = /^[A-Za-z0-9_-]{43}$/;
 const CLAIM = "player-auth-writer";
 
 /** 十分な乱数を用い、既存選手アカウントと別のUID・メールを発行します。 */
@@ -16,20 +14,6 @@ export function createWriterCredentials(apiKey) {
     password: randomBytes(32).toString("base64url"), apiKey };
   validateWriterCredentials(credentials);
   return credentials;
-}
-
-export function validateWriterCredentials(value) {
-  const valid = value?.version === 1 && Object.keys(value).length === 6 && value.projectId === WRITER_PROJECT
-    && typeof value.uid === "string" && UID.test(value.uid) && value.email === value.uid + DOMAIN
-    && typeof value.password === "string" && PASSWORD.test(value.password)
-    && typeof value.apiKey === "string" && /^[A-Za-z0-9_-]{20,128}$/.test(value.apiKey);
-  if (!valid) throw new Error("専用資格情報の形式が不正です。");
-}
-
-export function writerSecretValues(value) {
-  validateWriterCredentials(value);
-  return { PLAYER_AUTH_WRITER_UID: value.uid, PLAYER_AUTH_WRITER_EMAIL: value.email,
-    PLAYER_AUTH_WRITER_PASSWORD: value.password, PLAYER_AUTH_WRITER_API_KEY: value.apiKey };
 }
 
 /** 指定UIDとメールの両方を確認し、他アカウントを再利用しません。 */
