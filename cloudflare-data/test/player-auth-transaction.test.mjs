@@ -12,7 +12,8 @@ const input = { "player-id": "0001", "login-id": "shared", "is-login-enabled": f
 const fields = value => Object.fromEntries(Object.entries(value).map(([key, entry]) =>
   [key, typeof entry === "boolean" ? { booleanValue: entry } : { stringValue: entry }]));
 
-function mock({ rows = [record], failCommit = false, throwCommit = false, account = { "player-id": "0001", enabled: true } } = {}) {
+function mock({ rows = [record], failCommit = false, throwCommit = false, account = { "player-id": "0001", enabled: true },
+  registryIds = rows.map(row => row["management-id"]), currentRole = "admin", enabled = true } = {}) {
   const calls = [];
   return { calls, async fetcher(url, options) {
     assert.equal(options.headers.authorization, "Bearer token");
@@ -21,6 +22,17 @@ function mock({ rows = [record], failCommit = false, throwCommit = false, accoun
     const path = new URL(url).pathname;
     calls.push({ path, body });
     if (path.endsWith(":beginTransaction")) return Response.json({ transaction: "transaction" });
+    if (path.endsWith("/control-users/owner")) {
+      assert.equal(new URL(url).searchParams.get("transaction"), "transaction");
+      return Response.json({ name: root + "/control-users/owner", fields: fields({ enabled, role: currentRole }) });
+    }
+    if (path.endsWith("/system-config/player-auth-registry")) {
+      assert.equal(new URL(url).searchParams.get("transaction"), "transaction");
+      return Response.json({ name: root + "/system-config/player-auth-registry", fields: {
+        "player-ids": { arrayValue: { values: registryIds.map(id => ({ stringValue: id })) } },
+        "last-added-id": { stringValue: "" },
+      } });
+    }
     if (path.endsWith(":runQuery")) {
       assert.equal(body.transaction, "transaction");
       assert.equal(JSON.stringify(body.structuredQuery.select).includes("player-name"), false);
@@ -58,9 +70,11 @@ test("新規認証レコードは存在しない場合だけ作成し、初回�
   const result = await updatePlayerAuthentication(admin, master, "token", "test",
     { "player-id": "0001", "login-id": "new", "is-login-enabled": true, "expected-auth": null }, fetcher);
   assert.equal(result.player["firebase-uid"], "");
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 5);
   const writes = calls.at(-1).body.writes;
-  assert.equal(writes.length, 1);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1].update.name, root + "/system-config/player-auth-registry");
+  assert.deepEqual(writes[1].update.fields["player-ids"].arrayValue.values, [{ stringValue: "0001" }]);
   assert.equal(writes[0].currentDocument.exists, false);
 });
 
@@ -80,5 +94,15 @@ test("更新競合・応答喪失時は確定を自動再送しない", async ()
     await assert.rejects(() => updatePlayerAuthentication(admin, master, "token", "test", input, fetcher), /再読み込み/);
     assert.equal(calls.filter(call => call.path.endsWith(":commit")).length, 1);
     assert.ok(calls.at(-1).path.endsWith(":commit"));
+  }
+});
+
+test("登録済み原本の欠落・未登録原本・権限取消し・降格を検出して書き込まない", async () => {
+  for (const options of [{ rows: [], registryIds: ["0001"] }, { registryIds: [] },
+    { enabled: false }, { currentRole: "super-admin" }]) {
+    const { calls, fetcher } = mock(options);
+    await assert.rejects(() => updatePlayerAuthentication(admin, master, "token", "test", input, fetcher));
+    assert.ok(calls.at(-1).path.endsWith(":rollback"));
+    assert.ok(!calls.some(call => call.path.endsWith(":commit")));
   }
 });

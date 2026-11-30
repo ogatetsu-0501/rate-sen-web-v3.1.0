@@ -62,7 +62,7 @@ export async function finishPlayerAuthMigration(backup, options, operations) {
   if (action === "rollback") {
     const current = await operations.read();
     const dataOnly = rows => orderMigrationRows(rows).map(row => ({ id: row.id, data: row.data }));
-    if (current.mode || !isDeepStrictEqual(dataOnly(current.players), dataOnly(backup.source.players))
+    if (current.mode || current.registry || !isDeepStrictEqual(dataOnly(current.players), dataOnly(backup.source.players))
       || !isDeepStrictEqual(orderMigrationRows(current.accounts), orderMigrationRows(backup.source.accounts))) {
       throw new Error("復旧後の認証原本が一致しません。");
     }

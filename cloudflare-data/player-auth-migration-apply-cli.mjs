@@ -47,9 +47,10 @@ async function main() {
         const source = await readMigrationSource(db, tx);
         const writerAdmin = await tx.get(db.doc("control-users/" + options.writerUid));
         if (writerAdmin.exists) throw new Error("専用アカウントに管理者権限があります。");
-        const { records, mode } = await prepare(source);
+        const { records, mode, registry } = await prepare(source);
         for (const record of records) tx.set(db.doc("players/" + record["management-id"]), record);
         tx.create(db.doc("system-config/player-auth-mode"), mode);
+        tx.create(db.doc("system-config/player-auth-registry"), registry);
       }),
     });
   });

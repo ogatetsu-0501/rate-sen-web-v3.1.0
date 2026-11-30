@@ -1,12 +1,14 @@
 import { PublicationRequestError } from "./publication-api.mjs";
 import { planPlayerAuthChange, planLinkedAccountChange } from "./player-auth-change.mjs";
+import { AUTH_REGISTRY_PATH, validatePlayerAuthRegistry, assertRegistryRecords, appendPlayerAuthRegistry } from "./player-auth-registry.mjs";
 
 const AUTH_FIELDS = ["management-id", "created-by-uid", "login-id", "firebase-uid", "is-login-enabled", "updated-at", "publication-draft-token"];
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
 function encodeFields(record) {
   return Object.fromEntries(Object.entries(record).map(([field, value]) =>
-    [field, typeof value === "boolean" ? { booleanValue: value } : { stringValue: value }]));
+    [field, Array.isArray(value) ? { arrayValue: { values: value.map(item => ({ stringValue: item })) } }
+      : typeof value === "boolean" ? { booleanValue: value } : { stringValue: value }]));
 }
 
 /** 認証項目だけを復元し、旧表示マスターの値で欠損を補完しません。 */
@@ -31,6 +33,39 @@ function decodeRecord(document, root) {
   return record;
 }
 
+/** 専用Workerは登録一覧と操作管理者の現在の権限を読み取ります。 */
+async function loadRegistry(root, headers, fetcher, transaction) {
+  const query = transaction ? "?" + new URLSearchParams({ transaction }) : "";
+  const name = root + "/" + AUTH_REGISTRY_PATH;
+  const response = await fetcher("https://firestore.googleapis.com/v1/" + name + query, { headers, redirect: "error", cache: "no-store" });
+  if (!response.ok) throw new PublicationRequestError("認証原本の登録一覧を取得できません。", 409);
+  const document = await response.json();
+  const fields = document?.fields;
+  const values = fields?.["player-ids"]?.arrayValue;
+  if (document?.name !== name || !values || Object.keys(fields).length !== 2
+    || (Object.hasOwn(values, "values") && !Array.isArray(values.values))) {
+    throw new PublicationRequestError("認証原本の登録一覧が不正です。", 409);
+  }
+  const registry = { "player-ids": (values.values ?? []).map(value => value?.stringValue),
+    "last-added-id": fields["last-added-id"]?.stringValue };
+  validatePlayerAuthRegistry(registry);
+  return registry;
+}
+
+async function assertCurrentAdmin(root, headers, admin, fetcher, transaction) {
+  const name = root + "/control-users/" + encodeURIComponent(admin.uid);
+  const query = transaction ? "?" + new URLSearchParams({ transaction }) : "";
+  const response = await fetcher("https://firestore.googleapis.com/v1/" + name + query, { headers, redirect: "error", cache: "no-store" });
+  if (!response.ok) throw new PublicationRequestError("現在の管理者権限を確認できません。", 403);
+  const document = await response.json();
+  const role = document?.fields?.role?.stringValue;
+  const currentRole = role || "super-admin";
+  if (document?.name !== name || document.fields?.enabled?.booleanValue !== true
+    || (Object.hasOwn(document.fields, "role") && typeof role !== "string") || currentRole !== admin.role) {
+    throw new PublicationRequestError("管理者権限が変更されています。再読み込みしてください。", 403);
+  }
+}
+
 /** 現在の認証原本を1件取得します。静的原本の古い認証値は使用しません。 */
 export async function readPlayerAuthentication(admin, master, token, projectId, fetcher = fetch) {
   const id = master?.["management-id"];
@@ -41,17 +76,22 @@ export async function readPlayerAuthentication(admin, master, token, projectId, 
     throw new PublicationRequestError("認証設定の取得条件が不正です。");
   }
   const root = "projects/" + projectId + "/databases/(default)/documents";
+  const headers = { authorization: "Bearer " + token };
+  await assertCurrentAdmin(root, headers, admin, fetcher);
+  const registry = await loadRegistry(root, headers, fetcher);
+  const registered = validatePlayerAuthRegistry(registry).has(id);
   const mask = new URLSearchParams();
   for (const field of AUTH_FIELDS) mask.append("mask.fieldPaths", "`" + field + "`");
   const response = await fetcher("https://firestore.googleapis.com/v1/" + root + "/players/" + id + "?" + mask, {
     headers: { authorization: "Bearer " + token }, redirect: "error", cache: "no-store",
   });
   if (response.status === 404) {
-    if (master["login-id"] || master["firebase-uid"]) throw new PublicationRequestError("既存認証原本が見つかりません。", 409);
+    if (registered || master["login-id"] || master["firebase-uid"]) throw new PublicationRequestError("既存認証原本が見つかりません。", 409);
     return null;
   }
   if (!response.ok) throw new PublicationRequestError("認証設定を取得できません。", 503);
   const record = decodeRecord(await response.json(), root);
+  if (!registered) throw new PublicationRequestError("登録一覧にない認証原本です。", 409);
   if (record["management-id"] !== id || (record["created-by-uid"] || "") !== (master["created-by-uid"] || "")) {
     throw new PublicationRequestError("選手の所有者またはIDが一致しません。", 409);
   }
@@ -92,6 +132,9 @@ export async function updatePlayerAuthentication(admin, master, token, projectId
   if (typeof transaction !== "string" || !transaction) throw new PublicationRequestError("認証更新の応答が不正です。", 503);
   let commitStarted = false;
   try {
+    // 同一トランザクションで権限と登録一覧を取得し、取消し・新規発行との競合を検出します。
+    await assertCurrentAdmin(root, headers, admin, fetcher, transaction);
+    const registry = await loadRegistry(root, headers, fetcher, transaction);
     // 共有ログインの大小文字・UID衝突を全件検出し、読み取った状態で確定します。
     const query = await post(":runQuery", { transaction, structuredQuery: {
       from: [{ collectionId: "players" }],
@@ -107,11 +150,16 @@ export async function updatePlayerAuthentication(admin, master, token, projectId
         throw new PublicationRequestError("認証原本の応答が不正です。", 503);
       }
     }
+    assertRegistryRecords(registry, records);
     const timestamp = new Date().toISOString();
     const plan = planPlayerAuthChange(admin, master, records, input, timestamp);
     const writes = [];
     if (plan["player-changed"]) {
       writes.push(updateWrite(root + "/players/" + plan.player["management-id"], plan.player, plan["player-exists"]));
+    }
+    if (!plan["player-exists"]) {
+      // 作成済みIDの記録と認証原本は常に一緒に確定します。
+      writes.push(updateWrite(root + "/" + AUTH_REGISTRY_PATH, appendPlayerAuthRegistry(registry, input["player-id"]), true));
     }
     if (plan.uid) {
       const response = await fetcher(url + "/accounts/" + encodeURIComponent(plan.uid) + "?" + new URLSearchParams({

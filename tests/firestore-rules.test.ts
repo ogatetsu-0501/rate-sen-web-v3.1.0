@@ -309,6 +309,7 @@ describe("Firestore Security Rules", () => {
       await testEnvironment.withSecurityRulesDisabled(async context => {
         const db = context.firestore();
         await setDoc(doc(db, "system-config", "player-auth-mode"), { "writer-uid": writerUid, phase: "active" });
+        await setDoc(doc(db, "system-config", "player-auth-registry"), { "player-ids": ["0010", "0011"], "last-added-id": "" });
         await setDoc(doc(db, "players", "0010"), player("0010", "managed-uid"));
         await setDoc(doc(db, "players", "0011"), player("0011"));
         await setDoc(doc(db, "accounts", "managed-uid"), { "player-id": "0010", enabled: true, "updated-at": date });
@@ -344,7 +345,18 @@ describe("Firestore Security Rules", () => {
       await assertSucceeds(getDocs(collection(db, "accounts")));
       await assertFails(getDoc(doc(db, "private-config", "private-data")));
       await assertFails(setDoc(doc(db, "players", "0012"), { ...player("0012"), "player-name": "表示情報" }));
-      await assertSucceeds(setDoc(doc(db, "players", "0012"), player("0012")));
+      const registry = doc(db, "system-config", "player-auth-registry");
+      await assertSucceeds(getDoc(registry));
+      await assertSucceeds(getDoc(doc(db, "control-users", "organizer-uid")));
+      await assertFails(getDocs(collection(db, "control-users")));
+      await assertFails(setDoc(doc(db, "players", "0012"), player("0012")));
+      await assertFails(setDoc(registry, { "player-ids": ["0010", "0011", "0012"], "last-added-id": "0012" }));
+      const registration = writeBatch(db);
+      registration.set(doc(db, "players", "0012"), player("0012"));
+      registration.set(registry, { "player-ids": ["0010", "0011", "0012"], "last-added-id": "0012" });
+      await assertSucceeds(registration.commit());
+      await assertFails(deleteDoc(registry));
+      await assertFails(setDoc(registry, { "player-ids": ["0012"], "last-added-id": "0012" }));
       await assertFails(setDoc(doc(db, "players", "0010"), { "created-by-uid": "other" }, { merge: true }));
       await assertFails(setDoc(doc(db, "players", "0010"), { "firebase-uid": "other" }, { merge: true }));
       await assertFails(setDoc(doc(db, "players", "0010"), { "login-id": "other" }, { merge: true }));

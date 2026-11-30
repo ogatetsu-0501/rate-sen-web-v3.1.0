@@ -27,9 +27,9 @@ async function setup() {
     async backup(original) { state.calls.push("backup"); state.backup = structuredClone(original); },
     async commit(prepare) {
       state.calls.push("commit");
-      const { records, mode } = await prepare(state.current);
+      const { records, mode, registry } = await prepare(state.current);
       state.current = { players: records.map(record => ({ id: record["management-id"], data: record })),
-        accounts: state.current.accounts, mode };
+        accounts: state.current.accounts, mode, registry };
     },
   };
   return { source, state, options, operations };
@@ -62,6 +62,7 @@ test("バックアップ完了後にだけ置換し、照合後も認証更新�
   assert.deepEqual(state.backup.source.players, source.players);
   assert.deepEqual(state.current.accounts, source.accounts);
   assert.equal(state.current.mode.phase, "migration-pending");
+  assert.deepEqual(state.current.registry, { "player-ids": ["0001"], "last-added-id": "" });
   assert.equal(Object.hasOwn(state.current.players[0].data, "player-name"), false);
   assert.equal(state.current.players[0].data["firebase-uid"], "uid");
   assert.equal(result.status, "verified-pending-activation");

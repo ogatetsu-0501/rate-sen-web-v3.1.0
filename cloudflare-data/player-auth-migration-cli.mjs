@@ -94,14 +94,15 @@ export async function readMigrationSource(db, transaction) {
   const players = snapshotRows(await transaction.get(db.collection("players")));
   const accounts = snapshotRows(await transaction.get(db.collection("accounts")));
   const mode = await transaction.get(db.doc("system-config/player-auth-mode"));
-  return { players, accounts, mode: mode.exists ? mode.data() : null };
+  const registry = await transaction.get(db.doc("system-config/player-auth-registry"));
+  return { players, accounts, mode: mode.exists ? mode.data() : null, registry: registry.exists ? registry.data() : null };
 }
 
 async function inspectFirestore(options, staticPlayers) {
   return withMigrationFirebase(options, async (db, auth) => {
     const inspect = async () => {
       const source = await db.runTransaction(transaction => readMigrationSource(db, transaction), { readOnly: true });
-      if (source.mode) throw new Error("認証専用モードが既に有効です。移行前検証は実行できません。");
+      if (source.mode || source.registry) throw new Error("認証専用モードが既に有効です。移行前検証は実行できません。");
       const authUsers = await loadMigrationAuthUsers(auth, source.players);
       return planPlayerAuthMigration({ players: source.players, accounts: source.accounts,
         staticPlayers, authUsers, revision: options.revision });

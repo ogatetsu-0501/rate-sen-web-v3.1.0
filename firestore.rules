@@ -149,6 +149,8 @@ service cloud.firestore {
 
     match /control-users/{accountId} {
       allow read: if isSignedInAs(accountId) || isSuperAdmin();
+      // 認証更新トランザクション内で操作管理者の取消しを検出するため、専用Workerの単件取得のみ許可します。
+      allow get: if isPlayerAuthWriter();
       allow create: if isSuperAdmin()
         && request.resource.data.keys().hasAll(['enabled', 'role', 'player-id', 'login-id'])
         && request.resource.data.enabled == true
@@ -173,6 +175,24 @@ service cloud.firestore {
       allow get: if isPlayerAuthWriter();
     }
 
+    // 初期一覧はIAMによる移行時だけ作成。専用Workerは新規原本と同時にIDを1件追加できます。
+    match /system-config/player-auth-registry {
+      allow get: if isPlayerAuthWriter();
+      allow update: if isPlayerAuthWriter() && canAppendAuthId();
+      function canAppendAuthId() {
+        let id = request.resource.data['last-added-id'];
+        let playerPath = /databases/$(database)/documents/players/$(id);
+        return request.resource.data.keys().hasOnly(['player-ids', 'last-added-id'])
+          && id is string && id.matches('^[a-zA-Z0-9_-]{1,128}$')
+          && resource.data['player-ids'] is list
+          && resource.data['player-ids'].size() < 4000
+          && !(id in resource.data['player-ids'])
+          && request.resource.data['player-ids'] == resource.data['player-ids'].concat([id])
+          && !exists(playerPath) && existsAfter(playerPath)
+          && getAfter(playerPath).data['management-id'] == id;
+      }
+    }
+
     match /players/{playerId} {
       allow read: if hasControlAccess() || isPlayerAuthWriter();
 
@@ -189,7 +209,14 @@ service cloud.firestore {
           && data['is-login-enabled'] is bool && data['updated-at'] is string;
       }
 
-      allow create: if isPlayerAuthWriter() && isValidAuthPlayer(request.resource.data);
+      function isNewRegisteredAuthId() {
+        let registry = /databases/$(database)/documents/system-config/player-auth-registry;
+        return !(playerId in get(registry).data['player-ids'])
+          && getAfter(registry).data['last-added-id'] == playerId
+          && playerId in getAfter(registry).data['player-ids'];
+      }
+
+      allow create: if isPlayerAuthWriter() && isValidAuthPlayer(request.resource.data) && isNewRegisteredAuthId();
       allow update: if isPlayerAuthWriter() && isValidAuthPlayer(request.resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['login-id', 'firebase-uid', 'is-login-enabled', 'updated-at'])
         && (resource.data.get('firebase-uid', '') == ''

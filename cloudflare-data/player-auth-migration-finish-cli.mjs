@@ -37,7 +37,10 @@ async function main() {
         for (const player of changes.players) tx.set(db.doc("players/" + player.id), player.data);
         const modeRef = db.doc("system-config/player-auth-mode");
         if (changes.mode) tx.set(modeRef, changes.mode);
-        else tx.delete(modeRef);
+        else {
+          tx.delete(modeRef);
+          tx.delete(db.doc("system-config/player-auth-registry"));
+        }
       }),
     }));
   console.log(JSON.stringify(report, null, 2));

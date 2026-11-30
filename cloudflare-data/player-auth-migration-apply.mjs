@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { planPlayerAuthMigration } from "./player-auth-migration.mjs";
 import { migrationDigest } from "./static-migration-digest.mjs";
+import { createPlayerAuthRegistry } from "./player-auth-registry.mjs";
 
 const DIGEST = /^[a-f0-9]{64}$/;
 const UID = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -25,7 +26,8 @@ export async function assertMigratedRecords(current, backup) {
     if (row.id !== row.data["management-id"]) throw new Error("移行後の選手IDが一致しません。");
     return row.data;
   });
-  if (await migrationDigest(actual) !== backup.mode["target-digest"]
+  if (!isDeepStrictEqual(current.registry, createPlayerAuthRegistry(actual))
+    || await migrationDigest(actual) !== backup.mode["target-digest"]
     || !isDeepStrictEqual(orderMigrationRows(current.accounts), orderMigrationRows(backup.source.accounts))) {
     throw new Error("移行後の認証原本が一致しません。");
   }
@@ -45,7 +47,7 @@ export async function applyPlayerAuthMigration(options, operations) {
     && DIGEST.test(options.catalogDigest ?? "");
   if (!valid) throw new Error("移行実行の確認情報が不正です。");
   const source = await operations.read();
-  if (source.mode) throw new Error("認証専用モードが既に存在します。再実行せず照合してください。");
+  if (source.mode || source.registry) throw new Error("認証専用モードが既に存在します。再実行せず照合してください。");
   const authUsers = await operations.loadAuthUsers(source.players);
   const input = { players: source.players, accounts: source.accounts, staticPlayers: options.staticPlayers,
     authUsers, revision: options.revision };
@@ -65,11 +67,11 @@ export async function applyPlayerAuthMigration(options, operations) {
   // トランザクション再試行時にも同じ条件を確認します。
   // 変換済みplayersと切替文書は単一トランザクションで作成し、accounts/Authは更新しません。
   await operations.commit(async current => {
-    if (current.mode) throw new Error("認証専用モードが既に存在します。");
+    if (current.mode || current.registry) throw new Error("認証専用モードが既に存在します。");
     const currentPlan = await planPlayerAuthMigration({ players: current.players, accounts: current.accounts,
       staticPlayers: options.staticPlayers, authUsers: latestAuth, revision: options.revision });
     assertExpected(currentPlan.report, options);
-    return { records: currentPlan.records, mode };
+    return { records: currentPlan.records, mode, registry: createPlayerAuthRegistry(currentPlan.records) };
   });
 
   // 照合失敗・通信切断時でも自動ロールバックせず、切替中の書込み停止を維持します。

@@ -22,6 +22,7 @@ async function setup(action = "verify") {
   const options = { revision: 7, catalogDigest: mode["catalog-digest"], staticPlayers: structuredClone(source.staticPlayers),
     action, confirmation: confirmations[action] };
   const state = { current: { mode: structuredClone(mode), accounts: structuredClone(source.accounts),
+    registry: { "player-ids": ["0001"], "last-added-id": "" },
     players: records.map(record => ({ id: record["management-id"], data: record, "update-time": "3:4" })) }, calls: [] };
   const operations = {
     async read() { state.calls.push("read"); return structuredClone(state.current); },
@@ -31,6 +32,7 @@ async function setup(action = "verify") {
       state.calls.push("commit");
       const changes = await prepare(state.current);
       state.current.mode = changes.mode;
+      if (!changes.mode) state.current.registry = null;
       if (changes.players.length) state.current.players = changes.players.map(row => ({ ...row, "update-time": "4:5" }));
     },
   };
@@ -70,6 +72,7 @@ test("運用再開後・認証値変更・accounts変更・Auth変更の巻き�
     fixture => { fixture.state.current.mode.phase = "active"; },
     fixture => { fixture.state.current.players[0].data["login-id"] = "new"; },
     fixture => { fixture.state.current.accounts[0].data.enabled = false; },
+    fixture => { fixture.state.current.registry["player-ids"] = []; },
     fixture => { fixture.operations.loadAuthUsers = async () => []; },
   ]) {
     const fixture = await setup("rollback");
