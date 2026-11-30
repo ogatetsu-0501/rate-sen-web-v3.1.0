@@ -57,10 +57,12 @@ test("匿名者の本名・ログイン属性を管理専用暗号文として�
   assert.equal(text.includes("secret-login"), false);
   assert.equal(text.includes("private-uid"), false);
   assert.deepEqual(await openAdminAsset(ADMIN_PLAYERS_PATH, text, keys), { version: 1, players });
-  const prepared = await prepareStaticCatalog(undefined, undefined, 1, { [ADMIN_PLAYERS_PATH]: text });
+  const files = { [ADMIN_PLAYERS_PATH]: text, "/data/players.json": JSON.stringify(publicData) };
+  const prepared = await prepareStaticCatalog(undefined, undefined, 1, files);
   const assets = { async fetch(request) {
-    assert.equal(new URL(request.url).pathname, ADMIN_PLAYERS_PATH);
-    return new Response(text);
+    const path = new URL(request.url).pathname;
+    assert.ok(Object.hasOwn(files, path));
+    return new Response(files[path]);
   } };
   const result = await readStaticAdminPlayers(assets, prepared.catalog, owner, keys);
   assert.deepEqual(result[0], players[0]);
@@ -69,6 +71,12 @@ test("匿名者の本名・ログイン属性を管理専用暗号文として�
   assert.equal(Object.hasOwn(result[1], "firebase-uid"), false);
   assert.deepEqual(await readStaticAdminPlayers(assets, prepared.catalog, superAdmin, keys), players);
   await assert.rejects(() => readStaticAdminPlayers(assets, prepared.catalog, { uid: "owner", role: "user" }, keys), { status: 403 });
+  // 同一カタログでも公開名と管理原本が食い違う場合は復元しません。
+  const inconsistent = structuredClone(publicData);
+  inconsistent.players[0]["public-name"] = "別名";
+  files["/data/players.json"] = JSON.stringify(inconsistent);
+  const changed = await prepareStaticCatalog(undefined, undefined, 1, files);
+  await assert.rejects(() => readStaticAdminPlayers(assets, changed.catalog, owner, keys), /一致/);
 });
 
 test("未公開の追加・匿名名不一致・計算属性変更を拒否する", async () => {

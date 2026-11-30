@@ -144,6 +144,11 @@ export async function readStaticAdminPlayers(assets, catalog, admin, keys) {
   const canRead = !!admin.uid && ["admin", "super-admin"].includes(admin.role);
   if (!canRead) throw new PublicationRequestError("選手原本の閲覧権限がありません。", 403);
   const players = await loadStaticPlayerOriginals(assets, catalog, keys);
+  const { text } = await readCatalogAsset(assets, catalog, "/data/players.json");
+  const publicData = JSON.parse(text);
+  const attributes = players.map(player => ({ "management-id": player["management-id"],
+    "created-at": player["created-at"], "is-rating-participant": player["is-rating-participant"] }));
+  assertStaticPlayerMaster(publicData, attributes, players);
   return players.map(player => {
     const canEdit = admin.role === "super-admin" || player["created-by-uid"] === admin.uid;
     if (canEdit) return player;

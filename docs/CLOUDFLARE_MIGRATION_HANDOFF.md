@@ -615,3 +615,5 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - `apply <計画JSON> <バンドルJS> PUBLISH_VERIFIED_CODE` で同一バンドル・同一基準のみ署名して送信。環境変数 FIREBASE_WEB_API_KEY、STATIC_CODE_UPDATE_KEY（32バイトBase64）、標準入力の管理者資格情報JSON（login-id/password）を利用。認証情報はCLI引数やログに出さない。コードは依存モジュールを内包した単一ESMバンドル（外部ファイルなし、事前にビルド・テスト済み）が必須。CLIはバンドル生成自体は行わない。
 - `receipt <計画JSON>` は当該トークンの確定記録だけ、`reconcile <計画JSON>` は配信再送せず実配信照合、`verify <計画JSON>` は確定記録と現配信版、全静的JSONの照合。後続データ更新でも直近コード更新記録を保持するが、次のコード更新で上書きされる。verifyは後続公開があれば中止。CLIは固定のpreview Worker以外に認証情報や署名を送らない。
 - 選手の現状: useWorkspaceControllerのrefreshData/下書き復元/端末復元ではloadCommittedPlayersでFirestore全選手を読む。Firebase players.tsには共有ログインIDのグルーピング・既発行UID照合・accounts更新があり、他管理者のログイン属性を除外するStatic APIへ機械的に切替えると認証紐付けが破損する可能性がある。確定表示マスター取得とログイン発行処理の分離、固定下書きの公開前後の整合性、共有ログインの権限検証を先に設計する。今回選手関連コードは変更しない。
+
+- Cloudflare版の選手マスターの通常読取（refreshData・下書き復元・端末復元）を認可済みStatic Assets APIへ変更。公開リビジョンを照合し、他担当のログイン属性を受理しない。Firebase版の全選手取得・共通ログイン発行は維持。Cloudflare版の選手追加/表示更新は引き続きFirestore対象1件の確定・トークン照合・削除時のトークン解除を使用する。認証発行・共有ログインのCloudflare版実装は未対応。Firestore playersの削除やrules変更は行っていない。

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
-  reconcileStaticPublication, releaseStaticReservation } from "@workspace/lib/staticPublicationClient";
+  reconcileStaticPublication, releaseStaticReservation, loadStaticPlayers } from "@workspace/lib/staticPublicationClient";
 import type { StaticTournamentRequest, ScopedTournamentCommitInput } from "../types";
 
 const base = "https://static.example.com";
@@ -53,5 +53,37 @@ describe("Static Assets公開クライアント", () => {
     vi.stubGlobal("fetch", fetcher);
     await expect(loadStaticPublicationStatus(base, "token")).rejects.toThrow("HTTP 503");
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe("確定選手の読み取り", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const date = "2026-11-26T00:00:00Z";
+  const own = { "management-id": "0001", "created-by-uid": "owner", "player-name": "匿名選手",
+    "is-anonymous": true, "login-id": "login", "firebase-uid": "uid", "is-active": true,
+    "is-rating-participant": true, "is-login-enabled": true, "created-at": date, "updated-at": date };
+  const other = { "management-id": "0002", "created-by-uid": "other", "player-name": "別選手",
+    "is-anonymous": false, "is-active": false, "is-rating-participant": false, "is-login-enabled": false,
+    "created-at": date, "updated-at": date };
+  const access = { uid: "owner", role: "admin" } as const;
+
+  it("担当選手だけ認証属性を取得し、他担当の属性は空欄として扱う", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ revision: 7, players: [other, own] }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticPlayers(base, "token", 7, access)).resolves.toEqual([own, { ...other, "login-id": "", "firebase-uid": "" }]);
+    expect(fetcher.mock.calls[0]?.[0]).toBe(base + "/api/preview/static/players?revision=7");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("異なる公開版・重複ID・認証属性の漏えい・担当選手の属性欠損を拒否する", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ revision: 8, players: [own] }))
+      .mockResolvedValueOnce(Response.json({ revision: 7, players: [own, own] }))
+      .mockResolvedValueOnce(Response.json({ revision: 7, players: [{ ...other, "login-id": "secret", "firebase-uid": "secret-uid" }] }))
+      .mockResolvedValueOnce(Response.json({ revision: 7, players: [{ ...own, "login-id": undefined }] }));
+    vi.stubGlobal("fetch", fetcher);
+    for (let i = 0; i < 4; i++) await expect(loadStaticPlayers(base, "token", 7, access)).rejects.toThrow();
+    expect(fetcher).toHaveBeenCalledTimes(4);
   });
 });

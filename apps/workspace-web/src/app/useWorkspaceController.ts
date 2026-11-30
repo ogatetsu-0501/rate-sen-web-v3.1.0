@@ -35,7 +35,7 @@ import {
 import { deployStaticDataToHosting } from "@workspace/lib/hostingPublisher";
 import { loadStaticPublicationStatus, loadStaticRatingHistory, loadStaticTournamentCalculation,
   commitStaticTournament, publishStaticMaster, reconcileStaticPublication, reserveStaticDraft,
-  releaseStaticReservation, loadStaticEditableTournaments } from "@workspace/lib/staticPublicationClient";
+  releaseStaticReservation, loadStaticEditableTournaments, loadStaticPlayers } from "@workspace/lib/staticPublicationClient";
 import type { StaticTournamentRequest } from "@workspace/features/publish/types";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase";
 
@@ -172,6 +172,24 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     return draftTargetKey({ kind, id, base });
   }
 
+  /** Cloudflare版は公開済み選手だけを復元する。認証連携のための旧Firestore原本は通常読取に使わない。 */
+  async function loadConfirmedPlayers(revision?: number): Promise<PlayerRecord[]> {
+    if (!hasPreview) return loadCommittedPlayers();
+    const baseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
+    const user = getWorkspaceFirebaseClients().auth.currentUser;
+    if (!baseUrl || !user || user.uid !== access.uid || !revision) throw new Error("確定選手の公開基準を確認してください。");
+    return loadStaticPlayers(baseUrl, await user.getIdToken(), revision, access);
+  }
+
+  /** 読取途中の公開切替を検出し、異なる版の選手・大会・パーツを基準として保存しない。 */
+  async function assertConfirmedRevision(revision: number): Promise<void> {
+    if (!hasPreview) return;
+    const state = await handleLoadCloudflarePreviewStatus();
+    if (state.status !== "published" || state.revision !== revision || state["published-revision"] !== revision) {
+      throw new Error("読み込み中に公開版が変更されました。再読み込みしてください。");
+    }
+  }
+
   async function refreshData() {
     setError("");
     setStatus("");
@@ -179,10 +197,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     setIsLoading(true);
     try {
       // IndexedDB下書きの有無を先に確認し、初回起動と復元を区別します。
-      const [committed, localDraft, currentPublishedRatingState, initialServerDraft] = await Promise.all([
-        loadCommittedPlayers(hasPreview),
+      const [legacyPlayers, localDraft, legacyPublishedRatingState, initialServerDraft] = await Promise.all([
+        hasPreview ? Promise.resolve([]) : loadCommittedPlayers(),
         loadWorkspaceDraft(access.uid, canManageGlobalData(access)),
-        loadPublishedRatingState().catch(() => null),
+        hasPreview ? Promise.resolve(null) : loadPublishedRatingState().catch(() => null),
         hasPreview ? loadActiveWorkspaceDraft(access.uid) : Promise.resolve(undefined),
       ]);
 
@@ -222,6 +240,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         }
       }
 
+      let committed = legacyPlayers;
+      let currentPublishedRatingState = legacyPublishedRatingState;
       let loadedData: WorkspaceData;
       let resolvedLoadState: WorkspaceLoadState = "ready";
       let allowInitialParts = false;
@@ -243,6 +263,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
           });
         } else {
           const replayHistory = await restorePreviewRatingHistory(initial.data);
+          if (hasPreview) {
+            committed = await loadConfirmedPlayers(initial.data["cloudflare-preview-revision"]);
+            currentPublishedRatingState = initial.data["rating-state"];
+          }
           loadedData = {
             players: committed,
             "rating-replay-history": replayHistory,
@@ -258,6 +282,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       let loadedParts = hasPreview && !allowInitialParts ? await loadPublishedPartsData() : await loadPartsDraft(allowInitialParts);
       // 公開済み原本は下書き適用前に保持し、再保存しても比較元を上書きしません。
       const revision = loadedData["cloudflare-preview-revision"] ?? 0;
+      await assertConfirmedRevision(revision);
       const nextBase: PublishedDraftBase = { revision, data: loadedData, parts: loadedParts };
       let didRebase = false;
       if (hasPreview && serverDraft && serverDraft.document["base-revision"] !== revision) {
@@ -506,7 +531,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       const isMatchingBase = document["base-revision"] === (data["cloudflare-preview-revision"] ?? 0);
       if (!isMatchingBase) throw new Error("公開リビジョンの異なる一時保存です。最新公開情報との照合が必要です。");
       if (value.kind === "player") {
-        const latestPlayers = await loadCommittedPlayers(true);
+        const latestPlayers = await loadConfirmedPlayers(document["base-revision"]);
+        await assertConfirmedRevision(document["base-revision"]);
         const committed = latestPlayers.find(player => player["management-id"] === summary.id);
         const local = data.players.find(player => player["management-id"] === summary.id);
         const localCommitted = committedPlayers.find(player => player["management-id"] === summary.id);
@@ -1200,22 +1226,25 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     assertCanManageGlobal();
     if (hasPreview && activeDraft) throw new Error("一時保存を確定または破棄してください。");
     const shouldRestore = window.confirm(
-      "端末内の大会・お知らせ・選手・パーツ下書きを、現在公開中の静的JSONとFirestoreの内容で置き換えます。端末だけにある未公開変更は失われます。続けますか？",
+      hasPreview
+        ? "端末内の大会・お知らせ・選手・パーツ下書きを、現在の確定済み静的データで置き換えます。端末だけにある未公開変更は失われます。続けますか？"
+        : "端末内の大会・お知らせ・選手・パーツ下書きを、現在公開中の静的JSONとFirestoreの内容で置き換えます。端末だけにある未公開変更は失われます。続けますか？",
     );
     if (!shouldRestore) {
       return;
     }
 
     await runBusy(async () => {
-      const [committed, keyDocument, publishedParts] = await Promise.all([
-        loadCommittedPlayers(),
-        ensurePrivateDataKeyDocument(),
-        loadPublishedPartsData(),
-      ]);
+      const keyDocument = await ensurePrivateDataKeyDocument();
       const confirmed = hasPreview ? await loadConfirmedWorkspace() : undefined;
       if (confirmed?.state === "empty") throw new Error("確定公開版がありません。");
       const published = confirmed?.data ?? await loadPublishedWorkspaceData(keyDocument);
       const replayHistory = await restorePreviewRatingHistory(published);
+      const [committed, publishedParts] = await Promise.all([
+        loadConfirmedPlayers(published["cloudflare-preview-revision"]),
+        loadPublishedPartsData(),
+      ]);
+      await assertConfirmedRevision(published["cloudflare-preview-revision"] ?? 0);
       const restoredData: WorkspaceData = {
         players: committed,
         "rating-replay-history": replayHistory,
@@ -1233,7 +1262,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       setPendingCredentials([]);
       setData(restoredData);
       setSelectedTournamentId(restoredData.tournaments.at(0)?.tournament["tournament-id"] ?? "");
-    }, "静的JSONとFirestoreから端末保存データを復元しました。");
+    }, hasPreview ? "確定済み静的データから端末保存データを復元しました。" : "静的JSONとFirestoreから端末保存データを復元しました。");
   }
 
   async function handleGenerateStatistics(settings: StatisticsTopNSettings) {

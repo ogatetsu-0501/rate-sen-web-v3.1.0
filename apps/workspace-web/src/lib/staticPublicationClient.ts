@@ -1,4 +1,4 @@
-import type { RatingReplayHistory } from "@shared/types";
+import type { PlayerRecord, RatingReplayHistory, WorkspaceAccess } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { CloudflarePreviewDeploymentStatus, ScopedTournamentCalculationInput, ScopedTournamentCommitResult,
   ScopedMasterPublicationRequest, StaticTournamentRequest, StaticTournamentCommitRequest } from "@workspace/features/publish/types";
@@ -108,4 +108,44 @@ export async function loadStaticEditableTournaments(base: string, token: string,
     for (const [id, bundle] of group) originals.set(id, bundle);
   }
   return bundles.map(bundle => originals.get(bundle.tournament["tournament-id"]) ?? bundle);
+}
+
+
+/** 確定済み選手を取得する。他管理者のログイン属性は取得せず、既存画面の型に合わせて空欄にする。 */
+export async function loadStaticPlayers(base: string, token: string, revision: number, access: WorkspaceAccess): Promise<PlayerRecord[]> {
+  if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開番号が不正です。");
+  const result = await request(base, token, "/players?revision=" + revision) as { revision: number; players: Partial<PlayerRecord>[] };
+  if (result?.revision !== revision || !Array.isArray(result.players)) throw new Error("確定選手一覧が一致しません。");
+  const ids = new Set<string>();
+  const players: PlayerRecord[] = [];
+  for (const player of result.players) {
+    const id = player?.["management-id"];
+    const name = player?.["player-name"];
+    const owner = player?.["created-by-uid"];
+    const createdAt = player?.["created-at"];
+    const updatedAt = player?.["updated-at"];
+    const valid = typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && !ids.has(id)
+      && typeof name === "string" && !!name.trim()
+      && (owner === undefined || typeof owner === "string")
+      && typeof createdAt === "string" && Number.isFinite(Date.parse(createdAt))
+      && typeof updatedAt === "string" && Number.isFinite(Date.parse(updatedAt))
+      && typeof player["is-active"] === "boolean" && typeof player["is-anonymous"] === "boolean"
+      && typeof player["is-rating-participant"] === "boolean" && typeof player["is-login-enabled"] === "boolean";
+    if (!valid) throw new Error("確定選手の形式が不正です。");
+    const canEdit = access.role === "super-admin" || owner === access.uid;
+    const loginId = player["login-id"];
+    const firebaseUid = player["firebase-uid"];
+    const validAuth = canEdit ? typeof loginId === "string" && typeof firebaseUid === "string"
+      : !Object.hasOwn(player, "login-id") && !Object.hasOwn(player, "firebase-uid");
+    if (!validAuth) throw new Error("確定選手の認証属性が不正です。");
+    ids.add(id);
+    players.push({
+      "management-id": id, "player-name": name,
+      "is-active": player["is-active"] as boolean, "is-anonymous": player["is-anonymous"] as boolean,
+      "is-rating-participant": player["is-rating-participant"] as boolean, "is-login-enabled": player["is-login-enabled"] as boolean,
+      "created-at": createdAt, "updated-at": updatedAt, "login-id": loginId ?? "", "firebase-uid": firebaseUid ?? "",
+      ...(owner ? { "created-by-uid": owner } : {}),
+    });
+  }
+  return players.sort((left, right) => left["management-id"].localeCompare(right["management-id"]));
 }
