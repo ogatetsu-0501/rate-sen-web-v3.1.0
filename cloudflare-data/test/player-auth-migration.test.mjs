@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { planPlayerAuthMigration } from "../player-auth-migration.mjs";
-import { loadMigrationAuthUsers, parsePlayerAuthMigrationArgs } from "../player-auth-migration-cli.mjs";
+import { loadMigrationAuthUsers, parsePlayerAuthMigrationArgs, loadVerifiedStaticPlayers } from "../player-auth-migration-cli.mjs";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { prepareStaticCatalog } from "../static-data-catalog.mjs";
+import { sealAdminAsset } from "../static-admin-crypto.mjs";
+import { publicPlayerName } from "../../packages/shared/src/public-player-name.mjs";
 
 const date = "2026-11-01T00:00:00Z";
 function player(id, loginId = "shared", uid = "uid", enabled = true) {
@@ -114,4 +120,46 @@ test("dry-run以外の引数は拒否する", () => {
   assert.equal(parsePlayerAuthMigrationArgs(args).revision, 7);
   assert.throws(() => parsePlayerAuthMigrationArgs(args.concat("--apply")));
   assert.throws(() => parsePlayerAuthMigrationArgs(["backup", "0", ...args.slice(2)]));
+});
+
+test("暗号化選手原本・公開選手・計算属性を確定カタログと照合し、誤った版や改変を拒否する", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "beyrate-auth-test-"));
+  try {
+    const { staticPlayers } = source();
+    const keys = { "active-key-id": "test", keys: { test: Buffer.alloc(32, 7).toString("base64") } };
+    const adminPath = "/data/admin/players.json";
+    const statePath = "/data/admin/publication-state.json";
+    const publicPath = "/data/players.json";
+    const attributes = staticPlayers.map(player => ({
+      "management-id": player["management-id"], "created-at": player["created-at"],
+      "is-rating-participant": player["is-rating-participant"],
+    }));
+    const publicData = { version: 1, players: staticPlayers.map(player => ({
+      "player-id": player["management-id"], "public-name": publicPlayerName(player), "is-active": player["is-active"],
+    })) };
+    const changes = {
+      [adminPath]: await sealAdminAsset(adminPath, { version: 1, players: staticPlayers }, keys),
+      [statePath]: await sealAdminAsset(statePath, { version: 1, "calculation-players": attributes }, keys),
+      [publicPath]: JSON.stringify(publicData),
+    };
+    const prepared = await prepareStaticCatalog(undefined, undefined, 7, changes);
+    const localFiles = { ...changes, "/data/catalog.json": JSON.stringify(prepared.catalog) };
+    for (const [path, content] of Object.entries(localFiles)) {
+      const target = join(directory, path.slice(1));
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, content);
+    }
+    const adminKeysPath = join(directory, "keys.json");
+    await writeFile(adminKeysPath, JSON.stringify(keys));
+    const options = { staticDir: directory, adminKeysPath, revision: 7, digest: prepared["catalog-digest"] };
+    assert.deepEqual(await loadVerifiedStaticPlayers(options), staticPlayers);
+    await assert.rejects(() => loadVerifiedStaticPlayers({ ...options, revision: 8 }), /不正/);
+    await assert.rejects(() => loadVerifiedStaticPlayers({ ...options, digest: "0".repeat(64) }), /一致/);
+
+    // 正しいカタログでも、ファイル1件が変更されていれば読み取りを拒否します。
+    await writeFile(join(directory, publicPath.slice(1)), JSON.stringify(publicData) + "\n");
+    await assert.rejects(() => loadVerifiedStaticPlayers(options), /一致/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
