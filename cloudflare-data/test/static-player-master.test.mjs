@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ADMIN_PLAYERS_PATH, loadMigrationPlayers, buildStaticPlayerMaster, readStaticAdminPlayers } from "../static-player-master.mjs";
+import { ADMIN_PLAYERS_PATH, loadMigrationPlayers, buildStaticPlayerMaster, readStaticAdminPlayers, loadStaticPlayerDraft, matchesStaticPlayerBase } from "../static-player-master.mjs";
 import { openAdminAsset } from "../static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "../static-data-catalog.mjs";
 
@@ -99,4 +99,87 @@ test("不正な選手文書・重複ページ・欠損した日時は移行を�
   await assert.rejects(() => loadMigrationPlayers(superAdmin, "token", "test", async () => Response.json({ documents: [missing] })), /必須項目/);
   const repeated = async () => Response.json({ documents: [firestoreDocument(players[0])], nextPageToken: "same" });
   await assert.rejects(() => loadMigrationPlayers(superAdmin, "token", "test", repeated), /重複/);
+});
+
+
+const token = "00000000-0000-4000-8000-000000000031";
+const baseKey = JSON.stringify(players[0]);
+const changed = { ...players[0], "player-name": "変更後の本名" };
+
+// Firestore RESTの固定下書き形式を再現します。playersコレクションを読み書きしません。
+function lockedDraft() {
+  return {
+    name: "projects/test/databases/(default)/documents/workspace-drafts/owner",
+    fields: {
+      "draft-kind": { stringValue: "player-drafts" },
+      "target-id": { stringValue: "0001" },
+      "is-publishing": { booleanValue: true },
+      "commit-started": { booleanValue: true },
+      "proposal-id": { stringValue: token },
+      document: { mapValue: { fields: {
+        version: { integerValue: "1" },
+        "record-id": { stringValue: "0001" },
+        "base-revision": { integerValue: "7" },
+        "draft-token": { stringValue: token },
+        "saved-at": { stringValue: "2026-11-01T00:00:00Z" },
+        payload: { stringValue: JSON.stringify({ kind: "player", "base-player-key": baseKey, player: changed }) },
+      } } },
+    },
+  };
+}
+
+test("本人の固定済み下書きだけGETし、選手原本をFirestoreに保存しない", async () => {
+  let calls = 0;
+  const fetcher = async (url, options) => {
+    calls++;
+    assert.equal(url, "https://firestore.googleapis.com/v1/projects/test/databases/(default)/documents/workspace-drafts/owner");
+    assert.equal(options.method ?? "GET", "GET");
+    assert.equal(options.headers.authorization, "Bearer firebase-token");
+    assert.equal(options.redirect, "error");
+    assert.equal(Object.hasOwn(options, "body"), false);
+    return Response.json(lockedDraft());
+  };
+  const result = await loadStaticPlayerDraft(owner, "firebase-token", "test", "0001", token, 8, fetcher);
+  assert.deepEqual(result, { player: changed, token, "base-player-key": baseKey });
+  await assert.rejects(() => loadStaticPlayerDraft({ uid: "owner", role: "user" }, "firebase-token", "test", "0001", token, 8, fetcher), { status: 400 });
+  assert.equal(calls, 1);
+});
+
+test("固定前・他人の下書き・対象不一致・未来の基準版・トークン不一致を拒否する", async () => {
+  const mutations = [
+    value => { value.fields["is-publishing"].booleanValue = false; },
+    value => { value.fields["commit-started"].booleanValue = false; },
+    value => { value.name = value.name.replace("/owner", "/other"); },
+    value => { value.fields["target-id"].stringValue = "0002"; },
+    value => { value.fields["draft-kind"].stringValue = "notice-drafts"; },
+    value => { value.fields["proposal-id"].stringValue = "other"; },
+    value => { value.fields.document.mapValue.fields["draft-token"].stringValue = "other"; },
+    value => { value.fields.document.mapValue.fields["record-id"].stringValue = "0002"; },
+    value => { value.fields.document.mapValue.fields["base-revision"].integerValue = "9"; },
+  ];
+  for (const mutate of mutations) {
+    const value = lockedDraft();
+    mutate(value);
+    await assert.rejects(() => loadStaticPlayerDraft(owner, "token", "test", "0001", token, 8,
+      async () => Response.json(value)), { status: 409 });
+  }
+});
+
+test("不正な選手データ・削除・余計な項目を含む下書きを拒否する", async () => {
+  for (const player of [null, { ...changed, "management-id": "0002" }, { ...changed, "is-active": "true" }, { ...changed, password: "secret" }]) {
+    const value = lockedDraft();
+    value.fields.document.mapValue.fields.payload.stringValue = JSON.stringify({ kind: "player", "base-player-key": baseKey, player });
+    await assert.rejects(() => loadStaticPlayerDraft(owner, "token", "test", "0001", token, 8,
+      async () => Response.json(value)), { status: 400 });
+  }
+});
+
+test("保存時の全項目を比較し、キー順の差だけは許容する", () => {
+  const reversed = Object.fromEntries(Object.entries(players[0]).reverse());
+  assert.equal(matchesStaticPlayerBase(players[0], JSON.stringify(reversed)), true);
+  assert.equal(matchesStaticPlayerBase(players[0], JSON.stringify({ ...players[0], "player-name": "旧名" })), false);
+  assert.equal(matchesStaticPlayerBase(players[0], ""), false);
+  assert.equal(matchesStaticPlayerBase(undefined, ""), true);
+  assert.equal(matchesStaticPlayerBase(undefined, baseKey), false);
+  assert.equal(matchesStaticPlayerBase(players[0], "{"), false);
 });

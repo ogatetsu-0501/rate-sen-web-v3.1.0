@@ -218,14 +218,18 @@ test("匿名選手の表示更新は公開名と管理原本のみ更新し、�
   const { env, operations, files, creates } = await masterSetup();
   const input = { "expected-revision": 7, "draft-token": uuid(302), "player-id": "0001" };
   const changed = { ...existingPlayer, "player-name": "変更後の本名", "is-active": false };
-  const load = async () => ({ player: changed, token: input["draft-token"] });
+  const load = async () => ({ player: changed, token: input["draft-token"], "base-player-key": JSON.stringify(existingPlayer) });
   await assert.rejects(() => publishStaticPlayer(env, { uid: "other", role: "admin" }, input, keys, load, false, operations), { status: 403 });
   await assert.rejects(() => publishStaticPlayer(env, playerAdmin, input, keys, async () => ({
-    player: { ...changed, "firebase-uid": "changed" }, token: input["draft-token"],
+    player: { ...changed, "firebase-uid": "changed" }, token: input["draft-token"], "base-player-key": JSON.stringify(existingPlayer),
   }), false, operations), { status: 409 });
   await assert.rejects(() => publishStaticPlayer(env, playerAdmin, input, keys, async () => ({
     player: changed, token: uuid(303),
   }), false, operations), { status: 409 });
+  await assert.rejects(() => publishStaticPlayer(env, playerAdmin, input, keys, async () => ({
+    player: changed, token: input["draft-token"], "base-player-key": JSON.stringify({ ...existingPlayer, "player-name": "古い基準" }),
+  }), false, operations), { status: 409 });
+  assert.equal(creates(), 0);
   const previous = new Map(files());
   const result = await publishStaticPlayer(env, playerAdmin, input, keys, load, false, operations);
   assert.equal(result.revision, 8);
@@ -242,7 +246,7 @@ test("新規選手は既存レートを維持し、対象者にだけ初期レ�
   const previous = JSON.parse(files().get(RATING));
   const input = { "expected-revision": 7, "draft-token": uuid(304), "player-id": "0002" };
   const player = { ...existingPlayer, "management-id": "0002", "player-name": "新規", "login-id": "", "firebase-uid": "" };
-  const load = async () => ({ player, token: input["draft-token"] });
+  const load = async () => ({ player, token: input["draft-token"], "base-player-key": "" });
   const result = await publishStaticPlayer(env, playerAdmin, input, keys, load, true, operations);
   assert.equal(result.revision, 8);
   const rating = JSON.parse(files().get(RATING));
@@ -252,7 +256,7 @@ test("新規選手は既存レートを維持し、対象者にだけ初期レ�
   assert.equal(state["calculation-players"].length, 2);
   const third = { ...player, "management-id": "0003", "is-rating-participant": false };
   await publishStaticPlayer(env, playerAdmin, { ...input, "expected-revision": 8, "player-id": "0003", "draft-token": uuid(305) },
-    keys, async () => ({ player: third, token: uuid(305) }), true, operations);
+    keys, async () => ({ player: third, token: uuid(305), "base-player-key": "" }), true, operations);
   assert.equal(Object.hasOwn(JSON.parse(files().get(RATING)).players, "0003"), false);
 });
 

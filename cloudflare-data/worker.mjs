@@ -15,7 +15,7 @@ import { publishStaticBattleBatch } from "./static-battle-analysis.mjs";
 import { publishStaticNotice } from "./static-notice-publication.mjs";
 import { publishStaticParts, publishStaticPlayer } from "./static-master-publication.mjs";
 import { loadStaticTournamentCalculation, commitStaticTournament } from "./static-tournament-publication.mjs";
-import { loadStaticCommittedPlayer } from "./static-player-master.mjs";
+import { loadStaticPlayerDraft } from "./static-player-master.mjs";
 import { reconcileStaticUpdate } from "./static-update.mjs";
 import { readStaticCodeBase, publishStaticCode, readStaticCodeReceipt, reconcileStaticCode } from "./static-code-publication.mjs";
 import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "./static-publication-status.mjs";
@@ -273,7 +273,7 @@ export default {
         const result = staticParts
           ? await publishStaticParts(env, admin, input, keys)
           : await publishStaticPlayer(env, admin, input, keys,
-            id => loadStaticCommittedPlayer(token, env.FIREBASE_PROJECT_ID, id), staticPlayerAdd);
+            id => loadStaticPlayerDraft(admin, token, env.FIREBASE_PROJECT_ID, id, input["draft-token"], input["expected-revision"]), staticPlayerAdd);
         return respond(request, env, { revision: result.revision, status: "published" });
       }
       if (url.pathname === "/api/preview/static/notices" && request.method === "POST") {

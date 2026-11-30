@@ -617,3 +617,5 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - 選手の現状: useWorkspaceControllerのrefreshData/下書き復元/端末復元ではloadCommittedPlayersでFirestore全選手を読む。Firebase players.tsには共有ログインIDのグルーピング・既発行UID照合・accounts更新があり、他管理者のログイン属性を除外するStatic APIへ機械的に切替えると認証紐付けが破損する可能性がある。確定表示マスター取得とログイン発行処理の分離、固定下書きの公開前後の整合性、共有ログインの権限検証を先に設計する。今回選手関連コードは変更しない。
 
 - Cloudflare版の選手マスターの通常読取（refreshData・下書き復元・端末復元）を認可済みStatic Assets APIへ変更。公開リビジョンを照合し、他担当のログイン属性を受理しない。Firebase版の全選手取得・共通ログイン発行は維持。Cloudflare版の選手追加/表示更新は引き続きFirestore対象1件の確定・トークン照合・削除時のトークン解除を使用する。認証発行・共有ログインのCloudflare版実装は未対応。Firestore playersの削除やrules変更は行っていない。
+
+- Cloudflare版の選手新規/表示更新はFirestore playersへの事前確定を廃止。本人の固定済みworkspace-draftsをWorkerでGETし、kind/id/token/commit-started/基準版/全フィールドを検証、現在の暗号化選手原本と保存時比較値を照合した上でStatic Assetsだけに確定する。既存レート・計算属性・所有者・ログイン属性の保護は維持。配信成功後は下書きだけ削除。旧方式の選手確定トークン付き下書きは切替前に解消必須（現行Rulesで削除拒否）。Firebase版・認証用players/accounts・control-users・Rulesは変更しない。既存認証用playersの表示情報は新マスターと同期しなくなるため、ログイン後の表示名取得と初回UID紐付け、共有ログイン管理の分離は残作業。Cloudflare版のログイン発行・認証属性変更は未対応。

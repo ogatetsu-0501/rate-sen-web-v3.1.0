@@ -91,23 +91,50 @@ export async function loadMigrationPlayers(admin, token, projectId, fetcher = fe
   return result;
 }
 
-/** 既存の固定下書きからFirestoreで確定済みの選手1件だけを読みます。
- * 新Static Assets経路でも認証との紐付けを維持し、未確定のブラウザ申告を採用しません。
- */
-export async function loadStaticCommittedPlayer(token, projectId, id, fetcher = fetch) {
-  if (typeof id !== "string" || !ID.test(id)) throw new PublicationRequestError("選手IDが不正です。");
+/** 固定済み下書きだけを本人のFirebaseトークンで取得します。playersには書き込みません。 */
+export async function loadStaticPlayerDraft(admin, token, projectId, id, draftToken, revision, fetcher = fetch) {
+  const valid = typeof admin.uid === "string" && ID.test(admin.uid) && ["admin", "super-admin"].includes(admin.role)
+    && typeof id === "string" && ID.test(id) && typeof draftToken === "string"
+    && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(draftToken)
+    && Number.isSafeInteger(revision) && revision >= 1;
+  if (!valid) throw new PublicationRequestError("選手の下書き取得条件が不正です。");
+  const documentPath = "projects/" + projectId + "/databases/(default)/documents/workspace-drafts/" + admin.uid;
   const url = "https://firestore.googleapis.com/v1/projects/" + encodeURIComponent(projectId)
-    + "/databases/(default)/documents/players/" + encodeURIComponent(id);
-  const query = new URLSearchParams();
-  for (const field of FIELDS.concat("user-id", "publication-draft-token")) query.append("mask.fieldPaths", "`" + field + "`");
-  const response = await fetcher(url + "?" + query, {
-    headers: { authorization: "Bearer " + token }, redirect: "error", cache: "no-store",
-  });
-  if (!response.ok) throw new PublicationRequestError("確定選手を取得できません。", response.status === 404 ? 404 : 503);
-  const document = await response.json();
-  const player = decodePlayer(document);
-  if (player["management-id"] !== id) throw new PublicationRequestError("確定選手のIDが一致しません。", 503);
-  return { player, token: document.fields?.["publication-draft-token"]?.stringValue };
+    + "/databases/(default)/documents/workspace-drafts/" + encodeURIComponent(admin.uid);
+  const response = await fetcher(url, { headers: { authorization: "Bearer " + token }, redirect: "error", cache: "no-store" });
+  if (!response.ok) throw new PublicationRequestError("固定済み選手下書きを取得できません。", response.status === 404 ? 409 : 503);
+  const raw = await response.json();
+  const fields = raw?.fields;
+  const document = fields?.document?.mapValue?.fields;
+  const baseRevision = Number(document?.["base-revision"]?.integerValue);
+  const payload = document?.payload?.stringValue;
+  const matches = raw?.name === documentPath && fields?.["draft-kind"]?.stringValue === "player-drafts"
+    && fields?.["target-id"]?.stringValue === id && fields?.["is-publishing"]?.booleanValue === true
+    && fields?.["commit-started"]?.booleanValue === true && fields?.["proposal-id"]?.stringValue === draftToken
+    && document?.["record-id"]?.stringValue === id && document?.["draft-token"]?.stringValue === draftToken
+    && document?.version?.integerValue === "1" && Number.isSafeInteger(baseRevision) && baseRevision >= 1 && baseRevision <= revision
+    && validTimestamp(document?.["saved-at"]?.stringValue) && typeof payload === "string" && payload.length <= 700000;
+  if (!matches) throw new PublicationRequestError("固定済み選手下書きと公開申請が一致しません。", 409);
+  let value;
+  try { value = JSON.parse(payload); }
+  catch { throw new PublicationRequestError("選手下書きの内容が不正です。"); }
+  const validValue = value?.kind === "player" && typeof value["base-player-key"] === "string"
+    && Object.keys(value).length === 3 && validPlayer(value.player) && value.player["management-id"] === id;
+  if (!validValue) throw new PublicationRequestError("選手下書きの内容が不正です。");
+  return { player: value.player, token: draftToken, "base-player-key": value["base-player-key"] };
+}
+
+/** 下書き保存時の原本と現在の確定原本を全項目で比較。JSONキー順に依存しません。 */
+export function matchesStaticPlayerBase(existing, baseKey) {
+  if (!existing) return baseKey === "";
+  if (typeof baseKey !== "string" || !baseKey) return false;
+  let previous;
+  try { previous = JSON.parse(baseKey); }
+  catch { return false; }
+  if (!validPlayer(previous)) return false;
+  return FIELDS.every(field => field === "created-by-uid"
+    ? (existing[field] || "") === (previous[field] || "")
+    : existing[field] === previous[field]);
 }
 
 /** 公開名・計算属性を原本と照合し、匿名者の実名や認証属性を一般公開へ混ぜません。 */

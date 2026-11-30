@@ -3,7 +3,7 @@ import { appendParts } from "./scoped-parts-publication.mjs";
 import { readStaticJson, publishStaticUpdate } from "./static-update.mjs";
 import { openAdminAsset, sealAdminAsset } from "./static-admin-crypto.mjs";
 import { readCatalogAsset } from "./static-data-catalog.mjs";
-import { ADMIN_PLAYERS_PATH, loadStaticPlayerOriginals, buildStaticPlayerMaster, assertStaticPlayerMaster } from "./static-player-master.mjs";
+import { ADMIN_PLAYERS_PATH, loadStaticPlayerOriginals, buildStaticPlayerMaster, assertStaticPlayerMaster, matchesStaticPlayerBase } from "./static-player-master.mjs";
 import { createInitialRatingState } from "../packages/shared/src/initial-rating-state.mjs";
 import { publicPlayerName } from "../packages/shared/src/public-player-name.mjs";
 import { validStates } from "./rating-history.mjs";
@@ -92,13 +92,16 @@ export async function publishStaticPlayer(env, admin, input, keys, loadPlayer, i
     assertStaticPlayerMaster(previous, attributes, originals);
     const existing = originals.find(player => player["management-id"] === id);
     if (isAddition ? !!existing : !existing) throw new PublicationRequestError("選手の追加・表示更新の対象が一致しません。", 409);
-    const committed = await loadPlayer(id);
-    const player = committed?.player;
+    const draft = await loadPlayer(id);
+    const player = draft?.player;
     const canEdit = admin.role === "super-admin" || (player?.["created-by-uid"] === admin.uid
       && (!existing || existing["created-by-uid"] === admin.uid));
     if (!canEdit) throw new PublicationRequestError("この選手の編集権限がありません。", 403);
-    if (committed?.token !== input["draft-token"] || player?.["management-id"] !== id) {
-      throw new PublicationRequestError("確定選手と一時保存トークンが一致しません。", 409);
+    if (draft?.token !== input["draft-token"] || player?.["management-id"] !== id) {
+      throw new PublicationRequestError("固定下書きと公開トークンが一致しません。", 409);
+    }
+    if (!matchesStaticPlayerBase(existing, draft["base-player-key"])) {
+      throw new PublicationRequestError("確定選手が下書き保存時から変更されています。", 409);
     }
     if (existing && PROTECTED_PLAYER_FIELDS.some(field => existing[field] !== player[field])) {
       throw new PublicationRequestError("計算属性・所有者・ログイン設定の変更は独立公開の対象外です。", 409);

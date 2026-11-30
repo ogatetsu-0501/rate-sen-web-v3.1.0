@@ -1,4 +1,4 @@
-import { collection, deleteField, doc, getDocFromServer, runTransaction } from "firebase/firestore";
+import { collection, doc, getDocFromServer, runTransaction } from "firebase/firestore";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase/clients";
 import { draftCleanupDecision, parseMasterDraft, resolveDraftWrite, serializeDraft } from "./draftModel";
 import type { ActiveWorkspaceDraft, DraftCleanupInput, DraftCleanupResult, DraftCollection, DraftMetadata, MasterDraftCollection, MasterDraftDocument, MasterDraftInput, StoredMasterDraft } from "./types";
@@ -86,13 +86,8 @@ export async function deleteMatchingWorkspaceDraft(input: DraftCleanupInput): Pr
     if (active["is-publishing"] && !input.allowPublishing) return "changed";
     const decision = draftCleanupDecision(active.document, input.id, input.expected);
     if (decision !== "deleted") return decision;
-    // 配信成功後だけ選手原本の確定トークンと下書きを同時に解除します。
-    if (input.collection === "player-drafts" && active["commit-started"]) {
-      const playerRef = doc(reference.firestore, "players", input.id);
-      const player = await transaction.get(playerRef);
-      if (player.data()?.["publication-draft-token"] !== input.expected["draft-token"]) return "changed";
-      transaction.update(playerRef, { "publication-draft-token": deleteField() });
-    }
+    // Static Assets版は選手原本をFirestoreに書かないため、下書きだけを削除します。
+    // 旧確定トークンが残る場合は現行Firestore Rulesが削除を拒否します。移行前に解消が必要です。
     transaction.delete(reference);
     return decision;
   });

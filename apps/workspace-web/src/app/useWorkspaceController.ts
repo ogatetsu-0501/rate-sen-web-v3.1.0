@@ -40,7 +40,6 @@ import type { StaticTournamentRequest } from "@workspace/features/publish/types"
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase";
 
 import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
-import { commitPlayerMasterDraft } from "@workspace/lib/firebase/players";
 import { prepareTournamentStaticRepublishFiles } from "@workspace/lib/tournamentStaticRepublish";
 import {
   isPartsDraftDirty,
@@ -1429,14 +1428,14 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         nextRevision = existing.revision;
         isPublished = existing.isPublished;
       } else {
-        // 先行公開中なら、Firestoreの選手原本や固定下書きに触れずに停止します。
+        // 先行公開中なら、固定下書きを変更せず停止します。
         reservationAuthToken = token;
         const isRecovering = !!active["is-publishing"] && !!active["commit-started"];
         const expectedRevision = isRecovering ? state.revision : revision;
         if (expectedRevision < revision) throw new Error("公開基準が不正です。");
         if (state.status !== "published") throw new Error("公開状態を確認してください。");
         const previousParts = kind === "parts-drafts" ? await loadPublishedPartsData() : undefined;
-        // 確定開始後は下書き・選手原本のトークンを変更しません。別の公開が先行した場合も対象を照合します。
+        // 確定開始後は下書きトークンを変更しません。別の公開が先行した場合も対象を照合します。
         if (isRecovering && expectedRevision > revision && kind !== "player-drafts") {
           const published = await loadConfirmedWorkspace();
           if (published.state !== "ready" || published.data["cloudflare-preview-revision"] !== expectedRevision) {
@@ -1467,27 +1466,21 @@ export function useWorkspaceController(access: WorkspaceAccess) {
             "is-publishing": true, "commit-started": false };
           setActiveDraft(fixed);
           setMasterDraftTokens({ [`${kind}:${id}`]: saved["draft-token"] });
-          // 固定トークンで予約し、Firestoreの確定より先に排他制御を取得します。
+          // 固定トークンで予約し、下書きの確定開始を記録する前に排他制御を取得します。
           reservationToken = saved["draft-token"];
           await reserveStaticDraft(baseUrl, token, expectedRevision, reservationToken);
           // マスター公開には別の申請IDがないため、固定下書きトークンを申請IDとして使用します。
-          if (kind === "player-drafts") {
-            // Firestoreの選手原本と確定開始フラグを一括確定します。
-            await commitPlayerMasterDraft({ access, draft: fixed });
-          } else {
-            const canCommit = await transitionPublicationLock(publicationLock, "commit", saved["draft-token"]);
-            if (!canCommit) throw new Error("公開準備が取り消されました。再読み込みしてください。");
-          }
+          const canCommit = await transitionPublicationLock(publicationLock, "commit", saved["draft-token"]);
+          if (!canCommit) throw new Error("公開準備が取り消されました。再読み込みしてください。");
           hasCommitStarted = true;
           fixed = { ...fixed, "commit-started": true, "proposal-id": saved["draft-token"] };
           setActiveDraft(fixed);
           input["draft-token"] = saved["draft-token"];
         }
-        // 再試行時も同じ固定トークンで予約し、Firestore原本と照合します。
+        // 再試行時も同じ固定トークンで予約し、Worker側で下書きと確定原本を照合します。
         if (isRecovering) {
           reservationToken = fixed.document["draft-token"];
           await reserveStaticDraft(baseUrl, token, expectedRevision, reservationToken);
-          if (kind === "player-drafts") await commitPlayerMasterDraft({ access, draft: fixed });
         }
         setStatus("一時保存したマスターをStatic Assetsへ確定しています…");
         input["expected-revision"] = expectedRevision;
