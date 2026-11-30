@@ -5,7 +5,8 @@ import { pathToFileURL } from "node:url";
 import { readMigrationCredentials, signInMigrationAdmin } from "./initial-migration-auth.mjs";
 import { MAX_CODE, codeUpdateMessage } from "./static-code-signature.mjs";
 
-const ROOT = "https://beyrate-data-preview.ogatetsushop.workers.dev/api/preview";
+export const PREVIEW_ORIGIN = "https://beyrate-data-preview.ogatetsushop.workers.dev";
+const ROOT = PREVIEW_ORIGIN + "/api/preview";
 const CONFIRMATION = "PUBLISH_VERIFIED_CODE";
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const DIGEST = /^[a-f0-9]{64}$/;
