@@ -134,6 +134,12 @@ test("dry-runはR2を更新せず、元データと公開番号を維持する",
   assert.equal(result["battle-count"], 0);
   assert.deepEqual(JSON.parse(result.changes["/data/battle-analysis/index.json"]), { version: 1, batches: [] });
   assert.equal(result.changes["/data/admin/players.json"].includes("匿名者の実名"), false);
+  const displayMaster = await openAdminAsset("/data/admin/players.json", result.changes["/data/admin/players.json"], adminKeys);
+  assert.equal(displayMaster.version, 2);
+  assert.equal(displayMaster.players.length, master.length);
+  for (const player of displayMaster.players) {
+    for (const field of ["login-id", "firebase-uid", "is-login-enabled"]) assert.ok(!Object.hasOwn(player, field));
+  }
   assert.equal(result["tournament-count"], 1);
   assert.equal(result.prepared.catalog.revision, 7);
   assert.deepEqual(objects, before);

@@ -14,7 +14,7 @@ import { collectTournamentStatisticsInput } from "../../packages/shared/src/stat
 import { readFile } from "node:fs/promises";
 import { publishStaticParts, publishStaticPlayer, collectUsedPartIds } from "../static-master-publication.mjs";
 import { sealAdminAsset, openAdminAsset } from "../static-admin-crypto.mjs";
-import { buildStaticPlayerMaster, ADMIN_PLAYERS_PATH } from "../static-player-master.mjs";
+import { buildStaticPlayerMaster, ADMIN_PLAYERS_PATH, toStaticDisplayPlayer } from "../static-player-master.mjs";
 
 const INDEX = "/data/tournaments/index.json";
 const RATING = "/data/rating-state.json";
@@ -163,7 +163,7 @@ const TOURNAMENT = "/data/admin/tournaments/test.json";
 const date = "2026-11-26T00:00:00Z";
 const existingPlayer = {
   "management-id": "0001", "created-by-uid": "owner", "player-name": "匿名者の本名",
-  "is-anonymous": true, "login-id": "secret", "firebase-uid": "private-uid", "is-active": true,
+  "is-anonymous": true, "login-id": "", "firebase-uid": "", "is-active": true,
   "is-rating-participant": true, "is-login-enabled": true, "created-at": date, "updated-at": date,
 };
 const attrs = [{ "management-id": "0001", "created-at": date, "is-rating-participant": true }];
@@ -237,7 +237,8 @@ test("匿名選手の表示更新は公開名と管理原本のみ更新し、�
   assert.deepEqual(JSON.parse(files().get(PLAYERS)).players, [{ "player-id": "0001", "public-name": "ユーザー001", "is-active": false }]);
   assert.equal(files().get(PLAYERS).includes("変更後の本名"), false);
   const originals = await openAdminAsset(ADMIN_PLAYERS_PATH, files().get(ADMIN_PLAYERS_PATH), keys);
-  assert.deepEqual(originals.players, [changed]);
+  assert.equal(originals.version, 2);
+  assert.deepEqual(originals.players, [toStaticDisplayPlayer(changed)]);
   for (const path of [STATE, HISTORY, RATING, TOURNAMENT, PARTS]) assert.equal(files().get(path), previous.get(path));
 });
 

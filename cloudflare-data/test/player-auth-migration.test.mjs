@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { prepareStaticCatalog } from "../static-data-catalog.mjs";
 import { sealAdminAsset } from "../static-admin-crypto.mjs";
+import { buildStaticPlayerMaster, toStaticDisplayPlayer } from "../static-player-master.mjs";
 import { publicPlayerName } from "../../packages/shared/src/public-player-name.mjs";
 
 const date = "2026-11-01T00:00:00Z";
@@ -138,7 +139,7 @@ test("暗号化選手原本・公開選手・計算属性を確定カタログ�
       "player-id": player["management-id"], "public-name": publicPlayerName(player), "is-active": player["is-active"],
     })) };
     const changes = {
-      [adminPath]: await sealAdminAsset(adminPath, { version: 1, players: staticPlayers }, keys),
+      [adminPath]: await buildStaticPlayerMaster(publicData, attributes, staticPlayers, keys),
       [statePath]: await sealAdminAsset(statePath, { version: 1, "calculation-players": attributes }, keys),
       [publicPath]: JSON.stringify(publicData),
     };
@@ -152,7 +153,12 @@ test("暗号化選手原本・公開選手・計算属性を確定カタログ�
     const adminKeysPath = join(directory, "keys.json");
     await writeFile(adminKeysPath, JSON.stringify(keys));
     const options = { staticDir: directory, adminKeysPath, revision: 7, digest: prepared["catalog-digest"] };
-    assert.deepEqual(await loadVerifiedStaticPlayers(options), staticPlayers);
+    const restored = await loadVerifiedStaticPlayers(options);
+    assert.deepEqual(restored.map(toStaticDisplayPlayer), staticPlayers.map(toStaticDisplayPlayer));
+    assert.ok(restored.every(player => !player["login-id"] && !player["firebase-uid"]));
+    const migration = source();
+    migration.staticPlayers = restored;
+    assert.equal((await planPlayerAuthMigration(migration)).records[0]["firebase-uid"], "uid");
     await assert.rejects(() => loadVerifiedStaticPlayers({ ...options, revision: 8 }), /不正/);
     await assert.rejects(() => loadVerifiedStaticPlayers({ ...options, digest: "0".repeat(64) }), /一致/);
 

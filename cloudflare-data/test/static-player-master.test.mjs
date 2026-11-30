@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ADMIN_PLAYERS_PATH, loadMigrationPlayers, buildStaticPlayerMaster, readStaticAdminPlayers, loadStaticPlayerDraft, matchesStaticPlayerBase } from "../static-player-master.mjs";
-import { openAdminAsset } from "../static-admin-crypto.mjs";
+import { ADMIN_PLAYERS_PATH, loadMigrationPlayers, buildStaticPlayerMaster, readStaticAdminPlayers, loadStaticPlayerDraft, matchesStaticPlayerBase, toStaticDisplayPlayer, loadStaticPlayerOriginals } from "../static-player-master.mjs";
+import { openAdminAsset, sealAdminAsset } from "../static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "../static-data-catalog.mjs";
 
 const keys = { "active-key-id": "admin", keys: { admin: Buffer.alloc(32, 11).toString("base64") } };
@@ -81,12 +81,18 @@ test("共有ログインのUID衝突はページをまたいでも拒否する",
   assert.equal(calls, 2);
 });
 
-test("匿名者の本名・ログイン属性を管理専用暗号文として保持する", async () => {
+test("匿名者の本名は管理専用暗号文、認証属性は暗号文にも保持しない", async () => {
   const text = await buildStaticPlayerMaster(publicData, calculation, players, keys);
   assert.equal(text.includes("匿名者の本名"), false);
   assert.equal(text.includes("secret-login"), false);
   assert.equal(text.includes("private-uid"), false);
-  assert.deepEqual(await openAdminAsset(ADMIN_PLAYERS_PATH, text, keys), { version: 1, players });
+  const displayPlayers = players.map(toStaticDisplayPlayer);
+  const compatiblePlayers = displayPlayers.map(player => ({ ...player, "login-id": "", "firebase-uid": "", "is-login-enabled": true }));
+  const decrypted = await openAdminAsset(ADMIN_PLAYERS_PATH, text, keys);
+  assert.deepEqual(decrypted, { version: 2, players: displayPlayers });
+  for (const player of decrypted.players) {
+    for (const field of ["login-id", "firebase-uid", "is-login-enabled"]) assert.ok(!Object.hasOwn(player, field));
+  }
   const files = { [ADMIN_PLAYERS_PATH]: text, "/data/players.json": JSON.stringify(publicData) };
   const prepared = await prepareStaticCatalog(undefined, undefined, 1, files);
   const assets = { async fetch(request) {
@@ -95,11 +101,11 @@ test("匿名者の本名・ログイン属性を管理専用暗号文として�
     return new Response(files[path]);
   } };
   const result = await readStaticAdminPlayers(assets, prepared.catalog, owner, keys);
-  assert.deepEqual(result[0], players[0]);
+  assert.deepEqual(result[0], compatiblePlayers[0]);
   assert.equal(result[1]["player-name"], "公開選手");
   assert.equal(Object.hasOwn(result[1], "login-id"), false);
   assert.equal(Object.hasOwn(result[1], "firebase-uid"), false);
-  assert.deepEqual(await readStaticAdminPlayers(assets, prepared.catalog, superAdmin, keys), players);
+  assert.deepEqual(await readStaticAdminPlayers(assets, prepared.catalog, superAdmin, keys), compatiblePlayers);
   await assert.rejects(() => readStaticAdminPlayers(assets, prepared.catalog, { uid: "owner", role: "user" }, keys), { status: 403 });
   // 同一カタログでも公開名と管理原本が食い違う場合は復元しません。
   const inconsistent = structuredClone(publicData);
@@ -212,4 +218,23 @@ test("保存時の全項目を比較し、キー順の差だけは許容する",
   assert.equal(matchesStaticPlayerBase(undefined, ""), true);
   assert.equal(matchesStaticPlayerBase(undefined, baseKey), false);
   assert.equal(matchesStaticPlayerBase(players[0], "{"), false);
+});
+
+test("旧v1を読み取れるが、再生成すると認証属性を保存しないv2に変わる", async () => {
+  const text = await sealAdminAsset(ADMIN_PLAYERS_PATH, { version: 1, players }, keys);
+  const prepared = await prepareStaticCatalog(undefined, undefined, 1, { [ADMIN_PLAYERS_PATH]: text });
+  const assets = { async fetch() { return new Response(text); } };
+  const originals = await loadStaticPlayerOriginals(assets, prepared.catalog, keys);
+  assert.deepEqual(originals, players);
+  const next = await buildStaticPlayerMaster(publicData, calculation, originals, keys);
+  assert.deepEqual(await openAdminAsset(ADMIN_PLAYERS_PATH, next, keys), { version: 2, players: players.map(toStaticDisplayPlayer) });
+});
+
+test("v2原本に認証属性や未知のフィールドが混入していれば拒否する", async () => {
+  for (const field of ["login-id", "firebase-uid", "is-login-enabled", "unknown"]) {
+    const player = { ...toStaticDisplayPlayer(players[0]), [field]: "unexpected" };
+    const text = await sealAdminAsset(ADMIN_PLAYERS_PATH, { version: 2, players: [player] }, keys);
+    const prepared = await prepareStaticCatalog(undefined, undefined, 1, { [ADMIN_PLAYERS_PATH]: text });
+    await assert.rejects(() => loadStaticPlayerOriginals({ async fetch() { return new Response(text); } }, prepared.catalog, keys), /不正/);
+  }
 });

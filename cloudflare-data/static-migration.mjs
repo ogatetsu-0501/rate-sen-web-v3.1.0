@@ -7,7 +7,7 @@ import { acceptPreparedTournamentAsset } from "./build-public-files.mjs";
 import { buildStaticTournamentAsset } from "../packages/shared/src/tournament-asset.mjs";
 import { sealAdminAsset } from "./static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "./static-data-catalog.mjs";
-import { ADMIN_PLAYERS_PATH, buildStaticPlayerMaster } from "./static-player-master.mjs";
+import { ADMIN_PLAYERS_PATH, buildStaticPlayerMaster, toStaticDisplayPlayer } from "./static-player-master.mjs";
 import { collectUsedPartIds } from "./static-master-publication.mjs";
 import { buildStaticBattleChanges } from "./static-battle-analysis.mjs";
 import { migrationDigest } from "./static-migration-digest.mjs";
@@ -140,8 +140,13 @@ export async function prepareR2StaticMigration(bucket, expectedRevision, publicK
   Object.assign(result.changes, battleChanges);
   // 暗号化し直した全投稿と管理選手を復号して移行元と比較します。
   const master = await openAdminAsset(ADMIN_PLAYERS_PATH, result.changes[ADMIN_PLAYERS_PATH], adminKeys);
-  const playerDigest = await migrationDigest(players.slice().sort((a, b) => a["management-id"].localeCompare(b["management-id"])));
-  if (await migrationDigest(master.players) !== playerDigest) throw new Error("移行後の選手原本が一致しません。");
+  const orderedPlayers = players.slice().sort((a, b) => a["management-id"].localeCompare(b["management-id"]));
+  // 移行元の変更検出は引き続き認証属性を含む全項目。配信内容は表示原本だけを比較します。
+  const playerDigest = await migrationDigest(orderedPlayers);
+  const displayDigest = await migrationDigest(orderedPlayers.map(toStaticDisplayPlayer));
+  if (master.version !== 2 || await migrationDigest(master.players) !== displayDigest) {
+    throw new Error("移行後の選手表示原本が一致しません。");
+  }
   const battleIndex = JSON.parse(battleChanges["/data/battle-analysis/index.json"]);
   const decoded = [];
   for (const entry of battleIndex.batches) {

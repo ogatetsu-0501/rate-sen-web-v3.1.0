@@ -7,8 +7,28 @@ import { assertPlayerAuthGroups } from "./player-auth-record.mjs";
 export const ADMIN_PLAYERS_PATH = "/data/admin/players.json";
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const PAGE_SIZE = 200;
-const FIELDS = ["management-id", "created-by-uid", "player-name", "is-anonymous", "login-id", "firebase-uid",
-  "is-active", "is-rating-participant", "is-login-enabled", "created-at", "updated-at"];
+const DISPLAY_FIELDS = ["management-id", "created-by-uid", "player-name", "is-anonymous",
+  "is-active", "is-rating-participant", "created-at", "updated-at"];
+const AUTH_FIELDS = ["login-id", "firebase-uid", "is-login-enabled"];
+const FIELDS = DISPLAY_FIELDS.concat(AUTH_FIELDS);
+
+// v2原本には認証属性を保存しません。既存画面のPlayerRecord型だけに互換用の空値を補います。
+// trueは新規表示下書きの既定値であり、認証の有効性を表す値ではありません。
+const DISPLAY_AUTH_DEFAULTS = Object.freeze({ "login-id": "", "firebase-uid": "", "is-login-enabled": true });
+
+export function toStaticDisplayPlayer(player) {
+  return Object.fromEntries(DISPLAY_FIELDS.filter(field => Object.hasOwn(player, field))
+    .map(field => [field, player[field]]));
+}
+
+function withDisplayAuthDefaults(player) {
+  return { ...player, ...DISPLAY_AUTH_DEFAULTS };
+}
+
+function validDisplayPlayer(player) {
+  return !!player && Object.keys(player).every(field => DISPLAY_FIELDS.includes(field))
+    && validPlayer(withDisplayAuthDefaults(player));
+}
 
 function validTimestamp(value) {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
@@ -171,11 +191,11 @@ export function assertStaticPlayerMaster(publicData, calculationPlayers, players
   if (!valid) throw new Error("選手の公開名・計算属性・確定原本が一致しません。");
 }
 
-/** 検証済み原本を管理専用鍵で暗号化します。 */
+/** 表示原本だけをv2として暗号化し、認証属性は暗号文の中にも含めません。 */
 export async function buildStaticPlayerMaster(publicData, calculationPlayers, players, adminKeys) {
   assertStaticPlayerMaster(publicData, calculationPlayers, players);
-  const ordered = players.slice().sort((a, b) => a["management-id"].localeCompare(b["management-id"]));
-  return sealAdminAsset(ADMIN_PLAYERS_PATH, { version: 1, players: ordered }, adminKeys);
+  const ordered = players.map(toStaticDisplayPlayer).sort((a, b) => a["management-id"].localeCompare(b["management-id"]));
+  return sealAdminAsset(ADMIN_PLAYERS_PATH, { version: 2, players: ordered }, adminKeys);
 }
 
 /** 管理者の選手閲覧は維持。ログイン属性は本人の担当選手とスーパー管理者に限ります。 */
@@ -201,9 +221,12 @@ export async function readStaticAdminPlayers(assets, catalog, admin, keys) {
 export async function loadStaticPlayerOriginals(assets, catalog, keys) {
   const { text } = await readCatalogAsset(assets, catalog, ADMIN_PLAYERS_PATH);
   const document = await openAdminAsset(ADMIN_PLAYERS_PATH, text, keys);
-  if (document?.version !== 1 || !Array.isArray(document.players) || !document.players.every(validPlayer)
+  const validVersion = document?.version === 1 || document?.version === 2;
+  const validRecord = document?.version === 2 ? validDisplayPlayer : validPlayer;
+  if (!validVersion || !Array.isArray(document.players) || !document.players.every(validRecord)
     || new Set(document.players.map(player => player["management-id"])).size !== document.players.length) {
     throw new PublicationRequestError("確定選手原本が不正です。", 503);
   }
-  return document.players;
+  // 旧v1は既存公開版との互換に限定。新規配信は常に認証項目を持たないv2です。
+  return document.version === 2 ? document.players.map(withDisplayAuthDefaults) : document.players;
 }
