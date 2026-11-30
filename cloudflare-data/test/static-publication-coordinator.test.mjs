@@ -5,7 +5,7 @@ import { reserveStaticPublication, runStaticPublication, reconcileStaticPublicat
 import { MIGRATION_CONFIRMATION, publishInitialStaticMigration, verifyInitialStaticMigration } from "../static-initial-publication.mjs";
 import { prepareStaticCatalog } from "../static-data-catalog.mjs";
 import { reserveStaticDraft } from "../static-publication-status.mjs";
-import { readStaticCodeBase, publishStaticCode, codeUpdateMessage } from "../static-code-publication.mjs";
+import { readStaticCodeBase, publishStaticCode, codeUpdateMessage, readStaticCodeReceipt, reconcileStaticCode } from "../static-code-publication.mjs";
 import { preserveStaticCatalog } from "../static-data-catalog.mjs";
 
 const base = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };
@@ -296,6 +296,8 @@ test("コード更新は全JSON・公開リビジョン・確定記録を維持�
   assert.deepEqual(after["last-receipt"], before["last-receipt"]);
   assert.deepEqual((await call("status-for-owner", { owner })).receipt, beforeReceipt.receipt);
   assert.equal(after.reservation, null);
+  assert.deepEqual(await readStaticCodeReceipt(env, admin, input["update-token"]), result);
+  await assert.rejects(() => readStaticCodeReceipt(env, { uid: "another", role: "super-admin" }, input["update-token"]), { status: 404 });
   await assert.rejects(() => publishStaticCode(env, admin, input, operations), { status: 409 });
   assert.equal(creates(), 1);
 });
@@ -331,9 +333,11 @@ test("コード更新の応答喪失は実配信版の照合だけで復元し�
   const state = await call("status");
   assert.equal(state.reservation.kind, "code");
   assert.equal(state.reservation.phase, "activation");
-  const result = await reconcileStaticPublication(env.PUBLICATION_COORDINATOR, {}, operations);
+  await assert.rejects(() => reconcileStaticCode(env, admin, tokenB, operations), { status: 409 });
+  const result = await reconcileStaticCode(env, admin, input["update-token"], operations);
+  const after = await call("status");
   assert.equal(result.revision, before.revision);
-  assert.deepEqual(result["last-receipt"], before["last-receipt"]);
+  assert.deepEqual(after["last-receipt"], before["last-receipt"]);
   assert.equal(result["catalog-digest"], before["catalog-digest"]);
   assert.equal(creates(), 1);
 });

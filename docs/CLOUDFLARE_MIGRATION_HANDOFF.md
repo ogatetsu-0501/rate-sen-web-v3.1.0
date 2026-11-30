@@ -609,3 +609,9 @@ BEYRate（ベイブレードX交流大会の運営、Glicko-2、統計、結果�
 - 通常のWorkerコード更新は新しいコード専用予約 reserve-code を使用し、データ公開と直列化する。公開リビジョン、catalogの元バイト列、全ファイルハッシュ、管理者の確定記録を維持し、配信版IDだけ更新する。既存設定・ヘッダー・Secretを基準版から継承。Assets bindingは明示的に type=assets を使用。
 - GET /api/preview/static/code-update/base で基準版を取得、POST /api/preview/static/code-update で単一のESMバンドルのBase64を送る。スーパー管理者のFirebaseトークンに加え、別管理の32バイト乱数のHMAC鍵 STATIC_CODE_UPDATE_KEY で署名が必須。管理用暗号鍵や一般鍵とは別に管理し、初回配信前の設定時にSecretとして投入する。ソースコードはDOに保存しない。署名対象は codeUpdateMessage の固定配列。実行者は信頼済みコードを用意すること（署名鍵保持者はWorker上で任意コードを実行できるため、アカウント管理者相当の権限）。バンドルのBase64上限2MiB。配信後の復旧は既存reconcileを使う。
 - 実環境APIの継承・DO binding・コード更新後のヘルス/JSON照合は未検証。通常のwrangler deployや外部の手動切替は禁止。新しいbinding追加・DO schema migrationはこの経路の対象外。ローカル実行CLIは別途追加する。
+
+## 通常コード更新CLI（移行済み専用）
+- `static-code-cli.mjs plan <計画JSON> <単一ESMバンドルJS>` で配信版・catalog・バンドルSHA256を固定。計画ファイルは上書きしない。コード・秘密鍵・Firebaseトークンは計画に保存しない。
+- `apply <計画JSON> <バンドルJS> PUBLISH_VERIFIED_CODE` で同一バンドル・同一基準のみ署名して送信。環境変数 FIREBASE_WEB_API_KEY、STATIC_CODE_UPDATE_KEY（32バイトBase64）、標準入力の管理者資格情報JSON（login-id/password）を利用。認証情報はCLI引数やログに出さない。コードは依存モジュールを内包した単一ESMバンドル（外部ファイルなし、事前にビルド・テスト済み）が必須。CLIはバンドル生成自体は行わない。
+- `receipt <計画JSON>` は当該トークンの確定記録だけ、`reconcile <計画JSON>` は配信再送せず実配信照合、`verify <計画JSON>` は確定記録と現配信版、全静的JSONの照合。後続データ更新でも直近コード更新記録を保持するが、次のコード更新で上書きされる。verifyは後続公開があれば中止。CLIは固定のpreview Worker以外に認証情報や署名を送らない。
+- 選手の現状: useWorkspaceControllerのrefreshData/下書き復元/端末復元ではloadCommittedPlayersでFirestore全選手を読む。Firebase players.tsには共有ログインIDのグルーピング・既発行UID照合・accounts更新があり、他管理者のログイン属性を除外するStatic APIへ機械的に切替えると認証紐付けが破損する可能性がある。確定表示マスター取得とログイン発行処理の分離、固定下書きの公開前後の整合性、共有ログインの権限検証を先に設計する。今回選手関連コードは変更しない。

@@ -7,9 +7,9 @@ import { staticDeploymentConfig } from "./static-update.mjs";
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const DIGEST = /^[a-f0-9]{64}$/;
-const MAX_CODE = 2 * 1024 * 1024;
+import { MAX_CODE, codeUpdateMessage } from "./static-code-signature.mjs";
+export { codeUpdateMessage } from "./static-code-signature.mjs";
 const FIELDS = ["expected-revision", "expected-active", "catalog-digest", "update-token", "code", "signature"];
-const encoder = new TextEncoder();
 const DEFAULT_OPERATIONS = { create: createStaticCodeVersion, activate: activatePreviewAssetVersion, active: readActivePreviewDeployment };
 
 function sameVersion(a, b) {
@@ -18,13 +18,6 @@ function sameVersion(a, b) {
 
 function bytes(value) {
   return Uint8Array.from(atob(value), ch => ch.charCodeAt(0));
-}
-
-/** HMACはコード本体・固定配信先・基準データ・一意トークンを対象にします。 */
-export function codeUpdateMessage(input) {
-  return encoder.encode(JSON.stringify(["beyrate-data-preview-code-v1", input["expected-revision"],
-    input["expected-active"].versionId, input["expected-active"].deploymentId,
-    input["catalog-digest"], input["update-token"], input.code]));
 }
 
 async function verifySignature(env, input) {
@@ -79,4 +72,33 @@ export async function publishStaticCode(env, admin, input, operations = DEFAULT_
   const codeOperations = { ...operations, create: (config, assets, revision) => operations.create(config, assets, revision, input.code) };
   const result = await runStaticPublication(namespace, staticDeploymentConfig(env), reserved.reservation, prepared, codeOperations);
   return { status: "published", revision: result.revision, active: result.active, "catalog-digest": result["catalog-digest"] };
+}
+
+/** 直近のコード更新を本人のトークンで照合。コード、署名、他者の識別情報は返さない。 */
+export async function readStaticCodeReceipt(env, admin, token) {
+  assertGlobalPublisher(admin);
+  if (typeof token !== "string" || !UUID.test(token)) throw new PublicationRequestError("コード更新トークンが不正です。");
+  const state = await callPublicationCoordinator(env.PUBLICATION_COORDINATOR, "status");
+  const receipt = state?.["last-code-receipt"];
+  if (receipt?.owner !== admin.uid || receipt.token !== token) throw new PublicationRequestError("このコード更新の確定記録を確認できません。", 404);
+  return { status: "published", revision: receipt.revision, active: receipt.active, "catalog-digest": receipt["catalog-digest"] };
+}
+
+/** コード更新の照合は、対象トークン・所有者・種別が一致した場合だけ行う。 */
+export async function reconcileStaticCode(env, admin, token, operations = DEFAULT_OPERATIONS) {
+  assertGlobalPublisher(admin);
+  if (typeof token !== "string" || !UUID.test(token)) throw new PublicationRequestError("コード更新トークンが不正です。");
+  const namespace = env.PUBLICATION_COORDINATOR;
+  const state = await callPublicationCoordinator(namespace, "status");
+  const receipt = state?.["last-code-receipt"];
+  if (receipt?.owner === admin.uid && receipt.token === token) return readStaticCodeReceipt(env, admin, token);
+  const reservation = state?.reservation;
+  const matches = reservation?.kind === "code" && reservation.phase === "activation"
+    && reservation.owner === admin.uid && reservation.token === token;
+  if (!matches) throw new CoordinatorError("対象コード更新の照合待ち状態がありません。");
+  // 先ほど確認した予約のフェンスで確定する。他の予約を照合することはない。
+  const active = await operations.active(staticDeploymentConfig(env));
+  if (active.versionId !== reservation.prepared.versionId) throw new CoordinatorError("コード更新の配信結果が未確定です。", 503);
+  await callPublicationCoordinator(namespace, "complete", { owner: admin.uid, fence: reservation.fence, active });
+  return readStaticCodeReceipt(env, admin, token);
 }

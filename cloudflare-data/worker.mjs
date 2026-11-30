@@ -17,7 +17,7 @@ import { publishStaticParts, publishStaticPlayer } from "./static-master-publica
 import { loadStaticTournamentCalculation, commitStaticTournament } from "./static-tournament-publication.mjs";
 import { loadStaticCommittedPlayer } from "./static-player-master.mjs";
 import { reconcileStaticUpdate } from "./static-update.mjs";
-import { readStaticCodeBase, publishStaticCode } from "./static-code-publication.mjs";
+import { readStaticCodeBase, publishStaticCode, readStaticCodeReceipt, reconcileStaticCode } from "./static-code-publication.mjs";
 import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "./static-publication-status.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
 import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
@@ -225,6 +225,13 @@ export default {
             "ready-for-cutover": false });
         }
         return respond(request, env, { error: "移行APIが見つかりません。" }, 404);
+      }
+      if (url.pathname === "/api/preview/static/code-update/reconcile" && request.method === "POST") {
+        const input = await request.json();
+        return respond(request, env, await reconcileStaticCode(env, admin, input?.token));
+      }
+      if (url.pathname === "/api/preview/static/code-update/receipt" && request.method === "GET") {
+        return respond(request, env, await readStaticCodeReceipt(env, admin, url.searchParams.get("token")));
       }
       if (url.pathname === "/api/preview/static/code-update/base" && request.method === "GET") {
         return respond(request, env, await readStaticCodeBase(env, admin));

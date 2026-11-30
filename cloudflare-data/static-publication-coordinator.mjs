@@ -125,8 +125,11 @@ function advance(state, action, input, now) {
     const matches = validVersion(input.active) && input.active.versionId === reservation.prepared.versionId;
     if (!matches) throw new CoordinatorError("実際の配信版が準備済み版と一致しません。");
     // コードだけ更新した場合は、公開番号・成功記録・データハッシュを変更しません。
-    if (reservation.kind === "code") return { ...state, active: input.active, reservation: null };
+    if (reservation.kind === "code") return { ...state, active: input.active, reservation: null,
+      "last-code-receipt": { owner: reservation.owner, token: reservation.token, revision: state.revision,
+        active: input.active, "catalog-digest": state["catalog-digest"] } };
     return { revision: state.revision + 1, active: input.active, reservation: null,
+      ...(state["last-code-receipt"] ? { "last-code-receipt": state["last-code-receipt"] } : {}),
       "catalog-digest": reservation["catalog-digest"],
       "last-receipt": { owner: reservation.owner, token: reservation.token, revision: state.revision + 1,
         ...(reservation["draft-target-id"] ? { "draft-target-id": reservation["draft-target-id"] } : {}) } };
