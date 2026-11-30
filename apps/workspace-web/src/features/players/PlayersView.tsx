@@ -3,6 +3,7 @@ import { currentTimestamp } from "@shared/date";
 import type { PendingLoginCredential, PlayerRecord } from "@shared/types";
 import { nextManagementId, validatePlayer } from "@core/validation";
 import type { PlayersViewProps } from "./types";
+import { PlayerAuthSettings } from "./PlayerAuthSettings";
 
 const MIN_PASSWORD_LENGTH = 6;
 
@@ -46,6 +47,7 @@ export function PlayersView({
   onDeleteDraft,
   onApply,
   integrated = false,
+  authSettings,
 }: PlayersViewProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const [draft, setDraft] = useState<PlayerRecord>(() => emptyPlayer(players));
@@ -213,7 +215,7 @@ export function PlayersView({
           >
             {isBusy ? "反映中…" : "Firestoreに反映"}
           </button>}
-          {integrated && <p className="field-note">一時保存後に「公開情報を更新」で基本登録・表示変更を公開できます。削除・ログイン設定変更・既存選手のレート対象変更は未対応です。</p>}
+          {integrated && <p className="field-note">一時保存後に「公開情報を更新」で基本登録・表示変更を公開できます。削除・既存選手のレート対象変更は未対応です。ログイン設定は確定済み選手に対して別途行います。</p>}
           <button className="secondary-action" type="button" onClick={resetForNewPlayer}>
             新規追加
           </button>
@@ -245,9 +247,9 @@ export function PlayersView({
                   {player["is-anonymous"] ? "匿名公開" : "通常公開"}
                   {player["is-active"] ? " / 大会候補" : " / 大会対象外"}
                   {player["is-rating-participant"] ? " / レート公開" : " / レート対象外"}
-                  {player["firebase-uid"]
+                  {!integrated && (player["firebase-uid"]
                     ? ` / ログイン${player["is-login-enabled"] ? "有効" : "無効"}`
-                    : player["login-id"] ? " / 初回パスワード設定待ち" : ""}
+                    : player["login-id"] ? " / 初回パスワード設定待ち" : "")}
                   {publishedRatingState?.players[player["management-id"]]
                     ? ` / R ${publishedRatingState.players[player["management-id"]].rating.toFixed(1)}`
                     : ""}
@@ -331,7 +333,7 @@ export function PlayersView({
             )}
           </section>
 
-          <section className="login-account-card" aria-labelledby="login-account-title">
+          {!integrated && <section className="login-account-card" aria-labelledby="login-account-title">
             <div className="login-account-card__heading">
               <div>
                 <span className="field-label" id="login-account-title">ログインアカウント</span>
@@ -428,14 +430,14 @@ export function PlayersView({
                 ログインIDは発行済みです。パスワード自体はFirebase Authenticationが管理するため、この画面では表示・保存しません。
               </p>
             )}
-          </section>
+          </section>}
 
           {!!error && <p className="form-error" role="alert">{error}</p>}
           <div className="player-editor-actions">
             <button className="primary-action" type="submit" disabled={isBusy}>
               {integrated ? "選手情報を一時保存" : isNewPlayer ? "端末内に追加" : "変更を端末内に保存"}
             </button>
-            {!!selectedPlayer && (
+            {!integrated && !!selectedPlayer && (
               <button
                 className="danger-button"
                 type="button"
@@ -452,7 +454,7 @@ export function PlayersView({
               過去大会への参加履歴があるため、この選手は削除できません。必要な場合は大会参加候補から外してください。
             </p>
           )}
-          {!!selectedPlayer && !hasTournamentHistory && issuedAccount && (
+          {!integrated && !!selectedPlayer && !hasTournamentHistory && issuedAccount && (
             <p className="field-note field-note--warning">
               ログインアカウント発行済みのため、この選手は削除できません。利用を止める場合は「BEYRateログインを有効にする」をOFFにしてください。
             </p>
@@ -460,6 +462,10 @@ export function PlayersView({
           </fieldset>
         </form>
       </div>
+      {integrated && !!authSettings && !!selectedPlayerId && !!committedPlayer && isEditable && (
+        <PlayerAuthSettings key={selectedPlayerId + ":" + authSettings.revision} context={authSettings}
+          playerId={selectedPlayerId} isBusy={isBusy} />
+      )}
     </section>
   );
 }

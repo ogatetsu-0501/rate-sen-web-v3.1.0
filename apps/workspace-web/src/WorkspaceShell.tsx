@@ -193,6 +193,11 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
         {workspace.currentPage === "players" && (
           <PlayersView
             integrated={hasPreview}
+            authSettings={hasPreview && !activeDraft && import.meta.env.VITE_STATIC_PLAYER_AUTH_ENABLED === "true"
+              && !!workspace.data["cloudflare-preview-revision"] ? {
+                baseUrl: import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL,
+                revision: workspace.data["cloudflare-preview-revision"], user,
+              } : undefined}
             players={workspace.data.players}
             committedPlayers={workspace.committedPlayers}
             pendingCredentials={workspace.pendingCredentials}

@@ -1,3 +1,4 @@
+import type { User } from "firebase/auth";
 import type {
   PendingLoginCredential,
   PlayerRecord,
@@ -13,6 +14,7 @@ export interface PlayersViewProps {
   publishedRatingState: RatingStateDocument | null;
   isBusy: boolean;
   integrated?: boolean;
+  authSettings?: PlayerAuthSettingsContext;
   canEditPlayer?: (player: PlayerRecord) => boolean;
   onSaveDraft: (
     player: PlayerRecord,
@@ -20,4 +22,37 @@ export interface PlayersViewProps {
   ) => Promise<void>;
   onDeleteDraft: (playerId: string) => Promise<void>;
   onApply: () => Promise<void>;
+}
+
+/** 公開用下書きとは独立した認証状態です。 */
+export interface PlayerAuthState {
+  "login-id": string;
+  "firebase-uid": string;
+  "is-login-enabled": boolean;
+}
+
+export interface PlayerAuthSettingsContext {
+  baseUrl: string;
+  revision: number;
+  user: User;
+}
+
+export interface PlayerAuthSettingsProps {
+  context: PlayerAuthSettingsContext;
+  playerId: string;
+  isBusy: boolean;
+}
+
+export interface PlayerAuthChange {
+  "player-id": string;
+  "login-id": string;
+  "is-login-enabled": boolean;
+  "expected-auth": PlayerAuthState | null;
+}
+
+export interface PlayerAuthResponse {
+  revision: number;
+  "player-id": string;
+  auth: PlayerAuthState | null;
+  changed?: boolean;
 }
