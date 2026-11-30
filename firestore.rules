@@ -30,6 +30,21 @@ service cloud.firestore {
         );
     }
 
+    // IAMでのみ作成可能な切替文書。存在する場合は旧管理者の直接書込みを停止します。
+    function isManagedPlayerAuth() {
+      return exists(/databases/$(database)/documents/system-config/player-auth-mode);
+    }
+
+    // 専用クレームと専用UIDの両方を要求します。
+    function isPlayerAuthWriter() {
+      return isSignedIn()
+        && request.auth.token.get('player-auth-writer', false) == true
+        && isManagedPlayerAuth()
+        && request.auth.uid == get(
+          /databases/$(database)/documents/system-config/player-auth-mode
+        ).data.get('writer-uid', '');
+    }
+
     function isOwnedByCurrentAdmin(playerData) {
       return hasControlAccess()
         && 'created-by-uid' in playerData
@@ -147,7 +162,14 @@ service cloud.firestore {
     }
 
     match /players/{playerId} {
-      allow read: if hasControlAccess();
+      allow read: if hasControlAccess() || isPlayerAuthWriter();
+
+      // 専用Workerは認証項目のみ保存し、既発行UID・所有者の変更や削除を行えません。
+      function isValidAuthPlayer(data) {
+        return data.keys().hasAll(['management-id', 'login-id', 'firebase-uid', 'is-login-enabled', 'updated-at'])
+          && data.keys().hasOnly(['management-id', 'created-by-uid', 'login-id', 'firebase-uid', 'is-login-enabled', 'updated-at'])
+          && data['management-id'] == playerId
+          && playerId.matches('^[a-zA-Z0-9_-]{1,128}
       // 選手の公開確定トークンは同じ管理者の固定下書きに紐付けます。
       function matchesPlayerPublication(draft, token) {
         return token is string && token.size() == 36
@@ -176,33 +198,40 @@ service cloud.firestore {
       allow create: if (isSuperAdmin()
         || (hasControlAccess()
           && request.resource.data['created-by-uid'] == request.auth.uid))
-        && validNewPublicationToken();
-      allow update: if (isSuperAdmin() || canUpdateOwnedPlayer()) && canChangePublicationToken();
+        && !isManagedPlayerAuth() && validNewPublicationToken();
+      allow update: if (isSuperAdmin() || canUpdateOwnedPlayer()) && !isManagedPlayerAuth() && canChangePublicationToken();
       allow delete: if (isSuperAdmin() || isOwnedByCurrentAdmin(resource.data))
-        && !('publication-draft-token' in resource.data);
+        && !isManagedPlayerAuth() && !('publication-draft-token' in resource.data);
 
       // 初回設定はlogin-id一致、通常ログイン後は同じUIDへ紐づく有効プレイヤーだけ読めます。
       allow read: if hasMatchingLoginEmail(resource.data)
         || isOwnEnabledPlayer(resource.data);
-      allow update: if canClaimPlayer() && !('publication-draft-token' in resource.data);
+      allow update: if canClaimPlayer() && !('publication-draft-token' in resource.data)
+        && (!isManagedPlayerAuth() || (isValidAuthPlayer(request.resource.data)
+          && getAfter(/databases/$(database)/documents/accounts/$(request.auth.uid)).data.enabled == true));
     }
 
     match /accounts/{accountId} {
-      // 初回設定のトランザクションでは未作成・無効を含む本人の状態を確認します。
-      // 本人の単一GETだけを追加し、他人の読取り・一覧・共通鍵の認可は従来のままです。
+      // 初回設定では未作成・無効を含む本人の状態を確認します。
       allow get: if isSignedInAs(accountId);
-      allow read: if isSuperAdmin()
+      allow read: if isSuperAdmin() || isPlayerAuthWriter()
         || (hasControlAccess() && ownsLinkedPlayer(resource.data['player-id']))
         || (isSignedInAs(accountId) && resource.data.enabled == true);
-      allow create: if isSuperAdmin()
-        || (hasControlAccess()
-          && ownsLinkedPlayer(request.resource.data['player-id']))
-        || canCreateOwnAccount(accountId);
-      allow update: if isSuperAdmin()
+      allow create: if canCreateOwnAccount(accountId)
+        || (!isManagedPlayerAuth() && (isSuperAdmin()
+          || (hasControlAccess() && ownsLinkedPlayer(request.resource.data['player-id']))));
+      allow update: if !isManagedPlayerAuth() && (isSuperAdmin()
         || (hasControlAccess()
           && ownsLinkedPlayer(resource.data['player-id'])
-          && request.resource.data['player-id'] == resource.data['player-id']);
-      allow delete: if isSuperAdmin();
+          && request.resource.data['player-id'] == resource.data['player-id']));
+      // 代表選手IDを維持し、有効状態と更新日時だけ変更できます。
+      allow update: if isPlayerAuthWriter()
+        && request.resource.data.keys().hasAll(['player-id', 'enabled', 'updated-at'])
+        && request.resource.data.keys().hasOnly(['player-id', 'enabled', 'updated-at'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enabled', 'updated-at'])
+        && request.resource.data.enabled is bool && request.resource.data['updated-at'] is string
+        && getAfter(/databases/$(database)/documents/players/$(resource.data['player-id'])).data['firebase-uid'] == accountId;
+      allow delete: if isSuperAdmin() && !isManagedPlayerAuth();
     }
 
     // 管理者ごとに唯一の下書き。更新で対象を変更することは禁止します。

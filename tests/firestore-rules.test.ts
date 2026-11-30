@@ -297,6 +297,80 @@ describe("Firestore Security Rules", () => {
     expect(account.data()).toEqual({ "player-id": "0003", enabled: true, "updated-at": timestamp });
   });
 
+  describe("認証専用モード", () => {
+    const writerUid = "auth-writer";
+    const date = "2026-11-01T00:00:00Z";
+    const player = (id: string, uid = "") => ({
+      "management-id": id, "created-by-uid": "organizer-uid", "login-id": "managed-user",
+      "firebase-uid": uid, "is-login-enabled": true, "updated-at": date,
+    });
+
+    beforeEach(async () => {
+      await testEnvironment.withSecurityRulesDisabled(async context => {
+        const db = context.firestore();
+        await setDoc(doc(db, "system-config", "player-auth-mode"), { "writer-uid": writerUid });
+        await setDoc(doc(db, "players", "0010"), player("0010", "managed-uid"));
+        await setDoc(doc(db, "players", "0011"), player("0011"));
+        await setDoc(doc(db, "accounts", "managed-uid"), { "player-id": "0010", enabled: true, "updated-at": date });
+      });
+    });
+
+    it("通常管理者もスーパー管理者も認証原本を直接編集・削除できない", async () => {
+      for (const uid of ["organizer-uid", CONTROL_UID]) {
+        const db = testEnvironment.authenticatedContext(uid).firestore();
+        await assertSucceeds(getDoc(doc(db, "players", "0010")));
+        await assertFails(setDoc(doc(db, "players", "0010"), { "is-login-enabled": false }, { merge: true }));
+        await assertFails(setDoc(doc(db, "players", "0012"), player("0012")));
+        await assertFails(deleteDoc(doc(db, "players", "0010")));
+        await assertFails(setDoc(doc(db, "accounts", "managed-uid"), { enabled: false }, { merge: true }));
+        await assertFails(deleteDoc(doc(db, "accounts", "managed-uid")));
+        await assertFails(setDoc(doc(db, "system-config", "player-auth-mode"), { "writer-uid": uid }));
+        await assertFails(deleteDoc(doc(db, "system-config", "player-auth-mode")));
+      }
+    });
+
+    it("専用UIDとクレームを要求し、既発行UIDや所有者・表示情報の改変を拒否する", async () => {
+      const noClaim = testEnvironment.authenticatedContext(writerUid).firestore();
+      const wrongUid = testEnvironment.authenticatedContext("other-writer", { "player-auth-writer": true }).firestore();
+      for (const db of [noClaim, wrongUid]) {
+        await assertFails(getDoc(doc(db, "players", "0010")));
+        await assertFails(setDoc(doc(db, "players", "0012"), player("0012")));
+      }
+      const db = testEnvironment.authenticatedContext(writerUid, { "player-auth-writer": true }).firestore();
+      await assertSucceeds(getDocs(collection(db, "players")));
+      await assertSucceeds(getDocs(collection(db, "accounts")));
+      await assertFails(getDoc(doc(db, "private-config", "private-data")));
+      await assertFails(setDoc(doc(db, "players", "0012"), { ...player("0012"), "player-name": "表示情報" }));
+      await assertSucceeds(setDoc(doc(db, "players", "0012"), player("0012")));
+      await assertFails(setDoc(doc(db, "players", "0010"), { "created-by-uid": "other" }, { merge: true }));
+      await assertFails(setDoc(doc(db, "players", "0010"), { "firebase-uid": "other" }, { merge: true }));
+      await assertFails(setDoc(doc(db, "players", "0010"), { "login-id": "other" }, { merge: true }));
+      await assertFails(deleteDoc(doc(db, "players", "0010")));
+      await assertFails(setDoc(doc(db, "accounts", "managed-uid"), { "player-id": "0011" }, { merge: true }));
+      await assertFails(setDoc(doc(db, "control-users", writerUid), { role: "super-admin", enabled: true }));
+      const batch = writeBatch(db);
+      batch.update(doc(db, "players", "0010"), { "is-login-enabled": false, "updated-at": date });
+      batch.update(doc(db, "accounts", "managed-uid"), { enabled: false, "updated-at": date });
+      await assertSucceeds(batch.commit());
+    });
+
+    it("本人の初回設定を維持し、無効アカウントからの紐付けを拒否する", async () => {
+      await testEnvironment.withSecurityRulesDisabled(async context => {
+        const db = context.firestore();
+        await setDoc(doc(db, "players", "0020"), { ...player("0020"), "login-id": "fresh-user" });
+        await setDoc(doc(db, "accounts", "managed-uid"), { "player-id": "0010", enabled: false, "updated-at": date });
+      });
+      const fresh = testEnvironment.authenticatedContext("fresh-uid", { email: "fresh-user@rate-sen.invalid" }).firestore();
+      const batch = writeBatch(fresh);
+      batch.update(doc(fresh, "players", "0020"), { "firebase-uid": "fresh-uid", "updated-at": date });
+      batch.set(doc(fresh, "accounts", "fresh-uid"), { "player-id": "0020", enabled: true, "updated-at": date });
+      await assertSucceeds(batch.commit());
+      const disabled = testEnvironment.authenticatedContext("managed-uid", { email: "managed-user@rate-sen.invalid" }).firestore();
+      await assertFails(setDoc(doc(disabled, "players", "0011"), { "firebase-uid": "managed-uid", "updated-at": date }, { merge: true }));
+      await assertFails(setDoc(doc(disabled, "accounts", "managed-uid"), { enabled: true }, { merge: true }));
+    });
+  });
+
   it("別のlogin-idでは初回設定対象を横取りできない", async () => {
     const database = testEnvironment.authenticatedContext(ATTACKER_UID, {
       email: "other-user@rate-sen.invalid",
