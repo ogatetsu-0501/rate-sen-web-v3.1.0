@@ -1,6 +1,5 @@
 import {
   createUserWithEmailAndPassword,
-  deleteUser,
   signInWithEmailAndPassword,
   signOut,
   type UserCredential,
@@ -8,16 +7,16 @@ import {
 import {
   collection,
   doc,
-  getDocs,
+  getDocsFromServer,
   query,
+  runTransaction,
   where,
-  writeBatch,
 } from "firebase/firestore";
-import type { AccountRecord, PlayerRecord } from "@shared/types";
 import {
   getFirebaseClients,
   userIdToEmail,
 } from "../../lib/firebase";
+import { planInitialPasswordLinks } from "./initialPasswordLinkPlan";
 
 const MIN_PASSWORD_LENGTH = 6;
 
@@ -29,8 +28,8 @@ function firebaseErrorCode(error: unknown): string {
 }
 
 /**
- * ログインIDだけ発行済みのユーザーが、自分で初回パスワードを設定します。
- * 同じlogin-idを持つ有効なブレーダーは、同じFirebase UIDへまとめて紐付けます。
+ * 初回パスワード設定または同じパスワードによる設定の再試行を行います。
+ * Firebase AuthのUIDを維持し、未紐付け選手と新規accountsだけを確定します。
  */
 export async function setInitialPasswordForLoginId(
   loginId: string,
@@ -47,82 +46,60 @@ export async function setInitialPasswordForLoginId(
   const { auth, database } = getFirebaseClients();
   const email = userIdToEmail(normalizedLoginId);
   let credential: UserCredential;
-  let createdNewUser = false;
 
+  // Auth発行済みの場合は、同じパスワードで既存UIDの所有者であることを確認します。
   try {
     credential = await createUserWithEmailAndPassword(auth, email, password);
-    createdNewUser = true;
   } catch (caughtError) {
     if (firebaseErrorCode(caughtError) !== "auth/email-already-in-use") {
       throw caughtError;
     }
-
     try {
       credential = await signInWithEmailAndPassword(auth, email, password);
     } catch {
-      throw new Error(
-        "このログインIDはすでにパスワード設定済みです。通常ログインしてください。",
-      );
+      throw new Error("パスワード設定済みの場合は、設定したパスワードを入力してください。");
     }
   }
 
   try {
-    const snapshot = await getDocs(query(
+    // キャッシュを使わず、同じログインIDの選手を取得します。
+    const snapshot = await getDocsFromServer(query(
       collection(database, "players"),
       where("login-id", "==", normalizedLoginId),
     ));
-    const matchingPlayers = snapshot.docs
-      .map((item) => ({
-        ref: item.ref,
-        player: item.data() as PlayerRecord,
-      }))
-      .filter(({ player }) => player["is-login-enabled"] !== false);
-
-    if (!matchingPlayers.length) {
-      throw new Error("このログインIDは初回パスワード設定の対象ではありません。");
-    }
-
-    const hasConflictingUid = matchingPlayers.some(({ player }) => {
-      return !!player["firebase-uid"]
-        && player["firebase-uid"] !== credential.user.uid;
-    });
-    if (hasConflictingUid) {
-      throw new Error(
-        "このログインIDは別のログインアカウントに紐付いています。運営へ確認してください。",
-      );
-    }
-
+    const accountRef = doc(database, "accounts", credential.user.uid);
     const timestamp = new Date().toISOString();
-    const batch = writeBatch(database);
 
-    for (const { ref, player } of matchingPlayers) {
-      if (player["firebase-uid"] === credential.user.uid) {
-        continue;
-      }
-      batch.update(ref, {
-        "firebase-uid": credential.user.uid,
-        "updated-at": timestamp,
+    // 読み取った選手とアカウントを再照合し、競合時はトランザクションで再検証します。
+    await runTransaction(database, async transaction => {
+      const accountSnapshot = await transaction.get(accountRef);
+      const playerSnapshots = await Promise.all(snapshot.docs.map(item => transaction.get(item.ref)));
+      const plan = planInitialPasswordLinks({
+        loginId: normalizedLoginId,
+        uid: credential.user.uid,
+        players: playerSnapshots.map(item => ({ id: item.id, data: item.data() })),
+        account: accountSnapshot.data(),
+        timestamp,
       });
-    }
 
-    const playerIds = matchingPlayers
-      .map(({ player }) => player["management-id"])
-      .sort();
-    const account: AccountRecord = {
-      "player-id": playerIds[0],
-      enabled: true,
-      "updated-at": timestamp,
-    };
-    batch.set(doc(database, "accounts", credential.user.uid), account);
-    await batch.commit();
+      for (const playerId of plan.playerIdsToLink) {
+        transaction.update(doc(database, "players", playerId), {
+          "firebase-uid": credential.user.uid,
+          "updated-at": timestamp,
+        });
+      }
+      if (plan.accountToCreate) {
+        transaction.set(accountRef, plan.accountToCreate);
+      }
+    });
 
     return credential;
   } catch (caughtError) {
-    if (createdNewUser) {
-      await deleteUser(credential.user).catch(() => undefined);
-    } else {
-      await signOut(auth).catch(() => undefined);
-    }
+    // 確定応答を失ってもUIDを削除しません。同じパスワードで安全に再試行できます。
+    await signOut(auth).catch(() => undefined);
+    const code = firebaseErrorCode(caughtError);
+    const isRetryable = ["unavailable", "deadline-exceeded", "aborted", "unknown", "internal"].includes(code);
+    if (isRetryable) throw new Error("初回設定の結果を確認できません。同じログインID・パスワードで再度初回設定を行ってください。");
     throw caughtError;
   }
 }

@@ -1,5 +1,5 @@
 import type { User } from "firebase/auth";
-import type { BeyDefinition } from "@shared/types";
+import type { AccountRecord, BeyDefinition } from "@shared/types";
 import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
 import type {
   DerivedRankingEntry,
@@ -78,3 +78,22 @@ export interface PersonalOverview {
 }
 
 export type PersonalRankingEntry = DerivedRankingEntry;
+
+/** 初回設定で使用する認証項目。表示マスターには依存しません。 */
+export interface InitialPasswordPlayerLink {
+  id: string;
+  data: Record<string, unknown> | undefined;
+}
+
+export interface InitialPasswordLinkInput {
+  loginId: string;
+  uid: string;
+  players: InitialPasswordPlayerLink[];
+  account: Record<string, unknown> | undefined;
+  timestamp: string;
+}
+
+export interface InitialPasswordLinkPlan {
+  playerIdsToLink: string[];
+  accountToCreate?: AccountRecord;
+}

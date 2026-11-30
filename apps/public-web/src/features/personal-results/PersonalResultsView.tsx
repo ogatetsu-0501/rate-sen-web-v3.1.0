@@ -74,7 +74,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
     isAdmin,
     isLoading,
     loadError,
-  } = usePersonalResultsData(user, publicData.tournaments.tournaments, publicData.tournaments["publish-revision"]);
+  } = usePersonalResultsData(isSettingInitialPassword ? null : user, publicData.tournaments.tournaments, publicData.tournaments["publish-revision"]);
 
   async function handleSignIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -136,7 +136,8 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
     [personalData],
   );
 
-  if (!user) {
+  // Auth作成直後はまだ認証紐付けが確定していないため、初回設定画面を維持します。
+  if (!user || isSettingInitialPassword) {
     return (
       <section className="page-section" aria-labelledby="personal-title">
         <header className="page-heading">
@@ -146,7 +147,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
           </div>
           <p className="page-lead">
             {isInitialPasswordMode
-              ? "運営から受け取ったログインIDに、自分で最初のパスワードを設定します。"
+              ? "運営から受け取ったログインIDに、自分で最初のパスワードを設定します。設定途中で中断した場合も再試行できます。"
               : "登録済みのログインIDで、自分の対戦結果と採用ベイの記録を確認できます。"}
           </p>
         </header>
@@ -188,7 +189,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
                 />
               </label>
               <p className="login-mode-note">
-                ログインIDだけ発行済みで、まだパスワードを設定していない方が対象です。
+                ログインIDだけ発行済みの方、または初回設定が中断した方が対象です。再試行時は前回と同じパスワードを入力してください。
               </p>
               {!!firebaseError && <p className="form-error">{firebaseError}</p>}
               {!!initialPasswordError && <p className="form-error">{initialPasswordError}</p>}
@@ -207,6 +208,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
               <button
                 className="secondary-button"
                 type="button"
+                disabled={isSettingInitialPassword}
                 onClick={() => {
                   setIsInitialPasswordMode(false);
                   setInitialPassword("");

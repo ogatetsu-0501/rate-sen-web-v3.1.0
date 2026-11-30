@@ -188,6 +188,9 @@ service cloud.firestore {
     }
 
     match /accounts/{accountId} {
+      // 初回設定のトランザクションでは未作成・無効を含む本人の状態を確認します。
+      // 本人の単一GETだけを追加し、他人の読取り・一覧・共通鍵の認可は従来のままです。
+      allow get: if isSignedInAs(accountId);
       allow read: if isSuperAdmin()
         || (hasControlAccess() && ownsLinkedPlayer(resource.data['player-id']))
         || (isSignedInAs(accountId) && resource.data.enabled == true);

@@ -13,6 +13,7 @@ import {
   deleteDoc,
   getDocs,
   query,
+  runTransaction,
   setDoc,
   where,
   writeBatch,
@@ -188,11 +189,20 @@ describe("Firestore Security Rules", () => {
     }));
   });
 
-  it("有効な本人だけが自分のaccountを読める", async () => {
+  it("本人のaccountは初回設定前・無効状態でも単一GETでき、他人は読めない", async () => {
     const playerDatabase = testEnvironment.authenticatedContext(PLAYER_UID).firestore();
     const otherDatabase = testEnvironment.authenticatedContext(OTHER_UID).firestore();
     await assertSucceeds(getDoc(doc(playerDatabase, "accounts", PLAYER_UID)));
     await assertFails(getDoc(doc(otherDatabase, "accounts", PLAYER_UID)));
+    const missing = await assertSucceeds(getDoc(doc(otherDatabase, "accounts", OTHER_UID)));
+    expect(missing.exists()).toBe(false);
+    const disabledDatabase = testEnvironment.authenticatedContext(DISABLED_UID).firestore();
+    const disabled = await assertSucceeds(getDoc(doc(disabledDatabase, "accounts", DISABLED_UID)));
+    expect(disabled.data()?.enabled).toBe(false);
+    await assertFails(getDocs(collection(disabledDatabase, "accounts")));
+    await assertFails(setDoc(doc(disabledDatabase, "accounts", DISABLED_UID), {
+      "player-id": "0002", enabled: true, "updated-at": "2026-11-01T00:00:00Z",
+    }));
   });
 
   it("有効な登録ユーザーは共通復号鍵を読める", async () => {
@@ -257,6 +267,34 @@ describe("Firestore Security Rules", () => {
 
     await assertSucceeds(batch.commit());
     await assertSucceeds(getDoc(doc(database, "accounts", FIRST_SETUP_UID)));
+  });
+
+  it("初回設定は未作成accountをトランザクションで読み、同じUIDで安全に再試行できる", async () => {
+    const database = testEnvironment.authenticatedContext(FIRST_SETUP_UID, {
+      email: "first-user@rate-sen.invalid",
+    }).firestore();
+    const accountRef = doc(database, "accounts", FIRST_SETUP_UID);
+    const first = doc(database, "players", "0003");
+    const second = doc(database, "players", "0005");
+    const timestamp = "2026-11-01T00:00:00Z";
+    async function claim() {
+      await runTransaction(database, async transaction => {
+        const account = await transaction.get(accountRef);
+        const players = await Promise.all([transaction.get(first), transaction.get(second)]);
+        for (const player of players) {
+          if (!player.data()?.["firebase-uid"]) transaction.update(player.ref, {
+            "firebase-uid": FIRST_SETUP_UID, "updated-at": timestamp,
+          });
+        }
+        if (!account.exists()) transaction.set(accountRef, {
+          "player-id": "0003", enabled: true, "updated-at": timestamp,
+        });
+      });
+    }
+    await assertSucceeds(claim());
+    await assertSucceeds(claim());
+    const account = await assertSucceeds(getDoc(accountRef));
+    expect(account.data()).toEqual({ "player-id": "0003", enabled: true, "updated-at": timestamp });
   });
 
   it("別のlogin-idでは初回設定対象を横取りできない", async () => {
