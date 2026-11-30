@@ -116,6 +116,11 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
     "tournament-drafts": "tournaments", "player-drafts": "players", "parts-drafts": "parts", "notice-drafts": "notices",
   } as const)[activeDraft["draft-kind"]];
   const navigation = workspaceNavigation(hasPreview, isSuperAdmin);
+  const authBaseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
+  const authRevision = workspace.data["cloudflare-preview-revision"];
+  // 認証専用フォームには確定版と接続先が揃った場合だけ設定を渡します。
+  const canManagePlayerAuth = !!authBaseUrl && !!authRevision && !activeDraft
+    && import.meta.env.VITE_STATIC_PLAYER_AUTH_ENABLED === "true";
 
   // 旧画面と同じコントローラーを利用し、Cloudflare版だけタブ内で遷移します。
   function openTournament(tournamentId: string) {
@@ -193,11 +198,9 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
         {workspace.currentPage === "players" && (
           <PlayersView
             integrated={hasPreview}
-            authSettings={hasPreview && !activeDraft && import.meta.env.VITE_STATIC_PLAYER_AUTH_ENABLED === "true"
-              && !!workspace.data["cloudflare-preview-revision"] ? {
-                baseUrl: import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL,
-                revision: workspace.data["cloudflare-preview-revision"], user,
-              } : undefined}
+            authSettings={canManagePlayerAuth && authBaseUrl && authRevision ? {
+              baseUrl: authBaseUrl, revision: authRevision, user,
+            } : undefined}
             players={workspace.data.players}
             committedPlayers={workspace.committedPlayers}
             pendingCredentials={workspace.pendingCredentials}

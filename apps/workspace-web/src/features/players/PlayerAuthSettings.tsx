@@ -13,6 +13,7 @@ export function PlayerAuthSettings({ context, playerId, isBusy }: PlayerAuthSett
   const isLoaded = auth !== undefined;
   const isIssued = !!auth?.["firebase-uid"];
   const isLocked = isBusy || isSaving;
+  const loadLabel = isLoaded ? "ログイン設定を再読み込み" : "ログイン設定を取得";
 
   // 現在のFirestore状態を取得し、編集基準として固定します。
   async function load() {
@@ -61,7 +62,7 @@ export function PlayerAuthSettings({ context, playerId, isBusy }: PlayerAuthSett
         <h3>ログイン設定</h3>
         <p className="field-note">選手ID：{playerId}。選手マスターとは独立して保存します。初回パスワードは本人が公開サイトで設定します。</p>
         <button type="button" className="secondary-action" disabled={isLocked} onClick={() => void load()}>
-          {isSaving ? "処理中…" : isLoaded ? "ログイン設定を再読み込み" : "ログイン設定を取得"}
+          {isSaving ? "処理中…" : loadLabel}
         </button>
         {isLoaded && <>
           <label>

@@ -149,6 +149,9 @@ export function PlayersView({
   const hasTournamentHistory = protectedPlayerIds.has(draft["management-id"]);
   const isEditable = !selectedPlayer || !canEditPlayer || canEditPlayer(selectedPlayer);
   const canDeletePlayer = isEditable && !hasTournamentHistory && !issuedAccount;
+  // 選択切替直後も表示用下書きではなく、現在選択している確定選手の権限を確認します。
+  const authTarget = committedById.get(selectedPlayerId);
+  const canManageAuth = !!authTarget && !!canEditPlayer && canEditPlayer(authTarget);
   let deleteUnavailableReason = "";
   if (hasTournamentHistory) {
     deleteUnavailableReason = "過去大会への参加履歴があるため削除できません。";
@@ -462,7 +465,7 @@ export function PlayersView({
           </fieldset>
         </form>
       </div>
-      {integrated && !!authSettings && !!selectedPlayerId && !!committedPlayer && isEditable && (
+      {integrated && !!authSettings && canManageAuth && (
         <PlayerAuthSettings key={selectedPlayerId + ":" + authSettings.revision} context={authSettings}
           playerId={selectedPlayerId} isBusy={isBusy} />
       )}
