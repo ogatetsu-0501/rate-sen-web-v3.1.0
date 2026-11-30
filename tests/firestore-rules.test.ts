@@ -102,7 +102,7 @@ describe("Firestore Security Rules", () => {
   });
 
   afterAll(async () => {
-    await testEnvironment.cleanup();
+    await testEnvironment?.cleanup();
   });
 
   it("大会一時保存は有効な本人管理者だけが読み書きできる", async () => {

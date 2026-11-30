@@ -174,7 +174,21 @@ service cloud.firestore {
         return data.keys().hasAll(['management-id', 'login-id', 'firebase-uid', 'is-login-enabled', 'updated-at'])
           && data.keys().hasOnly(['management-id', 'created-by-uid', 'login-id', 'firebase-uid', 'is-login-enabled', 'updated-at'])
           && data['management-id'] == playerId
-          && playerId.matches('^[a-zA-Z0-9_-]{1,128}
+          && playerId.matches('^[a-zA-Z0-9_-]{1,128}$')
+          && data.get('created-by-uid', '') is string
+          && data['login-id'] is string && data['login-id'].size() <= 128
+          && data['firebase-uid'] is string && data['firebase-uid'].size() <= 128
+          && (data['firebase-uid'] == '' || data['login-id'] != '')
+          && data['is-login-enabled'] is bool && data['updated-at'] is string;
+      }
+
+      allow create: if isPlayerAuthWriter() && isValidAuthPlayer(request.resource.data);
+      allow update: if isPlayerAuthWriter() && isValidAuthPlayer(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['login-id', 'firebase-uid', 'is-login-enabled', 'updated-at'])
+        && (resource.data.get('firebase-uid', '') == ''
+          || (request.resource.data['firebase-uid'] == resource.data['firebase-uid']
+            && request.resource.data['login-id'] == resource.data['login-id']));
+
       // 選手の公開確定トークンは同じ管理者の固定下書きに紐付けます。
       function matchesPlayerPublication(draft, token) {
         return token is string && token.size() == 36
