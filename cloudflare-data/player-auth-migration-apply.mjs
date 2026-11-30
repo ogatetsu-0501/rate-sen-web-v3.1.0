@@ -8,7 +8,7 @@ export const MIGRATION_CONFIRMATION = "REPLACE_VERIFIED_PLAYER_AUTH_RECORDS";
 export const MIGRATION_PHASE = "migration-pending";
 const MAX_PLAYERS = 450;
 
-function orderRows(rows) {
+export function orderMigrationRows(rows) {
   return rows.slice().sort((a, b) => a.id.localeCompare(b.id));
 }
 
@@ -16,6 +16,26 @@ function assertExpected(report, options) {
   if (report["source-digest"] !== options.sourceDigest || report["target-digest"] !== options.targetDigest) {
     throw new Error("dry-run以降に原本が変更されました。");
   }
+}
+
+/** 現在の認証原本と変換前のaccountsを照合します。表示情報の再混入も拒否します。 */
+export async function assertMigratedRecords(current, backup) {
+  if (!isDeepStrictEqual(current.mode, backup.mode)) throw new Error("移行後の切替状態が一致しません。");
+  const actual = orderMigrationRows(current.players).map(row => {
+    if (row.id !== row.data["management-id"]) throw new Error("移行後の選手IDが一致しません。");
+    return row.data;
+  });
+  if (await migrationDigest(actual) !== backup.mode["target-digest"]
+    || !isDeepStrictEqual(orderMigrationRows(current.accounts), orderMigrationRows(backup.source.accounts))) {
+    throw new Error("移行後の認証原本が一致しません。");
+  }
+  return actual;
+}
+
+/** AuthはFirestoreと別システムなので、照合した値を順序に依存せず比較します。 */
+export function assertSameMigrationAuth(actual, expected) {
+  const sorted = users => users.slice().sort((a, b) => a.uid.localeCompare(b.uid));
+  if (!isDeepStrictEqual(sorted(actual), sorted(expected))) throw new Error("Firebase Authが一致しません。");
 }
 
 /** 更新前に検証した原本をバックアップし、同じ原本の場合だけ一括置換します。 */
@@ -40,8 +60,7 @@ export async function applyPlayerAuthMigration(options, operations) {
   const backup = { version: 1, project: "beyrate-prod", mode, source: input };
   await operations.backup(backup);
   const latestAuth = await operations.loadAuthUsers(source.players);
-  const sortedAuth = users => users.slice().sort((a, b) => a.uid.localeCompare(b.uid));
-  if (!isDeepStrictEqual(sortedAuth(latestAuth), sortedAuth(authUsers))) throw new Error("移行直前にAuthが変更されました。");
+  assertSameMigrationAuth(latestAuth, authUsers);
 
   // トランザクション再試行時にも同じ条件を確認します。
   // 変換済みplayersと切替文書は単一トランザクションで作成し、accounts/Authは更新しません。
@@ -55,17 +74,8 @@ export async function applyPlayerAuthMigration(options, operations) {
 
   // 照合失敗・通信切断時でも自動ロールバックせず、切替中の書込み停止を維持します。
   const result = await operations.read();
-  if (!isDeepStrictEqual(result.mode, mode)) throw new Error("移行後の切替状態が一致しません。");
-  const actual = orderRows(result.players).map(row => {
-    if (row.id !== row.data["management-id"]) throw new Error("移行後の選手IDが一致しません。");
-    return row.data;
-  });
-  if (await migrationDigest(actual) !== options.targetDigest
-    || !isDeepStrictEqual(orderRows(result.accounts), orderRows(source.accounts))) {
-    throw new Error("移行後の認証原本が一致しません。");
-  }
-  const verifiedAuth = await operations.loadAuthUsers(result.players);
-  if (!isDeepStrictEqual(sortedAuth(verifiedAuth), sortedAuth(authUsers))) throw new Error("移行後のAuthが一致しません。");
+  const actual = await assertMigratedRecords(result, backup);
+  assertSameMigrationAuth(await operations.loadAuthUsers(result.players), authUsers);
   return { status: "verified-pending-activation", revision: options.revision,
     "player-count": actual.length, "account-count": result.accounts.length,
     "source-digest": options.sourceDigest, "target-digest": options.targetDigest };

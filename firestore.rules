@@ -38,7 +38,7 @@ service cloud.firestore {
     // 移行確定から全件照合終了まで本人の初回紐付けも停止します。
     function isPlayerAuthMigrationPending() {
       return isManagedPlayerAuth()
-        && get(/databases/$(database)/documents/system-config/player-auth-mode).data.get('phase', '') == 'migration-pending';
+        && get(/databases/$(database)/documents/system-config/player-auth-mode).data.get('phase', '') != 'active';
     }
 
     // 専用クレームと専用UIDの両方を要求します。

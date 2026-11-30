@@ -25,7 +25,7 @@ function makeToken(overrides = {}) {
   return source + "." + createSign("RSA-SHA256").update(source).sign(pair.privateKey).toString("base64url");
 }
 function mock({ token = makeToken(), localId = env.PLAYER_AUTH_WRITER_UID, loginStatus = 200,
-  modeStatus = 200, modeUid = env.PLAYER_AUTH_WRITER_UID } = {}) {
+  modeStatus = 200, modeUid = env.PLAYER_AUTH_WRITER_UID, phase = "active" } = {}) {
   const calls = [];
   return { calls, token, async fetcher(url, options) {
     calls.push(url);
@@ -39,7 +39,7 @@ function mock({ token = makeToken(), localId = env.PLAYER_AUTH_WRITER_UID, login
     if (url.includes("/service_accounts/")) return Response.json({ keys: [jwk] });
     if (url === "https://firestore.googleapis.com/v1/" + modeName) {
       assert.deepEqual(options.headers, { authorization: "Bearer " + token });
-      return Response.json({ name: modeName, fields: { "writer-uid": { stringValue: modeUid } } }, { status: modeStatus });
+      return Response.json({ name: modeName, fields: { "writer-uid": { stringValue: modeUid }, phase: { stringValue: phase } } }, { status: modeStatus });
     }
     assert.fail("unexpected request");
   } };
@@ -76,7 +76,7 @@ test("他UID・他プロジェクト・クレーム欠損・署名不正・期�
 });
 
 test("認証失敗・切替文書未作成・UID不一致ではトークンを返さない", async () => {
-  for (const options of [{ loginStatus: 400 }, { modeStatus: 404 }, { modeStatus: 403 }, { modeUid: "other" }]) {
+  for (const options of [{ loginStatus: 400 }, { modeStatus: 404 }, { modeStatus: 403 }, { modeUid: "other" }, { phase: "migration-pending" }, { phase: "" }, { phase: "unknown" }]) {
     const { fetcher } = mock(options);
     await assert.rejects(() => loadPlayerAuthWriterToken(env, fetcher), { status: 503 });
   }

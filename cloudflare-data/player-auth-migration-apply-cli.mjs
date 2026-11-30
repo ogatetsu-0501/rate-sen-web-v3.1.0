@@ -18,6 +18,16 @@ export function parseApplyArguments(args) {
   return { ...base, sourceDigest, targetDigest, writerUid, backupPath, backupKeyPath, confirmation };
 }
 
+/** 移行・再開時に同じ専用アカウント条件を使用します。 */
+export async function assertMigrationWriter(db, auth, uid) {
+  const writer = await auth.getUser(uid);
+  const isWriter = !writer.disabled && typeof writer.email === "string"
+    && /^[a-z0-9._-]+@beyrate-worker\.invalid$/.test(writer.email)
+    && writer.customClaims?.["player-auth-writer"] === true;
+  if (!isWriter || (await db.doc("control-users/" + uid).get()).exists
+    || (await db.doc("accounts/" + uid).get()).exists) throw new Error("専用アカウント設定が不正です。");
+}
+
 async function main() {
   const options = parseApplyArguments(process.argv.slice(2));
   const staticPlayers = await loadVerifiedStaticPlayers(options);
@@ -28,12 +38,7 @@ async function main() {
   }
   const report = await withMigrationFirebase(options, async (db, auth) => {
     // 専用アカウントの事前発行と権限限定を確認します。管理者アカウントは流用しません。
-    const writer = await auth.getUser(options.writerUid);
-    const isWriter = !writer.disabled && typeof writer.email === "string"
-      && /^[a-z0-9._-]+@beyrate-worker\.invalid$/.test(writer.email)
-      && writer.customClaims?.["player-auth-writer"] === true;
-    if (!isWriter || (await db.doc("control-users/" + options.writerUid).get()).exists
-      || (await db.doc("accounts/" + options.writerUid).get()).exists) throw new Error("専用アカウント設定が不正です。");
+    await assertMigrationWriter(db, auth, options.writerUid);
     return applyPlayerAuthMigration({ ...options, staticPlayers, catalogDigest: options.digest }, {
       read: () => db.runTransaction(tx => readMigrationSource(db, tx), { readOnly: true }),
       loadAuthUsers: players => loadMigrationAuthUsers(auth, players),

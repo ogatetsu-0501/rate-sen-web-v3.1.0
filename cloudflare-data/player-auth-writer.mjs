@@ -54,7 +54,8 @@ export async function loadPlayerAuthWriterToken(env, fetcher = fetch) {
     });
     if (!modeResponse.ok) throw unavailable();
     const mode = await modeResponse.json();
-    if (mode?.name !== name || mode.fields?.["writer-uid"]?.stringValue !== uid) throw unavailable();
+    if (mode?.name !== name || mode.fields?.["writer-uid"]?.stringValue !== uid
+      || mode.fields?.phase?.stringValue !== "active") throw unavailable();
     return token;
   } catch {
     throw unavailable();

@@ -308,7 +308,7 @@ describe("Firestore Security Rules", () => {
     beforeEach(async () => {
       await testEnvironment.withSecurityRulesDisabled(async context => {
         const db = context.firestore();
-        await setDoc(doc(db, "system-config", "player-auth-mode"), { "writer-uid": writerUid });
+        await setDoc(doc(db, "system-config", "player-auth-mode"), { "writer-uid": writerUid, phase: "active" });
         await setDoc(doc(db, "players", "0010"), player("0010", "managed-uid"));
         await setDoc(doc(db, "players", "0011"), player("0011"));
         await setDoc(doc(db, "accounts", "managed-uid"), { "player-id": "0010", enabled: true, "updated-at": date });
