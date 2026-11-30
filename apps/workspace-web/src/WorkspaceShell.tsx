@@ -59,6 +59,11 @@ const AdminUsersView = lazy(async () => {
   return { default: module.AdminUsersView };
 });
 
+const StaticAdminUsersView = lazy(async () => {
+  const module = await import("@workspace/features/admin-users/StaticAdminUsersView");
+  return { default: module.StaticAdminUsersView };
+});
+
 interface WorkspaceShellProps {
   user: User;
   access?: WorkspaceAccess;
@@ -310,7 +315,9 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
           />
         )}
         {isSuperAdmin && workspace.currentPage === "admin-users" && (
-          <AdminUsersView currentUid={currentAccess.uid} players={workspace.committedPlayers} />
+          hasPreview
+            ? <StaticAdminUsersView currentUid={currentAccess.uid} players={workspace.committedPlayers} />
+            : <AdminUsersView currentUid={currentAccess.uid} players={workspace.committedPlayers} />
         )}
         {((isSuperAdmin && !hasPreview && workspace.currentPage === "publish") || showTournamentWorkflow) && (
           <PublishView
@@ -333,7 +340,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
 
       <footer className="workspace-footer">
         <span>{user.email?.split("@").at(0)}（{isSuperAdmin ? "スーパー管理者" : "管理者"}）</span>
-        <span>{hasPreview ? "端末内 = 作業 / Firestore = 一時保存・認証・選手・鍵 / R2 = 確定データ" : "端末内 = 大会・お知らせ作業 / Hosting = 公開データ / Firestore = 認証・選手・鍵"}</span>
+        <span>{hasPreview ? "端末内 = 作業 / Firestore = 一時保存・認証・鍵 / Static Assets = 確定データ" : "端末内 = 大会・お知らせ作業 / Hosting = 公開データ / Firestore = 認証・選手・鍵"}</span>
       </footer>
     </div>
   );

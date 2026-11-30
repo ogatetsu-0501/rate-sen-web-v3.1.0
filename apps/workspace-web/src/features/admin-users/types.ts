@@ -11,3 +11,15 @@ export interface AdminUsersViewProps {
   currentUid: string;
   players: PlayerRecord[];
 }
+
+/** Firestore認証原本。表示名などは参照しません。 */
+export interface AdminAuthDocument {
+  id: string;
+  data: Record<string, unknown>;
+}
+
+export interface AdminAuthJoinInput {
+  players: PlayerRecord[];
+  links: AdminAuthDocument[];
+  accounts: AdminAuthDocument[];
+}
