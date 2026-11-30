@@ -113,7 +113,7 @@ function updateWrite(name, record, exists) {
  * 初回設定用の空UID発行、既存UIDへの追加、選手単位の有効化/無効化だけを扱います。
  * 旧経路停止・Rules移行後のAPI接続用。サービスアカウント鍵は使用しません。
  */
-export async function updatePlayerAuthentication(admin, master, token, projectId, input, fetcher = fetch) {
+export async function updatePlayerAuthentication(admin, master, token, projectId, input, fetcher = fetch, beforeCommit = async () => {}) {
   const canEdit = !!admin?.uid && (admin.role === "super-admin"
     || (admin.role === "admin" && master?.["created-by-uid"] === admin.uid));
   if (!canEdit) throw new PublicationRequestError("認証設定の編集権限がありません。", 403);
@@ -176,6 +176,8 @@ export async function updatePlayerAuthentication(admin, master, token, projectId
       await post(":rollback", { transaction });
       return { changed: false, player: plan.player };
     }
+    // Firestoreトランザクション開始後、外部確定の直前に公開予約を再確認します。
+    await beforeCommit();
     // 確定応答が失われても自動再送しません。再読込で新状態を確認させます。
     commitStarted = true;
     let response;

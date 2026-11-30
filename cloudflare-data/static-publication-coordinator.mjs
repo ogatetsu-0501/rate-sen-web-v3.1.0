@@ -2,6 +2,8 @@
 const STATE_KEY = "publication-state";
 const COORDINATOR_NAME = "static-assets-publication";
 const LEASE_MS = 15 * 60 * 1000;
+// Firestoreのトランザクション上限270秒より長い確定保護期間を設定します。
+const AUTH_COMMIT_LEASE_MS = 6 * 60 * 1000;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const DIGEST = /^[a-f0-9]{64}$/;
 
@@ -54,25 +56,27 @@ function initialize(state, input) {
 }
 
 /** 同一配信先に対する更新は、最新版と照合してから一つだけ予約します。 */
-function reserve(state, input, now, isCode = false) {
+function reserve(state, input, now, kind) {
   const valid = validOwner(input.owner) && typeof input.token === "string" && UUID.test(input.token)
     && Number.isSafeInteger(input.revision) && input.revision >= 0 && validVersion(input.active);
   if (!valid) throw new CoordinatorError("公開予約の入力が不正です。", 400);
   if (state.revision !== input.revision || !sameVersion(state.active, input.active)) {
     throw new CoordinatorError("最新の配信版から計算し直してください。");
   }
-  if (isCode && (!state["catalog-digest"] || input["catalog-digest"] !== state["catalog-digest"])) throw new CoordinatorError("コード更新の基準データが一致しません。");
+  if ((kind === "code" || kind === "auth") && (!state["catalog-digest"] || input["catalog-digest"] !== state["catalog-digest"])) {
+    throw new CoordinatorError("更新の基準データが一致しません。");
+  }
   const current = state.reservation;
   if (current && !isExpired(current, now)) {
     const isRetry = current.owner === input.owner && current.token === input.token && current.phase === "reserved"
-      && (current.kind === "code") === isCode;
+      && current.kind === kind && kind !== "auth";
     if (isRetry) return state;
     throw new CoordinatorError("別の公開処理が進行中です。");
   }
   return { ...state, reservation: {
     owner: input.owner, token: input.token, fence: crypto.randomUUID(),
     phase: "reserved", "expires-at": now + LEASE_MS,
-    ...(isCode ? { kind: "code" } : {}),
+    ...(kind ? { kind } : {}),
   } };
 }
 
@@ -80,6 +84,16 @@ function reserve(state, input, now, isCode = false) {
 function advance(state, action, input, now) {
   const reservation = assertReservation(state, input, now);
   const phase = reservation.phase;
+  // 認証専用予約は一般公開・コード更新・下書き解除に流用できません。
+  if (reservation.kind === "auth") {
+    if (action === "start-auth-commit" && phase === "reserved") {
+      return { ...state, reservation: { ...reservation, phase: "auth-commit", "expires-at": now + AUTH_COMMIT_LEASE_MS } };
+    }
+    if (action === "release-auth" && ["reserved", "auth-commit"].includes(phase)) {
+      return { ...state, reservation: null };
+    }
+    throw new CoordinatorError("認証更新の予約を別の処理に使用できません。");
+  }
   if (action === "release") {
     if (phase === "activation") throw new CoordinatorError("配信結果の照合が必要です。");
     return { ...state, reservation: null };
@@ -143,11 +157,12 @@ export function transitionPublication(state, action, input, now = Date.now()) {
   if (action === "status") return state ?? null;
   if (!state) throw new CoordinatorError("公開状態が初期化されていません。", 503);
   if (action === "reserve") return reserve(state, input, now);
-  if (action === "reserve-code") return reserve(state, input, now, true);
+  if (action === "reserve-code") return reserve(state, input, now, "code");
+  if (action === "reserve-auth") return reserve(state, input, now, "auth");
   if (action === "release-reserved") {
     const reservation = state.reservation;
     if (!reservation || isExpired(reservation, now)) return state;
-    if (reservation.owner !== input.owner || reservation.token !== input.token || reservation.phase !== "reserved") {
+    if (reservation.kind === "auth" || reservation.owner !== input.owner || reservation.token !== input.token || reservation.phase !== "reserved") {
       throw new CoordinatorError("実行中の公開予約は解除できません。");
     }
     return { ...state, reservation: null };
@@ -165,7 +180,7 @@ export class PublicationCoordinator {
     try {
       if (request.method !== "POST") throw new CoordinatorError("内部操作が不正です。", 405);
       const { action, input = {} } = await request.json();
-      const allowed = ["initialize", "status", "status-for-owner", "reserve", "reserve-code", "release", "release-reserved", "bind-target", "bind-proposal", "start-upload", "prepare", "begin-activation", "complete"];
+      const allowed = ["initialize", "status", "status-for-owner", "reserve", "reserve-code", "reserve-auth", "start-auth-commit", "release-auth", "release", "release-reserved", "bind-target", "bind-proposal", "start-upload", "prepare", "begin-activation", "complete"];
       if (!allowed.includes(action)) throw new CoordinatorError("内部操作が不正です。", 400);
       const state = await this.storage.transaction(async txn => {
         const previous = await txn.get(STATE_KEY);

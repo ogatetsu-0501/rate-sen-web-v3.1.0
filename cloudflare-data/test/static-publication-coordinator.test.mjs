@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PublicationCoordinator, callPublicationCoordinator } from "../static-publication-coordinator.mjs";
+import { PublicationCoordinator, callPublicationCoordinator, transitionPublication } from "../static-publication-coordinator.mjs";
 import { reserveStaticPublication, runStaticPublication, reconcileStaticPublication } from "../static-publication-runner.mjs";
 import { MIGRATION_CONFIRMATION, publishInitialStaticMigration, verifyInitialStaticMigration } from "../static-initial-publication.mjs";
 import { prepareStaticCatalog } from "../static-data-catalog.mjs";
@@ -340,4 +340,49 @@ test("コード更新の応答喪失は実配信版の照合だけで復元し�
   assert.deepEqual(after["last-receipt"], before["last-receipt"]);
   assert.equal(result["catalog-digest"], before["catalog-digest"]);
   assert.equal(creates(), 1);
+});
+
+test("認証専用予約は通常公開・コード更新・下書き解除と排他し、公開番号を変えない", async () => {
+  const { call } = setup();
+  const digest = "a".repeat(64);
+  await call("initialize", { revision: 7, active: base, "catalog-digest": digest });
+  const input = { owner: "a", token: tokenA, revision: 7, active: base, "catalog-digest": digest };
+  await assert.rejects(() => call("reserve-auth", { ...input, "catalog-digest": "b".repeat(64) }), { status: 409 });
+  const reserved = await call("reserve-auth", input);
+  const lock = { owner: "a", fence: reserved.reservation.fence };
+  await assert.rejects(() => call("reserve", input), { status: 409 });
+  await assert.rejects(() => call("reserve-code", input), { status: 409 });
+  await assert.rejects(() => call("reserve-auth", input), { status: 409 });
+  await assert.rejects(() => call("release-reserved", input), { status: 409 });
+  for (const action of ["release", "start-upload", "bind-target", "complete"]) {
+    await assert.rejects(() => call(action, lock), { status: 409 });
+  }
+  await call("start-auth-commit", lock);
+  await assert.rejects(() => call("start-auth-commit", lock), { status: 409 });
+  await call("release-auth", lock);
+  const result = await call("status");
+  assert.equal(result.revision, 7);
+  assert.equal(result["catalog-digest"], digest);
+  assert.deepEqual(result.active, base);
+  assert.equal(result.reservation, null);
+  assert.equal(Object.hasOwn(result, "last-receipt"), false);
+  await call("reserve", input);
+  await assert.rejects(() => call("reserve-auth", { ...input, owner: "b", token: tokenB }), { status: 409 });
+});
+
+test("認証確定の応答喪失後は保護期限まで予約を保持し、期限切れの処理を拒否する", () => {
+  const now = 1000;
+  const digest = "a".repeat(64);
+  const initial = transitionPublication(undefined, "initialize", { revision: 7, active: base, "catalog-digest": digest }, now);
+  const input = { owner: "a", token: tokenA, revision: 7, active: base, "catalog-digest": digest };
+  const reserved = transitionPublication(initial, "reserve-auth", input, now);
+  const lock = { owner: "a", fence: reserved.reservation.fence };
+  const committing = transitionPublication(reserved, "start-auth-commit", lock, now + 100);
+  assert.equal(committing.reservation.phase, "auth-commit");
+  const expiry = committing.reservation["expires-at"];
+  assert.equal(expiry - now - 100, 360000);
+  assert.throws(() => transitionPublication(committing, "reserve", input, expiry - 1), { status: 409 });
+  const nextState = transitionPublication(committing, "reserve", { ...input, owner: "b", token: tokenB }, expiry);
+  assert.throws(() => transitionPublication(nextState, "release-auth", lock, expiry), { status: 409 });
+  assert.throws(() => transitionPublication(reserved, "start-auth-commit", lock, reserved.reservation["expires-at"]), { status: 409 });
 });

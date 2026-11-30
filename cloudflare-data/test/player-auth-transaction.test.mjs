@@ -88,6 +88,14 @@ test("担当外共有グループや旧公開トークンの存在では書き�
   }
 });
 
+test("確定直前の公開予約検証に失敗した場合はcommitせずrollbackする", async () => {
+  const { calls, fetcher } = mock();
+  await assert.rejects(() => updatePlayerAuthentication(admin, master, "token", "test", input, fetcher,
+    async () => { throw new Error("予約失効"); }), /予約失効/);
+  assert.ok(calls.at(-1).path.endsWith(":rollback"));
+  assert.ok(!calls.some(call => call.path.endsWith(":commit")));
+});
+
 test("更新競合・応答喪失時は確定を自動再送しない", async () => {
   for (const options of [{ failCommit: true }, { throwCommit: true }]) {
     const { calls, fetcher } = mock(options);
