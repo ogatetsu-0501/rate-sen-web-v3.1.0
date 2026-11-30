@@ -1,4 +1,8 @@
-# BEYRate Data Worker（プレビュー段階1）
+# BEYRate Data Worker
+
+**現在の切替手順は [Cloudflare切替手順](../docs/CLOUDFLARE_CUTOVER_RUNBOOK.md) を参照。以下は旧R2プレビュー段階の履歴であり、旧deployコマンドをそのまま実行しないこと。**
+
+## 旧プレビュー段階1（履歴）
 
 ## 目的
 
