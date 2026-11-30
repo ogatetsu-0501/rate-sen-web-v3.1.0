@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPreviewAssetVersion, activatePreviewAssetVersion, createStaticCodeVersion, createStaticWriterSecretVersion, createStaticAuthEnableVersion } from "../static-assets-deployment.mjs";
+import { createPreviewAssetVersion, activatePreviewAssetVersion, createStaticCodeVersion, createStaticWriterSecretVersion, createStaticAuthEnableVersion, createStaticCatalogVersion } from "../static-assets-deployment.mjs";
 
 const config = { accountId: "a".repeat(32), apiToken: "mock-token" };
 const oldVersion = "00000000-0000-4000-8000-000000000001";
@@ -177,4 +177,18 @@ test("認証有効化は4 Secretを継承し、固定フラグだけを置換す
     ["UID", "EMAIL", "PASSWORD", "API_KEY"].map(name => ({ name: "PLAYER_AUTH_WRITER_" + name, type: "inherit", version_id: oldVersion })));
   mock.base.bindings = mock.base.bindings.filter(binding => binding.name !== "PLAYER_AUTH_WRITER_PASSWORD");
   await assert.rejects(() => createStaticAuthEnableVersion(config, plan, 7, mock.fetcher), /不足/);
+});
+
+test("通常運用の静的公開はR2バインディングなしで版生成でき、旧公開は拒否する", async () => {
+  const mock = createMock();
+  mock.base.bindings = mock.base.bindings.filter(binding => binding.name !== "TOURNAMENT_R2");
+  const manifest = { "/data/catalog.json": { hash: "a".repeat(32), size: 42 } };
+  const plan = { manifest, has: () => true, async get() { assert.fail("差分なし"); } };
+  const result = await createStaticCatalogVersion(config, plan, 7, mock.fetcher);
+  assert.equal(result.versionId, newVersion);
+  const body = JSON.parse(mock.calls.at(-1).options.body);
+  assert.ok(!body.bindings.some(binding => binding.name.endsWith("_R2")));
+  const previousCalls = mock.calls.length;
+  await assert.rejects(() => createPreviewAssetVersion(config, files, 7, mock.fetcher), /旧R2/);
+  assert.equal(mock.calls.length, previousCalls + 2);
 });

@@ -4,7 +4,7 @@ import { writerSecretValues } from "./player-auth-writer-credentials.mjs";
 const SCRIPT_NAME = "beyrate-data-preview";
 const API_ROOT = "https://api.cloudflare.com/client/v4";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const REQUIRED_BINDINGS = ["TOURNAMENT_R2", "FIREBASE_PROJECT_ID", "ALLOWED_ORIGINS", "CF_ACCOUNT_ID", "CF_API_TOKEN"];
+const REQUIRED_BINDINGS = ["FIREBASE_PROJECT_ID", "ALLOWED_ORIGINS", "CF_ACCOUNT_ID", "CF_API_TOKEN"];
 const VERSION_SETTINGS = ["compatibility_date", "compatibility_flags", "limits", "placement", "usage_model"];
 
 /** Cloudflareの応答本文や認証情報をエラーに含めない共通クライアントです。 */
@@ -84,7 +84,9 @@ function cloneVersion(base, completionToken, revision) {
  * 作成時には配信を変更しません。呼び出し元で排他制御することが前提です。
  */
 export async function createPreviewAssetVersion(config, files, revision, fetcher = fetch, storedManifest) {
-  return createVersion(config, revision, fetcher, () => uploadPreviewAssets(config, files, fetcher, storedManifest));
+  return createVersion(config, revision, fetcher, () => uploadPreviewAssets(config, files, fetcher, storedManifest), (_metadata, base) => {
+    if (!base.bindings.some(binding => binding.name === "TOURNAMENT_R2")) throw new Error("旧R2公開のバインディングが不足しています。");
+  });
 }
 
 /** 新形式は全本体を読み直さず、検証済みmanifestと差分取得関数で新バージョンを作成します。 */
