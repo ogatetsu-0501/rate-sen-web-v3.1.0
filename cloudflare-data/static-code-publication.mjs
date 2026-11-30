@@ -1,4 +1,4 @@
-import { assertGlobalPublisher, PublicationRequestError } from "./publication-api.mjs";
+import { assertGlobalPublisher, PublicationRequestError } from "./publication-errors.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
 import { runStaticPublication } from "./static-publication-runner.mjs";
 import { createStaticCodeVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "./static-assets-deployment.mjs";

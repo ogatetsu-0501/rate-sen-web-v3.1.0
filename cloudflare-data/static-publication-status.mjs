@@ -1,5 +1,5 @@
 import { callPublicationCoordinator } from "./static-publication-coordinator.mjs";
-import { PublicationRequestError } from "./publication-api.mjs";
+import { PublicationRequestError } from "./publication-errors.mjs";
 import { reserveStaticPublication } from "./static-publication-runner.mjs";
 import { staticDeploymentConfig } from "./static-update.mjs";
 

@@ -1,4 +1,4 @@
-import { assertGlobalPublisher, PublicationRequestError } from "./publication-api.mjs";
+import { assertGlobalPublisher, PublicationRequestError } from "./publication-errors.mjs";
 import { inspectStaticAuthActivation } from "./static-auth-activation.mjs";
 import { loadPlayerAuthWriterToken } from "./player-auth-writer.mjs";
 import { publishSignedStaticCode, sameVersion, verifyVersionUpdateSignature } from "./static-code-publication.mjs";

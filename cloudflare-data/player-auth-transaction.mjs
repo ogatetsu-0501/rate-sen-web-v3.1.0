@@ -1,4 +1,4 @@
-import { PublicationRequestError } from "./publication-api.mjs";
+import { PublicationRequestError } from "./publication-errors.mjs";
 import { planPlayerAuthChange, planLinkedAccountChange } from "./player-auth-change.mjs";
 import { AUTH_REGISTRY_PATH, validatePlayerAuthRegistry, assertRegistryRecords, appendPlayerAuthRegistry } from "./player-auth-registry.mjs";
 

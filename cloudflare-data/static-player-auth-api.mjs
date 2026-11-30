@@ -1,4 +1,4 @@
-import { PublicationRequestError } from "./publication-api.mjs";
+import { PublicationRequestError } from "./publication-errors.mjs";
 import { loadStaticPlayerOriginals } from "./static-player-master.mjs";
 import { readPlayerAuthentication, updatePlayerAuthentication } from "./player-auth-transaction.mjs";
 import { loadPlayerAuthWriterToken } from "./player-auth-writer.mjs";

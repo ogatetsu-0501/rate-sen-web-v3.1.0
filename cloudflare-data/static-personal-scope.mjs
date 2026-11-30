@@ -1,4 +1,4 @@
-import { PublicationRequestError } from "./publication-api.mjs";
+import { PublicationRequestError } from "./publication-errors.mjs";
 import { loadStaticPlayerOriginals, assertStaticPlayerMaster } from "./static-player-master.mjs";
 import { readEditableStaticTournamentIds } from "./static-admin-read.mjs";
 import { readStaticJson } from "./static-update.mjs";

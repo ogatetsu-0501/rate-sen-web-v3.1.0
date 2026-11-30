@@ -1,4 +1,4 @@
-import { assertGlobalPublisher, PublicationRequestError } from "./publication-api.mjs";
+import { assertGlobalPublisher, PublicationRequestError } from "./publication-errors.mjs";
 import { updateNoticeDocument } from "./scoped-notice-publication.mjs";
 import { publishStaticUpdate, readStaticJson } from "./static-update.mjs";
 

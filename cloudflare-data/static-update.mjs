@@ -1,7 +1,7 @@
 import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
 import { readStaticCatalog, readCatalogAsset, prepareStaticCatalog } from "./static-data-catalog.mjs";
 import { reserveStaticPublication, runStaticPublication, reconcileStaticPublication } from "./static-publication-runner.mjs";
-import { PublicationRequestError } from "./publication-api.mjs";
+import { PublicationRequestError } from "./publication-errors.mjs";
 
 const INDEX = "/data/tournaments/index.json";
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
