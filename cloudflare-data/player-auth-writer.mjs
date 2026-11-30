@@ -10,6 +10,33 @@ function unavailable() {
 }
 
 /**
+ * 専用アカウントの署名済みトークンを検証します。
+ * 初回発行CLIはクレーム付与前の所有確認だけrequireClaim=falseを使用します。
+ */
+export async function signInPlayerAuthWriter({ projectId, apiKey, uid, email, password }, fetcher = fetch, requireClaim = true) {
+  // 選手のログインIDとは別ドメインの専用アカウントを使用します。
+  const endpoint = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + encodeURIComponent(apiKey);
+  const response = await fetcher(endpoint, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password, returnSecureToken: true }),
+    redirect: "error", cache: "no-store",
+  });
+  if (!response.ok) throw unavailable();
+  const result = await response.json();
+  const token = result?.idToken;
+  if (typeof token !== "string" || !token || result.localId !== uid) throw unavailable();
+
+  // 署名検証に成功したクレームだけを信頼します。
+  const claims = await verifyFirebaseIdTokenClaims(token, projectId, fetcher);
+  const validClaims = claims.sub === uid && claims.email === email && claims.email.endsWith(WRITER_DOMAIN)
+    && claims.exp > Math.floor(Date.now() / 1000) + 60;
+  const hasClaim = claims["player-auth-writer"] === true;
+  const isWriter = validClaims && (!requireClaim || hasClaim);
+  if (!isWriter) throw unavailable();
+  return { token, claims };
+}
+
+/**
  * Worker専用Firebase Authユーザーで認証します。
  * 資格情報はWorker環境のみ。ユーザーのIDトークンへの代替、管理SDK鍵、トークンの永続保存は行いません。
  */
@@ -28,24 +55,7 @@ export async function loadPlayerAuthWriterToken(env, fetcher = fetch) {
   if (!validConfig) throw unavailable();
 
   try {
-    // 選手のログインIDとは別ドメインの専用アカウントを使用します。
-    const endpoint = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + encodeURIComponent(apiKey);
-    const response = await fetcher(endpoint, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email, password, returnSecureToken: true }),
-      redirect: "error", cache: "no-store",
-    });
-    if (!response.ok) throw unavailable();
-    const result = await response.json();
-    const token = result?.idToken;
-    if (typeof token !== "string" || !token || result.localId !== uid) throw unavailable();
-
-    // 署名検証に成功したクレームだけを信頼します。
-    const claims = await verifyFirebaseIdTokenClaims(token, projectId, fetcher);
-    const isWriter = claims.sub === uid && claims.email === email && claims.email.endsWith(WRITER_DOMAIN)
-      && claims["player-auth-writer"] === true && claims.exp > Math.floor(Date.now() / 1000) + 60;
-    if (!isWriter) throw unavailable();
-
+    const { token } = await signInPlayerAuthWriter({ projectId, apiKey, uid, email, password }, fetcher);
     // Rules側の切替文書も照合します。未切替なら処理を開始しません。
     const root = "projects/" + projectId + "/databases/(default)/documents";
     const name = root + "/system-config/player-auth-mode";
