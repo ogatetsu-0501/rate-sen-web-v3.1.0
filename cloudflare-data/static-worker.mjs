@@ -17,6 +17,7 @@ import { reconcileStaticUpdate } from "./static-update.mjs";
 import { readStaticCodeBase, publishStaticCode, readStaticCodeReceipt, reconcileStaticCode } from "./static-code-publication.mjs";
 import { publishStaticWriterSecrets } from "./static-writer-secret-publication.mjs";
 import { inspectStaticAuthActivation, enableStaticAuth } from "./static-auth-activation.mjs";
+import { inspectR2Retirement, retireStaticR2 } from "./static-r2-retirement.mjs";
 import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "./static-publication-status.mjs";
 
 /** 通常運用で利用するAPIだけを許可します。旧移行経路へフォールバックしません。 */
@@ -136,6 +137,19 @@ export default {
         catch (error) {
           if (error instanceof PublicationRequestError || error instanceof CoordinatorError) throw error;
           throw new PublicationRequestError("認証Secret更新を確認できません。", 503);
+        }
+      }
+      if (url.pathname === "/api/preview/static/r2-retirement" && request.method === "GET") {
+        return respond(request, env, await inspectR2Retirement(env, admin));
+      }
+      if (url.pathname === "/api/preview/static/r2-retirement" && request.method === "POST") {
+        assertGlobalPublisher(admin);
+        const source = await request.text();
+        if (new TextEncoder().encode(source).byteLength > 2 * 1024 * 1024 + 4096) throw new PublicationRequestError("R2切離しの入力が大きすぎます。", 413);
+        try { return respond(request, env, await retireStaticR2(env, admin, JSON.parse(source))); }
+        catch (error) {
+          if (error instanceof PublicationRequestError || error instanceof CoordinatorError) throw error;
+          throw new PublicationRequestError("R2切離しの結果を確認できません。再送せず照合してください。", 503);
         }
       }
       if (url.pathname === "/api/preview/static/code-update" && request.method === "POST") {

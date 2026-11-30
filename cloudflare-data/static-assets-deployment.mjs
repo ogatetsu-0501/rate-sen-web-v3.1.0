@@ -5,6 +5,7 @@ const SCRIPT_NAME = "beyrate-data-preview";
 const API_ROOT = "https://api.cloudflare.com/client/v4";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REQUIRED_BINDINGS = ["FIREBASE_PROJECT_ID", "ALLOWED_ORIGINS", "CF_ACCOUNT_ID", "CF_API_TOKEN"];
+export const LEGACY_R2_BINDINGS = Object.freeze(["TOURNAMENT_R2", "BATTLE_ANALYSIS_R2"]);
 const VERSION_SETTINGS = ["compatibility_date", "compatibility_flags", "limits", "placement", "usage_model"];
 
 /** Cloudflareの応答本文や認証情報をエラーに含めない共通クライアントです。 */
@@ -94,7 +95,7 @@ export async function createStaticCatalogVersion(config, prepared, revision, fet
   return createVersion(config, revision, fetcher, () => uploadPreparedPreviewAssets(config, prepared, fetcher));
 }
 
-async function createVersion(config, revision, fetcher, uploadAssets, replaceCode) {
+async function createVersion(config, revision, fetcher, uploadAssets, replaceCode, verifyCreated) {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開リビジョンが不正です。");
   const client = createClient(config, fetcher);
   const active = await activeDeployment(client);
@@ -110,6 +111,11 @@ async function createVersion(config, revision, fetcher, uploadAssets, replaceCod
   const created = await client(versionPath + "?deploy=false", "POST", metadata);
   if (!UUID.test(created.id ?? "") || created.id === active.versionId) {
     throw new Error("新規Workerバージョンを確認できません。");
+  }
+  if (verifyCreated) {
+    const candidate = await client(versionPath + "/" + created.id + "?include=modules");
+    if (candidate.id !== created.id) throw new Error("新規Workerバージョンが一致しません。");
+    verifyCreated(candidate, metadata);
   }
   return {
     versionId: created.id,
@@ -148,18 +154,68 @@ export async function createStaticAuthEnableVersion(config, prepared, revision, 
   });
 }
 
+/** コード差替え時にも、既存のヘッダーと共通設定を維持します。 */
+function replaceWorkerCode(metadata, base, revision, code) {
+  const required = ["PUBLICATION_COORDINATOR", "STATIC_ASSETS", "STATIC_ADMIN_KEYS", "STATIC_CODE_UPDATE_KEY", "STATIC_MIGRATION_FREEZE"];
+  if (!required.every(name => base.bindings.some(binding => binding.name === name))) throw new Error("コード更新に必要なバインディングが不足しています。");
+  if (typeof code !== "string" || !code || code.length > 2 * 1024 * 1024 || !/^[A-Za-z0-9+/]+={0,2}$/.test(code) || code.length % 4) {
+    throw new Error("コード更新のモジュールが不正です。");
+  }
+  const headers = metadata.modules.find(module => module.name === "_headers");
+  metadata.main_module = "entry.js";
+  metadata.modules = [{ name: "entry.js", content_type: "application/javascript+module", content_base64: code }, headers];
+  metadata.annotations = { "workers/message": "BEYRate preview code update (data " + revision + ")" };
+}
+
 /** コードだけを差し替え、データ・ヘッダー・設定・秘密鍵は基準配信版から継承します。 */
 export async function createStaticCodeVersion(config, prepared, revision, code, fetcher = fetch) {
+  return createVersion(config, revision, fetcher, () => uploadPreparedPreviewAssets(config, prepared, fetcher),
+    (metadata, base) => replaceWorkerCode(metadata, base, revision, code));
+}
+
+export function hasR2Binding(binding) {
+  return LEGACY_R2_BINDINGS.includes(binding.name) || binding.type === "r2_bucket";
+}
+
+/** 既知の2バケットだけを解除し、想定外のR2接続は勝手に削除しません。 */
+export function inspectLegacyR2Bindings(version) {
+  const bindings = version?.bindings;
+  const valid = Array.isArray(bindings) && bindings.every(binding => typeof binding.name === "string" && !!binding.name)
+    && new Set(bindings.map(binding => binding.name)).size === bindings.length;
+  if (!valid) throw new Error("Workerバインディングを確認できません。");
+  const r2 = bindings.filter(hasR2Binding);
+  if (r2.some(binding => !LEGACY_R2_BINDINGS.includes(binding.name) || binding.type !== "r2_bucket")) {
+    throw new Error("想定外のR2バインディングがあります。");
+  }
+  return r2.map(binding => binding.name).sort();
+}
+
+function assertR2RetirementPrerequisites(base) {
+  const r2 = inspectLegacyR2Bindings(base);
+  const required = ["STATIC_PLAYER_AUTH_ENABLED", ...["UID", "EMAIL", "PASSWORD", "API_KEY"].map(name => "PLAYER_AUTH_WRITER_" + name)];
+  if (r2.length !== LEGACY_R2_BINDINGS.length || !required.every(name => base.bindings.some(binding => binding.name === name))) {
+    throw new Error("R2切離しに必要な設定が不足しています。");
+  }
+}
+
+/** 新しい通常運用コードとR2接続解除を同じ未配信バージョンにまとめます。 */
+export async function createStaticR2FreeCodeVersion(config, prepared, revision, code, fetcher = fetch) {
   return createVersion(config, revision, fetcher, () => uploadPreparedPreviewAssets(config, prepared, fetcher), (metadata, base) => {
-    const required = ["PUBLICATION_COORDINATOR", "STATIC_ASSETS", "STATIC_ADMIN_KEYS", "STATIC_CODE_UPDATE_KEY", "STATIC_MIGRATION_FREEZE"];
-    if (!required.every(name => base.bindings.some(binding => binding.name === name))) throw new Error("コード更新に必要なバインディングが不足しています。");
-    if (typeof code !== "string" || !code || code.length > 2 * 1024 * 1024 || !/^[A-Za-z0-9+/]+={0,2}$/.test(code) || code.length % 4) {
-      throw new Error("コード更新のモジュールが不正です。");
+    assertR2RetirementPrerequisites(base);
+    replaceWorkerCode(metadata, base, revision, code);
+    metadata.bindings = metadata.bindings.filter(binding => !LEGACY_R2_BINDINGS.includes(binding.name));
+    metadata.annotations = { "workers/message": "BEYRate preview R2 retirement (data " + revision + ")" };
+  }, (candidate, metadata) => {
+    // 配信前にCloudflareが生成した版を再取得し、除外と継承が実際に反映されたことを確認します。
+    const expectedNames = metadata.bindings.map(binding => binding.name).sort();
+    const actualNames = candidate.bindings?.map(binding => binding.name).sort();
+    const sameNames = JSON.stringify(actualNames) === JSON.stringify(expectedNames);
+    const sameModules = candidate.main_module === metadata.main_module && candidate.modules?.length === metadata.modules.length
+      && metadata.modules.every(module => candidate.modules.some(value => value.name === module.name
+        && value.content_type === module.content_type && value.content_base64 === module.content_base64));
+    if (inspectLegacyR2Bindings(candidate).length || !sameNames || !sameModules) {
+      throw new Error("R2切離し候補版のコードまたはバインディングが一致しません。");
     }
-    const headers = metadata.modules.find(module => module.name === "_headers");
-    metadata.main_module = "entry.js";
-    metadata.modules = [{ name: "entry.js", content_type: "application/javascript+module", content_base64: code }, headers];
-    metadata.annotations = { "workers/message": "BEYRate preview code update (data " + revision + ")" };
   });
 }
 

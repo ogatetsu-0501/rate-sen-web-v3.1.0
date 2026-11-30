@@ -74,8 +74,13 @@ export function assertReceipt(plan, result) {
 
 /** 明示承認、計画のコードハッシュ、現在の配信版を確認後、署名して一度だけ送信する。 */
 export async function applyCodeUpdate(token, bundle, plan, encodedKey, confirmation, fetcher = fetch) {
+  return applySignedCodeUpdate(token, bundle, plan, encodedKey, confirmation, CONFIRMATION, "/static/code-update", codeUpdateMessage, fetcher);
+}
+
+/** 署名用途・送信先・確認文字列は呼び出し側の固定値を使用します。 */
+export async function applySignedCodeUpdate(token, bundle, plan, encodedKey, confirmation, expectedConfirmation, path, signatureMessage, fetcher = fetch) {
   assertPlan(plan);
-  if (confirmation !== CONFIRMATION) throw new Error("コード更新の確認文字列が必要です。");
+  if (confirmation !== expectedConfirmation) throw new Error("コード更新の確認文字列が必要です。");
   if (!Buffer.isBuffer(bundle) || bundle.length !== plan["code-size"] || digest(bundle) !== plan["code-digest"]) {
     throw new Error("計画作成後にコードが変更されています。");
   }
@@ -85,10 +90,10 @@ export async function applyCodeUpdate(token, bundle, plan, encodedKey, confirmat
   if (!sameBase(plan, base)) throw new Error("計画作成後に配信版が変更されています。");
   const input = { "expected-revision": plan["expected-revision"], "expected-active": plan["expected-active"],
     "catalog-digest": plan["catalog-digest"], "update-token": plan["update-token"], code: bundle.toString("base64") };
-  input.signature = createHmac("sha256", key).update(codeUpdateMessage(input)).digest("hex");
+  input.signature = createHmac("sha256", key).update(signatureMessage(input)).digest("hex");
   let result;
   try {
-    result = await requestVersionUpdate(token, "/static/code-update", input, fetcher);
+    result = await requestVersionUpdate(token, path, input, fetcher);
     assertReceipt(plan, result);
   } catch {
     // タイムアウト等では外部POSTが成功した可能性があるため、自動再送はしない。
@@ -141,7 +146,7 @@ export async function reconcileVersionUpdate(token, plan, fetcher = fetch) {
   return result;
 }
 
-async function loadBundle(path) {
+export async function loadBundle(path) {
   const info = await stat(path);
   if (!info.isFile() || !info.size || info.size > MAX_BYTES) throw new Error("コードバンドルのサイズが不正です。");
   return readFile(path);

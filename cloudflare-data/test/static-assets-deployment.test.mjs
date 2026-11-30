@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPreviewAssetVersion, activatePreviewAssetVersion, createStaticCodeVersion, createStaticWriterSecretVersion, createStaticAuthEnableVersion, createStaticCatalogVersion } from "../static-assets-deployment.mjs";
+import { createPreviewAssetVersion, activatePreviewAssetVersion, createStaticCodeVersion, createStaticWriterSecretVersion, createStaticAuthEnableVersion, createStaticCatalogVersion, createStaticR2FreeCodeVersion, inspectLegacyR2Bindings } from "../static-assets-deployment.mjs";
 
 const config = { accountId: "a".repeat(32), apiToken: "mock-token" };
 const oldVersion = "00000000-0000-4000-8000-000000000001";
@@ -191,4 +191,40 @@ test("通常運用の静的公開はR2バインディングなしで版生成で
   const previousCalls = mock.calls.length;
   await assert.rejects(() => createPreviewAssetVersion(config, files, 7, mock.fetcher), /旧R2/);
   assert.equal(mock.calls.length, previousCalls + 2);
+});
+
+test("R2切離しは既知の2接続のみ除外し、未配信版のコードと全継承名を再確認する", async () => {
+  const mock = createMock();
+  mock.base.bindings.find(binding => binding.name === "TOURNAMENT_R2").type = "r2_bucket";
+  mock.base.bindings.push({ name: "BATTLE_ANALYSIS_R2", type: "r2_bucket" }, { name: "STATIC_ASSETS", type: "assets" },
+    ...["PUBLICATION_COORDINATOR", "STATIC_ADMIN_KEYS", "STATIC_CODE_UPDATE_KEY", "STATIC_MIGRATION_FREEZE",
+      "STATIC_PLAYER_AUTH_ENABLED", "PLAYER_AUTH_WRITER_UID", "PLAYER_AUTH_WRITER_EMAIL", "PLAYER_AUTH_WRITER_PASSWORD",
+      "PLAYER_AUTH_WRITER_API_KEY"].map(name => ({ name })));
+  const manifest = { "/data/catalog.json": { hash: "a".repeat(32), size: 42 } };
+  const plan = { manifest, has: () => true, async get() { assert.fail("差分なし"); } };
+  const code = Buffer.from("export default {}").toString("base64");
+  let candidate;
+  const fetcher = async (url, options) => {
+    if (url.includes("/versions/" + newVersion)) return success(candidate);
+    const response = await mock.fetcher(url, options);
+    if (url.endsWith("/versions?deploy=false")) {
+      const body = JSON.parse(options.body);
+      candidate = { id: newVersion, main_module: body.main_module, modules: body.modules, bindings: body.bindings };
+    }
+    return response;
+  };
+  await createStaticR2FreeCodeVersion(config, plan, 7, code, fetcher);
+  assert.deepEqual(inspectLegacyR2Bindings(candidate), []);
+  assert.deepEqual(candidate.bindings.map(binding => binding.name).sort(),
+    mock.base.bindings.filter(binding => binding.type !== "r2_bucket").map(binding => binding.name).sort());
+  assert.equal(candidate.modules[0].content_base64, code);
+  assert.deepEqual(candidate.modules[1], mock.base.modules[1]);
+  assert.ok(!mock.calls.some(call => call.url.endsWith("/deployments") && call.options.method === "POST"));
+  const incorrect = async (url, options) => {
+    if (url.includes("/versions/" + newVersion)) return success({ ...candidate, bindings: candidate.bindings.concat({ name: "TOURNAMENT_R2", type: "r2_bucket" }) });
+    return fetcher(url, options);
+  };
+  await assert.rejects(() => createStaticR2FreeCodeVersion(config, plan, 7, code, incorrect), /一致/);
+  mock.base.bindings.push({ name: "OTHER_BUCKET", type: "r2_bucket" });
+  await assert.rejects(() => createStaticR2FreeCodeVersion(config, plan, 7, code, fetcher), /想定外/);
 });

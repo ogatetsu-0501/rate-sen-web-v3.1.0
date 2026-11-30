@@ -45,6 +45,11 @@ export async function readStaticCodeBase(env, admin, operations = DEFAULT_OPERAT
 
 /** スーパー管理者かつ独立したデプロイ署名鍵を持つ運用者だけがコードを更新できます。 */
 export async function publishStaticCode(env, admin, input, operations = DEFAULT_OPERATIONS) {
+  return publishSignedStaticCode(env, admin, input, operations, codeUpdateMessage);
+}
+
+/** 用途ごとの署名と配信直前検証を使い、コード更新の共通手順を再利用します。 */
+export async function publishSignedStaticCode(env, admin, input, operations, signatureMessage, verifyBeforeActivation = async () => {}) {
   assertGlobalPublisher(admin);
   const active = input?.["expected-active"];
   const valid = !!input && Object.keys(input).length === FIELDS.length && FIELDS.every(field => Object.hasOwn(input, field))
@@ -57,7 +62,7 @@ export async function publishStaticCode(env, admin, input, operations = DEFAULT_
     && typeof input.code === "string" && !!input.code && input.code.length <= MAX_CODE
     && input.code.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(input.code);
   if (!valid) throw new PublicationRequestError("コード更新の入力が不正です。");
-  await verifyVersionUpdateSignature(env, input, codeUpdateMessage);
+  await verifyVersionUpdateSignature(env, input, signatureMessage);
   const base = await readStaticCodeBase(env, admin, operations);
   const matches = base["expected-revision"] === input["expected-revision"]
     && base["catalog-digest"] === input["catalog-digest"] && sameVersion(base["expected-active"], active);
@@ -70,7 +75,7 @@ export async function publishStaticCode(env, admin, input, operations = DEFAULT_
     active, "catalog-digest": base["catalog-digest"],
   });
   const codeOperations = { ...operations, create: (config, assets, revision) => operations.create(config, assets, revision, input.code) };
-  const result = await runStaticPublication(namespace, staticDeploymentConfig(env), reserved.reservation, prepared, codeOperations);
+  const result = await runStaticPublication(namespace, staticDeploymentConfig(env), reserved.reservation, prepared, codeOperations, verifyBeforeActivation);
   return { status: "published", revision: result.revision, active: result.active, "catalog-digest": result["catalog-digest"] };
 }
 
