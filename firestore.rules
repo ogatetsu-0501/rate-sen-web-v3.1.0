@@ -194,7 +194,10 @@ service cloud.firestore {
     }
 
     match /players/{playerId} {
-      allow read: if hasControlAccess() || isPlayerAuthWriter();
+      // 認証専用モードでは通常管理者も専用APIを使用します。
+      // 旧Firebase版の全選手取得、スーパー管理者の候補一覧、本人ログインは維持します。
+      allow read: if isSuperAdmin() || isPlayerAuthWriter()
+        || (!isManagedPlayerAuth() && hasControlAccess());
 
       // 専用Workerは認証項目のみ保存し、既発行UID・所有者の変更や削除を行えません。
       function isValidAuthPlayer(data) {
@@ -269,7 +272,7 @@ service cloud.firestore {
       // 初回設定では未作成・無効を含む本人の状態を確認します。
       allow get: if isSignedInAs(accountId);
       allow read: if isSuperAdmin() || isPlayerAuthWriter()
-        || (hasControlAccess() && ownsLinkedPlayer(resource.data['player-id']))
+        || (!isManagedPlayerAuth() && hasControlAccess() && ownsLinkedPlayer(resource.data['player-id']))
         || (isSignedInAs(accountId) && resource.data.enabled == true);
       allow create: if (canCreateOwnAccount(accountId) && !isPlayerAuthMigrationPending())
         || (!isManagedPlayerAuth() && (isSuperAdmin()

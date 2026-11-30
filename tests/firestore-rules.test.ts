@@ -105,6 +105,17 @@ describe("Firestore Security Rules", () => {
     await testEnvironment?.cleanup();
   });
 
+  it("認証専用モード未切替の旧Firebase版では通常管理者の既存読取りを維持する", async () => {
+    await testEnvironment.withSecurityRulesDisabled(async context => {
+      const db = context.firestore();
+      await setDoc(doc(db, "players", "0010"), { "management-id": "0010", "created-by-uid": "organizer-uid" });
+      await setDoc(doc(db, "accounts", "owned-account"), { "player-id": "0010", enabled: true });
+    });
+    const organizer = testEnvironment.authenticatedContext("organizer-uid").firestore();
+    await assertSucceeds(getDocs(collection(organizer, "players")));
+    await assertSucceeds(getDoc(doc(organizer, "accounts", "owned-account")));
+  });
+
   it("大会一時保存は有効な本人管理者だけが読み書きできる", async () => {
     const owner = testEnvironment.authenticatedContext("organizer-uid").firestore();
     const other = testEnvironment.authenticatedContext(CONTROL_UID).firestore();
@@ -319,7 +330,9 @@ describe("Firestore Security Rules", () => {
     it("通常管理者もスーパー管理者も認証原本を直接編集・削除できない", async () => {
       for (const uid of ["organizer-uid", CONTROL_UID]) {
         const db = testEnvironment.authenticatedContext(uid).firestore();
-        await assertSucceeds(getDoc(doc(db, "players", "0010")));
+        const readPlayer = getDoc(doc(db, "players", "0010"));
+        if (uid === CONTROL_UID) await assertSucceeds(readPlayer);
+        else await assertFails(readPlayer);
         await assertFails(setDoc(doc(db, "players", "0010"), { "is-login-enabled": false }, { merge: true }));
         await assertFails(setDoc(doc(db, "players", "0012"), player("0012")));
         await assertFails(deleteDoc(doc(db, "players", "0010")));
@@ -328,6 +341,53 @@ describe("Firestore Security Rules", () => {
         await assertFails(setDoc(doc(db, "system-config", "player-auth-mode"), { "writer-uid": uid }));
         await assertFails(deleteDoc(doc(db, "system-config", "player-auth-mode")));
       }
+    });
+
+    it("認証専用モードの通常管理者は担当内外の認証原本を直接取得できない", async () => {
+      const organizer = testEnvironment.authenticatedContext("organizer-uid").firestore();
+      const superAdmin = testEnvironment.authenticatedContext(CONTROL_UID).firestore();
+      // 管理者権限による取得はスーパー管理者と専用Workerだけに限定します。
+      await assertFails(getDoc(doc(organizer, "players", "0010")));
+      await assertFails(getDoc(doc(organizer, "players", "0001")));
+      await assertFails(getDocs(collection(organizer, "players")));
+      await assertFails(getDocs(query(collection(organizer, "players"), where("created-by-uid", "==", "organizer-uid"))));
+      await assertFails(getDoc(doc(organizer, "accounts", "managed-uid")));
+      await assertFails(getDocs(collection(organizer, "accounts")));
+      await assertSucceeds(getDocs(collection(superAdmin, "players")));
+      await assertSucceeds(getDocs(collection(superAdmin, "accounts")));
+      await assertFails(getDoc(doc(organizer, "system-config", "player-auth-registry")));
+    });
+
+    it("管理者も本人ログインとしては自分の認証紐付けを取得できる", async () => {
+      await testEnvironment.withSecurityRulesDisabled(async context => {
+        const db = context.firestore();
+        await setDoc(doc(db, "players", "0010"), {
+          ...player("0010", "organizer-uid"), "login-id": "organizer-login",
+        });
+        await setDoc(doc(db, "accounts", "organizer-uid"), {
+          "player-id": "0010", enabled: true, "updated-at": date,
+        });
+      });
+      const organizer = testEnvironment.authenticatedContext("organizer-uid", {
+        email: "organizer-login@rate-sen.invalid",
+      }).firestore();
+      await assertSucceeds(getDoc(doc(organizer, "accounts", "organizer-uid")));
+      const linked = await assertSucceeds(getDocs(query(collection(organizer, "players"),
+        where("firebase-uid", "==", "organizer-uid"), where("is-login-enabled", "==", true))));
+      expect(linked.docs.map(item => item.id)).toEqual(["0010"]);
+      await assertFails(getDoc(doc(organizer, "players", "0011")));
+      await assertFails(getDocs(collection(organizer, "players")));
+    });
+
+    it("本人初回設定用のログインID検索と既存アカウントの戦績用検索を維持する", async () => {
+      const linked = testEnvironment.authenticatedContext("managed-uid", { email: "managed-user@rate-sen.invalid" }).firestore();
+      const own = await assertSucceeds(getDocs(query(collection(linked, "players"),
+        where("firebase-uid", "==", "managed-uid"), where("is-login-enabled", "==", true))));
+      expect(own.docs.map(item => item.id)).toEqual(["0010"]);
+      const shared = await assertSucceeds(getDocs(query(collection(linked, "players"), where("login-id", "==", "managed-user"))));
+      expect(shared.docs.map(item => item.id).sort()).toEqual(["0010", "0011"]);
+      await assertFails(getDoc(doc(linked, "players", "0001")));
+      await assertFails(getDocs(collection(linked, "players")));
     });
 
     it("専用UIDとクレームを要求し、既発行UIDや所有者・表示情報の改変を拒否する", async () => {
