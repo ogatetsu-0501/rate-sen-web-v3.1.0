@@ -5,6 +5,8 @@
   // WorkerはJavaScript（.mjs）のみで構成するため、tsconfigの明示指定は不要です。
   "compatibility_date": "2026-11-20",
   "workers_dev": true,
+  // 認証専用モードは移行完了まで有効にしない。
+  // PLAYER_AUTH_WRITER_API_KEY / UID / EMAIL / PASSWORD はWorker Secretで設定する。
   "vars": {
     "FIREBASE_PROJECT_ID": "beyrate-prod",
     "ALLOWED_ORIGINS": "https://beyrate-admin.pages.dev,https://beyrate.pages.dev"

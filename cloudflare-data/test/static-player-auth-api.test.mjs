@@ -11,6 +11,7 @@ const master = { "management-id": "0001", "created-by-uid": "owner", "player-nam
   "login-id": "", "firebase-uid": "", "is-login-enabled": true, "is-active": true, "is-anonymous": true,
   "is-rating-participant": true, "created-at": date, "updated-at": date };
 const admin = { uid: "owner", role: "admin" };
+const writer = async () => "writer-token";
 const root = "projects/test/databases/(default)/documents";
 const auth = { "login-id": "new-login", "firebase-uid": "current-uid", "is-login-enabled": false };
 const encode = value => Object.fromEntries(Object.entries(value).map(([key, item]) =>
@@ -25,34 +26,35 @@ async function setup(player = master) {
 test("確定選手の所有者だけが現在の認証属性を取得し、古い静的UIDを使用しない", async () => {
   const { env, catalog } = await setup();
   const record = Object.assign({ "management-id": "0001", "created-by-uid": "owner", "updated-at": date }, auth);
-  const result = await readStaticPlayerAuth(env, catalog, admin, "token", keys, "0001", async (url, options) => {
-    assert.equal(options.headers.authorization, "Bearer token");
+  const result = await readStaticPlayerAuth(env, catalog, admin, keys, "0001", async (url, options) => {
+    assert.equal(options.headers.authorization, "Bearer writer-token");
     assert.equal(new URL(url).pathname, "/v1/" + root + "/players/0001");
     assert.ok(!new URL(url).searchParams.getAll("mask.fieldPaths").includes("`player-name`"));
     return Response.json({ name: root + "/players/0001", fields: encode(record) });
-  });
+  }, writer);
   assert.deepEqual(result, { revision: 7, "player-id": "0001", auth });
   const noFetch = () => assert.fail("権限外のFirestoreアクセス");
-  await assert.rejects(() => readStaticPlayerAuth(env, catalog, { uid: "other", role: "admin" }, "token", keys, "0001", noFetch), { status: 403 });
-  await assert.rejects(() => readStaticPlayerAuth(env, catalog, admin, "token", keys, "missing", noFetch), { status: 404 });
+  await assert.rejects(() => readStaticPlayerAuth(env, catalog, { uid: "other", role: "admin" }, keys, "0001", noFetch), { status: 403 });
+  await assert.rejects(() => readStaticPlayerAuth(env, catalog, admin, keys, "missing", noFetch), { status: 404 });
 });
 
 test("新規選手の認証原本未作成と、旧認証原本の欠落を区別する", async () => {
   const missing = () => new Response(null, { status: 404 });
   const first = await setup();
-  assert.deepEqual(await readStaticPlayerAuth(first.env, first.catalog, admin, "token", keys, "0001", missing),
+  assert.deepEqual(await readStaticPlayerAuth(first.env, first.catalog, admin, keys, "0001", missing, writer),
     { revision: 7, "player-id": "0001", auth: null });
   const second = await setup(Object.assign({}, master, auth));
-  await assert.rejects(() => readStaticPlayerAuth(second.env, second.catalog, admin, "token", keys, "0001", missing), { status: 409 });
+  await assert.rejects(() => readStaticPlayerAuth(second.env, second.catalog, admin, keys, "0001", missing, writer), { status: 409 });
 });
 
 test("認証設定の確定はFirestoreだけを更新してリビジョンを変更しない", async () => {
   const { env, catalog } = await setup();
   const calls = [];
   const input = { "player-id": "0001", "login-id": "new-login", "is-login-enabled": true, "expected-auth": null };
-  const result = await changeStaticPlayerAuth(env, catalog, admin, "token", keys, "0001", input, async (url, options) => {
+  const result = await changeStaticPlayerAuth(env, catalog, admin, keys, "0001", input, async (url, options) => {
     const path = new URL(url).pathname;
     calls.push(path);
+    assert.equal(options.headers.authorization, "Bearer writer-token");
     if (path.endsWith(":beginTransaction")) return Response.json({ transaction: "tx" });
     if (path.endsWith(":runQuery")) return Response.json([{ readTime: date }]);
     if (path.endsWith(":commit")) {
@@ -62,10 +64,27 @@ test("認証設定の確定はFirestoreだけを更新してリビジョンを�
       return Response.json({});
     }
     assert.fail("unexpected request");
-  });
+  }, writer);
   assert.deepEqual(result, { revision: 7, "player-id": "0001", auth: {
     "login-id": "new-login", "firebase-uid": "", "is-login-enabled": true }, changed: true });
   assert.equal(calls.length, 3);
-  await assert.rejects(() => changeStaticPlayerAuth(env, catalog, admin, "token", keys, "0002", input,
+  await assert.rejects(() => changeStaticPlayerAuth(env, catalog, admin, keys, "0002", input,
     () => assert.fail("対象不一致")), { status: 400 });
+});
+
+test("専用認証に失敗した場合は管理者トークンへ代替せず、Firestore更新を開始しない", async () => {
+  const { env, catalog } = await setup();
+  const input = { "player-id": "0001", "login-id": "new-login", "is-login-enabled": true, "expected-auth": null };
+  await assert.rejects(() => changeStaticPlayerAuth(env, catalog, admin, keys, "0001", input,
+    () => assert.fail("Firestoreアクセス禁止"), async () => { throw new Error("専用認証失敗"); }), /専用認証失敗/);
+  // 未設定の実ローダーもネットワークアクセス前に停止します。
+  await assert.rejects(() => changeStaticPlayerAuth(env, catalog, admin, keys, "0001", input,
+    () => assert.fail("未設定での通信禁止")), { status: 503 });
+});
+
+test("担当外・未公開選手に対して専用認証を開始しない", async () => {
+  const { env, catalog } = await setup();
+  const noAccess = () => assert.fail("専用認証またはFirestoreアクセス禁止");
+  await assert.rejects(() => readStaticPlayerAuth(env, catalog, { uid: "other", role: "admin" }, keys, "0001", noAccess, noAccess), { status: 403 });
+  await assert.rejects(() => readStaticPlayerAuth(env, catalog, admin, keys, "missing", noAccess, noAccess), { status: 404 });
 });

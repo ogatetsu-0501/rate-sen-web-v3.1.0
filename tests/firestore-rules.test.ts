@@ -334,9 +334,12 @@ describe("Firestore Security Rules", () => {
       const wrongUid = testEnvironment.authenticatedContext("other-writer", { "player-auth-writer": true }).firestore();
       for (const db of [noClaim, wrongUid]) {
         await assertFails(getDoc(doc(db, "players", "0010")));
+        await assertFails(getDoc(doc(db, "system-config", "player-auth-mode")));
         await assertFails(setDoc(doc(db, "players", "0012"), player("0012")));
       }
       const db = testEnvironment.authenticatedContext(writerUid, { "player-auth-writer": true }).firestore();
+      await assertSucceeds(getDoc(doc(db, "system-config", "player-auth-mode")));
+      await assertFails(setDoc(doc(db, "system-config", "player-auth-mode"), { "writer-uid": "other" }));
       await assertSucceeds(getDocs(collection(db, "players")));
       await assertSucceeds(getDocs(collection(db, "accounts")));
       await assertFails(getDoc(doc(db, "private-config", "private-data")));

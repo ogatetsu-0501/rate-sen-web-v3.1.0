@@ -17,7 +17,7 @@ function decodeJson(value) {
 }
 
 /** Google公開鍵と署名を照合してから、発行元・対象プロジェクト・有効期限を検証します。 */
-export async function verifyFirebaseIdToken(token, projectId, fetcher = fetch) {
+export async function verifyFirebaseIdTokenClaims(token, projectId, fetcher = fetch) {
   const segments = token.split(".");
   if (segments.length !== 3) {
     throw new Error("Firebase IDトークンの形式が不正です。");
@@ -72,7 +72,12 @@ export async function verifyFirebaseIdToken(token, projectId, fetcher = fetch) {
   if (!isValidClaims) {
     throw new Error("Firebase IDトークンの発行元・有効期限が不正です。");
   }
-  return claims.sub;
+  return claims;
+}
+
+/** 既存の認証呼び出しは従来どおりUIDだけを取得します。 */
+export async function verifyFirebaseIdToken(token, projectId, fetcher = fetch) {
+  return (await verifyFirebaseIdTokenClaims(token, projectId, fetcher)).sub;
 }
 
 /**

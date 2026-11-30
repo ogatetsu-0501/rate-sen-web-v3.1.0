@@ -161,6 +161,11 @@ service cloud.firestore {
       allow delete: if isSuperAdmin() && accountId != request.auth.uid;
     }
 
+    // 専用Workerだけが認証モードの設定を照合できます。作成・更新・削除はIAMに限定します。
+    match /system-config/player-auth-mode {
+      allow get: if isPlayerAuthWriter();
+    }
+
     match /players/{playerId} {
       allow read: if hasControlAccess() || isPlayerAuthWriter();
 

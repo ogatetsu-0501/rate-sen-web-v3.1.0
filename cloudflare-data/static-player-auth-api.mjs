@@ -1,6 +1,7 @@
 import { PublicationRequestError } from "./publication-api.mjs";
 import { loadStaticPlayerOriginals } from "./static-player-master.mjs";
 import { readPlayerAuthentication, updatePlayerAuthentication } from "./player-auth-transaction.mjs";
+import { loadPlayerAuthWriterToken } from "./player-auth-writer.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
@@ -14,7 +15,7 @@ export function assertStaticPlayerAuthEnabled(env) {
 /** 確定静的原本から対象選手と所有権を確認します。 */
 async function loadAuthTarget(env, catalog, admin, keys, id) {
   if (typeof id !== "string" || !ID.test(id)) throw new PublicationRequestError("選手IDが不正です。");
-  if (!admin?.uid || !["admin", "super-admin"].includes(admin.role)) {
+  if (!admin?.uid || admin.uid === env.PLAYER_AUTH_WRITER_UID || !["admin", "super-admin"].includes(admin.role)) {
     throw new PublicationRequestError("認証設定の編集権限がありません。", 403);
   }
   const players = await loadStaticPlayerOriginals(env.STATIC_ASSETS, catalog, keys);
@@ -33,18 +34,21 @@ function authState(record) {
 }
 
 /** 認証設定だけを返し、実名・所有者などは返しません。 */
-export async function readStaticPlayerAuth(env, catalog, admin, token, keys, id, fetcher = fetch) {
+export async function readStaticPlayerAuth(env, catalog, admin, keys, id, fetcher = fetch, loadWriter = loadPlayerAuthWriterToken) {
   assertStaticPlayerAuthEnabled(env);
   const master = await loadAuthTarget(env, catalog, admin, keys, id);
-  const record = await readPlayerAuthentication(admin, master, token, env.FIREBASE_PROJECT_ID, fetcher);
+  const writerToken = await loadWriter(env, fetcher);
+  const record = await readPlayerAuthentication(admin, master, writerToken, env.FIREBASE_PROJECT_ID, fetcher);
   return { revision: catalog.revision, "player-id": id, auth: authState(record) };
 }
 
 /** 公開リビジョンを変更せず、認証原本だけを更新します。 */
-export async function changeStaticPlayerAuth(env, catalog, admin, token, keys, id, input, fetcher = fetch) {
+export async function changeStaticPlayerAuth(env, catalog, admin, keys, id, input, fetcher = fetch, loadWriter = loadPlayerAuthWriterToken) {
   assertStaticPlayerAuthEnabled(env);
   if (input?.["player-id"] !== id) throw new PublicationRequestError("選手IDが一致しません。");
   const master = await loadAuthTarget(env, catalog, admin, keys, id);
-  const result = await updatePlayerAuthentication(admin, master, token, env.FIREBASE_PROJECT_ID, input, fetcher);
+  // 管理者の認証トークンはこの関数に渡さず、専用資格情報だけでFirestoreを操作します。
+  const writerToken = await loadWriter(env, fetcher);
+  const result = await updatePlayerAuthentication(admin, master, writerToken, env.FIREBASE_PROJECT_ID, input, fetcher);
   return { revision: catalog.revision, "player-id": id, auth: authState(result.player), changed: result.changed };
 }

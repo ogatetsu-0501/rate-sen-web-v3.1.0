@@ -227,7 +227,7 @@ export default {
         const keys = loadAdminKeyDocument(env, publicKeys);
         const id = playerAuth[1];
         if (request.method === "GET") {
-          const result = await readStaticPlayerAuth(env, catalog, admin, token, keys, id);
+          const result = await readStaticPlayerAuth(env, catalog, admin, keys, id);
           await loadConfirmedStaticCatalog(env, revision);
           return respond(request, env, result);
         }
@@ -235,7 +235,7 @@ export default {
         if (new TextEncoder().encode(source).byteLength > 4096) throw new PublicationRequestError("認証設定の入力が大きすぎます。", 413);
         const input = JSON.parse(source);
         await loadConfirmedStaticCatalog(env, revision);
-        return respond(request, env, await changeStaticPlayerAuth(env, catalog, admin, token, keys, id, input));
+        return respond(request, env, await changeStaticPlayerAuth(env, catalog, admin, keys, id, input));
       }
       // 初回移行はスーパー管理者専用。dry-runでは実データを更新しません。
       const migrationRoute = url.pathname.startsWith("/api/preview/static-migration/");
