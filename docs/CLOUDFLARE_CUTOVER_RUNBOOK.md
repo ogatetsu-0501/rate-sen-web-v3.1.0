@@ -9,7 +9,21 @@ node cloudflare-data/official-static-migration-cli.mjs download <new-public-dir>
 node cloudflare-data/official-static-migration-cli.mjs prepare <public-dir> <history-json> <admin-keys-json> <service-account-json> <firebase-admin-installed-dir> <new-output-dir>
 ```
 
-prepareは既存の検証済みレート履歴（通常のrating-replay-history形式）と最新の正式版を照合し、古い履歴や新規大会の欠落を拒否する。自動再計算はしない。一般鍵はFirestoreのprivate-configから読み取る。管理鍵は別ファイル。詳細対戦R2の読み取りにCLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKENが必要。正式版原本取得・前後照合・復号照合後、Git外の新規フォルダにassetsとreport.jsonを作成する。資格情報や平文管理原本は配信用assetsに書かない。配備前に最新データの再照合・初回DO登録処理が必要（未実装）。旧R2経由手順は履歴として保持するが今回実行禁止。
+prepareは既存の検証済みレート履歴（通常のrating-replay-history形式）と最新の正式版を照合し、古い履歴や新規大会の欠落を拒否する。自動再計算はしない。一般鍵はFirestoreのprivate-configから読み取る。管理鍵は別ファイル。詳細対戦R2の読み取りにCLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKENが必要。正式版原本取得・前後照合・復号照合後、Git外の新規フォルダにassetsとreport.jsonを作成する。資格情報や平文管理原本は配信用assetsに書かない。配備直前の正式データ再照合と、初回DO登録の前提確認が必要。初回登録は固定カタログダイジェスト（STATIC_BOOTSTRAP_CATALOG_DIGEST）と旧経路停止（STATIC_MIGRATION_FREEZE=true）を持つWorkerに限る。通常運用入口は旧R2更新APIを持たないため、初回配備はwrangler.static.jsoncと生成済みassetsで行う。配備前には全旧更新経路停止・秘密設定・実配信の保全を個別確認する。
+
+```powershell
+npx wrangler@4.168.0 deploy --config cloudflare-data/wrangler.static.jsonc --assets <output-dir>/assets --var STATIC_BOOTSTRAP_CATALOG_DIGEST:<catalog-digest> --dry-run
+```
+
+上記はビルド検証のみ。実配備は別途承認し、既存設定やSecretの保持と最新データの再照合を行う。配備後はスーパー管理者の認証情報を標準入力で渡し、独立署名鍵（STATIC_CODE_UPDATE_KEY）で初回登録する。
+
+```powershell
+node cloudflare-data/official-bootstrap-cli.mjs plan <output-dir>/report.json <new-plan-json>
+node cloudflare-data/official-bootstrap-cli.mjs apply <output-dir>/report.json <plan-json> <code-update-key-file> REGISTER_VERIFIED_OFFICIAL_ASSETS
+node cloudflare-data/official-bootstrap-cli.mjs verify <output-dir>/report.json
+```
+
+初回登録は実配信版・全ハッシュ・管理鍵の復号と一致する場合に限り、DOの未登録状態を一度だけ確定する。登録に失敗した場合は再送せずverifyで照合する。旧R2経由手順は履歴として保持するが今回実行禁止。
 
 
 対象: PR #24 / feat/cloudflare-data-worker-preview。
