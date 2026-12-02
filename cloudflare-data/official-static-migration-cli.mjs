@@ -168,6 +168,7 @@ export async function buildOfficialAssets(options, operations) {
     } };
     const local = await preserveStaticCatalog(assets, result.report);
     for (const path of Object.keys(local.catalog.manifest)) await readCatalogAsset(assets, local.catalog, path);
+    result.report["source-checked-at"] = new Date().toISOString();
     await writeNew(output, "report.json", JSON.stringify(result.report, null, 2));
     return result.report;
   });

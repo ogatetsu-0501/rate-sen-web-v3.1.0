@@ -45,7 +45,8 @@ test("並行稼働中は新配信先の通常更新を停止し、初回登録�
   }
   const preparation = ["/api/preview/static-migration/official-bootstrap", "/api/preview/static-migration/verify",
     "/api/preview/static/code-update", "/api/preview/static/code-update/reconcile",
-    "/api/preview/static/writer-secret-update", "/api/preview/static/auth-activation"];
+    "/api/preview/static/writer-secret-update", "/api/preview/static/auth-activation",
+    "/api/preview/static/official-resync", "/api/preview/static/official-resync/reconcile"];
   for (const path of preparation) {
     const response = await worker.fetch(new Request("https://preview.example.com" + path, { method: "POST" }), env);
     assert.equal(response.status, 401);

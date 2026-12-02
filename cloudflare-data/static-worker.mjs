@@ -3,6 +3,8 @@ import { assertGlobalPublisher, PublicationRequestError } from "./publication-er
 import { loadAnalysisKeys } from "./battle-analysis-codec.mjs";
 import { verifyInitialStaticMigration } from "./static-initial-publication.mjs";
 import { inspectOfficialBootstrap, registerOfficialBootstrap } from "./official-bootstrap.mjs";
+import { publishOfficialResync, readOfficialResyncReceipt, reconcileOfficialResync } from "./official-resync.mjs";
+import { MAX_RESYNC_REQUEST_BYTES } from "./official-resync-package.mjs";
 import { readStaticAdminPlayers, loadStaticPlayerDraft } from "./static-player-master.mjs";
 import { CoordinatorError } from "./static-publication-coordinator.mjs";
 import { corsHeaders, respond, authenticateUser, authenticate, respondWorkerError } from "./worker-http.mjs";
@@ -36,6 +38,8 @@ const PREVIEW_PREPARATION_POST_PATHS = new Set([
   "/api/preview/static/code-update/reconcile",
   "/api/preview/static/writer-secret-update",
   "/api/preview/static/auth-activation",
+  "/api/preview/static/official-resync",
+  "/api/preview/static/official-resync/reconcile",
 ]);
 
 export default {
@@ -134,6 +138,20 @@ export default {
         const revision = input?.["expected-revision"];
         if (!Number.isSafeInteger(revision) || revision < 1 || revision >= Number.MAX_SAFE_INTEGER) throw new PublicationRequestError("基準公開リビジョンが不正です。");
         return respond(request, env, await verifyInitialStaticMigration(env, admin, revision));
+      }
+      // 正式版の再同期は署名済み運用者のみ。通常の投稿・公開は引き続き停止します。
+      if (url.pathname === "/api/preview/static/official-resync" && request.method === "POST") {
+        assertGlobalPublisher(admin);
+        const source = await request.text();
+        if (new TextEncoder().encode(source).byteLength > MAX_RESYNC_REQUEST_BYTES) throw new PublicationRequestError("同期候補が上限を超えています。", 413);
+        return respond(request, env, await publishOfficialResync(env, admin, JSON.parse(source)));
+      }
+      if (url.pathname === "/api/preview/static/official-resync/receipt" && request.method === "GET") {
+        return respond(request, env, await readOfficialResyncReceipt(env, admin, url.searchParams.get("token")));
+      }
+      if (url.pathname === "/api/preview/static/official-resync/reconcile" && request.method === "POST") {
+        const input = await request.json();
+        return respond(request, env, await reconcileOfficialResync(env, admin, input?.token));
       }
       if (url.pathname === "/api/preview/static/code-update/reconcile" && request.method === "POST") {
         const input = await request.json();

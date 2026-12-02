@@ -116,6 +116,19 @@ node cloudflare-data/static-auth-activation-cli.mjs status
 
 有効化後もFirestoreがpendingなら認証更新は不可。finish activateは暗号化バックアップ/全件一致/実稼働Workerの署名トークン・Rules・移行照合値を確認してからactiveにする。最後のstatusでworker-enabled=true、mode.phase=activeを確認。ここから旧クライアントを再開しない。
 
+## 正式Firebase版の再同期（初回DO登録済み・認証移行前）
+
+正式サイトを稼働させたままバックアップと計画は作成できる。実際の同期applyは旧URLリダイレクト・旧書込み停止（既存タブ、管理者公開、詳細対戦投稿を含む）を確認した後だけ行う。STATIC_MIGRATION_FREEZEは旧Workerの凍結であり、Firebase停止の証明ではない。
+
+1. 最新の正式JSONを official-static-migration-cli.mjs download で取得し、最新の検証済みレート履歴と既存鍵で prepare を実行する。新大会が増えた場合は履歴も再取得・検証する。過去レートを勝手に再計算しない。
+2. static-backup-cli.mjs で現配信全JSONを別フォルダに退避する。基準配信版が変われば計画を作り直す。
+3. official-resync-cli.mjs plan <backup-dir> <prepared-dir> <new-plan-json> [reference-report] を実行する。初回生成reportまたは前回同期の照合レポートが現カタログと一致し、source-digestも同じ場合はunchangedとなる。
+4. 旧書込み停止後、別ディレクトリに最新正式JSON取得・prepareを再実行する。計画以降に生成した10分以内の再照合reportが必要。原本ハッシュが異なる場合は再計画する。
+5. 認証未有効のまま、official-resync-cli.mjs apply <prepared-dir> <fresh-prepared-dir> <plan-json> <code-update-key-file> PUBLISH_VERIFIED_OFFICIAL_RESYNC を明示実行する。署名・基準版・全カタログを照合し、DOの専用予約で公開番号だけ+1する。unchangedなら公開番号を増やさず照合だけ行う。通常投稿や認証設定は有効化しない。
+6. official-resync-cli.mjs verify <plan-json> で確定記録と全JSONを再照合する。結果不明時はapplyを再送せず reconcile <plan-json> で実配信版を照合する。
+
+同期候補は8MiB以下。既存大会・詳細対戦ファイルの消失、既存選手・パーツIDの消失は拒否する（削除や大会開催月変更は個別検証が必要）。認証移行前の一時的な運用CLIであり通常の差分公開経路には使用しない。同期は旧Firebaseとの原子的処理ではない。旧更新停止と最新原本の照合が必須。R2やFirebaseの原本は削除・変更しない。Workerのコード配備は初回DO登録後なので static-code-cli.mjs の署名付き更新を使う。直接wrangler deployは禁止。
+
 ## 6. フロント接続と受入確認
 
 並行稼働中のPagesは下記の接続URLを設定し、VITE_STATIC_PLAYER_AUTH_ENABLEDをfalseまたは未設定にする。管理画面は認証後に閲覧専用の確定データ確認・帳票出力だけを起動し、通常の編集コントローラ、下書き復旧、鍵生成を実行しない。公開画面の初回パスワード設定は旧正式サイトへ案内する。旧FirebaseのRules・Auth・書込み経路は変更しない。正式切替と認証有効化を確認した後に両Pagesのフラグをtrueへ変更して再ビルドする。
