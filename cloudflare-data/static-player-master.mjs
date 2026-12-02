@@ -7,7 +7,7 @@ import { assertPlayerAuthGroups } from "./player-auth-record.mjs";
 export const ADMIN_PLAYERS_PATH = "/data/admin/players.json";
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const PAGE_SIZE = 200;
-const DISPLAY_FIELDS = ["management-id", "created-by-uid", "player-name", "is-anonymous",
+export const DISPLAY_FIELDS = ["management-id", "created-by-uid", "player-name", "is-anonymous",
   "is-active", "is-rating-participant", "created-at", "updated-at"];
 const AUTH_FIELDS = ["login-id", "firebase-uid", "is-login-enabled"];
 const FIELDS = DISPLAY_FIELDS.concat(AUTH_FIELDS);
@@ -196,6 +196,13 @@ export async function buildStaticPlayerMaster(publicData, calculationPlayers, pl
   assertStaticPlayerMaster(publicData, calculationPlayers, players);
   const ordered = players.map(toStaticDisplayPlayer).sort((a, b) => a["management-id"].localeCompare(b["management-id"]));
   return sealAdminAsset(ADMIN_PLAYERS_PATH, { version: 2, players: ordered }, adminKeys);
+}
+
+/** 表示情報だけを取得した初回移行用。認証属性の値・欠損はここでは扱いません。 */
+export async function buildStaticDisplayPlayerMaster(publicData, calculationPlayers, players, adminKeys) {
+  if (!Array.isArray(players) || !players.every(validDisplayPlayer)) throw new Error("移行用選手表示原本が不正です。");
+  // 既存の照合処理には表示用の互換値を渡すだけで、保存されるv2原本には認証項目を含めません。
+  return buildStaticPlayerMaster(publicData, calculationPlayers, players.map(withDisplayAuthDefaults), adminKeys);
 }
 
 /** 管理者の選手閲覧は維持。ログイン属性は本人の担当選手とスーパー管理者に限ります。 */

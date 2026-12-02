@@ -99,7 +99,7 @@ test("正式Firebase版から直接revision 1を生成し、公開レートと�
   });
   const players = input.masters["calculation-players"].map((player, i) => ({
     ...player, "player-name": i ? "0002" : "非公開の選手名", "is-anonymous": !i, "is-active": true, "is-rating-participant": true,
-    "login-id": "", "firebase-uid": "", "is-login-enabled": true, "updated-at": player["created-at"],
+    "updated-at": player["created-at"],
   }));
   const battles = { batches: [], counts: { firestore: 0 }, "event-count": 0, "archive-present": {}, "unindexed-count": 0 };
   const { prepared, report } = await prepareOfficialStaticMigration({ input, files }, players, battles, publicKeys, adminKeys);

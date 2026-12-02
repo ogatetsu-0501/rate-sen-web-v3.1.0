@@ -1,5 +1,5 @@
 import { buildStaticMigrationChanges } from "./static-migration.mjs";
-import { buildStaticPlayerMaster, ADMIN_PLAYERS_PATH, toStaticDisplayPlayer } from "./static-player-master.mjs";
+import { buildStaticDisplayPlayerMaster, ADMIN_PLAYERS_PATH, toStaticDisplayPlayer } from "./static-player-master.mjs";
 import { buildStaticBattleChanges } from "./static-battle-analysis.mjs";
 import { decodeAnalysisBatch } from "./battle-analysis-codec.mjs";
 import { openAdminAsset, loadAdminKeyDocument } from "./static-admin-crypto.mjs";
@@ -24,7 +24,7 @@ export async function prepareOfficialStaticMigration(verified, players, battle, 
   const candidate = { revision: 1, "snapshot-ids": ids, "calculation-players": calculationPlayers,
     "rating-replay-history": input["rating-replay-history"], files };
   const { changes } = await buildStaticMigrationChanges(candidate, id => byId.get(id), publicKeys, keys);
-  changes[ADMIN_PLAYERS_PATH] = await buildStaticPlayerMaster(input.masters.players, calculationPlayers, players, keys);
+  changes[ADMIN_PLAYERS_PATH] = await buildStaticDisplayPlayerMaster(input.masters.players, calculationPlayers, players, keys);
   const battleChanges = await buildStaticBattleChanges(battle.batches, publicKeys);
   Object.assign(changes, battleChanges);
 

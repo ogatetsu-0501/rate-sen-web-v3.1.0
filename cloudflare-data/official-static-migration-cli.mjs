@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { verifyInitialMigration } from "./initial-migration-cli.mjs";
 import { assertMigrationSourceCurrent, readOfficialPublicJson, INDEX_PATH, MASTER_PATHS } from "./initial-migration-source.mjs";
 import { withMigrationFirebase } from "./player-auth-migration-cli.mjs";
-import { decodePlayer } from "./static-player-master.mjs";
+import { decodePlayer, DISPLAY_FIELDS, toStaticDisplayPlayer } from "./static-player-master.mjs";
 import { loadBattleMigrationSources } from "./static-battle-migration.mjs";
 import { createOfficialBattleArchive } from "./official-battle-archive.mjs";
 import { prepareOfficialStaticMigration } from "./official-static-migration.mjs";
@@ -24,6 +24,7 @@ const SAFE_REASONS = [
   ["Firestoreと公開選手マスターが一致しません", "Firestoreと公開選手マスターが一致しません。"],
   ["選手の公開名・計算属性・確定原本が一致", "選手表示名・計算属性が一致しません。"],
   ["選手原本が不正", "選手原本が不正です。"],
+  ["移行用選手表示原本が不正", "選手表示原本が不正です。"],
   ["移行元が変更されています", "正式公開JSONが変更されています。"],
   ["移行元JSONの取得失敗", "正式公開JSONの取得に失敗しました。"],
   ["最新レートと移行済み計算履歴が一致", "最新レートと履歴が一致しません。"],
@@ -101,26 +102,24 @@ export async function downloadOfficialPublic(directory, fetcher = fetch) {
   return report;
 }
 
-// REST移行時と同じ選手デコーダをSDK原本にも使用し、型や既定値の差を作りません。
-const PLAYER_FIELDS = ["management-id", "created-by-uid", "player-name", "is-anonymous", "is-active", "is-rating-participant",
-  "created-at", "updated-at", "login-id", "user-id", "firebase-uid", "is-login-enabled"];
-function decodeSdkPlayer(doc) {
+// 表示属性だけを読み取り、既存デコーダの表示項目の既定値・検証を再利用します。
+export function decodeSdkPlayer(doc) {
   const data = doc.data();
   const fields = {};
-  for (const field of PLAYER_FIELDS) {
+  for (const field of DISPLAY_FIELDS) {
     if (!Object.hasOwn(data, field)) continue;
     const value = data[field];
     if (typeof value === "string") fields[field] = { stringValue: value };
     else if (typeof value === "boolean") fields[field] = { booleanValue: value };
     else throw new Error("選手原本の型が不正です。");
   }
-  return decodePlayer({ name: "players/" + doc.id, fields });
+  return toStaticDisplayPlayer(decodePlayer({ name: "players/" + doc.id, fields }));
 }
 
 async function loadOfficialFirestore(db) {
   return db.runTransaction(async tx => {
     const [players, battles, keys, mode, registry] = await Promise.all([
-      tx.get(db.collection("players")), tx.get(db.collection("battle-analysis-batches")),
+      tx.get(db.collection("players").select(...DISPLAY_FIELDS)), tx.get(db.collection("battle-analysis-batches")),
       tx.get(db.doc("private-config/private-data")), tx.get(db.doc("system-config/player-auth-mode")),
       tx.get(db.doc("system-config/player-auth-registry")),
     ]);
