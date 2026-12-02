@@ -1,5 +1,17 @@
 # BEYRate Cloudflare切替手順（実行前レビュー用）
 
+## 最新方針：正式Firebase版から直接移行
+
+大会用R2に存在する revision 1 / staged は過去の試験候補であり、正本ではない。以下の旧R2初回配備・移行手順は今回使用しない。正式Firebase Hostingの公開済み月別JSON・レート/統計とFirestore選手原本を使い、ローカルでStatic Assets revision 1を生成する。詳細対戦だけはFirestoreと旧R2アーカイブを照合する。R2大会候補は変更・削除しない。
+
+```powershell
+node cloudflare-data/official-static-migration-cli.mjs download <new-public-dir>
+node cloudflare-data/official-static-migration-cli.mjs prepare <public-dir> <history-json> <admin-keys-json> <service-account-json> <firebase-admin-installed-dir> <new-output-dir>
+```
+
+prepareは既存の検証済みレート履歴（通常のrating-replay-history形式）と最新の正式版を照合し、古い履歴や新規大会の欠落を拒否する。自動再計算はしない。一般鍵はFirestoreのprivate-configから読み取る。管理鍵は別ファイル。詳細対戦R2の読み取りにCLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKENが必要。正式版原本取得・前後照合・復号照合後、Git外の新規フォルダにassetsとreport.jsonを作成する。資格情報や平文管理原本は配信用assetsに書かない。配備前に最新データの再照合・初回DO登録処理が必要（未実装）。旧R2経由手順は履歴として保持するが今回実行禁止。
+
+
 対象: PR #24 / feat/cloudflare-data-worker-preview。
 現在はコードとモックテスト段階。**下記の書込み操作は、ユーザーが実環境切替を承認し、各段階の停止条件を満たしてから実行する。**
 旧Firebase Hosting版と同一Firebaseプロジェクト（beyrate-prod）を使用するため、認証原本の置換を独立したテスト環境として実行しないこと。

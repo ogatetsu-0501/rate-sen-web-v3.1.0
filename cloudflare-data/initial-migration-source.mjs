@@ -2,24 +2,14 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-const SOURCE_URL = "https://beyrate-prod-data.web.app/data/";
-const INDEX_PATH = "tournaments/index.json";
-const MASTER_PATHS = ["players.json", "parts.json", "rating-state.json", "statistics.json", "notices.json"];
+export const SOURCE_URL = "https://beyrate-prod-data.web.app/data/";
+export const INDEX_PATH = "tournaments/index.json";
+export const MASTER_PATHS = ["players.json", "parts.json", "rating-state.json", "statistics.json", "notices.json"];
 
 /** 移行元の公開ファイルを読み取り、取得済みバックアップと厳密に照合します。 */
 export async function assertMigrationSourceCurrent(publicDir, fetcher = fetch) {
   const readLocal = async path => JSON.parse((await readFile(join(publicDir, path), "utf8")).replace(/^\uFEFF/, ""));
-  const readRemote = async path => {
-    // キャッシュ済み応答の再利用を避け、別ホストへの転送を禁止します。
-    const url = new URL(path, SOURCE_URL);
-    url.searchParams.set("migration-check", crypto.randomUUID());
-    const response = await fetcher(url.href, {
-      method: "GET", cache: "no-store", redirect: "error",
-      headers: { "cache-control": "no-cache" },
-    });
-    if (!response.ok) throw new Error("移行元JSONの取得失敗: " + path + " (HTTP " + response.status + ")");
-    return response.json();
-  };
+  const readRemote = path => readOfficialPublicJson(path, fetcher);
   const index = await readLocal(INDEX_PATH);
   if (!Array.isArray(index.tournaments)) throw new Error("移行元の大会一覧が不正です。");
   const months = new Set(index.tournaments.map(entry => entry.month));
@@ -39,4 +29,17 @@ export async function assertMigrationSourceCurrent(publicDir, fetcher = fetch) {
   if (!isDeepStrictEqual(index, finalIndex) && !changed.includes(INDEX_PATH)) changed.push(INDEX_PATH);
   if (changed.length) throw new Error("移行元が変更されています。再取得が必要です: " + changed.join(", "));
   return { "source-files-verified": paths.length };
+}
+
+/** 正式公開サイトからのみ取得します。 */
+export async function readOfficialPublicJson(path, fetcher = fetch) {
+    // キャッシュ済み応答の再利用を避け、別ホストへの転送を禁止します。
+    const url = new URL(path, SOURCE_URL);
+    url.searchParams.set("migration-check", crypto.randomUUID());
+    const response = await fetcher(url.href, {
+      method: "GET", cache: "no-store", redirect: "error",
+      headers: { "cache-control": "no-cache" },
+    });
+    if (!response.ok) throw new Error("移行元JSONの取得失敗: " + path + " (HTTP " + response.status + ")");
+    return response.json();
 }

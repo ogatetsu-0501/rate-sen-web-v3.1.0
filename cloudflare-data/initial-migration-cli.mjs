@@ -128,7 +128,7 @@ export async function verifyInitialMigration(publicDir, history, keyDocument, re
     checkpoints: history.checkpoints.length,
     "public-files": Object.keys(files).length,
   };
-  return { report, input };
+  return { report, input, files };
 }
 
 /** 以前の移行作業フォルダにインストール済みのfirebase-adminを使用します。 */

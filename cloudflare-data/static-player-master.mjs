@@ -45,7 +45,7 @@ function validPlayer(player) {
 }
 
 /** Firestore原本の必要項目だけ取得し、既存の意味を保つ。未知の日時や不正な型は推測しません。 */
-function decodePlayer(document) {
+export function decodePlayer(document) {
   const fields = document?.fields;
   const documentId = document?.name?.split("/").at(-1);
   const stringField = field => {
