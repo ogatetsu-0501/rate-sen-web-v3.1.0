@@ -31,3 +31,23 @@ test("R2のない環境でも新APIと配信照合を維持し、認証なしで
   assert.deepEqual(await health.json(), { status: "ok", mode: "preview" });
   assert.equal((await worker.fetch(new Request("https://preview.example.com/api/unknown"), env)).status, 404);
 });
+
+test("並行稼働中は新配信先の通常更新を停止し、初回登録と署名付き準備の認証経路は維持する", async () => {
+  const env = { FIREBASE_PROJECT_ID: "beyrate-prod" };
+  const updates = ["/api/preview/static/battle-analysis/batches", "/api/preview/static/tournament-commit",
+    "/api/preview/static/tournament-calculation", "/api/preview/static/players/add", "/api/preview/static/players/display",
+    "/api/preview/static/players/0001/auth", "/api/preview/static/parts", "/api/preview/static/notices",
+    "/api/preview/static/reserve", "/api/preview/static/release"];
+  for (const path of updates) {
+    const request = () => new Request("https://preview.example.com" + path, { method: "POST" });
+    assert.equal((await worker.fetch(request(), env)).status, 409);
+    assert.equal((await worker.fetch(request(), { ...env, STATIC_PLAYER_AUTH_ENABLED: "true" })).status, 401);
+  }
+  const preparation = ["/api/preview/static-migration/official-bootstrap", "/api/preview/static-migration/verify",
+    "/api/preview/static/code-update", "/api/preview/static/code-update/reconcile",
+    "/api/preview/static/writer-secret-update", "/api/preview/static/auth-activation"];
+  for (const path of preparation) {
+    const response = await worker.fetch(new Request("https://preview.example.com" + path, { method: "POST" }), env);
+    assert.equal(response.status, 401);
+  }
+});

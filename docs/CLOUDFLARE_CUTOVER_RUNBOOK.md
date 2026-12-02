@@ -27,6 +27,8 @@ node cloudflare-data/official-bootstrap-cli.mjs verify <output-dir>/report.json
 
 
 対象: PR #24 / feat/cloudflare-data-worker-preview。
+正式Firebaseを運用したままCloudflareを先行配備・初回登録する場合、STATIC_PLAYER_AUTH_ENABLEDを未設定のまま維持する。新Workerの通常更新・公開予約は拒否され、旧Firebaseの書込みは継続する。プレビューは閲覧・管理者読取り・署名付き配備準備に限定し、共有Firestoreへ直接書く旧新画面の更新試験は行わない。正式切替時に旧経路を停止し、最新原本と公開リビジョンを再照合してから認証移行・有効化へ進む。既にDO登録済みなら直接deployを繰り返さず、差分があれば調整・検証する。
+
 現在はコードとモックテスト段階。**下記の書込み操作は、ユーザーが実環境切替を承認し、各段階の停止条件を満たしてから実行する。**
 旧Firebase Hosting版と同一Firebaseプロジェクト（beyrate-prod）を使用するため、認証原本の置換を独立したテスト環境として実行しないこと。
 

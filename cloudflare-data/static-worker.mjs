@@ -28,6 +28,16 @@ export function isStaticWorkerRoute(pathname) {
     || pathname === "/api/preview/static-migration/official-bootstrap";
 }
 
+// 並行稼働中は旧Firebaseを正本とし、静的配信の登録・照合・署名付き運用準備だけを許可します。
+const PREVIEW_PREPARATION_POST_PATHS = new Set([
+  "/api/preview/static-migration/official-bootstrap",
+  "/api/preview/static-migration/verify",
+  "/api/preview/static/code-update",
+  "/api/preview/static/code-update/reconcile",
+  "/api/preview/static/writer-secret-update",
+  "/api/preview/static/auth-activation",
+]);
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
@@ -37,6 +47,14 @@ export default {
     if (!isStaticWorkerRoute(url.pathname)) {
       const retired = url.pathname.startsWith("/api/preview/");
       return respond(request, env, { error: retired ? "旧公開・移行APIは終了しました。" : "APIが見つかりません。" }, retired ? 410 : 404);
+    }
+    // 認証移行の有効化までは通常データの更新と公開予約を拒否します。
+    // 旧Firebase側のRules・Auth・書込み経路は変更しません。
+    const isPreparation = request.method === "POST" && PREVIEW_PREPARATION_POST_PATHS.has(url.pathname);
+    const isRead = request.method === "GET" || request.method === "HEAD";
+    const isPreviewReadOnly = env.STATIC_PLAYER_AUTH_ENABLED !== "true";
+    if (isPreviewReadOnly && !isRead && !isPreparation) {
+      return respond(request, env, { error: "並行稼働中のため、新配信先の更新はまだ有効化されていません。" }, 409);
     }
     try {
       // 一般利用者の対戦投稿だけを処理します。閲覧は静的JSONから直接取得します。
