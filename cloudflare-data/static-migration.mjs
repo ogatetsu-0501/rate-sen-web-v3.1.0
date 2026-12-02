@@ -1,3 +1,4 @@
+import { isInitialStagedHead } from "./initial-staged-source.mjs";
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { activePublicationReservation, activePublicationDomainLocks, readPublicationHead } from "./publication-store.mjs";
 import { validateRatingHistory } from "./rating-history.mjs";
@@ -110,14 +111,15 @@ export async function buildStaticMigrationChanges(candidate, loadSnapshot, publi
 }
 
 /** 一括移行の準備だけを実行します。R2書き込み・デプロイ・DO初期化は行いません。 */
-export async function prepareR2StaticMigration(bucket, expectedRevision, publicKeys, adminKeys, loadPlayers, loadBattles, { targetRevision = expectedRevision } = {}) {
+export async function prepareR2StaticMigration(bucket, expectedRevision, publicKeys, adminKeys, loadPlayers, loadBattles, { targetRevision = expectedRevision, allowInitialStaged = false } = {}) {
   if (targetRevision !== expectedRevision && targetRevision !== expectedRevision + 1) throw new Error("移行先公開番号が不正です。");
   const head = await readPublicationHead(bucket);
   const isPublished = head.status === "published" && head.revision === expectedRevision
     && head.record["published-revision"] === expectedRevision && !!head.candidateKey
     && (head.record["published-candidate-key"] ?? head.candidateKey) === head.candidateKey
     && !activePublicationReservation(head) && !Object.keys(activePublicationDomainLocks(head)).length;
-  if (!isPublished) throw new Error("移行元が確定済みの単一公開版ではありません。");
+  const isInitialStaged = allowInitialStaged && expectedRevision === 1 && targetRevision === 2 && isInitialStagedHead(head);
+  if (!isPublished && !isInitialStaged) throw new Error("移行元が確定済みの単一公開版ではありません。");
   const object = await bucket.get(head.candidateKey);
   if (!object) throw new Error("移行元の確定候補が不足しています。");
   const candidate = await hydrateDomainCandidate(bucket, await object.json());
@@ -156,7 +158,7 @@ export async function prepareR2StaticMigration(bucket, expectedRevision, publicK
   const battleDigest = await migrationDigest(battle);
   if (await migrationDigest(decoded) !== await migrationDigest(battle.batches)) throw new Error("移行後の詳細対戦が一致しません。");
   const sourceDigest = await migrationDigest({
-    revision: expectedRevision, "candidate-key": head.candidateKey,
+    revision: expectedRevision, "source-status": head.status, "candidate-key": head.candidateKey,
     candidate: await migrationDigest(candidate), originals, players: playerDigest, battle: battleDigest,
     "public-key-id": publicKeys["active-key-id"], "admin-key-id": adminKeys["active-key-id"],
   });

@@ -119,7 +119,8 @@ export default {
         const loadMigration = sourceRevision => prepareR2StaticMigration(env.TOURNAMENT_R2, sourceRevision, publicKeys, adminKeys,
           () => loadMigrationPlayers(admin, token, env.FIREBASE_PROJECT_ID),
           () => loadBattleMigrationSources(env.BATTLE_ANALYSIS_R2, publicKeys,
-            () => loadFirestoreMigrationBatches(admin, token, env.FIREBASE_PROJECT_ID)), { targetRevision: sourceRevision + 1 });
+            () => loadFirestoreMigrationBatches(admin, token, env.FIREBASE_PROJECT_ID)), { targetRevision: sourceRevision + 1,
+            allowInitialStaged: isLegacyPublicationFrozen(env) && env.STATIC_MIGRATION_ALLOW_INITIAL_STAGED === "true" });
         if (url.pathname === "/api/preview/static-migration/apply") {
           return respond(request, env, await publishInitialStaticMigration(env, admin, input, loadMigration));
         }

@@ -18,6 +18,10 @@
 
 `node cloudflare-data/cutover-preflight-cli.mjs` を実行する（CLOUDFLARE_ACCOUNT_ID と CLOUDFLARE_API_TOKEN はローカル環境変数）。Cloudflareの固定プレビューWorkerバージョン、R2確定レコード、公開大会一覧・カタログをGETだけで確認する。Secret値・UID・原本は表示しない。status=blockedや終了コード2では書込み工程に進まない。legacy-status=stagedなら未配信候補の確認・旧公開の安全な確定方法を別途検討する。DO導入済みの場合は初回deployを繰り返さない。status=inspectedは点検成功であり、移行許可ではない（DO実状態、Rules、Firestore、Auth、旧書込み停止、全JSONハッシュは別途確認）。Secretの存在は値や権限を証明しない。APIがバインディングの値を返さない場合はフラグを未確認として扱う。
 
+## 未配信の初回staged候補からの例外経路
+
+revision=1、published-revision=0、status=staged、配信チェックポイント・既存公開候補・有効ロックなしの場合だけ利用可能。旧公開APIの配信は行わず、initial-staged-backup-cli.mjs inspect で件数確認、backup <new-encrypted-backup> <backup-key-file> で参照先全原本を暗号化退避する。鍵は32バイト乱数のBase64、Git外で別保管。旧正式Firebaseデータが追加更新されていないことを別途照合する。初回DO配備には STATIC_MIGRATION_FREEZE=true と STATIC_MIGRATION_ALLOW_INITIAL_STAGED=true を明示し、既存配信assetsを保全する。公開済み旧R2データの退避手順とは異なるため、実配備コマンドは現況確認後に個別に決定する。通常の移行CLIを使用すると候補revision 1からStatic Assets revision 2へ移行する。フラグ未設定時、過去に配信された候補、再配信待ち・予約中の候補は拒否する。既存R2原本は変更しない。現時点で実環境のバックアップ・配備は未実施。
+
 ## 1. DO導入前の退避と初回コード配備
 
 初回DO未導入の場合のみ。既にDOが導入済みの場合はこの段階を繰り返さず、現在の配信状態を確認する。

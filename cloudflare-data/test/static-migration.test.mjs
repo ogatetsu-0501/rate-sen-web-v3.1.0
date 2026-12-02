@@ -184,3 +184,28 @@ test("移行元ハッシュは暗号化の乱数に依存せず、初回配信�
   const changed = await prepareR2StaticMigration(bucket, 7, publicKeys, adminKeys, loadPlayers, loadBattles, { targetRevision: 8 });
   assert.notEqual(changed["source-digest"], first["source-digest"]);
 });
+
+test("明示許可した初回staged候補だけを直接移行し、旧原本を変更しない", async () => {
+  const { bucket, objects, master, candidate } = await setup();
+  candidate.revision = 1;
+  const index = JSON.parse(candidate.files[indexPath]);
+  index["publish-revision"] = 1;
+  candidate.files[indexPath] = JSON.stringify(index);
+  objects.set(currentKey, { revision: 1, status: "staged", "candidate-key": candidateKey,
+    "published-revision": 0, "published-candidate-key": null });
+  const before = structuredClone(objects);
+  const loadPlayers = async () => master;
+  const loadBattles = async () => ({ batches: [], counts: { firestore: 0 }, "event-count": 0, "archive-present": {}, "unindexed-count": 0 });
+  const migrate = options => prepareR2StaticMigration(bucket, 1, publicKeys, adminKeys, loadPlayers, loadBattles, options);
+  await assert.rejects(() => migrate({ targetRevision: 2 }), /単一公開版/);
+  const options = { targetRevision: 2, allowInitialStaged: true };
+  const result = await migrate(options);
+  assert.equal(result.prepared.catalog.revision, 2);
+  assert.deepEqual(objects, before);
+  await result.verifySource();
+  objects.get(currentKey)["prepared-version"] = { versionId: "unknown" };
+  await assert.rejects(() => migrate(options), /単一公開版/);
+  delete objects.get(currentKey)["prepared-version"];
+  objects.get(currentKey)["published-revision"] = 1;
+  await assert.rejects(() => migrate(options), /単一公開版/);
+});

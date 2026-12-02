@@ -20,7 +20,8 @@ export function createBootstrapBucket(config, fetcher = fetch) {
   if (!/^[a-f0-9]{32}$/i.test(config?.accountId ?? "") || !config.apiToken) throw new Error("Cloudflare認証設定が不足しています。");
   return { async get(key) {
     const valid = typeof key === "string" && /^preview\/publications\/(?:current\.json|(?:candidates|objects)\/[a-zA-Z0-9_-]+\.json)$/.test(key);
-    if (!valid) throw new Error("移行元R2のキーが不正です。");
+    const isSnapshot = typeof key === "string" && /^preview\/snapshots\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.json$/.test(key);
+    if (!valid && !isSnapshot) throw new Error("移行元R2のキーが不正です。");
     const url = API + "/accounts/" + config.accountId + "/r2/buckets/beyrate-tournament-data/objects/" + key;
     const response = await fetcher(url, { headers: { authorization: "Bearer " + config.apiToken }, redirect: "error", cache: "no-store" });
     if (response.status === 404) return null;
