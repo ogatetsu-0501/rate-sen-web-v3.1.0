@@ -61,6 +61,92 @@ export async function verifyOfficialRegistration(token, report, fetcher = fetch)
   return checked;
 }
 
+// 診断結果には既知の固定メッセージだけを採用し、応答本文・資格情報を出力しません。
+const SAFE_REASONS = new Set([
+  "認証入力が大きすぎます。",
+  "認証入力の形式が不正です。",
+  "管理者ログインIDとパスワードが必要です。",
+  "Firebase認証設定が不正です。",
+  "Firebase認証の応答が不正です。",
+  "Firebase IDトークンが必要です。",
+  "Firebase IDトークンの形式が不正です。",
+  "Firebase署名アルゴリズムが不正です。",
+  "Firebase公開鍵を取得できません。",
+  "Firebase公開鍵が一致しません。",
+  "Firebase IDトークンの署名が不正です。",
+  "Firebase IDトークンの発行元・有効期限が不正です。",
+  "管理者権限の読み取りに失敗しました。",
+  "有効な管理者アカウントではありません。",
+  "スーパー管理者権限が必要です。",
+  "詳細対戦分析の暗号鍵を取得できません。",
+  "詳細対戦分析の暗号鍵が不足しています。",
+  "管理専用鍵の設定が不足しています。",
+  "管理専用鍵または一般用鍵の設定が不正です。",
+  "管理専用鍵と一般用鍵は分離してください。",
+  "管理専用復号鍵が見つかりません。",
+  "管理専用JSONの暗号化形式が不正です。",
+  "初回生成レポートが不正です。",
+  "実配信版と初回生成レポートが一致しません。",
+  "初回配備の固定カタログが設定されていません。",
+  "初回公開状態は既に登録済みです。",
+  "公開制御の設定が不足しています。",
+  "公開状態を更新できません。",
+  "Cloudflareプレビュー用の認証設定が不足しています。",
+  "Cloudflareバージョン操作の応答が不正です。",
+  "単一の配信中Workerバージョンを確認できません。",
+  "静的データの読み取り設定が不足しています。",
+  "確定済み静的JSONを取得できません。",
+  "確定済み静的データ一覧が一致しません。",
+  "静的データ一覧が不正です。",
+  "確定済み静的JSONの内容が一致しません。",
+  "初回配備の必須JSONが不足しています。",
+  "初回大会一覧の公開番号が不正です。",
+  "照合中に配信状態が変更されました。",
+  "Too many subrequests.",
+]);
+
+function safeReason(message) {
+  const isKnown = SAFE_REASONS.has(message)
+    || typeof message === "string" && /^(?:管理者ログイン|Cloudflareバージョン操作)に失敗しました \(HTTP [1-5][0-9]{2}\)。$/.test(message);
+  return isKnown ? message : "詳細非公開のエラーです。";
+}
+
+/** 診断は既存の照合処理を再利用し、WorkerへはGETだけを送信します。 */
+export async function diagnoseOfficialDeployment(report, readCredentials, apiKey, fetcher = fetch) {
+  let stage = "credentials";
+  let httpStatus;
+  let workerReason;
+  let runtimeCode;
+  try {
+    const credentials = await readCredentials();
+    stage = "firebase-sign-in";
+    const token = await signInMigrationAdmin(apiKey, credentials, fetcher);
+    stage = "worker-bootstrap";
+    const checked = await inspectOfficialDeployment(token, report, async (url, options) => {
+      const response = await fetcher(url, options);
+      httpStatus = response.status;
+      if (!response.ok) {
+        const text = await response.clone().text();
+        try {
+          workerReason = safeReason(JSON.parse(text)?.error);
+        } catch {
+          // CloudflareのHTMLエラーは既知の実行制限コードだけ記録します。
+          runtimeCode = /\b1102\b/.test(text) ? "1102" : undefined;
+          workerReason = "JSON以外のエラー応答です。";
+        }
+      }
+      return response;
+    });
+    return checked;
+  } catch (error) {
+    const result = { status: "failed", stage, reason: workerReason ?? safeReason(error?.message) };
+    if (stage === "worker-bootstrap") result["firebase-sign-in"] = "ok";
+    if (httpStatus) result["worker-http-status"] = httpStatus;
+    if (runtimeCode) result["worker-runtime-code"] = runtimeCode;
+    return result;
+  }
+}
+
 async function readJson(path) {
   return JSON.parse((await readFile(path, "utf8")).replace(/^\uFEFF/, ""));
 }
@@ -68,10 +154,16 @@ async function readJson(path) {
 async function main() {
   const [action, reportPath, planPath, keyPath, confirmation] = process.argv.slice(2);
   const args = process.argv.slice(2);
-  const valid = args.every(Boolean) && ((action === "inspect" || action === "verify") && args.length === 2
+  const valid = args.every(Boolean) && ((action === "inspect" || action === "verify" || action === "diagnose") && args.length === 2
     || action === "plan" && args.length === 3 || action === "apply" && args.length === 5);
   if (!valid) throw new Error("初回登録CLIの引数が不正です。");
   const report = await readJson(reportPath);
+  if (action === "diagnose") {
+    const diagnostic = await diagnoseOfficialDeployment(report, () => readMigrationCredentials(process.stdin), process.env.FIREBASE_WEB_API_KEY);
+    console.log(JSON.stringify(diagnostic, null, 2));
+    if (diagnostic.status === "failed") process.exitCode = 1;
+    return;
+  }
   const credentials = await readMigrationCredentials(process.stdin);
   const token = await signInMigrationAdmin(process.env.FIREBASE_WEB_API_KEY, credentials);
   let result;

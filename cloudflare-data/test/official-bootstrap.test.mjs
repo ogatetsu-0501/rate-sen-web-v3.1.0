@@ -6,7 +6,7 @@ import { prepareStaticCatalog } from "../static-data-catalog.mjs";
 import { sealAdminAsset } from "../static-admin-crypto.mjs";
 import { inspectOfficialBootstrap, registerOfficialBootstrap } from "../official-bootstrap.mjs";
 import { OFFICIAL_BOOTSTRAP_CONFIRMATION, officialBootstrapMessage } from "../official-bootstrap-signature.mjs";
-import { applyOfficialRegistration, inspectOfficialDeployment, verifyOfficialRegistration } from "../official-bootstrap-cli.mjs";
+import { applyOfficialRegistration, inspectOfficialDeployment, verifyOfficialRegistration, diagnoseOfficialDeployment } from "../official-bootstrap-cli.mjs";
 
 const active = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };
 const admin = { uid: "super", role: "super-admin" };
@@ -83,4 +83,35 @@ test("ローカル計画と実配信を再照合して署名し、確認失敗�
   assert.equal(posts, 1);
   const checked = { status: "verified", revision: 1, "catalog-digest": report["catalog-digest"], "file-count": report["file-count"] };
   assert.deepEqual(await verifyOfficialRegistration("token", report, async () => Response.json(checked)), checked);
+});
+
+// 実サービスへ接続せず、診断の段階表示と機密情報の非出力を確認します。
+test("初回診断はFirebase認証成功後のGET失敗だけを安全に報告する", async () => {
+  const { report } = await setup();
+  const credentials = async () => ({ "login-id": "sample", password: "secret-password" });
+  let calls = 0;
+  const fetcher = async (_url, options) => {
+    calls++;
+    if (calls === 1) {
+      assert.equal(options.method, "POST");
+      return Response.json({ idToken: "secret-token" });
+    }
+    assert.equal(options.method, "GET");
+    return Response.json({ error: "secret-token secret-password" }, { status: 503 });
+  };
+  assert.deepEqual(await diagnoseOfficialDeployment(report, credentials, "api-key", fetcher), {
+    status: "failed", stage: "worker-bootstrap", reason: "詳細非公開のエラーです。",
+    "firebase-sign-in": "ok", "worker-http-status": 503,
+  });
+  assert.equal(calls, 2);
+  const failed = await diagnoseOfficialDeployment(report, credentials, "api-key", async () => new Response(null, { status: 400 }));
+  assert.deepEqual(failed, { status: "failed", stage: "firebase-sign-in", reason: "管理者ログインに失敗しました (HTTP 400)。" });
+});
+
+test("初回診断は既知の実行制限コードを本文なしで表示する", async () => {
+  const { report } = await setup();
+  const result = await diagnoseOfficialDeployment(report, async () => ({ "login-id": "sample", password: "pass" }), "api-key",
+    async (_url, options) => options.method === "POST" ? Response.json({ idToken: "token" }) : new Response("Error 1102 secret", { status: 500 }));
+  assert.equal(result["worker-runtime-code"], "1102");
+  assert.equal(result.reason, "JSON以外のエラー応答です。");
 });
