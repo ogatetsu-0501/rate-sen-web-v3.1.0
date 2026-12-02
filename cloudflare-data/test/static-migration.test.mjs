@@ -9,6 +9,7 @@ import { prepareStaticCatalog } from "../static-data-catalog.mjs";
 import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
 import { ratingHistoryEventKeys } from "../rating-history.mjs";
 import { toTournamentSnapshot } from "../validate.mjs";
+import { collectInitialStagedSource } from "../initial-staged-backup-cli.mjs";
 
 const fixture = JSON.parse(await readFile(new URL("../fixtures/sample-snapshot.json", import.meta.url), "utf8"));
 const publicKeys = { "active-key-id": "general", keys: { general: Buffer.alloc(32, 1).toString("base64") } };
@@ -208,4 +209,24 @@ test("明示許可した初回staged候補だけを直接移行し、旧原本�
   delete objects.get(currentKey)["prepared-version"];
   objects.get(currentKey)["published-revision"] = 1;
   await assert.rejects(() => migrate(options), /単一公開版/);
+});
+
+test("初回staged候補の退避は参照原本全体を取得し、公開レポートには原本を含めない", async () => {
+  const { bucket, objects, candidate } = await setup();
+  candidate.revision = 1;
+  const index = JSON.parse(candidate.files[indexPath]);
+  index["publish-revision"] = 1;
+  candidate.files[indexPath] = JSON.stringify(index);
+  objects.set(currentKey, { revision: 1, status: "staged", "candidate-key": candidateKey,
+    "published-revision": 0, "published-candidate-key": null });
+  const before = structuredClone(objects);
+  const result = await collectInitialStagedSource(bucket);
+  assert.equal(result.report["tournament-count"], 1);
+  assert.equal(result.report["player-count"], 2);
+  assert.equal(result.report["object-count"], 3);
+  assert.deepEqual(Object.keys(result.source.objects).sort(), [...objects.keys()].sort());
+  assert.ok(!JSON.stringify(result.report).includes(owner.uid));
+  assert.deepEqual(objects, before);
+  objects.delete("preview/snapshots/" + snapshotId + ".json");
+  await assert.rejects(() => collectInitialStagedSource(bucket), /不足/);
 });
