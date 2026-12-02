@@ -31,15 +31,17 @@ export async function assertMigrationSourceCurrent(publicDir, fetcher = fetch) {
   return { "source-files-verified": paths.length };
 }
 
-/** 正式公開サイトからのみ取得します。 */
+/** 正式公開サイトの既知のJSONだけを取得します。 */
 export async function readOfficialPublicJson(path, fetcher = fetch) {
-    // キャッシュ済み応答の再利用を避け、別ホストへの転送を禁止します。
-    const url = new URL(path, SOURCE_URL);
-    url.searchParams.set("migration-check", crypto.randomUUID());
-    const response = await fetcher(url.href, {
-      method: "GET", cache: "no-store", redirect: "error",
-      headers: { "cache-control": "no-cache" },
-    });
-    if (!response.ok) throw new Error("移行元JSONの取得失敗: " + path + " (HTTP " + response.status + ")");
-    return response.json();
+  const valid = path === INDEX_PATH || MASTER_PATHS.includes(path) || /^tournaments\/\d{4}-\d{2}\.json$/.test(path);
+  if (!valid) throw new Error("正式版JSONの取得パスが不正です。");
+  // キャッシュ済み応答の再利用を避け、別ホストへの転送を禁止します。
+  const url = new URL(path, SOURCE_URL);
+  url.searchParams.set("migration-check", crypto.randomUUID());
+  const response = await fetcher(url.href, {
+    method: "GET", cache: "no-store", redirect: "error",
+    headers: { "cache-control": "no-cache" },
+  });
+  if (!response.ok) throw new Error("移行元JSONの取得失敗: " + path + " (HTTP " + response.status + ")");
+  return response.json();
 }

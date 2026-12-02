@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, readFile, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assertMigrationSourceCurrent } from "../initial-migration-source.mjs";
+import { downloadOfficialPublic } from "../official-static-migration-cli.mjs";
+import { assertMigrationSourceCurrent, readOfficialPublicJson } from "../initial-migration-source.mjs";
 
 async function fixture(run) {
   const dir = await mkdtemp(join(tmpdir(), "migration-source-"));
@@ -61,5 +62,31 @@ test("source check rejects an index updated during verification", async () => {
       }
       return Response.json(documents[path]);
     }), /tournaments\/index\.json/);
+  });
+});
+
+test("正式公開JSONを新規フォルダに取得し、全件照合完了時だけレポートを作る", async () => {
+  await fixture(async (dir, documents) => {
+    documents["tournaments/index.json"].version = 1;
+    const output = join(dir, "new");
+    const fetcher = async (url, options) => {
+      const parsed = new URL(url);
+      assert.equal(parsed.origin, "https://beyrate-prod-data.web.app");
+      assert.equal(options.method, "GET");
+      assert.ok(!options.headers.authorization);
+      return Response.json(documents[parsed.pathname.slice("/data/".length)]);
+    };
+    const report = await downloadOfficialPublic(output, fetcher);
+    assert.equal(report["source-files-verified"], 7);
+    assert.deepEqual(JSON.parse(await readFile(join(output, "source-report.json"), "utf8")), report);
+    await assert.rejects(() => downloadOfficialPublic(output, fetcher), { code: "EEXIST" });
+    await assert.rejects(() => readOfficialPublicJson("https://other.invalid/private", fetcher), /パス/);
+    let reads = 0;
+    const changed = join(dir, "changed");
+    await assert.rejects(() => downloadOfficialPublic(changed, async (url, options) => {
+      if (new URL(url).pathname.endsWith("/players.json") && ++reads > 1) return Response.json({ changed: true });
+      return fetcher(url, options);
+    }), /変更/);
+    await assert.rejects(() => access(join(changed, "source-report.json")), { code: "ENOENT" });
   });
 });

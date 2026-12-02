@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { prepareOfficialStaticMigration } from "../official-static-migration.mjs";
+import { openAdminAsset } from "../static-admin-crypto.mjs";
 import { buildInitialMigrationInput } from "../initial-migration.mjs";
 import { buildPreviewPublicCatalog } from "../build-public-files.mjs";
 
@@ -83,4 +85,35 @@ test("initial migration rejects unindexed tournament and missing match result", 
   const missing = fixture();
   delete missing.privateMonths["2026-11"].tournaments.t1.results.m1;
   assert.throws(() => buildInitialMigrationInput(missing), /件数/);
+});
+
+test("正式Firebase版から直接revision 1を生成し、公開レートと匿名原本を保持する", async () => {
+  const source = fixture();
+  source.masters.players.players[0]["public-name"] = "ユーザー001";
+  const input = buildInitialMigrationInput(source);
+  const snapshot = input.snapshots[0];
+  const publicKeys = { "active-key-id": "general", keys: { general: Buffer.alloc(32, 7).toString("base64") } };
+  const adminKeys = { "active-key-id": "admin", keys: { admin: Buffer.alloc(32, 8).toString("base64") } };
+  const files = await buildPreviewPublicCatalog(input.snapshots, publicKeys, input.masters, {
+    revision: 1, "generated-at": snapshot.tournament["created-at"], "rating-state": snapshot["rating-state"], statistics: snapshot.statistics,
+  });
+  const players = input.masters["calculation-players"].map((player, i) => ({
+    ...player, "player-name": i ? "0002" : "非公開の選手名", "is-anonymous": !i, "is-active": true, "is-rating-participant": true,
+    "login-id": "", "firebase-uid": "", "is-login-enabled": true, "updated-at": player["created-at"],
+  }));
+  const battles = { batches: [], counts: { firestore: 0 }, "event-count": 0, "archive-present": {}, "unindexed-count": 0 };
+  const { prepared, report } = await prepareOfficialStaticMigration({ input, files }, players, battles, publicKeys, adminKeys);
+  const read = async path => Buffer.from(await prepared.get(prepared.manifest[path].hash), "base64").toString("utf8");
+  assert.equal(report.revision, 1);
+  assert.equal(report["match-count"], 1);
+  assert.deepEqual(JSON.parse(await read("/data/rating-state.json")), snapshot["rating-state"]);
+  assert.deepEqual(JSON.parse(await read("/data/statistics.json")), source.statistics);
+  const original = await openAdminAsset("/data/admin/players.json", await read("/data/admin/players.json"), adminKeys);
+  assert.equal(original.players[0]["player-name"], "非公開の選手名");
+  assert.ok(!Object.hasOwn(original.players[0], "login-id"));
+  assert.ok(!(await read("/data/players.json")).includes("非公開の選手名"));
+  const tournamentPath = "/data/tournaments/2026-11/t1.json";
+  assert.deepEqual(JSON.parse(await read(tournamentPath))["public-data"], JSON.parse(files[tournamentPath])["public-data"]);
+  await assert.rejects(() => prepareOfficialStaticMigration({ input, files }, players, battles, publicKeys, publicKeys), /分離/);
+  await assert.rejects(() => prepareOfficialStaticMigration({ input, files }, players.slice(1), battles, publicKeys, adminKeys), /一致/);
 });
