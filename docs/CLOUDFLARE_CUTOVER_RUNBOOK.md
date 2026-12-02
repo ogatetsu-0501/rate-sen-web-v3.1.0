@@ -14,6 +14,10 @@
 - CLIはNode 22以上。Firebase Admin SDKはリポジトリ外の管理用ディレクトリにインストール。Cloudflare認証トークン・Firebaseサービスアカウントはローカル管理に限定。
 - スーパー管理者の資格情報を要求するCLIは標準入力に JSON の login-id/password を受け取る。引数、シェル履歴、リポジトリ、ログに平文を書かない。FIREBASE_WEB_API_KEY と必要なときだけ STATIC_CODE_UPDATE_KEY を安全に設定する。HTTP本文を記録するログやプロキシは無効化する。
 
+### 読み取り専用の初回点検
+
+`node cloudflare-data/cutover-preflight-cli.mjs` を実行する（CLOUDFLARE_ACCOUNT_ID と CLOUDFLARE_API_TOKEN はローカル環境変数）。Cloudflareの固定プレビューWorkerバージョン、R2確定レコード、公開大会一覧・カタログをGETだけで確認する。Secret値・UID・原本は表示しない。status=blockedや終了コード2では書込み工程に進まない。legacy-status=stagedなら未配信候補の確認・旧公開の安全な確定方法を別途検討する。DO導入済みの場合は初回deployを繰り返さない。status=inspectedは点検成功であり、移行許可ではない（DO実状態、Rules、Firestore、Auth、旧書込み停止、全JSONハッシュは別途確認）。Secretの存在は値や権限を証明しない。APIがバインディングの値を返さない場合はフラグを未確認として扱う。
+
 ## 1. DO導入前の退避と初回コード配備
 
 初回DO未導入の場合のみ。既にDOが導入済みの場合はこの段階を繰り返さず、現在の配信状態を確認する。
