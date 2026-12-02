@@ -16,13 +16,15 @@ export function validResyncBase(value) {
   const active = value?.["expected-active"];
   return Number.isSafeInteger(value?.["expected-revision"]) && value["expected-revision"] >= 1
     && value["expected-revision"] < Number.MAX_SAFE_INTEGER
-    && UUID.test(active?.versionId ?? "") && UUID.test(active?.deploymentId ?? "")
-    && DIGEST.test(value["catalog-digest"] ?? "");
+    && typeof active?.versionId === "string" && UUID.test(active.versionId)
+    && typeof active?.deploymentId === "string" && UUID.test(active.deploymentId)
+    && typeof value["catalog-digest"] === "string" && DIGEST.test(value["catalog-digest"]);
 }
 
 export function validResyncProof(value) {
-  return validResyncBase(value) && UUID.test(value["update-token"] ?? "")
-    && DIGEST.test(value["source-digest"] ?? "") && DIGEST.test(value["next-catalog-digest"] ?? "")
+  return validResyncBase(value) && typeof value["update-token"] === "string" && UUID.test(value["update-token"])
+    && typeof value["source-digest"] === "string" && DIGEST.test(value["source-digest"])
+    && typeof value["next-catalog-digest"] === "string" && DIGEST.test(value["next-catalog-digest"])
     && Number.isSafeInteger(value["file-count"]) && value["file-count"] >= REQUIRED.length + 2;
 }
 

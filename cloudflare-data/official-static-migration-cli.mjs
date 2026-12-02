@@ -154,6 +154,7 @@ export async function buildOfficialAssets(options, operations) {
     }
     await operations.checkPublic(options.publicDir);
   });
+  const sourceCheckedAt = new Date().toISOString();
   return runMigrationStage("local-assets-write", async () => {
     const output = await createOutput(options.outputDir);
     const assetsDir = join(output, "assets");
@@ -168,7 +169,7 @@ export async function buildOfficialAssets(options, operations) {
     } };
     const local = await preserveStaticCatalog(assets, result.report);
     for (const path of Object.keys(local.catalog.manifest)) await readCatalogAsset(assets, local.catalog, path);
-    result.report["source-checked-at"] = new Date().toISOString();
+    result.report["source-checked-at"] = sourceCheckedAt;
     await writeNew(output, "report.json", JSON.stringify(result.report, null, 2));
     return result.report;
   });

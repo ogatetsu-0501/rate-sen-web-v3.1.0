@@ -50,8 +50,22 @@ function assertFresh(source, after = 0, now = Date.now()) {
   }
 }
 
+/** 暗号化IVの差を業務データの変更件数と誤認しないよう、件数とファイル追加を分けて表示します。 */
+function sourceCounts(changes) {
+  const index = JSON.parse(changes[INDEX_PATH]);
+  return {
+    players: JSON.parse(changes["/data/players.json"]).players.length,
+    tournaments: index.tournaments.length,
+    matches: index.tournaments.reduce((sum, entry) => sum + JSON.parse(changes[entry["asset-path"]])["public-data"].matches.length, 0),
+    parts: JSON.parse(changes["/data/parts.json"]).parts.length,
+    notices: JSON.parse(changes["/data/notices.json"]).notices.length,
+    "battle-batches": JSON.parse(changes["/data/battle-analysis/index.json"]).batches.length,
+  };
+}
+
 /** 初回レポートまたは前回同期の確定照合レポートが現配信版と一致するときだけ、原本差分なしと判定します。 */
 export async function planOfficialResync(token, backup, source, reference, fetcher = fetch, now = Date.now()) {
+  assertFresh(source, 0, now);
   const base = await requestVersionUpdate(token, BASE_PATH, undefined, fetcher);
   if (!validBase(base) || !sameBase(base, { "expected-revision": backup.report.revision, "expected-active": backup.report.active,
     "catalog-digest": backup.report["catalog-digest"] })) throw new Error("現配信版の全件退避が必要です。");
@@ -60,10 +74,13 @@ export async function planOfficialResync(token, backup, source, reference, fetch
     && reference["source-digest"] === source.report["source-digest"];
   const plan = { version: 1, status: isSameSource ? "unchanged" : "planned", ...base,
     "source-digest": source.report["source-digest"], "source-catalog-digest": source.report["catalog-digest"],
-    "planned-at": new Date(now).toISOString(), "update-token": randomUUID() };
+    "planned-at": new Date(now).toISOString(), "update-token": randomUUID(),
+    "current-counts": sourceCounts(backup.changes), "source-counts": sourceCounts(source.changes) };
   if (isSameSource) return { ...plan, "next-catalog-digest": base["catalog-digest"], "file-count": backup.report["file-count"] };
   const { candidate } = await buildCandidate(source, base["expected-revision"] + 1, backup.catalog);
-  return { ...plan, "next-catalog-digest": candidate["catalog-digest"], "file-count": Object.keys(candidate.manifest).length };
+  const added = Object.keys(candidate.catalog.manifest).filter(path => !Object.hasOwn(backup.catalog.manifest, path));
+  return { ...plan, "next-catalog-digest": candidate["catalog-digest"], "file-count": Object.keys(candidate.manifest).length,
+    "added-file-count": added.length };
 }
 
 function assertPlan(plan) {
@@ -72,8 +89,9 @@ function assertPlan(plan) {
 }
 
 function assertReceipt(plan, receipt) {
-  const changed = receipt?.active?.versionId && receipt.active.versionId !== plan["expected-active"].versionId
-    && receipt.active.deploymentId && receipt.active.deploymentId !== plan["expected-active"].deploymentId;
+  const receiptBase = { "expected-revision": receipt?.revision, "expected-active": receipt?.active, "catalog-digest": receipt?.["catalog-digest"] };
+  const changed = validBase(receiptBase) && receipt.active.versionId !== plan["expected-active"].versionId
+    && receipt.active.deploymentId !== plan["expected-active"].deploymentId;
   if (receipt?.status !== "published" || receipt.revision !== plan["expected-revision"] + 1 || !changed
     || receipt["catalog-digest"] !== plan["next-catalog-digest"] || receipt["source-digest"] !== plan["source-digest"]) throw new Error("同期の確定記録が計画と一致しません。");
 }
@@ -152,9 +170,23 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(() => {
-    // 外部応答・ローカルファイルの内容・資格情報を出力しません。
+  main().catch(error => {
+    // 外部応答・ローカルファイルの内容・資格情報を出力しません。既知の固定理由だけを表示します。
+    const reasons = new Set([
+      "同期元または退避レポートが不正です。", "正式版の生成レポートが不正です。", "退避または同期元のファイル数が一致しません。",
+      "初回形式の生成素材ではありません。", "正式データの再照合が古いか不足しています。prepareをやり直してください。",
+      "現配信版の全件退避が必要です。", "同期計画が不正です。", "同期の確定記録が計画と一致しません。",
+      "正式版の更新停止後に同期の確認文字列が必要です。", "計画以降に正式データが変更されています。",
+      "計画以降に配信版が変更されています。", "同期素材が変更されています。", "同期署名鍵の形式が不正です。",
+      "同期候補が上限を超えています。", "同期後に配信版が変更されています。", "同期後の全件照合に失敗しました。",
+      "変更なしの計画は照合のみ実行してください。", "同期による既存ファイルの消失またはヘルス変更を検出しました。",
+      "同期の必須JSONが不足しています。", "同期対象の索引が不正です。", "同期大会の参照が不正です。",
+      "同期詳細対戦の参照が不正です。", "同期JSONと索引が一致しません。", "確定済み静的JSONの内容が一致しません。",
+      "確定済み静的データ一覧が一致しません。",
+    ]);
+    const known = reasons.has(error?.message) || typeof error?.message === "string" && /^コード更新APIに失敗しました \(HTTP [1-5][0-9]{2}\)。$/.test(error.message);
     console.error("正式版再同期を確認できません。apply後は再送せずverify/reconcileを実行してください。");
+    if (known) console.error(error.message);
     process.exitCode = 1;
   });
 }
