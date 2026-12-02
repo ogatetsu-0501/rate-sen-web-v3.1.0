@@ -13,6 +13,57 @@ import { migrationDigest } from "./static-migration-digest.mjs";
 import { preserveStaticCatalog, readCatalogAsset } from "./static-data-catalog.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// 外部SDKの任意メッセージは表示せず、既知の検証理由だけを固定文言で返します。
+const SAFE_REASONS = [
+  ["選手原本の型が不正", "選手原本に想定外の型があります。"],
+  ["選手の文字列項目が不正", "選手原本の文字列項目が不正です。"],
+  ["選手の設定項目が不正", "選手原本の真偽値項目が不正です。"],
+  ["選手原本のIDまたは必須項目が不正", "選手IDまたは必須項目が不正です。"],
+  ["ログイン設定に旧形式または有効状態の欠損", "旧ログイン設定または有効状態の欠損があります。"],
+  ["正式Firestoreの移行前状態が不正", "認証移行状態または一般鍵が不正です。"],
+  ["Firestoreと公開選手マスターが一致しません", "Firestoreと公開選手マスターが一致しません。"],
+  ["選手の公開名・計算属性・確定原本が一致", "選手表示名・計算属性が一致しません。"],
+  ["選手原本が不正", "選手原本が不正です。"],
+  ["移行元が変更されています", "正式公開JSONが変更されています。"],
+  ["移行元JSONの取得失敗", "正式公開JSONの取得に失敗しました。"],
+  ["最新レートと移行済み計算履歴が一致", "最新レートと履歴が一致しません。"],
+  ["計算履歴の最終参加日が一致", "最終参加日が一致しません。"],
+  ["必要な復号鍵がありません", "旧大会の復号鍵が不足しています。"],
+  ["管理専用鍵と一般用鍵は分離", "管理鍵と一般鍵が重複しています。"],
+  ["管理専用鍵または一般用鍵の設定が不正", "暗号鍵の設定が不正です。"],
+  ["詳細対戦アーカイブの一覧応答が不正", "詳細対戦R2の一覧応答形式が不正です。"],
+  ["詳細対戦アーカイブの一覧を取得できません", "詳細対戦R2の一覧取得に失敗しました。"],
+  ["詳細対戦アーカイブの取得に失敗", "詳細対戦R2の原本取得に失敗しました。"],
+  ["詳細対戦の同一投稿IDで内容が一致しません", "詳細対戦の重複原本が不一致です。"],
+  ["準備中に正式Firestoreまたは詳細対戦アーカイブが変更", "取得中に原本が更新されました。"],
+];
+const SAFE_CODES = new Set(["ENOENT", "EEXIST", "EACCES", "EPERM", "MODULE_NOT_FOUND", "ERR_MODULE_NOT_FOUND", 3, 4, 5, 7, 8, 9, 10, 13, 14, 16]);
+
+class MigrationStageError extends Error {
+  constructor(stage, cause) {
+    super("移行工程で停止しました。", { cause });
+    this.stage = stage;
+  }
+}
+
+/** 工程を明示し、内側で判明した失敗箇所を保持します。 */
+export async function runMigrationStage(stage, operation) {
+  try {
+    return await operation();
+  } catch (error) {
+    if (error instanceof MigrationStageError) throw error;
+    throw new MigrationStageError(stage, error);
+  }
+}
+
+export function safeMigrationDiagnostic(error) {
+  const cause = error instanceof MigrationStageError ? error.cause : error;
+  const reason = SAFE_REASONS.find(([prefix]) => typeof cause?.message === "string" && cause.message.startsWith(prefix));
+  const result = { stage: error instanceof MigrationStageError ? error.stage : "arguments-or-download", reason: reason?.[1] ?? "未分類のエラー。工程を確認してください。" };
+  if (SAFE_CODES.has(cause?.code)) result.code = cause.code;
+  return result;
+}
+
 const USAGE = "download <new-public-dir> | prepare <public-dir> <history-json> <admin-keys-json> <service-account-json> <firebase-admin-installed-dir> <new-output-dir>";
 
 async function readJson(path) {
@@ -85,34 +136,39 @@ async function loadOfficialFirestore(db) {
 
 /** 最新の公開データ・Firestore・詳細対戦アーカイブを前後で照合して配信素材だけ作成します。 */
 export async function buildOfficialAssets(options, operations) {
-  await operations.checkPublic(options.publicDir);
-  const history = await readJson(options.historyPath);
-  const adminKeys = await readJson(options.adminKeysPath);
-  const first = await operations.loadFirestore();
-  const verified = await verifyInitialMigration(options.publicDir, history, first.keys, first.players);
-  const battle = await operations.loadBattle(first.keys, async () => first.batches);
-  const result = await prepareOfficialStaticMigration(verified, first.players, battle, first.keys, adminKeys);
-  const latest = await operations.loadFirestore();
-  const latestBattle = await operations.loadBattle(latest.keys, async () => latest.batches);
-  if (await migrationDigest(first) !== await migrationDigest(latest) || !isDeepStrictEqual(battle, latestBattle)) {
-    throw new Error("準備中に正式Firestoreまたは詳細対戦アーカイブが変更されました。");
-  }
-  await operations.checkPublic(options.publicDir);
-  const output = await createOutput(options.outputDir);
-  const assetsDir = join(output, "assets");
-  for (const [path, entry] of Object.entries(result.prepared.manifest)) {
-    const content = Buffer.from(await result.prepared.get(entry.hash), "base64");
-    await writeNew(assetsDir, path.slice(1), content);
-  }
-  await writeNew(assetsDir, "_headers", await readFile(join(ROOT, "cloudflare-data/assets/_headers")));
-  // ディスクへ書いたJSONも全件ハッシュ照合します。
-  const assets = { async fetch(request) {
-    return new Response(await readFile(join(assetsDir, new URL(request.url).pathname.slice(1)), "utf8"));
-  } };
-  const local = await preserveStaticCatalog(assets, result.report);
-  for (const path of Object.keys(local.catalog.manifest)) await readCatalogAsset(assets, local.catalog, path);
-  await writeNew(output, "report.json", JSON.stringify(result.report, null, 2));
-  return result.report;
+  await runMigrationStage("official-public-check", () => operations.checkPublic(options.publicDir));
+  const [history, adminKeys] = await runMigrationStage("local-input", () => Promise.all([
+    readJson(options.historyPath), readJson(options.adminKeysPath),
+  ]));
+  const first = await runMigrationStage("firestore-read", () => operations.loadFirestore());
+  const verified = await runMigrationStage("tournament-rating-validation", () => verifyInitialMigration(options.publicDir, history, first.keys, first.players));
+  const battle = await runMigrationStage("battle-archive-read", () => operations.loadBattle(first.keys, async () => first.batches));
+  const result = await runMigrationStage("static-conversion", () => prepareOfficialStaticMigration(verified, first.players, battle, first.keys, adminKeys));
+  await runMigrationStage("source-recheck", async () => {
+    const latest = await operations.loadFirestore();
+    const latestBattle = await operations.loadBattle(latest.keys, async () => latest.batches);
+    if (await migrationDigest(first) !== await migrationDigest(latest) || !isDeepStrictEqual(battle, latestBattle)) {
+      throw new Error("準備中に正式Firestoreまたは詳細対戦アーカイブが変更されました。");
+    }
+    await operations.checkPublic(options.publicDir);
+  });
+  return runMigrationStage("local-assets-write", async () => {
+    const output = await createOutput(options.outputDir);
+    const assetsDir = join(output, "assets");
+    for (const [path, entry] of Object.entries(result.prepared.manifest)) {
+      const content = Buffer.from(await result.prepared.get(entry.hash), "base64");
+      await writeNew(assetsDir, path.slice(1), content);
+    }
+    await writeNew(assetsDir, "_headers", await readFile(join(ROOT, "cloudflare-data/assets/_headers")));
+    // ディスクへ書いたJSONも全件ハッシュ照合します。
+    const assets = { async fetch(request) {
+      return new Response(await readFile(join(assetsDir, new URL(request.url).pathname.slice(1)), "utf8"));
+    } };
+    const local = await preserveStaticCatalog(assets, result.report);
+    for (const path of Object.keys(local.catalog.manifest)) await readCatalogAsset(assets, local.catalog, path);
+    await writeNew(output, "report.json", JSON.stringify(result.report, null, 2));
+    return result.report;
+  });
 }
 
 async function main() {
@@ -124,11 +180,11 @@ async function main() {
   if (action !== "prepare" || args.length !== 6 || !args.every(Boolean)) throw new Error(USAGE);
   const [publicDir, historyPath, adminKeysPath, serviceAccountPath, sdkDir, outputDir] = args;
   const options = { publicDir, historyPath, adminKeysPath, serviceAccountPath, sdkDir, outputDir };
-  const archive = createOfficialBattleArchive({ accountId: process.env.CLOUDFLARE_ACCOUNT_ID, apiToken: process.env.CLOUDFLARE_API_TOKEN });
-  const report = await withMigrationFirebase(options, db => buildOfficialAssets(options, {
+  const archive = await runMigrationStage("cloudflare-config", () => createOfficialBattleArchive({ accountId: process.env.CLOUDFLARE_ACCOUNT_ID, apiToken: process.env.CLOUDFLARE_API_TOKEN }));
+  const report = await runMigrationStage("firebase-sdk-init", () => withMigrationFirebase(options, db => buildOfficialAssets(options, {
     checkPublic: assertMigrationSourceCurrent, loadFirestore: () => loadOfficialFirestore(db),
     loadBattle: (keys, loadFirestore) => loadBattleMigrationSources(archive, keys, loadFirestore),
-  }));
+  })));
   console.log(JSON.stringify(report, null, 2));
 }
 
@@ -136,10 +192,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   main().catch(error => {
     // SDKの詳細や原本、鍵を出力しない。失敗段階は既知の検証エラーのみ表示する。
     console.error("正式Firebase版の移行準備に失敗しました。クラウド上の原本は変更していません。");
-    const known = ["移行元が変更されています。", "最新レートと移行済み計算履歴が一致しません。", "計算履歴の最終参加日が一致しません。", "正式版の大会一覧が不正です。", "準備中に正式Firestoreまたは詳細対戦アーカイブが変更されました。"];
-    const message = known.find(value => error?.message?.startsWith(value));
-    if (message) console.error(message);
-    console.error(USAGE);
+    console.error(JSON.stringify(safeMigrationDiagnostic(error), null, 2));
+    if (error?.message === USAGE) console.error(USAGE);
     process.exitCode = 1;
   });
 }
