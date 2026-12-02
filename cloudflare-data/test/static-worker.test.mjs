@@ -21,7 +21,7 @@ test("通常運用入口では凍結フラグに関係なく旧公開・再移�
 test("R2のない環境でも新APIと配信照合を維持し、認証なしでは拒否する", async () => {
   const env = { FIREBASE_PROJECT_ID: "beyrate-prod" };
   const paths = ["/api/preview/static/status", "/api/preview/static/players", "/api/preview/static/personal-scope",
-    "/api/preview/static/battle-analysis/batches", "/api/preview/static-migration/verify"];
+    "/api/preview/static/battle-analysis/batches", "/api/preview/static-migration/verify", "/api/preview/static-migration/official-bootstrap"];
   for (const path of paths) {
     assert.ok(isStaticWorkerRoute(path));
     const response = await worker.fetch(new Request("https://preview.example.com" + path), env);

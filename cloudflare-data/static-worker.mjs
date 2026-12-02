@@ -2,6 +2,7 @@ import { assertWorkspaceAdmin, assertEnabledAccount } from "./auth.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "./publication-errors.mjs";
 import { loadAnalysisKeys } from "./battle-analysis-codec.mjs";
 import { verifyInitialStaticMigration } from "./static-initial-publication.mjs";
+import { inspectOfficialBootstrap, registerOfficialBootstrap } from "./official-bootstrap.mjs";
 import { readStaticAdminPlayers, loadStaticPlayerDraft } from "./static-player-master.mjs";
 import { CoordinatorError } from "./static-publication-coordinator.mjs";
 import { corsHeaders, respond, authenticateUser, authenticate, respondWorkerError } from "./worker-http.mjs";
@@ -23,7 +24,8 @@ import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStat
 /** 通常運用で利用するAPIだけを許可します。旧移行経路へフォールバックしません。 */
 export function isStaticWorkerRoute(pathname) {
   return pathname === "/api/health" || pathname.startsWith("/api/preview/static/")
-    || pathname === "/api/preview/static-migration/verify";
+    || pathname === "/api/preview/static-migration/verify"
+    || pathname === "/api/preview/static-migration/official-bootstrap";
 }
 
 export default {
@@ -97,6 +99,15 @@ export default {
         if (new TextEncoder().encode(source).byteLength > 4096) throw new PublicationRequestError("認証設定の入力が大きすぎます。", 413);
         const input = JSON.parse(source);
         return respond(request, env, await changeReservedStaticPlayerAuth(env, revision, admin, keys, id, input));
+      }
+      // ローカルで準備した正式Firebase初回版の登録。既存状態の上書きは不可。
+      if (url.pathname === "/api/preview/static-migration/official-bootstrap" && ["GET", "POST"].includes(request.method)) {
+        assertGlobalPublisher(admin);
+        const keys = loadAdminKeyDocument(env, await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID));
+        if (request.method === "GET") return respond(request, env, await inspectOfficialBootstrap(env, admin, keys));
+        const source = await request.text();
+        if (new TextEncoder().encode(source).byteLength > 4096) throw new PublicationRequestError("初回登録の入力が大きすぎます。", 413);
+        return respond(request, env, await registerOfficialBootstrap(env, admin, JSON.parse(source), keys));
       }
       // R2切離し後も全静的ファイルの照合APIは維持します。
       if (url.pathname === "/api/preview/static-migration/verify" && request.method === "POST") {

@@ -154,6 +154,12 @@ function advance(state, action, input, now) {
 /** トランザクション内では小さな状態の読書きだけを実行し、外部通信は行いません。 */
 export function transitionPublication(state, action, input, now = Date.now()) {
   if (action === "initialize") return initialize(state, input);
+  // 正式Firebaseから直接配備した初回版は未登録の場合だけ確定します。
+  if (action === "initialize-official") {
+    if (state) throw new CoordinatorError("初回公開状態は既に登録済みです。");
+    if (input.revision !== 1 || !DIGEST.test(input["catalog-digest"] ?? "")) throw new CoordinatorError("初回公開状態が不正です。", 400);
+    return initialize(state, input);
+  }
   if (action === "status") return state ?? null;
   if (!state) throw new CoordinatorError("公開状態が初期化されていません。", 503);
   if (action === "reserve") return reserve(state, input, now);
@@ -180,7 +186,7 @@ export class PublicationCoordinator {
     try {
       if (request.method !== "POST") throw new CoordinatorError("内部操作が不正です。", 405);
       const { action, input = {} } = await request.json();
-      const allowed = ["initialize", "status", "status-for-owner", "reserve", "reserve-code", "reserve-auth", "start-auth-commit", "release-auth", "release", "release-reserved", "bind-target", "bind-proposal", "start-upload", "prepare", "begin-activation", "complete"];
+      const allowed = ["initialize", "initialize-official", "status", "status-for-owner", "reserve", "reserve-code", "reserve-auth", "start-auth-commit", "release-auth", "release", "release-reserved", "bind-target", "bind-proposal", "start-upload", "prepare", "begin-activation", "complete"];
       if (!allowed.includes(action)) throw new CoordinatorError("内部操作が不正です。", 400);
       const state = await this.storage.transaction(async txn => {
         const previous = await txn.get(STATE_KEY);

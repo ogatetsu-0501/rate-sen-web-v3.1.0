@@ -386,3 +386,14 @@ test("認証確定の応答喪失後は保護期限まで予約を保持し、�
   assert.throws(() => transitionPublication(nextState, "release-auth", lock, expiry), { status: 409 });
   assert.throws(() => transitionPublication(reserved, "start-auth-commit", lock, reserved.reservation["expires-at"]), { status: 409 });
 });
+
+test("正式Firebase初回登録は同時要求でも1回だけ確定し既存状態を上書きしない", async () => {
+  const { call } = setup();
+  const input = { revision: 1, active: base, "catalog-digest": "a".repeat(64) };
+  await assert.rejects(() => call("initialize-official", { ...input, revision: 2 }), { status: 400 });
+  const results = await Promise.allSettled([call("initialize-official", input), call("initialize-official", input)]);
+  assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+  assert.deepEqual(await call("status"), { ...input, reservation: null });
+  await assert.rejects(() => call("initialize-official", { ...input, active: next }), { status: 409 });
+  assert.deepEqual(await call("status"), { ...input, reservation: null });
+});
