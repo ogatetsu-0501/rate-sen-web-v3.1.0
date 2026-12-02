@@ -1,4 +1,5 @@
 import { decryptJson } from "@shared/crypto";
+import { loadStaticEditableTournaments, loadStaticPublicationStatus } from "./staticPublicationClient";
 import type {
   MatchRecord,
   MonthlyTournamentData,
@@ -316,4 +317,26 @@ export async function loadPublishedWorkspaceData(
     headers.notices,
     async () => keyDocument,
   );
+}
+
+/** Cloudflare確定版の大会を取得し、認可済み原本と公開リビジョンを照合します。 */
+export async function loadConfirmedStaticWorkspace(
+  baseUrl: string,
+  token: string,
+  loadKeys: () => Promise<PrivateDataKeyDocument>,
+): Promise<Extract<InitialPublishedWorkspaceResult, { state: "ready" }>> {
+  const before = await loadStaticPublicationStatus(baseUrl, token);
+  if (before.status !== "published" || before["published-revision"] !== before.revision) {
+    throw new Error("公開状態を照合してください。");
+  }
+  const initial = await loadInitialPublishedWorkspaceData(loadKeys);
+  if (initial.state !== "ready" || initial.data["cloudflare-preview-revision"] !== before.revision) {
+    throw new Error("確定公開版が一致しません。");
+  }
+  const tournaments = await loadStaticEditableTournaments(baseUrl, token, before.revision, initial.data.tournaments);
+  const after = await loadStaticPublicationStatus(baseUrl, token);
+  const isSameRevision = after.status === "published" && after.revision === before.revision
+    && after["published-revision"] === before.revision;
+  if (!isSameRevision) throw new Error("公開版が変更されました。再読み込みしてください。");
+  return { state: "ready", data: { ...initial.data, tournaments } };
 }

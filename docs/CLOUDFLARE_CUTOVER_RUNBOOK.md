@@ -118,6 +118,8 @@ node cloudflare-data/static-auth-activation-cli.mjs status
 
 ## 6. フロント接続と受入確認
 
+並行稼働中のPagesは下記の接続URLを設定し、VITE_STATIC_PLAYER_AUTH_ENABLEDをfalseまたは未設定にする。管理画面は認証後に閲覧専用の確定データ確認・帳票出力だけを起動し、通常の編集コントローラ、下書き復旧、鍵生成を実行しない。公開画面の初回パスワード設定は旧正式サイトへ案内する。旧FirebaseのRules・Auth・書込み経路は変更しない。正式切替と認証有効化を確認した後に両Pagesのフラグをtrueへ変更して再ビルドする。
+
 Cloudflare Pagesのビルド環境にのみ設定する。旧Firebase Hostingのビルド環境と混ぜない。現在の設定値・配信オリジンとCORSを実環境で再確認する。
 
 | 設定 | Cloudflare版の値 |
@@ -127,7 +129,7 @@ Cloudflare Pagesのビルド環境にのみ設定する。旧Firebase Hostingの
 | VITE_BATTLE_ANALYSIS_API_BASE_URL | 同じWorkerオリジン（詳細対戦投稿） |
 | VITE_BATTLE_ANALYSIS_STATIC_BASE_URL | 同じWorkerオリジン（詳細対戦読取） |
 | VITE_STATIC_PERSONAL_API_BASE_URL | 同じWorkerオリジン（個人戦績・統計） |
-| VITE_STATIC_PLAYER_AUTH_ENABLED | true（管理画面） |
+| VITE_STATIC_PLAYER_AUTH_ENABLED | 並行稼働中はfalseまたは未設定、正式切替完了後にtrue（公開・管理両方） |
 
 既存FirebaseのWeb設定は維持。VITE_に管理鍵/専用Auth資格情報/Cloudflare APIトークン/サービスアカウントを入れない。npm run buildと配信先のビルドを確認し、旧フロント・サービスワーカー・キャッシュが旧APIを使わないことを確認。
 受入項目: 匿名名・大会一覧・全順位/レート・レート履歴・統計の全件比較、通常管理者の担当内外の権限、スーパー管理者、共有ID・本人戦績・初回設定・無効化、下書き復元、同時公開、応答喪失、詳細対戦再送。実データを書き換える試験は合成データの隔離環境か明示的に承認された試験対象だけで実施する。負荷・Firestore読み書き・Worker CPU/メモリも測定。

@@ -13,6 +13,7 @@ import {
   buildPersonalRatingHistory,
 } from "./personalStats";
 import { setInitialPasswordForLoginId } from "./initialPassword";
+import { isParallelStaticPreview } from "@shared/staticPreview";
 import type {
   PersonalResultsViewProps,
 } from "./types";
@@ -49,6 +50,7 @@ function ratingChangeText(value: number | null): string {
  * スコアも採用ベイも大会単位のデータから画面上で本人分へ絞り込みます。
  */
 export function PersonalResultsView({ firebaseError, publicData, user }: PersonalResultsViewProps) {
+  const canSetInitialPassword = !isParallelStaticPreview(import.meta.env.VITE_STATIC_PERSONAL_API_BASE_URL, import.meta.env.VITE_STATIC_PLAYER_AUTH_ENABLED);
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [isSigningIn, setIsSigningIn] = useState(false);
@@ -86,7 +88,9 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
       setPassword("");
     } catch {
       setLoginError(
-        "認証できませんでした。IDまたはパスワードを確認してください。パスワード未設定の場合は初回パスワード設定を利用してください。",
+        canSetInitialPassword
+          ? "認証できませんでした。IDまたはパスワードを確認してください。パスワード未設定の場合は初回パスワード設定を利用してください。"
+          : "認証できませんでした。IDまたはパスワードを確認してください。初回設定は正式サイトで行ってください。",
       );
     } finally {
       setIsSigningIn(false);
@@ -96,6 +100,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
   async function handleInitialPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setInitialPasswordError("");
+    if (!canSetInitialPassword) return;
 
     if (initialPassword !== initialPasswordConfirmation) {
       setInitialPasswordError("パスワード確認が一致していません。");
@@ -247,17 +252,19 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
               {!!firebaseError && <p className="form-error">{firebaseError}</p>}
               {!!loginError && <p className="form-error">{loginError}</p>}
               <button className="primary-button" type="submit" disabled={isSigningIn || !loginId || !password}>{isSigningIn ? "ログイン中…" : "ログイン"}</button>
-              <button
-                className="secondary-button"
-                type="button"
-                onClick={() => {
-                  setIsInitialPasswordMode(true);
-                  setLoginError("");
-                  setPassword("");
-                }}
-              >
-                パスワード未設定の方はこちら
-              </button>
+              {canSetInitialPassword ? (
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => {
+                    setIsInitialPasswordMode(true);
+                    setLoginError("");
+                    setPassword("");
+                  }}
+                >
+                  パスワード未設定の方はこちら
+                </button>
+              ) : <p className="login-mode-note">初回パスワード設定は正式サイトで行ってください。</p>}
             </form>
           )}
         </div>

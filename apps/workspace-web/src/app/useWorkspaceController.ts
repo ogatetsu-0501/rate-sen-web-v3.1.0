@@ -35,7 +35,7 @@ import {
 import { deployStaticDataToHosting } from "@workspace/lib/hostingPublisher";
 import { loadStaticPublicationStatus, loadStaticRatingHistory, loadStaticTournamentCalculation,
   commitStaticTournament, publishStaticMaster, reconcileStaticPublication, reserveStaticDraft,
-  releaseStaticReservation, loadStaticEditableTournaments, loadStaticPlayers } from "@workspace/lib/staticPublicationClient";
+  releaseStaticReservation, loadStaticPlayers } from "@workspace/lib/staticPublicationClient";
 import type { StaticTournamentRequest } from "@workspace/features/publish/types";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase";
 
@@ -51,6 +51,7 @@ import {
 } from "@workspace/lib/partsStore";
 import {
   loadInitialPublishedWorkspaceData,
+  loadConfirmedStaticWorkspace,
   loadPublishedRatingState,
   loadPublishedWorkspaceData,
 } from "@workspace/lib/publishedWorkspace";
@@ -146,15 +147,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     const baseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
     const user = getWorkspaceFirebaseClients().auth.currentUser;
     if (!baseUrl || !user || user.uid !== access.uid) throw new Error("管理者ログインを確認してください。");
-    const token = await user.getIdToken();
-    const before = await loadStaticPublicationStatus(baseUrl, token);
-    if (before.status !== "published") throw new Error("公開状態を照合してください。");
-    const initial = await loadInitialPublishedWorkspaceData(ensurePrivateDataKeyDocument);
-    if (initial.state !== "ready" || initial.data["cloudflare-preview-revision"] !== before.revision) throw new Error("確定公開版が一致しません。");
-    const tournaments = await loadStaticEditableTournaments(baseUrl, token, before.revision, initial.data.tournaments);
-    const after = await loadStaticPublicationStatus(baseUrl, token);
-    if (after.status !== "published" || after.revision !== before.revision) throw new Error("公開版が変更されました。再読み込みしてください。");
-    return { state: "ready" as const, data: { ...initial.data, tournaments } };
+    return loadConfirmedStaticWorkspace(baseUrl, await user.getIdToken(), ensurePrivateDataKeyDocument);
   }
 
   /** 固定済み大会下書きの内容と対象revisionを使い、計算・確定へ同一申請を送ります。 */

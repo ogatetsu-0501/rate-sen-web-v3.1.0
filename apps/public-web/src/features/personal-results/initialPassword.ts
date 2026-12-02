@@ -17,6 +17,7 @@ import {
   userIdToEmail,
 } from "../../lib/firebase";
 import { planInitialPasswordLinks } from "./initialPasswordLinkPlan";
+import { isParallelStaticPreview } from "@shared/staticPreview";
 
 const MIN_PASSWORD_LENGTH = 6;
 
@@ -35,6 +36,10 @@ export async function setInitialPasswordForLoginId(
   loginId: string,
   password: string,
 ): Promise<UserCredential> {
+  // 並行稼働中は新サイトから共有Auth・Firestoreを変更しません。
+  if (isParallelStaticPreview(import.meta.env.VITE_STATIC_PERSONAL_API_BASE_URL, import.meta.env.VITE_STATIC_PLAYER_AUTH_ENABLED)) {
+    throw new Error("初回パスワード設定は正式サイトで行ってください。");
+  }
   const normalizedLoginId = loginId.trim();
   if (!normalizedLoginId) {
     throw new Error("ログインIDを入力してください。");
