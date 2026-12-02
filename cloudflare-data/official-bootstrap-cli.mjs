@@ -103,6 +103,7 @@ const SAFE_REASONS = new Set([
   "初回大会一覧の公開番号が不正です。",
   "照合中に配信状態が変更されました。",
   "Too many subrequests.",
+  'Invalid redirect value. Use "follow" or "manual". To use "error", enable the fetch_redirect_error compatibility flag.',
 ]);
 
 function safeReason(message) {

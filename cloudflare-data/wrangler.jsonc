@@ -4,6 +4,8 @@
   "main": "./entry.mjs",
   // WorkerはJavaScript（.mjs）のみで構成するため、tsconfigの明示指定は不要です。
   "compatibility_date": "2026-11-20",
+  // APIトークンを持つ通信でリダイレクトを拒否するFetch標準の動作を有効化します。
+  "compatibility_flags": ["fetch_redirect_error"],
   "workers_dev": true,
   // 認証専用モードは移行完了まで有効にしない。
   // PLAYER_AUTH_WRITER_API_KEY / UID / EMAIL / PASSWORD はWorker Secretで設定する。
