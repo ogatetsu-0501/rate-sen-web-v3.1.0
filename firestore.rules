@@ -400,41 +400,10 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
-    // 大会の戦績とは別の、ログインユーザー専用の詳細対戦分析記録です。
-    // 投稿は追記のみで、本人のUIDと50〜500件のシュート数を検査します。
-    function isValidAnalysisBey(bey) {
-      return bey is map
-        && bey.keys().hasOnly(["parts"])
-        && bey["parts"] is list
-        && bey["parts"].size() >= 2
-        && bey["parts"].size() <= 8;
-    }
-
-    function isValidAnalysisBatch() {
-      return request.resource.data.keys().hasOnly([
-          "version", "owner-id", "left-bey", "right-bey", "events", "created-at"
-        ])
-        && request.resource.data.keys().hasAll([
-          "version", "owner-id", "left-bey", "right-bey", "events", "created-at"
-        ])
-        && request.resource.data.version == 1
-        && request.resource.data["owner-id"] == request.auth.uid
-        && request.resource.data["created-at"] is string
-        && isValidAnalysisBey(request.resource.data["left-bey"])
-        && isValidAnalysisBey(request.resource.data["right-bey"])
-        && request.resource.data.events is list
-        && request.resource.data.events.size() >= 50
-        && request.resource.data.events.size() <= 500
-        && request.resource.data.events[0] is map
-        && request.resource.data.events[0].keys().hasOnly(["side", "finish"])
-        && request.resource.data.events[0].side in ["left", "right"]
-        && request.resource.data.events[0].finish in ["spin", "over", "burst", "extreme"];
-    }
-
+    // 詳細対戦分析の確定先はCloudflare。旧Firestore原本は読取り専用で保管します。
     match /battle-analysis-batches/{batchId} {
       allow read: if isEnabledCurrentAccount();
-      allow create: if isEnabledCurrentAccount() && isValidAnalysisBatch();
-      allow update, delete: if false;
+      allow write: if false;
     }
 
     match /{document=**} {

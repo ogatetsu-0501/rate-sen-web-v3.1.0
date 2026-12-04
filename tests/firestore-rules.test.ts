@@ -620,8 +620,9 @@ describe("Firestore Security Rules", () => {
       keys: {},
     }));
   });
-  it("対戦分析の投稿は有効なログインユーザーが50件以上で行える", async () => {
+  it("旧詳細対戦分析は認証移行状態に関係なく直接書込みを禁止し、既存原本の読取りを維持する", async () => {
     const database = testEnvironment.authenticatedContext(PLAYER_UID).firestore();
+    const admin = testEnvironment.authenticatedContext(CONTROL_UID).firestore();
     const events = Array.from({ length: 50 }, () => ({ side: "left", finish: "spin" }));
     const entry = {
       version: 1,
@@ -632,22 +633,26 @@ describe("Firestore Security Rules", () => {
       "created-at": "2026-11-09T00:00:00.000Z",
     };
 
-    await assertSucceeds(setDoc(doc(database, "battle-analysis-batches", "valid"), entry));
-    // グローリーワルキューレ（ラチェット一体型ブレード）＋通常ビットLRの2パーツを許可します。
-    await assertSucceeds(setDoc(doc(database, "battle-analysis-batches", "integrated"), {
-      ...entry,
-      "right-bey": { parts: ["RaBl-glory", "Bi-LR"] },
-    }));
-    await assertSucceeds(getDoc(doc(database, "battle-analysis-batches", "valid")));
-    await assertFails(setDoc(doc(database, "battle-analysis-batches", "too-short"), {
-      ...entry,
-      events: events.slice(0, 49),
-    }));
-    await assertFails(setDoc(doc(database, "battle-analysis-batches", "spoofed"), {
-      ...entry,
-      "owner-id": OTHER_UID,
-    }));
-    await assertFails(setDoc(doc(database, "battle-analysis-batches", "valid"), entry));
+    // 旧原本の保持を再現し、クライアントからの追加・更新・削除を拒否します。
+    await testEnvironment.withSecurityRulesDisabled(async context => {
+      await setDoc(doc(context.firestore(), "battle-analysis-batches", "existing"), entry);
+    });
+    for (const phase of ["not-migrated", "migration-pending", "active"]) {
+      if (phase !== "not-migrated") {
+        await testEnvironment.withSecurityRulesDisabled(async context => {
+          await setDoc(doc(context.firestore(), "system-config", "player-auth-mode"), {
+            "writer-uid": "writer-uid", phase,
+          });
+        });
+      }
+      const existing = doc(database, "battle-analysis-batches", "existing");
+      await assertSucceeds(getDoc(existing));
+      await assertFails(setDoc(doc(database, "battle-analysis-batches", "new"), entry));
+      await assertFails(setDoc(existing, { ...entry, "created-at": "2026-12-04T00:00:00.000Z" }));
+      await assertFails(deleteDoc(existing));
+      await assertFails(setDoc(doc(admin, "battle-analysis-batches", "admin-new"), { ...entry, "owner-id": CONTROL_UID }));
+      await assertFails(deleteDoc(doc(admin, "battle-analysis-batches", "existing")));
+    }
   });
 
   it("詳細対戦分析の記録は未ログイン・無効アカウントからアクセスできない", async () => {
