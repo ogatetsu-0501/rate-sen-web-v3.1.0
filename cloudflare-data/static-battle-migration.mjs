@@ -141,13 +141,14 @@ async function readV3(bucket, keys) {
 }
 
 /** 全保存先を取得して厳密統合。存在しないアーカイブと空アーカイブを区別します。 */
-export async function loadBattleMigrationSources(bucket, keys, loadFirestore) {
+export async function loadBattleMigrationSources(bucket, keys, loadFirestore, runStage = (_stage, operation) => operation()) {
   if (!bucket) throw new Error("詳細対戦の移行元R2が設定されていません。");
-  const v1 = await readOptionalArchive(bucket, V1, 1, keys);
-  const v2 = await readOptionalArchive(bucket, V2, 2, keys);
-  const v3 = await readV3(bucket, keys);
-  const firestore = await loadFirestore();
-  const merged = mergeMigrationBatches({ "r2-v1": v1.batches, "r2-v2": v2.batches, "r2-v3": v3.batches, firestore });
+  // 読取り・復号・統合の失敗箇所を呼び出し元の安全な診断に伝えます。
+  const v1 = await runStage("r2-v1", () => readOptionalArchive(bucket, V1, 1, keys));
+  const v2 = await runStage("r2-v2", () => readOptionalArchive(bucket, V2, 2, keys));
+  const v3 = await runStage("r2-v3", () => readV3(bucket, keys));
+  const firestore = await runStage("firestore", loadFirestore);
+  const merged = await runStage("merge", () => mergeMigrationBatches({ "r2-v1": v1.batches, "r2-v2": v2.batches, "r2-v3": v3.batches, firestore }));
   return { ...merged, "archive-present": { "r2-v1": v1.present, "r2-v2": v2.present, "r2-v3": v3.present },
     "unindexed-count": v3["unindexed-count"] };
 }

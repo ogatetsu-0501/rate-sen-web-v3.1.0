@@ -20,3 +20,16 @@ test("既知エラーの追加情報も出力せず、固定理由だけを返�
     return true;
   });
 });
+
+test("R2の診断はHTTP状態・安全な通信コード・例外分類だけを公開する", async () => {
+  const error = Object.assign(new Error("詳細対戦アーカイブの通信に失敗しました。 PRIVATE", {
+    cause: new TypeError("SECRET", { cause: Object.assign(new Error("private hostname"), { code: "ENOTFOUND" }) }),
+  }), { archiveOperation: "get" });
+  await assert.rejects(() => runMigrationStage("battle-archive-read/r2-v1", () => { throw error; }), caught => {
+    assert.deepEqual(safeMigrationDiagnostic(caught), {
+      stage: "battle-archive-read/r2-v1", reason: "詳細対戦R2への通信に失敗しました。",
+      operation: "get", "network-code": "ENOTFOUND", "error-type": "TypeError",
+    });
+    return true;
+  });
+});

@@ -56,3 +56,16 @@ test("不正応答・未完了一覧を空扱いせず、原本の欠落を防�
     { success: true, result: Array.from({ length: 200 }, (_, i) => ({ key: prefix + i + ".json" })) },
   ]) await assert.rejects(() => listResponse(body), /一覧応答が不正/);
 });
+
+// APIの失敗本文やトークンを表示せず、HTTPステータスと操作だけを保持します。
+test("アーカイブのHTTPエラー・通信エラー・JSON解析エラーを区別する", async () => {
+  const key = "data/battle-analysis/batches.json";
+  const denied = createOfficialBattleArchive(config, async () => new Response("secret response", { status: 403 }));
+  await assert.rejects(() => denied.get(key), { archiveOperation: "get", httpStatus: 403 });
+  await assert.rejects(() => denied.list({ prefix }), { archiveOperation: "list", httpStatus: 403 });
+  const disconnected = createOfficialBattleArchive(config, async () => { throw new TypeError("private header"); });
+  await assert.rejects(() => disconnected.get(key), { archiveOperation: "get", message: "詳細対戦アーカイブの通信に失敗しました。" });
+  const invalid = createOfficialBattleArchive(config, async () => new Response("secret non-JSON"));
+  const object = await invalid.get(key);
+  await assert.rejects(() => object.json(), { archiveOperation: "get", httpStatus: 200, message: "詳細対戦アーカイブのJSON解析に失敗しました。" });
+});

@@ -39,6 +39,23 @@ const SAFE_REASONS = [
   ["詳細対戦アーカイブの一覧を取得できません", "詳細対戦R2の一覧取得に失敗しました。"],
   ["詳細対戦アーカイブの取得に失敗", "詳細対戦R2の原本取得に失敗しました。"],
   ["詳細対戦の同一投稿IDで内容が一致しません", "詳細対戦の重複原本が不一致です。"],
+  ["詳細対戦アーカイブの通信に失敗", "詳細対戦R2への通信に失敗しました。"],
+  ["詳細対戦アーカイブのJSON解析に失敗", "詳細対戦R2の応答をJSONとして解析できません。"],
+  ["詳細対戦アーカイブのバージョンが不正", "詳細対戦アーカイブのバージョンが不正です。"],
+  ["旧詳細対戦アーカイブが不正", "旧詳細対戦アーカイブの復号後の形式が不正です。"],
+  ["詳細対戦v2アーカイブが不正", "詳細対戦v2アーカイブの形式が不正です。"],
+  ["詳細対戦v2の投稿参照が不正", "詳細対戦v2の投稿参照が不正です。"],
+  ["詳細対戦v2の投稿参照が一致しません", "詳細対戦v2の投稿IDまたは日時が一致しません。"],
+  ["詳細対戦v3一覧が不正", "詳細対戦v3一覧が不正です。"],
+  ["詳細対戦v3の原本が不足", "詳細対戦v3の原本が不足しています。"],
+  ["詳細対戦v3の原本パスが不正", "詳細対戦v3の原本パスが不正です。"],
+  ["詳細対戦v3の取得位置が不正", "詳細対戦v3のページ取得位置が不正です。"],
+  ["詳細対戦投稿の形式または所有者が不正", "詳細対戦投稿の必須項目・型・所有者・シュート数・決まり手のいずれかが不正です。"],
+  ["同一移行元で投稿IDが重複", "同一移行元で投稿IDが重複しています。"],
+  ["詳細対戦の移行元が不正", "詳細対戦の移行元が不正です。"],
+  ["詳細対戦分析の暗号鍵が不正", "詳細対戦の復号鍵が不足または不正です。"],
+  ["詳細対戦原本を検証できません", "詳細対戦v3原本の復号または検証に失敗しました。"],
+  ["暗号化形式が不正", "詳細対戦の暗号化形式が不正です。"],
   ["準備中に正式Firestoreまたは詳細対戦アーカイブが変更", "取得中に原本が更新されました。"],
 ];
 const SAFE_CODES = new Set(["ENOENT", "EEXIST", "EACCES", "EPERM", "MODULE_NOT_FOUND", "ERR_MODULE_NOT_FOUND", 3, 4, 5, 7, 8, 9, 10, 13, 14, 16]);
@@ -60,11 +77,22 @@ export async function runMigrationStage(stage, operation) {
   }
 }
 
+const SAFE_ERROR_NAMES = new Set(["TypeError", "SyntaxError", "OperationError", "DataError", "InvalidCharacterError", "EncodingError", "AbortError", "TimeoutError"]);
+const SAFE_NETWORK_CODES = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT", "UND_ERR_SOCKET", "ERR_INVALID_CHAR", "CERT_HAS_EXPIRED", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "SELF_SIGNED_CERT_IN_CHAIN", "DEPTH_ZERO_SELF_SIGNED_CERT"]);
+
 export function safeMigrationDiagnostic(error) {
   const cause = error instanceof MigrationStageError ? error.cause : error;
   const reason = SAFE_REASONS.find(([prefix]) => typeof cause?.message === "string" && cause.message.startsWith(prefix));
   const result = { stage: error instanceof MigrationStageError ? error.stage : "arguments-or-download", reason: reason?.[1] ?? "未分類のエラー。工程を確認してください。" };
   if (SAFE_CODES.has(cause?.code)) result.code = cause.code;
+  // 外部のメッセージ・URL・トークン・原本は出さず、列挙済み分類だけを返します。
+  if (["get", "list"].includes(cause?.archiveOperation)) result.operation = cause.archiveOperation;
+  if (Number.isInteger(cause?.httpStatus) && cause.httpStatus >= 100 && cause.httpStatus <= 599) result["http-status"] = cause.httpStatus;
+  const nested = cause?.cause;
+  const networkCode = [cause?.code, nested?.code, nested?.cause?.code].find(code => SAFE_NETWORK_CODES.has(code));
+  if (networkCode) result["network-code"] = networkCode;
+  const errorName = [cause?.name, nested?.name].find(name => SAFE_ERROR_NAMES.has(name));
+  if (errorName) result["error-type"] = errorName;
   return result;
 }
 
@@ -187,7 +215,7 @@ async function main() {
   const archive = await runMigrationStage("cloudflare-config", () => createOfficialBattleArchive({ accountId: process.env.CLOUDFLARE_ACCOUNT_ID, apiToken: process.env.CLOUDFLARE_API_TOKEN }));
   const report = await runMigrationStage("firebase-sdk-init", () => withMigrationFirebase(options, db => buildOfficialAssets(options, {
     checkPublic: assertMigrationSourceCurrent, loadFirestore: () => loadOfficialFirestore(db),
-    loadBattle: (keys, loadFirestore) => loadBattleMigrationSources(archive, keys, loadFirestore),
+    loadBattle: (keys, loadFirestore) => loadBattleMigrationSources(archive, keys, loadFirestore, (stage, operation) => runMigrationStage("battle-archive-read/" + stage, operation)),
   })));
   console.log(JSON.stringify(report, null, 2));
 }

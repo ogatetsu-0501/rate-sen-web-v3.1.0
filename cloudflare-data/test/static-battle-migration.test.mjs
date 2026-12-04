@@ -111,3 +111,12 @@ test("Firestoreはスーパー管理者限定で全ページ読み取り、書�
   assert.deepEqual(await loadFirestoreMigrationBatches({ uid: "super", role: "super-admin" }, "token", "test", fetcher), [batch("a"), batch("b")]);
   assert.equal(calls, 2);
 });
+
+test("移行元ごとの読み取り・復号・統合を固定工程で実行する", async () => {
+  const stages = [];
+  await loadBattleMigrationSources(mockBucket(new Map()), keys, async () => [], async (stage, operation) => {
+    stages.push(stage);
+    return operation();
+  });
+  assert.deepEqual(stages, ["r2-v1", "r2-v2", "r2-v3", "firestore", "merge"]);
+});
