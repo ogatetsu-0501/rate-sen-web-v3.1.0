@@ -41,7 +41,9 @@ export async function inspectStaticAuthActivation(env, admin, operations = DEFAU
     }
     // pending中に原本登録一覧が読めてしまう場合は、Rulesの適用不足として再開を禁止。
     const name = "projects/" + env.FIREBASE_PROJECT_ID + "/databases/(default)/documents/system-config/player-auth-registry";
-    const registry = await operations.fetcher("https://firestore.googleapis.com/v1/" + name, {
+    // グローバルfetchをoperationsのメソッドとして呼ぶとWorkersでIllegal invocationになるため、単独の関数として呼び出します。
+    const { fetcher } = operations;
+    const registry = await fetcher("https://firestore.googleapis.com/v1/" + name, {
       headers: { authorization: "Bearer " + writer.token }, redirect: "error", cache: "no-store",
     });
     if (pending ? registry.status !== 403 : !registry.ok) throw new PublicationRequestError("認証原本の読み取り権限が一致しません。", 409);

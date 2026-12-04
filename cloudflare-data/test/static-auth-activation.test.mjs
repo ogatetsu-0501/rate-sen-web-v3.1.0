@@ -42,6 +42,8 @@ async function setup() {
         Object.entries(mode).map(([field, value]) => [field, field === "revision" ? { integerValue: String(value) } : { stringValue: value }])) };
     },
     async fetcher(url, options) {
+      // Workersのグローバルfetchと同様に、operationsをthisにした呼び出しを拒否します。
+      assert.equal(this, undefined);
       assert.equal(url, "https://firestore.googleapis.com/v1/" + name);
       assert.equal(options.headers.authorization, "Bearer private-token");
       calls.push("registry");
