@@ -9,13 +9,15 @@ import { saveMigrationBackup, decryptMigrationBackup, readBackupKey } from "../p
 import { parseApplyArguments } from "../player-auth-migration-apply-cli.mjs";
 
 const date = "2026-11-01T00:00:00Z";
-async function setup() {
+async function setup(hasLegacyMissingLoginEnabled = false) {
   const data = { "management-id": "0001", "player-name": "匿名者の元の名前", "created-by-uid": "owner",
     "login-id": "example", "firebase-uid": "uid", "is-login-enabled": true, "is-active": true,
     "is-anonymous": true, "is-rating-participant": true, "created-at": date, "updated-at": date };
   const source = { players: [{ id: "0001", data, "update-time": "1:2" }],
     accounts: [{ id: "uid", data: { "player-id": "0001", enabled: true, "updated-at": date }, "update-time": "2:3" }], mode: null };
+  // 旧形式を再現する場合も、確定表示原本は変更しません。
   const staticPlayers = [structuredClone(data)];
+  if (hasLegacyMissingLoginEnabled) delete data["is-login-enabled"];
   const authUsers = [{ uid: "uid", email: "example@rate-sen.invalid", disabled: false }];
   const { report } = await planPlayerAuthMigration({ ...source, staticPlayers, authUsers, revision: 7 });
   const options = { staticPlayers, revision: 7, writerUid: "writer", confirmation: MIGRATION_CONFIRMATION,
@@ -65,6 +67,17 @@ test("バックアップ完了後にだけ置換し、照合後も認証更新�
   assert.deepEqual(state.current.registry, { "player-ids": ["0001"], "last-added-id": "" });
   assert.equal(Object.hasOwn(state.current.players[0].data, "player-name"), false);
   assert.equal(state.current.players[0].data["firebase-uid"], "uid");
+  assert.equal(result.status, "verified-pending-activation");
+});
+
+// 実移行では欠損を含む旧原本を退避し、変換先だけに明示値を保存します。
+test("旧形式の欠損を含む原本を退避し、認証専用レコードだけ補完する", async () => {
+  const { source, state, options, operations } = await setup(true);
+  const result = await applyPlayerAuthMigration(options, operations);
+  assert.deepEqual(state.backup.source.players, source.players);
+  assert.ok(!Object.hasOwn(state.backup.source.players[0].data, "is-login-enabled"));
+  assert.equal(state.current.players[0].data["is-login-enabled"], true);
+  assert.deepEqual(state.current.accounts, source.accounts);
   assert.equal(result.status, "verified-pending-activation");
 });
 

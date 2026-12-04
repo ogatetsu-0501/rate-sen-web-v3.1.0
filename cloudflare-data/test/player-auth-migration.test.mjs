@@ -57,12 +57,45 @@ test("未公開選手・表示不一致・所有者不一致・未知フィー�
     input => { input.staticPlayers[0]["created-by-uid"] = "other"; },
     input => { input.players[0].data.secret = "unknown"; },
     input => { input.players[0].data["publication-draft-token"] = "draft"; },
-    input => { delete input.players[0].data["is-login-enabled"]; },
+    input => { delete input.players[0].data["login-id"]; },
+    input => { input.players[0].data["is-login-enabled"] = null; },
+    input => { input.players[0].data["is-login-enabled"] = "true"; },
     input => { input.players[0].data["user-id"] = "other"; },
   ]) {
     const input = source();
     modify(input);
     await assert.rejects(() => planPlayerAuthMigration(input));
+  }
+});
+
+// 旧形式の欠損は原本を変更せず補完し、曖昧な状態と認証矛盾は拒否します。
+test("有効選手のログイン有効設定の欠損だけを補完する", async () => {
+  const input = source();
+  const original = await planPlayerAuthMigration(input);
+  delete input.players[0].data["is-login-enabled"];
+  const before = structuredClone(input);
+  const result = await planPlayerAuthMigration(input);
+  assert.deepEqual(input, before);
+  assert.deepEqual(result.records, original.records);
+  assert.notEqual(result.report["source-digest"], original.report["source-digest"]);
+  assert.equal(result.report["target-digest"], original.report["target-digest"]);
+  assert.equal(result.records[1]["is-login-enabled"], false);
+
+  // 補完後もアカウントとAuthの整合性を必ず照合します。
+  input.accounts[0].data.enabled = false;
+  await assert.rejects(() => planPlayerAuthMigration(input), /代表選手または有効状態/);
+  input.accounts[0].data.enabled = true;
+  input.authUsers[0].disabled = true;
+  await assert.rejects(() => planPlayerAuthMigration(input), /Firebase AuthのUID/);
+});
+
+test("有効状態が明示されていない選手のログイン設定欠損は拒否する", async () => {
+  for (const active of [false, undefined, null, "true"]) {
+    const input = source();
+    delete input.players[0].data["is-login-enabled"];
+    if (active === undefined) delete input.players[0].data["is-active"];
+    else input.players[0].data["is-active"] = active;
+    await assert.rejects(() => planPlayerAuthMigration(input), /ログイン設定に旧形式または欠損/);
   }
 });
 

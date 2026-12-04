@@ -32,13 +32,17 @@ function normalizeSource(id, data) {
   const legacyId = data["user-id"] ?? "";
   const owner = data["created-by-uid"];
   const hasLogin = !!loginId || !!uid || !!legacyId;
+  // 旧管理画面とRulesの両方でログイン有効となる、明示的な有効選手の欠損だけ補完します。
+  const canRestoreLoginEnabled = !Object.hasOwn(data, "is-login-enabled")
+    && typeof data["is-active"] === "boolean" && data["is-active"];
+  const validLoginEnabled = typeof data["is-login-enabled"] === "boolean" || canRestoreLoginEnabled;
   const validAuth = typeof loginId === "string" && loginId.length <= 128 && typeof uid === "string"
     && typeof legacyId === "string" && (!legacyId || legacyId === loginId)
     && (!Object.hasOwn(data, "login-id") || typeof data["login-id"] === "string")
     && (!Object.hasOwn(data, "firebase-uid") || typeof data["firebase-uid"] === "string")
     && (!Object.hasOwn(data, "user-id") || typeof data["user-id"] === "string")
     && (!Object.hasOwn(data, "created-by-uid") || typeof owner === "string")
-    && (!hasLogin || (Object.hasOwn(data, "login-id") && typeof data["is-login-enabled"] === "boolean"));
+    && (!hasLogin || (Object.hasOwn(data, "login-id") && validLoginEnabled));
   if (!validAuth) throw new Error("ログイン設定に旧形式または欠損があります。");
   const validDisplay = data["management-id"] === id && typeof data["player-name"] === "string"
     && !!data["player-name"].trim() && validDate(data["created-at"]) && validDate(data["updated-at"])
@@ -46,7 +50,7 @@ function normalizeSource(id, data) {
       !Object.hasOwn(data, key) || typeof data[key] === "boolean");
   if (!validDisplay) throw new Error("選手原本の必須項目が不正です。");
 
-  // 既存移行の表示属性の既定値を維持。ログイン発行済み選手の欠損は補完しません。
+  // 既存の既定値で正規化し、明示的な無効設定は維持します。原本自体は変更しません。
   const active = data["is-active"] ?? true;
   const normalized = {
     "management-id": id, "player-name": data["player-name"], "is-anonymous": data["is-anonymous"] ?? false,
