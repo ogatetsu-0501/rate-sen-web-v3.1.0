@@ -4,7 +4,11 @@ import type {
   PublicStatisticsData,
   RatingState,
   StatisticsTopNSettings,
+  BuildStatisticsFromInputsRequest,
+  BuildBrowserStatisticsRequest,
+  BrowserStatisticsResult,
 } from "@shared/types";
+import type { PublicationAssetsInput, PublicationAssetsResult } from "@shared/publication-assets";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 import type {
   WorkspaceCalculationRequest,
@@ -18,9 +22,21 @@ import type {
 async function calculateWithoutWorker(
   request: WorkspaceCalculationRequest,
 ): Promise<WorkspaceCalculationResponse> {
+  if (request.type === "build-publication-assets") {
+    const { buildPublicationAssets } = await import("@shared/publication-assets");
+    return { type: "publication-assets-built", data: await buildPublicationAssets(request.data) };
+  }
   if (request.type === "recalculate-workspace") {
     const { recalculateWorkspaceData } = await import("./ratingWorkspace");
     return { type: "workspace-recalculated", data: recalculateWorkspaceData(request.data) };
+  }
+  if (request.type === "build-browser-statistics") {
+    const { buildBrowserStatistics } = await import("@core/statistics");
+    return { type: "browser-statistics-built", data: buildBrowserStatistics(request.data) };
+  }
+  if (request.type === "generate-statistics-from-inputs") {
+    const { buildStatisticsFromInputs } = await import("@core/statistics");
+    return { type: "statistics-generated", data: buildStatisticsFromInputs(request.data) };
   }
   if (request.type === "generate-statistics") {
     const { buildPublicStatisticsData } = await import("@core/statistics");
@@ -146,4 +162,27 @@ export async function calculateRatingFallbackInWorker(
     throw new Error("レート計算の応答形式が不正です。");
   }
   return result["current-states"];
+}
+
+/** 公開JSONの暗号化とハッシュ生成を管理者ブラウザのWorkerで実行します。 */
+export async function buildPublicationAssetsInWorker(data: PublicationAssetsInput): Promise<PublicationAssetsResult> {
+  const result = await executeWorkspaceWorker({ type: "build-publication-assets", data });
+  if (result.type !== "publication-assets-built") throw new Error("公開ファイル生成の応答形式が不正です。");
+  return result.data;
+}
+
+
+/** 保存済み大会別入力から、従来と同じ統計をバックグラウンドで構築します。 */
+export async function generateStatisticsFromInputsInWorker(data: BuildStatisticsFromInputsRequest): Promise<PublicStatisticsData> {
+  const result = await executeWorkspaceWorker({ type: "generate-statistics-from-inputs", data });
+  if (result.type !== "statistics-generated") throw new Error("統計計算の応答形式が不正です。");
+  return result.data;
+}
+
+
+/** 大会別入力の抽出・公開統計の生成を同じ端末Workerで行います。 */
+export async function buildBrowserStatisticsInWorker(data: BuildBrowserStatisticsRequest): Promise<BrowserStatisticsResult> {
+  const result = await executeWorkspaceWorker({ type: "build-browser-statistics", data });
+  if (result.type !== "browser-statistics-built") throw new Error("統計計算の応答形式が不正です。");
+  return result.data;
 }

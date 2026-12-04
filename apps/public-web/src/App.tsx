@@ -172,6 +172,7 @@ export default function App() {
               parts: publicData.parts,
               ranking: publicData.ranking,
               tournaments: publicData.tournaments.tournaments,
+              revision: publicData.tournaments["publish-revision"],
               playerNames,
             } : null}
           />

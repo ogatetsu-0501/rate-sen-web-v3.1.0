@@ -39,7 +39,15 @@ function normalizeStoredWorkspace(stored: Partial<WorkspaceData>): WorkspaceData
   if (hasInvalidCollections) {
     throw new Error("端末内の大会下書きが破損しています。保存値は変更していません。");
   }
+  const revision = stored["cloudflare-preview-revision"];
+  const isValidRevision = typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 0;
+  const history = stored["rating-replay-history"];
+  if (history && (history.version !== 1 || !Array.isArray(history.checkpoints) || !Array.isArray(history.resets))) {
+    throw new Error("保存済みレート計算履歴が破損しています。");
+  }
   return {
+    "rating-replay-history": history,
+    ...(isValidRevision ? { "cloudflare-preview-revision": revision } : {}),
     players: stored.players as WorkspaceData["players"],
     tournaments: stored.tournaments as WorkspaceData["tournaments"],
     notices: stored.notices ?? [],

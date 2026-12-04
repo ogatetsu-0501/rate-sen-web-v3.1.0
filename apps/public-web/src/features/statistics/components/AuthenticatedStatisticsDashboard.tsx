@@ -23,6 +23,7 @@ interface AuthenticatedStatisticsDashboardProps {
   parts: PartsData;
   ranking: DerivedRankingEntry[];
   tournaments: PublicTournamentIndexEntry[];
+  revision?: number;
   playerNames: ReadonlyMap<string, string>;
 }
 
@@ -169,6 +170,7 @@ export function AuthenticatedStatisticsDashboard({
   parts,
   ranking,
   tournaments,
+  revision,
   playerNames,
 }: AuthenticatedStatisticsDashboardProps) {
   const {
@@ -179,7 +181,7 @@ export function AuthenticatedStatisticsDashboard({
     isAdmin,
     isLoading,
     loadError,
-  } = useAuthenticatedStatisticsData(user, tournaments);
+  } = useAuthenticatedStatisticsData(user, tournaments, revision);
 
   const [rangeMin, setRangeMin] = useState(DEFAULT_RANGE_MIN);
   const [rangeMax, setRangeMax] = useState(DEFAULT_RANGE_MAX);

@@ -7,7 +7,8 @@ interface PartsViewProps {
   isDirty: boolean;
   isBusy: boolean;
   usedPartIds: Set<string>;
-  onSaveDraft: (partsData: PartsData) => void;
+  onSaveDraft: (partsData: PartsData, shouldPublish?: boolean) => void | Promise<void>;
+  integrated?: boolean;
 }
 
 const NEW_CATEGORY_VALUE = "__new__";
@@ -19,6 +20,7 @@ export function PartsView({
   isBusy,
   usedPartIds,
   onSaveDraft,
+  integrated = false,
 }: PartsViewProps) {
   const [draft, setDraft] = useState(partsData);
   const [selectedTypeId, setSelectedTypeId] = useState(partsData.categories.at(0)?.["type-id"] ?? NEW_CATEGORY_VALUE);
@@ -136,7 +138,8 @@ export function PartsView({
   }
 
 
-  function saveDraft() {
+  // 一時保存と公開で同じ入力検証を使用します。
+  async function saveDraft(shouldPublish = false) {
     setError("");
     const hasBlankPartName = draft.parts.some((part) => !part.name.trim());
     if (hasBlankPartName) {
@@ -157,10 +160,14 @@ export function PartsView({
       setError("同じ種類に同じパーツ名を複数登録できません。");
       return;
     }
-    onSaveDraft({
-      ...draft,
-      parts: draft.parts.map((part) => ({ ...part, name: part.name.trim() })),
-    });
+    try {
+      await onSaveDraft({
+        ...draft,
+        parts: draft.parts.map((part) => ({ ...part, name: part.name.trim() })),
+      }, shouldPublish);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "パーツ情報を保存できませんでした。");
+    }
   }
 
   return (
@@ -235,9 +242,12 @@ export function PartsView({
       <div className="editor-card">
         <div className="section-heading">
           <h3>パーツ一覧</h3>
-          <button className="primary-action" type="button" disabled={isBusy} onClick={saveDraft}>
-            変更を保存
-          </button>
+          <div className="player-editor-actions">
+            <button className={integrated ? "secondary-action" : "primary-action"} type="button" disabled={isBusy} onClick={() => void saveDraft()}>
+              {integrated ? "一時保存" : "変更を保存"}
+            </button>
+            {integrated && <button className="primary-action" type="button" disabled={isBusy} onClick={() => void saveDraft(true)}>公開</button>}
+          </div>
         </div>
         <div className="parts-table-scroll">
           <table className="parts-table">

@@ -221,3 +221,77 @@ describe("公開済み大会の完全復元", () => {
       .rejects.toThrow("network down");
   });
 });
+
+describe("Cloudflare大会別JSONの復元", () => {
+  it("v2の大会別暗号文から管理者・試合結果まで完全に復元する", async () => {
+    // 移行後も管理者UIDは平文ではなく暗号文にだけ保持します。
+    const original = tournament();
+    const publicData = {
+      ...original,
+      "created-by-uid": undefined,
+      "owner-uid": undefined,
+      "manager-uids": undefined,
+      matches: [{
+        "match-id": "match-1",
+        "player-1-id": "p1",
+        "player-2-id": "p2",
+        phase: "qualifying",
+        group: "A",
+        round: "予選総当たり",
+        "match-order": 1,
+        "is-forfeit": false,
+      }],
+      ratings: [],
+    };
+    const assetPath = "/data/tournaments/2026-11/sample.json";
+    stubPublishedFiles({
+      "/data/tournaments/index.json": {
+        ...index,
+        version: 2,
+        tournaments: [{ ...index.tournaments[0], "asset-path": assetPath }],
+      },
+      "/data/rating-state.json": ratings,
+      [assetPath]: {
+        version: 2,
+        "tournament-id": "sample",
+        "tournament-name": original["tournament-name"],
+        "held-on": original["held-on"],
+        revision: 2,
+        "public-data": publicData,
+        "private-data": {
+          "key-id": "test-key",
+          iv: "test-iv",
+          ciphertext: JSON.stringify({
+            results: { "match-1": [4, 1] },
+            "bey-entries": {},
+            "created-by-uid": original["created-by-uid"],
+            "owner-uid": original["owner-uid"],
+            "manager-uids": original["manager-uids"],
+          }),
+        },
+      },
+    });
+
+    const restored = await loadPublishedWorkspaceData(keyDocument);
+    expect(restored.tournaments).toHaveLength(1);
+    expect(restored.tournaments[0].tournament["owner-uid"]).toBe("lead-manager");
+    expect(restored.tournaments[0].tournament["manager-uids"]).toEqual(["co-host-a", "co-host-b"]);
+    expect(restored.tournaments[0].matches[0]["player-1-score"]).toBe(4);
+    expect(restored.tournaments[0].matches[0]["player-2-score"]).toBe(1);
+  });
+
+  it("v2の不正な大会パスは通信する前に拒否する", async () => {
+    // 外部URLをasset-pathに紛れ込ませてもデータを取りに行きません。
+    const fetchMock = stubPublishedFiles({
+      "/data/tournaments/index.json": {
+        ...index,
+        version: 2,
+        tournaments: [{ ...index.tournaments[0], "asset-path": "https://invalid.example/data.json" }],
+      },
+      "/data/rating-state.json": ratings,
+    });
+    await expect(loadPublishedWorkspaceData(keyDocument))
+      .rejects.toThrow("公開パスが不正");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});

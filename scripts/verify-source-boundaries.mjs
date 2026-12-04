@@ -1,5 +1,5 @@
 import { readFile, readdir, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
 async function filesUnder(directory) {
@@ -32,6 +32,21 @@ for (const filePath of publicFiles) {
   const forbiddenTerm = forbiddenTerms.find((term) => content.includes(term));
   if (forbiddenTerm) {
     throw new Error(`公開ソースに運営用要素が混入しています: ${forbiddenTerm}`);
+  }
+}
+
+// 旧R2クライアントは移行用テストと既存ソース保存に限定し、通常画面への再接続を禁止します。
+const workspaceSource = fileURLToPath(new URL("../apps/workspace-web/src/", import.meta.url));
+const workspaceFiles = await filesUnder(workspaceSource);
+const legacyEndpoints = /\/api\/preview\/(?:snapshots|publications|tournament-proposals|rating-history|battle-analysis\/batches)(?=[/"'`?\s]|$)/;
+for (const filePath of publicFiles.concat(workspaceFiles)) {
+  const isSource = /\.tsx?$/.test(filePath);
+  const isTest = /(?:^|[\\/])test(?:[\\/]|$)/.test(filePath) || /\.test\.tsx?$/.test(filePath);
+  const isLegacyClient = filePath === join(workspaceSource, "lib", "cloudflarePreviewPublisher.ts");
+  if (!isSource || isTest || isLegacyClient) continue;
+  const content = await readFile(filePath, "utf8");
+  if (content.includes("cloudflarePreviewPublisher") || legacyEndpoints.test(content)) {
+    throw new Error("通常画面から旧R2 APIが参照されています: " + basename(filePath));
   }
 }
 

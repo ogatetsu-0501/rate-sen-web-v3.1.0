@@ -1,8 +1,10 @@
 import { decryptJson } from "@shared/crypto";
+import { loadStaticEditableTournaments, loadStaticPublicationStatus } from "./staticPublicationClient";
 import type {
   MatchRecord,
   MonthlyTournamentData,
   MonthlyTournamentPrivateData,
+  PublicTournamentAssetV2,
   NoticesData,
   PrivateDataKeyDocument,
   PublicTournamentIndexData,
@@ -58,9 +60,9 @@ function reconstructBundle(
   const tournament: TournamentRecord = {
     "tournament-id": tournamentId,
     "tournament-name": publicEntry["tournament-name"],
-    "created-by-uid": publicEntry["created-by-uid"],
-    "owner-uid": publicEntry["owner-uid"],
-    "manager-uids": publicEntry["manager-uids"],
+    "created-by-uid": publicEntry["created-by-uid"] ?? privateEntry["created-by-uid"],
+    "owner-uid": publicEntry["owner-uid"] ?? privateEntry["owner-uid"],
+    "manager-uids": publicEntry["manager-uids"] ?? privateEntry["manager-uids"],
     "held-on": publicEntry["held-on"],
     "participant-ids": [...publicEntry["participant-ids"]],
     "tournament-format": publicEntry["tournament-format"] ?? "league-and-tournament",
@@ -109,7 +111,12 @@ function reconstructBundle(
       "updated-at": publicEntry["updated-at"],
     };
   });
-  return { tournament, matches };
+  // 再計算対象外の大会でも、確定済みの試合別レート変動を維持します。
+  return {
+    tournament, matches,
+    "rating-changes-by-match": privateEntry["rating-changes-by-match"],
+    "match-rating-basis": privateEntry["match-rating-basis"],
+  };
 }
 
 /**
@@ -136,7 +143,7 @@ async function readPublishedHeaders(): Promise<{
   if (!index || !ratingState) {
     throw new Error("大会一覧とレートデータが片方だけ存在します。公開データを確認してください。");
   }
-  const isValidIndex = index.version === 1
+  const isValidIndex = (index.version === 1 || index.version === 2)
     && Array.isArray(index.tournaments)
     && index.tournaments.every((entry) => {
       return !!entry
@@ -162,7 +169,65 @@ async function reconstructPublishedData(
   ratingState: RatingStateDocument,
   noticesData: NoticesData | null,
   loadKeys: () => Promise<PrivateDataKeyDocument>,
-): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state">> {
+): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">> {
+  // v2は大会別ファイルに暗号化データをまとめています。
+  // インデックスの安全な相対パスだけを読み、欠落した大会は復元を停止します。
+  if (indexData.version === 2) {
+    const keyDocument = indexData.tournaments.length ? await loadKeys() : null;
+    const bundles = await Promise.all(indexData.tournaments.map(async (index) => {
+      const tournamentId = index["tournament-id"];
+      const expectedPath = `/data/tournaments/${index.month}/${tournamentId}.json`;
+      const hasSafePath = /^\/data\/tournaments\/\d{4}-\d{2}\/[a-zA-Z0-9_-]{1,128}\.json$/.test(expectedPath);
+      if (!hasSafePath || index["asset-path"] !== expectedPath) {
+        throw new Error(`大会 ${tournamentId} の公開パスが不正です。`);
+      }
+
+      const asset = await fetchJson<PublicTournamentAssetV2>(expectedPath);
+      const isMatching = asset.version === 2
+        && asset["tournament-id"] === tournamentId
+        && asset["held-on"] === index["held-on"]
+        && !!asset["private-data"]
+        && !!asset["public-data"];
+      if (!isMatching) {
+        throw new Error(`大会 ${tournamentId} の公開データに不整合があります。`);
+      }
+      const keyId = asset["private-data"]["key-id"];
+      const key = keyDocument?.keys[keyId];
+      if (!key) {
+        throw new Error(`大会 ${tournamentId} の復号鍵がありません。`);
+      }
+      const privateEntry = await decryptJson<MonthlyTournamentPrivateData["tournaments"][string]>(
+        asset["private-data"],
+        key,
+      );
+      if (!privateEntry?.results || !privateEntry["bey-entries"]) {
+        throw new Error(`大会 ${tournamentId} の詳細データが不正です。`);
+      }
+      // v1復元処理と同じ構造に正規化し、復元ロジックを重複させません。
+      const publicMonth = {
+        version: 2,
+        month: index.month,
+        "generated-at": "",
+        tournaments: { [tournamentId]: asset["public-data"] },
+        "private-data": asset["private-data"],
+      } satisfies MonthlyTournamentData;
+      const privateMonth = { tournaments: { [tournamentId]: privateEntry } };
+      return reconstructBundle(tournamentId, publicMonth, privateMonth);
+    }));
+    bundles.sort((left, right) => {
+      return right.tournament["held-on"].localeCompare(left.tournament["held-on"])
+        || right.tournament["created-at"].localeCompare(left.tournament["created-at"]);
+    });
+    const revision = indexData["publish-revision"];
+    const hasRevision = typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 1;
+    return {
+      ...(hasRevision ? { "cloudflare-preview-revision": revision } : {}),
+      tournaments: bundles,
+      notices: noticesData?.notices ?? [],
+      "rating-state": ratingState,
+    };
+  }
+
   const months = [...new Set(indexData.tournaments.map((tournament) => tournament.month))];
   const monthlyFiles = await Promise.all(
     months.map((month) => fetchJson<MonthlyTournamentData>(`/data/tournaments/${month}.json`)),
@@ -241,7 +306,7 @@ export async function loadInitialPublishedWorkspaceData(
 /** 端末の明示的な復元操作では公開データが揃っていない場合に失敗させます。 */
 export async function loadPublishedWorkspaceData(
   keyDocument: PrivateDataKeyDocument,
-): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state">> {
+): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">> {
   const headers = await readPublishedHeaders();
   if (!headers.index || !headers.ratingState) {
     throw new Error("復元できる公開大会データがありません。");
@@ -252,4 +317,26 @@ export async function loadPublishedWorkspaceData(
     headers.notices,
     async () => keyDocument,
   );
+}
+
+/** Cloudflare確定版の大会を取得し、認可済み原本と公開リビジョンを照合します。 */
+export async function loadConfirmedStaticWorkspace(
+  baseUrl: string,
+  token: string,
+  loadKeys: () => Promise<PrivateDataKeyDocument>,
+): Promise<Extract<InitialPublishedWorkspaceResult, { state: "ready" }>> {
+  const before = await loadStaticPublicationStatus(baseUrl, token);
+  if (before.status !== "published" || before["published-revision"] !== before.revision) {
+    throw new Error("公開状態を照合してください。");
+  }
+  const initial = await loadInitialPublishedWorkspaceData(loadKeys);
+  if (initial.state !== "ready" || initial.data["cloudflare-preview-revision"] !== before.revision) {
+    throw new Error("確定公開版が一致しません。");
+  }
+  const tournaments = await loadStaticEditableTournaments(baseUrl, token, before.revision, initial.data.tournaments);
+  const after = await loadStaticPublicationStatus(baseUrl, token);
+  const isSameRevision = after.status === "published" && after.revision === before.revision
+    && after["published-revision"] === before.revision;
+  if (!isSameRevision) throw new Error("公開版が変更されました。再読み込みしてください。");
+  return { state: "ready", data: { ...initial.data, tournaments } };
 }

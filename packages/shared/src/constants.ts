@@ -1,10 +1,8 @@
 export const APP_NAME = "BEYRate";
 export const PSEUDO_EMAIL_DOMAIN = "rate-sen.invalid";
-export const ANONYMOUS_DISPLAY_PREFIX = "ユーザー";
+export { ANONYMOUS_DISPLAY_PREFIX } from "./public-player-name.mjs";
 
-export const INITIAL_RATING = 1500;
-export const INITIAL_DEVIATION = 350;
-export const INITIAL_VOLATILITY = 0.06;
+export { INITIAL_RATING, INITIAL_DEVIATION, INITIAL_VOLATILITY } from "./initial-rating-state.mjs";
 export const VOLATILITY_TAU = 0.5;
 export const CONVERGENCE_EPSILON = 0.000001;
 export const RATING_SCALE = 173.7178;
@@ -37,7 +35,7 @@ export const FINAL_ROUNDS = [
 ] as const;
 
 
-export const TOURNAMENT_BEY_COUNT = 3;
+export { STATISTICS_REGISTERED_BEY_COUNT as TOURNAMENT_BEY_COUNT } from "./statistics-input.mjs";
 export const PRIVATE_DATA_KEY_DOCUMENT_ID = "private-data";
 export const DEFAULT_PRIVATE_DATA_KEY_ID = "private-v1";
 

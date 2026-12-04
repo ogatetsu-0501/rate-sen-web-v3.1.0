@@ -3,8 +3,10 @@ import type { PartsData } from "@shared/types";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 import { recalculateWorkspaceData } from "../ratingWorkspace";
 import {
+  buildPublicationAssetsInWorker,
   calculateRatingFallbackInWorker,
   generateStatisticsInWorker,
+  generateStatisticsFromInputsInWorker,
   recalculateWorkspaceInWorker,
 } from "../workspaceWorkerClient";
 
@@ -62,6 +64,21 @@ describe("workspaceWorkerClient", () => {
     expect(actual["rating-state"]?.players).toEqual(expected["rating-state"]?.players);
   });
 
+  it("公開JSON生成をWorkerへ依頼し、結果受信後に終了する", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const data: Parameters<typeof buildPublicationAssetsInWorker>[0] = {
+      tournaments: [], files: { "/data/notices.json": "{}" },
+      keyDocument: { "active-key-id": "test", keys: {}, "updated-at": "" },
+    };
+    const promise = buildPublicationAssetsInWorker(data);
+    const worker = FakeWorker.instances[0];
+    expect(worker.messages[0]).toEqual({ type: "build-publication-assets", data });
+    const result = { files: data.files, manifest: {}, contents: new Map<string, string>() };
+    worker.reply({ type: "publication-assets-built", data: result });
+    expect(await promise).toEqual(result);
+    expect(worker.terminated).toBe(true);
+  });
+
   it("統計計算をWorkerへ依頼し、返答後にWorkerを終了する", async () => {
     vi.stubGlobal("Worker", FakeWorker);
     const promise = generateStatisticsInWorker([], emptyParts, {
@@ -99,4 +116,15 @@ describe("workspaceWorkerClient", () => {
     await expect(promise).rejects.toThrow("中断");
     expect(worker.terminated).toBe(true);
   });
+});
+
+
+it("軽量統計入力をWorker非対応環境でも集計できる", async () => {
+  vi.stubGlobal("Worker", undefined);
+  try {
+    const result = await generateStatisticsFromInputsInWorker({ inputs: [], parts: emptyParts, generatedAt: "2026-11-26" });
+    expect(result).toEqual(await generateStatisticsInWorker([], emptyParts, { tournament: 10, month: 10, cumulative: 10 }, "2026-11-26"));
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

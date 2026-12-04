@@ -2,11 +2,7 @@ import { useEffect, useState } from "react";
 import type { StatisticsTopNSettings } from "@shared/types";
 import type { StatisticsAdminViewProps } from "./types";
 
-const DEFAULT_SETTINGS: StatisticsTopNSettings = {
-  tournament: 10,
-  month: 10,
-  cumulative: 10,
-};
+import { DEFAULT_STATISTICS_SETTINGS } from "@workspace/lib/statisticsStore";
 
 function normalizeLimit(value: string): number {
   const numeric = Number.parseInt(value, 10);
@@ -20,7 +16,7 @@ export function StatisticsAdminView({
   isBusy,
   onGenerate,
 }: StatisticsAdminViewProps) {
-  const [settings, setSettings] = useState<StatisticsTopNSettings>(draft?.data.settings ?? DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<StatisticsTopNSettings>(draft?.data.settings ?? DEFAULT_STATISTICS_SETTINGS);
   const isCurrent = !!draft && draft["source-key"] === currentSourceKey;
 
   useEffect(() => {

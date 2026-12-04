@@ -1,0 +1,37 @@
+{
+  // 公開中のData Workerとは別名を使い、Firebase Hosting本番を変更しません。
+  "name": "beyrate-data-preview",
+  "main": "./entry.mjs",
+  // WorkerはJavaScript（.mjs）のみで構成するため、tsconfigの明示指定は不要です。
+  "compatibility_date": "2026-11-20",
+  // APIトークンを持つ通信でリダイレクトを拒否するFetch標準の動作を有効化します。
+  "compatibility_flags": ["fetch_redirect_error"],
+  "workers_dev": true,
+  // 認証専用モードは移行完了まで有効にしない。
+  // PLAYER_AUTH_WRITER_API_KEY / UID / EMAIL / PASSWORD はWorker Secretで設定する。
+  "vars": {
+    "FIREBASE_PROJECT_ID": "beyrate-prod",
+    "ALLOWED_ORIGINS": "https://beyrate-admin.pages.dev,https://beyrate.pages.dev"
+  },
+  "r2_buckets": [
+    {
+      "binding": "TOURNAMENT_R2",
+      "bucket_name": "beyrate-tournament-data"
+    },
+    {
+      "binding": "BATTLE_ANALYSIS_R2",
+      "bucket_name": "beyrate-battle-analysis"
+    }
+  ],
+  // SQLite-backed DOを使い、確定済みデータはここへ保存しません。
+  "durable_objects": {
+    "bindings": [{ "name": "PUBLICATION_COORDINATOR", "class_name": "PublicationCoordinator" }]
+  },
+  "migrations": [{ "tag": "publication-coordinator-v1", "new_sqlite_classes": ["PublicationCoordinator"] }],
+  "assets": {
+    "directory": "./assets",
+    "binding": "STATIC_ASSETS",
+    "run_worker_first": ["/api/*"],
+    "not_found_handling": "none"
+  }
+}

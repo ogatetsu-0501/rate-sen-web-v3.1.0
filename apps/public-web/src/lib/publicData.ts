@@ -1,6 +1,8 @@
 import type {
   MonthlyTournamentData,
   MonthlyTournamentEntry,
+  PublicTournamentAssetV2,
+  PublicTournamentIndexEntry,
   NoticesData,
   PartsData,
   PublicPlayersData,
@@ -12,6 +14,7 @@ import type {
 const CACHE_KEY = "rate-sen-static-public-data-v6";
 const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000;
 const monthlyCache = new Map<string, Promise<MonthlyTournamentData>>();
+const tournamentAssetCache = new Map<string, Promise<PublicTournamentAssetV2>>();
 
 export interface DerivedRankingEntry {
   "player-id": string;
@@ -103,6 +106,40 @@ export function loadMonthlyTournamentData(month: string): Promise<MonthlyTournam
   return request;
 }
 
+/**
+ * Cloudflare版の大会JSONは個別にキャッシュします。
+ * 一覧が指定するパスを検証し、別ドメインや不正なパスの取得を防止します。
+ */
+export function loadTournamentAssetV2(index: PublicTournamentIndexEntry): Promise<PublicTournamentAssetV2> {
+  const path = index["asset-path"] ?? "";
+  const hasSafePath = /^\/data\/tournaments\/\d{4}-\d{2}\/[a-zA-Z0-9_-]{1,128}\.json$/.test(path);
+  const expectedPath = `/data/tournaments/${index.month}/${index["tournament-id"]}.json`;
+  if (!hasSafePath || path !== expectedPath) {
+    return Promise.reject(new Error("公開大会JSONのパスが不正です。"));
+  }
+
+  const cached = tournamentAssetCache.get(path);
+  if (cached) {
+    return cached;
+  }
+  const request = fetchJson<PublicTournamentAssetV2>(path).then((asset) => {
+    const isValidAsset = asset.version === 2
+      && asset["tournament-id"] === index["tournament-id"]
+      && asset["held-on"] === index["held-on"]
+      && !!asset["public-data"]
+      && !!asset["private-data"];
+    if (!isValidAsset) {
+      throw new Error("公開大会JSONと一覧の内容が一致しません。");
+    }
+    return asset;
+  }).catch((error: unknown) => {
+    tournamentAssetCache.delete(path);
+    throw error;
+  });
+  tournamentAssetCache.set(path, request);
+  return request;
+}
+
 async function latestRatingChanges(
   tournaments: PublicTournamentIndexData,
 ): Promise<Map<string, number>> {
@@ -110,8 +147,7 @@ async function latestRatingChanges(
   if (!latest) {
     return new Map();
   }
-  const monthlyData = await loadMonthlyTournamentData(latest.month);
-  const tournament = monthlyData.tournaments[latest["tournament-id"]];
+  const tournament = await loadTournamentDetail(latest);
   return new Map(
     tournament?.ratings.map((rating) => [rating["player-id"], rating["rating-change"]]) ?? [],
   );
@@ -123,6 +159,7 @@ async function latestRatingChanges(
  */
 export async function refreshPublicData(): Promise<PublicDataBundle> {
   monthlyCache.clear();
+  tournamentAssetCache.clear();
   const [players, ratingState, parts, tournaments, noticesData, statistics] = await Promise.all([
     fetchJson<PublicPlayersData>("/data/players.json"),
     fetchJson<RatingStateDocument>("/data/rating-state.json"),
@@ -158,13 +195,18 @@ export async function refreshPublicData(): Promise<PublicDataBundle> {
   return data;
 }
 
-/** 大会履歴では対象大会の月ファイルだけ読み、公開部分を返します。 */
-export async function loadTournamentDetail(
-  month: string,
-  tournamentId: string,
-): Promise<MonthlyTournamentEntry> {
-  const monthlyData = await loadMonthlyTournamentData(month);
-  const tournament = monthlyData.tournaments[tournamentId];
+/**
+ * 大会履歴・ランキング共通の読込口です。
+ * v2は大会ごとのJSONを取得し、v1は従来の月別JSONへフォールバックします。
+ */
+export async function loadTournamentDetail(index: PublicTournamentIndexEntry): Promise<MonthlyTournamentEntry> {
+  if (index["asset-path"]) {
+    const asset = await loadTournamentAssetV2(index);
+    return asset["public-data"];
+  }
+
+  const monthlyData = await loadMonthlyTournamentData(index.month);
+  const tournament = monthlyData.tournaments[index["tournament-id"]];
   if (!tournament) {
     throw new Error("大会詳細が月別データに見つかりませんでした。");
   }

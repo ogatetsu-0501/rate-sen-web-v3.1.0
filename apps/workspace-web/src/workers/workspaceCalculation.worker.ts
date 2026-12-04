@@ -1,4 +1,5 @@
-import { buildPublicStatisticsData, recalculateRatings } from "@core/index";
+import { buildPublicationAssets } from "@shared/publication-assets";
+import { buildPublicStatisticsData, buildStatisticsFromInputs, buildBrowserStatistics, recalculateRatings } from "@core/index";
 import { recalculateWorkspaceData } from "@workspace/lib/ratingWorkspace";
 import type {
   WorkspaceCalculationRequest,
@@ -9,16 +10,22 @@ import type {
  * 管理画面の計算専用Workerです。
  * ReactやFirebaseを操作せず、受け取ったデータを計算して結果だけを返します。
  */
-self.onmessage = (event: MessageEvent<WorkspaceCalculationRequest>): void => {
+self.onmessage = async (event: MessageEvent<WorkspaceCalculationRequest>): Promise<void> => {
   const request = event.data;
   let response: WorkspaceCalculationResponse;
 
   try {
-    if (request.type === "recalculate-workspace") {
+    if (request.type === "build-publication-assets") {
+      response = { type: "publication-assets-built", data: await buildPublicationAssets(request.data) };
+    } else if (request.type === "recalculate-workspace") {
       response = {
         type: "workspace-recalculated",
         data: recalculateWorkspaceData(request.data),
       };
+    } else if (request.type === "build-browser-statistics") {
+      response = { type: "browser-statistics-built", data: buildBrowserStatistics(request.data) };
+    } else if (request.type === "generate-statistics-from-inputs") {
+      response = { type: "statistics-generated", data: buildStatisticsFromInputs(request.data) };
     } else if (request.type === "generate-statistics") {
       response = {
         type: "statistics-generated",

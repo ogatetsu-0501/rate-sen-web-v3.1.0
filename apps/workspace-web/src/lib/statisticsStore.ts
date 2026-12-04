@@ -1,6 +1,9 @@
-import type { PartsData } from "@shared/types";
+import type { PartsData, StatisticsTopNSettings } from "@shared/types";
 import type { StatisticsDraftState } from "@workspace/features/statistics/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
+
+// 統計画面と自動公開で同じ初期設定を使います。
+export const DEFAULT_STATISTICS_SETTINGS: StatisticsTopNSettings = { tournament: 10, month: 10, cumulative: 10 };
 
 const STATISTICS_DRAFT_KEY = "rate-sen-statistics-draft-v1";
 

@@ -30,6 +30,32 @@ service cloud.firestore {
         );
     }
 
+    // IAMでのみ作成可能な切替文書。存在する場合は旧管理者の直接書込みを停止します。
+    function isManagedPlayerAuth() {
+      return exists(/databases/$(database)/documents/system-config/player-auth-mode);
+    }
+
+    // 移行確定から全件照合終了まで本人の初回紐付けも停止します。
+    function isPlayerAuthMigrationPending() {
+      return isManagedPlayerAuth()
+        && get(/databases/$(database)/documents/system-config/player-auth-mode).data.get('phase', '') != 'active';
+    }
+
+    // 専用クレームと専用UIDの両方を要求します。
+    function isConfiguredPlayerAuthWriter() {
+      return isSignedIn()
+        && request.auth.token.get('player-auth-writer', false) == true
+        && isManagedPlayerAuth()
+        && request.auth.uid == get(
+          /databases/$(database)/documents/system-config/player-auth-mode
+        ).data.get('writer-uid', '');
+    }
+
+    // 移行照合中は切替文書の確認だけ許可し、原本の操作はactive以降に限定します。
+    function isPlayerAuthWriter() {
+      return isConfiguredPlayerAuthWriter() && !isPlayerAuthMigrationPending();
+    }
+
     function isOwnedByCurrentAdmin(playerData) {
       return hasControlAccess()
         && 'created-by-uid' in playerData
@@ -127,6 +153,8 @@ service cloud.firestore {
 
     match /control-users/{accountId} {
       allow read: if isSignedInAs(accountId) || isSuperAdmin();
+      // 認証更新トランザクション内で操作管理者の取消しを検出するため、専用Workerの単件取得のみ許可します。
+      allow get: if isPlayerAuthWriter();
       allow create: if isSuperAdmin()
         && request.resource.data.keys().hasAll(['enabled', 'role', 'player-id', 'login-id'])
         && request.resource.data.enabled == true
@@ -146,33 +174,224 @@ service cloud.firestore {
       allow delete: if isSuperAdmin() && accountId != request.auth.uid;
     }
 
+    // 専用Workerだけが認証モードの設定を照合できます。作成・更新・削除はIAMに限定します。
+    match /system-config/player-auth-mode {
+      allow get: if isConfiguredPlayerAuthWriter();
+    }
+
+    // 初期一覧はIAMによる移行時だけ作成。専用Workerは新規原本と同時にIDを1件追加できます。
+    match /system-config/player-auth-registry {
+      allow get: if isPlayerAuthWriter();
+      allow update: if isPlayerAuthWriter() && canAppendAuthId();
+      function canAppendAuthId() {
+        let id = request.resource.data['last-added-id'];
+        let playerPath = /databases/$(database)/documents/players/$(id);
+        return request.resource.data.keys().hasOnly(['player-ids', 'last-added-id'])
+          && id is string && id.matches('^[a-zA-Z0-9_-]{1,128}$')
+          && resource.data['player-ids'] is list
+          && resource.data['player-ids'].size() < 4000
+          && !(id in resource.data['player-ids'])
+          && request.resource.data['player-ids'] == resource.data['player-ids'].concat([id])
+          && !exists(playerPath) && existsAfter(playerPath)
+          && getAfter(playerPath).data['management-id'] == id;
+      }
+    }
+
     match /players/{playerId} {
-      allow read: if hasControlAccess();
-      allow create: if isSuperAdmin()
+      // 認証専用モードでは通常管理者も専用APIを使用します。
+      // 旧Firebase版の全選手取得、スーパー管理者の候補一覧、本人ログインは維持します。
+      allow read: if isSuperAdmin() || isPlayerAuthWriter()
+        || (!isManagedPlayerAuth() && hasControlAccess());
+
+      // 専用Workerは認証項目のみ保存し、既発行UID・所有者の変更や削除を行えません。
+      function isValidAuthPlayer(data) {
+        return data.keys().hasAll(['management-id', 'login-id', 'firebase-uid', 'is-login-enabled', 'updated-at'])
+          && data.keys().hasOnly(['management-id', 'created-by-uid', 'login-id', 'firebase-uid', 'is-login-enabled', 'updated-at'])
+          && data['management-id'] == playerId
+          && playerId.matches('^[a-zA-Z0-9_-]{1,128}$')
+          && data.get('created-by-uid', '') is string
+          && data['login-id'] is string && data['login-id'].size() <= 128
+          && data['firebase-uid'] is string && data['firebase-uid'].size() <= 128
+          && (data['firebase-uid'] == '' || data['login-id'] != '')
+          && data['is-login-enabled'] is bool && data['updated-at'] is string;
+      }
+
+      function isNewRegisteredAuthId() {
+        let registry = /databases/$(database)/documents/system-config/player-auth-registry;
+        return !(playerId in get(registry).data['player-ids'])
+          && getAfter(registry).data['last-added-id'] == playerId
+          && playerId in getAfter(registry).data['player-ids'];
+      }
+
+      allow create: if isPlayerAuthWriter() && isValidAuthPlayer(request.resource.data) && isNewRegisteredAuthId();
+      allow update: if isPlayerAuthWriter() && isValidAuthPlayer(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['login-id', 'firebase-uid', 'is-login-enabled', 'updated-at'])
+        && (resource.data.get('firebase-uid', '') == ''
+          || (request.resource.data['firebase-uid'] == resource.data['firebase-uid']
+            && request.resource.data['login-id'] == resource.data['login-id']));
+
+      // 選手の公開確定トークンは同じ管理者の固定下書きに紐付けます。
+      function matchesPlayerPublication(draft, token) {
+        return token is string && token.size() == 36
+          && draft['draft-kind'] == 'player-drafts' && draft['target-id'] == playerId
+          && draft.get('is-publishing', false) && draft.get('commit-started', false)
+          && draft.document['draft-token'] == token && draft.get('proposal-id', '') == token;
+      }
+
+      function validNewPublicationToken() {
+        let token = request.resource.data.get('publication-draft-token', '');
+        let draftPath = /databases/$(database)/documents/workspace-drafts/$(request.auth.uid);
+        return !('publication-draft-token' in request.resource.data)
+          || (existsAfter(draftPath) && matchesPlayerPublication(getAfter(draftPath).data, token));
+      }
+
+      function canChangePublicationToken() {
+        let draftPath = /databases/$(database)/documents/workspace-drafts/$(request.auth.uid);
+        return !('publication-draft-token' in resource.data)
+          ? validNewPublicationToken()
+          : (exists(draftPath) && matchesPlayerPublication(get(draftPath).data, resource.data['publication-draft-token'])
+            && !existsAfter(draftPath)
+            && !('publication-draft-token' in request.resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['publication-draft-token']));
+      }
+
+      allow create: if (isSuperAdmin()
         || (hasControlAccess()
-          && request.resource.data['created-by-uid'] == request.auth.uid);
-      allow update: if isSuperAdmin() || canUpdateOwnedPlayer();
-      allow delete: if isSuperAdmin() || isOwnedByCurrentAdmin(resource.data);
+          && request.resource.data['created-by-uid'] == request.auth.uid))
+        && !isManagedPlayerAuth() && validNewPublicationToken();
+      allow update: if (isSuperAdmin() || canUpdateOwnedPlayer()) && !isManagedPlayerAuth() && canChangePublicationToken();
+      allow delete: if (isSuperAdmin() || isOwnedByCurrentAdmin(resource.data))
+        && !isManagedPlayerAuth() && !('publication-draft-token' in resource.data);
 
       // 初回設定はlogin-id一致、通常ログイン後は同じUIDへ紐づく有効プレイヤーだけ読めます。
       allow read: if hasMatchingLoginEmail(resource.data)
         || isOwnEnabledPlayer(resource.data);
-      allow update: if canClaimPlayer();
+      allow update: if canClaimPlayer() && !isPlayerAuthMigrationPending()
+        && !('publication-draft-token' in resource.data)
+        && (!isManagedPlayerAuth() || (isValidAuthPlayer(request.resource.data)
+          && getAfter(/databases/$(database)/documents/accounts/$(request.auth.uid)).data.enabled == true));
     }
 
     match /accounts/{accountId} {
-      allow read: if isSuperAdmin()
-        || (hasControlAccess() && ownsLinkedPlayer(resource.data['player-id']))
+      // 初回設定では未作成・無効を含む本人の状態を確認します。
+      allow get: if isSignedInAs(accountId);
+      allow read: if isSuperAdmin() || isPlayerAuthWriter()
+        || (!isManagedPlayerAuth() && hasControlAccess() && ownsLinkedPlayer(resource.data['player-id']))
         || (isSignedInAs(accountId) && resource.data.enabled == true);
-      allow create: if isSuperAdmin()
-        || (hasControlAccess()
-          && ownsLinkedPlayer(request.resource.data['player-id']))
-        || canCreateOwnAccount(accountId);
-      allow update: if isSuperAdmin()
+      allow create: if (canCreateOwnAccount(accountId) && !isPlayerAuthMigrationPending())
+        || (!isManagedPlayerAuth() && (isSuperAdmin()
+          || (hasControlAccess() && ownsLinkedPlayer(request.resource.data['player-id']))));
+      allow update: if !isManagedPlayerAuth() && (isSuperAdmin()
         || (hasControlAccess()
           && ownsLinkedPlayer(resource.data['player-id'])
-          && request.resource.data['player-id'] == resource.data['player-id']);
-      allow delete: if isSuperAdmin();
+          && request.resource.data['player-id'] == resource.data['player-id']));
+      // 代表選手IDを維持し、有効状態と更新日時だけ変更できます。
+      allow update: if isPlayerAuthWriter()
+        && request.resource.data.keys().hasAll(['player-id', 'enabled', 'updated-at'])
+        && request.resource.data.keys().hasOnly(['player-id', 'enabled', 'updated-at'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enabled', 'updated-at'])
+        && request.resource.data.enabled is bool && request.resource.data['updated-at'] is string
+        && getAfter(/databases/$(database)/documents/players/$(resource.data['player-id'])).data['firebase-uid'] == accountId;
+      allow delete: if isSuperAdmin() && !isManagedPlayerAuth();
+    }
+
+    // 管理者ごとに唯一の下書き。更新で対象を変更することは禁止します。
+    match /workspace-drafts/{accountId} {
+      function validActiveDraft() {
+        let data = request.resource.data;
+        let kind = data['draft-kind'];
+        let id = data['target-id'];
+        let draft = data.document;
+        let idKey = kind == 'tournament-drafts' ? 'tournament-id' : 'record-id';
+        return data.keys().hasOnly(['draft-kind', 'target-id', 'document', 'is-publishing', 'commit-started', 'proposal-id'])
+          && (!('proposal-id' in data) || (data['proposal-id'] is string && data['proposal-id'].size() == 36 && data.get('commit-started', false)))
+          && data.get('commit-started', false) is bool
+          && (!data.get('commit-started', false) || data.get('is-publishing', false))
+          && data.get('is-publishing', false) is bool
+          && (kind in ['tournament-drafts', 'player-drafts']
+            || (kind in ['parts-drafts', 'notice-drafts'] && isSuperAdmin()))
+          && id is string && id.matches('^[a-zA-Z0-9_-]{1,128}$')
+          && (kind != 'parts-drafts' || id == 'master')
+          && draft.keys().hasOnly(['version', idKey, 'base-revision', 'base-target-key', 'draft-token', 'saved-at', 'payload'])
+          && (!('base-target-key' in draft) || (draft['base-target-key'] is string && draft['base-target-key'].matches('^[a-f0-9]{64}$')))
+          && draft.version == 1 && draft[idKey] == id
+          && draft['base-revision'] is int && draft['base-revision'] >= 0
+          && draft['draft-token'] is string && draft['draft-token'].size() == 36
+          && draft['saved-at'] is string
+          && draft.payload is string && draft.payload.size() <= 700000;
+      }
+      // 確定済み選手の下書きだけを単独削除すると原本がロックされたままになるため禁止します。
+      function canDeleteActiveDraft() {
+        let playerPath = /databases/$(database)/documents/players/$(resource.data['target-id']);
+        return resource.data['draft-kind'] != 'player-drafts' || !resource.data.get('commit-started', false)
+          || !existsAfter(playerPath)
+          || !('publication-draft-token' in getAfter(playerPath).data);
+      }
+      allow read: if isSignedInAs(accountId) && hasControlAccess();
+      allow delete: if isSignedInAs(accountId) && hasControlAccess() && canDeleteActiveDraft();
+      allow create: if isSignedInAs(accountId) && hasControlAccess() && validActiveDraft();
+      allow update: if isSignedInAs(accountId) && hasControlAccess() && validActiveDraft()
+        && request.resource.data['draft-kind'] == resource.data['draft-kind']
+        && request.resource.data['target-id'] == resource.data['target-id']
+        && (!resource.data.get('is-publishing', false) || request.resource.data == resource.data
+          || (resource.data.get('commit-started', true) == false
+            && request.resource.data.document == resource.data.document
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['is-publishing', 'commit-started', 'proposal-id'])));
+    }
+
+    // 大会下書きは本人専用です。公開原本の編集権限は別途Workerで検証します。
+    match /workspace-drafts/{accountId}/tournament-drafts/{tournamentId} {
+      function canUseDraft() {
+        return isSignedInAs(accountId)
+          && hasControlAccess()
+          && (isSuperAdmin() || get(
+            /databases/$(database)/documents/control-users/$(request.auth.uid)
+          ).data.role == 'admin');
+      }
+
+      function isValidDraft() {
+        let data = request.resource.data;
+        return data.keys().hasAll(['version', 'tournament-id', 'base-revision', 'draft-token', 'saved-at', 'payload'])
+          && data.keys().hasOnly(['version', 'tournament-id', 'base-revision', 'draft-token', 'saved-at', 'payload'])
+          && data.version == 1
+          && data['tournament-id'] == tournamentId
+          && tournamentId.matches('^[a-zA-Z0-9_-]{1,128}$')
+          && data['base-revision'] is int && data['base-revision'] >= 0
+          && data['draft-token'] is string && data['draft-token'].size() == 36
+          && data['saved-at'] is string
+          && data.payload is string && data.payload.size() <= 700000;
+      }
+
+      allow read, delete: if canUseDraft();
+      allow create, update: if canUseDraft() && isValidDraft();
+    }
+
+    // 本人専用のマスター下書き。通常管理者は選手のみ使用可能です。
+    match /workspace-drafts/{accountId}/{draftKind}/{recordId} {
+      function canUseMasterDraft() {
+        return isSignedInAs(accountId)
+          && (
+            (draftKind == 'player-drafts' && hasControlAccess()
+              && (isSuperAdmin() || get(
+                /databases/$(database)/documents/control-users/$(request.auth.uid)
+              ).data.role == 'admin'))
+            || (draftKind in ['parts-drafts', 'notice-drafts'] && isSuperAdmin())
+          );
+      }
+      function isValidMasterDraft() {
+        let data = request.resource.data;
+        return data.keys().hasAll(['version', 'record-id', 'base-revision', 'draft-token', 'saved-at', 'payload'])
+          && data.keys().hasOnly(['version', 'record-id', 'base-revision', 'draft-token', 'saved-at', 'payload'])
+          && data.version == 1 && data['record-id'] == recordId
+          && recordId.matches('^[a-zA-Z0-9_-]{1,128}$')
+          && (draftKind != 'parts-drafts' || recordId == 'master')
+          && data['base-revision'] is int && data['base-revision'] >= 0
+          && data['draft-token'] is string && data['draft-token'].size() == 36
+          && data['saved-at'] is string
+          && data.payload is string && data.payload.size() <= 700000;
+      }
+      allow read, delete: if canUseMasterDraft();
+      allow create, update: if canUseMasterDraft() && isValidMasterDraft();
     }
 
     match /private-config/{documentId} {
@@ -181,41 +400,10 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
-    // 大会の戦績とは別の、ログインユーザー専用の詳細対戦分析記録です。
-    // 投稿は追記のみで、本人のUIDと50〜500件のシュート数を検査します。
-    function isValidAnalysisBey(bey) {
-      return bey is map
-        && bey.keys().hasOnly(["parts"])
-        && bey["parts"] is list
-        && bey["parts"].size() >= 2
-        && bey["parts"].size() <= 8;
-    }
-
-    function isValidAnalysisBatch() {
-      return request.resource.data.keys().hasOnly([
-          "version", "owner-id", "left-bey", "right-bey", "events", "created-at"
-        ])
-        && request.resource.data.keys().hasAll([
-          "version", "owner-id", "left-bey", "right-bey", "events", "created-at"
-        ])
-        && request.resource.data.version == 1
-        && request.resource.data["owner-id"] == request.auth.uid
-        && request.resource.data["created-at"] is string
-        && isValidAnalysisBey(request.resource.data["left-bey"])
-        && isValidAnalysisBey(request.resource.data["right-bey"])
-        && request.resource.data.events is list
-        && request.resource.data.events.size() >= 50
-        && request.resource.data.events.size() <= 500
-        && request.resource.data.events[0] is map
-        && request.resource.data.events[0].keys().hasOnly(["side", "finish"])
-        && request.resource.data.events[0].side in ["left", "right"]
-        && request.resource.data.events[0].finish in ["spin", "over", "burst", "extreme"];
-    }
-
+    // 詳細対戦分析の確定先はCloudflare。旧Firestore原本は読取り専用で保管します。
     match /battle-analysis-batches/{batchId} {
       allow read: if isEnabledCurrentAccount();
-      allow create: if isEnabledCurrentAccount() && isValidAnalysisBatch();
-      allow update, delete: if false;
+      allow write: if false;
     }
 
     match /{document=**} {

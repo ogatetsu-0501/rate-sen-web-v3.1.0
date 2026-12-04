@@ -16,23 +16,17 @@ import type {
   StatisticsPartSection,
   StatisticsScopeType,
   StatisticsTopNSettings,
+  StatisticsRegisteredEntry,
+  TournamentStatisticsInput,
+  BuildStatisticsFromInputsRequest,
+  BuildBrowserStatisticsRequest,
+  BrowserStatisticsResult,
 } from "@shared/types";
+import { collectTournamentStatisticsInput } from "@shared/statistics-input.mjs";
 import type { TournamentWithMatches } from "./rating";
 
-interface PlayerMatchRecord {
-  wins: number;
-  losses: number;
-}
-
-interface RegisteredEntry {
-  key: string;
-  beys: BeyDefinition[];
-  result: PlayerMatchRecord;
-}
-
 interface ScopeContext {
-  bundles: TournamentWithMatches[];
-  entries: RegisteredEntry[];
+  entries: StatisticsRegisteredEntry[];
   participantEntryCount: number;
   matchCount: number;
 }
@@ -92,7 +86,7 @@ function createAccumulator(): MetricAccumulator {
   return { adopters: new Set(), usageCount: 0, wins: 0, losses: 0 };
 }
 
-function addResult(accumulator: MetricAccumulator, result: PlayerMatchRecord): void {
+function addResult(accumulator: MetricAccumulator, result: StatisticsRegisteredEntry["result"]): void {
   accumulator.wins += result.wins;
   accumulator.losses += result.losses;
 }
@@ -132,80 +126,17 @@ function sortParts(partsData: PartsData, parts: PartEntry[]): PartEntry[] {
   });
 }
 
-function playerResults(bundle: TournamentWithMatches): Map<string, PlayerMatchRecord> {
-  const results = new Map<string, PlayerMatchRecord>();
-  function record(playerId: string): PlayerMatchRecord {
-    const existing = results.get(playerId);
-    if (existing) {
-      return existing;
-    }
-    const created = { wins: 0, losses: 0 };
-    results.set(playerId, created);
-    return created;
-  }
-
-  for (const match of bundle.matches) {
-    const player1Score = match["player-1-score"];
-    const player2Score = match["player-2-score"];
-    const isCompleted = match.status === "completed"
-      && player1Score !== null
-      && player2Score !== null
-      && player1Score !== player2Score;
-    if (!isCompleted) {
-      continue;
-    }
-    const player1 = record(match["player-1-management-id"]);
-    const player2 = record(match["player-2-management-id"]);
-    if (player1Score > player2Score) {
-      player1.wins += 1;
-      player2.losses += 1;
-    } else {
-      player2.wins += 1;
-      player1.losses += 1;
-    }
-  }
-  return results;
-}
-
-function isCompleteBeyEntry(beys: BeyDefinition[] | undefined): beys is BeyDefinition[] {
-  return !!beys
-    && beys.length === TOURNAMENT_BEY_COUNT
-    && beys.every((bey) => !!bey.parts.length);
-}
-
-function buildScopeContext(bundles: TournamentWithMatches[]): ScopeContext {
-  const entries: RegisteredEntry[] = [];
+/** 大会別入力を結合します。試合を再走査することなく月別・累計を集計できます。 */
+function buildScopeContext(inputs: TournamentStatisticsInput[]): ScopeContext {
+  const entries: StatisticsRegisteredEntry[] = [];
   let participantEntryCount = 0;
   let matchCount = 0;
-
-  for (const bundle of bundles) {
-    const tournament = bundle.tournament;
-    // ベイ情報の収集をOFFにした大会は、パーツ統計の母数にも含めません。
-    if (tournament["collect-bey-data"] === false) {
-      continue;
-    }
-    participantEntryCount += tournament["participant-ids"].length;
-    matchCount += bundle.matches.filter((match) => {
-      return match.status === "completed"
-        && match["player-1-score"] !== null
-        && match["player-2-score"] !== null
-        && match["player-1-score"] !== match["player-2-score"];
-    }).length;
-    const results = playerResults(bundle);
-    for (const playerId of tournament["participant-ids"]) {
-      const beys = tournament["bey-entries"][playerId];
-      if (!isCompleteBeyEntry(beys)) {
-        continue;
-      }
-      entries.push({
-        key: `${tournament["tournament-id"]}:${playerId}`,
-        beys,
-        result: results.get(playerId) ?? { wins: 0, losses: 0 },
-      });
-    }
+  for (const input of inputs) {
+    participantEntryCount += input["participant-entry-count"];
+    matchCount += input["match-count"];
+    for (const entry of input.entries) entries.push(entry);
   }
-
-  return { bundles, entries, participantEntryCount, matchCount };
+  return { entries, participantEntryCount, matchCount };
 }
 
 function metricEntry(
@@ -695,11 +626,11 @@ function buildPeriod(
   scopeType: StatisticsScopeType,
   scopeKey: string,
   label: string,
-  bundles: TournamentWithMatches[],
+  inputs: TournamentStatisticsInput[],
   partsData: PartsData,
   settings: StatisticsTopNSettings,
 ): PublicStatisticsPeriod {
-  const context = buildScopeContext(bundles);
+  const context = buildScopeContext(inputs);
   const topLimit = periodTopLimit(scopeType, settings);
   return {
     "scope-type": scopeType,
@@ -734,42 +665,38 @@ export function buildPublicStatisticsData(
   settingsInput?: Partial<StatisticsTopNSettings>,
   generatedAt = "",
 ): PublicStatisticsData {
-  const settings = normalizeSettings(settingsInput);
-  const finalized = tournaments
-    .filter((bundle) => !!bundle.tournament["finalized-at"])
-    .sort((left, right) => {
-      return left.tournament["held-on"].localeCompare(right.tournament["held-on"])
-        || left.tournament["created-at"].localeCompare(right.tournament["created-at"]);
-    });
+  // 生試合・登録ベイの抽出は大会ごとに一度だけ行います。
+  const inputs = tournaments.filter(bundle => !!bundle.tournament["finalized-at"])
+    .map(bundle => collectTournamentStatisticsInput(bundle, TOURNAMENT_BEY_COUNT));
+  return buildStatisticsFromInputs({ inputs, parts: partsData, settings: settingsInput, generatedAt });
+}
 
-  const tournamentPeriods = finalized
-    .map((bundle) => buildPeriod(
-      "tournament",
-      bundle.tournament["tournament-id"],
-      `${bundle.tournament["held-on"]}｜${bundle.tournament["tournament-name"]}`,
-      [bundle],
-      partsData,
-      settings,
-    ))
-    .toReversed();
+/** 同じ集計ロジックで、保存済みの大会別入力から公開統計を組み立てます。 */
+export function buildStatisticsFromInputs(request: BuildStatisticsFromInputsRequest): PublicStatisticsData {
+  const { inputs, parts: partsData, generatedAt = "" } = request;
+  const settings = normalizeSettings(request.settings);
+  const finalized = inputs.filter(input => !!input["finalized-at"])
+    .sort((left, right) => left["held-on"].localeCompare(right["held-on"])
+      || left["created-at"].localeCompare(right["created-at"]));
 
-  const bundlesByMonth = new Map<string, TournamentWithMatches[]>();
-  for (const bundle of finalized) {
-    const month = bundle.tournament["held-on"].slice(0, 7);
-    const current = bundlesByMonth.get(month) ?? [];
-    current.push(bundle);
-    bundlesByMonth.set(month, current);
+  // 差分計算でも累計の母数は全大会とし、公開済みの丸め値を加減算しません。
+  const selectedTournamentIds = request.selection ? new Set(request.selection["tournament-ids"]) : undefined;
+  const selectedMonths = request.selection ? new Set(request.selection.months) : undefined;
+  const tournamentPeriods = finalized.filter(input => !selectedTournamentIds || selectedTournamentIds.has(input["tournament-id"])).map(input => buildPeriod(
+    "tournament", input["tournament-id"], input["held-on"] + "｜" + input["tournament-name"],
+    [input], partsData, settings,
+  )).toReversed();
+
+  const inputsByMonth = new Map<string, TournamentStatisticsInput[]>();
+  for (const input of finalized) {
+    const month = input["held-on"].slice(0, 7);
+    const current = inputsByMonth.get(month) ?? [];
+    current.push(input);
+    inputsByMonth.set(month, current);
   }
-  const monthPeriods = [...bundlesByMonth.entries()]
+  const monthPeriods = [...inputsByMonth.entries()].filter(([month]) => !selectedMonths || selectedMonths.has(month))
     .sort(([left], [right]) => right.localeCompare(left))
-    .map(([month, bundles]) => buildPeriod(
-      "month",
-      month,
-      monthLabel(month),
-      bundles,
-      partsData,
-      settings,
-    ));
+    .map(([month, monthInputs]) => buildPeriod("month", month, monthLabel(month), monthInputs, partsData, settings));
 
   return {
     version: 1,
@@ -777,8 +704,21 @@ export function buildPublicStatisticsData(
     settings,
     tournaments: tournamentPeriods,
     months: monthPeriods,
-    cumulative: finalized.length
-      ? buildPeriod("cumulative", "all", "累計", finalized, partsData, settings)
-      : null,
+    cumulative: finalized.length ? buildPeriod("cumulative", "all", "累計", finalized, partsData, settings) : null,
   };
+}
+
+
+/** 管理者ブラウザで、必要な大会の統計入力と公開統計を一度に生成します。 */
+export function buildBrowserStatistics(request: BuildBrowserStatisticsRequest): BrowserStatisticsResult {
+  const updates = request.bundles.map(bundle => collectTournamentStatisticsInput(bundle, TOURNAMENT_BEY_COUNT));
+  const inputs = request.cached.concat(updates);
+  // 確定済み入力の重複・誤置換を防ぎます。
+  const ids = new Set(inputs.map(input => input["tournament-id"]));
+  if (ids.size !== inputs.length) throw new Error("大会別統計入力が重複しています。");
+  const statistics = buildStatisticsFromInputs({
+    inputs, parts: request.parts, settings: request.settings,
+    generatedAt: request.generatedAt, selection: request.selection,
+  });
+  return { statistics, "statistics-input-updates": updates };
 }

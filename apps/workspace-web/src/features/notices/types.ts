@@ -10,6 +10,7 @@ export interface NoticeDraftInput {
 export interface NoticesViewProps {
   notices: NoticeEntry[];
   isBusy: boolean;
-  onSave: (input: NoticeDraftInput) => void;
-  onDelete: (noticeId: string) => void;
+  integrated?: boolean;
+  onSave: (input: NoticeDraftInput, shouldPublish?: boolean) => void | Promise<void>;
+  onDelete: (noticeId: string) => void | Promise<void>;
 }

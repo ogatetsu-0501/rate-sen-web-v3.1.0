@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   isPublicDataCacheFresh,
+  loadTournamentDetail,
   readPublicDataCache,
 } from "@public/lib/publicData";
 
@@ -29,6 +30,7 @@ describe("publicData cache", () => {
   afterEach(() => {
     localStorage.clear();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("rating-stateを正本とする静的公開データを端末キャッシュから復元する", () => {
@@ -50,5 +52,57 @@ describe("publicData cache", () => {
 
     vi.spyOn(Date, "now").mockReturnValue(602_000);
     expect(cache ? isPublicDataCacheFresh(cache) : true).toBe(false);
+  });
+});
+
+describe("Cloudflare大会別JSON", () => {
+  it("v2の一覧パスから大会詳細を読み込む", async () => {
+    // 新形式の大会情報を静的JSONとして返すfetchを模擬します。
+    const index = {
+      "tournament-id": "sample-2026-11",
+      "tournament-name": "合成大会",
+      "held-on": "2026-11-20",
+      month: "2026-11",
+      "participant-ids": ["0001", "0002"],
+      "top-four": ["0001", "0002"],
+      "asset-path": "/data/tournaments/2026-11/sample-2026-11.json",
+    };
+    const detail = {
+      "tournament-name": "合成大会",
+      "held-on": "2026-11-20",
+      "participant-ids": ["0001", "0002"],
+      matches: [],
+      ratings: [{ "player-id": "0001", rating: 1520, "rating-change": 20 }],
+    };
+    const fetchMock = vi.fn(async () => Response.json({
+      version: 2,
+      "tournament-id": index["tournament-id"],
+      "tournament-name": index["tournament-name"],
+      "held-on": index["held-on"],
+      revision: 1,
+      "public-data": detail,
+      "private-data": { "key-id": "test-key", iv: "", ciphertext: "" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await loadTournamentDetail(index);
+    expect(result.ratings).toEqual(detail.ratings);
+    expect(fetchMock).toHaveBeenCalledWith(index["asset-path"], { cache: "no-store" });
+  });
+
+  it("不正な大会パスは通信前に拒否する", async () => {
+    // インデックスが不正でも任意のURLへアクセスしないことを確認します。
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(loadTournamentDetail({
+      "tournament-id": "sample",
+      "tournament-name": "合成大会",
+      "held-on": "2026-11-20",
+      month: "2026-11",
+      "participant-ids": [],
+      "top-four": [],
+      "asset-path": "https://invalid.example/private.json",
+    })).rejects.toThrow("パスが不正");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

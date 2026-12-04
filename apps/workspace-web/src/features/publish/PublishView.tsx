@@ -1,27 +1,63 @@
 import { requestHostingAccessToken } from "@workspace/lib/hostingPublisher";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { CloudflarePreviewDeploymentStatus } from "./types";
 
 interface PublishViewProps {
   isBusy: boolean;
+  allowNewPublication?: boolean;
   partsDirty: boolean;
   finalizedTournamentCount: number;
   statisticsGeneratedAt: string;
   statisticsIsCurrent: boolean;
   onPublish: (accessToken: string, onProgress: (message: string) => void) => Promise<void>;
+  onSaveCloudflarePreview: (onProgress: (message: string) => void, shouldDeploy?: boolean) => Promise<void>;
+  onLoadCloudflarePreviewStatus: () => Promise<CloudflarePreviewDeploymentStatus>;
+  onRetryCloudflarePreview: (revision: number, onProgress: (message: string) => void) => Promise<void>;
   onRepublishTournaments: (accessToken: string, onProgress: (message: string) => void) => Promise<void>;
 }
 
 /** 端末内の大会正データとパーツ下書きから月別静的JSONを生成し、Hosting REST APIで公開します。 */
 export function PublishView({
   isBusy,
+  allowNewPublication = true,
   partsDirty,
   finalizedTournamentCount,
   statisticsGeneratedAt,
   statisticsIsCurrent,
   onPublish,
+  onSaveCloudflarePreview,
+  onLoadCloudflarePreviewStatus,
+  onRetryCloudflarePreview,
   onRepublishTournaments,
 }: PublishViewProps) {
   const [progress, setProgress] = useState("");
+  const [previewState, setPreviewState] = useState<CloudflarePreviewDeploymentStatus | null>(null);
+  const [previewError, setPreviewError] = useState("");
+  const [isPreviewBusy, setIsPreviewBusy] = useState(false);
+  const hasPreview = !!import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL;
+  const refreshPreview = useCallback(async () => {
+    setPreviewError("");
+    try {
+      setPreviewState(await onLoadCloudflarePreviewStatus());
+    } catch (error) {
+      setPreviewState(null);
+      setPreviewError(error instanceof Error ? error.message : "公開状態を取得できませんでした。");
+    }
+  }, [onLoadCloudflarePreviewStatus]);
+
+  // 画面を開くたびにサーバー側の状態を取得します。
+  useEffect(() => {
+    if (hasPreview) void refreshPreview();
+  }, [hasPreview, refreshPreview, isBusy]);
+
+  const stateLabels: Record<CloudflarePreviewDeploymentStatus["status"], string> = {
+    empty: "未保存", staged: "公開待ち", publishing: "公開中",
+    published: "公開済み", failed: "公開失敗", "activation-uncertain": "配信状態の再確認が必要",
+  };
+  const isLocked = previewState?.status === "publishing" || previewState?.status === "activation-uncertain";
+  const canSave = allowNewPublication && !!previewState && !isLocked && !isBusy && !isPreviewBusy && !!finalizedTournamentCount;
+  const canRetry = !!previewState && ["staged", "failed", "activation-uncertain"].includes(previewState.status)
+    && !isBusy && !isPreviewBusy;
   const hasConfig = !!import.meta.env.VITE_DATA_HOSTING_SITE_ID
     && !!import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID;
 
@@ -47,6 +83,32 @@ export function PublishView({
     }
   }
 
+  async function handleSaveCloudflarePreview(shouldDeploy: boolean) {
+    setIsPreviewBusy(true);
+    setProgress("Cloudflare検証用データを準備中…");
+    try {
+      await onSaveCloudflarePreview(setProgress, shouldDeploy);
+    } catch (caughtError) {
+      setProgress(caughtError instanceof Error ? caughtError.message : "公開処理に失敗しました。");
+    } finally {
+      await refreshPreview();
+      setIsPreviewBusy(false);
+    }
+  }
+
+  async function handleRetryPreview() {
+    if (!previewState || !canRetry) return;
+    setIsPreviewBusy(true);
+    try {
+      await onRetryCloudflarePreview(previewState.revision, setProgress);
+    } catch (caughtError) {
+      setProgress(caughtError instanceof Error ? caughtError.message : "再試行に失敗しました。");
+    } finally {
+      await refreshPreview();
+      setIsPreviewBusy(false);
+    }
+  }
+
   return (
     <section className="workspace-section" aria-labelledby="publish-title">
       <header className="section-heading">
@@ -57,6 +119,7 @@ export function PublishView({
         <span className="status-chip">{partsDirty ? "パーツ変更あり" : "パーツ変更なし"}</span>
       </header>
 
+      {!hasPreview && <>
       <div className="editor-card publish-settings-card">
         <h3>静的JSONを公開</h3>
         <p>
@@ -112,6 +175,35 @@ export function PublishView({
           </p>
         )}
       </div>
+      </>}
+      {hasPreview && (
+        <div className="editor-card publish-settings-card">
+          <h3>Cloudflare公開管理（検証環境）</h3>
+          <p>大会・結果・ベイ登録画面からFirestoreへ一時保存できます。公開情報を更新すると最新の確定大会・レート・統計をStatic Assetsへ一括確定します。Firebase正式版には反映しません。</p>
+          <dl className="publish-summary">
+            <div><dt>保存済みリビジョン</dt><dd>{previewState?.revision ?? "—"}</dd></div>
+            <div><dt>公開済みリビジョン</dt><dd>{previewState?.["published-revision"] ?? "—"}</dd></div>
+            <div><dt>公開状態</dt><dd>{previewState ? stateLabels[previewState.status] : "未確認"}</dd></div>
+          </dl>
+          {!!previewError && <p className="form-error" role="alert">{previewError}</p>}
+          {!!progress && <p className="workspace-status" role="status">{progress}</p>}
+          {!allowNewPublication && <p className="field-note">新規公開は大会画面の「公開情報を更新」から実行してください。</p>}
+          <button type="button" className="secondary-action" disabled={isPreviewBusy || isBusy} onClick={() => void refreshPreview()}>
+            公開状態を確認
+          </button>
+          {allowNewPublication && (
+            <button type="button" className="primary-action" disabled={!canSave} onClick={() => void handleSaveCloudflarePreview(true)}>
+              公開情報を更新
+            </button>
+          )}
+          {canRetry && (
+            <button type="button" className="secondary-action" onClick={() => void handleRetryPreview()}>
+              保存済み公開候補を配信・再試行
+            </button>
+          )}
+          {previewState?.status === "publishing" && <p className="field-note">公開中です。状態確認を行ってください。長時間変化しない場合は運用者による確認が必要です。</p>}
+        </div>
+      )}
     </section>
   );
 }

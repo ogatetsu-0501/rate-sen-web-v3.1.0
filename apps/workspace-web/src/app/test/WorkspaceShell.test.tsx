@@ -1,10 +1,28 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { User } from "firebase/auth";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceShell } from "../../WorkspaceShell";
 import { useWorkspaceController } from "../useWorkspaceController";
 
-// 重い管理画面自体は表示せず、読込失敗時のガードだけを検証します。
+// 子画面の内部処理は別テストで検証し、ここではシェルのガードと操作の接続を確認します。
+vi.mock("@workspace/features/tournaments/TournamentsView", () => ({
+  TournamentsView: () => <div>大会編集</div>,
+}));
+vi.mock("@workspace/features/matches/MatchEntryView", () => ({
+  MatchEntryView: () => <div>試合結果編集</div>,
+}));
+vi.mock("@workspace/features/beys/BeyRegistrationView", () => ({
+  BeyRegistrationView: () => <div>ベイ登録編集</div>,
+}));
+vi.mock("@workspace/features/tournament-drafts/TournamentDraftPicker", () => ({
+  TournamentDraftPicker: () => <div>一時保存の復元</div>,
+}));
+vi.mock("@workspace/features/statistics/StatisticsAdminView", () => ({
+  StatisticsAdminView: () => <div>手動統計生成</div>,
+}));
+vi.mock("@workspace/features/publish/PublishView", () => ({
+  PublishView: () => <div>STATIC PUBLISH</div>,
+}));
 vi.mock("../useWorkspaceController", () => ({
   useWorkspaceController: vi.fn(),
 }));
@@ -16,6 +34,30 @@ const user = { email: "manager@rate-sen.invalid" } as User;
 const mockedController = vi.mocked(useWorkspaceController);
 
 describe("管理画面の読込失敗ガード", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("確定開始済みのマスターだけ読込失敗画面から再試行できる", () => {
+    vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", "https://preview.example.workers.dev");
+    const publish = vi.fn(async () => {});
+    mockedController.mockReturnValue({ isLoading: false, loadState: "failed", partsData: null,
+      activeDraft: { "draft-kind": "parts-drafts", "is-publishing": true, "commit-started": true },
+      handlePublishMasterDraft: publish } as unknown as ReturnType<typeof useWorkspaceController>);
+    render(<WorkspaceShell user={user} />);
+    expect(screen.getByRole("button", { name: "一時保存を破棄" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "公開情報を更新（再試行）" }));
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
+  it("確定開始済み大会は読込失敗画面から固定申請で再試行できる", () => {
+    vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", "https://preview.example.workers.dev");
+    const recover = vi.fn(async () => {});
+    mockedController.mockReturnValue({ isLoading: false, loadState: "failed", partsData: null,
+      activeDraft: { "draft-kind": "tournament-drafts", "is-publishing": true, "commit-started": true },
+      handleRecoverTournamentPublication: recover } as unknown as ReturnType<typeof useWorkspaceController>);
+    render(<WorkspaceShell user={user} />);
+    expect(screen.getByRole("button", { name: "一時保存を破棄" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "大会の公開を再試行" }));
+    expect(recover).toHaveBeenCalledTimes(1);
+  });
   it("読込に失敗したら管理操作を表示せず、再読み込みだけを許可する", () => {
     const retry = vi.fn(async () => {});
     mockedController.mockReturnValue({
@@ -47,5 +89,57 @@ describe("管理画面の読込失敗ガード", () => {
     render(<WorkspaceShell user={user} />);
     expect(screen.getByRole("status")).toHaveTextContent("読み込み中");
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+});
+
+describe("Cloudflare大会の保存・公開", () => {
+  afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
+
+  // 既存大会の編集中を再現し、公開の内部処理は実行しません。
+  function setup(isBusy = false, isRecovering = false) {
+    vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", "https://preview.example.workers.dev");
+    const save = vi.fn(async () => {});
+    const publish = vi.fn(async () => {});
+    const recover = vi.fn(async () => {});
+    mockedController.mockReturnValue({
+      isLoading: false, loadState: "ready", partsData: {}, isBusy,
+      currentPage: "tournaments", selectedTournamentId: "t-1",
+      data: { players: [], tournaments: [{ tournament: { "tournament-id": "t-1", "finalized-at": "2026-12-04" } }] },
+      activeDraft: { "draft-kind": "tournament-drafts", "target-id": "t-1",
+        "is-publishing": isRecovering, "commit-started": isRecovering },
+      canEditTournament: () => true,
+      handleSaveTournamentDraft: save, handleSaveCloudflarePreview: publish,
+      handleRecoverTournamentPublication: recover,
+    } as unknown as ReturnType<typeof useWorkspaceController>);
+    render(<WorkspaceShell user={user} />);
+    return { save, publish, recover };
+  }
+
+  it("大会の保存欄を2ボタンに絞り、統計生成を含む公開処理を呼ぶ", async () => {
+    const { save, publish } = setup();
+    await screen.findByText("大会編集");
+    const actions = within(screen.getByRole("region", { name: "大会の保存・公開" }));
+    expect(actions.getAllByRole("button")).toHaveLength(2);
+    expect(actions.queryByText("大会・ベイ登録・試合結果をまとめて一時保存します。")).not.toBeInTheDocument();
+    expect(screen.queryByText("手動統計生成")).not.toBeInTheDocument();
+    expect(screen.queryByText("STATIC PUBLISH")).not.toBeInTheDocument();
+    fireEvent.click(actions.getByRole("button", { name: "一時保存", exact: true }));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(publish).not.toHaveBeenCalled();
+    fireEvent.click(actions.getByRole("button", { name: "公開", exact: true }));
+    expect(publish).toHaveBeenCalledWith(expect.any(Function), true);
+  });
+
+  it("処理中は一時保存・公開を無効化する", () => {
+    setup(true);
+    expect(screen.getByRole("button", { name: "一時保存", exact: true })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "公開", exact: true })).toBeDisabled();
+  });
+
+  it("確定開始後は新規公開を表示せず、固定申請の再試行だけを許可する", () => {
+    const { recover } = setup(false, true);
+    expect(screen.queryByRole("region", { name: "大会の保存・公開" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "大会の公開を再試行" }));
+    expect(recover).toHaveBeenCalledTimes(1);
   });
 });

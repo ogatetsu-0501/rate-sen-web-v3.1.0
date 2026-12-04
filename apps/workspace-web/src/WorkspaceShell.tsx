@@ -2,7 +2,9 @@ import packageJson from "../../../package.json";
 import type { User } from "firebase/auth";
 import type { WorkspaceAccess } from "@shared/types";
 import { canManageGlobalData } from "@shared/access";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
+import { workspaceActivePage, workspaceNavigation } from "@workspace/features/workspace-navigation/navigation";
+import { TournamentDraftPicker } from "@workspace/features/tournament-drafts/TournamentDraftPicker";
 import { signOutWorkspace } from "@workspace/lib/firebase";
 import { useWorkspaceController } from "@workspace/app/useWorkspaceController";
 
@@ -57,31 +59,29 @@ const AdminUsersView = lazy(async () => {
   return { default: module.AdminUsersView };
 });
 
+const StaticAdminUsersView = lazy(async () => {
+  const module = await import("@workspace/features/admin-users/StaticAdminUsersView");
+  return { default: module.StaticAdminUsersView };
+});
+
 interface WorkspaceShellProps {
   user: User;
   access?: WorkspaceAccess;
 }
-
-const NAVIGATION = [
-  ["players", "選手"],
-  ["parts", "パーツ"],
-  ["tournaments", "大会"],
-  ["beys", "ベイ登録"],
-  ["matches", "結果"],
-  ["export", "出力"],
-  ["notices", "お知らせ"],
-  ["statistics", "統計"],
-  ["publish", "公開"],
-  ["admin-users", "管理者"],
-] as const;
-
-const SUPER_ADMIN_PAGES = new Set(["parts", "notices", "statistics", "publish", "admin-users"]);
 
 export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
   // 従来の単体画面テストはaccessを省略します。通常運用ではAuthGateから必ず渡します。
   const currentAccess = access ?? { uid: user.uid, role: "super-admin" as const };
   const isSuperAdmin = canManageGlobalData(currentAccess);
   const workspace = useWorkspaceController(currentAccess);
+  const [tournamentMode, setTournamentMode] = useState<"create" | "edit">("create");
+  const hasPreview = !!import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL;
+  const draftKind = workspace.activeDraft?.["draft-kind"];
+  const canPublishMaster = hasPreview && (draftKind === "player-drafts"
+    || (isSuperAdmin && (draftKind === "parts-drafts" || draftKind === "notice-drafts")));
+
+  const canRecoverTournament = hasPreview && draftKind === "tournament-drafts"
+    && !!workspace.activeDraft?.["is-publishing"] && !!workspace.activeDraft?.["commit-started"];
 
   if (workspace.isLoading) {
     return <main className="workspace-loading" role="status">読み込み中…</main>;
@@ -93,12 +93,48 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
           <strong>管理データを読み込めませんでした。</strong>
           <span>{workspace.error || "データの整合性を確認できませんでした。"}</span>
           <p>データ保護のため操作・公開・自動保存を停止しています。読み込みを再試行してください。</p>
+          {!!workspace.activeDraft && <button type="button" className="secondary-action" disabled={workspace.isBusy || !!workspace.activeDraft?.["is-publishing"]} onClick={() => void workspace.handleDiscardActiveDraft()}>一時保存を破棄</button>}
+          {canPublishMaster && workspace.activeDraft?.["is-publishing"] && (
+            <button type="button" className="primary-action" disabled={workspace.isBusy} onClick={() => void workspace.handlePublishMasterDraft()}>公開情報を更新（再試行）</button>
+          )}
+          {canRecoverTournament && (
+            <button type="button" className="primary-action" disabled={workspace.isBusy} onClick={() => void workspace.handleRecoverTournamentPublication()}>大会の公開を再試行</button>
+          )}
           <button className="secondary-action" type="button" onClick={() => void workspace.refreshData()}>
             再読み込み
           </button>
         </div>
       </main>
     );
+  }
+
+  const selectedBundle = workspace.data.tournaments.find(bundle =>
+    bundle.tournament["tournament-id"] === workspace.selectedTournamentId);
+  const canSaveSelected = !!selectedBundle && workspace.canEditTournament(selectedBundle.tournament);
+  const activePage = workspaceActivePage(workspace.currentPage, hasPreview);
+  const isIntegratedTournament = hasPreview && activePage === "tournaments";
+  const activeDraft = hasPreview ? workspace.activeDraft : undefined;
+  const isTournamentDraft = activeDraft?.["draft-kind"] === "tournament-drafts";
+  // 削除予定の記事は編集フォームがなくなるため、上部から確定できるようにします。
+  const isNoticeDeletion = activeDraft?.["draft-kind"] === "notice-drafts"
+    && !workspace.data.notices.some(notice => notice["notice-id"] === activeDraft["target-id"]);
+  const showMasterRecovery = canPublishMaster && (!!activeDraft?.["is-publishing"] || isNoticeDeletion);
+  const effectiveTournamentMode = isTournamentDraft ? "edit" : tournamentMode;
+  const showTournamentWorkflow = isIntegratedTournament && effectiveTournamentMode === "edit" && !!selectedBundle;
+  const isLockedPage = !!activeDraft && activePage !== "export" && activePage !== ({
+    "tournament-drafts": "tournaments", "player-drafts": "players", "parts-drafts": "parts", "notice-drafts": "notices",
+  } as const)[activeDraft["draft-kind"]];
+  const navigation = workspaceNavigation(hasPreview, isSuperAdmin);
+  const authBaseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
+  const authRevision = workspace.data["cloudflare-preview-revision"];
+  // 認証専用フォームには確定版と接続先が揃った場合だけ設定を渡します。
+  const canManagePlayerAuth = !!authBaseUrl && !!authRevision && !activeDraft
+    && import.meta.env.VITE_STATIC_PLAYER_AUTH_ENABLED === "true";
+
+  // 旧画面と同じコントローラーを利用し、Cloudflare版だけタブ内で遷移します。
+  function openTournament(tournamentId: string) {
+    if (hasPreview) setTournamentMode("edit");
+    workspace.openTournament(tournamentId);
   }
 
   const finalizedTournamentCount = workspace.data.tournaments.filter((bundle) => {
@@ -110,7 +146,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
       <header className="workspace-header">
         <div><span className="workspace-mark">W</span><strong>BEYRate Workspace {packageJson.version}</strong></div>
         <div className="header-actions">
-          {isSuperAdmin && (
+          {isSuperAdmin && !activeDraft && (
             <button type="button" disabled={workspace.isBusy} onClick={() => void workspace.handleRestoreTerminalDataFromCloud()}>クラウドから端末復元</button>
           )}
           <button type="button" onClick={() => void workspace.refreshData()}>再読込</button>
@@ -118,11 +154,11 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
         </div>
       </header>
 
-      <nav className="workspace-nav workspace-nav--nine" aria-label="操作メニュー">
-        {NAVIGATION.filter(([page]) => isSuperAdmin || !SUPER_ADMIN_PAGES.has(page)).map(([page, label]) => (
+      <nav className={hasPreview ? "workspace-nav workspace-nav--integrated" : "workspace-nav workspace-nav--nine"} aria-label="操作メニュー">
+        {navigation.map(([page, label]) => (
           <button
             key={page}
-            className={workspace.currentPage === page ? "active" : ""}
+            className={activePage === page ? "active" : ""}
             type="button"
             onClick={() => workspace.setCurrentPage(page)}
           >
@@ -134,10 +170,43 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
       <main className="workspace-main">
         {!!workspace.error && <p className="workspace-error" role="alert">{workspace.error}</p>}
         {!!workspace.status && <p className="workspace-status" role="status">{workspace.status}</p>}
+        {!!activeDraft && <section className="editor-card">
+          <p>一時保存中です。対象を確定または破棄するまで他の編集はできません。</p>
+          {showMasterRecovery && <button type="button" className="primary-action" disabled={workspace.isBusy}
+            onClick={() => void workspace.handlePublishMasterDraft()}>{activeDraft["is-publishing"] ? "公開を再試行" : "公開"}</button>}
+          {canRecoverTournament && <button type="button" className="primary-action" disabled={workspace.isBusy}
+            onClick={() => void workspace.handleRecoverTournamentPublication()}>大会の公開を再試行</button>}
+          <button type="button" className="secondary-action" disabled={workspace.isBusy || !!workspace.activeDraft?.["is-publishing"]} onClick={() => void workspace.handleDiscardActiveDraft()}>一時保存を破棄</button>
+        </section>}
+        {isLockedPage && <p className="field-note">別のデータを編集中のため、この画面の編集操作は停止しています。</p>}
+        <fieldset disabled={isLockedPage || canRecoverTournament || (canPublishMaster && !!activeDraft?.["is-publishing"])} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}> 
+
+        {isIntegratedTournament && (
+          <div className="workspace-submenu">
+            <button type="button" className="secondary-action" aria-pressed={tournamentMode === "create"}
+              disabled={workspace.isBusy || !!activeDraft} onClick={() => setTournamentMode("create")}>新規作成</button>
+            <button type="button" className="secondary-action" aria-pressed={tournamentMode === "edit"}
+              disabled={workspace.isBusy} onClick={() => setTournamentMode("edit")}>修正・復元</button>
+          </div>
+        )}
+        {isIntegratedTournament && tournamentMode === "edit" && (
+          <TournamentDraftPicker isBusy={workspace.isBusy}
+            onLoad={workspace.handleLoadTournamentDrafts}
+            onRestore={workspace.handleRestoreTournamentDraft} />
+        )}
 
         <Suspense fallback={<div className="workspace-loading" role="status">画面を読み込んでいます…</div>}>
+        {hasPreview && workspace.currentPage === "players" && (
+          <TournamentDraftPicker key="player-drafts" label="選手" isBusy={workspace.isBusy}
+            onLoad={() => workspace.handleLoadMasterDrafts("player-drafts")}
+            onRestore={summary => workspace.handleRestoreMasterDraft("player-drafts", summary)} />
+        )}
         {workspace.currentPage === "players" && (
           <PlayersView
+            integrated={hasPreview}
+            authSettings={canManagePlayerAuth && authBaseUrl && authRevision ? {
+              baseUrl: authBaseUrl, revision: authRevision, user,
+            } : undefined}
             players={workspace.data.players}
             committedPlayers={workspace.committedPlayers}
             pendingCredentials={workspace.pendingCredentials}
@@ -151,8 +220,14 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             onApply={workspace.handleApplyPlayers}
           />
         )}
+        {hasPreview && isSuperAdmin && workspace.currentPage === "parts" && (
+          <TournamentDraftPicker key="parts-drafts" label="パーツ" isBusy={workspace.isBusy}
+            onLoad={() => workspace.handleLoadMasterDrafts("parts-drafts")}
+            onRestore={summary => workspace.handleRestoreMasterDraft("parts-drafts", summary)} />
+        )}
         {isSuperAdmin && workspace.currentPage === "parts" && (
           <PartsView
+            integrated={hasPreview}
             partsData={workspace.partsData}
             isDirty={workspace.partsDirty}
             isBusy={workspace.isBusy}
@@ -160,7 +235,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             onSaveDraft={workspace.handleSavePartsDraft}
           />
         )}
-        {workspace.currentPage === "tournaments" && (
+        {activePage === "tournaments" && (
           <TournamentsView
             players={workspace.data.players}
             ratingStates={workspace.currentRatingStates}
@@ -169,26 +244,18 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             canEditTournament={workspace.canEditTournament}
             isSuperAdmin={isSuperAdmin}
             onUpdateManagers={workspace.handleUpdateTournamentManagers}
-            onCreate={workspace.handleCreateTournament}
-            onOpen={workspace.openTournament}
+            mode={hasPreview ? effectiveTournamentMode : "all"}
+            selectedTournamentId={workspace.selectedTournamentId}
+            onCreate={async bundle => {
+              await workspace.handleCreateTournament(bundle);
+              if (hasPreview) setTournamentMode("edit");
+            }}
+            onOpen={openTournament}
             onDelete={workspace.handleDeleteTournament}
             onUpdate={workspace.handleUpdateTournament}
           />
         )}
-        {workspace.currentPage === "beys" && (
-          <BeyRegistrationView
-            players={workspace.data.players}
-            tournaments={workspace.data.tournaments}
-            selectedTournamentId={workspace.selectedTournamentId}
-            partsData={workspace.partsData}
-            isBusy={workspace.isBusy}
-            canEditTournament={workspace.canEditTournament}
-            onSelectTournament={workspace.setSelectedTournamentId}
-            onSaveTournament={workspace.handleSaveBeyTournament}
-            onOpenResults={workspace.openResults}
-          />
-        )}
-        {workspace.currentPage === "matches" && (
+        {((!hasPreview && workspace.currentPage === "matches") || showTournamentWorkflow) && (
           <MatchEntryView
             players={workspace.data.players}
             tournaments={workspace.data.tournaments}
@@ -201,16 +268,46 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             onFinalizeTournament={workspace.handleFinalizeTournament}
           />
         )}
+        {((!hasPreview && workspace.currentPage === "beys") || showTournamentWorkflow) && (
+          <BeyRegistrationView
+            integrated={hasPreview}
+            key={hasPreview ? workspace.selectedTournamentId : "legacy-bey-registration"}
+            players={workspace.data.players}
+            tournaments={workspace.data.tournaments}
+            selectedTournamentId={workspace.selectedTournamentId}
+            partsData={workspace.partsData}
+            isBusy={workspace.isBusy}
+            canEditTournament={workspace.canEditTournament}
+            onSelectTournament={workspace.setSelectedTournamentId}
+            onSaveTournament={workspace.handleSaveBeyTournament}
+            onOpenResults={workspace.openResults}
+          />
+        )}
+        {/* Cloudflare版では一時保存と統計自動更新を含む公開に操作を集約します。復旧時は上部の専用ボタンを使用します。 */}
+        {showTournamentWorkflow && canSaveSelected && !canRecoverTournament && (
+          <section className="editor-card" aria-label="大会の保存・公開">
+            <button type="button" className="secondary-action" disabled={workspace.isBusy}
+              onClick={() => void workspace.handleSaveTournamentDraft().catch(() => { /* コントローラーでエラー表示済み */ })}>一時保存</button>
+            <button type="button" className="primary-action" disabled={workspace.isBusy}
+              onClick={() => void workspace.handleSaveCloudflarePreview(() => {}, true).catch(() => { /* コントローラーでエラー表示済み */ })}>公開</button>
+          </section>
+        )}
         {workspace.currentPage === "export" && <ExportView players={workspace.data.players} />}
+        {hasPreview && isSuperAdmin && workspace.currentPage === "notices" && (
+          <TournamentDraftPicker key="notice-drafts" label="お知らせ" isBusy={workspace.isBusy}
+            onLoad={() => workspace.handleLoadMasterDrafts("notice-drafts")}
+            onRestore={summary => workspace.handleRestoreMasterDraft("notice-drafts", summary)} />
+        )}
         {isSuperAdmin && workspace.currentPage === "notices" && (
           <NoticesView
+            integrated={hasPreview}
             notices={workspace.data.notices}
             isBusy={workspace.isBusy}
             onSave={workspace.handleSaveNotice}
             onDelete={workspace.handleDeleteNotice}
           />
         )}
-        {isSuperAdmin && workspace.currentPage === "statistics" && (
+        {isSuperAdmin && !hasPreview && workspace.currentPage === "statistics" && (
           <StatisticsAdminView
             draft={workspace.statisticsDraft}
             currentSourceKey={workspace.currentStatisticsSourceKey}
@@ -219,9 +316,11 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
           />
         )}
         {isSuperAdmin && workspace.currentPage === "admin-users" && (
-          <AdminUsersView currentUid={currentAccess.uid} players={workspace.committedPlayers} />
+          hasPreview
+            ? <StaticAdminUsersView currentUid={currentAccess.uid} players={workspace.committedPlayers} />
+            : <AdminUsersView currentUid={currentAccess.uid} players={workspace.committedPlayers} />
         )}
-        {isSuperAdmin && workspace.currentPage === "publish" && (
+        {isSuperAdmin && !hasPreview && workspace.currentPage === "publish" && (
           <PublishView
             isBusy={workspace.isBusy}
             partsDirty={workspace.partsDirty}
@@ -229,15 +328,19 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             statisticsGeneratedAt={workspace.statisticsDraft?.data["generated-at"] ?? ""}
             statisticsIsCurrent={!!workspace.statisticsDraft && workspace.statisticsDraft["source-key"] === workspace.currentStatisticsSourceKey}
             onPublish={workspace.handlePublishStaticData}
+            onSaveCloudflarePreview={workspace.handleSaveCloudflarePreview}
+            onLoadCloudflarePreviewStatus={workspace.handleLoadCloudflarePreviewStatus}
+            onRetryCloudflarePreview={workspace.handleRetryCloudflarePreview}
             onRepublishTournaments={workspace.handleRepublishTournamentStaticData}
           />
         )}
         </Suspense>
+        </fieldset>
       </main>
 
       <footer className="workspace-footer">
         <span>{user.email?.split("@").at(0)}（{isSuperAdmin ? "スーパー管理者" : "管理者"}）</span>
-        <span>端末内 = 大会・お知らせ作業 / Hosting = 公開データ / Firestore = 認証・選手・鍵</span>
+        <span>{hasPreview ? "端末内 = 作業 / Firestore = 一時保存・認証・鍵 / Static Assets = 確定データ" : "端末内 = 大会・お知らせ作業 / Hosting = 公開データ / Firestore = 認証・選手・鍵"}</span>
       </footer>
     </div>
   );

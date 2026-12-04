@@ -22,9 +22,10 @@ function isValidOptionalUrl(value: string): boolean {
 }
 
 /** TOPとお知らせ一覧へ公開する記事を端末内で追加・編集します。 */
-export function NoticesView({ notices, isBusy, onSave, onDelete }: NoticesViewProps) {
+export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = false }: NoticesViewProps) {
   const [draft, setDraft] = useState<NoticeDraftInput>(EMPTY_DRAFT);
   const [formError, setFormError] = useState("");
+  const [isEditing, setIsEditing] = useState(false);
   const sortedNotices = useMemo(() => sortNotices(notices), [notices]);
 
   function selectNotice(noticeId: string) {
@@ -46,7 +47,8 @@ export function NoticesView({ notices, isBusy, onSave, onDelete }: NoticesViewPr
     setDraft(EMPTY_DRAFT);
   }
 
-  function saveNotice() {
+  // 保存・公開で同じ入力検証と新規IDを使用します。
+  async function saveNotice(shouldPublish = false) {
     const publishedOn = draft["published-on"].trim();
     const title = draft.title.trim();
     const url = draft.url.trim();
@@ -59,19 +61,41 @@ export function NoticesView({ notices, isBusy, onSave, onDelete }: NoticesViewPr
       return;
     }
     setFormError("");
-    onSave({ ...draft, "published-on": publishedOn, title, url });
-    setDraft(EMPTY_DRAFT);
+    // 新規下書きのIDを先に保持し、通信応答を失っても別のレコードを作りません。
+    const input = { ...draft, "published-on": publishedOn, title, url };
+    if (integrated && !input["notice-id"]) {
+      input["notice-id"] = `notice-${crypto.randomUUID()}`;
+      setDraft(input);
+    }
+    try {
+      const result = onSave(input, shouldPublish);
+      if (integrated) {
+        await result;
+        // 一時保存後も同じ記事を表示し、続けて公開できるようにします。
+        setDraft(input);
+        setIsEditing(true);
+      } else {
+        setDraft(EMPTY_DRAFT);
+      }
+    } catch (caught) {
+      setFormError(caught instanceof Error ? caught.message : "お知らせを保存できませんでした。");
+    }
   }
 
-  function deleteSelectedNotice() {
+  async function deleteSelectedNotice() {
     if (!draft["notice-id"]) {
       return;
     }
     if (!window.confirm("このお知らせを削除しますか？")) {
       return;
     }
-    onDelete(draft["notice-id"]);
-    setDraft(EMPTY_DRAFT);
+    try {
+      const result = onDelete(draft["notice-id"]);
+      if (integrated) await result;
+      setDraft(EMPTY_DRAFT);
+    } catch (caught) {
+      setFormError(caught instanceof Error ? caught.message : "お知らせを削除できませんでした。");
+    }
   }
 
   return (
@@ -84,9 +108,17 @@ export function NoticesView({ notices, isBusy, onSave, onDelete }: NoticesViewPr
         <span className="status-chip">{notices.length}件</span>
       </header>
 
-      <div className="split-layout">
-        <div className="list-panel">
-          <button className="secondary-action notice-new-button" type="button" onClick={createNewNotice}>
+      {integrated && (
+        <div className="workspace-submenu">
+          <button type="button" className="secondary-action" aria-pressed={!isEditing}
+            onClick={() => { createNewNotice(); setIsEditing(false); }}>新規作成</button>
+          <button type="button" className="secondary-action" aria-pressed={isEditing}
+            onClick={() => { createNewNotice(); setIsEditing(true); }}>修正</button>
+        </div>
+      )}
+      <div className={integrated ? "integrated-tournament-fields" : "split-layout"}>
+        {(!integrated || isEditing) && <div className="list-panel">
+          <button className="secondary-action notice-new-button" type="button" onClick={() => { createNewNotice(); setIsEditing(false); }}>
             ＋ 新しいお知らせ
           </button>
           {!sortedNotices.length && <p className="empty-message">お知らせはまだありません。</p>}
@@ -102,9 +134,9 @@ export function NoticesView({ notices, isBusy, onSave, onDelete }: NoticesViewPr
               <small>{notice.url || "リンクなし"}</small>
             </button>
           ))}
-        </div>
+        </div>}
 
-        <div className="editor-card">
+        {(!integrated || !isEditing || !!draft["notice-id"]) && <div className="editor-card">
           <h3>{draft["notice-id"] ? "お知らせを編集" : "お知らせを追加"}</h3>
           <div className="form-grid">
             <label>
@@ -136,15 +168,16 @@ export function NoticesView({ notices, isBusy, onSave, onDelete }: NoticesViewPr
           <p className="field-note">改行もそのまま公開サイトへ反映されます。リンクを設定した場合は本文全体がリンクになります。</p>
           {!!formError && <p className="form-error" role="alert">{formError}</p>}
           <div className="notice-editor-actions">
-            <button className="primary-action" type="button" disabled={isBusy} onClick={saveNotice}>
-              {draft["notice-id"] ? "変更を保存" : "お知らせを追加"}
+            <button className={integrated ? "secondary-action" : "primary-action"} type="button" disabled={isBusy} onClick={() => void saveNotice()}>
+              {integrated ? "一時保存" : draft["notice-id"] ? "変更を保存" : "お知らせを追加"}
             </button>
+            {integrated && <button className="primary-action" type="button" disabled={isBusy} onClick={() => void saveNotice(true)}>公開</button>}
             {!!draft["notice-id"] && (
-              <button className="danger-button" type="button" disabled={isBusy} onClick={deleteSelectedNotice}>削除</button>
+              <button className="danger-button" type="button" disabled={isBusy} onClick={() => void deleteSelectedNotice()}>削除</button>
             )}
           </div>
-          <p className="field-note">端末内へ保存した後、「公開」からHostingへ反映してください。</p>
-        </div>
+          {!integrated && <p className="field-note">端末内へ保存した後、「公開」からHostingへ反映してください。</p>}
+        </div>}
       </div>
     </section>
   );

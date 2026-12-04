@@ -121,7 +121,8 @@ export interface RatingState {
   rating: number;
   deviation: number;
   volatility: number;
-  "absence-count": number;
+  /** 直前の参加大会の開催日。手動リセット後は未設定に戻します。 */
+  "last-participated-on"?: string;
 }
 
 export interface PlayerTournamentRating {
@@ -130,6 +131,8 @@ export interface PlayerTournamentRating {
   after: RatingState;
   "rating-change": number;
   "match-rating-changes"?: Record<string, number>;
+  /** 試合別変動の復元に使う上限適用前の終了RDです。 */
+  "contribution-deviation"?: number;
 }
 
 export interface TournamentRatingResult {
@@ -137,9 +140,35 @@ export interface TournamentRatingResult {
   players: Record<string, PlayerTournamentRating>;
 }
 
+/** 確定済み大会・手動リセットの直後の計算状態です。 */
+export interface RatingReplayCheckpoint {
+  "event-key": string;
+  players: Record<string, RatingState>;
+}
+
+/** スーパー管理者のリセット操作を、開催日・登録時刻の順序上に記録します。 */
+export interface RatingResetEvent {
+  "reset-id": string;
+  "held-on": string;
+  "created-at": string;
+}
+
+/** 移行済み計算を保持するための順序付きチェックポイントです。 */
+export interface RatingReplayHistory {
+  version: 1;
+  checkpoints: RatingReplayCheckpoint[];
+  resets: RatingResetEvent[];
+}
+
+export interface RatingReplayResult extends RatingCalculation {
+  history: RatingReplayHistory;
+  "recalculated-tournament-ids": string[];
+}
+
 export interface RatingCalculation {
   "current-states": Record<string, RatingState>;
   "tournament-results": Record<string, TournamentRatingResult>;
+  "public-ratings-by-tournament": Record<string, PublicTournamentRating[]>;
   snapshots: Record<string, Record<string, RatingState>>;
 }
 
@@ -229,10 +258,14 @@ export interface PublicTournamentIndexEntry {
   month: string;
   "participant-ids": string[];
   "top-four": string[];
+  /** Cloudflare版（v2）で使用する大会ごとの公開JSONパスです。 */
+  "asset-path"?: string;
 }
 
 export interface PublicTournamentIndexData {
   version: number;
+  /** 大会リビジョンとは独立したCloudflareの公開リビジョンです。 */
+  "publish-revision"?: number;
   "generated-at": string;
   tournaments: PublicTournamentIndexEntry[];
 }
@@ -277,10 +310,26 @@ export interface MonthlyTournamentEntry {
   revision: number;
 }
 
+/** Cloudflare版の大会ごとの公開データと暗号化済み詳細データです。 */
+export interface PublicTournamentAssetV2 {
+  version: 2;
+  "tournament-id": string;
+  "tournament-name": string;
+  "held-on": string;
+  revision: number;
+  "public-data": MonthlyTournamentEntry;
+  "private-data": EncryptedPayload;
+}
+
 export interface MonthlyTournamentPrivateEntry {
+  /** 新形式では管理者UIDを暗号化領域へ保存します。 */
+  "created-by-uid"?: string;
+  "owner-uid"?: string;
+  "manager-uids"?: string[];
   results: Record<string, [number, number]>;
   "bey-entries": TournamentBeyEntries;
   "rating-changes-by-match"?: Record<string, Record<string, number>>;
+  "match-rating-basis"?: Record<string, MatchRatingBasis>;
   "grants-next-placement-rating-protection"?: boolean;
 }
 
@@ -374,3 +423,62 @@ export interface PublicStatisticsData {
 export interface StaticDataFiles {
   [path: string]: string;
 }
+
+/** 大会参加者ごとの試合別レート変動復元用データです。 */
+export interface MatchRatingBasis {
+  "rating-before": number;
+  "deviation-before": number;
+  "rating-after": number;
+  "contribution-deviation": number;
+}
+
+
+/** 非公開の大会別統計入力。公開統計には参加者キーや登録ベイを含めません。 */
+export interface StatisticsRegisteredEntry {
+  key: string;
+  beys: BeyDefinition[];
+  result: { wins: number; losses: number };
+}
+
+export interface TournamentStatisticsInput {
+  version: 1;
+  "tournament-id": string;
+  "tournament-name": string;
+  "held-on": string;
+  "created-at": string;
+  "finalized-at": string;
+  revision: number;
+  "participant-entry-count": number;
+  "match-count": number;
+  entries: StatisticsRegisteredEntry[];
+}
+
+/** 変更大会と影響する月だけを再集計します。累計は常に生成します。 */
+export interface StatisticsDeltaPlan {
+  "tournament-ids": string[];
+  months: string[];
+}
+
+export interface BuildStatisticsFromInputsRequest {
+  inputs: TournamentStatisticsInput[];
+  parts: PartsData;
+  settings?: Partial<StatisticsTopNSettings>;
+  generatedAt?: string;
+  selection?: StatisticsDeltaPlan;
+}
+
+
+/** 公開計算用。新規に必要な原本だけを渡して、確定済み統計入力と結合します。 */
+export interface BuildBrowserStatisticsRequest extends Omit<BuildStatisticsFromInputsRequest, "inputs"> {
+  cached: TournamentStatisticsInput[];
+  bundles: { tournament: TournamentRecord; matches: MatchRecord[] }[];
+}
+
+export interface BrowserStatisticsResult {
+  statistics: PublicStatisticsData;
+  "statistics-input-updates": TournamentStatisticsInput[];
+}
+
+/** 確定済みレート履歴の照合にだけ使用する大会要約。試合計算には使用しません。 */
+export type RatingReplayPrefixTournament = Pick<TournamentRecord,
+  "tournament-id" | "held-on" | "created-at" | "finalized-at" | "participant-ids" | "revision">;

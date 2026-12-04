@@ -38,7 +38,7 @@ import {
   participantSlotLabel,
   preliminaryLeagueDisplayName,
 } from "./preliminaryDisplay";
-import type { TournamentManagersUpdateInput, TournamentUpdateInput } from "./types";
+import type { TournamentEditorMode, TournamentManagersUpdateInput, TournamentUpdateInput } from "./types";
 import { listAdminUsers, type AdminUserSummary } from "@workspace/lib/firebase/adminUsers";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import {
@@ -70,6 +70,8 @@ interface TournamentsViewProps {
   onOpen: (tournamentId: string) => void;
   onDelete: (bundle: TournamentBundle) => Promise<void>;
   onUpdate: (input: TournamentUpdateInput) => Promise<void>;
+  mode?: TournamentEditorMode;
+  selectedTournamentId?: string;
 }
 
 /** 大会作成、参加者選択、リーグ編成・試合数・決勝方式の設定を行います。 */
@@ -85,6 +87,8 @@ export function TournamentsView({
   onOpen,
   onDelete,
   onUpdate,
+  mode = "all",
+  selectedTournamentId,
 }: TournamentsViewProps) {
   const [name, setName] = useState("");
   const [heldOn, setHeldOn] = useState(new Date().toISOString().slice(0, 10));
@@ -260,18 +264,21 @@ export function TournamentsView({
       setEditTournamentId("");
       return;
     }
-    const target = tournaments.find((bundle) => {
-      return bundle.tournament["tournament-id"] === editTournamentId
+    // 統合画面では結果・ベイと同じ大会だけを修正します。
+    const targetId = mode === "edit" ? selectedTournamentId : editTournamentId;
+    const selected = tournaments.find((bundle) => {
+      return bundle.tournament["tournament-id"] === targetId
         && (!canEditTournament || canEditTournament(bundle.tournament));
-    }) ?? tournaments.find((bundle) => {
-      return !canEditTournament || canEditTournament(bundle.tournament);
     });
+    const target = mode === "all"
+      ? selected ?? tournaments.find(bundle => !canEditTournament || canEditTournament(bundle.tournament))
+      : selected;
     if (target) {
       applyEditBundle(target);
     } else {
       setEditTournamentId("");
     }
-  }, [tournaments, editTournamentId, canEditTournament]);
+  }, [tournaments, editTournamentId, canEditTournament, mode, selectedTournamentId]);
 
   function selectEditTournament(tournamentId: string) {
     const target = tournaments.find((bundle) => bundle.tournament["tournament-id"] === tournamentId);
@@ -281,6 +288,7 @@ export function TournamentsView({
     }
     if (target) {
       applyEditBundle(target);
+      if (mode === "edit") onOpen(tournamentId);
     }
   }
 
@@ -305,7 +313,10 @@ export function TournamentsView({
       ? 1
       : plan["league-count"];
     setLeagueCount(selectedLeagueCount);
-    const nextMatchCounts = requestedFormat === "league-and-tournament"
+    // 単独8人の新規大会は、決勝なしの場合も完全総当たりにします。
+    const isSingleEightPlayerLeague = selectedLeagueCount === 1 && nextParticipantCount === 8;
+    const useAutomaticCounts = requestedFormat === "league-and-tournament" || isSingleEightPlayerLeague;
+    const nextMatchCounts = useAutomaticCounts
       ? plan["match-counts-by-league-size"]
       : defaultMatchCountsByLeagueSize(nextParticipantCount, selectedLeagueCount);
     setMatchCountsByLeagueSize(nextMatchCounts);
@@ -857,8 +868,8 @@ export function TournamentsView({
         </div>
       </header>
 
-      <div className="split-layout">
-        <div className="list-panel">
+      <div className={mode === "all" ? "split-layout" : "integrated-tournament-fields"}>
+        {mode !== "create" && <div className="list-panel">
           <TournamentList
             tournaments={tournaments}
             isBusy={isBusy}
@@ -867,9 +878,9 @@ export function TournamentsView({
             onEdit={selectEditTournament}
             onDelete={onDelete}
           />
-        </div>
+        </div>}
 
-        <form className="editor-card" onSubmit={handleCreate}>
+        {mode !== "edit" && <form className="editor-card" onSubmit={handleCreate}>
           <h3>新しい大会</h3>
           <div className="form-grid">
             <label>
@@ -1069,10 +1080,10 @@ export function TournamentsView({
           >
             {isBusy ? "作成中…" : hasPreliminary ? "配置を確定して大会を作成" : "シードを確定して大会を作成"}
           </button>
-        </form>
+        </form>}
       </div>
 
-      {hasPreliminary && participantCount > 0 && (
+      {mode === "all" && hasPreliminary && participantCount > 0 && (
         <section className="blank-league-template">
           <div className="blank-league-template__heading no-print">
             <div>
@@ -1113,7 +1124,7 @@ export function TournamentsView({
         </section>
       )}
 
-      {!!editBundle && (
+      {mode !== "create" && !!editBundle && (
         <form className="editor-card tournament-edit-card" onSubmit={handleUpdate}>
           <div className="section-heading">
             <div>
@@ -1399,7 +1410,7 @@ export function TournamentsView({
             大会形式・参加者・組み分け・試合数など対戦構造に関わる設定を変更すると、大会を未確定へ戻して対戦を再生成します。
           </p>
           {!!error && <p className="form-error" role="alert">{error}</p>}
-          <button className="primary-action" type="submit" disabled={isBusy}>大会情報を保存</button>
+          <button className="primary-action" type="submit" disabled={isBusy}>{mode === "all" ? "大会情報を保存" : "大会設定の変更を反映"}</button>
         </form>
       )}
     </section>

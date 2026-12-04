@@ -1,0 +1,387 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PublicationCoordinator, callPublicationCoordinator } from "../static-publication-coordinator.mjs";
+import { prepareStaticCatalog, CATALOG_PATH } from "../static-data-catalog.mjs";
+import { buildStaticBattleChanges, publishStaticBattleBatch, BATTLE_INDEX } from "../static-battle-analysis.mjs";
+import { publishStaticNotice } from "../static-notice-publication.mjs";
+import { reconcileStaticUpdate } from "../static-update.mjs";
+import { loadStaticPublicationStatus, releaseStaticDraftReservation } from "../static-publication-status.mjs";
+import { loadStaticTournamentCalculation, commitStaticTournament } from "../static-tournament-publication.mjs";
+import { buildStaticTournamentAsset, buildTournamentAsset, buildTournamentIndexEntry } from "../../packages/shared/src/tournament-asset.mjs";
+import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
+import { ratingHistoryEventKeys } from "../rating-history.mjs";
+import { collectTournamentStatisticsInput } from "../../packages/shared/src/statistics-input.mjs";
+import { readFile } from "node:fs/promises";
+import { publishStaticParts, publishStaticPlayer, collectUsedPartIds } from "../static-master-publication.mjs";
+import { sealAdminAsset, openAdminAsset } from "../static-admin-crypto.mjs";
+import { buildStaticPlayerMaster, ADMIN_PLAYERS_PATH, toStaticDisplayPlayer } from "../static-player-master.mjs";
+
+const INDEX = "/data/tournaments/index.json";
+const RATING = "/data/rating-state.json";
+const NOTICE = "/data/notices.json";
+const keys = { "active-key-id": "test", keys: { test: Buffer.alloc(32, 11).toString("base64") } };
+const admin = { uid: "admin", role: "super-admin" };
+const uuid = n => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
+const version = n => ({ versionId: uuid(n * 2), deploymentId: uuid(n * 2 + 1) });
+function batch(n, owner = "user") {
+  return { version: 1, "batch-id": uuid(n), "owner-id": owner,
+    "left-bey": { parts: ["Bl-A", "Ra-A", "Bi-A"] }, "right-bey": { parts: ["Bl-B", "Ra-B", "Bi-B"] },
+    events: Array.from({ length: 50 }, () => ({ side: "left", finish: "spin" })),
+    "created-at": "2026-11-26T00:00:00Z" };
+}
+
+// DOの原子的状態更新とStatic Assetsの一括切替を模擬します。実サービスは使用しません。
+async function setup(extra = {}) {
+  const initial = await prepareStaticCatalog(undefined, undefined, 7, {
+    ...await buildStaticBattleChanges([], keys),
+    [INDEX]: JSON.stringify({ version: 2, "publish-revision": 7, tournaments: [] }),
+    [RATING]: '{"players":{}}', [NOTICE]: '{"notices":[]}', ...extra,
+  });
+  let files = new Map();
+  let active = version(7);
+  let prepared;
+  let state = new Map();
+  let tail = Promise.resolve();
+  const storage = { transaction(callback) {
+    const work = tail.then(async () => {
+      let draft = structuredClone(state);
+      const value = await callback({ async get(key) { return structuredClone(draft.get(key)); }, async put(key, next) { draft.set(key, structuredClone(next)); } });
+      state = draft;
+      return value;
+    });
+    tail = work.catch(() => {});
+    return work;
+  } };
+  const coordinator = new PublicationCoordinator({ storage });
+  const namespace = { idFromName: name => name, get: () => ({ fetch: (url, options) => coordinator.fetch(new Request(url, options)) }) };
+  const call = (action, input) => callPublicationCoordinator(namespace, action, input);
+  async function materialize(plan) {
+    return new Map(await Promise.all(Object.entries(plan.manifest).map(async ([path, entry]) =>
+      [path, Buffer.from(await plan.get(entry.hash), "base64").toString("utf8")])));
+  }
+  files = await materialize(initial);
+  await call("initialize", { revision: 7, active, "catalog-digest": initial["catalog-digest"] });
+  const env = { PUBLICATION_COORDINATOR: namespace, STATIC_ASSETS: { async fetch(request) {
+    const path = new URL(request.url).pathname;
+    return files.has(path) ? new Response(files.get(path)) : new Response(null, { status: 404 });
+  } } };
+  let creates = 0;
+  const operations = {
+    async active() { return active; },
+    async create(_config, plan, revision) {
+      creates++;
+      prepared = await materialize(plan);
+      return { versionId: version(revision).versionId, previousVersionId: active.versionId, previousDeploymentId: active.deploymentId };
+    },
+    async activate(_config, target, _fetcher, beforeSwitch) {
+      await beforeSwitch();
+      files = prepared;
+      active = { versionId: target.versionId, deploymentId: version((await call("status")).revision + 1).deploymentId };
+    },
+  };
+  return { env, operations, call, files: () => files, creates: () => creates };
+}
+
+test("詳細対戦投稿を静的JSONに確定し、別のデータを保持する。同一ID再送は再配信しない", async () => {
+  const { env, operations, files, creates } = await setup();
+  const first = await publishStaticBattleBatch(env, "user", batch(101), keys, operations);
+  assert.equal(first.revision, 8);
+  assert.equal(first.reused, false);
+  const result = await publishStaticBattleBatch(env, "user", batch(102), keys, operations);
+  assert.equal(result.revision, 9);
+  const index = JSON.parse(files().get(BATTLE_INDEX));
+  assert.equal(index.batches.length, 2);
+  assert.equal(files().get(RATING), '{"players":{}}');
+  assert.equal(files().get(NOTICE), '{"notices":[]}');
+  assert.equal(JSON.parse(files().get(INDEX))["publish-revision"], 9);
+  assert.equal(JSON.parse(files().get(CATALOG_PATH)).revision, 9);
+  const reused = await publishStaticBattleBatch(env, "user", batch(101), keys, operations);
+  assert.equal(reused.reused, true);
+  assert.equal(reused.revision, 9);
+  assert.equal(creates(), 2);
+  const changed = batch(101);
+  changed.events[49].finish = "burst";
+  await assert.rejects(() => publishStaticBattleBatch(env, "user", changed, keys, operations), { status: 409 });
+  await assert.rejects(() => publishStaticBattleBatch(env, "other", batch(101), keys, operations), { status: 400 });
+  assert.equal(creates(), 2);
+});
+
+test("同じ確定版に対するお知らせと詳細対戦の競合では一方だけ確定する", async () => {
+  const { env, operations, files, call } = await setup();
+  const notice = { "expected-revision": 7, "notice-id": "notice-1", "draft-token": uuid(300),
+    notice: { "published-on": "2026-11-26", title: "お知らせ", url: "" } };
+  const results = await Promise.allSettled([
+    publishStaticBattleBatch(env, "user", batch(101), keys, operations),
+    publishStaticNotice(env, admin, notice, operations),
+  ]);
+  assert.equal(results.filter(value => value.status === "fulfilled").length, 1);
+  assert.equal((await call("status")).revision, 8);
+  if (!JSON.parse(files().get(BATTLE_INDEX)).batches.length) {
+    await publishStaticBattleBatch(env, "user", batch(101), keys, operations);
+  } else {
+    await assert.rejects(() => publishStaticNotice(env, admin, notice, operations), { status: 409 });
+    await publishStaticNotice(env, admin, { ...notice, "expected-revision": 8 }, operations);
+  }
+  assert.equal((await call("status")).revision, 9);
+  assert.equal(JSON.parse(files().get(BATTLE_INDEX)).batches.length, 1);
+  assert.equal(JSON.parse(files().get(NOTICE)).notices.length, 1);
+  assert.equal(files().get(RATING), '{"players":{}}');
+  await assert.rejects(() => publishStaticNotice(env, { uid: "normal", role: "admin" }, { ...notice, "expected-revision": 9 }, operations), { status: 403 });
+});
+
+test("配信結果不明の間は次の投稿を止め、本人の照合後に再送できる", async () => {
+  const { env, operations, call, creates } = await setup();
+  const failing = { ...operations, async activate(...args) {
+    await operations.activate(...args);
+    throw new Error("response lost");
+  } };
+  await assert.rejects(() => publishStaticBattleBatch(env, "user", batch(101), keys, failing), { status: 503 });
+  assert.equal((await call("status")).reservation.phase, "activation");
+  await assert.rejects(() => publishStaticBattleBatch(env, "another", batch(102, "another"), keys, operations), { status: 409 });
+  await assert.rejects(() => reconcileStaticUpdate(env, { uid: "other", role: "user" }, operations), { status: 403 });
+  assert.deepEqual(await reconcileStaticUpdate(env, { uid: "user", role: "user" }, operations), { revision: 8, status: "published" });
+  const reused = await publishStaticBattleBatch(env, "user", batch(101), keys, operations);
+  assert.equal(reused.reused, true);
+  assert.equal(creates(), 1);
+});
+
+test("旧投稿の同一IDを統合し、異なる内容の重複を移行前に拒否する", async () => {
+  const value = batch(101);
+  const changes = await buildStaticBattleChanges([value, structuredClone(value)], keys);
+  assert.equal(JSON.parse(changes[BATTLE_INDEX]).batches.length, 1);
+  const edited = structuredClone(value);
+  edited.events[0].finish = "burst";
+  await assert.rejects(() => buildStaticBattleChanges([value, edited], keys), { status: 409 });
+});
+
+
+const STATE = "/data/admin/publication-state.json";
+const HISTORY = "/data/admin/rating-history.json";
+const PARTS = "/data/parts.json";
+const PLAYERS = "/data/players.json";
+const TOURNAMENT = "/data/admin/tournaments/test.json";
+const date = "2026-11-26T00:00:00Z";
+const existingPlayer = {
+  "management-id": "0001", "created-by-uid": "owner", "player-name": "匿名者の本名",
+  "is-anonymous": true, "login-id": "", "firebase-uid": "", "is-active": true,
+  "is-rating-participant": true, "is-login-enabled": true, "created-at": date, "updated-at": date,
+};
+const attrs = [{ "management-id": "0001", "created-at": date, "is-rating-participant": true }];
+const publicPlayers = { version: 1, players: [{ "player-id": "0001", "public-name": "ユーザー001", "is-active": true }] };
+const playerAdmin = { uid: "owner", role: "admin" };
+
+async function masterSetup(usedPartIds = []) {
+  const state = { version: 1, "calculation-players": attrs, "snapshot-catalog": [{
+    path: TOURNAMENT, tournament: { "tournament-id": "test", "participant-ids": ["0001"] },
+    "used-part-ids": usedPartIds,
+  }] };
+  const history = { version: 1, resets: [], checkpoints: [] };
+  const parts = { version: 1, categories: [{ "type-id": "blade", name: "Blade", "next-part-number": 2 }], parts: [
+    { "part-id": "blade-0001", "type-id": "blade", "part-name-id": "0001", name: "A", enabled: true },
+  ] };
+  const rating = { version: 1, players: { "0001": { rating: 1710, deviation: 100, volatility: 0.06 } } };
+  return setup({
+    [STATE]: await sealAdminAsset(STATE, state, keys),
+    [HISTORY]: await sealAdminAsset(HISTORY, history, keys),
+    [TOURNAMENT]: await sealAdminAsset(TOURNAMENT, { version: 2 }, keys),
+    [ADMIN_PLAYERS_PATH]: await buildStaticPlayerMaster(publicPlayers, attrs, [existingPlayer], keys),
+    [PLAYERS]: JSON.stringify(publicPlayers), [PARTS]: JSON.stringify(parts), [RATING]: JSON.stringify(rating),
+  });
+}
+
+test("パーツの独立追加は既存採番を利用し、大会原本・レート・統計を変更しない", async () => {
+  const { env, operations, files } = await masterSetup();
+  const original = new Map(files());
+  const input = { "expected-revision": 7, "draft-token": uuid(301), additions: [{ "type-id": "blade", name: "B" }] };
+  await assert.rejects(() => publishStaticParts(env, playerAdmin, input, keys, operations), { status: 403 });
+  const result = await publishStaticParts(env, admin, input, keys, operations);
+  assert.equal(result.revision, 8);
+  const data = JSON.parse(files().get(PARTS));
+  assert.equal(data.parts.at(-1)["part-id"], "blade-0002");
+  assert.equal(data.categories[0]["next-part-number"], 3);
+  for (const path of [TOURNAMENT, STATE, HISTORY, RATING, PLAYERS, BATTLE_INDEX, ADMIN_PLAYERS_PATH]) {
+    assert.equal(files().get(path), original.get(path));
+  }
+});
+
+test("過去に使われた未登録パーツIDは要約だけで検出する", async () => {
+  const used = collectUsedPartIds({ "bey-entries": { "0001": [{ parts: ["blade-0002", ""] }] } });
+  assert.deepEqual(used, ["blade-0002"]);
+  const { env, operations, creates } = await masterSetup(used);
+  await assert.rejects(() => publishStaticParts(env, admin, {
+    "expected-revision": 7, "draft-token": uuid(301), additions: [{ "type-id": "blade", name: "B" }],
+  }, keys, operations), { status: 409 });
+  assert.equal(creates(), 0);
+});
+
+test("匿名選手の表示更新は公開名と管理原本のみ更新し、他担当選手や認証変更を拒否する", async () => {
+  const { env, operations, files, creates } = await masterSetup();
+  const input = { "expected-revision": 7, "draft-token": uuid(302), "player-id": "0001" };
+  const changed = { ...existingPlayer, "player-name": "変更後の本名", "is-active": false };
+  const load = async () => ({ player: changed, token: input["draft-token"], "base-player-key": JSON.stringify(existingPlayer) });
+  await assert.rejects(() => publishStaticPlayer(env, { uid: "other", role: "admin" }, input, keys, load, false, operations), { status: 403 });
+  await assert.rejects(() => publishStaticPlayer(env, playerAdmin, input, keys, async () => ({
+    player: { ...changed, "firebase-uid": "changed" }, token: input["draft-token"], "base-player-key": JSON.stringify(existingPlayer),
+  }), false, operations), { status: 409 });
+  await assert.rejects(() => publishStaticPlayer(env, playerAdmin, input, keys, async () => ({
+    player: changed, token: uuid(303),
+  }), false, operations), { status: 409 });
+  await assert.rejects(() => publishStaticPlayer(env, playerAdmin, input, keys, async () => ({
+    player: changed, token: input["draft-token"], "base-player-key": JSON.stringify({ ...existingPlayer, "player-name": "古い基準" }),
+  }), false, operations), { status: 409 });
+  assert.equal(creates(), 0);
+  const previous = new Map(files());
+  const result = await publishStaticPlayer(env, playerAdmin, input, keys, load, false, operations);
+  assert.equal(result.revision, 8);
+  assert.equal(creates(), 1);
+  assert.deepEqual(JSON.parse(files().get(PLAYERS)).players, [{ "player-id": "0001", "public-name": "ユーザー001", "is-active": false }]);
+  assert.equal(files().get(PLAYERS).includes("変更後の本名"), false);
+  const originals = await openAdminAsset(ADMIN_PLAYERS_PATH, files().get(ADMIN_PLAYERS_PATH), keys);
+  assert.equal(originals.version, 2);
+  assert.deepEqual(originals.players, [toStaticDisplayPlayer(changed)]);
+  for (const path of [STATE, HISTORY, RATING, TOURNAMENT, PARTS]) assert.equal(files().get(path), previous.get(path));
+});
+
+test("新規選手は既存レートを維持し、対象者にだけ初期レートを追加する", async () => {
+  const { env, operations, files } = await masterSetup();
+  const previous = JSON.parse(files().get(RATING));
+  const input = { "expected-revision": 7, "draft-token": uuid(304), "player-id": "0002" };
+  const player = { ...existingPlayer, "management-id": "0002", "player-name": "新規", "login-id": "", "firebase-uid": "" };
+  const load = async () => ({ player, token: input["draft-token"], "base-player-key": "" });
+  const result = await publishStaticPlayer(env, playerAdmin, input, keys, load, true, operations);
+  assert.equal(result.revision, 8);
+  const rating = JSON.parse(files().get(RATING));
+  assert.deepEqual(rating.players["0001"], previous.players["0001"]);
+  assert.equal(rating.players["0002"].rating, 1500);
+  const state = await openAdminAsset(STATE, files().get(STATE), keys);
+  assert.equal(state["calculation-players"].length, 2);
+  const third = { ...player, "management-id": "0003", "is-rating-participant": false };
+  await publishStaticPlayer(env, playerAdmin, { ...input, "expected-revision": 8, "player-id": "0003", "draft-token": uuid(305) },
+    keys, async () => ({ player: third, token: uuid(305), "base-player-key": "" }), true, operations);
+  assert.equal(Object.hasOwn(JSON.parse(files().get(RATING)).players, "0003"), false);
+});
+
+
+const fixture = JSON.parse(await readFile(new URL("../fixtures/sample-snapshot.json", import.meta.url), "utf8"));
+const generalKeys = { "active-key-id": "general", keys: { general: Buffer.alloc(32, 7).toString("base64") } };
+const STATS = "/data/statistics.json";
+
+async function tournamentSetup() {
+  const old = { version: 2, tournament: { ...fixture.tournament, "tournament-id": "old", "held-on": "2026-10-20",
+    "created-at": "2026-10-01T00:00:00Z", "owner-uid": "other", "created-by-uid": "other", "manager-uids": [] },
+    matches: fixture.matches };
+  const asset = await buildStaticTournamentAsset(old, generalKeys);
+  const path = "/data/admin/tournaments/old.json";
+  const history = { version: 1, resets: [], checkpoints: ratingHistoryEventKeys([old], []).map(key => ({
+    "event-key": key, players: fixture["rating-state"].players,
+  })) };
+  const state = { version: 1, "statistics-reuse-version": null,
+    "calculation-players": ["0001", "0002"].map(id => ({ "management-id": id, "created-at": "2026-09-01T00:00:00Z", "is-rating-participant": true })),
+    "snapshot-catalog": [{ path, tournament: snapshotCatalogEntry(path, old.tournament).tournament,
+      "statistics-input": collectTournamentStatisticsInput(old), "used-part-ids": [] }],
+  };
+  const context = await setup({
+    [INDEX]: JSON.stringify({ version: 2, "publish-revision": 7, tournaments: [buildTournamentIndexEntry(old.tournament, asset.path)] }),
+    [PLAYERS]: JSON.stringify({ players: ["0001", "0002"].map(id => ({ "player-id": id, "public-name": id, "is-active": true })) }),
+    [PARTS]: '{"parts":[]}', [STATS]: JSON.stringify(fixture.statistics),
+    [STATE]: await sealAdminAsset(STATE, state, keys), [HISTORY]: await sealAdminAsset(HISTORY, history, keys),
+    [path]: await sealAdminAsset(path, old, keys), [asset.path]: JSON.stringify(asset.data),
+  });
+  const proposal = { "expected-revision": 7, "expected-tournament-revision": 0, "draft-token": uuid(400),
+    tournament: { ...fixture.tournament, "tournament-id": "new", "owner-uid": "forged" }, matches: fixture.matches };
+  return { ...context, old, path, publicPath: asset.path, proposal };
+}
+
+async function commitInput(scope, builder = buildStaticTournamentAsset) {
+  const ratings = [{ "player-id": "0001", rating: 1800, "rating-change": 30 }, { "player-id": "0002", rating: 1200, "rating-change": -30 }];
+  const basis = Object.fromEntries(["0001", "0002"].map(id => [id, { "rating-before": 1500, "deviation-before": 100,
+    "rating-after": ratings.find(rating => rating["player-id"] === id).rating, "contribution-deviation": 100 }]));
+  const updates = await Promise.all(scope.bundles.map(async bundle => ({
+    "tournament-id": bundle.tournament["tournament-id"], "public-ratings": ratings, "match-rating-basis": basis,
+    "prepared-asset": JSON.stringify((await builder({ tournament: { ...bundle.tournament, "public-ratings": ratings },
+      matches: bundle.matches, "match-rating-basis": basis }, generalKeys)).data),
+  })));
+  const period = (type, key) => ({ ...fixture.statistics.cumulative, "scope-type": type, "scope-key": key, label: key });
+  const tournaments = scope.bundles.map(bundle => bundle.tournament).concat(scope["rating-prefix"]);
+  const ids = tournaments.map(t => t["tournament-id"]);
+  const months = [...new Set(tournaments.map(t => t["held-on"].slice(0, 7)))];
+  return { "expected-revision": scope.revision, "rating-updates": updates,
+    checkpoints: scope["checkpoint-event-keys"].map(key => ({ "event-key": key, players: fixture["rating-state"].players })),
+    "rating-state": fixture["rating-state"],
+    "statistics-mode": "full-v1", statistics: { ...fixture.statistics,
+      tournaments: ids.map(id => period("tournament", id)), months: months.map(month => period("month", month)) },
+    "statistics-input-updates": scope.bundles.filter(bundle => bundle.tournament["tournament-id"] === scope.tournamentId)
+      .map(collectTournamentStatisticsInput),
+  };
+}
+
+test("新大会を計算・公開し、先行大会と履歴を維持する。運営情報は一般鍵に含めない", async () => {
+  const { env, operations, proposal, files, call, path, publicPath } = await tournamentSetup();
+  const before = new Map(files());
+  const scope = await loadStaticTournamentCalculation(env, playerAdmin, proposal, keys, operations);
+  assert.equal(scope["asset-format"], "static-v1");
+  assert.deepEqual(scope["recalculated-tournament-ids"], ["new"]);
+  assert.equal(scope["rating-prefix"][0]["tournament-id"], "old");
+  assert.equal(scope.bundles[0].tournament["owner-uid"], playerAdmin.uid);
+  assert.deepEqual(await loadStaticTournamentCalculation(env, playerAdmin, proposal, keys, operations), scope);
+  const state = await call("status");
+  assert.match(state.reservation["proposal-digest"], /^[a-f0-9]{64}$/);
+  assert.equal(Object.hasOwn(state.reservation, "tournament"), false);
+  const input = await commitInput(scope);
+  const edited = structuredClone(proposal);
+  edited.tournament["tournament-name"] = "変更";
+  await assert.rejects(() => commitStaticTournament(env, playerAdmin, edited, input, keys, generalKeys, operations), { status: 409 });
+  const insecure = await commitInput(scope, buildTournamentAsset);
+  await assert.rejects(() => commitStaticTournament(env, playerAdmin, proposal, insecure, keys, generalKeys, operations), /非公開項目/);
+  const result = await commitStaticTournament(env, playerAdmin, proposal, input, keys, generalKeys, operations);
+  assert.deepEqual(result, { revision: 8, status: "published", "published-revision": 8 });
+  assert.equal(files().get(path), before.get(path));
+  assert.equal(files().get(publicPath), before.get(publicPath));
+  assert.equal(files().get(BATTLE_INDEX), before.get(BATTLE_INDEX));
+  const newPath = "/data/admin/tournaments/new.json";
+  const original = await openAdminAsset(newPath, files().get(newPath), keys);
+  assert.equal(original.tournament["owner-uid"], playerAdmin.uid);
+  assert.equal(JSON.parse(files().get(INDEX)).tournaments.length, 2);
+  assert.equal((await openAdminAsset(HISTORY, files().get(HISTORY), keys)).checkpoints.length, 2);
+});
+
+test("他管理者の大会修正は予約を取る前に拒否する", async () => {
+  const { env, operations, old, proposal, call } = await tournamentSetup();
+  const edited = { ...proposal, "expected-tournament-revision": 1,
+    tournament: { ...old.tournament, revision: 2 }, matches: old.matches };
+  await assert.rejects(() => loadStaticTournamentCalculation(env, playerAdmin, edited, keys, operations), { status: 403 });
+  assert.equal((await call("status")).reservation, null);
+});
+
+
+test("本人の確定記録は他管理者や詳細対戦の後続公開で消えない", async () => {
+  const { env, operations } = await setup();
+  const input = { "expected-revision": 7, "notice-id": "notice-1", "draft-token": uuid(550),
+    notice: { "published-on": "2026-11-26", title: "お知らせ", url: "" } };
+  await publishStaticNotice(env, admin, input, operations);
+  await publishStaticBattleBatch(env, admin.uid, batch(551, admin.uid), keys, operations);
+  const other = { uid: "other", role: "super-admin" };
+  await publishStaticNotice(env, other, { ...input, "expected-revision": 9, "notice-id": "notice-2", "draft-token": uuid(552) }, operations);
+  const status = await loadStaticPublicationStatus(env, admin);
+  assert.equal(status.revision, 10);
+  assert.deepEqual(status["published-draft-receipt"], { revision: 8, "draft-token": uuid(550), "draft-target-id": "notice-1" });
+  const otherStatus = await loadStaticPublicationStatus(env, other);
+  assert.equal(otherStatus["published-draft-receipt"]["draft-token"], uuid(552));
+  assert.equal(JSON.stringify(otherStatus).includes(uuid(550)), false);
+  assert.equal(Object.hasOwn(status, "reservation"), false);
+});
+
+test("計算予約だけを本人が解除でき、別の予約や配信中の処理は解除できない", async () => {
+  const { env, operations, proposal, call } = await tournamentSetup();
+  await loadStaticTournamentCalculation(env, playerAdmin, proposal, keys, operations);
+  const token = proposal["draft-token"];
+  await assert.rejects(() => releaseStaticDraftReservation(env, admin, { token }), { status: 409 });
+  await assert.rejects(() => releaseStaticDraftReservation(env, playerAdmin, { token: uuid(599) }), { status: 409 });
+  assert.equal((await loadStaticPublicationStatus(env, playerAdmin))["publication-reserved"], true);
+  await releaseStaticDraftReservation(env, playerAdmin, { token });
+  assert.equal((await loadStaticPublicationStatus(env, playerAdmin))["publication-reserved"], false);
+  await loadStaticTournamentCalculation(env, playerAdmin, proposal, keys, operations);
+  const reservation = (await call("status")).reservation;
+  await call("start-upload", { owner: playerAdmin.uid, fence: reservation.fence });
+  await assert.rejects(() => releaseStaticDraftReservation(env, playerAdmin, { token }), { status: 409 });
+});

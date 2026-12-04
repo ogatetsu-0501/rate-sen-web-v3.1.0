@@ -8,7 +8,8 @@ describe("LeagueGuideView", () => {
 
     expect(screen.getByText("リーグ分け早見表")).toBeInTheDocument();
     expect(screen.getByText("A8人")).toBeInTheDocument();
-    expect(screen.getByText("8人リーグは各自6試合")).toBeInTheDocument();
+    expect(screen.getByText("1リーグ8人は各自7試合")).toBeInTheDocument();
+    expect(screen.getByText(/複数リーグに8人の枠がある場合は従来どおり各自6試合/)).toBeInTheDocument();
     expect(screen.getByText("12〜15人はBYE（不戦勝）あり")).toBeInTheDocument();
     expect(screen.getByText("リーグ境界の2人はレート差に関係なく抽選")).toBeInTheDocument();
 

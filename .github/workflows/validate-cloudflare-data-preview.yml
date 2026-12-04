@@ -1,0 +1,35 @@
+name: Validate Cloudflare Data Preview
+
+# CloudflareやFirebaseの資格情報は使用せず、合成データだけで検証します。
+on:
+  pull_request:
+    paths:
+      - "cloudflare-data/**"
+      - ".github/workflows/validate-cloudflare-data-preview.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-data-preview:
+    runs-on: ubuntu-latest
+    steps:
+      # PRに含まれるコードだけを取得します。
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Workersと同じWeb Cryptoを持つNode 22を使用します。
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # R2とFirebaseはすべてモック化しているため、本番環境にはアクセスしません。
+      - name: Test authenticated Worker and snapshot schema
+        run: node --test cloudflare-data/test/*.test.mjs
+
+      # 合成データの大会総数と更新数を変えて、CPU・R2操作数・通信量を計測します。
+      - name: Measure publication scaling with synthetic data
+        env:
+          BEYRATE_PUBLICATION_BENCHMARK: "1"
+        run: node --test --test-name-pattern="公開処理の負荷計測" cloudflare-data/test/scoped-tournament-publication.test.mjs

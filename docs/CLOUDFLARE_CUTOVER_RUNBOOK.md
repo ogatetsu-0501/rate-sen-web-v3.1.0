@@ -1,0 +1,170 @@
+# BEYRate Cloudflare切替手順（実行前レビュー用）
+
+## 最新方針：正式Firebase版から直接移行
+
+大会用R2に存在する revision 1 / staged は過去の試験候補であり、正本ではない。以下の旧R2初回配備・移行手順は今回使用しない。正式Firebase Hostingの公開済み月別JSON・レート/統計とFirestore選手原本を使い、ローカルでStatic Assets revision 1を生成する。詳細対戦だけはFirestoreと旧R2アーカイブを照合する。R2大会候補は変更・削除しない。
+
+```powershell
+node cloudflare-data/official-static-migration-cli.mjs download <new-public-dir>
+node cloudflare-data/official-static-migration-cli.mjs prepare <public-dir> <history-json> <admin-keys-json> <service-account-json> <firebase-admin-installed-dir> <new-output-dir>
+```
+
+prepareは既存の検証済みレート履歴（通常のrating-replay-history形式）と最新の正式版を照合し、古い履歴や新規大会の欠落を拒否する。自動再計算はしない。一般鍵はFirestoreのprivate-configから読み取る。管理鍵は別ファイル。詳細対戦R2の読み取りにCLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKENが必要。正式版原本取得・前後照合・復号照合後、Git外の新規フォルダにassetsとreport.jsonを作成する。資格情報や平文管理原本は配信用assetsに書かない。配備直前の正式データ再照合と、初回DO登録の前提確認が必要。初回登録は固定カタログダイジェスト（STATIC_BOOTSTRAP_CATALOG_DIGEST）と旧経路停止（STATIC_MIGRATION_FREEZE=true）を持つWorkerに限る。通常運用入口は旧R2更新APIを持たないため、初回配備はwrangler.static.jsoncと生成済みassetsで行う。配備前には全旧更新経路停止・秘密設定・実配信の保全を個別確認する。
+
+```powershell
+npx wrangler@4.168.0 deploy --config cloudflare-data/wrangler.static.jsonc --assets <output-dir>/assets --var STATIC_BOOTSTRAP_CATALOG_DIGEST:<catalog-digest> --dry-run
+```
+
+上記はビルド検証のみ。実配備は別途承認し、既存設定やSecretの保持と最新データの再照合を行う。配備後はスーパー管理者の認証情報を標準入力で渡し、独立署名鍵（STATIC_CODE_UPDATE_KEY）で初回登録する。
+
+```powershell
+node cloudflare-data/official-bootstrap-cli.mjs plan <output-dir>/report.json <new-plan-json>
+node cloudflare-data/official-bootstrap-cli.mjs apply <output-dir>/report.json <plan-json> <code-update-key-file> REGISTER_VERIFIED_OFFICIAL_ASSETS
+node cloudflare-data/official-bootstrap-cli.mjs verify <output-dir>/report.json
+```
+
+初回登録は実配信版・全ハッシュ・管理鍵の復号と一致する場合に限り、DOの未登録状態を一度だけ確定する。登録に失敗した場合は再送せずverifyで照合する。旧R2経由手順は履歴として保持するが今回実行禁止。
+
+
+対象: PR #24 / feat/cloudflare-data-worker-preview。
+正式Firebaseを運用したままCloudflareを先行配備・初回登録する場合、STATIC_PLAYER_AUTH_ENABLEDを未設定のまま維持する。新Workerの通常更新・公開予約は拒否され、旧Firebaseの書込みは継続する。プレビューは閲覧・管理者読取り・署名付き配備準備に限定し、共有Firestoreへ直接書く旧新画面の更新試験は行わない。正式切替時に旧経路を停止し、最新原本と公開リビジョンを再照合してから認証移行・有効化へ進む。既にDO登録済みなら直接deployを繰り返さず、差分があれば調整・検証する。
+
+現在はコードとモックテスト段階。**下記の書込み操作は、ユーザーが実環境切替を承認し、各段階の停止条件を満たしてから実行する。**
+旧Firebase Hosting版と同一Firebaseプロジェクト（beyrate-prod）を使用するため、認証原本の置換を独立したテスト環境として実行しないこと。
+
+## 0. 準備・凍結
+
+- PRの最新HEADで全CI成功を確認。ローカルで npm ci / npm run build / npm test / npm run test:rules / node --test cloudflare-data/test/*.test.mjs を確認。
+- 現行公開サイト、管理画面、R2の大会・詳細対戦、Firebaseのplayers/accounts/control-users/private-config、Auth紐付け、未確定下書きのバックアップ・照合を行う。管理用鍵・一般鍵・署名鍵・資格情報退避鍵・移行バックアップ鍵は別管理。Git作業ツリー外のアクセス制限されたローカル領域を使用する。
+- 大会・選手・パーツ・お知らせ・詳細対戦の全旧新書込み、初回パスワード設定、Auth/IAM直接操作、ダッシュボード配信を停止する。旧画面が一般利用者からアクセス可能なままなら、停止は保証されない。メンテナンス導線・旧クライアントの無効化を先に確認。
+- 旧詳細対戦の定期ワークフロー publish-battle-analysis と cleanup-battle-analysis を停止。実行中ジョブの終了を確認し、手動実行も禁止。移行完了後も旧同期を再開しない。
+- 未確定下書き/予約/配信結果不明がある場合は先に照合する。旧配信が最新の旧R2確定原本と一致しなければ停止。
+- CLIはNode 22以上。Firebase Admin SDKはリポジトリ外の管理用ディレクトリにインストール。Cloudflare認証トークン・Firebaseサービスアカウントはローカル管理に限定。
+- スーパー管理者の資格情報を要求するCLIは標準入力に JSON の login-id/password を受け取る。引数、シェル履歴、リポジトリ、ログに平文を書かない。FIREBASE_WEB_API_KEY と必要なときだけ STATIC_CODE_UPDATE_KEY を安全に設定する。HTTP本文を記録するログやプロキシは無効化する。
+
+### 読み取り専用の初回点検
+
+`node cloudflare-data/cutover-preflight-cli.mjs` を実行する（CLOUDFLARE_ACCOUNT_ID と CLOUDFLARE_API_TOKEN はローカル環境変数）。Cloudflareの固定プレビューWorkerバージョン、R2確定レコード、公開大会一覧・カタログをGETだけで確認する。Secret値・UID・原本は表示しない。status=blockedや終了コード2では書込み工程に進まない。legacy-status=stagedなら未配信候補の確認・旧公開の安全な確定方法を別途検討する。DO導入済みの場合は初回deployを繰り返さない。status=inspectedは点検成功であり、移行許可ではない（DO実状態、Rules、Firestore、Auth、旧書込み停止、全JSONハッシュは別途確認）。Secretの存在は値や権限を証明しない。APIがバインディングの値を返さない場合はフラグを未確認として扱う。
+
+## 未配信の初回staged候補からの例外経路
+
+revision=1、published-revision=0、status=staged、配信チェックポイント・既存公開候補・有効ロックなしの場合だけ利用可能。旧公開APIの配信は行わず、initial-staged-backup-cli.mjs inspect で件数確認、backup <new-encrypted-backup> <backup-key-file> で参照先全原本を暗号化退避する。鍵は32バイト乱数のBase64、Git外で別保管。旧正式Firebaseデータが追加更新されていないことを別途照合する。初回DO配備には STATIC_MIGRATION_FREEZE=true と STATIC_MIGRATION_ALLOW_INITIAL_STAGED=true を明示し、既存配信assetsを保全する。公開済み旧R2データの退避手順とは異なるため、実配備コマンドは現況確認後に個別に決定する。通常の移行CLIを使用すると候補revision 1からStatic Assets revision 2へ移行する。フラグ未設定時、過去に配信された候補、再配信待ち・予約中の候補は拒否する。既存R2原本は変更しない。現時点で実環境のバックアップ・配備は未実施。
+
+## 1. DO導入前の退避と初回コード配備
+
+初回DO未導入の場合のみ。既にDOが導入済みの場合はこの段階を繰り返さず、現在の配信状態を確認する。
+
+```powershell
+node cloudflare-data/bootstrap-worker-cli.mjs prepare <退避先> <旧公開revision>
+node cloudflare-data/bootstrap-worker-cli.mjs check <退避先> <旧公開revision> LEGACY_WRITES_STOPPED
+npx wrangler@4.168.0 deploy --config cloudflare-data/wrangler.jsonc --assets <退避先/assets> --keep-vars --var STATIC_MIGRATION_FREEZE:true --dry-run
+```
+
+必要なWorker Secret (CF_ACCOUNT_ID, CF_API_TOKEN, STATIC_ADMIN_KEYS, STATIC_CODE_UPDATE_KEY) とDO/静的assets/旧R2 bindingの保持を確認。**初回DO導入の実配備は例外的な手動操作であり、dry-runの検証結果と実配備方法を確認して別途承認を得る。** 既存のassetsを付けないwrangler deployは厳禁。
+実配備後は bootstrap-worker-cli.mjs verify <退避先> <旧公開revision> で全ファイルとヘッダーが維持されたことを確認する。
+
+## 2. 大会・詳細対戦・マスターの静的移行
+
+```powershell
+node cloudflare-data/static-migration-cli.mjs plan <新規plan.json> <旧公開revision>
+node cloudflare-data/static-migration-cli.mjs apply <plan.json> PUBLISH_VERIFIED_STATIC_MIGRATION
+node cloudflare-data/static-backup-cli.mjs <新規静的退避先>
+```
+
+planはdry-runのみ。大会数、選手数、詳細対戦投稿数・シュート数・由来別件数、R2未索引件数を既存原本と照合する。過去の8大会等の件数を固定値として扱わない。未索引投稿があれば取り込み内容を確認。初回移行のsource-digestが再実行時に一致しない場合は停止。apply結果不明なら再送しない。
+退避先/assets/data/catalog.json と全JSONのハッシュを確認した report.json を保存。以降の認証移行には reportのrevision/catalog-digest と退避先/assets を指定する。移行中の公開更新は禁止。
+
+## 3. 認証専用アカウントとSecretの初期設定
+
+新しいRulesを旧版互換の状態で配備する準備をする。Rulesエミュレーター成功を確認し、実Rules更新は別途承認を得る。切替文書未作成の間は旧Firebase版の権限が維持される。
+専用資格情報用の32バイトBase64乱数鍵を別保管し、公開Web APIキーのファイルを準備する。
+
+```powershell
+node cloudflare-data/player-auth-writer-provision-cli.mjs prepare <api-key-file> <encrypted-credentials> <credential-key> PREPARE_PLAYER_AUTH_WRITER
+node cloudflare-data/player-auth-writer-provision-cli.mjs provision <service-account-json> <firebase-admin-installed-dir> <encrypted-credentials> <credential-key> PROVISION_PLAYER_AUTH_WRITER
+node cloudflare-data/player-auth-writer-provision-cli.mjs verify <service-account-json> <firebase-admin-installed-dir> <encrypted-credentials> <credential-key> VERIFY_PLAYER_AUTH_WRITER
+node cloudflare-data/static-writer-secret-cli.mjs plan <secret-plan.json> <encrypted-credentials> <credential-key>
+node cloudflare-data/static-writer-secret-cli.mjs apply <secret-plan.json> <encrypted-credentials> <credential-key> INSTALL_VERIFIED_PLAYER_AUTH_SECRETS
+node cloudflare-data/static-writer-secret-cli.mjs verify <secret-plan.json>
+```
+
+Secret更新は通常のwrangler secret put/bulkでは行わない。専用UIDを記録。Secretの値は表示しない。初回専用アカウントが既に発行済みなら保存済み資格情報を使って確認し、作り直さない。
+
+## 4. Firestore認証原本の移行（旧Firebase管理画面との互換を失う境界）
+
+ここから旧フロントのplayers表示情報読取り/管理者直接編集を利用できない。旧クライアントの書込み・初回設定停止を再確認し、全移行前バックアップの復元可能性を確認する。
+
+```powershell
+node cloudflare-data/player-auth-migration-cli.mjs <static-dir> <revision> <catalog-digest> <admin-keys-json> <service-account-json> <firebase-admin-installed-dir>
+node cloudflare-data/player-auth-migration-apply-cli.mjs <static-dir> <revision> <catalog-digest> <admin-keys-json> <service-account-json> <firebase-admin-installed-dir> <source-digest> <target-digest> <writer-uid> <new-encrypted-backup> <backup-key> REPLACE_VERIFIED_PLAYER_AUTH_RECORDS
+node cloudflare-data/player-auth-migration-finish-cli.mjs <static-dir> <revision> <catalog-digest> <admin-keys-json> <service-account-json> <firebase-admin-installed-dir> <encrypted-backup> <backup-key> verify VERIFY_PENDING_PLAYER_AUTH
+```
+
+static-dirは手順2のassets。source/target-digestは直前のdry-run結果。移行は暗号化バックアップの保存・復号照合、同じ原本の再確認、単一Firestoreトランザクションによる選手認証原本置換・登録一覧作成・migration-pending設定を行う。accounts/Authを変更しない。全件不一致は停止。
+rollbackはpendingで全件一致かつ旧フロント復旧準備ができた場合だけ、finish CLIの最後2引数を rollback RESTORE_VERIFIED_LEGACY_PLAYERS にして明示実行する。active後は旧原本への自動復元禁止。
+
+## 5. Worker認証機能を有効化し、運用再開
+
+```powershell
+node cloudflare-data/static-auth-activation-cli.mjs status
+node cloudflare-data/static-auth-activation-cli.mjs plan <auth-enable-plan.json>
+node cloudflare-data/static-auth-activation-cli.mjs apply <auth-enable-plan.json> ENABLE_VERIFIED_PLAYER_AUTH
+node cloudflare-data/static-auth-activation-cli.mjs verify <auth-enable-plan.json>
+node cloudflare-data/player-auth-migration-finish-cli.mjs <static-dir> <revision> <catalog-digest> <admin-keys-json> <service-account-json> <firebase-admin-installed-dir> <encrypted-backup> <backup-key> activate ACTIVATE_VERIFIED_PLAYER_AUTH
+node cloudflare-data/static-auth-activation-cli.mjs status
+```
+
+有効化後もFirestoreがpendingなら認証更新は不可。finish activateは暗号化バックアップ/全件一致/実稼働Workerの署名トークン・Rules・移行照合値を確認してからactiveにする。最後のstatusでworker-enabled=true、mode.phase=activeを確認。ここから旧クライアントを再開しない。
+
+## 正式Firebase版の再同期（初回DO登録済み・認証移行前）
+
+正式サイトを稼働させたままバックアップと計画は作成できる。実際の同期applyは旧URLリダイレクト・旧書込み停止（既存タブ、管理者公開、詳細対戦投稿を含む）を確認した後だけ行う。STATIC_MIGRATION_FREEZEは旧Workerの凍結であり、Firebase停止の証明ではない。
+
+1. 最新の正式JSONを official-static-migration-cli.mjs download で取得し、最新の検証済みレート履歴と既存鍵で prepare を実行する。新大会が増えた場合は履歴も再取得・検証する。過去レートを勝手に再計算しない。
+2. static-backup-cli.mjs で現配信全JSONを別フォルダに退避する。基準配信版が変われば計画を作り直す。
+3. official-resync-cli.mjs plan <backup-dir> <prepared-dir> <new-plan-json> [reference-report] を実行する。初回生成reportまたは前回同期の照合レポートが現カタログと一致し、source-digestも同じ場合はunchangedとなる。
+4. 旧書込み停止後、別ディレクトリに最新正式JSON取得・prepareを再実行する。計画以降に生成した10分以内の再照合reportが必要。原本ハッシュが異なる場合は再計画する。
+5. 認証未有効のまま、official-resync-cli.mjs apply <prepared-dir> <fresh-prepared-dir> <plan-json> <code-update-key-file> PUBLISH_VERIFIED_OFFICIAL_RESYNC を明示実行する。署名・基準版・全カタログを照合し、DOの専用予約で公開番号だけ+1する。unchangedなら公開番号を増やさず照合だけ行う。通常投稿や認証設定は有効化しない。
+6. official-resync-cli.mjs verify <plan-json> で確定記録と全JSONを再照合する。結果不明時はapplyを再送せず reconcile <plan-json> で実配信版を照合する。
+
+同期候補は8MiB以下。既存大会・詳細対戦ファイルの消失、既存選手・パーツIDの消失は拒否する（削除や大会開催月変更は個別検証が必要）。認証移行前の一時的な運用CLIであり通常の差分公開経路には使用しない。同期は旧Firebaseとの原子的処理ではない。旧更新停止と最新原本の照合が必須。R2やFirebaseの原本は削除・変更しない。Workerのコード配備は初回DO登録後なので static-code-cli.mjs の署名付き更新を使う。直接wrangler deployは禁止。
+
+## 6. フロント接続と受入確認
+
+並行稼働中のPagesは下記の接続URLを設定し、VITE_STATIC_PLAYER_AUTH_ENABLEDをfalseまたは未設定にする。管理画面は認証後に閲覧専用の確定データ確認・帳票出力だけを起動し、通常の編集コントローラ、下書き復旧、鍵生成を実行しない。公開画面の初回パスワード設定は旧正式サイトへ案内する。旧FirebaseのRules・Auth・書込み経路は変更しない。正式切替と認証有効化を確認した後に両Pagesのフラグをtrueへ変更して再ビルドする。
+
+Cloudflare Pagesのビルド環境にのみ設定する。旧Firebase Hostingのビルド環境と混ぜない。現在の設定値・配信オリジンとCORSを実環境で再確認する。
+
+| 設定 | Cloudflare版の値 |
+|---|---|
+| VITE_DATA_SITE_BASE_URL | 確定Static AssetsのHTTPSオリジン |
+| VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL | 同じWorkerオリジン（管理画面） |
+| VITE_BATTLE_ANALYSIS_API_BASE_URL | 同じWorkerオリジン（詳細対戦投稿） |
+| VITE_BATTLE_ANALYSIS_STATIC_BASE_URL | 同じWorkerオリジン（詳細対戦読取） |
+| VITE_STATIC_PERSONAL_API_BASE_URL | 同じWorkerオリジン（個人戦績・統計） |
+| VITE_STATIC_PLAYER_AUTH_ENABLED | 並行稼働中はfalseまたは未設定、正式切替完了後にtrue（公開・管理両方） |
+
+既存FirebaseのWeb設定は維持。VITE_に管理鍵/専用Auth資格情報/Cloudflare APIトークン/サービスアカウントを入れない。npm run buildと配信先のビルドを確認し、旧フロント・サービスワーカー・キャッシュが旧APIを使わないことを確認。
+受入項目: 匿名名・大会一覧・全順位/レート・レート履歴・統計の全件比較、通常管理者の担当内外の権限、スーパー管理者、共有ID・本人戦績・初回設定・無効化、下書き復元、同時公開、応答喪失、詳細対戦再送。実データを書き換える試験は合成データの隔離環境か明示的に承認された試験対象だけで実施する。負荷・Firestore読み書き・Worker CPU/メモリも測定。
+全受入成功までは旧R2保持。切離し前の現時点の全静的JSONを再度退避する。
+
+## 7. R2接続解除
+
+```powershell
+npx wrangler@4.168.0 deploy --config cloudflare-data/wrangler.static.jsonc --dry-run --outdir <新規ビルド先>
+node cloudflare-data/static-r2-retirement-cli.mjs status
+node cloudflare-data/static-r2-retirement-cli.mjs plan <retirement-plan.json> <単一JSバンドル>
+node cloudflare-data/static-r2-retirement-cli.mjs apply <retirement-plan.json> <単一JSバンドル> RETIRE_VERIFIED_R2_BINDINGS
+node cloudflare-data/static-r2-retirement-cli.mjs verify <retirement-plan.json>
+```
+
+dry-runの出力名を実際に確認して、static-entryの単一ESMバンドル（外部モジュールなし）を使用する。直接deployは禁止。R2接続なし・公開revision/hash・実配信コードSHA256・認証状態・全機能を確認してから通常運用へ移行。バケット/オブジェクトは削除しない。旧R2 APIは410になる。
+コード更新は以後 static-code-cli.mjs の plan/apply/verify を使用し、同じ通常運用用バンドルを生成する。
+
+## 停止・照合ルール
+
+- どの工程でもCI失敗、照合不一致、実配信の認証/権限失敗があれば次へ進まない。
+- Secret・認証有効化・コード更新・R2解除で確定応答が不明なら、それぞれの receipt/reconcile/verify を使用する。配信POSTを再送しない。
+- 初回静的移行のapply応答不明時は確定版とDO予約の実状態を確認する。super-adminの汎用reconcileは別の予約も対象になり得るため、対象処理の確認なしに呼ばない。
+- pending中だけ認証原本の保守的なrollbackが可能。active以降に旧Worker版・旧Firestoreバックアップを直接戻すと新しいデータが失われるため禁止。
+- まだ実環境でのVersions API・初回DO導入・Rules配備・Auth/Secret・フロント切替は検証していない。環境変数の実値、現在の旧公開revision、下書き、旧書込み停止方法を実施時に確認する。運用停止は複数サービス間の原子性を保証しないため必須。

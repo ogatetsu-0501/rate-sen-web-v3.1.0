@@ -1388,6 +1388,11 @@ button { touch-action: manipulation; }
   color: #ffbf8b;
 }
 
+.player-rating-grid dd.player-rating-date {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 760px) {
   .player-rating-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2901,3 +2906,13 @@ button { touch-action: manipulation; }
     grid-template-columns: 1fr;
   }
 }
+
+/* Cloudflare版の統合タブ。帳票の印刷スタイルは変更しません。 */
+.workspace-nav--integrated { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.workspace-submenu { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; }
+.workspace-submenu button[aria-pressed="true"] { border-color: #f2c94c; color: #f2c94c; }
+.integrated-tournament-fields { display: grid; gap: 16px; }
+@media (max-width: 720px) {
+  .workspace-nav--integrated { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media print { .workspace-submenu { display: none !important; } }

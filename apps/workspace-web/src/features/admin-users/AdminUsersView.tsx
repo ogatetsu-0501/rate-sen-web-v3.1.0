@@ -200,8 +200,7 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
           )}
           {!eligiblePlayers.length && (
             <p className="field-note">
-              追加可能な選手がいません。選手画面でログインアカウントを発行し、
-              Firestoreへ反映してください。
+              追加可能な選手がいません。選手画面でログインIDを発行し、本人の初回パスワード設定を完了してください。
             </p>
           )}
           <button type="submit" className="primary-action" disabled={isBusy || !selectedPlayer}>

@@ -1,8 +1,6 @@
 import {
   CONVERGENCE_EPSILON,
-  INITIAL_DEVIATION,
   INITIAL_RATING,
-  INITIAL_VOLATILITY,
   MAX_DEVIATION,
   RATING_SCALE,
   VOLATILITY_TAU,
@@ -19,19 +17,13 @@ export interface OpponentResult {
 
 export interface GlickoUpdate {
   state: RatingState;
+  /** RD上限適用前の終了RD。試合別変動の復元に使用します。 */
+  "contribution-deviation": number;
   "raw-contributions": Record<string, number>;
   "rating-contributions": Record<string, number>;
 }
 
-/** 初期状態を都度生成し、参照共有による意図しない変更を防ぎます。 */
-export function createInitialRatingState(): RatingState {
-  return {
-    rating: INITIAL_RATING,
-    deviation: INITIAL_DEVIATION,
-    volatility: INITIAL_VOLATILITY,
-    "absence-count": 0,
-  };
-}
+export { createInitialRatingState } from "@shared/initial-rating-state.mjs";
 
 function g(deviation: number): number {
   return 1 / Math.sqrt(1 + (3 * deviation * deviation) / (Math.PI * Math.PI));
@@ -161,8 +153,8 @@ export function updateRating(
         rating: state.rating,
         deviation: Math.min(preDeviation * RATING_SCALE, MAX_DEVIATION),
         volatility: state.volatility,
-        "absence-count": state["absence-count"],
       },
+      "contribution-deviation": preDeviation * RATING_SCALE,
       "raw-contributions": {},
       "rating-contributions": {},
     };
@@ -219,9 +211,27 @@ export function updateRating(
       rating: INITIAL_RATING + RATING_SCALE * nextInternalRating,
       deviation: Math.min(RATING_SCALE * nextInternalDeviation, MAX_DEVIATION),
       volatility: nextVolatility,
-      "absence-count": state["absence-count"],
     },
+    "contribution-deviation": RATING_SCALE * nextInternalDeviation,
     "raw-contributions": rawContributions,
     "rating-contributions": ratingContributions,
   };
+}
+
+/** 確定済みの終了RDから試合別寄与度を再現します。
+ * 上限適用前の終了RDを使用し、経過日数補正やVolatilityの再計算は行いません。
+ */
+export function restoreMatchRatingContributions(
+  rating: number,
+  finalDeviation: number,
+  results: OpponentResult[],
+): Record<string, number> {
+  const internalRating = (rating - INITIAL_RATING) / RATING_SCALE;
+  const scale = RATING_SCALE * (finalDeviation / RATING_SCALE) ** 2;
+  return Object.fromEntries(results.map(result => {
+    const opponentRating = (result["opponent-rating"] - INITIAL_RATING) / RATING_SCALE;
+    const opponentDeviation = result["opponent-deviation"] / RATING_SCALE;
+    const expected = expectedScore(internalRating, opponentRating, opponentDeviation);
+    return [result["match-id"], scale * (g(opponentDeviation) * (result.score - expected))];
+  }));
 }

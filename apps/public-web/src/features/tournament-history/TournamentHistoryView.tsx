@@ -24,7 +24,7 @@ function TournamentCard({
     setIsLoading(true);
     setError("");
     try {
-      setDetail(await loadTournamentDetail(tournament.month, tournament["tournament-id"]));
+      setDetail(await loadTournamentDetail(tournament));
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "大会詳細を取得できませんでした。");
     } finally {

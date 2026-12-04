@@ -36,7 +36,7 @@ v5.3.0 でも Firestore を大会データの正本として使いません。
 - 過去大会参加者と `firebase-uid` 発行済み選手は物理削除できません。
 - 大会参加候補、レーティング公開対象、BEYRateログイン可否を別々に管理します。
 - レーティング公開OFFでも内部計算と大会履歴は維持し、公開 `rating-state.json` と月別大会のレーティング欄からだけ除外します。
-- 選手画面では公開中 `rating-state.json` の Rating / RD / Volatility / 欠席回数 / 順位を確認できます。
+- 選手画面では公開中 `rating-state.json` の レート / RD / Volatility / 最終参加日 / 順位を確認できます。
 
 
 
@@ -289,7 +289,7 @@ Bi-0001    FB(フリーボール)
       "rating": 1798.42,
       "deviation": 72.18,
       "volatility": 0.0598,
-      "absence-count": 0
+      "last-participated-on": "2026-11-10"
     }
   }
 }

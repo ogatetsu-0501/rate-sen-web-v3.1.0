@@ -1,7 +1,7 @@
 import {
   collection,
   doc,
-  getDocs,
+  getDocsFromServer,
   runTransaction,
   updateDoc,
 } from "firebase/firestore";
@@ -9,6 +9,7 @@ import { resolveWorkspaceRole } from "@shared/access";
 import { currentTimestamp } from "@shared/date";
 import type { PlayerRecord, WorkspaceRole } from "@shared/types";
 import { getWorkspaceFirebaseClients } from "./clients";
+import { joinAdminAuthPlayers } from "@workspace/features/admin-users/adminAuthPlayers";
 
 /** 管理者一覧には、発行元選手IDも合わせて保持します。 */
 export interface AdminUserSummary {
@@ -19,10 +20,24 @@ export interface AdminUserSummary {
   enabled: boolean;
 }
 
+/** Cloudflare版の管理者候補は、現在の認証原本と確定済み表示マスターから生成します。 */
+export async function loadCurrentAdminPlayers(players: PlayerRecord[]): Promise<PlayerRecord[]> {
+  const { database } = getWorkspaceFirebaseClients();
+  const [links, accounts] = await Promise.all([
+    getDocsFromServer(collection(database, "players")),
+    getDocsFromServer(collection(database, "accounts")),
+  ]);
+  return joinAdminAuthPlayers({
+    players,
+    links: links.docs.map(item => ({ id: item.id, data: item.data() })),
+    accounts: accounts.docs.map(item => ({ id: item.id, data: item.data() })),
+  });
+}
+
 /** スーパー管理者だけが一覧を取得できます。 */
 export async function listAdminUsers(): Promise<AdminUserSummary[]> {
   const { database } = getWorkspaceFirebaseClients();
-  const snapshot = await getDocs(collection(database, "control-users"));
+  const snapshot = await getDocsFromServer(collection(database, "control-users"));
   return snapshot.docs.map((item) => {
     const role = resolveWorkspaceRole(item.data().role);
     if (!role) {
@@ -73,7 +88,8 @@ export async function grantAdminRoleToPlayer(
       throw new Error("対象の選手がFirestoreに登録されていません。");
     }
     const committed = playerSnapshot.data();
-    const isLinked = committed["firebase-uid"] === expectedUid
+    const isLinked = committed["management-id"] === playerId
+      && committed["firebase-uid"] === expectedUid
       && committed["login-id"] === loginId
       && committed["is-login-enabled"] === true;
     const hasEnabledAccount = accountSnapshot.exists() && !!accountSnapshot.data().enabled;

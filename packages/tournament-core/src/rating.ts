@@ -1,6 +1,7 @@
 import { MAX_DEVIATION, RATING_SCALE } from "@shared/constants";
 import type {
   MatchRecord,
+  MatchRatingBasis,
   PlayerRecord,
   PlayerTournamentRating,
   PublicTournamentRating,
@@ -34,7 +35,7 @@ function ratingSeason(heldOn: string): string {
  * 最終参加からの経過日数で、月単位のRD不確実性を次の参加直前に反映します。
  * 大会数に依存しないため、遠方での大会開催に影響されません。
  */
-function applyInactivityDeviation(state: RatingState, elapsedDays: number): RatingState {
+export function applyInactivityDeviation(state: RatingState, elapsedDays: number): RatingState {
   const periods = Math.max(0, elapsedDays) / INACTIVITY_PERIOD_DAYS;
   const increase = RATING_SCALE * state.volatility * MONTHLY_RD_MULTIPLIER;
   const nextDeviation = Math.sqrt(state.deviation ** 2 + periods * increase ** 2);
@@ -143,10 +144,8 @@ export function calculateTournamentRatingPeriod(
       ? buildResultsForPlayer(playerId, matches, periodStates)
       : [];
     const update = updateRating(beforeState, opponentResults);
-    const afterState: RatingState = {
-      ...update.state,
-      "absence-count": isParticipant ? 0 : beforeState["absence-count"] + 1,
-    };
+    // 欠席回数はレート・RD計算に使用しないため、新しい状態へ引き継ぎません。
+    const afterState = update.state;
     nextStates[playerId] = afterState;
 
     const ratingChange = afterState.rating - beforeState.rating;
@@ -163,6 +162,7 @@ export function calculateTournamentRatingPeriod(
         after: copyState(afterState),
         "rating-change": ratingChange,
         "match-rating-changes": update["rating-contributions"],
+        "contribution-deviation": update["contribution-deviation"],
       };
     }
   }
@@ -205,6 +205,7 @@ export function recalculateRatings(
   const lastParticipationByPlayer = new Map<string, string>();
   const tournamentResults: RatingCalculation["tournament-results"] = {};
   const snapshots: RatingCalculation["snapshots"] = {};
+  const publicRatingsByTournament: Record<string, PublicTournamentRating[]> = {};
 
   for (const { tournament, matches } of finalizedTournaments) {
     const nextSeason = ratingSeason(tournament["held-on"]);
@@ -250,6 +251,7 @@ export function recalculateRatings(
       states = result["next-states"];
     }
     tournamentResults[tournament["tournament-id"]] = result["tournament-result"];
+    publicRatingsByTournament[tournament["tournament-id"]] = result["public-ratings"];
     snapshots[tournament["tournament-id"]] = Object.fromEntries(
       Object.entries(states).map(([playerId, state]) => [playerId, copyState(state)]),
     );
@@ -258,7 +260,23 @@ export function recalculateRatings(
   return {
     "current-states": states,
     "tournament-results": tournamentResults,
+    "public-ratings-by-tournament": publicRatingsByTournament,
     snapshots,
   };
 }
 
+
+/** 確定済み計算結果から復元用の数値だけを抽出します。旧データの不足値は推測しません。 */
+export function buildMatchRatingBasis(result: TournamentRatingResult): Record<string, MatchRatingBasis> {
+  return Object.fromEntries(Object.entries(result.players).map(([id, player]) => {
+    const deviation = player["contribution-deviation"];
+    const hasDeviation = typeof deviation === "number" && Number.isFinite(deviation) && deviation > 0;
+    if (!hasDeviation) throw new Error("試合別レート変動の復元用RDが不足しています。");
+    return [id, {
+      "rating-before": player.before.rating,
+      "deviation-before": player.before.deviation,
+      "rating-after": player.after.rating,
+      "contribution-deviation": deviation,
+    }];
+  }));
+}
