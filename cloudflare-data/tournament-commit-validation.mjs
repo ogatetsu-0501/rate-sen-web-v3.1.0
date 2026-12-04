@@ -12,7 +12,7 @@ export function selectStates(players) {
   return Object.fromEntries(Object.entries(players).map(([id, state]) => {
     const next = {
       rating: state.rating, deviation: state.deviation,
-      volatility: state.volatility, "absence-count": state["absence-count"],
+      volatility: state.volatility,
     };
     if (typeof state["last-participated-on"] === "string") {
       next["last-participated-on"] = state["last-participated-on"];

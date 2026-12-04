@@ -144,10 +144,8 @@ export function calculateTournamentRatingPeriod(
       ? buildResultsForPlayer(playerId, matches, periodStates)
       : [];
     const update = updateRating(beforeState, opponentResults);
-    const afterState: RatingState = {
-      ...update.state,
-      "absence-count": isParticipant ? 0 : beforeState["absence-count"] + 1,
-    };
+    // 欠席回数はレート・RD計算に使用しないため、新しい状態へ引き継ぎません。
+    const afterState = update.state;
     nextStates[playerId] = afterState;
 
     const ratingChange = afterState.rating - beforeState.rating;

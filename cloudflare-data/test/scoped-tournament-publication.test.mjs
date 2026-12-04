@@ -386,7 +386,7 @@ test("計算開始後の未参加選手を初期値で追加し、大会の旧�
     async () => ({ ...displayPlayer(), "management-id": "0003", "created-at": "2026-11-26T00:00:00Z" }));
   const staged = objects.get(currentKey);
   const addedCandidate = await hydrateDomainCandidate(bucket, objects.get(added["candidate-key"]));
-  const initial = { rating: 1500, deviation: 350, volatility: 0.06, "absence-count": 0 };
+  const initial = { rating: 1500, deviation: 350, volatility: 0.06 };
   assert.deepEqual(JSON.parse(addedCandidate.files["/data/rating-state.json"]).players["0003"], initial);
   assert.deepEqual(addedCandidate["rating-replay-history"], base["rating-replay-history"]);
   assert.deepEqual(addedCandidate["snapshot-ids"], base["snapshot-ids"]);

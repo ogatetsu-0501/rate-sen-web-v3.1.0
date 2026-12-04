@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateRatingHistory, loadPublishedRatingHistory } from "../rating-history.mjs";
+import { selectStates } from "../tournament-commit-validation.mjs";
 import { convertLegacyRatingHistory } from "../legacy-rating-migration.mjs";
 
 /** 大会と計算済みチェックポイントが同じイベントを示すか検証します。 */
@@ -76,4 +77,18 @@ test("published history uses published candidate even when a newer candidate is 
   } };
   assert.deepEqual(await loadPublishedRatingHistory(bucket, 1), { revision: 1, history });
   await assert.rejects(loadPublishedRatingHistory(bucket, 2), { name: "PublicationConflictError" });
+});
+
+/** 新旧形式の入力を受け入れ、公開用状態からは不要な項目だけを除去します。 */
+test("accepts states without absence counts and removes legacy counts from new outputs", () => {
+  const previous = { ...state, "absence-count": 8, "last-participated-on": "2026-11-20" };
+  const expected = { rating: previous.rating, deviation: previous.deviation,
+    volatility: previous.volatility, "last-participated-on": previous["last-participated-on"] };
+  const projected = selectStates({ "0001": previous });
+  assert.deepEqual(projected, { "0001": expected });
+  assert.equal(previous["absence-count"], 8);
+  for (const players of [{ "0001": previous }, projected]) {
+    const history = { version: 1, checkpoints: [{ "event-key": eventKey, players }], resets: [] };
+    assert.doesNotThrow(() => validateRatingHistory(history, [tournament]));
+  }
 });

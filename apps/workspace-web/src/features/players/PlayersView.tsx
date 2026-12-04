@@ -294,7 +294,7 @@ export function PlayersView({
                 "is-anonymous": event.target.checked,
               })}
             />
-            <span>公開画面では「ユーザー001」のように匿名ID表示する</span>
+            <span>匿名で公開する</span>
           </label>
           <label className="check-field">
             <input
@@ -316,26 +316,25 @@ export function PlayersView({
                 "is-rating-participant": event.target.checked,
               })}
             />
-            <span>レーティング参加ユーザーとして公開する</span>
+            <span>レーティング対象にする</span>
           </label>
 
           <section className="player-rating-card" aria-labelledby="player-rating-title">
             <div className="player-rating-card__heading">
               <div>
                 <span className="field-label" id="player-rating-title">公開中レート</span>
-                <small>/data/rating-state.json の現在公開されている値です。</small>
               </div>
               {!!publishedRank && <span className="status-chip">#{publishedRank}</span>}
             </div>
             {publishedRating ? (
               <dl className="player-rating-grid">
-                <div><dt>Rating</dt><dd>{publishedRating.rating.toFixed(1)}</dd></div>
+                <div><dt>レート</dt><dd>{publishedRating.rating.toFixed(1)}</dd></div>
                 <div><dt>RD</dt><dd>{publishedRating.deviation.toFixed(1)}</dd></div>
                 <div><dt>Volatility</dt><dd>{publishedRating.volatility.toFixed(4)}</dd></div>
-                <div><dt>欠席回数</dt><dd>{publishedRating["absence-count"]}</dd></div>
+                <div><dt>最終参加日</dt><dd className="player-rating-date">{publishedRating["last-participated-on"]?.replaceAll("-", "/") || "—"}</dd></div>
               </dl>
             ) : (
-              <p className="field-note">公開中のrating-state.jsonには、この選手のレート情報がありません。</p>
+              <p className="field-note">この選手の公開レート情報はありません。</p>
             )}
           </section>
 
@@ -456,7 +455,7 @@ export function PlayersView({
               </button>
             )}
           </div>
-          {!!selectedPlayer && hasTournamentHistory && (
+          {!integrated && !!selectedPlayer && hasTournamentHistory && (
             <p className="field-note field-note--warning">
               過去大会への参加履歴があるため、この選手は削除できません。必要な場合は大会参加候補から外してください。
             </p>
