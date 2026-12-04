@@ -21,7 +21,7 @@ describe("選手情報の保存・公開", () => {
   });
 });
 
-it("旧欠席回数は表示せず公開中の最終参加日を表示する", async () => {
+it("欠席回数は表示せず公開中の最終参加日を表示する", async () => {
   const player: PlayerRecord = {
     "management-id": "0023", "player-name": "選手A", "is-anonymous": false,
     "is-active": true, "is-rating-participant": true, "login-id": "", "firebase-uid": "",
@@ -30,7 +30,7 @@ it("旧欠席回数は表示せず公開中の最終参加日を表示する", a
   const rating: RatingStateDocument = {
     version: 1, "last-tournament-id": "t-1", "updated-at": "2026-12-04T00:00:00Z",
     players: { "0023": { rating: 1336.4, deviation: 74, volatility: 0.06,
-      "absence-count": 5, "last-participated-on": "2026-11-10" } },
+      "last-participated-on": "2026-11-10" } },
   };
   render(<PlayersView integrated players={[player]} committedPlayers={[player]} pendingCredentials={[]}
     dirtyPlayerIds={[]} protectedPlayerIds={new Set(["0023"])} publishedRatingState={rating}

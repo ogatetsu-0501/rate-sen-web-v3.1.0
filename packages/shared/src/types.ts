@@ -121,8 +121,6 @@ export interface RatingState {
   rating: number;
   deviation: number;
   volatility: number;
-  /** 旧確定履歴の読取り互換用。新規計算・公開では保存しません。 */
-  "absence-count"?: number;
   /** 直前の参加大会の開催日。手動リセット後は未設定に戻します。 */
   "last-participated-on"?: string;
 }

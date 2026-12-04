@@ -243,8 +243,8 @@ describe("v3.5 monthly static data", () => {
       "last-tournament-id": "t-0001",
       "updated-at": "2026-08-17T02:00:00Z",
       players: {
-        "0001": { rating: 1510, deviation: 300, volatility: 0.06, "absence-count": 0 },
-        "0002": { rating: 1490, deviation: 300, volatility: 0.06, "absence-count": 0 },
+        "0001": { rating: 1510, deviation: 300, volatility: 0.06 },
+        "0002": { rating: 1490, deviation: 300, volatility: 0.06 },
       },
     };
     const data = buildPublicRatingStateData([
@@ -265,8 +265,8 @@ describe("v3.5 monthly static data", () => {
       "last-tournament-id": "t-0001",
       "updated-at": "2026-08-17T02:00:00Z",
       players: {
-        "0001": { rating: 1510, deviation: 300, volatility: 0.06, "absence-count": 0 },
-        "0002": { rating: 1490, deviation: 300, volatility: 0.06, "absence-count": 0 },
+        "0001": { rating: 1510, deviation: 300, volatility: 0.06 },
+        "0002": { rating: 1490, deviation: 300, volatility: 0.06 },
       },
     };
     const keyDocument: PrivateDataKeyDocument = {

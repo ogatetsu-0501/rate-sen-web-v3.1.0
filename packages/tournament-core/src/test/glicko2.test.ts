@@ -8,7 +8,6 @@ describe("updateRating", () => {
         rating: 1500,
         deviation: 200,
         volatility: 0.06,
-        "absence-count": 0,
       },
       [
         {
@@ -43,7 +42,7 @@ describe("updateRating", () => {
 
 
 it("restores match contributions even when wins and losses cancel", () => {
-  const state = { rating: 1500, deviation: 100, volatility: 0.06, "absence-count": 0 };
+  const state = { rating: 1500, deviation: 100, volatility: 0.06 };
   const results = [
     { "match-id": "win", "opponent-id": "b", "opponent-rating": 1500, "opponent-deviation": 100, score: 1 },
     { "match-id": "loss", "opponent-id": "c", "opponent-rating": 1500, "opponent-deviation": 100, score: 0 },
@@ -58,7 +57,7 @@ it("restores match contributions even when wins and losses cancel", () => {
 
 /** RD上限で切り詰められる場合も、計算用RDで元の寄与度を復元します。 */
 it("restores contributions when final deviation is capped", () => {
-  const state = { rating: 1500, deviation: 350, volatility: 0.06, "absence-count": 0 };
+  const state = { rating: 1500, deviation: 350, volatility: 0.06 };
   const results = [
     { "match-id": "m", "opponent-id": "b", "opponent-rating": 4000, "opponent-deviation": 30, score: 0 },
   ];
@@ -79,7 +78,7 @@ it("restores contributions across diverse rating periods and match orders", () =
   for (const rating of [1000, 1500, 2000]) {
     for (const deviation of [30, 100, 200, 350]) {
       for (const count of [1, 3, 6, 12, 20]) {
-        const state = { rating, deviation, volatility: 0.06, "absence-count": 0 };
+        const state = { rating, deviation, volatility: 0.06 };
         const results = Array.from({ length: count }, (_, index) => ({
           "match-id": String(index),
           "opponent-id": String(index % 7),

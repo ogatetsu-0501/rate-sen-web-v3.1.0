@@ -4,10 +4,7 @@ export function validStates(players) {
     && Object.values(players).every(state => !!state
       && Number.isFinite(state.rating)
       && Number.isFinite(state.deviation) && state.deviation > 0
-      && Number.isFinite(state.volatility) && state.volatility > 0
-      // 旧履歴はそのまま読み込み、新形式では欠席回数を要求しません。
-      && (!Object.hasOwn(state, "absence-count")
-        || (Number.isSafeInteger(state["absence-count"]) && state["absence-count"] >= 0)));
+      && Number.isFinite(state.volatility) && state.volatility > 0);
 }
 
 /** ブラウザのratingReplayEventsと同じ順序で、保存対象のイベントキーを組み立てます。 */

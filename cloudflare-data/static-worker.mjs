@@ -19,6 +19,7 @@ import { assertStaticPlayerAuthEnabled, readStaticPlayerAuth, changeReservedStat
 import { reconcileStaticUpdate } from "./static-update.mjs";
 import { readStaticCodeBase, publishStaticCode, readStaticCodeReceipt, reconcileStaticCode } from "./static-code-publication.mjs";
 import { publishStaticWriterSecrets } from "./static-writer-secret-publication.mjs";
+import { inspectRatingSchema, migrateRatingSchema } from "./static-rating-schema-migration.mjs";
 import { inspectStaticAuthActivation, enableStaticAuth } from "./static-auth-activation.mjs";
 import { inspectR2Retirement, retireStaticR2 } from "./static-r2-retirement.mjs";
 import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "./static-publication-status.mjs";
@@ -100,6 +101,16 @@ export default {
         return respond(request, env, result);
       }
       const { admin, token } = await authenticate(request, env);
+      // 固定されたレート形式への一度限りの移行。任意ファイルの上書きは許可しません。
+      if (url.pathname === "/api/preview/static/rating-schema" && ["GET", "POST"].includes(request.method)) {
+        assertGlobalPublisher(admin);
+        assertStaticPlayerAuthEnabled(env);
+        const keys = loadAdminKeyDocument(env, await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID));
+        if (request.method === "GET") return respond(request, env, await inspectRatingSchema(env, admin, keys));
+        const source = await request.text();
+        if (new TextEncoder().encode(source).byteLength > 4096) throw new PublicationRequestError("レート形式移行の入力が大きすぎます。", 413);
+        return respond(request, env, await migrateRatingSchema(env, admin, JSON.parse(source), keys));
+      }
       // 認証管理は確定済み選手だけを対象とし、旧公開経路へフォールバックしません。
       const playerAuth = /^\/api\/preview\/static\/players\/([a-zA-Z0-9_-]{1,128})\/auth$/.exec(url.pathname);
       if (playerAuth && ["GET", "POST"].includes(request.method)) {

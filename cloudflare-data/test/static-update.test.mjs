@@ -1,4 +1,7 @@
 import test from "node:test";
+import { createHmac } from "node:crypto";
+import { inspectRatingSchema, migrateRatingSchema, stripAbsenceCounts } from "../static-rating-schema-migration.mjs";
+import { ratingSchemaMessage, RATING_SCHEMA_CONFIRMATION } from "../static-rating-schema-signature.mjs";
 import assert from "node:assert/strict";
 import { PublicationCoordinator, callPublicationCoordinator } from "../static-publication-coordinator.mjs";
 import { prepareStaticCatalog, CATALOG_PATH } from "../static-data-catalog.mjs";
@@ -384,4 +387,47 @@ test("計算予約だけを本人が解除でき、別の予約や配信中の�
   const reservation = (await call("status")).reservation;
   await call("start-upload", { owner: playerAdmin.uid, fence: reservation.fence });
   await assert.rejects(() => releaseStaticDraftReservation(env, playerAdmin, { token }), { status: 409 });
+});
+
+
+test("欠席回数だけを公開レートと全チェックポイントから除去し、他のファイルと値を維持する", async () => {
+  const t = { "tournament-id": "test", revision: 1, "held-on": "2026-11-26", "created-at": date, "participant-ids": ["0001"] };
+  const old = { rating: 1710.123456789, deviation: 100.456, volatility: 0.06, "absence-count": 3, "last-participated-on": "2026-11-26" };
+  const next = { rating: old.rating, deviation: old.deviation, volatility: old.volatility, "last-participated-on": old["last-participated-on"] };
+  const rating = { version: 1, players: { "0001": old }, "updated-at": date };
+  const history = { version: 1, resets: [], checkpoints: [{ "event-key": ratingHistoryEventKeys([{ tournament: t }], [])[0], players: { "0001": old } }] };
+  const storage = { version: 1, "calculation-players": attrs, "snapshot-catalog": [{ path: TOURNAMENT, tournament: t, "used-part-ids": [] }] };
+  const { env, operations, files, creates } = await setup({
+    [RATING]: JSON.stringify(rating), [HISTORY]: await sealAdminAsset(HISTORY, history, keys),
+    [STATE]: await sealAdminAsset(STATE, storage, keys), [TOURNAMENT]: await sealAdminAsset(TOURNAMENT, { version: 2 }, keys),
+  });
+  env.STATIC_PLAYER_AUTH_ENABLED = "true";
+  const secret = Buffer.alloc(32, 9);
+  env.STATIC_CODE_UPDATE_KEY = secret.toString("base64");
+  const before = new Map(files());
+  const plan = await inspectRatingSchema(env, admin, keys, operations);
+  assert.equal(plan["public-count"], 1);
+  assert.equal(plan["history-count"], 1);
+  assert.equal(creates(), 0);
+  const input = { ...plan, "update-token": uuid(801), confirmation: RATING_SCHEMA_CONFIRMATION };
+  input.signature = createHmac("sha256", secret).update(ratingSchemaMessage(input)).digest("hex");
+  await assert.rejects(() => migrateRatingSchema(env, playerAdmin, input, keys, operations), { status: 403 });
+  await assert.rejects(() => migrateRatingSchema(env, admin, { ...input, signature: "0".repeat(64) }, keys, operations), { status: 403 });
+  assert.equal(creates(), 0);
+  const result = await migrateRatingSchema(env, admin, input, keys, operations);
+  assert.equal(result.revision, 8);
+  assert.deepEqual(JSON.parse(files().get(RATING)), { ...rating, players: { "0001": next } });
+  assert.deepEqual(await openAdminAsset(HISTORY, files().get(HISTORY), keys),
+    { ...history, checkpoints: [{ ...history.checkpoints[0], players: { "0001": next } }] });
+  for (const [path, content] of before) {
+    if (![RATING, HISTORY, INDEX, CATALOG_PATH].includes(path)) assert.equal(files().get(path), content);
+  }
+  assert.equal(files().size, before.size);
+  const after = await inspectRatingSchema(env, admin, keys, operations);
+  assert.equal(after["public-count"], 0);
+  assert.equal(after["history-count"], 0);
+  for (const field of ["rating-digest", "history-digest", "unchanged-digest", "file-count"]) assert.equal(after[field], plan[field]);
+  await assert.rejects(() => migrateRatingSchema(env, admin, input, keys, operations), { status: 409 });
+  assert.equal(creates(), 1);
+  assert.throws(() => stripAbsenceCounts({ "0001": { ...old, unexpected: 1 } }));
 });
