@@ -14,7 +14,7 @@ const tournament = {
   },
 };
 const eventKey = JSON.stringify(["tournament", "test-1", 1, "2026-11-20", "2026-11-19T12:00:00Z"]);
-const state = { rating: 1510, deviation: 290, volatility: 0.06, "absence-count": 0 };
+const state = { rating: 1510, deviation: 290, volatility: 0.06 };
 
 /** 有効な計算履歴はレート値を変更せず受け入れます。 */
 test("accepts matching checkpoints", () => {
@@ -79,16 +79,13 @@ test("published history uses published candidate even when a newer candidate is 
   await assert.rejects(loadPublishedRatingHistory(bucket, 2), { name: "PublicationConflictError" });
 });
 
-/** 新旧形式の入力を受け入れ、公開用状態からは不要な項目だけを除去します。 */
-test("accepts states without absence counts and removes legacy counts from new outputs", () => {
-  const previous = { ...state, "absence-count": 8, "last-participated-on": "2026-11-20" };
-  const expected = { rating: previous.rating, deviation: previous.deviation,
-    volatility: previous.volatility, "last-participated-on": previous["last-participated-on"] };
-  const projected = selectStates({ "0001": previous });
+/** 公開用状態は定義済みの数値と最終参加日だけを保持します。 */
+test("projects only rating state fields without changing values", () => {
+  const expected = { ...state, "last-participated-on": "2026-11-20" };
+  const source = { ...expected, unexpected: 8 };
+  const projected = selectStates({ "0001": source });
   assert.deepEqual(projected, { "0001": expected });
-  assert.equal(previous["absence-count"], 8);
-  for (const players of [{ "0001": previous }, projected]) {
-    const history = { version: 1, checkpoints: [{ "event-key": eventKey, players }], resets: [] };
-    assert.doesNotThrow(() => validateRatingHistory(history, [tournament]));
-  }
+  assert.equal(source.unexpected, 8);
+  const history = { version: 1, checkpoints: [{ "event-key": eventKey, players: projected }], resets: [] };
+  assert.doesNotThrow(() => validateRatingHistory(history, [tournament]));
 });

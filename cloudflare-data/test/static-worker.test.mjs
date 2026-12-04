@@ -52,3 +52,17 @@ test("並行稼働中は新配信先の通常更新を停止し、初回登録�
     assert.equal(response.status, 401);
   }
 });
+
+/** 形式統一後の移行APIは、読取り・書込みとも認証やストレージに接続せず終了します。 */
+test("完了済みレート形式移行APIを410で終了する", async () => {
+  const path = "/api/preview/static/rating-schema";
+  assert.equal(isStaticWorkerRoute(path), false);
+  for (const method of ["GET", "POST"]) {
+    const env = new Proxy({}, { get(_target, property) {
+      assert.equal(property, "ALLOWED_ORIGINS");
+      return "";
+    } });
+    const response = await worker.fetch(new Request("https://preview.example.com" + path, { method }), env);
+    assert.equal(response.status, 410);
+  }
+});
