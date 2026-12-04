@@ -423,6 +423,7 @@ test("欠席回数だけを公開レートと全チェックポイントから�
     if (![RATING, HISTORY, INDEX, CATALOG_PATH].includes(path)) assert.equal(files().get(path), content);
   }
   assert.equal(files().size, before.size);
+  assert.deepEqual(JSON.parse(files().get(INDEX)), { ...JSON.parse(before.get(INDEX)), "publish-revision": 8 });
   const after = await inspectRatingSchema(env, admin, keys, operations);
   assert.equal(after["public-count"], 0);
   assert.equal(after["history-count"], 0);

@@ -66,8 +66,10 @@ async function prepare(env, admin, keys, operations) {
   const nextHistory = { ...history, checkpoints };
   const unchanged = Object.entries(catalog.manifest).filter(([path]) => ![RATING, HISTORY, INDEX].includes(path))
     .sort(([a], [b]) => a.localeCompare(b));
+  // 大会一覧は公開番号だけを更新するため、その番号を除いた内容も照合対象に含めます。
+  const { "publish-revision": indexRevision, ...indexContent } = index;
   const plan = { ...base, "rating-digest": await digest(nextRating), "history-digest": await digest(nextHistory),
-    "unchanged-digest": await digest(unchanged), "public-count": publicResult.count, "history-count": historyCount,
+    "unchanged-digest": await digest([unchanged, indexContent]), "public-count": publicResult.count, "history-count": historyCount,
     "file-count": Object.keys(catalog.manifest).length + 1 };
   const latest = await readStaticCodeBase(env, admin, operations);
   if (latest["expected-revision"] !== base["expected-revision"] || latest["catalog-digest"] !== base["catalog-digest"]
