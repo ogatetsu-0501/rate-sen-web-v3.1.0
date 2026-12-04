@@ -47,7 +47,8 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
     setDraft(EMPTY_DRAFT);
   }
 
-  async function saveNotice() {
+  // 保存・公開で同じ入力検証と新規IDを使用します。
+  async function saveNotice(shouldPublish = false) {
     const publishedOn = draft["published-on"].trim();
     const title = draft.title.trim();
     const url = draft.url.trim();
@@ -67,10 +68,15 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
       setDraft(input);
     }
     try {
-      const result = onSave(input);
-      if (integrated) await result;
-      setDraft(EMPTY_DRAFT);
-      if (integrated) setIsEditing(true);
+      const result = onSave(input, shouldPublish);
+      if (integrated) {
+        await result;
+        // 一時保存後も同じ記事を表示し、続けて公開できるようにします。
+        setDraft(input);
+        setIsEditing(true);
+      } else {
+        setDraft(EMPTY_DRAFT);
+      }
     } catch (caught) {
       setFormError(caught instanceof Error ? caught.message : "お知らせを保存できませんでした。");
     }
@@ -162,14 +168,15 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
           <p className="field-note">改行もそのまま公開サイトへ反映されます。リンクを設定した場合は本文全体がリンクになります。</p>
           {!!formError && <p className="form-error" role="alert">{formError}</p>}
           <div className="notice-editor-actions">
-            <button className="primary-action" type="button" disabled={isBusy} onClick={() => void saveNotice()}>
-              {integrated ? "お知らせを一時保存" : draft["notice-id"] ? "変更を保存" : "お知らせを追加"}
+            <button className={integrated ? "secondary-action" : "primary-action"} type="button" disabled={isBusy} onClick={() => void saveNotice()}>
+              {integrated ? "一時保存" : draft["notice-id"] ? "変更を保存" : "お知らせを追加"}
             </button>
+            {integrated && <button className="primary-action" type="button" disabled={isBusy} onClick={() => void saveNotice(true)}>公開</button>}
             {!!draft["notice-id"] && (
               <button className="danger-button" type="button" disabled={isBusy} onClick={() => void deleteSelectedNotice()}>削除</button>
             )}
           </div>
-          <p className="field-note">{integrated ? "Firestoreに一時保存した後、「公開情報を更新」で個別公開できます。" : "端末内へ保存した後、「公開」からHostingへ反映してください。"}</p>
+          {!integrated && <p className="field-note">端末内へ保存した後、「公開」からHostingへ反映してください。</p>}
         </div>}
       </div>
     </section>

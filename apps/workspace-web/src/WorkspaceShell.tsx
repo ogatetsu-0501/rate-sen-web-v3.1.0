@@ -115,6 +115,10 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
   const isIntegratedTournament = hasPreview && activePage === "tournaments";
   const activeDraft = hasPreview ? workspace.activeDraft : undefined;
   const isTournamentDraft = activeDraft?.["draft-kind"] === "tournament-drafts";
+  // 削除予定の記事は編集フォームがなくなるため、上部から確定できるようにします。
+  const isNoticeDeletion = activeDraft?.["draft-kind"] === "notice-drafts"
+    && !workspace.data.notices.some(notice => notice["notice-id"] === activeDraft["target-id"]);
+  const showMasterRecovery = canPublishMaster && (!!activeDraft?.["is-publishing"] || isNoticeDeletion);
   const effectiveTournamentMode = isTournamentDraft ? "edit" : tournamentMode;
   const showTournamentWorkflow = isIntegratedTournament && effectiveTournamentMode === "edit" && !!selectedBundle;
   const isLockedPage = !!activeDraft && activePage !== "export" && activePage !== ({
@@ -168,11 +172,8 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
         {!!workspace.status && <p className="workspace-status" role="status">{workspace.status}</p>}
         {!!activeDraft && <section className="editor-card">
           <p>一時保存中です。対象を確定または破棄するまで他の編集はできません。</p>
-          {canPublishMaster && <>
-            <p className="field-note">一時保存した内容だけを公開します。選手は基本登録・表示変更、パーツは既存種類への追加に対応しています。</p>
-            <button type="button" className="primary-action" disabled={workspace.isBusy}
-              onClick={() => void workspace.handlePublishMasterDraft()}>{activeDraft["is-publishing"] ? "公開情報を更新（再試行）" : "公開情報を更新"}</button>
-          </>}
+          {showMasterRecovery && <button type="button" className="primary-action" disabled={workspace.isBusy}
+            onClick={() => void workspace.handlePublishMasterDraft()}>{activeDraft["is-publishing"] ? "公開を再試行" : "公開"}</button>}
           {canRecoverTournament && <button type="button" className="primary-action" disabled={workspace.isBusy}
             onClick={() => void workspace.handleRecoverTournamentPublication()}>大会の公開を再試行</button>}
           <button type="button" className="secondary-action" disabled={workspace.isBusy || !!workspace.activeDraft?.["is-publishing"]} onClick={() => void workspace.handleDiscardActiveDraft()}>一時保存を破棄</button>

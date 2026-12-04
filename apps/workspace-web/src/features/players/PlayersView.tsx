@@ -112,6 +112,9 @@ export function PlayersView({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Enterキーでの送信は一時保存とし、公開ボタンの明示操作だけで公開します。
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const shouldPublish = integrated && submitter instanceof HTMLButtonElement && submitter.value === "publish";
     setError("");
     const hasIssuedAccount = !!draft["firebase-uid"];
     const loginId = createLoginAccount || hasIssuedAccount
@@ -133,7 +136,7 @@ export function PlayersView({
       if (needsNewLogin && hasInitialPassword && password !== passwordConfirmation) {
         throw new Error("パスワード確認が一致していません。");
       }
-      await onSaveDraft(player, buildCredential(player));
+      await onSaveDraft(player, buildCredential(player), shouldPublish);
       setSelectedPlayerId(player["management-id"]);
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "下書きを保存できませんでした。");
@@ -218,7 +221,7 @@ export function PlayersView({
           >
             {isBusy ? "反映中…" : "Firestoreに反映"}
           </button>}
-          {integrated && <p className="field-note">一時保存後に「公開情報を更新」で基本登録・表示変更を公開できます。削除・既存選手のレート対象変更は未対応です。ログイン設定は確定済み選手に対して別途行います。</p>}
+          {integrated && <p className="field-note">削除・既存選手のレート対象変更は未対応です。ログイン設定は確定済み選手に対して別途行います。</p>}
           <button className="secondary-action" type="button" onClick={resetForNewPlayer}>
             新規追加
           </button>
@@ -437,9 +440,10 @@ export function PlayersView({
 
           {!!error && <p className="form-error" role="alert">{error}</p>}
           <div className="player-editor-actions">
-            <button className="primary-action" type="submit" disabled={isBusy}>
-              {integrated ? "選手情報を一時保存" : isNewPlayer ? "端末内に追加" : "変更を端末内に保存"}
+            <button className={integrated ? "secondary-action" : "primary-action"} type="submit" value="save" disabled={isBusy}>
+              {integrated ? "一時保存" : isNewPlayer ? "端末内に追加" : "変更を端末内に保存"}
             </button>
+            {integrated && <button className="primary-action" type="submit" value="publish" disabled={isBusy}>公開</button>}
             {!integrated && !!selectedPlayer && (
               <button
                 className="danger-button"

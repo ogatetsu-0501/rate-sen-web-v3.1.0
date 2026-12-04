@@ -19,6 +19,7 @@ export interface PlayersViewProps {
   onSaveDraft: (
     player: PlayerRecord,
     credential: PendingLoginCredential | null,
+    shouldPublish?: boolean,
   ) => Promise<void>;
   onDeleteDraft: (playerId: string) => Promise<void>;
   onApply: () => Promise<void>;

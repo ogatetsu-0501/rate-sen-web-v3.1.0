@@ -492,6 +492,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     });
     setMasterDraftTokens(current => ({ ...current, [key]: saved["draft-token"] }));
     setActiveDraft({ "draft-kind": kind, "target-id": id, document: saved });
+    // 同じ操作で公開する場合は、Reactの再描画を待たず保存済みトークンを照合します。
+    return saved["draft-token"];
   }
 
   /** 一覧にはパスワードや原本を渡さず、復元先を明示的に選択します。 */
@@ -573,6 +575,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   async function handleSavePlayerDraft(
     player: PlayerRecord,
     credential: PendingLoginCredential | null,
+    shouldPublish = false,
   ): Promise<void> {
     const existing = data.players.find((candidate) => {
       return candidate["management-id"] === player["management-id"];
@@ -591,6 +594,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     } else {
       ownedPlayer["created-by-uid"] = access.uid;
     }
+    let savedToken = "";
     await runBusy(async () => {
       const hasExistingPlayer = !!existing;
       const players = hasExistingPlayer
@@ -606,7 +610,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       const updatedData = await recalculateWorkspaceInWorker({ ...data, players });
       if (hasPreview) {
         const committed = committedPlayers.find(item => item["management-id"] === player["management-id"]);
-        await persistMasterDraft("player-drafts", player["management-id"], {
+        savedToken = await persistMasterDraft("player-drafts", player["management-id"], {
           kind: "player", "base-player-key": playerDraftBaseKey(committed), player: draftPlayerRecord(ownedPlayer),
         });
       }
@@ -616,6 +620,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         return credential ? [...withoutPlayer, credential] : withoutPlayer;
       });
     }, hasPreview ? "選手情報をFirestoreへ一時保存しました。確定マスターは未更新です。" : "選手変更を端末内へ保存しました。Firestoreにはまだ反映していません。");
+    if (shouldPublish && !!savedToken) await handlePublishMasterDraft(savedToken);
   }
 
   async function handleDeletePlayerDraft(playerId: string): Promise<void> {
@@ -1158,7 +1163,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }, "大会を確定し、レートを更新しました。スコアと採用ベイは公開時に月単位で暗号化されます。");
   }
 
-  async function handleSavePartsDraft(nextPartsData: PartsData) {
+  async function handleSavePartsDraft(nextPartsData: PartsData, shouldPublish = false) {
     assertCanManageGlobal();
     if (!hasPreview) {
       const saved = savePartsDraft(nextPartsData);
@@ -1167,15 +1172,17 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       setStatus("パーツ変更を端末内へ保存しました。公開サイトへの反映は「公開」から実行してください。");
       return;
     }
+    let savedToken = "";
     await runBusy(async () => {
       const updated = { ...nextPartsData, "updated-at": currentTimestamp() };
-      await persistMasterDraft("parts-drafts", "master", { kind: "parts", parts: updated });
+      savedToken = await persistMasterDraft("parts-drafts", "master", { kind: "parts", parts: updated });
       setPartsData(savePartsDraft(updated, updated["updated-at"]));
       setPartsDirty(true);
     }, "パーツ情報をFirestoreへ一時保存しました。公開は行っていません。");
+    if (shouldPublish && !!savedToken) await handlePublishMasterDraft(savedToken);
   }
 
-  async function handleSaveNotice(input: NoticeDraftInput) {
+  async function handleSaveNotice(input: NoticeDraftInput, shouldPublish = false) {
     assertCanManageGlobal();
     const timestamp = currentTimestamp();
     const existing = data.notices.find(notice => notice["notice-id"] === input["notice-id"]);
@@ -1188,10 +1195,12 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       ...current, notices: sortNotices([...current.notices.filter(item => item["notice-id"] !== notice["notice-id"]), notice]),
     }));
     if (hasPreview) {
+      let savedToken = "";
       await runBusy(async () => {
-        await persistMasterDraft("notice-drafts", notice["notice-id"], { kind: "notice", notice });
+        savedToken = await persistMasterDraft("notice-drafts", notice["notice-id"], { kind: "notice", notice });
         applyLocal();
       }, "お知らせをFirestoreへ一時保存しました。公開は行っていません。");
+      if (shouldPublish && !!savedToken) await handlePublishMasterDraft(savedToken);
     } else {
       applyLocal();
       setStatus("お知らせを端末内へ保存しました。公開から反映してください。");
@@ -1377,7 +1386,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
 
   /** 選手・パーツ・お知らせの固定下書きだけを確定し、配信失敗時も同じ申請を再利用します。 */
-  async function handlePublishMasterDraft() {
+  async function handlePublishMasterDraft(expectedDraftToken = activeDraft?.document["draft-token"]) {
     const baseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
     const user = getWorkspaceFirebaseClients().auth.currentUser;
     if (!baseUrl || !user || user.uid !== access.uid) {
@@ -1396,6 +1405,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       if (!active || active["draft-kind"] === "tournament-drafts") {
         throw new Error("公開するマスターを一時保存してください。");
       }
+      // 保存直後も復旧時も、操作対象とサーバー上の下書きが一致する場合だけ公開します。
+      if (!expectedDraftToken || active.document["draft-token"] !== expectedDraftToken) {
+        throw new Error("別端末で一時保存が更新されています。再読み込みしてください。");
+      }
       const kind = active["draft-kind"];
       if (kind !== "player-drafts") assertCanManageGlobal();
       const id = active["target-id"];
@@ -1408,8 +1421,9 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       // 手動再操作時に最新の公開基準を復元します。自動公開は行いません。
       const needsRebase = !active["is-publishing"] && state.status === "published" && state.revision > revision;
       if (needsRebase) {
-        if (activeDraft?.document["draft-token"] !== draft.document["draft-token"]) throw new Error("別端末で一時保存が変更されています。再読み込みしてください。");
+        if (expectedDraftToken !== draft.document["draft-token"]) throw new Error("別端末で一時保存が変更されています。再読み込みしてください。");
         await refreshData();
+        setStatus("最新の公開基準に更新しました。内容を確認してもう一度公開してください。");
         return;
       }
       let nextRevision: number;
@@ -1446,7 +1460,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
           }
         } else {
           // 画面に読み込んだ下書きとサーバーの下書きが一致する場合だけ固定します。
-          if (activeDraft?.document["draft-token"] !== draft.document["draft-token"]) {
+          if (expectedDraftToken !== draft.document["draft-token"]) {
             throw new Error("別端末で一時保存が更新されています。再読み込みしてください。");
           }
           const saved = await saveMasterDraft({
@@ -1482,7 +1496,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         isPublished = result.status === "published" && result["published-revision"] === nextRevision;
       }
 
-      if (!isPublished) throw new Error("配信完了を確認できません。公開情報を更新から再試行してください。");
+      if (!isPublished) throw new Error("配信完了を確認できません。公開を再試行してください。");
       // 配信成功後も固定した下書きと一致する場合だけ削除します。
       const cleanup = await deleteMatchingWorkspaceDraft({
         uid: access.uid, collection: kind, id, expected: fixed.document, allowPublishing: true,
