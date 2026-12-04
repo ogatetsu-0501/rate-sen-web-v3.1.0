@@ -1525,11 +1525,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     const bundle = data.tournaments.find(item => item.tournament["tournament-id"] === selectedTournamentId);
     const revision = data["cloudflare-preview-revision"];
     if (!baseUrl || !user || user.uid !== access.uid || !bundle || !revision) {
-      throw new Error("管理者ログイン・対象大会・公開基準を確認してください。");
+      setError("管理者ログイン・対象大会・公開基準を確認してください。");
+      return;
     }
-    assertCanEditTournament(bundle.tournament);
-    if (!bundle.tournament["finalized-at"]) throw new Error("大会結果を確定してください。");
-
+    // 未確定大会などの事前条件も、共通のエラー表示で利用者へ伝えます。
     setIsBusy(true);
     setError("");
     setStatus("");
@@ -1538,6 +1537,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     let reservationToken: string | undefined;
     let reservationAuthToken: string | undefined;
     try {
+      assertCanEditTournament(bundle.tournament);
+      if (!bundle.tournament["finalized-at"]) throw new Error("大会結果を確定してください。");
       // 確定開始済みの大会は固定申請だけで復旧します。
       const locked = await loadActiveWorkspaceDraft(access.uid);
       if (locked?.["is-publishing"] && locked["commit-started"]) {

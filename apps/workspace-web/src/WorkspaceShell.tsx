@@ -282,13 +282,13 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             onOpenResults={workspace.openResults}
           />
         )}
-        {showTournamentWorkflow && canSaveSelected && (
-          <section className="editor-card" aria-label="大会の一時保存">
-            <p>大会・ベイ登録・試合結果をまとめて一時保存します。</p>
+        {/* Cloudflare版では一時保存と統計自動更新を含む公開に操作を集約します。復旧時は上部の専用ボタンを使用します。 */}
+        {showTournamentWorkflow && canSaveSelected && !canRecoverTournament && (
+          <section className="editor-card" aria-label="大会の保存・公開">
             <button type="button" className="secondary-action" disabled={workspace.isBusy}
-              onClick={() => void workspace.handleSaveTournamentDraft().catch(() => { /* コントローラーでエラー表示済み */ })}>大会情報を保存</button>
+              onClick={() => void workspace.handleSaveTournamentDraft().catch(() => { /* コントローラーでエラー表示済み */ })}>一時保存</button>
             <button type="button" className="primary-action" disabled={workspace.isBusy}
-              onClick={() => void workspace.handleSaveCloudflarePreview(() => {}, true).catch(() => { /* コントローラーでエラー表示済み */ })}>公開情報を更新</button>
+              onClick={() => void workspace.handleSaveCloudflarePreview(() => {}, true).catch(() => { /* コントローラーでエラー表示済み */ })}>公開</button>
           </section>
         )}
         {workspace.currentPage === "export" && <ExportView players={workspace.data.players} />}
@@ -306,7 +306,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             onDelete={workspace.handleDeleteNotice}
           />
         )}
-        {isSuperAdmin && ((!hasPreview && workspace.currentPage === "statistics") || showTournamentWorkflow) && (
+        {isSuperAdmin && !hasPreview && workspace.currentPage === "statistics" && (
           <StatisticsAdminView
             draft={workspace.statisticsDraft}
             currentSourceKey={workspace.currentStatisticsSourceKey}
@@ -319,9 +319,8 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             ? <StaticAdminUsersView currentUid={currentAccess.uid} players={workspace.committedPlayers} />
             : <AdminUsersView currentUid={currentAccess.uid} players={workspace.committedPlayers} />
         )}
-        {((isSuperAdmin && !hasPreview && workspace.currentPage === "publish") || showTournamentWorkflow) && (
+        {isSuperAdmin && !hasPreview && workspace.currentPage === "publish" && (
           <PublishView
-            allowNewPublication={!hasPreview}
             isBusy={workspace.isBusy}
             partsDirty={workspace.partsDirty}
             finalizedTournamentCount={finalizedTournamentCount}
