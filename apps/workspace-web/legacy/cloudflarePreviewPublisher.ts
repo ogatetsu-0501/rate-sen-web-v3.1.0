@@ -2,8 +2,8 @@ import type { RatingReplayHistory } from "@shared/types";
 import type { CloudflarePreviewDeploymentStatus, CloudflarePreviewPublicationInput, CloudflarePreviewPublicationResult, CloudflarePreviewSaveResult, CloudflarePreviewSnapshot } from "@workspace/features/publish/types";
 
 // 旧R2移行用クライアント。現行画面からは参照しません。
-import { validateConnection, parseDeploymentStatus } from "./cloudflarePublicationProtocol";
-export { validateConnection, parseDeploymentStatus } from "./cloudflarePublicationProtocol";
+import { validateConnection, parseDeploymentStatus } from "@workspace/lib/cloudflarePublicationProtocol";
+export { validateConnection, parseDeploymentStatus } from "@workspace/lib/cloudflarePublicationProtocol";
 
 /**
  * Cloudflareの検証専用Workerへ確定済み大会を送信します。

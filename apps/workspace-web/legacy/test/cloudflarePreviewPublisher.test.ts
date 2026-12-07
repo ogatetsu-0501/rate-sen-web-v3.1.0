@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { reserveCloudflarePublication, releaseCloudflarePublication, stageScopedMasterPublication, commitScopedTournament, saveCloudflarePreviewSnapshots, stageCloudflarePreviewPublication, loadCloudflarePreviewDeploymentStatus, deployCloudflarePreviewPublication } from "@workspace/lib/cloudflarePreviewPublisher";
-import type { CloudflarePreviewPublicationInput, CloudflarePreviewSnapshot, ScopedTournamentCommitInput } from "../types";
+import { reserveCloudflarePublication, releaseCloudflarePublication, stageScopedMasterPublication, commitScopedTournament, saveCloudflarePreviewSnapshots, stageCloudflarePreviewPublication, loadCloudflarePreviewDeploymentStatus, deployCloudflarePreviewPublication } from "../cloudflarePreviewPublisher";
+import type { CloudflarePreviewPublicationInput, CloudflarePreviewSnapshot, ScopedTournamentCommitInput } from "@workspace/features/publish/types";
 
 /** テスト専用の最小データ。Worker側の完全な検証は別のNodeテストで実施します。 */
 const snapshots = [
