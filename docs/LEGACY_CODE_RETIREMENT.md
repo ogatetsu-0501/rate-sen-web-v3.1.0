@@ -64,3 +64,7 @@ Knipの指摘と各定義の参照を確認し、未参照のOPENING_LAYER_PATHS
 旧R2移行のデータ変換とストレージ読み取りを分離。正式Firebase移行CLIと旧R2移行で共有するbuildStaticMigrationChangesはstatic-migration-changes.mjsに残し、R2の確定候補・ロック・原本を読むprepareR2StaticMigrationのみlegacyへ移動。レート・統計・暗号化・照合の処理本体は維持する。
 
 旧R2保存基盤（publication-api/store/candidate-storage、rating-history、initial-staged-source、migrate-tournament-snapshots）6モジュールをlegacyへ移動。Cloudflare配下の162 mjsファイルを対象に移動前の相対参照を調査し、旧Worker・保守CLI・テストを更新した。レート履歴の純粋な検証関数はrating-history-validationを直接参照し、R2読み取りと分離。保守CLIの起動パスは変更しない。
+
+## 直接デプロイの誤操作防止
+
+旧npm deploy:hostingを実配備なしのエラー終了へ変更し、Workerの固定dry-runコマンドbuild:workerを追加。任意オプションの転送・既存出力への上書きを拒否し、Cloudflare資格情報を子プロセスへ渡さない。モックnpmで検証する。通常運用の署名付きplan/apply/verifyは変更しない。外部CLIの直接起動そのものはリポジトリから制限できないため、実配備権限の分離は別途運用確認する。

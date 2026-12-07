@@ -53,7 +53,7 @@ npm run dev:workspace
 
 ## 配備・データ保全
 
-**本番へ直接Wrangler deployを実行しないでください。** 確定済みStatic Assetsを失うおそれがあります。通常の開発・品質改善ではデプロイを実施しません。旧Firebase Hostingのdeployコマンドも現行Cloudflare版の更新には使用しません。
+**本番へ直接Wrangler deployを実行しないでください。** 確定済みStatic Assetsを失うおそれがあります。通常の開発・品質改善ではデプロイを実施しません。旧Firebase Hostingのnpm deployコマンドは誤実行防止のためエラー終了するようにしています。Workerのビルドは `npm run build:worker -- <新規出力先>` を使用してください。
 
 - [Data Workerの通常運用手順](cloudflare-data/README.md)
 - [Cloudflare切替・復旧手順](docs/CLOUDFLARE_CUTOVER_RUNBOOK.md)（過去の移行段階を含むため、実施前に現在の状態を確認）

@@ -26,10 +26,10 @@ npm run test:scripts
 
 **直接のWrangler deployは禁止します。** 既存の確定データを含まないWorkerを配備すると公開JSONが失われます。旧R2用設定でも通常運用用設定でも同じです。
 
-Workerバンドルの生成には次のdry-runだけを使用します。
+Workerバンドルの生成には固定のdry-runコマンドを使用します。追加のWranglerオプションは受け付けず、新規出力先だけを指定します。
 
 ```powershell
-npx wrangler@4.168.0 deploy --config cloudflare-data/wrangler.static.jsonc --dry-run --outdir <新規ビルド先>
+npm run build:worker -- <新規ビルド先>
 ```
 
 実際の更新は承認・基準版照合・バックアップを行い、既存の署名付き `static-code-cli.mjs` のplan / apply / verifyを使います。応答不明時はapplyを再送せずreceipt / reconcile / verifyで確定状態を照合します。認証・公開カタログ・復旧手順を確認せずに旧Worker版へ戻さないこと。
@@ -37,3 +37,5 @@ npx wrangler@4.168.0 deploy --config cloudflare-data/wrangler.static.jsonc --dry
 `/api/preview/static-migration/verify` は名称にmigrationを含みますが、現在もコード更新・バックアップの全静的JSON照合に利用する互換APIです。移行専用の初回配備処理とは分離して維持します。
 
 旧プレビュー段階の説明はGit履歴に残っています。そこにある旧deployコマンドや環境設定を現在の運用に流用しないでください。
+
+このガードはリポジトリのnpmコマンドを対象とします。認証済みの端末からWranglerやFirebase CLIを直接起動する操作はソースだけでは禁止できません。本番配備の権限と資格情報は通常の開発環境から分離してください。
