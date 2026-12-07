@@ -13,13 +13,13 @@ describe("お知らせの保存・公開", () => {
     render(<NoticesView integrated notices={[]} isBusy={false} onSave={onSave} onDelete={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("掲載日"), { target: { value: "2026-12-04" } });
     fireEvent.change(screen.getByRole("textbox", { name: "お知らせ本文" }), { target: { value: "初稿" } });
-    fireEvent.click(screen.getByRole("button", { name: "一時保存", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "一時保存" }));
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ "notice-id": expect.stringMatching(/^notice-/), title: "初稿" }), false));
     const [firstInput] = onSave.mock.calls[0];
-    await waitFor(() => expect(screen.getByRole("button", { name: "修正", exact: true })).toHaveAttribute("aria-pressed", "true"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "修正" })).toHaveAttribute("aria-pressed", "true"));
     fireEvent.change(screen.getByRole("textbox", { name: "お知らせ本文" }), { target: { value: "修正版" } });
-    fireEvent.click(screen.getByRole("button", { name: "公開", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "公開" }));
     await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(
       expect.objectContaining({ "notice-id": firstInput["notice-id"], title: "修正版" }), true));
   });
@@ -27,7 +27,7 @@ describe("お知らせの保存・公開", () => {
   it("入力不足では公開処理を開始しない", () => {
     const onSave = vi.fn();
     render(<NoticesView integrated notices={[]} isBusy={false} onSave={onSave} onDelete={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "公開", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "公開" }));
     expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(onSave).not.toHaveBeenCalled();
   });

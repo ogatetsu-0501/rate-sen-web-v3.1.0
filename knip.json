@@ -1,0 +1,24 @@
+{
+  "entry": [
+    "apps/*/src/main.tsx",
+    "apps/*/src/**/*.worker.ts",
+    "apps/**/test/**/*.test.{ts,tsx}",
+    "packages/**/test/**/*.test.{ts,tsx}",
+    "tests/**/*.test.ts",
+    "cloudflare-data/{entry,static-entry,*-cli}.mjs",
+    "cloudflare-data/test/**/*.test.mjs",
+    "scripts/*.mjs",
+    "scripts/test/**/*.test.mjs"
+  ],
+  "project": [
+    "apps/**/*.{ts,tsx,mjs}",
+    "packages/**/*.{ts,tsx,mjs}",
+    "cloudflare-data/**/*.mjs",
+    "scripts/**/*.mjs",
+    "tests/**/*.ts"
+  ],
+  "ignore": [
+    "**/fixtures/**",
+    "**/assets/**"
+  ]
+}

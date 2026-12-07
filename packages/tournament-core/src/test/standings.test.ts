@@ -69,3 +69,24 @@ describe("calculateGroupStandings", () => {
   });
 
 });
+
+describe("予選順位の改修前回帰基準", () => {
+  it("3項目が同率なら未確定とし、登録したじゃんけん順で順位を確定する", () => {
+    const matches = [
+      match("1", "0001", "0002", 4, 2),
+      match("2", "0002", "0003", 4, 2),
+      match("3", "0003", "0001", 4, 2),
+    ];
+    const unresolved = calculateGroupStandings(tournament, matches, "A");
+    expect(unresolved.map((item) => item["needs-janken"])).toEqual([true, true, true]);
+
+    const confirmedTournament: TournamentRecord = {
+      ...tournament,
+      "group-janken-orders": { A: ["0003", "0001", "0002"] },
+    };
+    const confirmed = calculateGroupStandings(confirmedTournament, matches, "A");
+    expect(confirmed.map((item) => item["management-id"])).toEqual(["0003", "0001", "0002"]);
+    expect(confirmed.map((item) => item.rank)).toEqual([1, 2, 3]);
+    expect(confirmed.map((item) => item["needs-janken"])).toEqual([false, false, false]);
+  });
+});

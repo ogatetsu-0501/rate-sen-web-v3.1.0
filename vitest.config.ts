@@ -16,5 +16,13 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./tests/setup.ts"],
     include: ["**/test/**/*.test.{ts,tsx}"],
+    // 通常テストとカバレッジ実行の対象を揃え、未実行のソースも集計します。
+    coverage: {
+      provider: "v8",
+      include: ["apps/**/src/**/*.{ts,tsx}", "packages/**/src/**/*.{ts,mjs}"],
+      exclude: ["**/test/**", "**/*.test.*", "**/*.d.ts"],
+      reporter: ["text", "json-summary"],
+      reportsDirectory: "coverage/vitest",
+    },
   },
 });

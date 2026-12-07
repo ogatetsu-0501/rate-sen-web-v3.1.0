@@ -1,58 +1,161 @@
 name: Validate
 
-# PRのビルド・型チェック・通常テストを自動で検証します。
-# 認証情報を使わず、Firebaseへのデプロイも行いません。
+# 認証情報や本番データを使わず、全テストとビルドを検証します。
 on:
   pull_request:
   push:
     branches:
       - main
+      - feat/cloudflare-data-worker-preview
+      - refactor/product-quality
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  validate:
+  # 品質改善PRでは改修前のコミットも同じ検証範囲で実行します。
+  baseline:
+    if: github.event_name == 'pull_request' && github.head_ref == 'refactor/product-quality'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      # レポジトリのソースを取得します。
-      - name: Checkout repository
+      - name: Checkout base commit
         uses: actions/checkout@v4
-
-      # package.jsonのNode要件に合わせ、依存ライブラリをキャッシュします。
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Record base commit
+        run: git rev-parse HEAD
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
-
-      # lockfileどおりに依存関係をインストールします。
       - name: Install dependencies
+        id: dependencies
         run: npm ci
-
-      # 公開サイトと管理画面の型・境界・ビルドをまとめて検査します。
-      - name: Build
+      - name: Build baseline
+        id: baseline-build
+        # 既知の12件の型エラーがある履歴コミットに限り、改修後の合否と分離する。
+        continue-on-error: ${{ github.event.pull_request.base.sha == '355f98365539591875689df7bc117b64f4b8ad3d' }}
         run: npm run build
-
-      # Worker化を含むユニットテストを実行します。
-      - name: Test
+      - name: Record baseline build outcome
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: echo "Historical baseline build outcome - ${{ steps.baseline-build.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Test baseline TypeScript
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: npm test
-
-      # JSON公開スクリプトの暗号化・改ざん拒否・重複投稿検証を追加で実施します。
-      - name: Test encrypted battle-analysis publication
-        run: node --test scripts/test/publish-battle-analysis.test.mjs
-
-      # Firebase HostingとCloudflare Pagesの認証情報共有設定を検証します。
-      - name: Test credential sharing configuration
-        run: node --test scripts/test/credential-sharing-hosting.test.mjs
-
-      # 公開JSONのバックアップと既存R2シーズン照合を、クラウドへアクセスせず検証します。
-      - name: Test public JSON and legacy R2 audits
-        run: node --test scripts/test/audit-public-static-data.test.mjs scripts/test/audit-legacy-season.test.mjs
-
-      # Security RulesはFirestore Emulatorで実際の認可結果を検証します。
+      - name: Test baseline Cloudflare
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: node --test "cloudflare-data/test/**/*.test.mjs"
+      - name: Test baseline scripts
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: node --test "scripts/test/**/*.test.mjs"
       - name: Set up Java for Firestore Emulator
+        id: java
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
+      # 改修前のテストが使用する合成プロジェクトIDを明示します。
+      - name: Test baseline Firestore Security Rules
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' && steps.java.outcome == 'success' }}
+        run: npm exec -- firebase emulators:exec --project rate-sen-v31-rules-test --only firestore "vitest run --config vitest.rules.config.ts"
 
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Record candidate commit
+        run: git rev-parse HEAD
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        id: dependencies
+        run: npm ci
+      # 失敗箇所をActionsで追えるよう、各検証を分けて実行します。
+      - name: Build
+        run: npm run build
+      - name: Test TypeScript
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: npm run test:unit
+      - name: Test Cloudflare
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: npm run test:cloudflare
+      - name: Test scripts
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: npm run test:scripts
+      - name: Set up Java for Firestore Emulator
+        id: java
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
       - name: Test Firestore Security Rules
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' && steps.java.outcome == 'success' }}
         run: npm run test:rules
+
+  # 初回監査は既存違反を可視化し、後続Phaseで解消してから強制する。
+  quality-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        id: dependencies
+        run: npm ci
+      - name: Collect static quality findings
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: |
+          mkdir -p quality-reports
+          tool_error=0
+          for check in lint:code format:check audit:unused audit:exports audit:dependencies; do
+            report="quality-reports/${check//:/-}.txt"
+            status=0
+            npm run "$check" > "$report" 2>&1 || status=$?
+            printf '%s: exit %s\n' "$check" "$status" | tee -a "$GITHUB_STEP_SUMMARY"
+            # 最初の出力をログにも残す。詳細はartifactで確認する。
+            head -n 25 "$report"
+            case "$check" in
+              lint:code|format:check)
+                # 1は指摘、2以上は設定・実行エラーとして失敗させる。
+                if [ "$status" -gt 1 ]; then tool_error=1; fi
+                ;;
+            esac
+          done
+          exit "$tool_error"
+      - name: Vitest coverage
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: npm run test:coverage:unit
+      - name: Node coverage
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: |
+          mkdir -p quality-reports
+          set -o pipefail
+          npm run test:coverage:node | tee quality-reports/node-coverage.txt
+      - name: Upload quality reports
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-reports
+          path: |
+            quality-reports/
+            coverage/vitest/
+          if-no-files-found: error
+          retention-days: 14

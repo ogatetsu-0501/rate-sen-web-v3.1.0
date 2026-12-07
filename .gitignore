@@ -20,3 +20,5 @@ README_PATCH.txt
 README_V*.txt
 README_REFACTOR.txt
 _refactor-v*/
+coverage/
+quality-reports/
