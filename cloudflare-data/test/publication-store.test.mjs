@@ -1,6 +1,6 @@
-import { acquireDomainLocks, releaseDomainLocks } from "../publication-domain-locks.mjs";
+import { acquireDomainLocks, releaseDomainLocks } from "../legacy/publication-domain-locks.mjs";
 import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
-import { reservePublication, releasePublicationReservation, PUBLICATION_RESERVATION_MS } from "../publication-reservation.mjs";
+import { reservePublication, releasePublicationReservation, PUBLICATION_RESERVATION_MS } from "../legacy/publication-reservation.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readPublicationHead, stagePublication, assertPublicationReservation, PublicationBusyError, PublicationConflictError } from "../publication-store.mjs";

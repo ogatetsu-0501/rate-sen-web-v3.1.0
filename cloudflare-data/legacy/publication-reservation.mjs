@@ -1,5 +1,5 @@
-import { PUBLICATION_RESERVATION_MS, PublicationBusyError, PublicationConflictError, activePublicationDomainLocks, activePublicationReservation, readPublicationHead, updatePublicationState } from "./publication-store.mjs";
-import { PublicationRequestError } from "./publication-api.mjs";
+import { PUBLICATION_RESERVATION_MS, PublicationBusyError, PublicationConflictError, activePublicationDomainLocks, activePublicationReservation, readPublicationHead, updatePublicationState } from "../publication-store.mjs";
+import { PublicationRequestError } from "../publication-api.mjs";
 
 // ブラウザが異常終了しても、永久に公開できなくなることを防ぎます。
 export { PUBLICATION_RESERVATION_MS };

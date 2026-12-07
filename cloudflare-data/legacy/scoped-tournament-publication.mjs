@@ -1,6 +1,6 @@
 import { selectStates, readRatingUpdates, assertBrowserCommit, readBrowserStatisticsInputs } from "../tournament-commit-validation.mjs";
 export { selectStates, readRatingUpdates, assertBrowserCommit, readBrowserStatisticsInputs } from "../tournament-commit-validation.mjs";
-import { withPublicationDomainLock } from "../publication-domain-locks.mjs";
+import { withPublicationDomainLock } from "./publication-domain-locks.mjs";
 import { loadScopedPublicationInput } from "./scoped-publication.mjs";
 import { readTournamentProposal, assertTournamentProposalBase, assertTournamentRecoveryBase } from "./tournament-proposals.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "../publication-store.mjs";

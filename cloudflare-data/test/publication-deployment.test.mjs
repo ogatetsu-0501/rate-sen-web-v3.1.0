@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deployPublication } from "../publication-deployment.mjs";
+import { deployPublication } from "../legacy/publication-deployment.mjs";
 import { readPublicationHead, stagePublication, updatePublicationState } from "../publication-store.mjs";
 
 const config = { accountId: "a".repeat(32), apiToken: "test-token" };

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planDomainLock, planDomainRelease } from "../publication-domain-locks.mjs";
+import { planDomainLock, planDomainRelease } from "../legacy/publication-domain-locks.mjs";
 
 // 独立系統は同時取得でき、依存系統の取得は全体が失敗します。
 test("independent locks coexist and overlapping locks fail atomically", () => {

@@ -8,7 +8,7 @@ import { stagePlayerDisplayPublication, stagePlayerAddition, loadCommittedPlayer
 import { stagePartAdditions } from "../legacy/scoped-parts-publication.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "../legacy/tournament-proposals.mjs";
 import { stagePublication } from "../publication-store.mjs";
-import { reservePublication } from "../publication-reservation.mjs";
+import { reservePublication } from "../legacy/publication-reservation.mjs";
 import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
 import { migrateTournamentSnapshots } from "../migrate-tournament-snapshots.mjs";
 import { collectTournamentStatisticsInput } from "../../packages/shared/src/statistics-input.mjs";

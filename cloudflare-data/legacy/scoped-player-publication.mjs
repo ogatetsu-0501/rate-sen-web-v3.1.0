@@ -4,7 +4,7 @@ import { validStates } from "../rating-history.mjs";
 import { publicPlayerName } from "../../packages/shared/src/public-player-name.mjs";
 import { PublicationRequestError } from "../publication-api.mjs";
 import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
-import { withPublicationDomainLock } from "../publication-domain-locks.mjs";
+import { withPublicationDomainLock } from "./publication-domain-locks.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "../publication-store.mjs";
 
 const PLAYERS_PATH = "/data/players.json";

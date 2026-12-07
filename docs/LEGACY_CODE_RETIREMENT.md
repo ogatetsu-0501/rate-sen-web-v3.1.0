@@ -54,3 +54,5 @@ Knipで検出され、ソース内で参照がないことを確認した `final
 ## 旧R2の大会・マスター公開の隔離
 
 旧R2のscoped-publication、scoped-tournament-publication、scoped-parts-publication、scoped-player-publication、scoped-notice-publication、tournament-proposals、master-publication-receiptをlegacyへ移動。旧Workerおよび既存のテストからの参照先だけ更新した。現行Static Assets版が使うtournament-commit-validation、tournament-proposal-validation、part-additions、notice-update、statistics-deltaは共通ロジックとして残す。API・データ形式・計算・公開権限を変えず、旧運用の回帰テストも維持する。
+
+旧R2の公開予約、系統別ロック、公開系統ポリシー、デプロイ処理もlegacyに隔離。旧方式のロック・権限・回帰テストは維持。通常運用のDurable Objects・static-publication-runner・static-publication-statusは変更しない。
