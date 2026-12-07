@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assertScopedDeploymentAccess } from "../legacy/publication-deployment.mjs";
+import { assertScopedDeploymentAccess } from "../publication-deployment.mjs";
 
 test("通常管理者は自分の確定候補のみ配信できる", () => {
   const head = { record: { "scoped-publisher-uid": "owner" } };

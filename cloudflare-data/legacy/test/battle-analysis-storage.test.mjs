@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saveAnalysisBatch, validateAnalysisBatch } from "../legacy/battle-analysis-storage.mjs";
+import { saveAnalysisBatch, validateAnalysisBatch } from "../battle-analysis-storage.mjs";
 
 const root = "data/battle-analysis/v3/";
 const indexKey = root + "index.json";
