@@ -5,7 +5,7 @@ import { parsePlayerAuthMigrationArgs, loadVerifiedStaticPlayers, loadMigrationA
   withMigrationFirebase, readMigrationSource } from "./player-auth-migration-cli.mjs";
 import { decryptMigrationBackup, readBackupKey } from "./player-auth-migration-backup.mjs";
 import { assertMigrationWriter } from "./player-auth-migration-apply-cli.mjs";
-import { assertFinishConfirmation, finishPlayerAuthMigration } from "./player-auth-migration-finish.mjs";
+import { assertFinishConfirmation, finishPlayerAuthMigration } from "./migration/player-auth-migration-finish.mjs";
 import { assertLivePendingAuth } from "./static-auth-activation-cli.mjs";
 import { readMigrationCredentials, signInMigrationAdmin } from "./initial-migration-auth.mjs";
 

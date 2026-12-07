@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { planPlayerAuthMigration } from "./player-auth-migration.mjs";
-import { migrationDigest } from "./static-migration-digest.mjs";
-import { createPlayerAuthRegistry } from "./player-auth-registry.mjs";
+import { migrationDigest } from "../static-migration-digest.mjs";
+import { createPlayerAuthRegistry } from "../player-auth-registry.mjs";
 
 const DIGEST = /^[a-f0-9]{64}$/;
 const UID = /^[a-zA-Z0-9_-]{1,128}$/;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planPlayerAuthMigration } from "../player-auth-migration.mjs";
+import { planPlayerAuthMigration } from "../migration/player-auth-migration.mjs";
 import { loadMigrationAuthUsers, parsePlayerAuthMigrationArgs, loadVerifiedStaticPlayers } from "../player-auth-migration-cli.mjs";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

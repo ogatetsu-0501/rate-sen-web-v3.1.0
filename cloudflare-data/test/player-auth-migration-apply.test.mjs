@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { planPlayerAuthMigration } from "../player-auth-migration.mjs";
-import { applyPlayerAuthMigration, MIGRATION_CONFIRMATION } from "../player-auth-migration-apply.mjs";
+import { planPlayerAuthMigration } from "../migration/player-auth-migration.mjs";
+import { applyPlayerAuthMigration, MIGRATION_CONFIRMATION } from "../migration/player-auth-migration-apply.mjs";
 import { saveMigrationBackup, decryptMigrationBackup, readBackupKey } from "../player-auth-migration-backup.mjs";
 import { parseApplyArguments } from "../player-auth-migration-apply-cli.mjs";
 
