@@ -116,11 +116,6 @@ export type ScopedMasterPublicationRequest = {
 );
 export type ScopedMasterPublicationResult = ScopedTournamentCommitResult;
 
-/** 選手原本と本人の固定下書きを同じトランザクションで確定する入力です。 */
-export interface CommitPlayerMasterDraftInput {
-  access: import("@shared/types").WorkspaceAccess;
-  draft: import("@workspace/features/workspace-drafts/types").ActiveWorkspaceDraft;
-}
 export interface ValidatePlayerMasterInput {
   access: import("@shared/types").WorkspaceAccess;
   value: Extract<import("@workspace/features/workspace-drafts/types").MasterDraftValue, { kind: "player" }>;
