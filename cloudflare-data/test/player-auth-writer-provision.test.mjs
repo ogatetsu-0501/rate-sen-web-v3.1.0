@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createWriterCredentials, validateWriterCredentials, writerSecretValues, provisionWriter, WRITER_CREDENTIAL_CONTEXT } from "../player-auth-writer-provision.mjs";
+import { createWriterCredentials, validateWriterCredentials, writerSecretValues, provisionWriter, WRITER_CREDENTIAL_CONTEXT } from "../auth/player-auth-writer-provision.mjs";
 import { parseWriterProvisionArguments } from "../player-auth-writer-provision-cli.mjs";
 import { saveMigrationBackup, decryptMigrationBackup } from "../player-auth-migration-backup.mjs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { prepareStaticCatalog } from "../static-data-catalog.mjs";
 import { sealAdminAsset } from "../static-admin-crypto.mjs";
 import { ADMIN_PLAYERS_PATH } from "../static-player-master.mjs";
-import { readStaticPlayerAuth, changeStaticPlayerAuth } from "../static-player-auth-api.mjs";
+import { readStaticPlayerAuth, changeStaticPlayerAuth } from "../auth/static-player-auth-api.mjs";
 
 const keys = { "active-key-id": "admin", keys: { admin: Buffer.alloc(32, 7).toString("base64") } };
 const date = "2026-11-01T00:00:00Z";

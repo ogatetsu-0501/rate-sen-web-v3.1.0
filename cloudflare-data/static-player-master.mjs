@@ -2,7 +2,7 @@ import { publicPlayerName } from "../packages/shared/src/public-player-name.mjs"
 import { sealAdminAsset, openAdminAsset } from "./static-admin-crypto.mjs";
 import { readCatalogAsset } from "./static-data-catalog.mjs";
 import { PublicationRequestError } from "./publication-errors.mjs";
-import { assertPlayerAuthGroups } from "./player-auth-record.mjs";
+import { assertPlayerAuthGroups } from "./auth/player-auth-record.mjs";
 
 export const ADMIN_PLAYERS_PATH = "/data/admin/players.json";
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;

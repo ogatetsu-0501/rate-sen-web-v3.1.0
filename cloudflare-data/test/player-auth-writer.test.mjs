@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, createSign } from "node:crypto";
-import { loadPlayerAuthWriterToken, readConfiguredWriterMode } from "../player-auth-writer.mjs";
+import { loadPlayerAuthWriterToken, readConfiguredWriterMode } from "../auth/player-auth-writer.mjs";
 
 const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwk = pair.publicKey.export({ format: "jwk" });

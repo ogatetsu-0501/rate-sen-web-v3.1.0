@@ -1,6 +1,6 @@
 // R2からの移行完了まで使用する互換入口。通常運用ルートはstatic-workerへ委譲します。
 import staticWorker, { isStaticWorkerRoute } from "../static-worker.mjs";
-import { assertWorkspaceAdmin, assertEnabledAccount } from "../auth.mjs";
+import { assertWorkspaceAdmin, assertEnabledAccount } from "../auth/auth.mjs";
 import { assertGlobalPublisher, preparePublication, loadPublicationKey, PublicationRequestError } from "./publication-api.mjs";
 import { saveAnalysisBatch, loadAnalysisKeys } from "./battle-analysis-storage.mjs";
 import { isLegacyPublicationFrozen, readMigrationBase, publishInitialStaticMigration } from "./static-initial-publication.mjs";

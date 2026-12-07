@@ -1,5 +1,5 @@
 import { assertGlobalPublisher, PublicationRequestError } from "./publication-errors.mjs";
-import { readConfiguredWriterMode } from "./player-auth-writer.mjs";
+import { readConfiguredWriterMode } from "./auth/player-auth-writer.mjs";
 import { readStaticCodeBase, sameVersion, verifyVersionUpdateSignature } from "./static-code-publication.mjs";
 import { authActivationMessage } from "./static-auth-activation-signature.mjs";
 import { readStaticCatalog, preserveStaticCatalog } from "./static-data-catalog.mjs";

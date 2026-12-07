@@ -1,4 +1,4 @@
-import { verifyFirebaseIdToken, assertWorkspaceAdmin } from "./auth.mjs";
+import { verifyFirebaseIdToken, assertWorkspaceAdmin } from "./auth/auth.mjs";
 import { PublicationRequestError, PublicationConflictError } from "./publication-errors.mjs";
 import { CoordinatorError } from "./static-publication-coordinator.mjs";
 

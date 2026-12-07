@@ -1,4 +1,4 @@
-import { assertWorkspaceAdmin, assertEnabledAccount } from "../auth.mjs";
+import { assertWorkspaceAdmin, assertEnabledAccount } from "../auth/auth.mjs";
 import { PublicationRequestError } from "../publication-errors.mjs";
 import { loadAnalysisKeys } from "../battle-analysis-codec.mjs";
 import { loadAdminKeyDocument } from "../static-admin-crypto.mjs";

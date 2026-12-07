@@ -1,5 +1,5 @@
 import { uploadPreviewAssets, uploadPreparedPreviewAssets } from "./static-assets-upload.mjs";
-import { writerSecretValues } from "./player-auth-writer-credentials.mjs";
+import { writerSecretValues } from "./auth/player-auth-writer-credentials.mjs";
 
 const SCRIPT_NAME = "beyrate-data-preview";
 const API_ROOT = "https://api.cloudflare.com/client/v4";

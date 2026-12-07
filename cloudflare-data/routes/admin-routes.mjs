@@ -7,7 +7,7 @@ import { loadConfirmedStaticCatalog, readStaticAdminTournament, readStaticRating
 import { publishStaticNotice } from "../static-notice-publication.mjs";
 import { publishStaticParts, publishStaticPlayer } from "../static-master-publication.mjs";
 import { loadStaticTournamentCalculation, commitStaticTournament } from "../static-tournament-publication.mjs";
-import { assertStaticPlayerAuthEnabled, readStaticPlayerAuth, changeReservedStaticPlayerAuth } from "../static-player-auth-api.mjs";
+import { assertStaticPlayerAuthEnabled, readStaticPlayerAuth, changeReservedStaticPlayerAuth } from "../auth/static-player-auth-api.mjs";
 import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "../static-publication-status.mjs";
 
 /** 認証済み管理者の選手認証・大会/マスター公開・データ照会を担当します。 */

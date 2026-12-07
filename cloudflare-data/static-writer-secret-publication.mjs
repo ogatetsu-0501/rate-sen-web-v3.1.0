@@ -1,6 +1,6 @@
 import { assertGlobalPublisher, PublicationRequestError } from "./publication-errors.mjs";
-import { validateWriterCredentials } from "./player-auth-writer-credentials.mjs";
-import { signInPlayerAuthWriter } from "./player-auth-writer.mjs";
+import { validateWriterCredentials } from "./auth/player-auth-writer-credentials.mjs";
+import { signInPlayerAuthWriter } from "./auth/player-auth-writer.mjs";
 import { readStaticCodeBase, sameVersion, verifyVersionUpdateSignature } from "./static-code-publication.mjs";
 import { writerSecretUpdateMessage } from "./static-writer-secret-signature.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
