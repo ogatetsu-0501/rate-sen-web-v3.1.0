@@ -30,3 +30,7 @@ Firebase IDトークン検証、選手認証レコード・レジストリ・変
 ## Workerの公開制御・保存基盤
 
 公開予約・排他制御（Durable Objects）・実行・状態確認・更新・エラー・配信版照合をpublication/へ、Static Assetsのカタログ・アップロード・配備APIをstorage/へ移動する。処理・公開データ・CLI起動パス・Worker入口・binding・クラス名は変更しない。
+
+## Workerの機能別処理
+
+大会の公開・入力検証をtournaments/、選手マスター・本人スコープをplayers/、詳細対戦分析の公開・暗号化をbattle-analysis/、レート履歴検証をrating/、統計差分をstatistics/へ移動する。複数の機能を扱うstatic-master-publication.mjsは責務分離の検討対象とし、今回は維持する。既存CLI・Worker入口・公開API・保存形式は維持する。

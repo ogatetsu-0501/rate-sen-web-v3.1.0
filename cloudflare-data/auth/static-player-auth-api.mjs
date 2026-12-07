@@ -1,5 +1,5 @@
 import { PublicationRequestError } from "../publication/publication-errors.mjs";
-import { loadStaticPlayerOriginals } from "../static-player-master.mjs";
+import { loadStaticPlayerOriginals } from "../players/static-player-master.mjs";
 import { readPlayerAuthentication, updatePlayerAuthentication } from "./player-auth-transaction.mjs";
 import { loadPlayerAuthWriterToken } from "./player-auth-writer.mjs";
 import { callPublicationCoordinator } from "../publication/static-publication-coordinator.mjs";

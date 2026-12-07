@@ -14,7 +14,7 @@ import { migrateTournamentSnapshots } from "../legacy/migrate-tournament-snapsho
 import { collectTournamentStatisticsInput } from "../../packages/shared/src/statistics-input.mjs";
 import { stageNoticePublication } from "../legacy/scoped-notice-publication.mjs";
 import { buildTournamentAsset } from "../build-public-files.mjs";
-import { ratingHistoryEventKeys } from "../rating-history-validation.mjs";
+import { ratingHistoryEventKeys } from "../rating/rating-history-validation.mjs";
 
 const fixture = JSON.parse(await readFile(new URL("../fixtures/sample-snapshot.json", import.meta.url), "utf8"));
 const currentKey = "preview/publications/current.json";

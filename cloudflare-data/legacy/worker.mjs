@@ -4,7 +4,7 @@ import { assertWorkspaceAdmin, assertEnabledAccount } from "../auth/auth.mjs";
 import { assertGlobalPublisher, preparePublication, loadPublicationKey, PublicationRequestError } from "./publication-api.mjs";
 import { saveAnalysisBatch, loadAnalysisKeys } from "./battle-analysis-storage.mjs";
 import { isLegacyPublicationFrozen, readMigrationBase, publishInitialStaticMigration } from "./static-initial-publication.mjs";
-import { loadMigrationPlayers } from "../static-player-master.mjs";
+import { loadMigrationPlayers } from "../players/static-player-master.mjs";
 import { respond, authenticateUser, authenticate, respondWorkerError } from "../worker-http.mjs";
 import { validateSnapshot, buildPreviewStatistics } from "../validate.mjs";
 import { loadPublishedRatingHistory } from "./rating-history.mjs";

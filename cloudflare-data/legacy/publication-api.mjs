@@ -1,7 +1,7 @@
 import { PublicationRequestError, assertGlobalPublisher } from "../publication/publication-errors.mjs";
 export { PublicationRequestError, assertGlobalPublisher } from "../publication/publication-errors.mjs";
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
-import { validateRatingHistory } from "../rating-history-validation.mjs";
+import { validateRatingHistory } from "../rating/rating-history-validation.mjs";
 import { buildPreviewPublicCatalog } from "../build-public-files.mjs";
 import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
 import { validateSnapshot, toTournamentSnapshot } from "../validate.mjs";

@@ -1,5 +1,5 @@
 import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
-import { loadAnalysisKeys } from "../battle-analysis-codec.mjs";
+import { loadAnalysisKeys } from "../battle-analysis/battle-analysis-codec.mjs";
 import { verifyConfirmedStaticAssets } from "../publication/static-asset-verification.mjs";
 import { inspectOfficialBootstrap, registerOfficialBootstrap } from "../official-bootstrap.mjs";
 import { publishOfficialResync, readOfficialResyncReceipt, reconcileOfficialResync } from "../official-resync.mjs";

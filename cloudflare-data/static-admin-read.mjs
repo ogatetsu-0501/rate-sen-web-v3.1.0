@@ -3,7 +3,7 @@ import { openAdminAsset } from "./static-admin-crypto.mjs";
 import { callPublicationCoordinator } from "./publication/static-publication-coordinator.mjs";
 import { validateTournamentSnapshot } from "./validate.mjs";
 import { PublicationRequestError } from "./publication/publication-errors.mjs";
-import { validStates } from "./rating-history-validation.mjs";
+import { validStates } from "./rating/rating-history-validation.mjs";
 import { readMasterState } from "./static-master-publication.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;

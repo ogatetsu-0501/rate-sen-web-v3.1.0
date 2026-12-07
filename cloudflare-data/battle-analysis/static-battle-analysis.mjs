@@ -1,6 +1,6 @@
 import { validateAnalysisBatch, encryptAnalysisBatch, decodeAnalysisBatch } from "./battle-analysis-codec.mjs";
-import { readStaticJson, publishStaticUpdate } from "./publication/static-update.mjs";
-import { PublicationRequestError } from "./publication/publication-errors.mjs";
+import { readStaticJson, publishStaticUpdate } from "../publication/static-update.mjs";
+import { PublicationRequestError } from "../publication/publication-errors.mjs";
 
 export const BATTLE_INDEX = "/data/battle-analysis/index.json";
 const ROOT = "/data/battle-analysis/";

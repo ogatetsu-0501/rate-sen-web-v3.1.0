@@ -1,4 +1,4 @@
-import { validateRatingHistory, validStates } from "../rating-history-validation.mjs";
+import { validateRatingHistory, validStates } from "../rating/rating-history-validation.mjs";
 
 /** 旧スナップショットを再計算せず変換します。大会原本との照合は必須です。 */
 export function convertLegacyRatingHistory(legacy, snapshots) {

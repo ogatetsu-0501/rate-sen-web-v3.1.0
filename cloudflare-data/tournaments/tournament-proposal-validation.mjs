@@ -1,5 +1,5 @@
-import { PublicationRequestError, PublicationConflictError } from "./publication/publication-errors.mjs";
-import { ratingHistoryEventKeys } from "./rating-history-validation.mjs";
+import { PublicationRequestError, PublicationConflictError } from "../publication/publication-errors.mjs";
+import { ratingHistoryEventKeys } from "../rating/rating-history-validation.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const OWNERSHIP_FIELDS = ["created-by-uid", "owner-uid", "manager-uids"];

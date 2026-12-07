@@ -1,10 +1,10 @@
 import { assertWorkspaceAdmin, assertEnabledAccount } from "../auth/auth.mjs";
 import { PublicationRequestError } from "../publication/publication-errors.mjs";
-import { loadAnalysisKeys } from "../battle-analysis-codec.mjs";
+import { loadAnalysisKeys } from "../battle-analysis/battle-analysis-codec.mjs";
 import { loadAdminKeyDocument } from "../static-admin-crypto.mjs";
 import { loadConfirmedStaticCatalog } from "../static-admin-read.mjs";
-import { publishStaticBattleBatch } from "../static-battle-analysis.mjs";
-import { loadLinkedPlayerIds, readStaticPersonalScope } from "../static-personal-scope.mjs";
+import { publishStaticBattleBatch } from "../battle-analysis/static-battle-analysis.mjs";
+import { loadLinkedPlayerIds, readStaticPersonalScope } from "../players/static-personal-scope.mjs";
 import { reconcileStaticUpdate } from "../publication/static-update.mjs";
 import { respond, authenticateUser } from "../worker-http.mjs";
 

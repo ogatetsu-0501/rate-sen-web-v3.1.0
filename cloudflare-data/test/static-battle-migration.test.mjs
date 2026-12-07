@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { encryptAnalysisBatch } from "../battle-analysis-codec.mjs";
+import { encryptAnalysisBatch } from "../battle-analysis/battle-analysis-codec.mjs";
 import { decodeLegacyBattleArchive, loadBattleMigrationSources, loadFirestoreMigrationBatches, mergeMigrationBatches } from "../legacy/static-battle-migration.mjs";
 
 const keys = { "active-key-id": "general", keys: { general: Buffer.alloc(32, 5).toString("base64") } };

@@ -1,4 +1,4 @@
-import { PublicationRequestError } from "./publication/publication-errors.mjs";
+import { PublicationRequestError } from "../publication/publication-errors.mjs";
 
 const STATISTICS_PATH = "/data/statistics.json";
 const SCOPES = ["tournament", "month", "cumulative"];

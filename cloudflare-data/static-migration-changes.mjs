@@ -1,4 +1,4 @@
-import { validateRatingHistory } from "./rating-history-validation.mjs";
+import { validateRatingHistory } from "./rating/rating-history-validation.mjs";
 import { toTournamentSnapshot } from "./validate.mjs";
 import { readSnapshotCatalog, matchesSnapshotCatalog, snapshotCatalogEntry } from "./snapshot-catalog.mjs";
 import { acceptPreparedTournamentAsset } from "./build-public-files.mjs";

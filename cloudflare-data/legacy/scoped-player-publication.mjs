@@ -1,6 +1,6 @@
 import { masterDraftContext, findMasterPublicationReceipt } from "./master-publication-receipt.mjs";
 import { createInitialRatingState } from "../../packages/shared/src/initial-rating-state.mjs";
-import { validStates } from "../rating-history-validation.mjs";
+import { validStates } from "../rating/rating-history-validation.mjs";
 import { publicPlayerName } from "../../packages/shared/src/public-player-name.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";

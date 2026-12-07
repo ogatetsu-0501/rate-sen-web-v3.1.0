@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ADMIN_PLAYERS_PATH, loadMigrationPlayers, buildStaticPlayerMaster, readStaticAdminPlayers, loadStaticPlayerDraft, matchesStaticPlayerBase, toStaticDisplayPlayer, loadStaticPlayerOriginals } from "../static-player-master.mjs";
+import { ADMIN_PLAYERS_PATH, loadMigrationPlayers, buildStaticPlayerMaster, readStaticAdminPlayers, loadStaticPlayerDraft, matchesStaticPlayerBase, toStaticDisplayPlayer, loadStaticPlayerOriginals } from "../players/static-player-master.mjs";
 import { openAdminAsset, sealAdminAsset } from "../static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 

@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readStaticCatalog, readCatalogAsset } from "./storage/static-data-catalog.mjs";
-import { loadStaticPlayerOriginals, assertStaticPlayerMaster } from "./static-player-master.mjs";
+import { loadStaticPlayerOriginals, assertStaticPlayerMaster } from "./players/static-player-master.mjs";
 import { openAdminAsset } from "./static-admin-crypto.mjs";
 import { planPlayerAuthMigration } from "./migration/player-auth-migration.mjs";
 

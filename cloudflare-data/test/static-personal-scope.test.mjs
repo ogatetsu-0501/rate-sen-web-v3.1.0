@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadLinkedPlayerIds, readStaticPersonalScope } from "../static-personal-scope.mjs";
-import { buildStaticPlayerMaster, ADMIN_PLAYERS_PATH } from "../static-player-master.mjs";
+import { loadLinkedPlayerIds, readStaticPersonalScope } from "../players/static-personal-scope.mjs";
+import { buildStaticPlayerMaster, ADMIN_PLAYERS_PATH } from "../players/static-player-master.mjs";
 import { sealAdminAsset } from "../static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 

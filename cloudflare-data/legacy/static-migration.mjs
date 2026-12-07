@@ -2,12 +2,12 @@ import { isInitialStagedHead } from "./initial-staged-source.mjs";
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { activePublicationReservation, activePublicationDomainLocks, readPublicationHead } from "./publication-store.mjs";
 import { buildStaticMigrationChanges } from "../static-migration-changes.mjs";
-import { ADMIN_PLAYERS_PATH, buildStaticPlayerMaster, toStaticDisplayPlayer } from "../static-player-master.mjs";
+import { ADMIN_PLAYERS_PATH, buildStaticPlayerMaster, toStaticDisplayPlayer } from "../players/static-player-master.mjs";
 import { openAdminAsset } from "../static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
-import { buildStaticBattleChanges } from "../static-battle-analysis.mjs";
+import { buildStaticBattleChanges } from "../battle-analysis/static-battle-analysis.mjs";
 import { migrationDigest } from "../static-migration-digest.mjs";
-import { decodeAnalysisBatch } from "../battle-analysis-codec.mjs";
+import { decodeAnalysisBatch } from "../battle-analysis/battle-analysis-codec.mjs";
 
 const INDEX = "/data/tournaments/index.json";
 

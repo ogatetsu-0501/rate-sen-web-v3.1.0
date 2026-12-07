@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { sealAdminAsset } from "../static-admin-crypto.mjs";
-import { ADMIN_PLAYERS_PATH } from "../static-player-master.mjs";
+import { ADMIN_PLAYERS_PATH } from "../players/static-player-master.mjs";
 import { readStaticPlayerAuth, changeStaticPlayerAuth } from "../auth/static-player-auth-api.mjs";
 
 const keys = { "active-key-id": "admin", keys: { admin: Buffer.alloc(32, 7).toString("base64") } };
