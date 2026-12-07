@@ -46,13 +46,13 @@ const NoticesView = lazy(async () => {
 });
 
 const StatisticsAdminView = lazy(async () => {
-  const module = await import("@workspace/features/statistics/StatisticsAdminView");
+  const module = await import("@workspace/features/legacy-hosting/StatisticsAdminView");
   return { default: module.StatisticsAdminView };
 });
 
-const PublishView = lazy(async () => {
-  const module = await import("@workspace/features/publish/PublishView");
-  return { default: module.PublishView };
+const HostingPublishView = lazy(async () => {
+  const module = await import("@workspace/features/legacy-hosting/HostingPublishView");
+  return { default: module.HostingPublishView };
 });
 
 const AdminUsersView = lazy(async () => {
@@ -322,16 +322,13 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             : <AdminUsersView currentUid={currentAccess.uid} players={workspace.committedPlayers} />
         )}
         {isSuperAdmin && !isStaticWorkspace && workspace.currentPage === "publish" && (
-          <PublishView
+          <HostingPublishView
             isBusy={workspace.isBusy}
             partsDirty={workspace.partsDirty}
             finalizedTournamentCount={finalizedTournamentCount}
             statisticsGeneratedAt={workspace.statisticsDraft?.data["generated-at"] ?? ""}
             statisticsIsCurrent={!!workspace.statisticsDraft && workspace.statisticsDraft["source-key"] === workspace.currentStatisticsSourceKey}
             onPublish={workspace.handlePublishStaticData}
-            onSaveCloudflarePreview={workspace.handleSaveCloudflarePreview}
-            onLoadCloudflarePreviewStatus={workspace.handleLoadCloudflarePreviewStatus}
-            onRetryCloudflarePreview={workspace.handleRetryCloudflarePreview}
             onRepublishTournaments={workspace.handleRepublishTournamentStaticData}
           />
         )}

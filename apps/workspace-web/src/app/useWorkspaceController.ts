@@ -1664,31 +1664,6 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     return loadStaticPublicationStatus(apiBaseUrl, await user.getIdToken());
   }, [access.uid, access.role, apiBaseUrl]);
 
-  /** 再試行は既存の公開候補だけに対して行い、端末変更を混ぜません。 */
-  async function handleRetryCloudflarePreview(revision: number, onProgress: (message: string) => void) {
-    const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!apiBaseUrl || !user || user.uid !== access.uid) {
-      throw new Error("検証用APIの設定または管理者ログインを確認してください。");
-    }
-    setIsBusy(true);
-    setError("");
-    try {
-      onProgress("実際の配信状態を照合しています…");
-      const token = await user.getIdToken();
-      const before = await loadStaticPublicationStatus(apiBaseUrl, token);
-      const state = before.status === "activation-uncertain" ? await reconcileStaticPublication(apiBaseUrl, token) : before;
-      if (state.status !== "published" || state.revision <= revision) throw new Error("配信完了を確認できません。");
-      await refreshData();
-      setStatus("公開リビジョン " + state.revision + " の配信が完了しました。");
-      onProgress("公開リビジョン " + state.revision + " の配信が完了しました。");
-    } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "公開の再試行に失敗しました。");
-      throw caughtError;
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
   /** 破棄は取得時の内容に限定し、別端末の変更を消さないようにします。 */
   async function handleDiscardActiveDraft() {
     if (!isStaticWorkspace || !activeDraft) return;
@@ -1774,8 +1749,6 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     handleSaveCloudflarePreview,
     handlePublishMasterDraft,
     handleRecoverTournamentPublication,
-    handleLoadCloudflarePreviewStatus,
-    handleRetryCloudflarePreview,
     openTournament,
     openResults,
   };

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { StatisticsTopNSettings } from "@shared/types";
-import type { StatisticsAdminViewProps } from "./types";
+import type { StatisticsAdminViewProps } from "@workspace/features/statistics/types";
 
 import { DEFAULT_STATISTICS_SETTINGS } from "@workspace/lib/statisticsStore";
 

@@ -15,3 +15,13 @@ export interface HostingWorkspacePublicationResult {
   publishData: WorkspaceData;
   ratingState: RatingStateDocument;
 }
+
+export interface HostingPublishViewProps {
+  isBusy: boolean;
+  partsDirty: boolean;
+  finalizedTournamentCount: number;
+  statisticsGeneratedAt: string;
+  statisticsIsCurrent: boolean;
+  onPublish: (accessToken: string, onProgress: (message: string) => void) => Promise<void>;
+  onRepublishTournaments: (accessToken: string, onProgress: (message: string) => void) => Promise<void>;
+}

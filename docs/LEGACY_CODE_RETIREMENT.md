@@ -78,3 +78,7 @@ Cloudflare専用CIに固定dry-runで実バンドルを生成する工程を追�
 ## 初回移行専用のローカル処理
 
 正式移行CLIが旧R2へのステージ保存CLIから検証関数を読み込んでいたため、共通の検証・選手マスター突合・復号処理をmigration/verify-initial-migration.mjsへ抽出。初回変換、公開元照合、旧レート履歴変換をmigration/へ移動。旧R2へのステージ保存だけlegacy/へ移動。CLIの起動パスと引数、原本照合条件、暗号化、エラーを維持し、通常Workerからmigration/への依存も禁止する。初回移行用の名称でも現行バックアップやコード更新で使用するinitial-migration-authは維持する。
+
+## 旧公開・統計画面の整理
+
+WorkspaceShellでは旧Hostingモードに限り独立公開画面と手動統計画面を表示していることを確認。旧公開画面内の到達不能なCloudflare公開分岐を削除し、HostingPublishViewとStatisticsAdminViewをlegacy-hostingへ集約。旧公開画面でしか参照していない汎用再試行ハンドラーを削除し、現行の大会固定申請再試行・マスター再試行・状態照合は維持する。旧画面のテストを実際の旧モードでの操作・現行モードでの非表示検証へ変更する。現行の大会保存・公開・復旧ガードはWorkspaceShellの既存テストで維持する。

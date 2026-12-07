@@ -17,11 +17,11 @@ vi.mock("@workspace/features/beys/BeyRegistrationView", () => ({
 vi.mock("@workspace/features/tournament-drafts/TournamentDraftPicker", () => ({
   TournamentDraftPicker: () => <div>一時保存の復元</div>,
 }));
-vi.mock("@workspace/features/statistics/StatisticsAdminView", () => ({
+vi.mock("@workspace/features/legacy-hosting/StatisticsAdminView", () => ({
   StatisticsAdminView: () => <div>手動統計生成</div>,
 }));
-vi.mock("@workspace/features/publish/PublishView", () => ({
-  PublishView: () => <div>STATIC PUBLISH</div>,
+vi.mock("@workspace/features/legacy-hosting/HostingPublishView", () => ({
+  HostingPublishView: () => <div>STATIC PUBLISH</div>,
 }));
 vi.mock("../useWorkspaceController", () => ({
   useWorkspaceController: vi.fn(),
