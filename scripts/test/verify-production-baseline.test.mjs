@@ -52,3 +52,11 @@ test("認証未切替・排他未設定・欠損した照合記録を拒否す�
   assert.ok(result.blockers.includes("published-backup-mismatch"));
   assert.ok(result.blockers.includes("preflight-not-ready-or-version-changed"));
 });
+
+test("文字列falseなど型が違う設定値を有効と誤認しない", () => {
+  const input = fixture();
+  input.preflight["auth-feature-enabled"] = "false";
+  const result = verifyProductionBaseline(input);
+  assert.equal(result.status, "blocked");
+  assert.ok(result.blockers.includes("preflight-not-ready-or-version-changed"));
+});

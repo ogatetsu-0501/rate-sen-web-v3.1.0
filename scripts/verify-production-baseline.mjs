@@ -36,8 +36,9 @@ export function verifyProductionBaseline({ sourceCommit, isClean, plan, bundle, 
   // 認証・排他・配信が現在の運用条件を満たし、点検の途中で版が変わっていないことを確認します。
   const preflightBase = { "expected-revision": preflight?.["static-catalog-revision"], "expected-active": preflight?.active, "catalog-digest": verified?.["catalog-digest"] };
   const matchesPreflight = preflight?.status === "inspected" && Array.isArray(preflight.blockers)
-    && !preflight.blockers.length && !!preflight["coordinator-present"] && !!preflight["static-assets-present"]
-    && !!preflight["legacy-freeze-configured"] && !!preflight["auth-feature-enabled"]
+    && !preflight.blockers.length
+    && ["coordinator-present", "static-assets-present", "legacy-freeze-configured", "auth-feature-enabled"]
+      .every(key => preflight[key] === true)
     && preflight["public-index-revision"] === verified?.revision && sameBase(verifiedBase, preflightBase);
   if (!matchesPreflight) blockers.push("preflight-not-ready-or-version-changed");
 

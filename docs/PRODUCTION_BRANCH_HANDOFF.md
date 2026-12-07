@@ -26,7 +26,7 @@ default branchはmain。27ブランチを確認し、mainとCloudflare運用候�
 2. `git fetch origin` 後、次の固定SHAから新規worktreeを作る。既存の作業ツリーの切替は行わない。
 3. 最終applyに実際に使った計画JSONを選び、既存のverifyを実行する。新規plan/apply/reconcileは実行しない。
 4. 全静的JSONを新規バックアップ先へ退避し、cutover-preflightを実行する。
-5. 固定SHAからWranglerのdry-runでコードバンドルを再生成。最終計画と再生成コードのSHA-256を照合する。バイト単位で再現できない場合は原因を確認し、配信コードとGitを一致と断定しない。
+5. 固定SHAからWranglerのdry-runでコードバンドルを再生成（必要な依存がない場合は隔離作業ツリー内でnpm ciを先に実行）。最終計画と再生成コードのSHA-256を照合する。バイト単位で再現できない場合は原因を確認し、配信コードとGitを一致と断定しない。
 6. Phase 1候補の scripts/verify-production-baseline.mjs で全記録を比較する。このスクリプトはネットワーク通信・配備・データ更新をしない。
 
 PowerShell例（パスは実際の端末に合わせる。最終計画の変数が残っていない場合は正しいファイルを指定する）:
@@ -44,7 +44,7 @@ git worktree add --detach $source 355f98365539591875689df7bc117b64f4b8ad3d
 $evidence = Join-Path "C:\beyrate-backup" ("quality-baseline-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 New-Item -ItemType Directory -Path $evidence -ErrorAction Stop | Out-Null
 $plan = $ratingCleanupPlanPath
-if (!(Test-Path -LiteralPath $plan -PathType Leaf)) {
+if (!$plan -or !(Test-Path -LiteralPath $plan -PathType Leaf)) {
     throw "最後にapplyした計画JSONを確認してください。"
 }
 
