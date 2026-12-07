@@ -9,7 +9,7 @@ import { respond, authenticateUser, authenticate, respondWorkerError } from "../
 import { validateSnapshot, buildPreviewStatistics } from "../validate.mjs";
 import { loadPublishedRatingHistory } from "../rating-history.mjs";
 import { migrateTournamentSnapshots } from "../migrate-tournament-snapshots.mjs";
-import { prepareR2StaticMigration } from "../static-migration.mjs";
+import { prepareR2StaticMigration } from "./static-migration.mjs";
 import { loadBattleMigrationSources, loadFirestoreMigrationBatches } from "./static-battle-migration.mjs";
 import { loadAdminKeyDocument } from "../static-admin-crypto.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "../publication-store.mjs";

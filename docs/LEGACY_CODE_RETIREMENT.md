@@ -60,3 +60,5 @@ Knipで検出され、ソース内で参照がないことを確認した `final
 旧R2詳細対戦保存・移行処理をlegacyへ隔離。暗号化・復号・バリデーションは共通battle-analysis-codecを直接参照する。正式移行CLIの起動パスと既存のバックアップ読み取りは維持する。
 
 Knipの指摘と各定義の参照を確認し、未参照のOPENING_LAYER_PATHS（派生配列）と不要なPSEUDO_EMAIL_DOMAIN再exportを削除、8件の同一ファイル内でのみ使用する定数・関数を非exportへ変更した。実装・値・テストの期待値は維持。旧詳細対戦処理の権限・エラー型は共通publication-errorsを直接参照するよう変更した。
+
+旧R2移行のデータ変換とストレージ読み取りを分離。正式Firebase移行CLIと旧R2移行で共有するbuildStaticMigrationChangesはstatic-migration-changes.mjsに残し、R2の確定候補・ロック・原本を読むprepareR2StaticMigrationのみlegacyへ移動。レート・統計・暗号化・照合の処理本体は維持する。
