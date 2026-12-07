@@ -20,7 +20,8 @@ import {
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-const PROJECT_ID = "rate-sen-v31-rules-test";
+// 本番プロジェクトを参照しないローカルEmulator専用のIDです。
+const PROJECT_ID = "demo-beyrate-rules-test";
 const CONTROL_UID = "control-uid";
 const PLAYER_UID = "player-uid";
 const DISABLED_UID = "disabled-uid";

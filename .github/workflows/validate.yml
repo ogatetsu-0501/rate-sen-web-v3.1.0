@@ -1,58 +1,86 @@
 name: Validate
 
-# PRのビルド・型チェック・通常テストを自動で検証します。
-# 認証情報を使わず、Firebaseへのデプロイも行いません。
+# 認証情報や本番データを使わず、全テストとビルドを検証します。
 on:
   pull_request:
   push:
     branches:
       - main
+      - feat/cloudflare-data-worker-preview
+      - refactor/product-quality
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  validate:
+  # 品質改善PRでは改修前のコミットも同じ検証範囲で実行します。
+  baseline:
+    if: github.event_name == 'pull_request' && github.head_ref == 'refactor/product-quality'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      # レポジトリのソースを取得します。
-      - name: Checkout repository
+      - name: Checkout base commit
         uses: actions/checkout@v4
-
-      # package.jsonのNode要件に合わせ、依存ライブラリをキャッシュします。
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Record base commit
+        run: git rev-parse HEAD
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
-
-      # lockfileどおりに依存関係をインストールします。
       - name: Install dependencies
         run: npm ci
-
-      # 公開サイトと管理画面の型・境界・ビルドをまとめて検査します。
-      - name: Build
+      - name: Build baseline
         run: npm run build
-
-      # Worker化を含むユニットテストを実行します。
-      - name: Test
+      - name: Test baseline TypeScript
         run: npm test
-
-      # JSON公開スクリプトの暗号化・改ざん拒否・重複投稿検証を追加で実施します。
-      - name: Test encrypted battle-analysis publication
-        run: node --test scripts/test/publish-battle-analysis.test.mjs
-
-      # Firebase HostingとCloudflare Pagesの認証情報共有設定を検証します。
-      - name: Test credential sharing configuration
-        run: node --test scripts/test/credential-sharing-hosting.test.mjs
-
-      # 公開JSONのバックアップと既存R2シーズン照合を、クラウドへアクセスせず検証します。
-      - name: Test public JSON and legacy R2 audits
-        run: node --test scripts/test/audit-public-static-data.test.mjs scripts/test/audit-legacy-season.test.mjs
-
-      # Security RulesはFirestore Emulatorで実際の認可結果を検証します。
+      - name: Test baseline Cloudflare
+        run: node --test "cloudflare-data/test/**/*.test.mjs"
+      - name: Test baseline scripts
+        run: node --test "scripts/test/**/*.test.mjs"
       - name: Set up Java for Firestore Emulator
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
+      # 改修前のテストが使用する合成プロジェクトIDを明示します。
+      - name: Test baseline Firestore Security Rules
+        run: npm exec -- firebase emulators:exec --project rate-sen-v31-rules-test --only firestore "vitest run --config vitest.rules.config.ts"
 
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Record candidate commit
+        run: git rev-parse HEAD
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      # 失敗箇所をActionsで追えるよう、各検証を分けて実行します。
+      - name: Build
+        run: npm run build
+      - name: Test TypeScript
+        run: npm run test:unit
+      - name: Test Cloudflare
+        run: npm run test:cloudflare
+      - name: Test scripts
+        run: npm run test:scripts
+      - name: Set up Java for Firestore Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
       - name: Test Firestore Security Rules
         run: npm run test:rules
