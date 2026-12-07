@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs, limit, query, where } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { PRIVATE_DATA_KEY_DOCUMENT_ID } from "@shared/constants";
 import type { AccountRecord, PlayerRecord, PrivateDataKeyDocument, WorkspaceRole } from "@shared/types";
 import { resolveWorkspaceRole } from "@shared/access";

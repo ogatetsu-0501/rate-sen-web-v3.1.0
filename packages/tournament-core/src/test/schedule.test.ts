@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { PRELIMINARY_ROUND } from "@shared/constants";
 import type { MatchRecord, ScheduledMatch, TournamentRecord } from "@shared/types";
 import {
   availablePreliminaryMatchCounts,

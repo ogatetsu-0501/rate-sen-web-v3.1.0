@@ -34,10 +34,6 @@ import {
   buildBlankLeagueTemplates,
   createEmptyGroupAssignments,
 } from "./blankTournamentTemplate";
-import {
-  participantSlotLabel,
-  preliminaryLeagueDisplayName,
-} from "./preliminaryDisplay";
 import type { TournamentEditorMode, TournamentManagersUpdateInput, TournamentUpdateInput } from "./types";
 import { listAdminUsers, type AdminUserSummary } from "@workspace/lib/firebase/adminUsers";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
@@ -52,8 +48,6 @@ import {
   matchCountForSize,
   nextLeagueCount,
   normalizedFinalsMode,
-  tournamentMatchCountSummary,
-  tournamentStructureLabel,
   uniqueLeagueSizes,
 } from "./tournamentFormModel";
 
@@ -294,7 +288,6 @@ export function TournamentsView({
 
   function updateCreateFormat(
     nextParticipantCount: number,
-    requestedLeagueCount = leagueCount,
     requestedFormat = tournamentFormat,
   ) {
     setBlankLeagueTemplates([]);
@@ -331,10 +324,10 @@ export function TournamentsView({
       const plan = automaticTournamentPlan(participantCount);
       const automaticFormat = plan["tournament-format"];
       setTournamentFormat(automaticFormat);
-      updateCreateFormat(participantCount, plan["league-count"], automaticFormat);
+      updateCreateFormat(participantCount, automaticFormat);
     } else {
       setTournamentFormat(nextFormat);
-      updateCreateFormat(participantCount, leagueCount, nextFormat);
+      updateCreateFormat(participantCount, nextFormat);
     }
     setError("");
   }
@@ -400,7 +393,6 @@ export function TournamentsView({
     setTournamentFormat(plan["tournament-format"]);
     updateCreateFormat(
       nextParticipantIds.length,
-      plan["league-count"],
       plan["tournament-format"],
     );
     setError("");

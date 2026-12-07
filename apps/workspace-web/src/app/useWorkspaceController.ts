@@ -11,16 +11,13 @@ import type {
   PlayerRecord,
   RatingState,
   RatingStateDocument,
-  ScheduledMatch,
   StatisticsTopNSettings,
   TournamentBeyEntries,
   TournamentRecord,
   WorkspaceAccess,
 } from "@shared/types";
 import {
-  buildPreliminarySchedule,
   buildPublicRatingStateData,
-  buildPublicPlayersData,
   buildStaticDataFiles,
   derivePlacements,
   nextFinalsMatch,
@@ -61,7 +58,6 @@ import {
   recalculateWorkspaceInWorker,
 } from "@workspace/lib/workspaceWorkerClient";
 import {
-  DEFAULT_STATISTICS_SETTINGS,
   loadStatisticsDraft,
   saveStatisticsDraft,
   statisticsSourceKey,
@@ -88,7 +84,6 @@ import {
   createPreliminaryMatches,
   dirtyPlayerIds,
   finalMatchKey,
-  finalizedBundlesAscending,
   mergeCommittedAuthFields,
   participantKey,
   placementIdsForParticipants,
