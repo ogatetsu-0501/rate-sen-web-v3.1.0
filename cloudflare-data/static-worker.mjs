@@ -1,7 +1,7 @@
 import { assertWorkspaceAdmin, assertEnabledAccount } from "./auth.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "./publication-errors.mjs";
 import { loadAnalysisKeys } from "./battle-analysis-codec.mjs";
-import { verifyInitialStaticMigration } from "./static-initial-publication.mjs";
+import { verifyConfirmedStaticAssets } from "./static-asset-verification.mjs";
 import { inspectOfficialBootstrap, registerOfficialBootstrap } from "./official-bootstrap.mjs";
 import { publishOfficialResync, readOfficialResyncReceipt, reconcileOfficialResync } from "./official-resync.mjs";
 import { MAX_RESYNC_REQUEST_BYTES } from "./official-resync-package.mjs";
@@ -59,6 +59,15 @@ export default {
     const isPreparation = request.method === "POST" && PREVIEW_PREPARATION_POST_PATHS.has(url.pathname);
     const isRead = request.method === "GET" || request.method === "HEAD";
     const isPreviewReadOnly = env.STATIC_PLAYER_AUTH_ENABLED !== "true";
+    // 認証切替後は初回登録・再同期・認証有効化の再実行を入口で拒否します。
+    // 状態照合・応答喪失時のreceipt/reconcile・R2解除は引き続き利用可能です。
+    const isBootstrap = url.pathname === "/api/preview/static-migration/official-bootstrap";
+    const isMigrationApply = request.method === "POST"
+      && (url.pathname === "/api/preview/static/official-resync"
+        || url.pathname === "/api/preview/static/auth-activation");
+    if (!isPreviewReadOnly && (isBootstrap || isMigrationApply)) {
+      return respond(request, env, { error: "認証切替済みのため初回移行APIは終了しました。" }, 410);
+    }
     if (isPreviewReadOnly && !isRead && !isPreparation) {
       return respond(request, env, { error: "並行稼働中のため、新配信先の更新はまだ有効化されていません。" }, 409);
     }
@@ -139,7 +148,7 @@ export default {
         const input = await request.json();
         const revision = input?.["expected-revision"];
         if (!Number.isSafeInteger(revision) || revision < 1 || revision >= Number.MAX_SAFE_INTEGER) throw new PublicationRequestError("基準公開リビジョンが不正です。");
-        return respond(request, env, await verifyInitialStaticMigration(env, admin, revision));
+        return respond(request, env, await verifyConfirmedStaticAssets(env, admin, revision));
       }
       // 正式版の再同期は署名済み運用者のみ。通常の投稿・公開は引き続き停止します。
       if (url.pathname === "/api/preview/static/official-resync" && request.method === "POST") {

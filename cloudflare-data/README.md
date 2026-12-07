@@ -1,81 +1,39 @@
 # BEYRate Data Worker
 
-**現在の切替手順は [Cloudflare切替手順](../docs/CLOUDFLARE_CUTOVER_RUNBOOK.md) を参照。以下は旧R2プレビュー段階の履歴であり、旧deployコマンドをそのまま実行しないこと。**
+## 現行の運用候補
 
-## 旧プレビュー段階1（履歴）
+Cloudflare Worker Static Assetsから確定済みJSONを配信し、管理者のブラウザで計算した更新をWorkerの認可・照合とDurable Objectsの排他制御を通して確定します。Firebase Authと現行のFirestore下書き・認証原本は維持します。
 
-## 目的
-
-- **本番はFirebase Hosting版**。Cloudflare Pages版は移行テスト用です。
-- 既存の公開用Firebase Hosting、既存R2オブジェクト、詳細対戦分析用R2は変更しません。
-- 管理者のブラウザが計算した大会・Rating/RD・公開統計を、認証付きWorker経由でR2へ安全に受け取るための土台です。
-- R2への保存先は `preview/snapshots/<UUID>.json` に限定します。既存の `data/seasons/*` は読み書きしません。
-- 今回の段階では、**Static Assetsのプログラム的な再デプロイは未実装**です。R2保存だけで `/data/*` は更新されません。
-
-## API
-
-- `GET /api/health`：公開ヘルスチェック（mode: preview）
-- `POST /api/preview/snapshots`：管理者IDトークンでスナップショット保存
-- `GET /api/preview/snapshots/:uuid`：作成者またはスーパー管理者のみ取得
-- `GET /api/preview/snapshots/:uuid/statistics`：管理者端末で計算した統計を再計算せず取得
-- `GET /data/health.json`：Workers Static Assetsで静的配信
-
-## 認証
-
-`Authorization: Bearer <Firebase ID token>` を必須とします。GoogleのJWK公開鍵でRS256署名、issuer、audience、有効期間を検証したうえで、Firestore REST APIから自分の `control-users/<uid>` を取得し、管理者の有効状態を確認します。R2のトークンはブラウザへ渡しません。
+- 通常Worker入口: `static-entry.mjs`
+- 通常Worker設定: `wrangler.static.jsonc`（ビルド検証専用）
+- 旧R2互換入口: `entry.mjs` / `wrangler.jsonc`（移行・履歴用。通常運用では使用しない）
+- 品質基準: [PRODUCT_QUALITY_BASELINE.md](../docs/PRODUCT_QUALITY_BASELINE.md)
+- 旧経路の整理: [LEGACY_CODE_RETIREMENT.md](../docs/LEGACY_CODE_RETIREMENT.md)
+- 切替・照合の手順: [CLOUDFLARE_CUTOVER_RUNBOOK.md](../docs/CLOUDFLARE_CUTOVER_RUNBOOK.md)（移行段階の手順を含む。現在の状態を確認してから使用）
 
 ## ローカル検証
 
 ```powershell
-node --test .\cloudflare-data\test\validate.test.mjs
+npm ci
+npm run build
+npm run test:cloudflare
+npm run test:scripts
 ```
 
-## プレビューデプロイの準備
+認証付き通信やR2はテスト内のモックで検証し、本番資格情報は使用しません。Cloudflareへのデプロイや本番データの変更は実行しません。
 
-Cloudflareアカウントへの認証済みWranglerが必要です。**下記は手動操作用で、このPRのマージや通常のCIでは実行しません**。
+## 通常運用のコード更新
+
+**直接のWrangler deployは禁止します。** 既存の確定データを含まないWorkerを配備すると公開JSONが失われます。旧R2用設定でも通常運用用設定でも同じです。
+
+Workerバンドルの生成には次のdry-runだけを使用します。
 
 ```powershell
-npx wrangler deploy --config cloudflare-data/wrangler.jsonc
+npx wrangler@4.168.0 deploy --config cloudflare-data/wrangler.static.jsonc --dry-run --outdir <新規ビルド先>
 ```
 
-`beyrate-data-preview` の専用Workerを作成します。既存の `beyrate.pages.dev` や `beyrate-admin.pages.dev` の設定は変更しません。検証用のR2バケットとして既存バケットをバインドしますが、APIの書込み先は `preview/snapshots/` に限定しています。
+実際の更新は承認・基準版照合・バックアップを行い、既存の署名付き `static-code-cli.mjs` のplan / apply / verifyを使います。応答不明時はapplyを再送せずreceipt / reconcile / verifyで確定状態を照合します。認証・公開カタログ・復旧手順を確認せずに旧Worker版へ戻さないこと。
 
-## 次の段階（未実装）
+`/api/preview/static-migration/verify` は名称にmigrationを含みますが、現在もコード更新・バックアップの全静的JSON照合に利用する互換APIです。移行専用の初回配備処理とは分離して維持します。
 
-1. 既存7大会のローカルバックアップから合成・照合用のデータを生成し、実際の型に合わせる。
-2. 管理画面から `/api/preview/snapshots` を呼ぶ保存UIを追加する。
-3. Cloudflare Static Assets Direct Upload APIによる差分アップロードと、現在のAPIコード・バインディングを保全したバージョン切替を実装・検証する。
-4. 公開JSONの全ファイル整合性、暗号化済み `private-data`、管理画面復元、複数管理者の競合を検証する。
-5. Cloudflare Pages版だけデータ取得先を変更し、Firebase Hosting版との結果一致を確認する。
-
-公式仕様: https://developers.cloudflare.com/workers/static-assets/direct-upload/
-
-## 現在の追加実装（PR #24・ローカル/CI検証）
-
-- `buildPreviewPublicCatalog()`: 複数大会を開催日順の一覧と大会別JSONに変換します。重複ID・空集合は拒否します。
-- 公開サイト: v2の `asset-path` がある大会を個別取得。未指定のv1は従来の月別JSONを取得します。
-- ログイン後の分析: v2大会別AES-GCMを復号。v1・v2が混ざっても読み込みます。
-- Cloudflare管理画面: `VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL` が設定された場合にだけ、「検証用R2に確定大会を保存（非公開）」を表示します。
-- プレビュー保存は `preview/snapshots/<UUID>.json` への追加だけであり、`data/*` のStatic Assetsや既存のFirebase Hostingは更新しません。
-
-### Cloudflare管理画面のプレビュー接続
-
-Cloudflare版管理画面のビルド環境にのみ、次を設定してください。
-
-```dotenv
-VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL=https://<デプロイ済みのbeyrate-data-previewのホスト名>
-```
-
-Workerを未デプロイのままボタンを押しても保存は成功しません。
-大会の確定・最新統計生成・選手のFirestore反映が済んだ状態で操作してください。
-各大会につき管理者端末のレート状態・統計が一緒に送られ、検証用R2に保存されます。
-API応答にはUUIDとオブジェクトキーが返りますが、**公開用JSONへの自動反映はまだ行いません**。
-
-### 次に必須の検証
-
-1. 既存7大会の全フィールドと公開サイト・管理側の復元可能性を照合する。
-2. WorkerによるStatic Assets Direct Uploadの版管理・差分登録・デプロイ失敗時の復元を実装する。
-3. Worker APIの大会単位権限、同時編集・競合制御、更新履歴を実装する。
-4. 本番から切り離したCloudflare版で7大会・309試合の一致、ログイン、統計、再公開を検証する。
-
-**PR #24はDraftのまま**にし、Firebase Hosting正式版や旧R2オブジェクトの上書きは行いません。
+旧プレビュー段階の説明はGit履歴に残っています。そこにある旧deployコマンドや環境設定を現在の運用に流用しないでください。

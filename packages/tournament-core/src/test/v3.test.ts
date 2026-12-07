@@ -175,13 +175,12 @@ describe("v3.5 parts master", () => {
 describe("v5.8.2 shared player login", () => {
   it("同じログインIDを複数ブレーダーに割り当てられ、不正文字は拒否する", () => {
     const existing = player({ "login-id": "family-user" });
-    expect(() => validatePlayer(
-      player({ "management-id": "0002", "login-id": "family-user" }),
-      [existing],
-    )).not.toThrow();
+    const linked = player({ "management-id": "0002", "login-id": "family-user" });
+    // 入力単体の検証では同一ログインIDの共有を禁止しません。
+    expect(() => validatePlayer(existing)).not.toThrow();
+    expect(() => validatePlayer(linked)).not.toThrow();
     expect(() => validatePlayer(
       player({ "management-id": "0002", "login-id": "日本語ID" }),
-      [existing],
     )).toThrow("半角英数字");
   });
 });

@@ -127,7 +127,7 @@ export function PlayersView({
       "updated-at": currentTimestamp(),
     };
     try {
-      validatePlayer(player, players);
+      validatePlayer(player);
       const needsNewLogin = createLoginAccount && !hasIssuedAccount;
       const hasInitialPassword = !!password || !!passwordConfirmation;
       if (needsNewLogin && hasInitialPassword && password.length < MIN_PASSWORD_LENGTH) {

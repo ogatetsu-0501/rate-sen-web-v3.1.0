@@ -12,10 +12,7 @@ import {
 } from "./league";
 
 /** 選手マスター入力を検証します。 */
-export function validatePlayer(
-  player: PlayerRecord,
-  players: PlayerRecord[],
-): void {
+export function validatePlayer(player: PlayerRecord): void {
   if (!player["management-id"]) {
     throw new Error("識別IDを採番できませんでした。");
   }

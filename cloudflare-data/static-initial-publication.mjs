@@ -3,7 +3,7 @@ import { callPublicationCoordinator, CoordinatorError } from "./static-publicati
 import { createStaticCatalogVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "./static-assets-deployment.mjs";
 import { reserveStaticPublication, runStaticPublication } from "./static-publication-runner.mjs";
 import { staticDeploymentConfig } from "./static-update.mjs";
-import { readStaticCatalog, readCatalogAsset } from "./static-data-catalog.mjs";
+import { sameVersion } from "./static-code-publication.mjs";
 
 export const MIGRATION_CONFIRMATION = "PUBLISH_VERIFIED_STATIC_MIGRATION";
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -12,10 +12,6 @@ const DEFAULT_OPERATIONS = { create: createStaticCatalogVersion, activate: activ
 
 export function isLegacyPublicationFrozen(env) {
   return env.STATIC_MIGRATION_FREEZE === "true";
-}
-
-function sameVersion(a, b) {
-  return a?.versionId === b?.versionId && a?.deploymentId === b?.deploymentId;
 }
 
 /** dry-runで表示する基準版。実行時に手動デプロイやソース差分を検出するために必要です。 */
@@ -56,21 +52,4 @@ export async function publishInitialStaticMigration(env, admin, input, loadMigra
   const confirmed = await runStaticPublication(namespace, config, reserved.reservation, result.prepared, operations, result.verifySource);
   return { status: "published", revision: confirmed.revision, "source-revision": revision,
     "catalog-digest": confirmed["catalog-digest"], "file-count": Object.keys(result.prepared.manifest).length };
-}
-
-/** 初回配信後、実際のWorker版と全静的ファイルのハッシュを照合します。 */
-export async function verifyInitialStaticMigration(env, admin, revision, operations = DEFAULT_OPERATIONS) {
-  assertGlobalPublisher(admin);
-  const state = await callPublicationCoordinator(env.PUBLICATION_COORDINATOR, "status");
-  const active = await operations.active(staticDeploymentConfig(env));
-  if (!state?.["catalog-digest"] || state.revision !== revision || state.reservation || !sameVersion(state.active, active)) {
-    throw new CoordinatorError("確定済み配信版を確認できません。");
-  }
-  const catalog = await readStaticCatalog(env.STATIC_ASSETS, state);
-  const paths = Object.keys(catalog.manifest);
-  for (const path of paths) await readCatalogAsset(env.STATIC_ASSETS, catalog, path);
-  const latest = await callPublicationCoordinator(env.PUBLICATION_COORDINATOR, "status");
-  if (latest.revision !== revision || latest.reservation || !sameVersion(latest.active, active)
-    || !sameVersion(await operations.active(staticDeploymentConfig(env)), active)) throw new CoordinatorError("照合中に配信版が変更されました。");
-  return { status: "verified", revision, "file-count": paths.length + 1, "catalog-digest": state["catalog-digest"] };
 }
