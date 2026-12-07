@@ -1,6 +1,6 @@
 import { assertGlobalPublisher, PublicationRequestError } from "./publication-errors.mjs";
 import { inspectStaticAuthActivation } from "./static-auth-activation.mjs";
-import { loadPlayerAuthWriterToken } from "./player-auth-writer.mjs";
+import { loadPlayerAuthWriterToken } from "./auth/player-auth-writer.mjs";
 import { publishSignedStaticCode, sameVersion, verifyVersionUpdateSignature } from "./static-code-publication.mjs";
 import { r2RetirementMessage } from "./static-r2-retirement-signature.mjs";
 import { createStaticR2FreeCodeVersion, inspectLegacyR2Bindings, readActivePreviewVersion,
