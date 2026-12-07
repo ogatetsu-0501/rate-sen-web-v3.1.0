@@ -1,6 +1,6 @@
-import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
-import { readPublicationHead, updatePublicationState, PublicationConflictError, PublicationBusyError, PUBLICATION_RESERVATION_MS } from "../publication-store.mjs";
-import { PublicationRequestError } from "../publication-api.mjs";
+import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
+import { readPublicationHead, updatePublicationState, PublicationConflictError, PublicationBusyError, PUBLICATION_RESERVATION_MS } from "./publication-store.mjs";
+import { PublicationRequestError } from "./publication-api.mjs";
 import { createPreviewAssetVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "../static-assets-deployment.mjs";
 
 const DEFAULT_OPERATIONS = {

@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readActivePreviewVersion, readActivePreviewDeployment, inspectLegacyR2Bindings } from "./static-assets-deployment.mjs";
 import { createBootstrapBucket } from "./bootstrap-worker-assets.mjs";
-import { activePublicationReservation, activePublicationDomainLocks, readPublicationHead } from "./publication-store.mjs";
+import { activePublicationReservation, activePublicationDomainLocks, readPublicationHead } from "./legacy/publication-store.mjs";
 import { PREVIEW_ORIGIN } from "./static-code-cli.mjs";
 
 const REQUIRED_SECRETS = ["CF_ACCOUNT_ID", "CF_API_TOKEN", "STATIC_ADMIN_KEYS", "STATIC_CODE_UPDATE_KEY"];

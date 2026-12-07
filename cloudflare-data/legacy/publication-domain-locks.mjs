@@ -1,4 +1,4 @@
-import { PUBLICATION_DOMAINS, PUBLICATION_RESERVATION_MS, PublicationBusyError, PublicationConflictError, activePublicationDomainLocks, activePublicationReservation, assertPublicationReservation, readDomainRevisions, readPublicationHead, updatePublicationState } from "../publication-store.mjs";
+import { PUBLICATION_DOMAINS, PUBLICATION_RESERVATION_MS, PublicationBusyError, PublicationConflictError, activePublicationDomainLocks, activePublicationReservation, assertPublicationReservation, readDomainRevisions, readPublicationHead, updatePublicationState } from "./publication-store.mjs";
 import { requiredPublicationDomains } from "./publication-domain-policy.mjs";
 
 const MAX_ATTEMPTS = 4;

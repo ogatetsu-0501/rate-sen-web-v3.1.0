@@ -3,8 +3,8 @@ export { selectStates, readRatingUpdates, assertBrowserCommit, readBrowserStatis
 import { withPublicationDomainLock } from "./publication-domain-locks.mjs";
 import { loadScopedPublicationInput } from "./scoped-publication.mjs";
 import { readTournamentProposal, assertTournamentProposalBase, assertTournamentRecoveryBase } from "./tournament-proposals.mjs";
-import { readPublicationHead, stagePublication, PublicationConflictError } from "../publication-store.mjs";
-import { PublicationRequestError } from "../publication-api.mjs";
+import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
+import { PublicationRequestError } from "./publication-api.mjs";
 import { buildTournamentAsset, buildTournamentIndexEntry, acceptPreparedTournamentAsset } from "../build-public-files.mjs";
 import { validateTournamentSnapshot } from "../validate.mjs";
 import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";

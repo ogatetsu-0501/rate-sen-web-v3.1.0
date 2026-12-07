@@ -1,8 +1,8 @@
-import { PublicationConflictError } from "./publication-errors.mjs";
-export { PublicationConflictError } from "./publication-errors.mjs";
-import { buildAssetManifest } from "../packages/shared/src/asset-manifest.mjs";
+import { PublicationConflictError } from "../publication-errors.mjs";
+export { PublicationConflictError } from "../publication-errors.mjs";
+import { buildAssetManifest } from "../../packages/shared/src/asset-manifest.mjs";
 import { hydrateDomainCandidate, storePublicationDomains } from "./publication-candidate-storage.mjs";
-import { unchangedSnapshotCatalog } from "./snapshot-catalog.mjs";
+import { unchangedSnapshotCatalog } from "../snapshot-catalog.mjs";
 
 // プレビュー専用のキーに限定し、既存の大会原本には触れません。
 const CURRENT_KEY = "preview/publications/current.json";

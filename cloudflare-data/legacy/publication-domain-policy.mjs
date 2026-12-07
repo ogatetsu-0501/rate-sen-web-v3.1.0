@@ -1,4 +1,4 @@
-import { PublicationConflictError, readDomainRevisions } from "../publication-store.mjs";
+import { PublicationConflictError, readDomainRevisions } from "./publication-store.mjs";
 
 // 公開対象と計算依存のロックを区別します。操作種別はサーバー側で決定します。
 const POLICIES = Object.freeze({

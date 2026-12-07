@@ -9,7 +9,7 @@ import { loadStaticPublicationStatus, releaseStaticDraftReservation } from "../s
 import { loadStaticTournamentCalculation, commitStaticTournament } from "../static-tournament-publication.mjs";
 import { buildStaticTournamentAsset, buildTournamentAsset, buildTournamentIndexEntry } from "../../packages/shared/src/tournament-asset.mjs";
 import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
-import { ratingHistoryEventKeys } from "../rating-history.mjs";
+import { ratingHistoryEventKeys } from "../rating-history-validation.mjs";
 import { collectTournamentStatisticsInput } from "../../packages/shared/src/statistics-input.mjs";
 import { readFile } from "node:fs/promises";
 import { publishStaticParts, publishStaticPlayer, collectUsedPartIds } from "../static-master-publication.mjs";

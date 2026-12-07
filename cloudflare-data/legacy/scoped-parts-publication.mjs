@@ -1,10 +1,10 @@
 import { appendParts, MAX_ADDITIONS } from "../part-additions.mjs";
 export { appendParts } from "../part-additions.mjs";
 import { masterDraftContext, findMasterPublicationReceipt } from "./master-publication-receipt.mjs";
-import { assertGlobalPublisher, PublicationRequestError } from "../publication-api.mjs";
-import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
+import { assertGlobalPublisher, PublicationRequestError } from "./publication-api.mjs";
+import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { withPublicationDomainLock } from "./publication-domain-locks.mjs";
-import { readPublicationHead, stagePublication, PublicationConflictError } from "../publication-store.mjs";
+import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
 
 const PARTS_PATH = "/data/parts.json";
 const INDEX_PATH = "/data/tournaments/index.json";

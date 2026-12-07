@@ -1,14 +1,14 @@
 import { mergeProposal, calculationRange } from "../tournament-proposal-validation.mjs";
 export { mergeProposal, calculationRange } from "../tournament-proposal-validation.mjs";
-import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
-import { readPublicationHead, PublicationConflictError } from "../publication-store.mjs";
-import { PublicationRequestError } from "../publication-api.mjs";
+import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
+import { readPublicationHead, PublicationConflictError } from "./publication-store.mjs";
+import { PublicationRequestError } from "./publication-api.mjs";
 import { readTournamentProposal, assertTournamentProposalBase, assertTournamentRecoveryBase } from "./tournament-proposals.mjs";
 import { validateTournamentSnapshot } from "../validate.mjs";
 import { collectTournamentStatisticsInput } from "../../packages/shared/src/statistics-input.mjs";
 import { planStatisticsUpdate } from "../statistics-delta.mjs";
 import { hasCompleteStatisticsInputs, matchesSnapshotCatalog, readSnapshotCatalog } from "../snapshot-catalog.mjs";
-import { validateRatingHistory } from "../rating-history.mjs";
+import { validateRatingHistory } from "../rating-history-validation.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** 確定済み公開一覧に対応する原本だけを取り出します。 */

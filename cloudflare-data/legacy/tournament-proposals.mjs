@@ -1,8 +1,8 @@
-import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
+import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { validateSnapshot } from "../validate.mjs";
 import { matchesSnapshotCatalog, readSnapshotCatalog } from "../snapshot-catalog.mjs";
-import { PublicationRequestError } from "../publication-api.mjs";
-import { readPublicationHead, readDomainRevisions, readPartsCalculationRevision, readPlayersCalculationRevision, assertPublicationReservation, PublicationConflictError } from "../publication-store.mjs";
+import { PublicationRequestError } from "./publication-api.mjs";
+import { readPublicationHead, readDomainRevisions, readPartsCalculationRevision, readPlayersCalculationRevision, assertPublicationReservation, PublicationConflictError } from "./publication-store.mjs";
 
 const ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

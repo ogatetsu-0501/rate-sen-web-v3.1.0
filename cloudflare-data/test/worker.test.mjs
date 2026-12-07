@@ -1,4 +1,4 @@
-import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
+import { hydrateDomainCandidate } from "../legacy/publication-candidate-storage.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, createSign } from "node:crypto";

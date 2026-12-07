@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { validateRatingHistory } from "./rating-history.mjs";
+import { validateRatingHistory } from "./rating-history-validation.mjs";
 import { validateSnapshot } from "./validate.mjs";
 
 /**

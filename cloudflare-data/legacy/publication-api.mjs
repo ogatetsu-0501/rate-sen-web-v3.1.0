@@ -1,10 +1,10 @@
-import { PublicationRequestError, assertGlobalPublisher } from "./publication-errors.mjs";
-export { PublicationRequestError, assertGlobalPublisher } from "./publication-errors.mjs";
+import { PublicationRequestError, assertGlobalPublisher } from "../publication-errors.mjs";
+export { PublicationRequestError, assertGlobalPublisher } from "../publication-errors.mjs";
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
-import { validateRatingHistory } from "./rating-history.mjs";
-import { buildPreviewPublicCatalog } from "./build-public-files.mjs";
-import { snapshotCatalogEntry } from "./snapshot-catalog.mjs";
-import { validateSnapshot, toTournamentSnapshot } from "./validate.mjs";
+import { validateRatingHistory } from "../rating-history-validation.mjs";
+import { buildPreviewPublicCatalog } from "../build-public-files.mjs";
+import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
+import { validateSnapshot, toTournamentSnapshot } from "../validate.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
 
 const SNAPSHOT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

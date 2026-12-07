@@ -1,6 +1,6 @@
-import { isInitialStagedHead } from "../initial-staged-source.mjs";
-import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
-import { activePublicationReservation, activePublicationDomainLocks, readPublicationHead } from "../publication-store.mjs";
+import { isInitialStagedHead } from "./initial-staged-source.mjs";
+import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
+import { activePublicationReservation, activePublicationDomainLocks, readPublicationHead } from "./publication-store.mjs";
 import { buildStaticMigrationChanges } from "../static-migration-changes.mjs";
 import { ADMIN_PLAYERS_PATH, buildStaticPlayerMaster, toStaticDisplayPlayer } from "../static-player-master.mjs";
 import { openAdminAsset } from "../static-admin-crypto.mjs";

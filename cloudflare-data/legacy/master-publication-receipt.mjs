@@ -1,5 +1,5 @@
-import { PublicationRequestError } from "../publication-api.mjs";
-import { readPublicationHead } from "../publication-store.mjs";
+import { PublicationRequestError } from "./publication-api.mjs";
+import { readPublicationHead } from "./publication-store.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

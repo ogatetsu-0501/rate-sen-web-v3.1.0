@@ -1,6 +1,6 @@
 import { buildAssetManifest, encodeAsset } from "../packages/shared/src/asset-manifest.mjs";
-import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
-import { readPublicationHead, activePublicationReservation, activePublicationDomainLocks } from "./publication-store.mjs";
+import { hydrateDomainCandidate } from "./legacy/publication-candidate-storage.mjs";
+import { readPublicationHead, activePublicationReservation, activePublicationDomainLocks } from "./legacy/publication-store.mjs";
 import { readActivePreviewDeployment, readActivePreviewVersion } from "./static-assets-deployment.mjs";
 import { migrationDigest } from "./static-migration-digest.mjs";
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readDomainRevisions, nextDomainRevisions } from "../publication-store.mjs";
+import { readDomainRevisions, nextDomainRevisions } from "../legacy/publication-store.mjs";
 
 // 旧公開候補を変更せず、既存番号から系統別管理へ移行します。
 test("legacy revision initializes all domains", () => {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { validateRatingHistory, loadPublishedRatingHistory } from "../rating-history.mjs";
+import { validateRatingHistory, loadPublishedRatingHistory } from "../legacy/rating-history.mjs";
 import { selectStates } from "../tournament-commit-validation.mjs";
 import { convertLegacyRatingHistory } from "../legacy-rating-migration.mjs";
 

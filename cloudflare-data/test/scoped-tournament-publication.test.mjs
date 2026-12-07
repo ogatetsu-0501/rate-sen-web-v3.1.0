@@ -1,4 +1,4 @@
-import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
+import { hydrateDomainCandidate } from "../legacy/publication-candidate-storage.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { appendFile, readFile } from "node:fs/promises";
@@ -7,14 +7,14 @@ import { stageTournamentPublication } from "../legacy/scoped-tournament-publicat
 import { stagePlayerDisplayPublication, stagePlayerAddition, loadCommittedPlayer } from "../legacy/scoped-player-publication.mjs";
 import { stagePartAdditions } from "../legacy/scoped-parts-publication.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "../legacy/tournament-proposals.mjs";
-import { stagePublication } from "../publication-store.mjs";
+import { stagePublication } from "../legacy/publication-store.mjs";
 import { reservePublication } from "../legacy/publication-reservation.mjs";
 import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
-import { migrateTournamentSnapshots } from "../migrate-tournament-snapshots.mjs";
+import { migrateTournamentSnapshots } from "../legacy/migrate-tournament-snapshots.mjs";
 import { collectTournamentStatisticsInput } from "../../packages/shared/src/statistics-input.mjs";
 import { stageNoticePublication } from "../legacy/scoped-notice-publication.mjs";
 import { buildTournamentAsset } from "../build-public-files.mjs";
-import { ratingHistoryEventKeys } from "../rating-history.mjs";
+import { ratingHistoryEventKeys } from "../rating-history-validation.mjs";
 
 const fixture = JSON.parse(await readFile(new URL("../fixtures/sample-snapshot.json", import.meta.url), "utf8"));
 const currentKey = "preview/publications/current.json";

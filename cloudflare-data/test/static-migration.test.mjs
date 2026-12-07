@@ -8,7 +8,7 @@ import { readStaticAdminTournament } from "../static-admin-read.mjs";
 import { openAdminAsset } from "../static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "../static-data-catalog.mjs";
 import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
-import { ratingHistoryEventKeys } from "../rating-history.mjs";
+import { ratingHistoryEventKeys } from "../rating-history-validation.mjs";
 import { toTournamentSnapshot } from "../validate.mjs";
 import { collectInitialStagedSource } from "../initial-staged-backup-cli.mjs";
 

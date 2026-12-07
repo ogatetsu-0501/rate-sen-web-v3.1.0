@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { storeCandidateFiles, hydrateCandidate } from "../publication-candidate-storage.mjs";
+import { storeCandidateFiles, hydrateCandidate } from "../legacy/publication-candidate-storage.mjs";
 
 // R2の代わりにメモリを使用し、保存回数と復元内容を確認します。
 test("unchanged files reuse references and legacy candidates remain readable", async () => {
@@ -25,7 +25,7 @@ test("unchanged files reuse references and legacy candidates remain readable", a
   await assert.rejects(hydrateCandidate(bucket, { "file-references": next }));
 });
 
-import { storeCandidateDomains, hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
+import { storeCandidateDomains, hydrateDomainCandidate } from "../legacy/publication-candidate-storage.mjs";
 
 // 大会数に依存せず4回で復元でき、お知らせ変更では1系統だけ保存します。
 test("domain storage uses four reads and one write for notice changes", async () => {
@@ -55,7 +55,7 @@ test("domain storage uses four reads and one write for notice changes", async ()
   await assert.rejects(hydrateDomainCandidate(bucket, { "domain-references": next }), /一致しません/);
 });
 
-import { storeChangedCandidateDomains } from "../publication-candidate-storage.mjs";
+import { storeChangedCandidateDomains } from "../legacy/publication-candidate-storage.mjs";
 
 // 更新対象外のデータを取得せず、参照だけでお知らせを更新します。
 test("partial domain update requires no reads and only one write", async () => {
