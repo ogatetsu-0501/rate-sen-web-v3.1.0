@@ -5,6 +5,7 @@ import type {
   PreliminaryLeagueCount,
   PreliminaryMatchCountsByLeagueSize,
   TournamentFormat,
+  ScheduledMatch,
 } from "@shared/types";
 
 export interface TournamentUpdateInput {
@@ -35,3 +36,10 @@ export interface TournamentManagersUpdateInput {
 
 /** 統合タブでは新規と修正を切り替え、旧Firebase画面は両方を表示します。 */
 export type TournamentEditorMode = "all" | "create" | "edit";
+
+/** 印刷用空欄リーグ表のグループ・参加枠・対戦順です。 */
+export interface BlankLeagueTemplate {
+  groupName: PreliminaryGroupName;
+  playerIds: string[];
+  matches: ScheduledMatch[];
+}

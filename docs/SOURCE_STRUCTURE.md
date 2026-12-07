@@ -48,3 +48,5 @@ Firebase IDトークン検証、選手認証レコード・レジストリ・変
 統計機能の対戦比較・絞り込み・採用率の5型をfeatures/statistics/types.tsへ集約し、集計ロジックと表示側はそこから型を参照する。未参照のOpeningLayerKey、BeyFeatureDefinitionは内部型に限定し、未使用のPersonalRankingEntry別名を削除する。共通パッケージの公開型は維持する。
 
 公開補助ツールの総当たり表生成・チーム分けの公開型4件をfeatures/tools/types.tsへ集約する。保存済みチーム履歴の型、任意項目、localStorageキー、計算ロジックを変更しない。コンポーネントおよびテストからは型をtypes.tsで参照する。
+
+管理画面の空欄リーグ表の戻り値型BlankLeagueTemplateもtournaments/types.tsへ移動する。大会設定・印刷・対戦順の計算は変更しない。

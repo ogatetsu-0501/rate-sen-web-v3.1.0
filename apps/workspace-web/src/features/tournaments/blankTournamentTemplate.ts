@@ -6,7 +6,6 @@ import type {
   PreliminaryGroupName,
   PreliminaryLeagueCount,
   PreliminaryMatchCountsByLeagueSize,
-  ScheduledMatch,
   TournamentRecord,
 } from "@shared/types";
 import {
@@ -14,11 +13,7 @@ import {
   leagueCapacitiesFor,
 } from "@core/index";
 
-export interface BlankLeagueTemplate {
-  groupName: PreliminaryGroupName;
-  playerIds: string[];
-  matches: ScheduledMatch[];
-}
+import type { BlankLeagueTemplate } from "./types";
 
 function slotId(groupName: PreliminaryGroupName, slotIndex: number): string {
   return `blank-${groupName.toLowerCase()}-${slotIndex + 1}`;
