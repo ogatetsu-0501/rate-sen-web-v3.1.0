@@ -10,9 +10,9 @@ import type {
 import { getMatchingServerEvents } from "./battleAnalysis";
 
 /** 1〜4pt先取に対応します。1ptずつ進んだ場合の最大試合数は2N-1です。 */
-export const MIN_THREE_BEY_TARGET_POINTS = 1;
+const MIN_THREE_BEY_TARGET_POINTS = 1;
 export const MAX_THREE_BEY_TARGET_POINTS = 4;
-export const DEFAULT_THREE_BEY_TARGET_POINTS = 4;
+const DEFAULT_THREE_BEY_TARGET_POINTS = 4;
 
 export function isSupportedThreeBeyTarget(targetPoints: number | null): targetPoints is number {
   return targetPoints !== null && Number.isInteger(targetPoints)

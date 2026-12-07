@@ -23,7 +23,7 @@ export const FINISH_POINTS: Record<FinishType, number> = {
   extreme: 3,
 };
 
-export const FINISH_TYPES: FinishType[] = ["spin", "over", "burst", "extreme"];
+const FINISH_TYPES: FinishType[] = ["spin", "over", "burst", "extreme"];
 
 export const FINISH_LABELS: Record<FinishType, string> = {
   spin: "スピン",

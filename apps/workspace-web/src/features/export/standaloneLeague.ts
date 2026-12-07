@@ -9,7 +9,7 @@ import type {
 export const MIN_STANDALONE_LEAGUE_PARTICIPANTS = 2;
 export const MAX_STANDALONE_LEAGUE_PARTICIPANTS = 30;
 export const DEFAULT_STANDALONE_LEAGUE_PARTICIPANTS = 7;
-export const DEFAULT_MAX_MATCH_COUNT = 6;
+const DEFAULT_MAX_MATCH_COUNT = 6;
 
 /**
  * 指定人数で全員同数にできる1人あたり試合数だけを返します。

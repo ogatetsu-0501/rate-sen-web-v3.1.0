@@ -11,7 +11,7 @@ interface PinnedRotationOptions {
 
 const FULL_ROTATION_RADIANS = Math.PI * 2;
 
-export const DEFAULT_PINNED_ROTATION_OPTIONS: PinnedRotationOptions = {
+const DEFAULT_PINNED_ROTATION_OPTIONS: PinnedRotationOptions = {
   damping: 1.65,
   returnStrength: 7.5,
 };
@@ -71,7 +71,7 @@ export function radiansToDegrees(angleRadians: number): number {
 }
 
 /** 0〜1へ制限します。 */
-export function clampProgress(value: number): number {
+function clampProgress(value: number): number {
   return Math.max(0, Math.min(1, value));
 }
 

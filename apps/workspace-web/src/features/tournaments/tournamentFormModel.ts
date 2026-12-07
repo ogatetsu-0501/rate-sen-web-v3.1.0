@@ -119,7 +119,7 @@ export function matchCountForSize(
   return counts[preliminaryLeagueSizeKey(size)] ?? fallback;
 }
 
-export function tournamentMatchCountSummary(tournament: TournamentRecord): string {
+function tournamentMatchCountSummary(tournament: TournamentRecord): string {
   const sizes = uniqueLeagueSizes(
     tournament["participant-ids"].length,
     tournament["preliminary-league-count"],
