@@ -68,3 +68,5 @@ Knipの指摘と各定義の参照を確認し、未参照のOPENING_LAYER_PATHS
 ## 直接デプロイの誤操作防止
 
 旧npm deploy:hostingを実配備なしのエラー終了へ変更し、Workerの固定dry-runコマンドbuild:workerを追加。任意オプションの転送・既存出力への上書きを拒否し、Cloudflare資格情報を子プロセスへ渡さない。モックnpmで検証する。通常運用の署名付きplan/apply/verifyは変更しない。外部CLIの直接起動そのものはリポジトリから制限できないため、実配備権限の分離は別途運用確認する。
+
+Cloudflare専用CIに固定dry-runで実バンドルを生成する工程を追加。CIには本番資格情報を渡さず、コード更新APIや実配備は実行しない。
