@@ -50,3 +50,7 @@ Knipで検出され、ソース内で参照がないことを確認した `final
 ## 現行README・接続設定の整理
 
 旧Firebase Hostingを現行として説明していたルートREADMEをCloudflareの運用候補・開発/検証・データ保全の手順へ更新。旧説明は履歴SHAへのリンクで保持する。 .env.exampleは現行共通、Cloudflare、旧互換キーに分類し、キー一覧と初期値が変わっていないことを確認。実環境の変数・Secret・設定値は変更しない。
+
+## 旧R2の大会・マスター公開の隔離
+
+旧R2のscoped-publication、scoped-tournament-publication、scoped-parts-publication、scoped-player-publication、scoped-notice-publication、tournament-proposals、master-publication-receiptをlegacyへ移動。旧Workerおよび既存のテストからの参照先だけ更新した。現行Static Assets版が使うtournament-commit-validation、tournament-proposal-validation、part-additions、notice-update、statistics-deltaは共通ロジックとして残す。API・データ形式・計算・公開権限を変えず、旧運用の回帰テストも維持する。

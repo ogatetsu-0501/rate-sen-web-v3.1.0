@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { stagePartAdditions } from "../scoped-parts-publication.mjs";
+import { stagePartAdditions } from "../legacy/scoped-parts-publication.mjs";
 import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
 import { stagePublication } from "../publication-store.mjs";
 

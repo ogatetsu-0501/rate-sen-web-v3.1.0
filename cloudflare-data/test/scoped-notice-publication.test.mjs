@@ -1,7 +1,7 @@
 import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { stageNoticePublication } from "../scoped-notice-publication.mjs";
+import { stageNoticePublication } from "../legacy/scoped-notice-publication.mjs";
 import { readPublicationHead } from "../publication-store.mjs";
 
 const admin = { uid: "super", role: "super-admin" };
