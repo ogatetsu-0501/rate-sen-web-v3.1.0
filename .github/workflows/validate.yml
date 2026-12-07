@@ -36,7 +36,13 @@ jobs:
         id: dependencies
         run: npm ci
       - name: Build baseline
+        id: baseline-build
+        # 既知の12件の型エラーがある履歴コミットに限り、改修後の合否と分離する。
+        continue-on-error: ${{ github.event.pull_request.base.sha == '355f98365539591875689df7bc117b64f4b8ad3d' }}
         run: npm run build
+      - name: Record baseline build outcome
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: echo "Historical baseline build outcome - ${{ steps.baseline-build.outcome }}" >> "$GITHUB_STEP_SUMMARY"
       - name: Test baseline TypeScript
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: npm test
@@ -118,13 +124,22 @@ jobs:
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: |
           mkdir -p quality-reports
+          tool_error=0
           for check in lint:code format:check audit:unused audit:exports audit:dependencies; do
             report="quality-reports/${check//:/-}.txt"
             status=0
             npm run "$check" > "$report" 2>&1 || status=$?
             printf '%s: exit %s\n' "$check" "$status" | tee -a "$GITHUB_STEP_SUMMARY"
-            # 監査結果は既存違反を含むため、ファイルと終了コードを保存する。
+            # 最初の出力をログにも残す。詳細はartifactで確認する。
+            head -n 25 "$report"
+            case "$check" in
+              lint:code|format:check)
+                # 1は指摘、2以上は設定・実行エラーとして失敗させる。
+                if [ "$status" -gt 1 ]; then tool_error=1; fi
+                ;;
+            esac
           done
+          exit "$tool_error"
       - name: Vitest coverage
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: npm run test:coverage:unit

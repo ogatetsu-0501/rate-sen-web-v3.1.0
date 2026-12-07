@@ -40,7 +40,7 @@ Nodeのテストglobは引用符付きとし、OSのシェルによる展開に�
 - Cloudflare: 57、運用スクリプト: 4 のmjsテストファイル
 - Firestore Rules: 1ファイル
 
-旧構成のnpm testはVitestのみ。CIにはCloudflare全件の実行工程がなかった。品質改善PRでbaselineとvalidateを分け、両方の結果をIssue #26に記録する。既存テストの失敗を隠さず、基準側の失敗は原因を調査する。テストの成功は実際のCI結果で判定する。
+旧構成のnpm testはVitestのみ。共通ValidateにはCloudflare全件の実行工程がなかった。一方、別のValidate Cloudflare Data Previewはcloudflare-data変更時に全Nodeテストと合成負荷計測を実行していたため、その専用検証は維持する。品質改善PRでbaselineとvalidateを分け、両方の結果をIssue #26に記録する。既存テストの失敗を隠さず、基準側の失敗は原因を調査する。テストの成功は実際のCI結果で判定する。
 
 ## 重要な回帰検証
 
@@ -84,3 +84,17 @@ npm run test:coverage:node
 ```
 
 quality-auditジョブで静的検査の終了コード・結果を保存し、coverage/vitestのJSON集計とNodeカバレッジをquality-reports artifactに保存する。初回は監査用途で既存違反を強制しない。ツール自体の実行エラーと検出された既存違反はログで区別し、次のPhaseで解消する。実際の成功はActionsで確認する。
+
+## 基準検証の実測結果（2026-12-07）
+
+GitHub Actions [run 47720980501](https://github.com/ogatetsu-0501/rate-sen-web-v3.1.0/actions/runs/47720980501)。基準 `355f983` と型エラー修正後 `591e1f4` の比較。
+
+| 検証 | 基準 | 型エラー修正後 |
+| --- | --- | --- |
+| Build | TS2769 12件で失敗 | 成功 |
+| Vitest | 363成功、1スキップ | 363成功、1スキップ |
+| Cloudflare Node | 351成功、1スキップ | 351成功、1スキップ |
+| 運用スクリプト | 17成功 | 17成功 |
+| Firestore Rules | 31成功 | 31成功 |
+
+失敗はゼロ（テスト）、合計762成功。旧レート実データ監査は非公開原本と鍵が必要なので通常CIで意図的にスキップ。Cloudflare負荷計測は専用Workflowで実行し、通常Nodeテストではスキップ。追加テストと品質ツールのコミット `f83cc11` は別途検証する。専用Cloudflare検証run 47721250791は成功済み。履歴基準の既知ビルド失敗は該当SHAに限りCIの候補合否と分離し、実測の失敗はsummaryへ残す。実データの照合はローカルのみ。
