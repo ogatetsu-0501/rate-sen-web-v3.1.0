@@ -6,7 +6,7 @@
     "packages/**/test/**/*.test.{ts,tsx}",
     "tests/**/*.test.ts",
     "cloudflare-data/{entry,static-entry,*-cli}.mjs",
-    "cloudflare-data/test/**/*.test.mjs",
+    "cloudflare-data/**/test/**/*.test.mjs",
     "scripts/*.mjs",
     "scripts/test/**/*.test.mjs"
   ],

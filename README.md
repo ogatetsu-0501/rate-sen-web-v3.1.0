@@ -47,6 +47,10 @@ npm run dev:workspace
 
 本番資格情報・実データを通常のCIやGitへ入れないでください。 `VITE_` 変数はブラウザから閲覧可能なので、AES鍵、管理者パスワード、Writer資格情報、Cloudflare APIトークン、サービスアカウント秘密鍵を入れないでください。
 
+## コーディング規約
+
+実装・レビュー時は [CODING_STANDARDS.md](docs/CODING_STANDARDS.md) を参照してください。機能別の配置方針は [SOURCE_STRUCTURE.md](docs/SOURCE_STRUCTURE.md) に記載しています。
+
 ## 品質検証
 
 `npm test` はVitest、Cloudflare Nodeテスト、運用スクリプトテストを実行します。 `npm run test:all` はローカルFirestore EmulatorのRules検証も実行します。静的解析とカバレッジは [PRODUCT_QUALITY_BASELINE.md](docs/PRODUCT_QUALITY_BASELINE.md) を参照してください。

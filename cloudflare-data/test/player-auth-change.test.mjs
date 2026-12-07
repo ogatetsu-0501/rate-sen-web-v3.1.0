@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planPlayerAuthChange, planLinkedAccountChange } from "../player-auth-change.mjs";
+import { planPlayerAuthChange, planLinkedAccountChange } from "../auth/player-auth-change.mjs";
 
 const date = "2026-11-01T00:00:00Z";
 const admin = { uid: "owner", role: "admin" };

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
-  reconcileStaticPublication, releaseStaticReservation, loadStaticPlayers } from "@workspace/lib/staticPublicationClient";
+  reconcileStaticPublication, releaseStaticReservation, loadStaticPlayers } from "@workspace/features/publish/staticPublicationClient";
 import type { StaticTournamentRequest, ScopedTournamentCommitInput } from "../types";
 
 const base = "https://static.example.com";

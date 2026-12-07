@@ -5,9 +5,9 @@ import { loadMigrationAuthUsers, parsePlayerAuthMigrationArgs, loadVerifiedStati
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { prepareStaticCatalog } from "../static-data-catalog.mjs";
+import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { sealAdminAsset } from "../static-admin-crypto.mjs";
-import { buildStaticPlayerMaster, toStaticDisplayPlayer } from "../static-player-master.mjs";
+import { buildStaticPlayerMaster, toStaticDisplayPlayer } from "../players/static-player-master.mjs";
 import { publicPlayerName } from "../../packages/shared/src/public-player-name.mjs";
 
 const date = "2026-11-01T00:00:00Z";

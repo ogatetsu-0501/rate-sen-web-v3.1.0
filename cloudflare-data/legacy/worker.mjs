@@ -1,10 +1,10 @@
 // R2からの移行完了まで使用する互換入口。通常運用ルートはstatic-workerへ委譲します。
 import staticWorker, { isStaticWorkerRoute } from "../static-worker.mjs";
-import { assertWorkspaceAdmin, assertEnabledAccount } from "../auth.mjs";
+import { assertWorkspaceAdmin, assertEnabledAccount } from "../auth/auth.mjs";
 import { assertGlobalPublisher, preparePublication, loadPublicationKey, PublicationRequestError } from "./publication-api.mjs";
 import { saveAnalysisBatch, loadAnalysisKeys } from "./battle-analysis-storage.mjs";
 import { isLegacyPublicationFrozen, readMigrationBase, publishInitialStaticMigration } from "./static-initial-publication.mjs";
-import { loadMigrationPlayers } from "../static-player-master.mjs";
+import { loadMigrationPlayers } from "../players/static-player-master.mjs";
 import { respond, authenticateUser, authenticate, respondWorkerError } from "../worker-http.mjs";
 import { validateSnapshot, buildPreviewStatistics } from "../validate.mjs";
 import { loadPublishedRatingHistory } from "./rating-history.mjs";

@@ -20,7 +20,7 @@ const LAYER_PATHS = {
   "lightning-big": "/brand/opening-v4-trimmed/lightning-big.png",
 } as const;
 
-export type OpeningLayerKey = keyof typeof LAYER_PATHS;
+type OpeningLayerKey = keyof typeof LAYER_PATHS;
 
 interface OpeningLayerProps {
   layerKey: OpeningLayerKey;

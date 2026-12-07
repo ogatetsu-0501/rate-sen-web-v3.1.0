@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { decodeSdkPlayer } from "../official-static-migration-cli.mjs";
-import { decodePlayer, buildStaticDisplayPlayerMaster, ADMIN_PLAYERS_PATH } from "../static-player-master.mjs";
+import { decodePlayer, buildStaticDisplayPlayerMaster, ADMIN_PLAYERS_PATH } from "../players/static-player-master.mjs";
 import { openAdminAsset } from "../static-admin-crypto.mjs";
 
 const date = "2026-11-01T00:00:00Z";

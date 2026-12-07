@@ -1,18 +1,14 @@
 import { PRELIMINARY_GROUPS } from "@shared/constants";
-import type { ScheduledMatch, TournamentRecord } from "@shared/types";
+import type { TournamentRecord } from "@shared/types";
 import {
   availablePreliminaryMatchCounts,
   buildPreliminarySchedule,
   defaultPreliminaryMatchCount,
 } from "@core/index";
+import type { GuestLeagueTemplate } from "./types";
 
 export const MIN_GUEST_PARTICIPANTS = 2;
 export const MAX_GUEST_PARTICIPANTS = 12;
-
-export interface GuestLeagueTemplate {
-  participantIds: string[];
-  matches: ScheduledMatch[];
-}
 
 function participantId(index: number): string {
   return `guest-${String.fromCharCode(97 + index)}`;

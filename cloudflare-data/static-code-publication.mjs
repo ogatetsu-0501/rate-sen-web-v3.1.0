@@ -1,9 +1,9 @@
-import { assertGlobalPublisher, PublicationRequestError } from "./publication-errors.mjs";
-import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
-import { runStaticPublication } from "./static-publication-runner.mjs";
-import { createStaticCodeVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "./static-assets-deployment.mjs";
-import { preserveStaticCatalog } from "./static-data-catalog.mjs";
-import { staticDeploymentConfig } from "./static-update.mjs";
+import { assertGlobalPublisher, PublicationRequestError } from "./publication/publication-errors.mjs";
+import { callPublicationCoordinator, CoordinatorError } from "./publication/static-publication-coordinator.mjs";
+import { runStaticPublication } from "./publication/static-publication-runner.mjs";
+import { createStaticCodeVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "./storage/static-assets-deployment.mjs";
+import { preserveStaticCatalog } from "./storage/static-data-catalog.mjs";
+import { staticDeploymentConfig } from "./publication/static-update.mjs";
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const DIGEST = /^[a-f0-9]{64}$/;

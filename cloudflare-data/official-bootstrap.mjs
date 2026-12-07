@@ -1,8 +1,8 @@
-import { assertGlobalPublisher, PublicationRequestError } from "./publication-errors.mjs";
-import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
-import { readStaticCatalog, readCatalogAsset } from "./static-data-catalog.mjs";
-import { readActivePreviewDeployment } from "./static-assets-deployment.mjs";
-import { staticDeploymentConfig } from "./static-update.mjs";
+import { assertGlobalPublisher, PublicationRequestError } from "./publication/publication-errors.mjs";
+import { callPublicationCoordinator, CoordinatorError } from "./publication/static-publication-coordinator.mjs";
+import { readStaticCatalog, readCatalogAsset } from "./storage/static-data-catalog.mjs";
+import { readActivePreviewDeployment } from "./storage/static-assets-deployment.mjs";
+import { staticDeploymentConfig } from "./publication/static-update.mjs";
 import { sameVersion, verifyVersionUpdateSignature } from "./static-code-publication.mjs";
 import { OFFICIAL_BOOTSTRAP_CONFIRMATION, officialBootstrapMessage } from "./official-bootstrap-signature.mjs";
 import { isAdminAssetPath, openAdminAsset } from "./static-admin-crypto.mjs";

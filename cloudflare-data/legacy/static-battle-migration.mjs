@@ -1,5 +1,5 @@
-import { validateAnalysisBatch, decryptAnalysisPayload, decodeAnalysisBatch } from "../battle-analysis-codec.mjs";
-import { PublicationRequestError, assertGlobalPublisher } from "../publication-errors.mjs";
+import { validateAnalysisBatch, decryptAnalysisPayload, decodeAnalysisBatch } from "../battle-analysis/battle-analysis-codec.mjs";
+import { PublicationRequestError, assertGlobalPublisher } from "../publication/publication-errors.mjs";
 
 const V1 = "data/battle-analysis/batches.json";
 const V2 = "data/battle-analysis/batches.v2.json";

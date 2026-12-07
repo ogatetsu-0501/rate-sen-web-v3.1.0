@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { StatisticsTopNSettings } from "@shared/types";
 import type { StatisticsAdminViewProps } from "@workspace/features/statistics/types";
 
-import { DEFAULT_STATISTICS_SETTINGS } from "@workspace/lib/statisticsStore";
+import { DEFAULT_STATISTICS_SETTINGS } from "@workspace/features/statistics/statisticsStore";
 
 function normalizeLimit(value: string): number {
   const numeric = Number.parseInt(value, 10);

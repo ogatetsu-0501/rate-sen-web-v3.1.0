@@ -14,8 +14,8 @@ import {
   filterMatchesByFeature,
   filterReferenceMatches,
   summarizeComparisonMatches,
-  type StatisticsComparisonSummary,
 } from "../authenticatedStatistics";
+import type { StatisticsComparisonSummary } from "../types";
 import { useAuthenticatedStatisticsData } from "../useAuthenticatedStatisticsData";
 
 interface AuthenticatedStatisticsDashboardProps {

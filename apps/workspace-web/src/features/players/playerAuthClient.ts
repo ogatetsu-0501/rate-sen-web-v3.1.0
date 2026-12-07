@@ -1,4 +1,4 @@
-import { validateConnection } from "@workspace/lib/cloudflarePublicationProtocol";
+import { validateConnection } from "@workspace/features/publish/cloudflarePublicationProtocol";
 import type { PlayerAuthChange, PlayerAuthResponse, PlayerAuthSettingsContext } from "./types";
 
 /** 認証専用APIだけを使用し、旧公開経路への再送は行いません。 */

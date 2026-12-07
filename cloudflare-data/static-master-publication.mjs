@@ -1,12 +1,12 @@
-import { assertGlobalPublisher, PublicationRequestError } from "./publication-errors.mjs";
+import { assertGlobalPublisher, PublicationRequestError } from "./publication/publication-errors.mjs";
 import { appendParts } from "./part-additions.mjs";
-import { readStaticJson, publishStaticUpdate } from "./static-update.mjs";
+import { readStaticJson, publishStaticUpdate } from "./publication/static-update.mjs";
 import { openAdminAsset, sealAdminAsset } from "./static-admin-crypto.mjs";
-import { readCatalogAsset } from "./static-data-catalog.mjs";
-import { ADMIN_PLAYERS_PATH, loadStaticPlayerOriginals, buildStaticPlayerMaster, assertStaticPlayerMaster, matchesStaticPlayerBase } from "./static-player-master.mjs";
+import { readCatalogAsset } from "./storage/static-data-catalog.mjs";
+import { ADMIN_PLAYERS_PATH, loadStaticPlayerOriginals, buildStaticPlayerMaster, assertStaticPlayerMaster, matchesStaticPlayerBase } from "./players/static-player-master.mjs";
 import { createInitialRatingState } from "../packages/shared/src/initial-rating-state.mjs";
 import { publicPlayerName } from "../packages/shared/src/public-player-name.mjs";
-import { validStates } from "./rating-history-validation.mjs";
+import { validStates } from "./rating/rating-history-validation.mjs";
 
 const STATE_PATH = "/data/admin/publication-state.json";
 const PLAYERS_PATH = "/data/players.json";

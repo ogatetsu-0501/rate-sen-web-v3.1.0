@@ -1,4 +1,4 @@
-import { PublicationRequestError } from "./publication-errors.mjs";
+import { PublicationRequestError } from "./publication/publication-errors.mjs";
 
 export const NOTICE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 const NOTICE_FIELDS = ["published-on", "title", "url"];

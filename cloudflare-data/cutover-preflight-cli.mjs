@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { readActivePreviewVersion, readActivePreviewDeployment, inspectLegacyR2Bindings } from "./static-assets-deployment.mjs";
+import { readActivePreviewVersion, readActivePreviewDeployment, inspectLegacyR2Bindings } from "./storage/static-assets-deployment.mjs";
 import { createBootstrapBucket } from "./bootstrap-worker-assets.mjs";
 import { activePublicationReservation, activePublicationDomainLocks, readPublicationHead } from "./legacy/publication-store.mjs";
 import { PREVIEW_ORIGIN } from "./static-code-cli.mjs";

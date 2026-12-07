@@ -3,9 +3,8 @@ import {
   countRepeatedPairs,
   makeTeamGrouping,
   sameDayPairFrequencies,
-  type TeamParticipant,
-  type TeamRound,
 } from "../teamGrouping";
+import type { TeamParticipant, TeamRound } from "../types";
 
 const players: TeamParticipant[] = Array.from({ length: 12 }, (_, i) => ({
   id: `P${i + 1}`,

@@ -1,4 +1,4 @@
-export { validStates, ratingHistoryEventKeys, validateRatingHistory } from "../rating-history-validation.mjs";
+export { validStates, ratingHistoryEventKeys, validateRatingHistory } from "../rating/rating-history-validation.mjs";
 import { PublicationConflictError, readPublicationHead } from "./publication-store.mjs";
 
 /** 最新の保存候補ではなく、要求された配信済みリビジョンに対応する履歴を返します。 */

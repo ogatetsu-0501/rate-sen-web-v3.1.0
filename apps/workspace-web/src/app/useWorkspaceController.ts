@@ -31,7 +31,7 @@ import {
 import { readWorkspaceConnection } from "./workspaceConnection";
 import { loadStaticPublicationStatus, loadStaticRatingHistory, loadStaticTournamentCalculation,
   commitStaticTournament, publishStaticMaster, reconcileStaticPublication, reserveStaticDraft,
-  releaseStaticReservation, loadStaticPlayers } from "@workspace/lib/staticPublicationClient";
+  releaseStaticReservation, loadStaticPlayers } from "@workspace/features/publish/staticPublicationClient";
 import type { StaticTournamentRequest } from "@workspace/features/publish/types";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase";
 
@@ -44,7 +44,7 @@ import {
   markPartsDraftPublished,
   replacePartsDraftFromPublished,
   savePartsDraft,
-} from "@workspace/lib/partsStore";
+} from "@workspace/features/parts/partsStore";
 import {
   loadInitialPublishedWorkspaceData,
   loadConfirmedStaticWorkspace,
@@ -60,7 +60,7 @@ import {
   loadStatisticsDraft,
   saveStatisticsDraft,
   statisticsSourceKey,
-} from "@workspace/lib/statisticsStore";
+} from "@workspace/features/statistics/statisticsStore";
 import { loadWorkspaceDraft, saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
 import { loadTournamentDraft, loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
 import { parseTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";

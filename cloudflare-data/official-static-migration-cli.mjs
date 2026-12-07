@@ -5,12 +5,12 @@ import { isDeepStrictEqual } from "node:util";
 import { verifyInitialMigration } from "./migration/verify-initial-migration.mjs";
 import { assertMigrationSourceCurrent, readOfficialPublicJson, INDEX_PATH, MASTER_PATHS } from "./migration/initial-migration-source.mjs";
 import { withMigrationFirebase } from "./player-auth-migration-cli.mjs";
-import { decodePlayer, DISPLAY_FIELDS, toStaticDisplayPlayer } from "./static-player-master.mjs";
+import { decodePlayer, DISPLAY_FIELDS, toStaticDisplayPlayer } from "./players/static-player-master.mjs";
 import { loadBattleMigrationSources } from "./legacy/static-battle-migration.mjs";
 import { createOfficialBattleArchive } from "./official-battle-archive.mjs";
 import { prepareOfficialStaticMigration } from "./official-static-migration.mjs";
 import { migrationDigest } from "./static-migration-digest.mjs";
-import { preserveStaticCatalog, readCatalogAsset } from "./static-data-catalog.mjs";
+import { preserveStaticCatalog, readCatalogAsset } from "./storage/static-data-catalog.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // 外部SDKの任意メッセージは表示せず、既知の検証理由だけを固定文言で返します。

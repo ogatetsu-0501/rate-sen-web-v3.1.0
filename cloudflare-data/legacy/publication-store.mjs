@@ -1,5 +1,5 @@
-import { PublicationConflictError } from "../publication-errors.mjs";
-export { PublicationConflictError } from "../publication-errors.mjs";
+import { PublicationConflictError } from "../publication/publication-errors.mjs";
+export { PublicationConflictError } from "../publication/publication-errors.mjs";
 import { buildAssetManifest } from "../../packages/shared/src/asset-manifest.mjs";
 import { hydrateDomainCandidate, storePublicationDomains } from "./publication-candidate-storage.mjs";
 import { unchangedSnapshotCatalog } from "../snapshot-catalog.mjs";

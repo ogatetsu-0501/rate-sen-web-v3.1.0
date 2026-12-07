@@ -43,7 +43,7 @@ interface Components {
   bit: { keys: string[]; names: string[] };
 }
 
-export interface BeyFeatureDefinition {
+interface BeyFeatureDefinition {
   key: string;
   name: string;
 }

@@ -1,10 +1,7 @@
 import type { User } from "firebase/auth";
 import type { AccountRecord } from "@shared/types";
 import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
-import type {
-  DerivedRankingEntry,
-  PublicDataBundle,
-} from "@public/lib/publicData";
+import type { PublicDataBundle } from "@public/lib/publicData";
 
 export interface PersonalResultsViewProps {
   firebaseError: string;
@@ -76,8 +73,6 @@ export interface PersonalOverview {
   "peak-rating": number | null;
   "tournament-count": number;
 }
-
-export type PersonalRankingEntry = DerivedRankingEntry;
 
 /** 初回設定で使用する認証項目。表示マスターには依存しません。 */
 export interface InitialPasswordPlayerLink {

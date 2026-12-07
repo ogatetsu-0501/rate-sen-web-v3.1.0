@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { updatePlayerAuthentication } from "../player-auth-transaction.mjs";
+import { updatePlayerAuthentication } from "../auth/player-auth-transaction.mjs";
 
 const root = "projects/test/databases/(default)/documents";
 const admin = { uid: "owner", role: "admin" };

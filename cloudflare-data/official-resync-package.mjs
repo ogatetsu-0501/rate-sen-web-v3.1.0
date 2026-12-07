@@ -1,4 +1,4 @@
-import { prepareStaticCatalog } from "./static-data-catalog.mjs";
+import { prepareStaticCatalog } from "./storage/static-data-catalog.mjs";
 
 export const OFFICIAL_RESYNC_PATH = "/static/official-resync";
 export const OFFICIAL_RESYNC_CONFIRMATION = "PUBLISH_VERIFIED_OFFICIAL_RESYNC";

@@ -1,0 +1,52 @@
+# ソース配置・依存関係の整理（Issue #28）
+
+## 共通型
+既存の共通types.tsをidentity（選手・認証・鍵）、masters（ベイ・パーツ・お知らせ）、tournament（大会・試合）、rating（レート計算）、public-data（公開/暗号化データ）、statistics（統計）に分割する。既存の @shared/types は明示的な型再exportの入口として維持する。JSONのキー・型・任意項目・コメントを変更しない。内部モジュールは入口を経由せず必要な型を直接参照し、循環依存を避ける。
+
+## 配置方針
+- feature固有のUI・業務ロジック・通信・型・テストは当該featureへまとめる。
+- libは複数featureで共有する接続・保存・汎用機能に限定する。
+- Workerの通常処理、旧互換、ローカル移行、管理CLIを分離。既存の起動パスとbinding名は維持する。
+- 移動時は参照先、ビルド、テスト、境界検査を確認し、意味のない階層を作らない。
+
+Phase 1/2の本番照合は保留のまま、Phase 2候補ac26396を基準とする非破壊的再編を先行する。マージ・本番配備・データ変更は行わない。
+
+## 管理画面のfeature配置
+
+partsStoreをparts、statisticsStoreをstatistics、ratingWorkspaceをrating、staticPublicationClientとcloudflarePublicationProtocolをpublishへ移動。対応するparts/ratingテストもfeatureのtestへ移動する。既存の公開・統計・レート処理は変更せず、呼び出し先と動的importだけ修正。libの汎用通信・複数機能共通の作業データ読み込みは維持する。
+
+## Workerルーティング
+
+static-worker.mjsを認証・CORS・移行ガード・エラー応答とルート選択の入口に縮小。routes/public-routes.mjs（投稿・本人スコープ・復旧）、operations-routes.mjs（署名付き運用・移行照合）、admin-routes.mjs（選手認証・公開・管理照会）へ既存分岐の本体を移動。URL、HTTP method、権限、入力上限、応答、エラー処理は維持。管理者認証は入口で行い、通常ルートが旧方式へフォールバックしない境界検査を維持する。操作ルートと選手認証ルートのURLは互いに重複しないため、選手認証判定を管理者ルートへ集約しても結果は変わらない。
+
+## 共通定数
+
+レート・大会・パーツの業務定数をconstants/内の3モジュールに分割。アプリ名・認証・配信パス等の共通設定は入口に残す。既存@shared/constantsを明示再exportで維持し、既存の数値・文字列・配列の順序・キーは変更しない。大会型は大会定数を直接参照する。
+
+## Workerの認証関連
+
+Firebase IDトークン検証、選手認証レコード・レジストリ・変更計画・トランザクション、Writer認証・資格情報・プロビジョニング、Static選手認証APIの9モジュールをauth/へ移動。各認証経路・移行CLI・旧Worker・テストの参照先を更新し、処理内容・権限・環境変数名・外部API・CLI起動パスは維持する。Cloudflare配下の相対mjs importの存在確認テストを追加し、移動時の修正漏れを検出する。
+
+## Workerの公開制御・保存基盤
+
+公開予約・排他制御（Durable Objects）・実行・状態確認・更新・エラー・配信版照合をpublication/へ、Static Assetsのカタログ・アップロード・配備APIをstorage/へ移動する。処理・公開データ・CLI起動パス・Worker入口・binding・クラス名は変更しない。
+
+## Workerの機能別処理
+
+大会の公開・入力検証をtournaments/、選手マスター・本人スコープをplayers/、詳細対戦分析の公開・暗号化をbattle-analysis/、レート履歴検証をrating/、統計差分をstatistics/へ移動する。複数の機能を扱うstatic-master-publication.mjsは責務分離の検討対象とし、今回は維持する。既存CLI・Worker入口・公開API・保存形式は維持する。
+
+## Workerテストの配置
+
+機能固有の単体テストは各機能のtest/へ、複数機能・旧方式との互換・入口・依存境界の統合テストはcloudflare-data/test/へ配置する。npm run test:cloudflareとNodeカバレッジはcloudflare-data/**/test/**/*.test.mjsを対象にし、Cloudflare専用CIも同じnpm scriptを実行する。Knipも同じテスト探索範囲とする。合成負荷計測の専用テストパスは維持する。初回はstorageのアップロード単体テスト9件を移動し、テスト内容は変更しない。
+
+旧R2方式だけを対象とする公開候補・ドメイン・大会提案・パーツ・お知らせの9テストファイル（37ケース）はlegacy/test/に集約する。通常方式との比較や複数方式の境界検証は共通test/に維持し、合成負荷計測の既存パスも変更しない。テストケース、モック、期待値は変更せず、相対参照と共通fixtureのパスだけ更新する。
+
+旧方式専用の詳細対戦保存・公開配備・移行ステージ・移行元照合テスト5ファイル（27ケース）もlegacy/test/に集約する。
+
+## 機能の型定義
+
+統計機能の対戦比較・絞り込み・採用率の5型をfeatures/statistics/types.tsへ集約し、集計ロジックと表示側はそこから型を参照する。未参照のOpeningLayerKey、BeyFeatureDefinitionは内部型に限定し、未使用のPersonalRankingEntry別名を削除する。共通パッケージの公開型は維持する。
+
+公開補助ツールの総当たり表生成・チーム分けの公開型4件をfeatures/tools/types.tsへ集約する。保存済みチーム履歴の型、任意項目、localStorageキー、計算ロジックを変更しない。コンポーネントおよびテストからは型をtypes.tsで参照する。
+
+管理画面の空欄リーグ表の戻り値型BlankLeagueTemplateもtournaments/types.tsへ移動する。大会設定・印刷・対戦順の計算は変更しない。

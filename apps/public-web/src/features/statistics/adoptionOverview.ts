@@ -4,11 +4,7 @@ import type {
   StatisticsPartSection,
 } from "@shared/types";
 
-export interface AdoptionOverviewRow {
-  key: string;
-  name: string;
-  adoptionRate: number;
-}
+import type { AdoptionOverviewRow } from "./types";
 
 function roundRate(value: number): number {
   return Math.round((value + Number.EPSILON) * 10) / 10;

@@ -1,6 +1,6 @@
 import { buildPublicationAssets } from "@shared/publication-assets";
 import { buildPublicStatisticsData, buildStatisticsFromInputs, buildBrowserStatistics, recalculateRatings } from "@core/index";
-import { recalculateWorkspaceData } from "@workspace/lib/ratingWorkspace";
+import { recalculateWorkspaceData } from "@workspace/features/rating/ratingWorkspace";
 import type {
   WorkspaceCalculationRequest,
   WorkspaceCalculationResponse,

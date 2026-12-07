@@ -3,7 +3,7 @@ import { dirname, relative, resolve, isAbsolute, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readBackupKey, saveMigrationBackup, decryptMigrationBackup } from "./player-auth-migration-backup.mjs";
 import { withMigrationFirebase } from "./player-auth-migration-cli.mjs";
-import { createWriterCredentials, provisionWriter, WRITER_CREDENTIAL_CONTEXT, validateWriterCredentials } from "./player-auth-writer-provision.mjs";
+import { createWriterCredentials, provisionWriter, WRITER_CREDENTIAL_CONTEXT, validateWriterCredentials } from "./auth/player-auth-writer-provision.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const USAGE = "prepare <api-key-file> <encrypted-credentials> <encryption-key-file> PREPARE_PLAYER_AUTH_WRITER | provision|verify <service-account-json> <firebase-admin-installed-dir> <encrypted-credentials> <encryption-key-file> PROVISION_PLAYER_AUTH_WRITER|VERIFY_PLAYER_AUTH_WRITER";

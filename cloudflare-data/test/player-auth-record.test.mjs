@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { toPlayerAuthRecord, assertPlayerAuthGroups } from "../player-auth-record.mjs";
+import { toPlayerAuthRecord, assertPlayerAuthGroups } from "../auth/player-auth-record.mjs";
 
 const date = "2026-11-01T00:00:00Z";
 function player(id, loginId, uid, enabled = true) {

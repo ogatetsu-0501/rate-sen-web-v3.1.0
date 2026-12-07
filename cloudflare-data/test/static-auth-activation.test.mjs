@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { prepareStaticCatalog } from "../static-data-catalog.mjs";
-import { transitionPublication } from "../static-publication-coordinator.mjs";
+import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
+import { transitionPublication } from "../publication/static-publication-coordinator.mjs";
 import { inspectStaticAuthActivation, enableStaticAuth } from "../static-auth-activation.mjs";
 import { authActivationMessage } from "../static-auth-activation-signature.mjs";
 import { planAuthActivation, applyAuthActivation, assertLivePendingAuth } from "../static-auth-activation-cli.mjs";
