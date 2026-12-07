@@ -46,3 +46,7 @@ Phase 1のCIで検出された未使用importを6ファイルのうち該当5フ
 旧R2 Workerの実装と初回R2→Static Assets配信処理を `cloudflare-data/legacy/` に移動した。旧設定・CLI入口のパスは維持し、参照先だけ更新する。通常Workerからlegacyディレクトリを読み込まないよう境界テストを強化する。旧R2のストレージ・公開系モジュールには保守CLI等の依存が残るため、後続で参照先を確認して再編する。
 
 Knipで検出され、ソース内で参照がないことを確認した `finalizedBundlesAscending` を削除。 `playerSyncKey` と `findTournamentDraft` は同一ファイル内の処理で利用しているため、実装を残してexportだけ除去する。
+
+## 現行README・接続設定の整理
+
+旧Firebase Hostingを現行として説明していたルートREADMEをCloudflareの運用候補・開発/検証・データ保全の手順へ更新。旧説明は履歴SHAへのリンクで保持する。 .env.exampleは現行共通、Cloudflare、旧互換キーに分類し、キー一覧と初期値が変わっていないことを確認。実環境の変数・Secret・設定値は変更しない。
