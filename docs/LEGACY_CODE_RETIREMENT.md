@@ -40,3 +40,9 @@ Phase 1のCIで検出された未使用importを6ファイルのうち該当5フ
 - 認証切替済みフラグがtrueの環境では、初回登録のGET/POSTと再同期・認証有効化のPOSTを認証前に410で停止する。移行前の動作は維持。状態照合・receipt/reconcile・R2解除・通常更新は停止しない。これは再移行が不要な状態をコードで限定した防御であり、旧処理全体の削除は運用照合後に行う。
 - validatePlayerの未使用選手一覧引数を削除。入力単体を検証する仕様は変更せず、共有ログインIDを双方の入力で許可するテストに更新。
 - cloudflare-data/README.mdの旧直接deploy手順を現行のdry-run・署名付き更新・照合手順に置換。旧説明はGit履歴から参照できる。
+
+## 旧Workerの入口の隔離
+
+旧R2 Workerの実装と初回R2→Static Assets配信処理を `cloudflare-data/legacy/` に移動した。旧設定・CLI入口のパスは維持し、参照先だけ更新する。通常Workerからlegacyディレクトリを読み込まないよう境界テストを強化する。旧R2のストレージ・公開系モジュールには保守CLI等の依存が残るため、後続で参照先を確認して再編する。
+
+Knipで検出され、ソース内で参照がないことを確認した `finalizedBundlesAscending` を削除。 `playerSyncKey` と `findTournamentDraft` は同一ファイル内の処理で利用しているため、実装を残してexportだけ除去する。

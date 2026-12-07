@@ -1,26 +1,26 @@
 // R2からの移行完了まで使用する互換入口。通常運用ルートはstatic-workerへ委譲します。
-import staticWorker, { isStaticWorkerRoute } from "./static-worker.mjs";
-import { assertWorkspaceAdmin, assertEnabledAccount } from "./auth.mjs";
-import { assertGlobalPublisher, preparePublication, loadPublicationKey, PublicationRequestError } from "./publication-api.mjs";
-import { saveAnalysisBatch, loadAnalysisKeys } from "./battle-analysis-storage.mjs";
+import staticWorker, { isStaticWorkerRoute } from "../static-worker.mjs";
+import { assertWorkspaceAdmin, assertEnabledAccount } from "../auth.mjs";
+import { assertGlobalPublisher, preparePublication, loadPublicationKey, PublicationRequestError } from "../publication-api.mjs";
+import { saveAnalysisBatch, loadAnalysisKeys } from "../battle-analysis-storage.mjs";
 import { isLegacyPublicationFrozen, readMigrationBase, publishInitialStaticMigration } from "./static-initial-publication.mjs";
-import { loadMigrationPlayers } from "./static-player-master.mjs";
-import { respond, authenticateUser, authenticate, respondWorkerError } from "./worker-http.mjs";
-import { validateSnapshot, buildPreviewStatistics } from "./validate.mjs";
-import { loadPublishedRatingHistory } from "./rating-history.mjs";
-import { migrateTournamentSnapshots } from "./migrate-tournament-snapshots.mjs";
-import { prepareR2StaticMigration } from "./static-migration.mjs";
-import { loadBattleMigrationSources, loadFirestoreMigrationBatches } from "./static-battle-migration.mjs";
-import { loadAdminKeyDocument } from "./static-admin-crypto.mjs";
-import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
-import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
-import { saveTournamentProposal, readTournamentProposal } from "./tournament-proposals.mjs";
-import { loadScopedPublicationInput } from "./scoped-publication.mjs";
-import { stageTournamentPublication } from "./scoped-tournament-publication.mjs";
-import { stageNoticePublication } from "./scoped-notice-publication.mjs";
-import { stagePartAdditions } from "./scoped-parts-publication.mjs";
-import { stagePlayerDisplayPublication, stagePlayerAddition, loadCommittedPlayer } from "./scoped-player-publication.mjs";
-import { assertScopedDeploymentAccess, deployPublication, publicDeploymentStatus } from "./publication-deployment.mjs";
+import { loadMigrationPlayers } from "../static-player-master.mjs";
+import { respond, authenticateUser, authenticate, respondWorkerError } from "../worker-http.mjs";
+import { validateSnapshot, buildPreviewStatistics } from "../validate.mjs";
+import { loadPublishedRatingHistory } from "../rating-history.mjs";
+import { migrateTournamentSnapshots } from "../migrate-tournament-snapshots.mjs";
+import { prepareR2StaticMigration } from "../static-migration.mjs";
+import { loadBattleMigrationSources, loadFirestoreMigrationBatches } from "../static-battle-migration.mjs";
+import { loadAdminKeyDocument } from "../static-admin-crypto.mjs";
+import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "../publication-store.mjs";
+import { reservePublication, releasePublicationReservation } from "../publication-reservation.mjs";
+import { saveTournamentProposal, readTournamentProposal } from "../tournament-proposals.mjs";
+import { loadScopedPublicationInput } from "../scoped-publication.mjs";
+import { stageTournamentPublication } from "../scoped-tournament-publication.mjs";
+import { stageNoticePublication } from "../scoped-notice-publication.mjs";
+import { stagePartAdditions } from "../scoped-parts-publication.mjs";
+import { stagePlayerDisplayPublication, stagePlayerAddition, loadCommittedPlayer } from "../scoped-player-publication.mjs";
+import { assertScopedDeploymentAccess, deployPublication, publicDeploymentStatus } from "../publication-deployment.mjs";
 
 /**
  * 本番の保存処理を作る前に合成スナップショットをR2へ保存します。

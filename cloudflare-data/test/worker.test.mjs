@@ -2,7 +2,7 @@ import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, createSign } from "node:crypto";
-import worker from "../worker.mjs";
+import worker from "../legacy/worker.mjs";
 
 /** Google公開鍵を模擬し、署名のあるFirebase IDトークンを生成します。 */
 const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });

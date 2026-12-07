@@ -27,7 +27,7 @@ export async function loadTournamentDrafts(uid: string): Promise<StoredTournamen
 }
 
 /** 公開前に下書きの有無を確認します。通信エラーは未保存扱いにしません。 */
-export async function findTournamentDraft(uid: string, tournamentId: string): Promise<StoredTournamentDraft | undefined> {
+async function findTournamentDraft(uid: string, tournamentId: string): Promise<StoredTournamentDraft | undefined> {
   const active = await loadActiveWorkspaceDraft(uid);
   if (active?.["draft-kind"] !== DRAFTS || active["target-id"] !== tournamentId) return undefined;
   return parseTournamentDraft(active.document, tournamentId);

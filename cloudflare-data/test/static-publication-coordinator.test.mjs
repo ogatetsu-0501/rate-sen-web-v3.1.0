@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PublicationCoordinator, callPublicationCoordinator, transitionPublication } from "../static-publication-coordinator.mjs";
 import { reserveStaticPublication, runStaticPublication, reconcileStaticPublication } from "../static-publication-runner.mjs";
-import { MIGRATION_CONFIRMATION, publishInitialStaticMigration } from "../static-initial-publication.mjs";
+import { MIGRATION_CONFIRMATION, publishInitialStaticMigration } from "../legacy/static-initial-publication.mjs";
 import { verifyConfirmedStaticAssets } from "../static-asset-verification.mjs";
 import { prepareStaticCatalog } from "../static-data-catalog.mjs";
 import { reserveStaticDraft } from "../static-publication-status.mjs";
