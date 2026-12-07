@@ -42,3 +42,9 @@ export type InitialPublishedWorkspaceResult =
     state: "ready";
     data: Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">;
   };
+
+/** 旧Hosting、移行中の閲覧専用、現行Static Assetsを明示的に区別します。 */
+export interface WorkspaceConnection {
+  mode: "legacy-hosting" | "static-read-only" | "static-active";
+  apiBaseUrl: string;
+}

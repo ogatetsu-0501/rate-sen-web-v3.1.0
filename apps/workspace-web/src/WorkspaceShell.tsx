@@ -7,6 +7,7 @@ import { workspaceActivePage, workspaceNavigation } from "@workspace/features/wo
 import { TournamentDraftPicker } from "@workspace/features/tournament-drafts/TournamentDraftPicker";
 import { signOutWorkspace } from "@workspace/lib/firebase";
 import { useWorkspaceController } from "@workspace/app/useWorkspaceController";
+import { readWorkspaceConnection } from "@workspace/app/workspaceConnection";
 
 
 const PlayersView = lazy(async () => {
@@ -75,12 +76,13 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
   const isSuperAdmin = canManageGlobalData(currentAccess);
   const workspace = useWorkspaceController(currentAccess);
   const [tournamentMode, setTournamentMode] = useState<"create" | "edit">("create");
-  const hasPreview = !!import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL;
+  const { mode, apiBaseUrl: authBaseUrl } = readWorkspaceConnection();
+  const isStaticWorkspace = mode !== "legacy-hosting";
   const draftKind = workspace.activeDraft?.["draft-kind"];
-  const canPublishMaster = hasPreview && (draftKind === "player-drafts"
+  const canPublishMaster = isStaticWorkspace && (draftKind === "player-drafts"
     || (isSuperAdmin && (draftKind === "parts-drafts" || draftKind === "notice-drafts")));
 
-  const canRecoverTournament = hasPreview && draftKind === "tournament-drafts"
+  const canRecoverTournament = isStaticWorkspace && draftKind === "tournament-drafts"
     && !!workspace.activeDraft?.["is-publishing"] && !!workspace.activeDraft?.["commit-started"];
 
   if (workspace.isLoading) {
@@ -111,9 +113,9 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
   const selectedBundle = workspace.data.tournaments.find(bundle =>
     bundle.tournament["tournament-id"] === workspace.selectedTournamentId);
   const canSaveSelected = !!selectedBundle && workspace.canEditTournament(selectedBundle.tournament);
-  const activePage = workspaceActivePage(workspace.currentPage, hasPreview);
-  const isIntegratedTournament = hasPreview && activePage === "tournaments";
-  const activeDraft = hasPreview ? workspace.activeDraft : undefined;
+  const activePage = workspaceActivePage(workspace.currentPage, isStaticWorkspace);
+  const isIntegratedTournament = isStaticWorkspace && activePage === "tournaments";
+  const activeDraft = isStaticWorkspace ? workspace.activeDraft : undefined;
   const isTournamentDraft = activeDraft?.["draft-kind"] === "tournament-drafts";
   // 削除予定の記事は編集フォームがなくなるため、上部から確定できるようにします。
   const isNoticeDeletion = activeDraft?.["draft-kind"] === "notice-drafts"
@@ -124,16 +126,15 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
   const isLockedPage = !!activeDraft && activePage !== "export" && activePage !== ({
     "tournament-drafts": "tournaments", "player-drafts": "players", "parts-drafts": "parts", "notice-drafts": "notices",
   } as const)[activeDraft["draft-kind"]];
-  const navigation = workspaceNavigation(hasPreview, isSuperAdmin);
-  const authBaseUrl = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
+  const navigation = workspaceNavigation(isStaticWorkspace, isSuperAdmin);
   const authRevision = workspace.data["cloudflare-preview-revision"];
   // 認証専用フォームには確定版と接続先が揃った場合だけ設定を渡します。
   const canManagePlayerAuth = !!authBaseUrl && !!authRevision && !activeDraft
-    && import.meta.env.VITE_STATIC_PLAYER_AUTH_ENABLED === "true";
+    && mode === "static-active";
 
   // 旧画面と同じコントローラーを利用し、Cloudflare版だけタブ内で遷移します。
   function openTournament(tournamentId: string) {
-    if (hasPreview) setTournamentMode("edit");
+    if (isStaticWorkspace) setTournamentMode("edit");
     workspace.openTournament(tournamentId);
   }
 
@@ -154,7 +155,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
         </div>
       </header>
 
-      <nav className={hasPreview ? "workspace-nav workspace-nav--integrated" : "workspace-nav workspace-nav--nine"} aria-label="操作メニュー">
+      <nav className={isStaticWorkspace ? "workspace-nav workspace-nav--integrated" : "workspace-nav workspace-nav--nine"} aria-label="操作メニュー">
         {navigation.map(([page, label]) => (
           <button
             key={page}
@@ -196,14 +197,14 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
         )}
 
         <Suspense fallback={<div className="workspace-loading" role="status">画面を読み込んでいます…</div>}>
-        {hasPreview && workspace.currentPage === "players" && (
+        {isStaticWorkspace && workspace.currentPage === "players" && (
           <TournamentDraftPicker key="player-drafts" label="選手" isBusy={workspace.isBusy}
             onLoad={() => workspace.handleLoadMasterDrafts("player-drafts")}
             onRestore={summary => workspace.handleRestoreMasterDraft("player-drafts", summary)} />
         )}
         {workspace.currentPage === "players" && (
           <PlayersView
-            integrated={hasPreview}
+            integrated={isStaticWorkspace}
             authSettings={canManagePlayerAuth && authBaseUrl && authRevision ? {
               baseUrl: authBaseUrl, revision: authRevision, user,
             } : undefined}
@@ -220,14 +221,14 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             onApply={workspace.handleApplyPlayers}
           />
         )}
-        {hasPreview && isSuperAdmin && workspace.currentPage === "parts" && (
+        {isStaticWorkspace && isSuperAdmin && workspace.currentPage === "parts" && (
           <TournamentDraftPicker key="parts-drafts" label="パーツ" isBusy={workspace.isBusy}
             onLoad={() => workspace.handleLoadMasterDrafts("parts-drafts")}
             onRestore={summary => workspace.handleRestoreMasterDraft("parts-drafts", summary)} />
         )}
         {isSuperAdmin && workspace.currentPage === "parts" && (
           <PartsView
-            integrated={hasPreview}
+            integrated={isStaticWorkspace}
             partsData={workspace.partsData}
             isDirty={workspace.partsDirty}
             isBusy={workspace.isBusy}
@@ -244,18 +245,18 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             canEditTournament={workspace.canEditTournament}
             isSuperAdmin={isSuperAdmin}
             onUpdateManagers={workspace.handleUpdateTournamentManagers}
-            mode={hasPreview ? effectiveTournamentMode : "all"}
+            mode={isStaticWorkspace ? effectiveTournamentMode : "all"}
             selectedTournamentId={workspace.selectedTournamentId}
             onCreate={async bundle => {
               await workspace.handleCreateTournament(bundle);
-              if (hasPreview) setTournamentMode("edit");
+              if (isStaticWorkspace) setTournamentMode("edit");
             }}
             onOpen={openTournament}
             onDelete={workspace.handleDeleteTournament}
             onUpdate={workspace.handleUpdateTournament}
           />
         )}
-        {((!hasPreview && workspace.currentPage === "matches") || showTournamentWorkflow) && (
+        {((!isStaticWorkspace && workspace.currentPage === "matches") || showTournamentWorkflow) && (
           <MatchEntryView
             players={workspace.data.players}
             tournaments={workspace.data.tournaments}
@@ -268,10 +269,10 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             onFinalizeTournament={workspace.handleFinalizeTournament}
           />
         )}
-        {((!hasPreview && workspace.currentPage === "beys") || showTournamentWorkflow) && (
+        {((!isStaticWorkspace && workspace.currentPage === "beys") || showTournamentWorkflow) && (
           <BeyRegistrationView
-            integrated={hasPreview}
-            key={hasPreview ? workspace.selectedTournamentId : "legacy-bey-registration"}
+            integrated={isStaticWorkspace}
+            key={isStaticWorkspace ? workspace.selectedTournamentId : "legacy-bey-registration"}
             players={workspace.data.players}
             tournaments={workspace.data.tournaments}
             selectedTournamentId={workspace.selectedTournamentId}
@@ -293,21 +294,21 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
           </section>
         )}
         {workspace.currentPage === "export" && <ExportView players={workspace.data.players} />}
-        {hasPreview && isSuperAdmin && workspace.currentPage === "notices" && (
+        {isStaticWorkspace && isSuperAdmin && workspace.currentPage === "notices" && (
           <TournamentDraftPicker key="notice-drafts" label="お知らせ" isBusy={workspace.isBusy}
             onLoad={() => workspace.handleLoadMasterDrafts("notice-drafts")}
             onRestore={summary => workspace.handleRestoreMasterDraft("notice-drafts", summary)} />
         )}
         {isSuperAdmin && workspace.currentPage === "notices" && (
           <NoticesView
-            integrated={hasPreview}
+            integrated={isStaticWorkspace}
             notices={workspace.data.notices}
             isBusy={workspace.isBusy}
             onSave={workspace.handleSaveNotice}
             onDelete={workspace.handleDeleteNotice}
           />
         )}
-        {isSuperAdmin && !hasPreview && workspace.currentPage === "statistics" && (
+        {isSuperAdmin && !isStaticWorkspace && workspace.currentPage === "statistics" && (
           <StatisticsAdminView
             draft={workspace.statisticsDraft}
             currentSourceKey={workspace.currentStatisticsSourceKey}
@@ -316,11 +317,11 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
           />
         )}
         {isSuperAdmin && workspace.currentPage === "admin-users" && (
-          hasPreview
+          isStaticWorkspace
             ? <StaticAdminUsersView currentUid={currentAccess.uid} players={workspace.committedPlayers} />
             : <AdminUsersView currentUid={currentAccess.uid} players={workspace.committedPlayers} />
         )}
-        {isSuperAdmin && !hasPreview && workspace.currentPage === "publish" && (
+        {isSuperAdmin && !isStaticWorkspace && workspace.currentPage === "publish" && (
           <PublishView
             isBusy={workspace.isBusy}
             partsDirty={workspace.partsDirty}
@@ -340,7 +341,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
 
       <footer className="workspace-footer">
         <span>{user.email?.split("@").at(0)}（{isSuperAdmin ? "スーパー管理者" : "管理者"}）</span>
-        <span>{hasPreview ? "端末内 = 作業 / Firestore = 一時保存・認証・鍵 / Static Assets = 確定データ" : "端末内 = 大会・お知らせ作業 / Hosting = 公開データ / Firestore = 認証・選手・鍵"}</span>
+        <span>{isStaticWorkspace ? "端末内 = 作業 / Firestore = 一時保存・認証・鍵 / Static Assets = 確定データ" : "端末内 = 大会・お知らせ作業 / Hosting = 公開データ / Firestore = 認証・選手・鍵"}</span>
       </footer>
     </div>
   );

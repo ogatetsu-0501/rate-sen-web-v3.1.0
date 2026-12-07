@@ -1,3 +1,4 @@
+import { readWorkspaceConnection } from "@workspace/app/workspaceConnection";
 import { toArrayBuffer } from "@shared/crypto";
 import type { StaticDataFiles } from "@shared/types";
 
@@ -37,6 +38,10 @@ const HOSTING_SCOPE = "https://www.googleapis.com/auth/firebase.hosting";
 const GOOGLE_IDENTITY_SCRIPT = "https://accounts.google.com/gsi/client";
 
 function requiredPublishConfig(): { siteId: string; oauthClientId: string } {
+  // 現行経路が設定されていれば、旧Hostingへの認可・書き込みを開始しません。
+  if (readWorkspaceConnection().mode !== "legacy-hosting") {
+    throw new Error("Cloudflare接続中は旧Hostingへ公開できません。");
+  }
   const siteId = import.meta.env.VITE_DATA_HOSTING_SITE_ID?.trim() ?? "";
   const oauthClientId = import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID?.trim() ?? "";
   if (!siteId || !oauthClientId) {

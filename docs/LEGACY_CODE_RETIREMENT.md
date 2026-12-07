@@ -70,3 +70,7 @@ Knipの指摘と各定義の参照を確認し、未参照のOPENING_LAYER_PATHS
 旧npm deploy:hostingを実配備なしのエラー終了へ変更し、Workerの固定dry-runコマンドbuild:workerを追加。任意オプションの転送・既存出力への上書きを拒否し、Cloudflare資格情報を子プロセスへ渡さない。モックnpmで検証する。通常運用の署名付きplan/apply/verifyは変更しない。外部CLIの直接起動そのものはリポジトリから制限できないため、実配備権限の分離は別途運用確認する。
 
 Cloudflare専用CIに固定dry-runで実バンドルを生成する工程を追加。CIには本番資格情報を渡さず、コード更新APIや実配備は実行しない。
+
+## 管理画面の新旧接続・Hosting公開分離
+
+管理画面の接続判定をapp/workspaceConnection.tsへ集約し、旧Hosting・閲覧専用・Static Assets編集の3モードを明示。従来の正常な設定値の挙動は維持し、空白だけのAPI設定は閲覧専用にして誤った旧Hosting編集開始を防ぐ。旧Hosting公開の共通工程をfeatures/legacy-hostingに抽出、OAuth・公開処理は旧経路でだけ動的にロード。現行接続が設定されている場合には旧Hosting書き込み・OAuthを拒否する。互換モード自体は実配信照合まで残す。

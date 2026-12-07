@@ -1,4 +1,4 @@
-import { requestHostingAccessToken } from "@workspace/lib/hostingPublisher";
+import { readWorkspaceConnection } from "@workspace/app/workspaceConnection";
 import { useCallback, useEffect, useState } from "react";
 import type { CloudflarePreviewDeploymentStatus } from "./types";
 
@@ -34,7 +34,7 @@ export function PublishView({
   const [previewState, setPreviewState] = useState<CloudflarePreviewDeploymentStatus | null>(null);
   const [previewError, setPreviewError] = useState("");
   const [isPreviewBusy, setIsPreviewBusy] = useState(false);
-  const hasPreview = !!import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL;
+  const isStaticWorkspace = readWorkspaceConnection().mode !== "legacy-hosting";
   const refreshPreview = useCallback(async () => {
     setPreviewError("");
     try {
@@ -47,8 +47,8 @@ export function PublishView({
 
   // 画面を開くたびにサーバー側の状態を取得します。
   useEffect(() => {
-    if (hasPreview) void refreshPreview();
-  }, [hasPreview, refreshPreview, isBusy]);
+    if (isStaticWorkspace) void refreshPreview();
+  }, [isStaticWorkspace, refreshPreview, isBusy]);
 
   const stateLabels: Record<CloudflarePreviewDeploymentStatus["status"], string> = {
     empty: "未保存", staged: "公開待ち", publishing: "公開中",
@@ -64,6 +64,7 @@ export function PublishView({
   async function handlePublish() {
     setProgress("公開準備中…");
     try {
+      const { requestHostingAccessToken } = await import("@workspace/features/legacy-hosting/hostingPublisher");
       const accessToken = await requestHostingAccessToken();
       await onPublish(accessToken, setProgress);
       setProgress("公開が完了しました。");
@@ -75,6 +76,7 @@ export function PublishView({
   async function handleRepublishTournaments() {
     setProgress("大会データの再公開準備中…");
     try {
+      const { requestHostingAccessToken } = await import("@workspace/features/legacy-hosting/hostingPublisher");
       const accessToken = await requestHostingAccessToken();
       await onRepublishTournaments(accessToken, setProgress);
       setProgress("大会データの再生成・再公開が完了しました。");
@@ -119,7 +121,7 @@ export function PublishView({
         <span className="status-chip">{partsDirty ? "パーツ変更あり" : "パーツ変更なし"}</span>
       </header>
 
-      {!hasPreview && <>
+      {!isStaticWorkspace && <>
       <div className="editor-card publish-settings-card">
         <h3>静的JSONを公開</h3>
         <p>
@@ -176,7 +178,7 @@ export function PublishView({
         )}
       </div>
       </>}
-      {hasPreview && (
+      {isStaticWorkspace && (
         <div className="editor-card publish-settings-card">
           <h3>Cloudflare公開管理（検証環境）</h3>
           <p>大会・結果・ベイ登録画面からFirestoreへ一時保存できます。公開情報を更新すると最新の確定大会・レート・統計をStatic Assetsへ一括確定します。Firebase正式版には反映しません。</p>
