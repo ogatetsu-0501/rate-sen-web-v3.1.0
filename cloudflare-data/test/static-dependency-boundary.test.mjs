@@ -19,6 +19,7 @@ test("通常運用Workerは旧R2保存・移行入口を読み込まない", asy
     visited.add(url.href);
     const name = basename(fileURLToPath(url));
     assert.ok(!url.pathname.includes("/legacy/"), "旧方式ディレクトリへの依存: " + name);
+    assert.ok(!url.pathname.includes("/migration/"), "ローカル移行専用処理への依存: " + name);
     assert.ok(!forbidden.has(name), "旧R2依存: " + name);
     const source = await readFile(url, "utf8");
     for (const match of source.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)["'](\.{1,2}\/[^"']+\.mjs)["']/g)) {

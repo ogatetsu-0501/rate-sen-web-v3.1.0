@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stageInitialMigration } from "../initial-migration-stage.mjs";
+import { stageInitialMigration } from "../legacy/initial-migration-stage.mjs";
 
 const base = "https://beyrate-data-preview.example.workers.dev";
 const id = "12345678-1234-1234-1234-123456789abc";

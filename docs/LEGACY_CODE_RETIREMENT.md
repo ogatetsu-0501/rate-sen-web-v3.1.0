@@ -74,3 +74,7 @@ Cloudflare専用CIに固定dry-runで実バンドルを生成する工程を追�
 ## 管理画面の新旧接続・Hosting公開分離
 
 管理画面の接続判定をapp/workspaceConnection.tsへ集約し、旧Hosting・閲覧専用・Static Assets編集の3モードを明示。従来の正常な設定値の挙動は維持し、空白だけのAPI設定は閲覧専用にして誤った旧Hosting編集開始を防ぐ。旧Hosting公開の共通工程をfeatures/legacy-hostingに抽出、OAuth・公開処理は旧経路でだけ動的にロード。現行接続が設定されている場合には旧Hosting書き込み・OAuthを拒否する。互換モード自体は実配信照合まで残す。
+
+## 初回移行専用のローカル処理
+
+正式移行CLIが旧R2へのステージ保存CLIから検証関数を読み込んでいたため、共通の検証・選手マスター突合・復号処理をmigration/verify-initial-migration.mjsへ抽出。初回変換、公開元照合、旧レート履歴変換をmigration/へ移動。旧R2へのステージ保存だけlegacy/へ移動。CLIの起動パスと引数、原本照合条件、暗号化、エラーを維持し、通常Workerからmigration/への依存も禁止する。初回移行用の名称でも現行バックアップやコード更新で使用するinitial-migration-authは維持する。

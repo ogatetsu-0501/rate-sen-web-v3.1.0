@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm, readFile, access } from "node:fs/promise
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { downloadOfficialPublic } from "../official-static-migration-cli.mjs";
-import { assertMigrationSourceCurrent, readOfficialPublicJson } from "../initial-migration-source.mjs";
+import { assertMigrationSourceCurrent, readOfficialPublicJson } from "../migration/initial-migration-source.mjs";
 
 async function fixture(run) {
   const dir = await mkdtemp(join(tmpdir(), "migration-source-"));
