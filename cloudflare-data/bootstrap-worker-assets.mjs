@@ -33,7 +33,7 @@ export function createBootstrapBucket(config, fetcher = fetch) {
 }
 
 /** 確定候補の参照から、公開対象の全パスと内容を厳密に検証します。 */
-export async function loadBootstrapSource(bucket, revision) {
+async function loadBootstrapSource(bucket, revision) {
   const head = await readPublicationHead(bucket);
   const valid = Number.isSafeInteger(revision) && revision >= 1 && head.revision === revision
     && head.status === "published" && head.record["published-revision"] === revision
@@ -65,7 +65,7 @@ export async function loadBootstrapSource(bucket, revision) {
 }
 
 /** 公開URLは固定し、配信ファイルの実バイトを確定manifestと照合します。 */
-export async function fetchVerifiedBootstrapAssets(manifest, fetcher = fetch) {
+async function fetchVerifiedBootstrapAssets(manifest, fetcher = fetch) {
   const files = {};
   for (const [path, expected] of Object.entries(manifest)) {
     if (!PUBLIC_PATH.test(path)) throw new Error("公開対象外のパスです。");

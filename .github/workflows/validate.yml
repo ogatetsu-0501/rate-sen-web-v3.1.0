@@ -131,7 +131,12 @@ jobs:
             npm run "$check" > "$report" 2>&1 || status=$?
             printf '%s: exit %s\n' "$check" "$status" | tee -a "$GITHUB_STEP_SUMMARY"
             # 最初の出力をログにも残す。詳細はartifactで確認する。
-            head -n 25 "$report"
+            if [ "$check" = audit:exports ]; then
+              # 未使用候補は全件をログで確認できるようにします。
+              cat "$report"
+            else
+              head -n 25 "$report"
+            fi
             case "$check" in
               lint:code|format:check)
                 # 1は指摘、2以上は設定・実行エラーとして失敗させる。

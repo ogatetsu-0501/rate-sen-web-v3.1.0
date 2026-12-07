@@ -19,7 +19,7 @@ function dataSiteBaseUrl(): string {
   return baseUrl;
 }
 
-export async function loadPublishedStaticFile(path: string): Promise<string> {
+async function loadPublishedStaticFile(path: string): Promise<string> {
   const response = await fetch(
     `${dataSiteBaseUrl()}${path}?republish=${Date.now()}`,
     { cache: "no-store" },

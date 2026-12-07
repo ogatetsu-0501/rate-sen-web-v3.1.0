@@ -152,7 +152,7 @@ export function buildRatingRange(
   return { min, max, label: `${min} 〜 ${max}`, available: true };
 }
 
-export function filterMatchesByRatingRange(
+function filterMatchesByRatingRange(
   matches: StatisticsPerspectiveMatch[],
   range: RatingRange,
 ): StatisticsPerspectiveMatch[] {

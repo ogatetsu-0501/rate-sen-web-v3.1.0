@@ -40,11 +40,6 @@ export async function loadWorkspaceAccess(firebaseUid: string): Promise<Workspac
   return role ? { uid: firebaseUid, role } : null;
 }
 
-/** 旧APIの呼び出し元も同じ権限判定を利用します。 */
-export async function hasWorkspaceAccess(firebaseUid: string): Promise<boolean> {
-  return !!(await loadWorkspaceAccess(firebaseUid));
-}
-
 export async function createOrRecoverAuthUser(loginId: string, password: string): Promise<string> {
   const appName = `account-creator-${crypto.randomUUID()}`;
   const creatorApp = initializeApp(readWorkspaceFirebaseConfig(), appName);

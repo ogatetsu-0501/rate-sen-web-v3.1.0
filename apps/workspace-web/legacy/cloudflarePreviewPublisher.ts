@@ -3,7 +3,6 @@ import type { CloudflarePreviewDeploymentStatus, CloudflarePreviewPublicationInp
 
 // 旧R2移行用クライアント。現行画面からは参照しません。
 import { validateConnection, parseDeploymentStatus } from "@workspace/lib/cloudflarePublicationProtocol";
-export { validateConnection, parseDeploymentStatus } from "@workspace/lib/cloudflarePublicationProtocol";
 
 /**
  * Cloudflareの検証専用Workerへ確定済み大会を送信します。

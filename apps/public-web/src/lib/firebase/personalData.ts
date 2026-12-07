@@ -32,11 +32,6 @@ export async function loadPublicWorkspaceRole(
   return resolveWorkspaceRole(snapshot.data().role);
 }
 
-/** 既存の管理者判定にも同じ認可情報を利用します。 */
-export async function hasPublicControlAccess(firebaseUid: string): Promise<boolean> {
-  return !!(await loadPublicWorkspaceRole(firebaseUid));
-}
-
 /** 管理者専用。Firestore Rulesの管理権限判定を通過した場合だけ全選手を取得します。 */
 export async function loadAllPlayersForAdmin(): Promise<PlayerRecord[]> {
   const { database } = getFirebaseClients();
