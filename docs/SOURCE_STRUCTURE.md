@@ -18,3 +18,7 @@ partsStoreをparts、statisticsStoreをstatistics、ratingWorkspaceをrating、s
 ## Workerルーティング
 
 static-worker.mjsを認証・CORS・移行ガード・エラー応答とルート選択の入口に縮小。routes/public-routes.mjs（投稿・本人スコープ・復旧）、operations-routes.mjs（署名付き運用・移行照合）、admin-routes.mjs（選手認証・公開・管理照会）へ既存分岐の本体を移動。URL、HTTP method、権限、入力上限、応答、エラー処理は維持。管理者認証は入口で行い、通常ルートが旧方式へフォールバックしない境界検査を維持する。操作ルートと選手認証ルートのURLは互いに重複しないため、選手認証判定を管理者ルートへ集約しても結果は変わらない。
+
+## 共通定数
+
+レート・大会・パーツの業務定数をconstants/内の3モジュールに分割。アプリ名・認証・配信パス等の共通設定は入口に残す。既存@shared/constantsを明示再exportで維持し、既存の数値・文字列・配列の順序・キーは変更しない。大会型は大会定数を直接参照する。

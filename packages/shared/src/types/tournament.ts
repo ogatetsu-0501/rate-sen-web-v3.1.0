@@ -1,4 +1,4 @@
-import type { FINAL_ROUNDS, PRELIMINARY_GROUPS, PRELIMINARY_ROUND } from "../constants";
+import type { FINAL_ROUNDS, PRELIMINARY_GROUPS, PRELIMINARY_ROUND } from "../constants/tournament";
 import type { BeyDefinition } from "./masters";
 
 export type PreliminaryGroupName = (typeof PRELIMINARY_GROUPS)[number];
