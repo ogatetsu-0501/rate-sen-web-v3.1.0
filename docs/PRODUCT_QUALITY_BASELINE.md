@@ -125,3 +125,7 @@ Nodeの集計範囲とVitestの集計範囲は異なるため単純に平均し�
 ## ブランチ運用と残る本番照合
 
 `feat/cloudflare-data-worker-preview` を現行Git上の運用候補、`refactor/product-quality` を品質改善の統合候補とする。既存mainや運用ブランチを改変せず、各Phaseは必要に応じて専用の子ブランチとPRを作成する。正式運用へのマージ・デプロイは別の承認を得る。実際の配信版と端末ソースの一致および公開カタログの再退避は管理者のローカル環境で確認すること（秘密鍵や原本をCIに送らない）。未確認の間は旧本番の停止・削除・移行専用APIの無条件撤去をしない。
+
+## No.137の具体的な照合手順
+
+[PRODUCTION_BRANCH_HANDOFF.md](PRODUCTION_BRANCH_HANDOFF.md) にGitHub上のブランチ棚卸し、12月4日の照合実績、既存作業ツリーを変更しない実配信・再現バンドル照合手順を追加。scripts/verify-production-baseline.mjsで記録の一致をオフライン検証できる。実配信の照合結果が揃うまではNo.137を完了扱いにしない。
