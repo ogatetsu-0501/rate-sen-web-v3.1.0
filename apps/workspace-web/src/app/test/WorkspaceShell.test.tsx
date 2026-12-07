@@ -123,17 +123,17 @@ describe("Cloudflare大会の保存・公開", () => {
     expect(actions.queryByText("大会・ベイ登録・試合結果をまとめて一時保存します。")).not.toBeInTheDocument();
     expect(screen.queryByText("手動統計生成")).not.toBeInTheDocument();
     expect(screen.queryByText("STATIC PUBLISH")).not.toBeInTheDocument();
-    fireEvent.click(actions.getByRole("button", { name: "一時保存", exact: true }));
+    fireEvent.click(actions.getByRole("button", { name: "一時保存" }));
     expect(save).toHaveBeenCalledTimes(1);
     expect(publish).not.toHaveBeenCalled();
-    fireEvent.click(actions.getByRole("button", { name: "公開", exact: true }));
+    fireEvent.click(actions.getByRole("button", { name: "公開" }));
     expect(publish).toHaveBeenCalledWith(expect.any(Function), true);
   });
 
   it("処理中は一時保存・公開を無効化する", () => {
     setup(true);
-    expect(screen.getByRole("button", { name: "一時保存", exact: true })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "公開", exact: true })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "一時保存" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "公開" })).toBeDisabled();
   });
 
   it("確定開始後は新規公開を表示せず、固定申請の再試行だけを許可する", () => {

@@ -19,7 +19,7 @@ describe("パーツ情報の保存・公開", () => {
     render(<PartsView integrated partsData={partsData} isDirty={false} isBusy={false}
       usedPartIds={new Set()} onSaveDraft={onSaveDraft} />);
     fireEvent.change(screen.getByDisplayValue("旧名称"), { target: { value: "新名称" } });
-    fireEvent.click(screen.getByRole("button", { name: label, exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: label }));
     await waitFor(() => expect(onSaveDraft).toHaveBeenCalledWith(
       expect.objectContaining({ parts: [expect.objectContaining({ name: "新名称" })] }), shouldPublish));
   });

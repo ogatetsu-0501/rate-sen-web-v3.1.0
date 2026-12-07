@@ -15,7 +15,7 @@ describe("選手情報の保存・公開", () => {
       isBusy={false} onSaveDraft={onSaveDraft} onDeleteDraft={vi.fn(async () => {})}
       onApply={vi.fn(async () => {})} />);
     fireEvent.change(screen.getByRole("textbox", { name: "ユーザー名" }), { target: { value: "新規選手" } });
-    fireEvent.click(screen.getByRole("button", { name: label, exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: label }));
     await waitFor(() => expect(onSaveDraft).toHaveBeenCalledWith(
       expect.objectContaining({ "player-name": "新規選手" }), null, shouldPublish));
   });
@@ -40,7 +40,7 @@ it("欠席回数は表示せず公開中の最終参加日を表示する", asyn
   expect(await screen.findByText("2026/11/10")).toBeInTheDocument();
   expect(screen.queryByText("欠席回数")).not.toBeInTheDocument();
   expect(screen.queryByText(/過去大会への参加履歴があるため削除できません/)).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "一時保存", exact: true })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "公開", exact: true })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "一時保存" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "公開" })).toBeInTheDocument();
   cleanup();
 });
