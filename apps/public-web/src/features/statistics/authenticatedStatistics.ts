@@ -1,4 +1,4 @@
-import type { BeyDefinition, PartsData } from "@shared/types";
+import type { PartsData } from "@shared/types";
 import {
   BEY_FEATURE_LABELS,
   buildDeckFeatures,
@@ -6,42 +6,12 @@ import {
 } from "@public/lib/beyFeatures";
 import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
 
-export interface StatisticsPerspectiveMatch {
-  tournamentId: string;
-  heldOn: string;
-  matchId: string;
-  actorId: string;
-  opponentId: string;
-  actorStartRating: number | null;
-  opponentStartRating: number | null;
-  beys: BeyDefinition[];
-  isWin: boolean;
-  pointsFor: number;
-  pointsAgainst: number;
-}
-
-export interface StatisticsComparisonSummary {
-  matches: number;
-  wins: number;
-  losses: number;
-  winRate: number;
-  averagePointsFor: number;
-  averagePointsAgainst: number;
-  averagePointDifference: number;
-}
-
-export interface FeatureOption {
-  key: string;
-  name: string;
-  matches: number;
-}
-
-export interface RatingRange {
-  min: number | null;
-  max: number | null;
-  label: string;
-  available: boolean;
-}
+import type {
+  FeatureOption,
+  RatingRange,
+  StatisticsComparisonSummary,
+  StatisticsPerspectiveMatch,
+} from "./types";
 
 export const FEATURE_TYPE_OPTIONS = (Object.entries(BEY_FEATURE_LABELS) as Array<[BeyFeatureType, string]>)
   .map(([value, label]) => ({ value, label }));

@@ -38,3 +38,7 @@ Firebase IDトークン検証、選手認証レコード・レジストリ・変
 ## Workerテストの配置
 
 機能固有の単体テストは各機能のtest/へ、複数機能・旧方式との互換・入口・依存境界の統合テストはcloudflare-data/test/へ配置する。npm run test:cloudflareとNodeカバレッジはcloudflare-data/**/test/**/*.test.mjsを対象にし、Cloudflare専用CIも同じnpm scriptを実行する。Knipも同じテスト探索範囲とする。合成負荷計測の専用テストパスは維持する。初回はstorageのアップロード単体テスト9件を移動し、テスト内容は変更しない。
+
+## 機能の型定義
+
+統計機能の対戦比較・絞り込み・採用率の5型をfeatures/statistics/types.tsへ集約し、集計ロジックと表示側はそこから型を参照する。未参照のOpeningLayerKey、BeyFeatureDefinitionは内部型に限定し、未使用のPersonalRankingEntry別名を削除する。共通パッケージの公開型は維持する。
