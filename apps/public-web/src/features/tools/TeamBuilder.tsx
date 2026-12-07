@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PublicDataBundle } from "../../lib/publicData";
-import { makeTeamGrouping, type TeamParticipant, type TeamRound } from "./teamGrouping";
+import { makeTeamGrouping } from "./teamGrouping";
+import type { TeamParticipant, TeamRound } from "./types";
 import "./team-builder.css";
 
 // v6.2.0旧版で保存した履歴も引き継ぎます。
