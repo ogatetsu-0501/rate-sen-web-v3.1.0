@@ -294,3 +294,14 @@ it("5人を3人・2人に分け、それぞれ2試合・1試合で生成でき�
   expect(matches.filter((match) => match["group-name"] === "A")).toHaveLength(3);
   expect(matches.filter((match) => match["group-name"] === "B")).toHaveLength(1);
 });
+
+it("同じ大会設定からは同じ対戦順を生成し、入力設定を変更しない", () => {
+  const tournament = tournamentWithPlayers(8, 6);
+  const original = structuredClone(tournament);
+
+  const first = buildPreliminarySchedule(tournament);
+  const second = buildPreliminarySchedule(tournament);
+
+  expect(first).toEqual(second);
+  expect(tournament).toEqual(original);
+});

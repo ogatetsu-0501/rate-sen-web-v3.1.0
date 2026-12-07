@@ -1,0 +1,8 @@
+# 生成物・依存関係・外部データは整形対象外
+node_modules/
+dist/
+coverage/
+quality-reports/
+package-lock.json
+cloudflare-data/assets/
+**/fixtures/

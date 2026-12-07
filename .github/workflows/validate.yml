@@ -99,12 +99,10 @@ jobs:
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' && steps.java.outcome == 'success' }}
         run: npm run test:rules
 
-  # 初回の品質ツール導入用。lockfileを生成してレビュー用の差分だけを出力する。
-  # 依存が確定してlockfileをコミットした後、この一時ジョブを削除する。
-  quality-lock:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/refactor/product-quality'
+  # 初回監査は既存違反を可視化し、後続Phaseで解消してから強制する。
+  quality-audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -112,20 +110,37 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Resolve exact development dependencies without lifecycle scripts
+          cache: npm
+      - name: Install dependencies
+        id: dependencies
+        run: npm ci
+      - name: Collect static quality findings
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: |
-          cp package-lock.json "${RUNNER_TEMP}/quality-base-lock.json"
-          npm install --package-lock-only --ignore-scripts --save-dev --save-exact --no-audit --no-fund eslint@9 typescript-eslint@8 prettier@3 knip@5 dependency-cruiser@17 @vitest/coverage-v8@4.1.10
-      - name: Emit lockfile delta for review
+          mkdir -p quality-reports
+          for check in lint:code format:check audit:unused audit:exports audit:dependencies; do
+            report="quality-reports/${check//:/-}.txt"
+            status=0
+            npm run "$check" > "$report" 2>&1 || status=$?
+            printf '%s: exit %s\n' "$check" "$status" | tee -a "$GITHUB_STEP_SUMMARY"
+            # 監査結果は既存違反を含むため、ファイルと終了コードを保存する。
+          done
+      - name: Vitest coverage
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: npm run test:coverage:unit
+      - name: Node coverage
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: |
-          node --input-type=module <<'NODE'
-          import { readFileSync } from 'node:fs';
-          const old = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/quality-base-lock.json', 'utf8'));
-          const current = JSON.parse(readFileSync('package-lock.json', 'utf8'));
-          const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
-          const changed = Object.fromEntries(Object.entries(current.packages).filter(([key, value]) => JSON.stringify(old.packages[key]) !== JSON.stringify(value)));
-          const removed = Object.keys(old.packages).filter(key => !(key in current.packages));
-          const data = JSON.stringify({ devDependencies: pkg.devDependencies, changed, removed });
-          for (let i = 0; i < data.length; i += 4000) console.log('QUALITY_LOCK_CHUNK ' + data.slice(i, i + 4000));
-          console.log('QUALITY_LOCK_END ' + data.length);
-          NODE
+          mkdir -p quality-reports
+          set -o pipefail
+          npm run test:coverage:node | tee quality-reports/node-coverage.txt
+      - name: Upload quality reports
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-reports
+          path: |
+            quality-reports/
+            coverage/vitest/
+          if-no-files-found: error
+          retention-days: 14

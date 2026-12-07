@@ -397,3 +397,16 @@ test("正式Firebase初回登録は同時要求でも1回だけ確定し既存�
   await assert.rejects(() => call("initialize-official", { ...input, active: next }), { status: 409 });
   assert.deepEqual(await call("status"), { ...input, reservation: null });
 });
+
+test("他管理者の予約解除と公開対象の差し替えを拒否し、元の予約を保持する", async () => {
+  const { call } = setup();
+  await call("initialize", { revision: 7, active: base });
+  const reserved = await call("reserve", { owner: "a", token: tokenA, revision: 7, active: base });
+  const fence = reserved.reservation.fence;
+  const bound = await call("bind-target", { owner: "a", fence, "draft-target-id": "tournament-a" });
+
+  // 誤った所有者と別の対象IDでは永続状態を変更できない。
+  await assert.rejects(() => call("release", { owner: "b", fence }), { status: 409 });
+  await assert.rejects(() => call("bind-target", { owner: "a", fence, "draft-target-id": "tournament-b" }), { status: 409 });
+  assert.deepEqual(await call("status"), bound);
+});

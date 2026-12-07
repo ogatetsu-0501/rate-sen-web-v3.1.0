@@ -68,3 +68,19 @@ Nodeのテストglobは引用符付きとし、OSのシェルによる展開に�
 ## 初回CI結果（2026-12-07）
 
 PR #34の初回実行では基準・候補ともBuildでTS2769が12件発生した。Testing LibraryのgetByRoleに存在しないexactオプションが原因（文字列nameはもともと完全一致）。4テストファイルの該当オプションのみ除去する。アプリ仕様やテスト期待値は変更しない。基準の失敗は履歴として記録し、テストがBuild失敗でスキップされないようCIの実行条件を調整する。
+
+## 品質ツールの導入
+
+ESLint（基本ルール＋TypeScript未使用変数）、Prettier、Knip（未使用ファイル・export・型）、dependency-cruiser（循環・依存方向）、Vitest V8カバレッジを開発依存として固定。package-lock.jsonはCIのnpm install --package-lock-onlyで解決された差分を反映する。既存プロダクション依存の直接指定は変更しない。
+
+```sh
+npm run lint:code
+npm run format:check
+npm run audit:unused
+npm run audit:exports
+npm run audit:dependencies
+npm run test:coverage:unit
+npm run test:coverage:node
+```
+
+quality-auditジョブで静的検査の終了コード・結果を保存し、coverage/vitestのJSON集計とNodeカバレッジをquality-reports artifactに保存する。初回は監査用途で既存違反を強制しない。ツール自体の実行エラーと検出された既存違反はログで区別し、次のPhaseで解消する。実際の成功はActionsで確認する。
