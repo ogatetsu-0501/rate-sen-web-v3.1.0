@@ -98,3 +98,30 @@ GitHub Actions [run 47720980501](https://github.com/ogatetsu-0501/rate-sen-web-v
 | Firestore Rules | 31成功 | 31成功 |
 
 失敗はゼロ（テスト）、合計762成功。旧レート実データ監査は非公開原本と鍵が必要なので通常CIで意図的にスキップ。Cloudflare負荷計測は専用Workflowで実行し、通常Nodeテストではスキップ。追加テストと品質ツールのコミット `f83cc11` は別途検証する。専用Cloudflare検証run 47721250791は成功済み。履歴基準の既知ビルド失敗は該当SHAに限りCIの候補合否と分離し、実測の失敗はsummaryへ残す。実データの照合はローカルのみ。
+
+## 品質ツール・追加回帰テストの実測結果
+
+[CI run 47721250566](https://github.com/ogatetsu-0501/rate-sen-web-v3.1.0/actions/runs/47721250566) の候補 `f83cc11` でnpm ci・Build・全通常テスト・Rulesが成功。追加した5回帰テストを含め、次の通り。
+
+| テスト | 成功 | 失敗 | スキップ |
+| --- | ---: | ---: | ---: |
+| Vitest | 367 | 0 | 1 |
+| Cloudflare | 352 | 0 | 1 |
+| スクリプト | 17 | 0 | 0 |
+| Firestore Rules | 31 | 0 | 0 |
+| 合計 | 767 | 0 | 2 |
+
+通常CIのスキップ理由は前述の通り。別のCloudflare専用CIで合成負荷計測は成功済み。
+
+静的検査の初回終了コード: lint:code 0、format:check 1、audit:unused 2、audit:exports 1、audit:dependencies 0。後者の監査結果について、終了コード0でも警告があり得るため詳細を確認する。未使用・書式違反は後続Phaseで意味を確認して解消する。指摘を自動削除しない。
+
+| カバレッジ | 行 | 分岐 | 関数 |
+| --- | ---: | ---: | ---: |
+| Vitest（未実行ソースを含む） | 54.80% | 49.39% | 54.79% |
+| Node（テストの計測対象） | 84.53% | 82.84% | 90.56% |
+
+Nodeの集計範囲とVitestの集計範囲は異なるため単純に平均しない。初回監査では閾値を設けない。詳細は[quality-reports artifact](https://github.com/ogatetsu-0501/rate-sen-web-v3.1.0/actions/runs/47721250566/artifacts/16017991469)（14日間保存）。
+
+## ブランチ運用と残る本番照合
+
+`feat/cloudflare-data-worker-preview` を現行Git上の運用候補、`refactor/product-quality` を品質改善の統合候補とする。既存mainや運用ブランチを改変せず、各Phaseは必要に応じて専用の子ブランチとPRを作成する。正式運用へのマージ・デプロイは別の承認を得る。実際の配信版と端末ソースの一致および公開カタログの再退避は管理者のローカル環境で確認すること（秘密鍵や原本をCIに送らない）。未確認の間は旧本番の停止・削除・移行専用APIの無条件撤去をしない。
