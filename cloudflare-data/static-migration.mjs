@@ -12,7 +12,7 @@ import { ADMIN_PLAYERS_PATH, buildStaticPlayerMaster, toStaticDisplayPlayer } fr
 import { collectUsedPartIds } from "./static-master-publication.mjs";
 import { buildStaticBattleChanges } from "./static-battle-analysis.mjs";
 import { migrationDigest } from "./static-migration-digest.mjs";
-import { decodeAnalysisBatch } from "./battle-analysis-storage.mjs";
+import { decodeAnalysisBatch } from "./battle-analysis-codec.mjs";
 import { openAdminAsset } from "./static-admin-crypto.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;

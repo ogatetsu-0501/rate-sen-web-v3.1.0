@@ -2,7 +2,7 @@
 import staticWorker, { isStaticWorkerRoute } from "../static-worker.mjs";
 import { assertWorkspaceAdmin, assertEnabledAccount } from "../auth.mjs";
 import { assertGlobalPublisher, preparePublication, loadPublicationKey, PublicationRequestError } from "../publication-api.mjs";
-import { saveAnalysisBatch, loadAnalysisKeys } from "../battle-analysis-storage.mjs";
+import { saveAnalysisBatch, loadAnalysisKeys } from "./battle-analysis-storage.mjs";
 import { isLegacyPublicationFrozen, readMigrationBase, publishInitialStaticMigration } from "./static-initial-publication.mjs";
 import { loadMigrationPlayers } from "../static-player-master.mjs";
 import { respond, authenticateUser, authenticate, respondWorkerError } from "../worker-http.mjs";
@@ -10,7 +10,7 @@ import { validateSnapshot, buildPreviewStatistics } from "../validate.mjs";
 import { loadPublishedRatingHistory } from "../rating-history.mjs";
 import { migrateTournamentSnapshots } from "../migrate-tournament-snapshots.mjs";
 import { prepareR2StaticMigration } from "../static-migration.mjs";
-import { loadBattleMigrationSources, loadFirestoreMigrationBatches } from "../static-battle-migration.mjs";
+import { loadBattleMigrationSources, loadFirestoreMigrationBatches } from "./static-battle-migration.mjs";
 import { loadAdminKeyDocument } from "../static-admin-crypto.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "../publication-store.mjs";
 import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";

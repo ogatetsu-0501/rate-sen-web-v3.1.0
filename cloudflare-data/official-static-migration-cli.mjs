@@ -6,7 +6,7 @@ import { verifyInitialMigration } from "./initial-migration-cli.mjs";
 import { assertMigrationSourceCurrent, readOfficialPublicJson, INDEX_PATH, MASTER_PATHS } from "./initial-migration-source.mjs";
 import { withMigrationFirebase } from "./player-auth-migration-cli.mjs";
 import { decodePlayer, DISPLAY_FIELDS, toStaticDisplayPlayer } from "./static-player-master.mjs";
-import { loadBattleMigrationSources } from "./static-battle-migration.mjs";
+import { loadBattleMigrationSources } from "./legacy/static-battle-migration.mjs";
 import { createOfficialBattleArchive } from "./official-battle-archive.mjs";
 import { prepareOfficialStaticMigration } from "./official-static-migration.mjs";
 import { migrationDigest } from "./static-migration-digest.mjs";
