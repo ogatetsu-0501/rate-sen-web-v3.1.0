@@ -1,8 +1,8 @@
-import { hydrateDomainCandidate } from "../legacy/publication-candidate-storage.mjs";
+import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { stageNoticePublication } from "../legacy/scoped-notice-publication.mjs";
-import { readPublicationHead } from "../legacy/publication-store.mjs";
+import { stageNoticePublication } from "../scoped-notice-publication.mjs";
+import { readPublicationHead } from "../publication-store.mjs";
 
 const admin = { uid: "super", role: "super-admin" };
 const headKey = "preview/publications/current.json";

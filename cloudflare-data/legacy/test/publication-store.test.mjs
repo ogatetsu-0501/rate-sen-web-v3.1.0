@@ -1,9 +1,9 @@
-import { acquireDomainLocks, releaseDomainLocks } from "../legacy/publication-domain-locks.mjs";
-import { hydrateDomainCandidate } from "../legacy/publication-candidate-storage.mjs";
-import { reservePublication, releasePublicationReservation, PUBLICATION_RESERVATION_MS } from "../legacy/publication-reservation.mjs";
+import { acquireDomainLocks, releaseDomainLocks } from "../publication-domain-locks.mjs";
+import { hydrateDomainCandidate } from "../publication-candidate-storage.mjs";
+import { reservePublication, releasePublicationReservation, PUBLICATION_RESERVATION_MS } from "../publication-reservation.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readPublicationHead, stagePublication, assertPublicationReservation, PublicationBusyError, PublicationConflictError } from "../legacy/publication-store.mjs";
+import { readPublicationHead, stagePublication, assertPublicationReservation, PublicationBusyError, PublicationConflictError } from "../publication-store.mjs";
 
 // R2の条件付きPUTを模擬します。外部サービスへの通信は行いません。
 function createBucket() {

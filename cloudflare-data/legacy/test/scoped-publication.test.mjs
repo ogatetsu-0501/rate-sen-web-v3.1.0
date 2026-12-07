@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { loadScopedPublicationInput } from "../legacy/scoped-publication.mjs";
+import { loadScopedPublicationInput } from "../scoped-publication.mjs";
 
-const fixture = JSON.parse(await readFile(new URL("../fixtures/sample-snapshot.json", import.meta.url), "utf8"));
+const fixture = JSON.parse(await readFile(new URL("../../fixtures/sample-snapshot.json", import.meta.url), "utf8"));
 const candidateKey = "preview/publications/candidates/base.json";
 const proposalId = "00000000-0000-4000-8000-000000000003";
 const proposalKey = "preview/tournament-proposals/" + proposalId + ".json";
