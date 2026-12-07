@@ -1,4 +1,4 @@
-import { PublicationRequestError } from "./publication-errors.mjs";
+import { PublicationRequestError } from "./publication/publication-errors.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

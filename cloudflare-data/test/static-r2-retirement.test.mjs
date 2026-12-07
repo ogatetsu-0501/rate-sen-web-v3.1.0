@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, createHash } from "node:crypto";
-import { prepareStaticCatalog } from "../static-data-catalog.mjs";
-import { transitionPublication } from "../static-publication-coordinator.mjs";
+import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
+import { transitionPublication } from "../publication/static-publication-coordinator.mjs";
 import { inspectR2Retirement, retireStaticR2 } from "../static-r2-retirement.mjs";
 import { r2RetirementMessage } from "../static-r2-retirement-signature.mjs";
 import { codeUpdateMessage } from "../static-code-signature.mjs";

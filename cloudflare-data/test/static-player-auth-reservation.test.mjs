@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { prepareStaticCatalog } from "../static-data-catalog.mjs";
-import { transitionPublication } from "../static-publication-coordinator.mjs";
+import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
+import { transitionPublication } from "../publication/static-publication-coordinator.mjs";
 import { withStaticPlayerAuthReservation } from "../auth/static-player-auth-api.mjs";
 
 const active = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };

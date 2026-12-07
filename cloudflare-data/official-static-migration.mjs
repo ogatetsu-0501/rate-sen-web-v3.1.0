@@ -3,7 +3,7 @@ import { buildStaticDisplayPlayerMaster, ADMIN_PLAYERS_PATH, toStaticDisplayPlay
 import { buildStaticBattleChanges } from "./static-battle-analysis.mjs";
 import { decodeAnalysisBatch } from "./battle-analysis-codec.mjs";
 import { openAdminAsset, loadAdminKeyDocument } from "./static-admin-crypto.mjs";
-import { prepareStaticCatalog } from "./static-data-catalog.mjs";
+import { prepareStaticCatalog } from "./storage/static-data-catalog.mjs";
 import { migrationDigest } from "./static-migration-digest.mjs";
 
 /** 正式Firebase版から復元済みの原本を、R2への保存なしで初回配信形式にします。 */

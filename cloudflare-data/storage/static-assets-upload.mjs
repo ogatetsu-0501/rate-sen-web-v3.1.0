@@ -1,7 +1,7 @@
 // このモジュールはプレビュー専用です。本番Worker名をリクエストから受け取りません。
 const SCRIPT_NAME = "beyrate-data-preview";
 const API_ROOT = "https://api.cloudflare.com/client/v4";
-import { buildAssetManifest, readStoredAssetManifest } from "../packages/shared/src/asset-manifest.mjs";
+import { buildAssetManifest, readStoredAssetManifest } from "../../packages/shared/src/asset-manifest.mjs";
 export { buildAssetManifest };
 
 /** APIエラー本文やJWTを上位へ返さず、操作段階とHTTPステータスだけを報告します。 */

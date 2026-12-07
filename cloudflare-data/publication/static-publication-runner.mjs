@@ -1,5 +1,5 @@
 import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
-import { createStaticCatalogVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "./static-assets-deployment.mjs";
+import { createStaticCatalogVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "../storage/static-assets-deployment.mjs";
 
 const DEFAULT_OPERATIONS = {
   create: createStaticCatalogVersion, activate: activatePreviewAssetVersion, active: readActivePreviewDeployment,

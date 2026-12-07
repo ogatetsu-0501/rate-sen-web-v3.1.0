@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ADMIN_PLAYERS_PATH, loadMigrationPlayers, buildStaticPlayerMaster, readStaticAdminPlayers, loadStaticPlayerDraft, matchesStaticPlayerBase, toStaticDisplayPlayer, loadStaticPlayerOriginals } from "../static-player-master.mjs";
 import { openAdminAsset, sealAdminAsset } from "../static-admin-crypto.mjs";
-import { prepareStaticCatalog } from "../static-data-catalog.mjs";
+import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 
 const keys = { "active-key-id": "admin", keys: { admin: Buffer.alloc(32, 11).toString("base64") } };
 const owner = { uid: "owner", role: "admin" };

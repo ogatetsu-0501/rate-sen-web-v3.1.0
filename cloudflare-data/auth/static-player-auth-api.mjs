@@ -1,9 +1,9 @@
-import { PublicationRequestError } from "../publication-errors.mjs";
+import { PublicationRequestError } from "../publication/publication-errors.mjs";
 import { loadStaticPlayerOriginals } from "../static-player-master.mjs";
 import { readPlayerAuthentication, updatePlayerAuthentication } from "./player-auth-transaction.mjs";
 import { loadPlayerAuthWriterToken } from "./player-auth-writer.mjs";
-import { callPublicationCoordinator } from "../static-publication-coordinator.mjs";
-import { readStaticCatalog } from "../static-data-catalog.mjs";
+import { callPublicationCoordinator } from "../publication/static-publication-coordinator.mjs";
+import { readStaticCatalog } from "../storage/static-data-catalog.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 

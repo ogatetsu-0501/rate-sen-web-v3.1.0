@@ -1,5 +1,5 @@
 import { verifyFirebaseIdTokenClaims } from "./auth.mjs";
-import { PublicationRequestError } from "../publication-errors.mjs";
+import { PublicationRequestError } from "../publication/publication-errors.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const WRITER_DOMAIN = "@beyrate-worker.invalid";

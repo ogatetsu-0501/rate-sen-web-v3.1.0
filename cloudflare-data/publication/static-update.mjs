@@ -1,5 +1,5 @@
 import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
-import { readStaticCatalog, readCatalogAsset, prepareStaticCatalog } from "./static-data-catalog.mjs";
+import { readStaticCatalog, readCatalogAsset, prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { reserveStaticPublication, runStaticPublication, reconcileStaticPublication } from "./static-publication-runner.mjs";
 import { PublicationRequestError } from "./publication-errors.mjs";
 

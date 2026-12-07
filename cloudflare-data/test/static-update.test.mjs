@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PublicationCoordinator, callPublicationCoordinator } from "../static-publication-coordinator.mjs";
-import { prepareStaticCatalog, CATALOG_PATH } from "../static-data-catalog.mjs";
+import { PublicationCoordinator, callPublicationCoordinator } from "../publication/static-publication-coordinator.mjs";
+import { prepareStaticCatalog, CATALOG_PATH } from "../storage/static-data-catalog.mjs";
 import { buildStaticBattleChanges, publishStaticBattleBatch, BATTLE_INDEX } from "../static-battle-analysis.mjs";
 import { publishStaticNotice } from "../static-notice-publication.mjs";
-import { reconcileStaticUpdate } from "../static-update.mjs";
-import { loadStaticPublicationStatus, releaseStaticDraftReservation } from "../static-publication-status.mjs";
+import { reconcileStaticUpdate } from "../publication/static-update.mjs";
+import { loadStaticPublicationStatus, releaseStaticDraftReservation } from "../publication/static-publication-status.mjs";
 import { loadStaticTournamentCalculation, commitStaticTournament } from "../static-tournament-publication.mjs";
 import { buildStaticTournamentAsset, buildTournamentAsset, buildTournamentIndexEntry } from "../../packages/shared/src/tournament-asset.mjs";
 import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";

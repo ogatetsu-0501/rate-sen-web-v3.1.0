@@ -6,7 +6,7 @@ import { buildStaticMigrationChanges } from "../static-migration-changes.mjs";
 import { prepareR2StaticMigration } from "../legacy/static-migration.mjs";
 import { readStaticAdminTournament } from "../static-admin-read.mjs";
 import { openAdminAsset } from "../static-admin-crypto.mjs";
-import { prepareStaticCatalog } from "../static-data-catalog.mjs";
+import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
 import { ratingHistoryEventKeys } from "../rating-history-validation.mjs";
 import { toTournamentSnapshot } from "../validate.mjs";

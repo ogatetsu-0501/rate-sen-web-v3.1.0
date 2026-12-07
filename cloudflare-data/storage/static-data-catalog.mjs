@@ -1,5 +1,5 @@
-import { encodeAsset, isManifestEntry } from "../packages/shared/src/asset-manifest.mjs";
-import { isAdminAssetPath, validateAdminEnvelope } from "./static-admin-crypto.mjs";
+import { encodeAsset, isManifestEntry } from "../../packages/shared/src/asset-manifest.mjs";
+import { isAdminAssetPath, validateAdminEnvelope } from "../static-admin-crypto.mjs";
 
 export const CATALOG_PATH = "/data/catalog.json";
 const HEALTH_PATH = "/data/health.json";

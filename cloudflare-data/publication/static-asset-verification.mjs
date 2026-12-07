@@ -1,9 +1,9 @@
 import { assertGlobalPublisher } from "./publication-errors.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
-import { readActivePreviewDeployment } from "./static-assets-deployment.mjs";
+import { readActivePreviewDeployment } from "../storage/static-assets-deployment.mjs";
 import { staticDeploymentConfig } from "./static-update.mjs";
-import { readStaticCatalog, readCatalogAsset } from "./static-data-catalog.mjs";
-import { sameVersion } from "./static-code-publication.mjs";
+import { readStaticCatalog, readCatalogAsset } from "../storage/static-data-catalog.mjs";
+import { sameVersion } from "../static-code-publication.mjs";
 
 const DEFAULT_OPERATIONS = { active: readActivePreviewDeployment };
 

@@ -4,7 +4,7 @@ import { activePublicationReservation, activePublicationDomainLocks, readPublica
 import { buildStaticMigrationChanges } from "../static-migration-changes.mjs";
 import { ADMIN_PLAYERS_PATH, buildStaticPlayerMaster, toStaticDisplayPlayer } from "../static-player-master.mjs";
 import { openAdminAsset } from "../static-admin-crypto.mjs";
-import { prepareStaticCatalog } from "../static-data-catalog.mjs";
+import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { buildStaticBattleChanges } from "../static-battle-analysis.mjs";
 import { migrationDigest } from "../static-migration-digest.mjs";
 import { decodeAnalysisBatch } from "../battle-analysis-codec.mjs";

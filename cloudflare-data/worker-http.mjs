@@ -1,6 +1,6 @@
 import { verifyFirebaseIdToken, assertWorkspaceAdmin } from "./auth/auth.mjs";
-import { PublicationRequestError, PublicationConflictError } from "./publication-errors.mjs";
-import { CoordinatorError } from "./static-publication-coordinator.mjs";
+import { PublicationRequestError, PublicationConflictError } from "./publication/publication-errors.mjs";
+import { CoordinatorError } from "./publication/static-publication-coordinator.mjs";
 
 /** 認証・CORS・エラー応答を旧移行入口と通常運用入口で共有します。 */
 export function corsHeaders(request, env) {

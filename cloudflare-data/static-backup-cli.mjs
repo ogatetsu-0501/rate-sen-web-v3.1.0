@@ -1,7 +1,7 @@
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, basename, relative, resolve, isAbsolute, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CATALOG_PATH, preserveStaticCatalog, readCatalogAsset } from "./static-data-catalog.mjs";
+import { CATALOG_PATH, preserveStaticCatalog, readCatalogAsset } from "./storage/static-data-catalog.mjs";
 import { PREVIEW_ORIGIN, requestVersionUpdate, validBase, sameBase } from "./static-code-cli.mjs";
 import { readMigrationCredentials, signInMigrationAdmin } from "./initial-migration-auth.mjs";
 

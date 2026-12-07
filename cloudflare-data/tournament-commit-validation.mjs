@@ -1,5 +1,5 @@
 import { createInitialRatingState } from "../packages/shared/src/initial-rating-state.mjs";
-import { PublicationRequestError, PublicationConflictError } from "./publication-errors.mjs";
+import { PublicationRequestError, PublicationConflictError } from "./publication/publication-errors.mjs";
 import { validStates } from "./rating-history-validation.mjs";
 import { validateBrowserStatisticsInput } from "./snapshot-catalog.mjs";
 

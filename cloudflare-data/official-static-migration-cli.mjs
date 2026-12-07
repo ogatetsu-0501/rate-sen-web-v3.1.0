@@ -10,7 +10,7 @@ import { loadBattleMigrationSources } from "./legacy/static-battle-migration.mjs
 import { createOfficialBattleArchive } from "./official-battle-archive.mjs";
 import { prepareOfficialStaticMigration } from "./official-static-migration.mjs";
 import { migrationDigest } from "./static-migration-digest.mjs";
-import { preserveStaticCatalog, readCatalogAsset } from "./static-data-catalog.mjs";
+import { preserveStaticCatalog, readCatalogAsset } from "./storage/static-data-catalog.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // 外部SDKの任意メッセージは表示せず、既知の検証理由だけを固定文言で返します。

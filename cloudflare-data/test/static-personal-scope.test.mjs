@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadLinkedPlayerIds, readStaticPersonalScope } from "../static-personal-scope.mjs";
 import { buildStaticPlayerMaster, ADMIN_PLAYERS_PATH } from "../static-player-master.mjs";
 import { sealAdminAsset } from "../static-admin-crypto.mjs";
-import { prepareStaticCatalog } from "../static-data-catalog.mjs";
+import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 
 const keys = { "active-key-id": "admin", keys: { admin: Buffer.alloc(32, 3).toString("base64") } };
 const date = "2026-11-01T00:00:00Z";

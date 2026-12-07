@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PublicationCoordinator, callPublicationCoordinator, transitionPublication } from "../static-publication-coordinator.mjs";
-import { reserveStaticPublication, runStaticPublication, reconcileStaticPublication } from "../static-publication-runner.mjs";
+import { PublicationCoordinator, callPublicationCoordinator, transitionPublication } from "../publication/static-publication-coordinator.mjs";
+import { reserveStaticPublication, runStaticPublication, reconcileStaticPublication } from "../publication/static-publication-runner.mjs";
 import { MIGRATION_CONFIRMATION, publishInitialStaticMigration } from "../legacy/static-initial-publication.mjs";
-import { verifyConfirmedStaticAssets } from "../static-asset-verification.mjs";
-import { prepareStaticCatalog } from "../static-data-catalog.mjs";
-import { reserveStaticDraft } from "../static-publication-status.mjs";
+import { verifyConfirmedStaticAssets } from "../publication/static-asset-verification.mjs";
+import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
+import { reserveStaticDraft } from "../publication/static-publication-status.mjs";
 import { readStaticCodeBase, publishStaticCode, codeUpdateMessage, readStaticCodeReceipt, reconcileStaticCode } from "../static-code-publication.mjs";
-import { preserveStaticCatalog } from "../static-data-catalog.mjs";
+import { preserveStaticCatalog } from "../storage/static-data-catalog.mjs";
 
 const base = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };
 const next = { versionId: "00000000-0000-4000-8000-000000000003", deploymentId: "00000000-0000-4000-8000-000000000004" };

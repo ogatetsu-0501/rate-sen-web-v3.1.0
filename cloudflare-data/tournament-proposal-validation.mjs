@@ -1,4 +1,4 @@
-import { PublicationRequestError, PublicationConflictError } from "./publication-errors.mjs";
+import { PublicationRequestError, PublicationConflictError } from "./publication/publication-errors.mjs";
 import { ratingHistoryEventKeys } from "./rating-history-validation.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;

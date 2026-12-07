@@ -1,4 +1,4 @@
-import { assertGlobalPublisher, PublicationRequestError } from "../publication-errors.mjs";
+import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { loadAnalysisKeys } from "../battle-analysis-codec.mjs";
 import { readStaticAdminPlayers, loadStaticPlayerDraft } from "../static-player-master.mjs";
 import { respond } from "../worker-http.mjs";
@@ -8,7 +8,7 @@ import { publishStaticNotice } from "../static-notice-publication.mjs";
 import { publishStaticParts, publishStaticPlayer } from "../static-master-publication.mjs";
 import { loadStaticTournamentCalculation, commitStaticTournament } from "../static-tournament-publication.mjs";
 import { assertStaticPlayerAuthEnabled, readStaticPlayerAuth, changeReservedStaticPlayerAuth } from "../auth/static-player-auth-api.mjs";
-import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "../static-publication-status.mjs";
+import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "../publication/static-publication-status.mjs";
 
 /** 認証済み管理者の選手認証・大会/マスター公開・データ照会を担当します。 */
 export async function handleAdminRoutes(request, env, url, admin, token) {

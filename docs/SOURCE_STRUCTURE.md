@@ -26,3 +26,7 @@ static-worker.mjsを認証・CORS・移行ガード・エラー応答とルー�
 ## Workerの認証関連
 
 Firebase IDトークン検証、選手認証レコード・レジストリ・変更計画・トランザクション、Writer認証・資格情報・プロビジョニング、Static選手認証APIの9モジュールをauth/へ移動。各認証経路・移行CLI・旧Worker・テストの参照先を更新し、処理内容・権限・環境変数名・外部API・CLI起動パスは維持する。Cloudflare配下の相対mjs importの存在確認テストを追加し、移動時の修正漏れを検出する。
+
+## Workerの公開制御・保存基盤
+
+公開予約・排他制御（Durable Objects）・実行・状態確認・更新・エラー・配信版照合をpublication/へ、Static Assetsのカタログ・アップロード・配備APIをstorage/へ移動する。処理・公開データ・CLI起動パス・Worker入口・binding・クラス名は変更しない。

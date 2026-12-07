@@ -1,10 +1,10 @@
-import { assertGlobalPublisher, PublicationRequestError } from "../publication-errors.mjs";
+import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { loadAnalysisKeys } from "../battle-analysis-codec.mjs";
-import { verifyConfirmedStaticAssets } from "../static-asset-verification.mjs";
+import { verifyConfirmedStaticAssets } from "../publication/static-asset-verification.mjs";
 import { inspectOfficialBootstrap, registerOfficialBootstrap } from "../official-bootstrap.mjs";
 import { publishOfficialResync, readOfficialResyncReceipt, reconcileOfficialResync } from "../official-resync.mjs";
 import { MAX_RESYNC_REQUEST_BYTES } from "../official-resync-package.mjs";
-import { CoordinatorError } from "../static-publication-coordinator.mjs";
+import { CoordinatorError } from "../publication/static-publication-coordinator.mjs";
 import { respond } from "../worker-http.mjs";
 import { loadAdminKeyDocument } from "../static-admin-crypto.mjs";
 import { readStaticCodeBase, publishStaticCode, readStaticCodeReceipt, reconcileStaticCode } from "../static-code-publication.mjs";

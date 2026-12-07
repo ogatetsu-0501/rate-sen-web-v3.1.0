@@ -1,4 +1,4 @@
-import { PublicationRequestError } from "../publication-errors.mjs";
+import { PublicationRequestError } from "../publication/publication-errors.mjs";
 import { assertPlayerAuthGroups, toPlayerAuthRecord } from "./player-auth-record.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;

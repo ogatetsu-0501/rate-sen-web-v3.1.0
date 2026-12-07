@@ -1,8 +1,8 @@
-import { assertGlobalPublisher, PublicationRequestError } from "../publication-errors.mjs";
-import { callPublicationCoordinator, CoordinatorError } from "../static-publication-coordinator.mjs";
-import { createStaticCatalogVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "../static-assets-deployment.mjs";
-import { reserveStaticPublication, runStaticPublication } from "../static-publication-runner.mjs";
-import { staticDeploymentConfig } from "../static-update.mjs";
+import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
+import { callPublicationCoordinator, CoordinatorError } from "../publication/static-publication-coordinator.mjs";
+import { createStaticCatalogVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "../storage/static-assets-deployment.mjs";
+import { reserveStaticPublication, runStaticPublication } from "../publication/static-publication-runner.mjs";
+import { staticDeploymentConfig } from "../publication/static-update.mjs";
 import { sameVersion } from "../static-code-publication.mjs";
 
 export const MIGRATION_CONFIRMATION = "PUBLISH_VERIFIED_STATIC_MIGRATION";

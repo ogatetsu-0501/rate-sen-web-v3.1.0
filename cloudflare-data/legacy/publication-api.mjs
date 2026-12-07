@@ -1,5 +1,5 @@
-import { PublicationRequestError, assertGlobalPublisher } from "../publication-errors.mjs";
-export { PublicationRequestError, assertGlobalPublisher } from "../publication-errors.mjs";
+import { PublicationRequestError, assertGlobalPublisher } from "../publication/publication-errors.mjs";
+export { PublicationRequestError, assertGlobalPublisher } from "../publication/publication-errors.mjs";
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { validateRatingHistory } from "../rating-history-validation.mjs";
 import { buildPreviewPublicCatalog } from "../build-public-files.mjs";

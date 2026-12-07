@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { prepareStaticCatalog } from "../static-data-catalog.mjs";
+import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { sealAdminAsset } from "../static-admin-crypto.mjs";
 import { ADMIN_PLAYERS_PATH } from "../static-player-master.mjs";
 import { readStaticPlayerAuth, changeStaticPlayerAuth } from "../auth/static-player-auth-api.mjs";

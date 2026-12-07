@@ -1,12 +1,12 @@
-import { assertGlobalPublisher, PublicationRequestError } from "./publication-errors.mjs";
+import { assertGlobalPublisher, PublicationRequestError } from "./publication/publication-errors.mjs";
 import { readConfiguredWriterMode } from "./auth/player-auth-writer.mjs";
 import { readStaticCodeBase, sameVersion, verifyVersionUpdateSignature } from "./static-code-publication.mjs";
 import { authActivationMessage } from "./static-auth-activation-signature.mjs";
-import { readStaticCatalog, preserveStaticCatalog } from "./static-data-catalog.mjs";
-import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
-import { createStaticAuthEnableVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "./static-assets-deployment.mjs";
-import { runStaticPublication } from "./static-publication-runner.mjs";
-import { staticDeploymentConfig } from "./static-update.mjs";
+import { readStaticCatalog, preserveStaticCatalog } from "./storage/static-data-catalog.mjs";
+import { callPublicationCoordinator, CoordinatorError } from "./publication/static-publication-coordinator.mjs";
+import { createStaticAuthEnableVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "./storage/static-assets-deployment.mjs";
+import { runStaticPublication } from "./publication/static-publication-runner.mjs";
+import { staticDeploymentConfig } from "./publication/static-update.mjs";
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const DIGEST = /^[a-f0-9]{64}$/;

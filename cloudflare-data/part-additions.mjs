@@ -1,4 +1,4 @@
-import { PublicationRequestError } from "./publication-errors.mjs";
+import { PublicationRequestError } from "./publication/publication-errors.mjs";
 
 const TYPE_ID = /^[a-zA-Z0-9_-]{1,32}$/;
 const NAME_ID = /^\d{4,10}$/;

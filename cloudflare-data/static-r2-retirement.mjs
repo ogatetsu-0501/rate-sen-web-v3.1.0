@@ -1,12 +1,12 @@
-import { assertGlobalPublisher, PublicationRequestError } from "./publication-errors.mjs";
+import { assertGlobalPublisher, PublicationRequestError } from "./publication/publication-errors.mjs";
 import { inspectStaticAuthActivation } from "./static-auth-activation.mjs";
 import { loadPlayerAuthWriterToken } from "./auth/player-auth-writer.mjs";
 import { publishSignedStaticCode, sameVersion, verifyVersionUpdateSignature } from "./static-code-publication.mjs";
 import { r2RetirementMessage } from "./static-r2-retirement-signature.mjs";
 import { createStaticR2FreeCodeVersion, inspectLegacyR2Bindings, readActivePreviewVersion,
-  readActivePreviewDeployment, activatePreviewAssetVersion } from "./static-assets-deployment.mjs";
-import { verifyConfirmedStaticAssets } from "./static-asset-verification.mjs";
-import { staticDeploymentConfig } from "./static-update.mjs";
+  readActivePreviewDeployment, activatePreviewAssetVersion } from "./storage/static-assets-deployment.mjs";
+import { verifyConfirmedStaticAssets } from "./publication/static-asset-verification.mjs";
+import { staticDeploymentConfig } from "./publication/static-update.mjs";
 
 const DEFAULT_OPERATIONS = { create: createStaticR2FreeCodeVersion, active: readActivePreviewDeployment,
   activate: activatePreviewAssetVersion, readVersion: readActivePreviewVersion,

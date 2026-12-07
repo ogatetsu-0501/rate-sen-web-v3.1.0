@@ -1,10 +1,10 @@
-import { assertGlobalPublisher, PublicationRequestError } from "./publication-errors.mjs";
-import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
+import { assertGlobalPublisher, PublicationRequestError } from "./publication/publication-errors.mjs";
+import { callPublicationCoordinator, CoordinatorError } from "./publication/static-publication-coordinator.mjs";
 import { readStaticCodeBase, sameVersion, verifyVersionUpdateSignature } from "./static-code-publication.mjs";
-import { readStaticCatalog, readCatalogAsset } from "./static-data-catalog.mjs";
-import { staticDeploymentConfig } from "./static-update.mjs";
-import { runStaticPublication } from "./static-publication-runner.mjs";
-import { createStaticCatalogVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "./static-assets-deployment.mjs";
+import { readStaticCatalog, readCatalogAsset } from "./storage/static-data-catalog.mjs";
+import { staticDeploymentConfig } from "./publication/static-update.mjs";
+import { runStaticPublication } from "./publication/static-publication-runner.mjs";
+import { createStaticCatalogVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "./storage/static-assets-deployment.mjs";
 import { OFFICIAL_RESYNC_CONFIRMATION, officialResyncMessage, validResyncProof, prepareOfficialResync } from "./official-resync-package.mjs";
 
 const DEFAULT_OPERATIONS = { create: createStaticCatalogVersion, activate: activatePreviewAssetVersion, active: readActivePreviewDeployment };

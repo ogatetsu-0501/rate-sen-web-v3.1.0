@@ -1,7 +1,7 @@
-import { PublicationRequestError } from "./publication-errors.mjs";
+import { PublicationRequestError } from "./publication/publication-errors.mjs";
 import { loadStaticPlayerOriginals, assertStaticPlayerMaster } from "./static-player-master.mjs";
 import { readEditableStaticTournamentIds } from "./static-admin-read.mjs";
-import { readStaticJson } from "./static-update.mjs";
+import { readStaticJson } from "./publication/static-update.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 

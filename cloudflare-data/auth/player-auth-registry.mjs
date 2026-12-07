@@ -1,4 +1,4 @@
-import { PublicationRequestError } from "../publication-errors.mjs";
+import { PublicationRequestError } from "../publication/publication-errors.mjs";
 
 export const AUTH_REGISTRY_PATH = "system-config/player-auth-registry";
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
