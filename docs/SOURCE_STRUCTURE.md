@@ -14,3 +14,7 @@ Phase 1/2の本番照合は保留のまま、Phase 2候補ac26396を基準とす
 ## 管理画面のfeature配置
 
 partsStoreをparts、statisticsStoreをstatistics、ratingWorkspaceをrating、staticPublicationClientとcloudflarePublicationProtocolをpublishへ移動。対応するparts/ratingテストもfeatureのtestへ移動する。既存の公開・統計・レート処理は変更せず、呼び出し先と動的importだけ修正。libの汎用通信・複数機能共通の作業データ読み込みは維持する。
+
+## Workerルーティング
+
+static-worker.mjsを認証・CORS・移行ガード・エラー応答とルート選択の入口に縮小。routes/public-routes.mjs（投稿・本人スコープ・復旧）、operations-routes.mjs（署名付き運用・移行照合）、admin-routes.mjs（選手認証・公開・管理照会）へ既存分岐の本体を移動。URL、HTTP method、権限、入力上限、応答、エラー処理は維持。管理者認証は入口で行い、通常ルートが旧方式へフォールバックしない境界検査を維持する。操作ルートと選手認証ルートのURLは互いに重複しないため、選手認証判定を管理者ルートへ集約しても結果は変わらない。
