@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { buildAssetManifest, uploadPreviewAssets } from "../storage/static-assets-upload.mjs";
+import { buildAssetManifest, uploadPreviewAssets } from "../static-assets-upload.mjs";
 
 const config = { accountId: "a".repeat(32), apiToken: "mock-api-token" };
 const files = {
