@@ -66,3 +66,40 @@ test("完了済みレート形式移行APIを410で終了する", async () => {
     assert.equal(response.status, 410);
   }
 });
+
+/** 認証切替後の再移行を、外部認証・保存処理に接続する前に停止します。 */
+test("認証切替後は初回移行を拒否し、照合・復旧・通常運用経路を維持する", async () => {
+  const env = { STATIC_PLAYER_AUTH_ENABLED: "true", ALLOWED_ORIGINS: "" };
+  const blocked = [
+    ["GET", "/api/preview/static-migration/official-bootstrap"],
+    ["POST", "/api/preview/static-migration/official-bootstrap"],
+    ["POST", "/api/preview/static/official-resync"],
+    ["POST", "/api/preview/static/auth-activation"],
+  ];
+  for (const [method, path] of blocked) {
+    const guarded = new Proxy(env, { get(target, property) {
+      assert.ok(["STATIC_PLAYER_AUTH_ENABLED", "ALLOWED_ORIGINS"].includes(property));
+      return target[property];
+    } });
+    const response = await worker.fetch(new Request("https://preview.example.com" + path, { method }), guarded);
+    assert.equal(response.status, 410);
+    assert.match((await response.json()).error, /終了/);
+  }
+
+  // これらの経路は従来の認証へ進むため、未認証の要求は401になります。
+  const preserved = [
+    ["POST", "/api/preview/static-migration/verify"],
+    ["GET", "/api/preview/static/official-resync/receipt"],
+    ["POST", "/api/preview/static/official-resync/reconcile"],
+    ["GET", "/api/preview/static/auth-activation"],
+    ["GET", "/api/preview/static/r2-retirement"],
+    ["POST", "/api/preview/static/r2-retirement"],
+    ["POST", "/api/preview/static/code-update"],
+    ["POST", "/api/preview/static/writer-secret-update"],
+    ["POST", "/api/preview/static/reserve"],
+  ];
+  for (const [method, path] of preserved) {
+    const response = await worker.fetch(new Request("https://preview.example.com" + path, { method }), env);
+    assert.equal(response.status, 401, path);
+  }
+});

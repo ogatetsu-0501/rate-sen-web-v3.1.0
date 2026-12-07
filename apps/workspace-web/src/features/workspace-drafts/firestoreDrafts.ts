@@ -1,16 +1,9 @@
-import { collection, doc, getDocFromServer, runTransaction } from "firebase/firestore";
+import { doc, getDocFromServer, runTransaction } from "firebase/firestore";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase/clients";
 import { draftCleanupDecision, parseMasterDraft, resolveDraftWrite, serializeDraft } from "./draftModel";
 import type { ActiveWorkspaceDraft, DraftCleanupInput, DraftCleanupResult, DraftCollection, DraftMetadata, MasterDraftCollection, MasterDraftDocument, MasterDraftInput, StoredMasterDraft } from "./types";
 
 const ROOT = "workspace-drafts";
-
-/** ログイン中の本人の領域に限定します。 */
-export function workspaceDraftCollection(uid: string, kind: DraftCollection) {
-  const { auth, database } = getWorkspaceFirebaseClients();
-  if (!uid || auth.currentUser?.uid !== uid) throw new Error("管理者ログインを確認してください。");
-  return collection(database, ROOT, uid, kind);
-}
 
 /** 固定ドキュメントを使用し、種類をまたぐ同時保存を防ぎます。 */
 function activeDraftReference(uid: string) {

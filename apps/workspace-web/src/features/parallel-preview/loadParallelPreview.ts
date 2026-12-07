@@ -1,3 +1,4 @@
+import { readWorkspaceConnection } from "@workspace/app/workspaceConnection";
 import { loadPrivateDataKeyDocument } from "@workspace/lib/firebase/privateData";
 import { loadPublishedPartsData } from "@workspace/lib/partsStore";
 import { loadConfirmedStaticWorkspace } from "@workspace/lib/publishedWorkspace";
@@ -6,7 +7,7 @@ import type { ParallelPreviewProps, ParallelPreviewData } from "./types";
 
 /** 確定データだけ取得します。下書き・鍵生成・認証編集・公開処理には接続しません。 */
 export async function loadParallelPreview({ user, access }: ParallelPreviewProps): Promise<ParallelPreviewData> {
-  const base = import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL?.trim();
+  const { apiBaseUrl: base } = readWorkspaceConnection();
   if (!base || user.uid !== access.uid) throw new Error("管理者ログインと接続先を確認してください。");
   const token = await user.getIdToken();
   const confirmed = await loadConfirmedStaticWorkspace(base, token, loadPrivateDataKeyDocument);

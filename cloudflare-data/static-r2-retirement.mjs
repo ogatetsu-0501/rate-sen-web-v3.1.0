@@ -5,12 +5,12 @@ import { publishSignedStaticCode, sameVersion, verifyVersionUpdateSignature } fr
 import { r2RetirementMessage } from "./static-r2-retirement-signature.mjs";
 import { createStaticR2FreeCodeVersion, inspectLegacyR2Bindings, readActivePreviewVersion,
   readActivePreviewDeployment, activatePreviewAssetVersion } from "./static-assets-deployment.mjs";
-import { verifyInitialStaticMigration } from "./static-initial-publication.mjs";
+import { verifyConfirmedStaticAssets } from "./static-asset-verification.mjs";
 import { staticDeploymentConfig } from "./static-update.mjs";
 
 const DEFAULT_OPERATIONS = { create: createStaticR2FreeCodeVersion, active: readActivePreviewDeployment,
   activate: activatePreviewAssetVersion, readVersion: readActivePreviewVersion,
-  inspectAuth: inspectStaticAuthActivation, verifyAssets: verifyInitialStaticMigration, checkWriter: loadPlayerAuthWriterToken };
+  inspectAuth: inspectStaticAuthActivation, verifyAssets: verifyConfirmedStaticAssets, checkWriter: loadPlayerAuthWriterToken };
 
 async function codeDigest(version) {
   const main = version.modules?.find(module => module.name === version.main_module);

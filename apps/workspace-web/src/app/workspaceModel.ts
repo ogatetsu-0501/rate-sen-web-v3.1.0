@@ -45,15 +45,6 @@ export function createPendingFinalMatch(
   };
 }
 
-export function finalizedBundlesAscending(tournaments: TournamentBundle[]): TournamentBundle[] {
-  return tournaments
-    .filter((bundle) => !!bundle.tournament["finalized-at"])
-    .sort((left, right) => {
-      return left.tournament["held-on"].localeCompare(right.tournament["held-on"])
-        || left.tournament["created-at"].localeCompare(right.tournament["created-at"]);
-    });
-}
-
 export function replaceTournamentBundle(
   data: WorkspaceData,
   replacement: TournamentBundle,
@@ -103,7 +94,7 @@ export function placementIdsForParticipants(
   return placementPlayerIds.filter((playerId) => participantIds.includes(playerId));
 }
 
-export function playerSyncKey(player: PlayerRecord): string {
+function playerSyncKey(player: PlayerRecord): string {
   return JSON.stringify({
     "management-id": player["management-id"],
     "created-by-uid": player["created-by-uid"],

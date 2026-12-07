@@ -42,8 +42,7 @@ const legacyEndpoints = /\/api\/preview\/(?:snapshots|publications|tournament-pr
 for (const filePath of publicFiles.concat(workspaceFiles)) {
   const isSource = /\.tsx?$/.test(filePath);
   const isTest = /(?:^|[\\/])test(?:[\\/]|$)/.test(filePath) || /\.test\.tsx?$/.test(filePath);
-  const isLegacyClient = filePath === join(workspaceSource, "lib", "cloudflarePreviewPublisher.ts");
-  if (!isSource || isTest || isLegacyClient) continue;
+  if (!isSource || isTest) continue;
   const content = await readFile(filePath, "utf8");
   if (content.includes("cloudflarePreviewPublisher") || legacyEndpoints.test(content)) {
     throw new Error("通常画面から旧R2 APIが参照されています: " + basename(filePath));

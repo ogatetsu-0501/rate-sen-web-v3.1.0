@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { requiredPublicationDomains, assertPublicationDomains } from "../publication-domain-policy.mjs";
-import { planDomainLock } from "../publication-domain-locks.mjs";
+import { requiredPublicationDomains, assertPublicationDomains } from "../legacy/publication-domain-policy.mjs";
+import { planDomainLock } from "../legacy/publication-domain-locks.mjs";
 
 // 表示変更と計算に影響する変更を分離します。
 test("publication dependencies distinguish independent and dependent operations", () => {

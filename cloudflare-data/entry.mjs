@@ -1,3 +1,3 @@
-// 検証用Workerの入口。共通計算の接続はここで行います。
-export { default } from "./worker.mjs";
+// 旧R2用の互換入口。通常運用のビルドにはstatic-entry.mjsを使用してください。
+export { default } from "./legacy/worker.mjs";
 export { PublicationCoordinator } from "./static-publication-coordinator.mjs";

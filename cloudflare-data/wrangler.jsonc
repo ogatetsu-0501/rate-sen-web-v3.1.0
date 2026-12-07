@@ -1,5 +1,5 @@
 {
-  // 公開中のData Workerとは別名を使い、Firebase Hosting本番を変更しません。
+  // 旧R2移行用の履歴設定。通常運用と同じWorker名を持つため直接deployは禁止。
   "name": "beyrate-data-preview",
   "main": "./entry.mjs",
   // WorkerはJavaScript（.mjs）のみで構成するため、tsconfigの明示指定は不要です。

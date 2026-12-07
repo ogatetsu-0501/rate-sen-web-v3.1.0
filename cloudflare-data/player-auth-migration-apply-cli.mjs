@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { parsePlayerAuthMigrationArgs, loadVerifiedStaticPlayers, loadMigrationAuthUsers,
   withMigrationFirebase, readMigrationSource } from "./player-auth-migration-cli.mjs";
 import { saveMigrationBackup, readBackupKey } from "./player-auth-migration-backup.mjs";
-import { applyPlayerAuthMigration, MIGRATION_CONFIRMATION } from "./player-auth-migration-apply.mjs";
+import { applyPlayerAuthMigration, MIGRATION_CONFIRMATION } from "./migration/player-auth-migration-apply.mjs";
 
 const USAGE = "Usage: node player-auth-migration-apply-cli.mjs <static-dir> <revision> <catalog-digest> <admin-keys-json> <service-account-json> <firebase-admin-installed-dir> <source-digest> <target-digest> <writer-uid> <backup-path> <backup-key-file> REPLACE_VERIFIED_PLAYER_AUTH_RECORDS";
 

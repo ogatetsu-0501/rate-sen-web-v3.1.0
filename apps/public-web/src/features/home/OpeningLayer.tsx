@@ -57,4 +57,3 @@ export const OpeningLayer = forwardRef<HTMLDivElement, OpeningLayerProps>(
   },
 );
 
-export const OPENING_LAYER_PATHS = Object.values(LAYER_PATHS);

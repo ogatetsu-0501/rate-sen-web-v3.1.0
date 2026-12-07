@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PublicationCoordinator, callPublicationCoordinator, transitionPublication } from "../static-publication-coordinator.mjs";
 import { reserveStaticPublication, runStaticPublication, reconcileStaticPublication } from "../static-publication-runner.mjs";
-import { MIGRATION_CONFIRMATION, publishInitialStaticMigration, verifyInitialStaticMigration } from "../static-initial-publication.mjs";
+import { MIGRATION_CONFIRMATION, publishInitialStaticMigration } from "../legacy/static-initial-publication.mjs";
+import { verifyConfirmedStaticAssets } from "../static-asset-verification.mjs";
 import { prepareStaticCatalog } from "../static-data-catalog.mjs";
 import { reserveStaticDraft } from "../static-publication-status.mjs";
 import { readStaticCodeBase, publishStaticCode, codeUpdateMessage, readStaticCodeReceipt, reconcileStaticCode } from "../static-code-publication.mjs";
@@ -197,9 +198,9 @@ test("初回配信は凍結・承認・移行元ハッシュ・基準配信版�
   assert.equal(result.status, "published");
   assert.equal(creates(), 1);
   assert.equal(verifies(), 1);
-  assert.equal((await verifyInitialStaticMigration(env, admin, 8, operations)).status, "verified");
+  assert.equal((await verifyConfirmedStaticAssets(env, admin, 8, operations)).status, "verified");
   assets.set("/data/players.json", '{"players":["changed"]}');
-  await assert.rejects(() => verifyInitialStaticMigration(env, admin, 8, operations), /一致/);
+  await assert.rejects(() => verifyConfirmedStaticAssets(env, admin, 8, operations), /一致/);
   await assert.rejects(() => publishInitialStaticMigration(env, admin, input, load, operations), { status: 409 });
   assert.equal(creates(), 1);
 });
@@ -225,7 +226,7 @@ test("初回配信応答喪失時は通常更新と同様に照合だけで復�
   const confirmed = await reconcileStaticPublication(env.PUBLICATION_COORDINATOR, {}, operations);
   assert.equal(confirmed.revision, 8);
   assert.equal(creates(), 1);
-  assert.equal((await verifyInitialStaticMigration(env, admin, 8, operations)).status, "verified");
+  assert.equal((await verifyConfirmedStaticAssets(env, admin, 8, operations)).status, "verified");
 });
 
 

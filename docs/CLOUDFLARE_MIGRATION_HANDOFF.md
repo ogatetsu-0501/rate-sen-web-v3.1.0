@@ -1,5 +1,7 @@
 # BEYRate Cloudflare移行 — 唯一の作業引き継ぎ資料
 
+> **旧移行フェーズの作業履歴です。** 以下の「次の作業」や配備指示は現在の作業指示ではありません。通常運用の手順は [Data Worker README](../cloudflare-data/README.md)、品質改善は [親Issue #25](https://github.com/ogatetsu-0501/rate-sen-web-v3.1.0/issues/25) と [品質基準](PRODUCT_QUALITY_BASELINE.md) を参照してください。特に旧Wrangler直接deployを実行しないこと。
+
 > **運用ルール**：このファイルを毎回上書き更新する。チャット末尾に長大な引き継ぎコードブロックを作らない。最新のGitHubコードとCIを必ず確認する。最新確認は2026-11-25。
 
 ## 目的・採用理由

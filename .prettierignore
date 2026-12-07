@@ -5,4 +5,6 @@ coverage/
 quality-reports/
 package-lock.json
 cloudflare-data/assets/
+# 公開済みJSONのバイト列はハッシュ照合の対象になり得るため変更しない。
+apps/*/public/data/
 **/fixtures/

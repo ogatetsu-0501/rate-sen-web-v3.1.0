@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planPlayerAuthMigration } from "../player-auth-migration.mjs";
-import { finishPlayerAuthMigration } from "../player-auth-migration-finish.mjs";
+import { planPlayerAuthMigration } from "../migration/player-auth-migration.mjs";
+import { finishPlayerAuthMigration } from "../migration/player-auth-migration-finish.mjs";
 import { parseFinishArguments } from "../player-auth-migration-finish-cli.mjs";
 
 const confirmations = { verify: "VERIFY_PENDING_PLAYER_AUTH", activate: "ACTIVATE_VERIFIED_PLAYER_AUTH",

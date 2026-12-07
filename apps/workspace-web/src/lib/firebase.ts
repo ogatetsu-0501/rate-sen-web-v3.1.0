@@ -1,6 +1,5 @@
 export { getWorkspaceFirebaseClients } from "./firebase/clients";
 export {
-  hasWorkspaceAccess,
   loadWorkspaceAccess,
   observeWorkspaceUser,
   signInWorkspace,

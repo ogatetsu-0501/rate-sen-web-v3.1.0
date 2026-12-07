@@ -1,0 +1,90 @@
+# 旧方式・移行処理の整理（Issue #27）
+
+## 判定の前提
+
+Phase 1の品質改善ブランチから分岐した候補。稼働中のシステムや本番設定は変更しない。実配信版・端末の変更・公開データの退避は未照合のため、復旧・データ保全に関係する実装や公開APIを一律に削除しない。
+
+## 依存を確認した対象
+
+| 対象 | 現状 | 方針 |
+| --- | --- | --- |
+| workspaceのcloudflarePreviewPublisher.ts | 旧R2専用クライアント。既存のソース境界チェックで通常画面からの参照を禁止している。専用テストが存在する | src外のlegacyへ隔離。テストを保持し、通常画面からの参照禁止を維持 |
+| cloudflarePublicationProtocol.ts | 新しいstaticPublicationClientが利用する共通通信検証 | 維持 |
+| hostingPublisher.ts | useWorkspaceControllerから呼ばれる旧Hosting公開経路 | 未使用と断定しない。旧画面の運用終了と接続設定を確認してから整理 |
+| useWorkspaceController.ts / WorkspaceShell.tsx | hasPreview有無による旧方式と現行方式の分岐 | 通常運用がStatic Assetsに固定されたことを確認後、旧経路の撤去へ進む |
+| features/parallel-preview | 認証移行前の読取専用モード。誤設定時に編集を開始させない役割も持つ | フェイルクローズ要件を確認してから整理 |
+| cloudflare-data/entry.mjs / worker.mjs / R2公開群 | 旧R2の入口。通常運用のstatic-entry.mjsからの参照を禁止するテストが存在する | 依存・運用CLI・復旧経路を確認して隔離候補とする |
+| /api/preview/static-migration/verify | static-code-cli、static-backup-cli等の全静的JSON照合に使う | **維持必須**。名前が移行用でも撤去しない |
+| official-bootstrap / official-resync / auth-activation / r2-retirement | 準備・移行・保守のAPIが現行static-workerに残る | 状態・復旧・CLI依存を個別確認して撤去/維持を判定 |
+| static-code-cli / static-backup-cli / writer-secret-update | 現行のコード更新・全データ退避・認証Writer更新 | 維持 |
+| Firebase Auth / Firestore下書き / 認証原本 | 現行システムの依存 | 維持 |
+
+## 初回の変更
+
+- 旧R2クライアントを `apps/workspace-web/legacy/cloudflarePreviewPublisher.ts` に移動。
+- 対応テストも `legacy/test/` に移動。通常のVitest・型チェック対象に残す。
+- `verify-source-boundaries.mjs` から旧クライアントの例外扱いを削除し、旧APIの再接続禁止を維持。
+- dependency-cruiserに通常画面からlegacyへの禁止規則を追加。
+- API名、型、公開処理、既存の動作、データ形式は変更しない。
+
+実配信・旧経路の停止状況を確認する前に、Hosting公開経路・本番Workerルート・認証・復旧手順は削除しない。旧移行スクリプトは通常運用依存の確認後に別途隔離する。
+
+## 静的解析で確定した不要コードの整理
+
+Phase 1のCIで検出された未使用importを6ファイルのうち該当5ファイルから除去。GuestLeagueSheetの未使用propsは分割代入からのみ除去し、呼び出し側との型互換性は維持。大会作成用の内部関数updateCreateFormatは、既に人数と形式からリーグ数を自動決定しており、未使用だったリーグ数引数を削除して3呼び出し箇所を合わせた。編集用関数のリーグ数引数は使用中のため維持する。公開済みJSONはPrettier対象から除外。validatePlayerの外部公開引数と、Knipが検出したexportは使用箇所を確認してから別途整理する。
+
+## 第2段階：現行照合と初回移行の分離
+
+- `verifyConfirmedStaticAssets` を `static-asset-verification.mjs` へ抽出。実際の配信版・全静的JSON・排他予約の照合を維持し、内部関数名だけ現行用途に合わせる。
+- 通常Worker、R2接続解除処理を新しい照合モジュールへ接続。外部APIパス、入力、応答、権限、検証処理は維持する。通常Workerの依存境界テストで初回移行実装への依存を禁止する。
+- 認証切替済みフラグがtrueの環境では、初回登録のGET/POSTと再同期・認証有効化のPOSTを認証前に410で停止する。移行前の動作は維持。状態照合・receipt/reconcile・R2解除・通常更新は停止しない。これは再移行が不要な状態をコードで限定した防御であり、旧処理全体の削除は運用照合後に行う。
+- validatePlayerの未使用選手一覧引数を削除。入力単体を検証する仕様は変更せず、共有ログインIDを双方の入力で許可するテストに更新。
+- cloudflare-data/README.mdの旧直接deploy手順を現行のdry-run・署名付き更新・照合手順に置換。旧説明はGit履歴から参照できる。
+
+## 旧Workerの入口の隔離
+
+旧R2 Workerの実装と初回R2→Static Assets配信処理を `cloudflare-data/legacy/` に移動した。旧設定・CLI入口のパスは維持し、参照先だけ更新する。通常Workerからlegacyディレクトリを読み込まないよう境界テストを強化する。旧R2のストレージ・公開系モジュールには保守CLI等の依存が残るため、後続で参照先を確認して再編する。
+
+Knipで検出され、ソース内で参照がないことを確認した `finalizedBundlesAscending` を削除。 `playerSyncKey` と `findTournamentDraft` は同一ファイル内の処理で利用しているため、実装を残してexportだけ除去する。
+
+## 現行README・接続設定の整理
+
+旧Firebase Hostingを現行として説明していたルートREADMEをCloudflareの運用候補・開発/検証・データ保全の手順へ更新。旧説明は履歴SHAへのリンクで保持する。 .env.exampleは現行共通、Cloudflare、旧互換キーに分類し、キー一覧と初期値が変わっていないことを確認。実環境の変数・Secret・設定値は変更しない。
+
+## 旧R2の大会・マスター公開の隔離
+
+旧R2のscoped-publication、scoped-tournament-publication、scoped-parts-publication、scoped-player-publication、scoped-notice-publication、tournament-proposals、master-publication-receiptをlegacyへ移動。旧Workerおよび既存のテストからの参照先だけ更新した。現行Static Assets版が使うtournament-commit-validation、tournament-proposal-validation、part-additions、notice-update、statistics-deltaは共通ロジックとして残す。API・データ形式・計算・公開権限を変えず、旧運用の回帰テストも維持する。
+
+旧R2の公開予約、系統別ロック、公開系統ポリシー、デプロイ処理もlegacyに隔離。旧方式のロック・権限・回帰テストは維持。通常運用のDurable Objects・static-publication-runner・static-publication-statusは変更しない。
+
+旧R2詳細対戦保存・移行処理をlegacyへ隔離。暗号化・復号・バリデーションは共通battle-analysis-codecを直接参照する。正式移行CLIの起動パスと既存のバックアップ読み取りは維持する。
+
+Knipの指摘と各定義の参照を確認し、未参照のOPENING_LAYER_PATHS（派生配列）と不要なPSEUDO_EMAIL_DOMAIN再exportを削除、8件の同一ファイル内でのみ使用する定数・関数を非exportへ変更した。実装・値・テストの期待値は維持。旧詳細対戦処理の権限・エラー型は共通publication-errorsを直接参照するよう変更した。
+
+旧R2移行のデータ変換とストレージ読み取りを分離。正式Firebase移行CLIと旧R2移行で共有するbuildStaticMigrationChangesはstatic-migration-changes.mjsに残し、R2の確定候補・ロック・原本を読むprepareR2StaticMigrationのみlegacyへ移動。レート・統計・暗号化・照合の処理本体は維持する。
+
+旧R2保存基盤（publication-api/store/candidate-storage、rating-history、initial-staged-source、migrate-tournament-snapshots）6モジュールをlegacyへ移動。Cloudflare配下の162 mjsファイルを対象に移動前の相対参照を調査し、旧Worker・保守CLI・テストを更新した。レート履歴の純粋な検証関数はrating-history-validationを直接参照し、R2読み取りと分離。保守CLIの起動パスは変更しない。
+
+## 直接デプロイの誤操作防止
+
+旧npm deploy:hostingを実配備なしのエラー終了へ変更し、Workerの固定dry-runコマンドbuild:workerを追加。任意オプションの転送・既存出力への上書きを拒否し、Cloudflare資格情報を子プロセスへ渡さない。モックnpmで検証する。通常運用の署名付きplan/apply/verifyは変更しない。外部CLIの直接起動そのものはリポジトリから制限できないため、実配備権限の分離は別途運用確認する。
+
+Cloudflare専用CIに固定dry-runで実バンドルを生成する工程を追加。CIには本番資格情報を渡さず、コード更新APIや実配備は実行しない。
+
+## 管理画面の新旧接続・Hosting公開分離
+
+管理画面の接続判定をapp/workspaceConnection.tsへ集約し、旧Hosting・閲覧専用・Static Assets編集の3モードを明示。従来の正常な設定値の挙動は維持し、空白だけのAPI設定は閲覧専用にして誤った旧Hosting編集開始を防ぐ。旧Hosting公開の共通工程をfeatures/legacy-hostingに抽出、OAuth・公開処理は旧経路でだけ動的にロード。現行接続が設定されている場合には旧Hosting書き込み・OAuthを拒否する。互換モード自体は実配信照合まで残す。
+
+## 初回移行専用のローカル処理
+
+正式移行CLIが旧R2へのステージ保存CLIから検証関数を読み込んでいたため、共通の検証・選手マスター突合・復号処理をmigration/verify-initial-migration.mjsへ抽出。初回変換、公開元照合、旧レート履歴変換をmigration/へ移動。旧R2へのステージ保存だけlegacy/へ移動。CLIの起動パスと引数、原本照合条件、暗号化、エラーを維持し、通常Workerからmigration/への依存も禁止する。初回移行用の名称でも現行バックアップやコード更新で使用するinitial-migration-authは維持する。
+
+## 旧公開・統計画面の整理
+
+WorkspaceShellでは旧Hostingモードに限り独立公開画面と手動統計画面を表示していることを確認。旧公開画面内の到達不能なCloudflare公開分岐を削除し、HostingPublishViewとStatisticsAdminViewをlegacy-hostingへ集約。旧公開画面でしか参照していない汎用再試行ハンドラーを削除し、現行の大会固定申請再試行・マスター再試行・状態照合は維持する。旧画面のテストを実際の旧モードでの操作・現行モードでの非表示検証へ変更する。現行の大会保存・公開・復旧ガードはWorkspaceShellの既存テストで維持する。
+
+静的解析の候補から、旧権限判定の薄い未参照ラッパー2件、旧下書きコレクション参照生成関数1件を削除。実際に使用する認可・固定ドキュメント参照は維持する。内部利用関数4件を非export化し、旧クライアントの不要な再export2件を削除。Knip結果はCIログにも全件残す。
+
+認証原本の初回移行計画・適用・完了/復元ロジックをmigration/へ移動。CLI起動パスと確認文字列、暗号化バックアップ、復元手順は維持する。現行認証Writer、認証レコード検証、署名付き認証設定変更、汎用暗号化バックアップは残す。
+
+Knipで未使用と判定された旧ブラウザ直書きのcommitPlayerMasterDraftと専用引数型を削除。現行controllerはpublishStaticMasterでWorkerへ確定要求を送り、Worker側でpublishStaticPlayerを実行することを確認。旧Hosting互換のapplyPlayersToFirebase、既存の検証・認証・下書き・復旧処理は維持する。

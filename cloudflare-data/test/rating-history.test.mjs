@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { validateRatingHistory, loadPublishedRatingHistory } from "../rating-history.mjs";
+import { validateRatingHistory, loadPublishedRatingHistory } from "../legacy/rating-history.mjs";
 import { selectStates } from "../tournament-commit-validation.mjs";
-import { convertLegacyRatingHistory } from "../legacy-rating-migration.mjs";
+import { convertLegacyRatingHistory } from "../migration/legacy-rating-migration.mjs";
 
 /** 大会と計算済みチェックポイントが同じイベントを示すか検証します。 */
 const tournament = {

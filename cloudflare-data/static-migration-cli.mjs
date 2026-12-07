@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readMigrationCredentials, signInMigrationAdmin } from "./initial-migration-auth.mjs";
 import { requestVersionUpdate } from "./static-code-cli.mjs";
-import { MIGRATION_CONFIRMATION } from "./static-initial-publication.mjs";
+import { MIGRATION_CONFIRMATION } from "./legacy/static-initial-publication.mjs";
 
 const PATH = "/static-migration";
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;

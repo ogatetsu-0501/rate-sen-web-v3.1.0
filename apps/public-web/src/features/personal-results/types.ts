@@ -1,5 +1,5 @@
 import type { User } from "firebase/auth";
-import type { AccountRecord, BeyDefinition } from "@shared/types";
+import type { AccountRecord } from "@shared/types";
 import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
 import type {
   DerivedRankingEntry,

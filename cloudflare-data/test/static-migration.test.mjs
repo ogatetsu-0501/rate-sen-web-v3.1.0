@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { buildTournamentAsset } from "../build-public-files.mjs";
-import { buildStaticMigrationChanges, prepareR2StaticMigration } from "../static-migration.mjs";
+import { buildStaticMigrationChanges } from "../static-migration-changes.mjs";
+import { prepareR2StaticMigration } from "../legacy/static-migration.mjs";
 import { readStaticAdminTournament } from "../static-admin-read.mjs";
 import { openAdminAsset } from "../static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "../static-data-catalog.mjs";
 import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
-import { ratingHistoryEventKeys } from "../rating-history.mjs";
+import { ratingHistoryEventKeys } from "../rating-history-validation.mjs";
 import { toTournamentSnapshot } from "../validate.mjs";
 import { collectInitialStagedSource } from "../initial-staged-backup-cli.mjs";
 

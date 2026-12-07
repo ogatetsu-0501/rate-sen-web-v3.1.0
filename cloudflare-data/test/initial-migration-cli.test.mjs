@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildMigrationMasters } from "../initial-migration-cli.mjs";
+import { buildMigrationMasters } from "../migration/verify-initial-migration.mjs";
 
 // Firestoreから取得する最小限の選手属性を模擬します。
 const players = { players: [

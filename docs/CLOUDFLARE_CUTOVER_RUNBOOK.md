@@ -1,5 +1,7 @@
 # BEYRate Cloudflare切替手順（実行前レビュー用）
 
+> **移行時の履歴・初回導入用手順です。** 現行運用のコード更新には [Data Workerの通常運用手順](../cloudflare-data/README.md) と [品質・データ保全基準](PRODUCT_QUALITY_BASELINE.md) を使用してください。以下の初回配備・旧経路停止・認証移行を再実行しないこと。再実行が必要な障害時は確定状態を照合して別途承認を得ます。
+
 ## 最新方針：正式Firebase版から直接移行
 
 大会用R2に存在する revision 1 / staged は過去の試験候補であり、正本ではない。以下の旧R2初回配備・移行手順は今回使用しない。正式Firebase Hostingの公開済み月別JSON・レート/統計とFirestore選手原本を使い、ローカルでStatic Assets revision 1を生成する。詳細対戦だけはFirestoreと旧R2アーカイブを照合する。R2大会候補は変更・削除しない。

@@ -1,4 +1,4 @@
-import { buildStaticMigrationChanges } from "./static-migration.mjs";
+import { buildStaticMigrationChanges } from "./static-migration-changes.mjs";
 import { buildStaticDisplayPlayerMaster, ADMIN_PLAYERS_PATH, toStaticDisplayPlayer } from "./static-player-master.mjs";
 import { buildStaticBattleChanges } from "./static-battle-analysis.mjs";
 import { decodeAnalysisBatch } from "./battle-analysis-codec.mjs";

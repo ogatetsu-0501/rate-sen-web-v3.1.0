@@ -5,6 +5,10 @@ on:
   pull_request:
     paths:
       - "cloudflare-data/**"
+      - "scripts/build-worker.mjs"
+      - "scripts/reject-direct-deploy.mjs"
+      - "scripts/test/deployment-guard.test.mjs"
+      - "package.json"
       - ".github/workflows/validate-cloudflare-data-preview.yml"
 
 permissions:
@@ -17,6 +21,8 @@ jobs:
       # PRに含まれるコードだけを取得します。
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # Workersと同じWeb Cryptoを持つNode 22を使用します。
       - name: Set up Node.js
@@ -33,3 +39,7 @@ jobs:
         env:
           BEYRATE_PUBLICATION_BENCHMARK: "1"
         run: node --test --test-name-pattern="公開処理の負荷計測" cloudflare-data/test/scoped-tournament-publication.test.mjs
+
+      # 実際のWranglerでも配備せずバンドルを生成できることを検証します。
+      - name: Build Worker bundle without deployment
+        run: npm run build:worker -- "$RUNNER_TEMP/beyrate-worker-bundle"

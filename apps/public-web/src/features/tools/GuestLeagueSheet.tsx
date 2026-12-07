@@ -17,8 +17,6 @@ function matchupKey(player1Id: string, player2Id: string): string {
 
 /** 公開ツール専用の空欄表です。参加者はA/B/C…表記とし、順位決定優先番号は表示しません。 */
 export function GuestLeagueSheet({
-  title,
-  heldOn,
   participantIds,
   matches,
 }: GuestLeagueSheetProps) {

@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { readStaticCatalog, readCatalogAsset } from "./static-data-catalog.mjs";
 import { loadStaticPlayerOriginals, assertStaticPlayerMaster } from "./static-player-master.mjs";
 import { openAdminAsset } from "./static-admin-crypto.mjs";
-import { planPlayerAuthMigration } from "./player-auth-migration.mjs";
+import { planPlayerAuthMigration } from "./migration/player-auth-migration.mjs";
 
 const PROJECT_ID = "beyrate-prod";
 const STATE_PATH = "/data/admin/publication-state.json";
