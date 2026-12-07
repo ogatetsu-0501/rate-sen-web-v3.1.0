@@ -1,5 +1,5 @@
 import { decryptJson } from "@shared/crypto";
-import { loadStaticEditableTournaments, loadStaticPublicationStatus } from "./staticPublicationClient";
+import { loadStaticEditableTournaments, loadStaticPublicationStatus } from "@workspace/features/publish/staticPublicationClient";
 import type {
   MatchRecord,
   MonthlyTournamentData,

@@ -1,8 +1,8 @@
 import { readWorkspaceConnection } from "@workspace/app/workspaceConnection";
 import { loadPrivateDataKeyDocument } from "@workspace/lib/firebase/privateData";
-import { loadPublishedPartsData } from "@workspace/lib/partsStore";
+import { loadPublishedPartsData } from "@workspace/features/parts/partsStore";
 import { loadConfirmedStaticWorkspace } from "@workspace/lib/publishedWorkspace";
-import { loadStaticPlayers, loadStaticPublicationStatus, loadStaticRatingHistory } from "@workspace/lib/staticPublicationClient";
+import { loadStaticPlayers, loadStaticPublicationStatus, loadStaticRatingHistory } from "@workspace/features/publish/staticPublicationClient";
 import type { ParallelPreviewProps, ParallelPreviewData } from "./types";
 
 /** 確定データだけ取得します。下書き・鍵生成・認証編集・公開処理には接続しません。 */

@@ -27,7 +27,7 @@ async function calculateWithoutWorker(
     return { type: "publication-assets-built", data: await buildPublicationAssets(request.data) };
   }
   if (request.type === "recalculate-workspace") {
-    const { recalculateWorkspaceData } = await import("./ratingWorkspace");
+    const { recalculateWorkspaceData } = await import("@workspace/features/rating/ratingWorkspace");
     return { type: "workspace-recalculated", data: recalculateWorkspaceData(request.data) };
   }
   if (request.type === "build-browser-statistics") {

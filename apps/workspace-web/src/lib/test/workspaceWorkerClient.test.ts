@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PartsData } from "@shared/types";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
-import { recalculateWorkspaceData } from "../ratingWorkspace";
+import { recalculateWorkspaceData } from "@workspace/features/rating/ratingWorkspace";
 import {
   buildPublicationAssetsInWorker,
   calculateRatingFallbackInWorker,

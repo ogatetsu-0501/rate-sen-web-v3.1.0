@@ -10,3 +10,7 @@
 - 移動時は参照先、ビルド、テスト、境界検査を確認し、意味のない階層を作らない。
 
 Phase 1/2の本番照合は保留のまま、Phase 2候補ac26396を基準とする非破壊的再編を先行する。マージ・本番配備・データ変更は行わない。
+
+## 管理画面のfeature配置
+
+partsStoreをparts、statisticsStoreをstatistics、ratingWorkspaceをrating、staticPublicationClientとcloudflarePublicationProtocolをpublishへ移動。対応するparts/ratingテストもfeatureのtestへ移動する。既存の公開・統計・レート処理は変更せず、呼び出し先と動的importだけ修正。libの汎用通信・複数機能共通の作業データ読み込みは維持する。
