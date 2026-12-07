@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { planStaticMigration, applyStaticMigration } from "../static-migration-cli.mjs";
-import { MIGRATION_CONFIRMATION } from "../static-initial-publication.mjs";
+import { MIGRATION_CONFIRMATION } from "../legacy/static-initial-publication.mjs";
 
 function setup() {
   const value = { status: "dry-run", revision: 7, "target-revision": 8,
