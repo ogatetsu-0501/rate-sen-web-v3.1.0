@@ -9,7 +9,6 @@ import type {
   PartsData,
   PendingLoginCredential,
   PlayerRecord,
-  RatingState,
   RatingStateDocument,
   StatisticsTopNSettings,
   TournamentBeyEntries,
@@ -29,6 +28,7 @@ import {
   loadCommittedPlayers,
 } from "@workspace/lib/firebase";
 import { readWorkspaceConnection } from "./workspaceConnection";
+import { useWorkspaceRatingFallback } from "@workspace/features/rating/useWorkspaceRatingFallback";
 import { loadStaticPublicationStatus, loadStaticRatingHistory, loadStaticTournamentCalculation,
   commitStaticTournament, publishStaticMaster, reconcileStaticPublication, reserveStaticDraft,
   releaseStaticReservation, loadStaticPlayers } from "@workspace/features/publish/staticPublicationClient";
@@ -52,7 +52,6 @@ import {
   loadPublishedWorkspaceData,
 } from "@workspace/lib/publishedWorkspace";
 import {
-  calculateRatingFallbackInWorker,
   generateStatisticsInWorker,
   recalculateWorkspaceInWorker,
 } from "@workspace/lib/workspaceWorkerClient";
@@ -397,31 +396,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     });
   }, [data, isLoading, loadState, access.uid]);
 
-  // 読み込み直後にレート状態が未作成の場合だけ、Workerで暫定値を計算します。
-  // 入力が切り替わったら古い計算を中断して結果の混入を防ぎます。
-  const [fallbackRatingStates, setFallbackRatingStates] = useState<Record<string, RatingState>>({});
-  useEffect(() => {
-    const isDataReady = loadState === "ready" || loadState === "empty";
-    if (!isDataReady || data["rating-state"]) {
-      setFallbackRatingStates({});
-      return;
-    }
-    const controller = new AbortController();
-    void calculateRatingFallbackInWorker(
-      data.players, data.tournaments, controller.signal,
-    ).then((states) => {
-      if (!controller.signal.aborted) {
-        setFallbackRatingStates(states);
-      }
-    }).catch((caughtError) => {
-      if (!controller.signal.aborted) {
-        setError(caughtError instanceof Error ? caughtError.message : "暫定レートを計算できませんでした。");
-      }
-    });
-    return () => controller.abort();
-  }, [data.players, data.tournaments, data["rating-state"], loadState]);
-  const currentRatingStates: Record<string, RatingState> =
-    data["rating-state"]?.players ?? fallbackRatingStates;
+  const currentRatingStates = useWorkspaceRatingFallback(data, loadState, setError);
 
   const usedPartIds = useMemo(() => {
     const ids = new Set<string>();
