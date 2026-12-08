@@ -174,6 +174,26 @@ function fetchPublicDocument<T>(path: string, label: string, isValid: (value: un
   });
 }
 
+function hasEncryptedPayload(value: unknown): boolean {
+  return isRecord(value) && typeof value["key-id"] === "string"
+    && typeof value.iv === "string" && typeof value.ciphertext === "string";
+}
+
+function hasPublicTournamentAsset(
+  asset: unknown, index: PublicTournamentIndexEntry,
+): asset is PublicTournamentAssetV2 {
+  if (!isRecord(asset)) return false;
+  const entry = asset["public-data"];
+  return asset.version === 2
+    && asset["tournament-id"] === index["tournament-id"]
+    && asset["held-on"] === index["held-on"]
+    && typeof asset.revision === "number" && Number.isSafeInteger(asset.revision)
+    && isRecord(entry) && entry["held-on"] === index["held-on"]
+    && isStringList(entry["participant-ids"])
+    && Array.isArray(entry.matches) && Array.isArray(entry.ratings)
+    && hasEncryptedPayload(asset["private-data"]);
+}
+
 export function readPublicDataCache(): PublicDataCache | null {
   try {
     const serialized = localStorage.getItem(CACHE_KEY);
@@ -229,13 +249,8 @@ export function loadTournamentAssetV2(index: PublicTournamentIndexEntry): Promis
   if (cached) {
     return cached;
   }
-  const request = fetchJson<PublicTournamentAssetV2>(path).then((asset) => {
-    const isValidAsset = asset.version === 2
-      && asset["tournament-id"] === index["tournament-id"]
-      && asset["held-on"] === index["held-on"]
-      && !!asset["public-data"]
-      && !!asset["private-data"];
-    if (!isValidAsset) {
+  const request = fetchJson<unknown>(path).then((asset) => {
+    if (!hasPublicTournamentAsset(asset, index)) {
       throw new Error("公開大会JSONと一覧の内容が一致しません。");
     }
     return asset;
