@@ -19,7 +19,6 @@ import {
   availablePreliminaryLeagueCounts,
   availablePreliminaryMatchCountsForLeagueSize,
   preliminaryAssignmentRatingStates,
-  seedTournamentPlayers,
   validateTournament,
 } from "@core/index";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
@@ -32,6 +31,7 @@ import { TournamentTransferGuide } from "./TournamentTransferGuide";
 import { TournamentList } from "./TournamentList";
 import { createPreliminaryMatches } from "./tournamentEditingModel";
 import { buildTournamentCreationRecord } from "./tournamentCreationModel";
+import { buildTournamentUpdateSubmission, prepareTournamentUpdate } from "./tournamentUpdateModel";
 import {
   buildBlankLeagueTemplates,
   createEmptyGroupAssignments,
@@ -42,7 +42,6 @@ import { useTournamentEditDraft } from "./useTournamentEditDraft";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import {
   TOURNAMENT_FORMAT_LABELS,
-  configuredFinalsAdvanceCounts,
   defaultMatchCountsByLeagueSize,
   formatCapacityPreview,
   matchCountForSize,
@@ -491,124 +490,21 @@ export function TournamentsView({
       return;
     }
     setError("");
-
-    const placementPlayerIds = editPlacements.filter((playerId) => !!playerId);
-    const hasDuplicatePlacement = new Set(placementPlayerIds).size !== placementPlayerIds.length;
-    if (hasDuplicatePlacement) {
-      setError("ベスト4に同じ選手を複数指定できません。");
-      return;
-    }
-    const hasOutsidePlacement = placementPlayerIds.some((playerId) => {
-      return !editParticipantIds.includes(playerId);
+    const prepared = prepareTournamentUpdate({
+      currentTournament: editBundle.tournament, editTournamentId, editName, editHeldOn, editParticipantIds,
+      editTournamentFormat, editTournamentSeedPlayerIds, editLeagueCount, editMatchCount,
+      editMatchCountsByLeagueSize, editGroupAssignments, editFinalsMode, editFinalsCounts,
+      editFinalsThirdPlaceMatch, editCollectBeyData, editGrantsNextPlacementRatingProtection,
+      editPlacements, editAssignedPlayerIds, ratingStates,
+      previousTournaments: tournaments.map((bundle) => bundle.tournament),
     });
-    if (hasOutsidePlacement) {
-      setError("ベスト4は大会参加者から選択してください。");
+    if ("error" in prepared) {
+      setError(prepared.error);
       return;
     }
-
-    const uniqueEditAssignedPlayerIds = new Set(editAssignedPlayerIds);
-    const hasIncompleteEditAssignments = editHasPreliminary && (
-      editAssignedPlayerIds.length !== editParticipantIds.length
-      || uniqueEditAssignedPlayerIds.size !== editParticipantIds.length
-      || editParticipantIds.some((playerId) => !uniqueEditAssignedPlayerIds.has(playerId))
-    );
-    if (hasIncompleteEditAssignments) {
-      setError("参加者をA/B/C…の全ての枠へ1人ずつ配置してください。");
-      return;
-    }
-
-    const oldParticipantKey = [...editBundle.tournament["participant-ids"]].sort().join(":");
-    const nextParticipantKey = [...editParticipantIds].sort().join(":");
-    const participantsChanged = oldParticipantKey !== nextParticipantKey;
-    const currentTournamentFormat = editBundle.tournament["tournament-format"] ?? "league-and-tournament";
-    const formatChanged = currentTournamentFormat !== editTournamentFormat;
-    const dateChanged = editBundle.tournament["held-on"] !== editHeldOn;
-
-    const nextFinalsMode = editHasFinalTournament
-      ? normalizedFinalsMode(editLeagueCount, editFinalsMode)
-      : "standard";
-    const nextFinalsCounts = editHasPreliminary && editHasFinalTournament
-      ? configuredFinalsAdvanceCounts(
-        editLeagueCount, nextFinalsMode, editParticipantIds.length, editFinalsCounts,
-      )
-      : undefined;
-    const currentSeedPlayerIds = editTournamentSeedPlayerIds;
-    const hasValidCurrentSeeds = currentSeedPlayerIds.length === editParticipantIds.length
-      && new Set(currentSeedPlayerIds).size === editParticipantIds.length
-      && editParticipantIds.every((playerId) => currentSeedPlayerIds.includes(playerId));
-    const shouldReseedTournament = editTournamentFormat === "tournament-only"
-      && (formatChanged || participantsChanged || dateChanged || !hasValidCurrentSeeds);
-
-    let nextTournamentSeedPlayerIds: string[] = [];
-    if (editTournamentFormat === "tournament-only") {
-      if (shouldReseedTournament) {
-        const assignmentRatingStates = preliminaryAssignmentRatingStates(
-          editParticipantIds,
-          ratingStates,
-          tournaments.map((bundle) => bundle.tournament),
-          {
-            "tournament-id": editTournamentId,
-            "held-on": editHeldOn,
-            "created-at": editBundle.tournament["created-at"],
-          },
-        );
-        nextTournamentSeedPlayerIds = seedTournamentPlayers(
-          editParticipantIds,
-          assignmentRatingStates,
-          `edit-tournament-seed:${editTournamentId}:${crypto.randomUUID()}`,
-        );
-      } else {
-        nextTournamentSeedPlayerIds = [...currentSeedPlayerIds];
-      }
-    }
-
-    const nextTournament: TournamentRecord = {
-      ...editBundle.tournament,
-      "tournament-name": editName.trim(),
-      "held-on": editHeldOn,
-      "participant-ids": editParticipantIds,
-      "tournament-format": editTournamentFormat,
-      "tournament-seed-player-ids": nextTournamentSeedPlayerIds,
-      "preliminary-league-count": editLeagueCount,
-      "preliminary-match-count": editHasPreliminary ? editMatchCount : 0,
-      "preliminary-match-counts-by-league-size": editHasPreliminary ? editMatchCountsByLeagueSize : {},
-      "grants-next-placement-rating-protection": editGrantsNextPlacementRatingProtection,
-      "preliminary-groups": editHasPreliminary ? editGroupAssignments : {},
-      "finals-advance-mode": nextFinalsMode,
-      "finals-advance-counts": nextFinalsCounts,
-      "finals-third-place-match": editFinalsThirdPlaceMatch,
-      "collect-bey-data": editCollectBeyData,
-      "placement-player-ids": placementPlayerIds,
-    };
-
     try {
-      validateTournament(nextTournament);
-      const leagueCountChanged = editBundle.tournament["preliminary-league-count"] !== editLeagueCount;
-      const matchCountChanged = editBundle.tournament["preliminary-match-count"]
-        !== nextTournament["preliminary-match-count"]
-        || JSON.stringify(editBundle.tournament["preliminary-match-counts-by-league-size"] ?? {})
-          !== JSON.stringify(nextTournament["preliminary-match-counts-by-league-size"] ?? {});
-      const finalsModeChanged = editBundle.tournament["finals-advance-mode"] !== nextFinalsMode;
-      const finalsCountsChanged = JSON.stringify(editBundle.tournament["finals-advance-counts"] ?? {})
-        !== JSON.stringify(nextFinalsCounts ?? {});
-      const thirdPlaceChanged = (editBundle.tournament["finals-third-place-match"] !== false)
-        !== editFinalsThirdPlaceMatch;
-      const groupAssignmentsChanged = PRELIMINARY_GROUPS.some((groupName) => {
-        return (editBundle.tournament["preliminary-groups"][groupName] ?? []).join(":")
-          !== (nextTournament["preliminary-groups"][groupName] ?? []).join(":");
-      });
-      const seedChanged = (editBundle.tournament["tournament-seed-player-ids"] ?? []).join(":")
-        !== nextTournamentSeedPlayerIds.join(":");
-      const structureChanged = formatChanged
-        || participantsChanged
-        || leagueCountChanged
-        || matchCountChanged
-        || finalsModeChanged
-        || finalsCountsChanged
-        || thirdPlaceChanged
-        || groupAssignmentsChanged
-        || seedChanged;
-      if (structureChanged) {
+      const submission = buildTournamentUpdateSubmission(editBundle.tournament, prepared);
+      if (submission.structureChanged) {
         const shouldReset = window.confirm(
           "大会形式を変更すると対戦構造・入力済み結果・順位確定を再生成します。確定済み大会は一度未確定へ戻り、公開対象から外してレートを再計算します。続けますか？",
         );
@@ -616,24 +512,7 @@ export function TournamentsView({
           return;
         }
       }
-      await onUpdate({
-        "tournament-id": editBundle.tournament["tournament-id"],
-        "tournament-name": editName.trim(),
-        "held-on": editHeldOn,
-        "participant-ids": editParticipantIds,
-        "tournament-format": editTournamentFormat,
-        "tournament-seed-player-ids": nextTournamentSeedPlayerIds,
-        "preliminary-league-count": editLeagueCount,
-        "preliminary-match-count": nextTournament["preliminary-match-count"],
-        "preliminary-match-counts-by-league-size": nextTournament["preliminary-match-counts-by-league-size"] ?? {},
-        "grants-next-placement-rating-protection": editGrantsNextPlacementRatingProtection,
-        "preliminary-groups": nextTournament["preliminary-groups"],
-        "finals-advance-mode": nextFinalsMode,
-        "finals-advance-counts": nextFinalsCounts,
-        "finals-third-place-match": editFinalsThirdPlaceMatch,
-        "collect-bey-data": editCollectBeyData,
-        "placement-player-ids": placementPlayerIds,
-      });
+      await onUpdate(submission.update);
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "大会情報を更新できませんでした。");
     }
