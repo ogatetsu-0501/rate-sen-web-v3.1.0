@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   ALL_PAGE_KEYS,
@@ -10,7 +10,7 @@ import {
 import { HomeView } from "./features/home/HomeView";
 import { LegalView } from "./features/legal/LegalView";
 import { LeagueGuideView } from "./features/league-guide/LeagueGuideView";
-import { Navigation } from "./features/navigation/Navigation";
+import { Navigation, PUBLIC_NAVIGATION_ID } from "./features/navigation/Navigation";
 import { NewsView } from "./features/news/NewsView";
 import type { PageKey } from "./features/navigation/types";
 import { RankingView } from "./features/ranking/RankingView";
@@ -71,6 +71,11 @@ export default function App() {
   const [firebaseError, setFirebaseError] = useState("");
   const [homeAnimationKey, setHomeAnimationKey] = useState(0);
   const previousPageRef = useRef<PageKey>(currentPage);
+  const navigationTriggerRef = useRef<HTMLButtonElement>(null);
+  const closeNavigation = useCallback(() => {
+    setIsNavigationOpen(false);
+    navigationTriggerRef.current?.focus();
+  }, []);
 
   const playerNames = useMemo(() => new Map(
     publicData.players.players.map((player) => [player["player-id"], player["public-name"]]),
@@ -242,7 +247,9 @@ export default function App() {
             className={`menu-trigger${isNavigationOpen ? " menu-trigger--open" : ""}`}
             type="button"
             aria-label={isNavigationOpen ? "メニューを閉じる" : "メニューを開く"}
+            ref={navigationTriggerRef}
             aria-expanded={isNavigationOpen}
+            aria-controls={PUBLIC_NAVIGATION_ID}
             onClick={() => setIsNavigationOpen((isOpen) => !isOpen)}
           >
             <span className="menu-trigger__label">{isNavigationOpen ? "CLOSE" : "MENU"}</span>
@@ -257,7 +264,7 @@ export default function App() {
         currentPage={currentPage}
         isOpen={isNavigationOpen}
         isSignedIn={!!authUser}
-        onClose={() => setIsNavigationOpen(false)}
+        onClose={closeNavigation}
         onNavigate={handleNavigate}
       />
 

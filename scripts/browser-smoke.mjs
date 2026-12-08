@@ -171,11 +171,37 @@ async function verifyLoginKeyboard({ evaluate, send }) {
   assert.equal(await evaluate("document.activeElement?.type"), "password", "Tab from username must reach the password field.");
 }
 
+async function verifyMenuKeyboard({ evaluate, send }) {
+  const trigger = ".menu-trigger";
+  const menu = "#public-site-navigation";
+  const isReady = await evaluate(`(() => {
+    const button = document.querySelector('${trigger}');
+    button?.focus();
+    return button === document.activeElement && button?.getAttribute("aria-controls") === "public-site-navigation";
+  })()`);
+  assert.equal(isReady, true, "Menu trigger must be focusable and identify its overlay.");
+  async function press(key, windowsVirtualKeyCode) {
+    const parameters = { key, code: key, windowsVirtualKeyCode };
+    await send("Input.dispatchKeyEvent", { ...parameters, type: "keyDown" });
+    await send("Input.dispatchKeyEvent", { ...parameters, type: "keyUp" });
+  }
+  await press("Enter", 13);
+  assert.ok(await until(() => evaluate(`document.querySelector('${trigger}')?.getAttribute("aria-expanded") === "true"`), 3000), "Enter did not open menu.");
+  await press("Tab", 9);
+  assert.equal(await evaluate(`document.activeElement?.closest('${menu}')?.id`), "public-site-navigation", "Tab must reach a menu item.");
+  await press("Escape", 27);
+  assert.ok(await until(() => evaluate(`(() => {
+    const button = document.querySelector('${trigger}');
+    return document.activeElement === button && button?.getAttribute("aria-expanded") === "false" &&
+      document.querySelector('${menu}')?.getAttribute("aria-hidden") === "true";
+  })()`), 3000), "Escape must close the menu and return focus to its trigger.");
+}
+
 const sites = [];
 try {
   const publicSite = await startSite("public");
   sites.push(publicSite.server);
-  const ranking = await readBrowserDom(publicSite.origin + "/#ranking", syntheticPlayer);
+  const ranking = await readBrowserDom(publicSite.origin + "/#ranking", syntheticPlayer, { verify: verifyMenuKeyboard });
   assert.ok(ranking.includes('id="ranking-title"'), "The production build must render the ranking route.");
   assert.ok(ranking.includes(syntheticPlayer), "The ranking must render a player from the local fixture.");
   await readBrowserDom(publicSite.origin + "/#ranking", syntheticPlayer, {
