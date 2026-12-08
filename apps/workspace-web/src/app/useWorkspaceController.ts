@@ -24,6 +24,7 @@ import {
 } from "@workspace/lib/firebase";
 import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import { loadWorkspaceRefreshSnapshot } from "./loadWorkspaceRefreshSnapshot";
+import { loadTerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
 import { rebaseWorkspaceDraft } from "@workspace/features/workspace-drafts/rebaseWorkspaceDraft";
 import { assertSelectedDraft } from "@workspace/features/workspace-drafts/selectedDraft";
 import { restoreSelectedMasterDraft } from "@workspace/features/workspace-drafts/restoreSelectedMasterDraft";
@@ -768,28 +769,13 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }
 
     await runBusy(async () => {
-      const keyDocument = await ensurePrivateDataKeyDocument();
-      const confirmed = isStaticWorkspace ? await loadConfirmedWorkspace() : undefined;
-      if (confirmed?.state === "empty") throw new Error("確定公開版がありません。");
-      const published = confirmed?.data ?? await loadPublishedWorkspaceData(keyDocument);
-      const replayHistory = await restorePreviewRatingHistory(published);
-      const [committed, publishedParts] = await Promise.all([
-        loadConfirmedPlayers(published["cloudflare-preview-revision"]),
-        loadPublishedPartsData(),
-      ]);
-      await assertConfirmedRevision(published["cloudflare-preview-revision"] ?? 0);
-      const restoredData: WorkspaceData = {
-        players: committed,
-        "rating-replay-history": replayHistory,
-        tournaments: published.tournaments,
-        notices: published.notices,
-        "rating-state": published["rating-state"],
-        "cloudflare-preview-revision": published["cloudflare-preview-revision"],
-      };
-
+      const { restoredData, publishedParts } = await loadTerminalRestoreSnapshot(isStaticWorkspace, {
+        ensurePrivateDataKeyDocument, loadConfirmedWorkspace, loadPublishedWorkspaceData, restorePreviewRatingHistory,
+        loadConfirmedPlayers, loadPublishedPartsData, assertConfirmedRevision,
+      });
       replacePartsDraftFromPublished(publishedParts);
-      setCommittedPlayers(committed);
-      setPublishedRatingState(published["rating-state"]);
+      setCommittedPlayers(restoredData.players);
+      setPublishedRatingState(restoredData["rating-state"]);
       setPartsData(publishedParts);
       setPartsDirty(false);
       setPendingCredentials([]);
