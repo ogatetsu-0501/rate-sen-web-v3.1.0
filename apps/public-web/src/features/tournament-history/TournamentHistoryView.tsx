@@ -60,8 +60,15 @@ function TournamentCard({
           <strong>参加者</strong>
           <p>{tournament["participant-ids"].map((playerId) => playerNames.get(playerId) ?? playerId).join(" / ")}</p>
         </div>
-        {isLoading && <p className="loading-state">大会詳細を読み込み中…</p>}
-        {!!error && <p className="global-error" role="alert">{error}</p>}
+        {isLoading && <p className="loading-state" role="status">大会詳細を読み込み中…</p>}
+        {!!error && (
+          <>
+            <p className="global-error" role="alert">{error}</p>
+            <button type="button" className="secondary-button" onClick={() => void loadDetail()}>
+              大会詳細を再読み込み
+            </button>
+          </>
+        )}
         {detail && (
           <>
             {PRELIMINARY_GROUPS.some((groupName) => {

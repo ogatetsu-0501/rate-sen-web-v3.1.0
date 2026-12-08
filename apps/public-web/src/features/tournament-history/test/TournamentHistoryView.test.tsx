@@ -131,3 +131,28 @@ it("同じ大会IDの公開版が変わると旧版の遅い応答を使わず�
   expect(within(container).getByText("1530")).toBeInTheDocument();
   expect(loadTournamentDetail).toHaveBeenCalledTimes(2);
 });
+
+it("大会詳細が失敗しても開いたまま再試行でき、成功後は同じ公開版を再取得しない", async () => {
+  vi.mocked(loadTournamentDetail).mockReset()
+    .mockRejectedValueOnce(new Error("取得に失敗しました"))
+    .mockResolvedValueOnce(DETAIL);
+  const { container } = render(
+    <TournamentHistoryView tournaments={[TOURNAMENT]} playerNames={PLAYER_NAMES} catalogVersion={1} />,
+  );
+  const view = within(container);
+  const details = container.querySelector("details");
+  if (!details) throw new Error("fixture detail is not available");
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  expect(await view.findByRole("alert")).toHaveTextContent("取得に失敗しました");
+
+  fireEvent.click(view.getByRole("button", { name: "大会詳細を再読み込み" }));
+  expect(await view.findByRole("table")).toBeInTheDocument();
+  expect(view.queryByRole("alert")).not.toBeInTheDocument();
+  expect(details.open).toBe(true);
+  details.open = false;
+  fireEvent(details, new Event("toggle"));
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  expect(loadTournamentDetail).toHaveBeenCalledTimes(2);
+});
