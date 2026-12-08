@@ -1,9 +1,8 @@
+import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
 import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operationPaths.mjs";
 import { hasOperationUuid, hasOperationDigest } from "./operations/operationPlanValues.mjs";
 import { createHmac, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
 import { readBackupKey } from "./migration/player-auth-migration-backup.mjs";
 import { authActivationMessage } from "./operations/static-auth-activation-signature.mjs";
@@ -71,8 +70,8 @@ export async function applyAuthActivation(token, plan, encodedKey, confirmation,
   } catch { throw new Error("認証有効化の結果を確認できません。再送せず確定記録を照合してください。"); }
 }
 
-async function main() {
-  const args = process.argv.slice(2);
+async function main(argv) {
+  const args = argv;
   const [action, planPath, confirmation] = args;
   const valid = action === "status" && args.length === 1
     || ["plan", "receipt", "verify", "reconcile"].includes(action) && args.length === 2 && !!planPath
@@ -101,13 +100,11 @@ async function main() {
       result = { ...receipt, "worker-enabled": true, phase: checked.mode.phase };
     }
   }
-  console.log(JSON.stringify(result, null, 2));
+  printCliJson(result);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(() => {
-    console.error("認証機能の操作を確認できません。再送せずstatus/receipt/reconcileで照合してください。");
-    console.error("status | plan|receipt|verify|reconcile <plan-json> | apply <plan-json> ENABLE_VERIFIED_PLAYER_AUTH");
-    process.exitCode = 1;
-  });
-}
+void runCliMain(import.meta.url, main, () => {
+  console.error("認証機能の操作を確認できません。再送せずstatus/receipt/reconcileで照合してください。");
+  console.error("status | plan|receipt|verify|reconcile <plan-json> | apply <plan-json> ENABLE_VERIFIED_PLAYER_AUTH");
+  process.exitCode = 1;
+});

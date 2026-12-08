@@ -1,8 +1,7 @@
+import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
 import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operationPaths.mjs";
 import { readFile } from "node:fs/promises";
 import { createHmac } from "node:crypto";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
 import { requestVersionUpdate } from "./static-code-cli.mjs";
@@ -153,16 +152,16 @@ async function readJson(path) {
   return JSON.parse((await readFile(path, "utf8")).replace(/^\uFEFF/, ""));
 }
 
-async function main() {
-  const [action, reportPath, planPath, keyPath, confirmation] = process.argv.slice(2);
-  const args = process.argv.slice(2);
+async function main(argv) {
+  const [action, reportPath, planPath, keyPath, confirmation] = argv;
+  const args = argv;
   const valid = args.every(Boolean) && ((action === "inspect" || action === "verify" || action === "diagnose") && args.length === 2
     || action === "plan" && args.length === 3 || action === "apply" && args.length === 5);
   if (!valid) throw new Error("初回登録CLIの引数が不正です。");
   const report = await readJson(reportPath);
   if (action === "diagnose") {
     const diagnostic = await diagnoseOfficialDeployment(report, () => readMigrationCredentials(process.stdin), process.env.FIREBASE_WEB_API_KEY);
-    console.log(JSON.stringify(diagnostic, null, 2));
+    printCliJson(diagnostic);
     if (diagnostic.status === "failed") process.exitCode = 1;
     return;
   }
@@ -178,12 +177,10 @@ async function main() {
       await writeFile(planPath, JSON.stringify(result, null, 2), { flag: "wx", mode: 0o600 });
     }
   }
-  console.log(JSON.stringify(result, null, 2));
+  printCliJson(result);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(() => {
-    console.error("初回登録の確認に失敗しました。applyの結果が不明な場合は再送せずverifyを実行してください。");
-    process.exitCode = 1;
-  });
-}
+void runCliMain(import.meta.url, main, () => {
+  console.error("初回登録の確認に失敗しました。applyの結果が不明な場合は再送せずverifyを実行してください。");
+  process.exitCode = 1;
+});

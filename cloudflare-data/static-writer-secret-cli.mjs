@@ -1,9 +1,8 @@
+import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
 import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operationPaths.mjs";
 import { hasOperationUuid, hasOperationDigest } from "./operations/operationPlanValues.mjs";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
 import { decryptMigrationBackup, readBackupKey } from "./migration/player-auth-migration-backup.mjs";
 import { validateWriterCredentials, WRITER_CREDENTIAL_CONTEXT } from "./auth/player-auth-writer-credentials.mjs";
@@ -50,8 +49,8 @@ export async function applyWriterSecretUpdate(token, credentials, plan, encodedK
   } catch { throw new Error("認証Secret更新結果を確認できません。再送せず確定記録を照合してください。"); }
 }
 
-async function main() {
-  const args = process.argv.slice(2);
+async function main(argv) {
+  const args = argv;
   const [action, planPath, credentialPath, keyPath, confirmation] = args;
   const usesCredentials = ["plan", "apply"].includes(action);
   const valid = args.every(Boolean) && (action === "plan" && args.length === 4
@@ -74,15 +73,13 @@ async function main() {
   else if (action === "verify") result = await verifyVersionUpdate(token, plan);
   else result = await reconcileVersionUpdate(token, plan);
   // 計画/確定記録は既知のフィールドだけを出力します。
-  console.log(JSON.stringify(action === "plan" ? result : { status: result.status, revision: result.revision,
+  printCliJson(action === "plan" ? result : { status: result.status, revision: result.revision,
     active: { versionId: result.active.versionId, deploymentId: result.active.deploymentId },
-    "catalog-digest": result["catalog-digest"], ...(action === "verify" ? { "file-count": result["file-count"] } : {}) }, null, 2));
+    "catalog-digest": result["catalog-digest"], ...(action === "verify" ? { "file-count": result["file-count"] } : {}) });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(() => {
-    console.error("認証Secret操作を完了できません。配信結果が不明な場合は再送せずreceipt/reconcileで照合してください。");
-    console.error(USAGE);
-    process.exitCode = 1;
-  });
-}
+void runCliMain(import.meta.url, main, () => {
+  console.error("認証Secret操作を完了できません。配信結果が不明な場合は再送せずreceipt/reconcileで照合してください。");
+  console.error(USAGE);
+  process.exitCode = 1;
+});
