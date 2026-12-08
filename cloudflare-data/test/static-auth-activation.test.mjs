@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { transitionPublication } from "../publication/static-publication-coordinator.mjs";
-import { inspectStaticAuthActivation, enableStaticAuth } from "../static-auth-activation.mjs";
-import { authActivationMessage } from "../static-auth-activation-signature.mjs";
+import { inspectStaticAuthActivation, enableStaticAuth } from "../operations/static-auth-activation.mjs";
+import { authActivationMessage } from "../operations/static-auth-activation-signature.mjs";
 import { planAuthActivation, applyAuthActivation, assertLivePendingAuth } from "../static-auth-activation-cli.mjs";
 
 const active = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };

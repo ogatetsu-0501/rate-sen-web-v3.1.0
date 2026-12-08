@@ -3,9 +3,9 @@ import { createHmac } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { readMigrationCredentials, signInMigrationAdmin } from "./initial-migration-auth.mjs";
+import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
 import { requestVersionUpdate } from "./static-code-cli.mjs";
-import { OFFICIAL_BOOTSTRAP_CONFIRMATION, officialBootstrapMessage } from "./official-bootstrap-signature.mjs";
+import { OFFICIAL_BOOTSTRAP_CONFIRMATION, officialBootstrapMessage } from "./operations/official-bootstrap-signature.mjs";
 
 const PATH = "/static-migration/official-bootstrap";
 const DIGEST = /^[a-f0-9]{64}$/;

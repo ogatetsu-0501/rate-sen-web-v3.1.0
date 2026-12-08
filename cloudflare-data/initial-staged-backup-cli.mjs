@@ -1,14 +1,14 @@
 import { readFile, realpath } from "node:fs/promises";
 import { resolve, relative, isAbsolute, dirname, basename, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createBootstrapBucket } from "./bootstrap-worker-assets.mjs";
+import { createBootstrapBucket } from "./migration/bootstrap-worker-assets.mjs";
 import { readPublicationHead } from "./legacy/publication-store.mjs";
 import { hydrateDomainCandidate } from "./legacy/publication-candidate-storage.mjs";
 import { isInitialStagedHead } from "./legacy/initial-staged-source.mjs";
-import { migrationDigest } from "./static-migration-digest.mjs";
+import { migrationDigest } from "./migration/static-migration-digest.mjs";
 import { validateRatingHistory } from "./rating/rating-history-validation.mjs";
-import { toTournamentSnapshot } from "./validate.mjs";
-import { readBackupKey, saveMigrationBackup } from "./player-auth-migration-backup.mjs";
+import { toTournamentSnapshot } from "./tournaments/validate.mjs";
+import { readBackupKey, saveMigrationBackup } from "./migration/player-auth-migration-backup.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CONTEXT = "beyrate-initial-staged-backup-v1";

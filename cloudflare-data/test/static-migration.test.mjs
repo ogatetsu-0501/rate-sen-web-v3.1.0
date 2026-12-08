@@ -1,15 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { buildTournamentAsset } from "../build-public-files.mjs";
-import { buildStaticMigrationChanges } from "../static-migration-changes.mjs";
+import { buildTournamentAsset } from "../storage/build-public-files.mjs";
+import { buildStaticMigrationChanges } from "../migration/static-migration-changes.mjs";
 import { prepareR2StaticMigration } from "../legacy/static-migration.mjs";
-import { readStaticAdminTournament } from "../static-admin-read.mjs";
-import { openAdminAsset } from "../static-admin-crypto.mjs";
+import { readStaticAdminTournament } from "../admin/static-admin-read.mjs";
+import { openAdminAsset } from "../admin/static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
-import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
+import { snapshotCatalogEntry } from "../tournaments/snapshot-catalog.mjs";
 import { ratingHistoryEventKeys } from "../rating/rating-history-validation.mjs";
-import { toTournamentSnapshot } from "../validate.mjs";
+import { toTournamentSnapshot } from "../tournaments/validate.mjs";
 import { collectInitialStagedSource } from "../initial-staged-backup-cli.mjs";
 
 const fixture = JSON.parse(await readFile(new URL("../fixtures/sample-snapshot.json", import.meta.url), "utf8"));

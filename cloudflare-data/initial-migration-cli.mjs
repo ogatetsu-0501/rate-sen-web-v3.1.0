@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { stageInitialMigration } from "./legacy/initial-migration-stage.mjs";
 import { readJson, verifyInitialMigration } from "./migration/verify-initial-migration.mjs";
 import { assertMigrationSourceCurrent } from "./migration/initial-migration-source.mjs";
-import { signInMigrationAdmin, readMigrationCredentials } from "./initial-migration-auth.mjs";
+import { signInMigrationAdmin, readMigrationCredentials } from "./migration/initial-migration-auth.mjs";
 
 const PROJECT_ID = "beyrate-prod";
 const PLAYER_FIELDS = ["management-id", "created-at", "is-rating-participant", "is-active"];

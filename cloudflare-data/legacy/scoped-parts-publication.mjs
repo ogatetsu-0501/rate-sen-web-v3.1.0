@@ -1,5 +1,5 @@
-import { appendParts, MAX_ADDITIONS } from "../part-additions.mjs";
-export { appendParts } from "../part-additions.mjs";
+import { appendParts, MAX_ADDITIONS } from "../masters/part-additions.mjs";
+export { appendParts } from "../masters/part-additions.mjs";
 import { masterDraftContext, findMasterPublicationReceipt } from "./master-publication-receipt.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "./publication-api.mjs";
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";

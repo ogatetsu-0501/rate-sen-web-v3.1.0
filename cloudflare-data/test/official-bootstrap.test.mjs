@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { transitionPublication } from "../publication/static-publication-coordinator.mjs";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
-import { sealAdminAsset } from "../static-admin-crypto.mjs";
-import { inspectOfficialBootstrap, registerOfficialBootstrap } from "../official-bootstrap.mjs";
-import { OFFICIAL_BOOTSTRAP_CONFIRMATION, officialBootstrapMessage } from "../official-bootstrap-signature.mjs";
+import { sealAdminAsset } from "../admin/static-admin-crypto.mjs";
+import { inspectOfficialBootstrap, registerOfficialBootstrap } from "../operations/official-bootstrap.mjs";
+import { OFFICIAL_BOOTSTRAP_CONFIRMATION, officialBootstrapMessage } from "../operations/official-bootstrap-signature.mjs";
 import { applyOfficialRegistration, inspectOfficialDeployment, verifyOfficialRegistration, diagnoseOfficialDeployment } from "../official-bootstrap-cli.mjs";
 
 const active = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };

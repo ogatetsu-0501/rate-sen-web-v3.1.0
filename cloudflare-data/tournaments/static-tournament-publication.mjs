@@ -1,15 +1,15 @@
 import { mergeProposal, calculationRange } from "./tournament-proposal-validation.mjs";
 import { selectStates, readRatingUpdates, assertBrowserCommit, readBrowserStatisticsInputs } from "./tournament-commit-validation.mjs";
-import { readAdminJson, readMasterState, collectUsedPartIds } from "../static-master-publication.mjs";
+import { readAdminJson, readMasterState, collectUsedPartIds } from "../masters/static-master-publication.mjs";
 import { readStaticJson, staticDeploymentConfig } from "../publication/static-update.mjs";
 import { readStaticCatalog, prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { reserveStaticPublication, runStaticPublication } from "../publication/static-publication-runner.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "../publication/static-publication-coordinator.mjs";
-import { sealAdminAsset } from "../static-admin-crypto.mjs";
-import { validateTournamentSnapshot } from "../validate.mjs";
+import { sealAdminAsset } from "../admin/static-admin-crypto.mjs";
+import { validateTournamentSnapshot } from "./validate.mjs";
 import { validateRatingHistory } from "../rating/rating-history-validation.mjs";
-import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
-import { acceptPreparedTournamentAsset, buildTournamentIndexEntry } from "../build-public-files.mjs";
+import { snapshotCatalogEntry } from "./snapshot-catalog.mjs";
+import { acceptPreparedTournamentAsset, buildTournamentIndexEntry } from "../storage/build-public-files.mjs";
 import { planStatisticsUpdate, resolveStatisticsUpdate } from "../statistics/statistics-delta.mjs";
 import { PublicationRequestError } from "../publication/publication-errors.mjs";
 

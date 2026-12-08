@@ -3,7 +3,7 @@ import { callPublicationCoordinator, CoordinatorError } from "../publication/sta
 import { createStaticCatalogVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "../storage/static-assets-deployment.mjs";
 import { reserveStaticPublication, runStaticPublication } from "../publication/static-publication-runner.mjs";
 import { staticDeploymentConfig } from "../publication/static-update.mjs";
-import { sameVersion } from "../static-code-publication.mjs";
+import { sameVersion } from "../operations/static-code-publication.mjs";
 
 export const MIGRATION_CONFIRMATION = "PUBLISH_VERIFIED_STATIC_MIGRATION";
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;

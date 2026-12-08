@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { collectBootstrapAssets, verifyBootstrapDeployment, createBootstrapBucket } from "../bootstrap-worker-assets.mjs";
+import { collectBootstrapAssets, verifyBootstrapDeployment, createBootstrapBucket } from "../migration/bootstrap-worker-assets.mjs";
 import { writeBootstrapBackup, assertBootstrapBackup } from "../bootstrap-worker-cli.mjs";
 import { buildAssetManifest } from "../../packages/shared/src/asset-manifest.mjs";
 

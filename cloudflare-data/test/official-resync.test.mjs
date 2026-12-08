@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { sealAdminAsset } from "../static-admin-crypto.mjs";
+import { sealAdminAsset } from "../admin/static-admin-crypto.mjs";
 import { transitionPublication, callPublicationCoordinator } from "../publication/static-publication-coordinator.mjs";
-import { prepareOfficialResync, officialResyncMessage, OFFICIAL_RESYNC_CONFIRMATION } from "../official-resync-package.mjs";
-import { publishOfficialResync, reconcileOfficialResync, readOfficialResyncReceipt } from "../official-resync.mjs";
+import { prepareOfficialResync, officialResyncMessage, OFFICIAL_RESYNC_CONFIRMATION } from "../operations/official-resync-package.mjs";
+import { publishOfficialResync, reconcileOfficialResync, readOfficialResyncReceipt } from "../operations/official-resync.mjs";
 import { planOfficialResync, applyOfficialResync, verifyOfficialResync } from "../official-resync-cli.mjs";
 
 const active = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };

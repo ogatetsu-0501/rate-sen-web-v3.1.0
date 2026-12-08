@@ -2,9 +2,9 @@ import { createHmac, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { readMigrationCredentials, signInMigrationAdmin } from "./initial-migration-auth.mjs";
-import { readBackupKey } from "./player-auth-migration-backup.mjs";
-import { authActivationMessage } from "./static-auth-activation-signature.mjs";
+import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
+import { readBackupKey } from "./migration/player-auth-migration-backup.mjs";
+import { authActivationMessage } from "./operations/static-auth-activation-signature.mjs";
 import { validBase, sameBase, requestVersionUpdate, assertReceipt, readVersionReceipt, reconcileVersionUpdate, verifyVersionUpdate } from "./static-code-cli.mjs";
 
 const PATH = "/static/auth-activation";

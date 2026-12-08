@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { readMigrationCredentials, signInMigrationAdmin } from "./initial-migration-auth.mjs";
+import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
 import { requestVersionUpdate } from "./static-code-cli.mjs";
 import { MIGRATION_CONFIRMATION } from "./legacy/static-initial-publication.mjs";
 

@@ -3,11 +3,11 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parsePlayerAuthMigrationArgs, loadVerifiedStaticPlayers, loadMigrationAuthUsers,
   withMigrationFirebase, readMigrationSource } from "./player-auth-migration-cli.mjs";
-import { decryptMigrationBackup, readBackupKey } from "./player-auth-migration-backup.mjs";
+import { decryptMigrationBackup, readBackupKey } from "./migration/player-auth-migration-backup.mjs";
 import { assertMigrationWriter } from "./player-auth-migration-apply-cli.mjs";
 import { assertFinishConfirmation, finishPlayerAuthMigration } from "./migration/player-auth-migration-finish.mjs";
 import { assertLivePendingAuth } from "./static-auth-activation-cli.mjs";
-import { readMigrationCredentials, signInMigrationAdmin } from "./initial-migration-auth.mjs";
+import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
 
 const USAGE = "Usage: node player-auth-migration-finish-cli.mjs <static-dir> <revision> <catalog-digest> <admin-keys-json> <service-account-json> <firebase-admin-installed-dir> <backup-path> <backup-key-file> <verify|activate|rollback> <confirmation>";
 

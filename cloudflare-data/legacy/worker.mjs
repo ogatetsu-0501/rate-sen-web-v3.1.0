@@ -5,13 +5,13 @@ import { assertGlobalPublisher, preparePublication, loadPublicationKey, Publicat
 import { saveAnalysisBatch, loadAnalysisKeys } from "./battle-analysis-storage.mjs";
 import { isLegacyPublicationFrozen, readMigrationBase, publishInitialStaticMigration } from "./static-initial-publication.mjs";
 import { loadMigrationPlayers } from "../players/static-player-master.mjs";
-import { respond, authenticateUser, authenticate, respondWorkerError } from "../worker-http.mjs";
-import { validateSnapshot, buildPreviewStatistics } from "../validate.mjs";
+import { respond, authenticateUser, authenticate, respondWorkerError } from "../routes/worker-http.mjs";
+import { validateSnapshot, buildPreviewStatistics } from "../tournaments/validate.mjs";
 import { loadPublishedRatingHistory } from "./rating-history.mjs";
 import { migrateTournamentSnapshots } from "./migrate-tournament-snapshots.mjs";
 import { prepareR2StaticMigration } from "./static-migration.mjs";
 import { loadBattleMigrationSources, loadFirestoreMigrationBatches } from "./static-battle-migration.mjs";
-import { loadAdminKeyDocument } from "../static-admin-crypto.mjs";
+import { loadAdminKeyDocument } from "../admin/static-admin-crypto.mjs";
 import { activePublicationReservation, readPublicationHead, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
 import { reservePublication, releasePublicationReservation } from "./publication-reservation.mjs";
 import { saveTournamentProposal, readTournamentProposal } from "./tournament-proposals.mjs";

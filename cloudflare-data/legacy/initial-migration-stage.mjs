@@ -1,5 +1,5 @@
 import { validateRatingHistory } from "../rating/rating-history-validation.mjs";
-import { validateSnapshot } from "../validate.mjs";
+import { validateSnapshot } from "../tournaments/validate.mjs";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PREVIEW_HOST_PATTERN = /^https:\/\/beyrate-data-preview\.[a-z0-9-]+\.workers\.dev$/;

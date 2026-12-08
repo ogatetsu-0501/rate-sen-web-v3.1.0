@@ -2,11 +2,11 @@ import { createHmac, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { readMigrationCredentials, signInMigrationAdmin } from "./initial-migration-auth.mjs";
+import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
 import { requestVersionUpdate, sameBase, validBase } from "./static-code-cli.mjs";
 import { preserveStaticCatalog, readCatalogAsset } from "./storage/static-data-catalog.mjs";
 import { OFFICIAL_RESYNC_PATH, OFFICIAL_RESYNC_CONFIRMATION, MAX_RESYNC_REQUEST_BYTES, INDEX_PATH,
-  validResyncProof, officialResyncMessage, prepareOfficialResync } from "./official-resync-package.mjs";
+  validResyncProof, officialResyncMessage, prepareOfficialResync } from "./operations/official-resync-package.mjs";
 
 const DIGEST = /^[a-f0-9]{64}$/;
 const FRESH_MS = 10 * 60 * 1000;

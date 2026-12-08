@@ -1,16 +1,16 @@
 import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { loadAnalysisKeys } from "../battle-analysis/battle-analysis-codec.mjs";
 import { verifyConfirmedStaticAssets } from "../publication/static-asset-verification.mjs";
-import { inspectOfficialBootstrap, registerOfficialBootstrap } from "../official-bootstrap.mjs";
-import { publishOfficialResync, readOfficialResyncReceipt, reconcileOfficialResync } from "../official-resync.mjs";
-import { MAX_RESYNC_REQUEST_BYTES } from "../official-resync-package.mjs";
+import { inspectOfficialBootstrap, registerOfficialBootstrap } from "../operations/official-bootstrap.mjs";
+import { publishOfficialResync, readOfficialResyncReceipt, reconcileOfficialResync } from "../operations/official-resync.mjs";
+import { MAX_RESYNC_REQUEST_BYTES } from "../operations/official-resync-package.mjs";
 import { CoordinatorError } from "../publication/static-publication-coordinator.mjs";
-import { respond } from "../worker-http.mjs";
-import { loadAdminKeyDocument } from "../static-admin-crypto.mjs";
-import { readStaticCodeBase, publishStaticCode, readStaticCodeReceipt, reconcileStaticCode } from "../static-code-publication.mjs";
-import { publishStaticWriterSecrets } from "../static-writer-secret-publication.mjs";
-import { inspectStaticAuthActivation, enableStaticAuth } from "../static-auth-activation.mjs";
-import { inspectR2Retirement, retireStaticR2 } from "../static-r2-retirement.mjs";
+import { respond } from "./worker-http.mjs";
+import { loadAdminKeyDocument } from "../admin/static-admin-crypto.mjs";
+import { readStaticCodeBase, publishStaticCode, readStaticCodeReceipt, reconcileStaticCode } from "../operations/static-code-publication.mjs";
+import { publishStaticWriterSecrets } from "../operations/static-writer-secret-publication.mjs";
+import { inspectStaticAuthActivation, enableStaticAuth } from "../operations/static-auth-activation.mjs";
+import { inspectR2Retirement, retireStaticR2 } from "../operations/static-r2-retirement.mjs";
 
 /** 管理者認証後の配備・移行照合・署名付き運用操作を担当します。 */
 export async function handleOperationsRoutes(request, env, url, admin, token) {

@@ -1,7 +1,7 @@
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, relative, isAbsolute } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { collectBootstrapAssets, verifyBootstrapDeployment } from "./bootstrap-worker-assets.mjs";
+import { collectBootstrapAssets, verifyBootstrapDeployment } from "./migration/bootstrap-worker-assets.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CONFIRMATION = "LEGACY_WRITES_STOPPED";

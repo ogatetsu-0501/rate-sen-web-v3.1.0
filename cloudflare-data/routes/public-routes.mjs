@@ -1,12 +1,12 @@
 import { assertWorkspaceAdmin, assertEnabledAccount } from "../auth/auth.mjs";
 import { PublicationRequestError } from "../publication/publication-errors.mjs";
 import { loadAnalysisKeys } from "../battle-analysis/battle-analysis-codec.mjs";
-import { loadAdminKeyDocument } from "../static-admin-crypto.mjs";
-import { loadConfirmedStaticCatalog } from "../static-admin-read.mjs";
+import { loadAdminKeyDocument } from "../admin/static-admin-crypto.mjs";
+import { loadConfirmedStaticCatalog } from "../admin/static-admin-read.mjs";
 import { publishStaticBattleBatch } from "../battle-analysis/static-battle-analysis.mjs";
 import { loadLinkedPlayerIds, readStaticPersonalScope } from "../players/static-personal-scope.mjs";
 import { reconcileStaticUpdate } from "../publication/static-update.mjs";
-import { respond, authenticateUser } from "../worker-http.mjs";
+import { respond, authenticateUser } from "./worker-http.mjs";
 
 /** 一般利用者の投稿・本人スコープ・認可済み復旧を担当します。該当しなければ管理者認証へ進みます。 */
 export async function handlePublicRoutes(request, env, url) {

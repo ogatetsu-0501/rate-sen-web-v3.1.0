@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
-import { sealAdminAsset } from "../static-admin-crypto.mjs";
+import { sealAdminAsset } from "../admin/static-admin-crypto.mjs";
 import { buildStaticPlayerMaster, toStaticDisplayPlayer } from "../players/static-player-master.mjs";
 import { publicPlayerName } from "../../packages/shared/src/public-player-name.mjs";
 
