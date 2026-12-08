@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   assignedTournamentPlayers, defaultTournamentLeagueDraft, drawTournamentGroups,
-  nextTournamentParticipants, setTournamentGroupSlot,
+  hasCompleteTournamentAssignments, nextTournamentParticipants, setTournamentGroupSlot,
 } from "../tournamentGroupDraft";
 
 describe("大会の新規作成・修正で共通の参加枠", () => {
@@ -11,6 +11,14 @@ describe("大会の新規作成・修正で共通の参加枠", () => {
     expect(nextTournamentParticipants(ids, "p1", 2)).toEqual(["p2"]);
     expect(nextTournamentParticipants(ids, "p3", 3)).toEqual(["p1", "p2", "p3"]);
     expect(ids).toEqual(["p1", "p2"]);
+  });
+
+  it("順番を問わず全員を一度ずつ配置し、未配置・重複・対象外を区別する", () => {
+    const ids = ["p1", "p2", "p3"];
+    expect(hasCompleteTournamentAssignments(ids, ["p3", "p1", "p2"])).toBe(true);
+    expect(hasCompleteTournamentAssignments(ids, ["p1", "p2"])).toBe(false);
+    expect(hasCompleteTournamentAssignments(ids, ["p1", "p2", "p2"])).toBe(false);
+    expect(hasCompleteTournamentAssignments(ids, ["p1", "p2", "other"])).toBe(false);
   });
 
   it("所属枠だけを置き換え、空欄を参加済みとして扱わない", () => {

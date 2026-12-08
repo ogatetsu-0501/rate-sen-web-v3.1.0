@@ -8,6 +8,8 @@ import type {
 import { configuredFinalsAdvanceCounts, normalizedFinalsMode } from "./tournamentFormModel";
 import type { TournamentUpdateInput } from "./types";
 
+import { hasCompleteTournamentAssignments } from "./tournamentGroupDraft";
+
 interface TournamentUpdateDraft {
   currentTournament: TournamentRecord;
   editTournamentId: string;
@@ -60,12 +62,7 @@ export function prepareTournamentUpdate({
     return { error: "ベスト4は大会参加者から選択してください。" };
   }
 
-  const uniqueEditAssignedPlayerIds = new Set(editAssignedPlayerIds);
-  const hasIncompleteEditAssignments = editHasPreliminary && (
-    editAssignedPlayerIds.length !== editParticipantIds.length
-    || uniqueEditAssignedPlayerIds.size !== editParticipantIds.length
-    || editParticipantIds.some((playerId) => !uniqueEditAssignedPlayerIds.has(playerId))
-  );
+  const hasIncompleteEditAssignments = editHasPreliminary && !hasCompleteTournamentAssignments(editParticipantIds, editAssignedPlayerIds);
   if (hasIncompleteEditAssignments) {
     return { error: "参加者をA/B/C…の全ての枠へ1人ずつ配置してください。" };
   }

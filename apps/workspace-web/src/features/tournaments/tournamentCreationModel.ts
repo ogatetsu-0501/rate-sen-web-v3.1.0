@@ -9,6 +9,8 @@ import type {
 } from "@shared/types";
 import { configuredFinalsAdvanceCounts, createTournamentId, normalizedFinalsMode } from "./tournamentFormModel";
 
+import { hasCompleteTournamentAssignments } from "./tournamentGroupDraft";
+
 interface TournamentCreationInput {
   name: string;
   heldOn: string;
@@ -45,12 +47,7 @@ export function buildTournamentCreationRecord({
       leagueCount, nextFinalsMode, participantCount, finalsCounts,
     )
     : undefined;
-  const uniqueAssignedPlayerIds = new Set(assignedPlayerIds);
-  const hasIncompleteAssignments = hasPreliminary && (
-    assignedPlayerIds.length !== participantCount
-    || uniqueAssignedPlayerIds.size !== participantCount
-    || participantIds.some((playerId) => !uniqueAssignedPlayerIds.has(playerId))
-  );
+  const hasIncompleteAssignments = hasPreliminary && !hasCompleteTournamentAssignments(participantIds, assignedPlayerIds);
   const assignmentRatingStates = preliminaryAssignmentRatingStates(
     participantIds,
     ratingStates,
@@ -61,7 +58,7 @@ export function buildTournamentCreationRecord({
       "created-at": timestamp,
     },
   );
-  const resolvedGroupAssignments = hasPreliminary && hasIncompleteAssignments
+  const resolvedGroupAssignments = hasIncompleteAssignments
     ? assignPreliminaryGroups(
         participantIds,
         assignmentRatingStates,

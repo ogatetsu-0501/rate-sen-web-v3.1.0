@@ -17,6 +17,14 @@ export function assignedTournamentPlayers(groups: GroupAssignments): string[] {
   return PRELIMINARY_GROUPS.flatMap(group => groups[group] ?? []).filter(id => !!id);
 }
 
+/** 空欄・重複・参加者以外の配置を、作成時と修正時で同じ基準で判定します。 */
+export function hasCompleteTournamentAssignments(participants: string[], assigned: string[]): boolean {
+  const uniqueAssigned = new Set(assigned);
+  return assigned.length === participants.length
+    && uniqueAssigned.size === participants.length
+    && participants.every(id => uniqueAssigned.has(id));
+}
+
 export function setTournamentGroupSlot(
   groups: GroupAssignments, group: PreliminaryGroupName, slot: number, playerId: string,
 ): GroupAssignments {
