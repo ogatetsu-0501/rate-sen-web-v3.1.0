@@ -1,0 +1,55 @@
+/* --------------------------------------------------------------------------
+   統計生成
+   -------------------------------------------------------------------------- */
+.workspace-nav--nine {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+}
+
+.statistics-generation-card {
+  max-width: 900px;
+}
+
+.statistics-limit-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.statistics-limit-grid label {
+  display: grid;
+  gap: 7px;
+  color: #bdc6d4;
+  font-size: 0.86rem;
+}
+
+.statistics-limit-grid input {
+  min-height: 42px;
+  border: 1px solid #394150;
+  border-radius: 10px;
+  background: #0f1217;
+  color: #fff;
+  padding: 0 12px;
+  font: inherit;
+}
+
+@media (max-width: 1180px) {
+  .workspace-nav--nine {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .statistics-limit-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Cloudflare版の統合タブ。帳票の印刷スタイルは変更しません。 */
+.workspace-nav--integrated { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.workspace-submenu { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; }
+.workspace-submenu button[aria-pressed="true"] { border-color: #f2c94c; color: #f2c94c; }
+.integrated-tournament-fields { display: grid; gap: 16px; }
+@media (max-width: 720px) {
+  .workspace-nav--integrated { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media print { .workspace-submenu { display: none !important; } }
