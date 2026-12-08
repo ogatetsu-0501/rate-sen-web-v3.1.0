@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MonthlyTournamentEntry, PublicTournamentIndexEntry } from "@shared/types";
 import { loadTournamentDetail } from "../../../lib/publicData";
 import { TournamentHistoryView } from "../TournamentHistoryView";
@@ -58,6 +58,7 @@ const PLAYER_NAMES = new Map([
 ]);
 
 describe("TournamentHistoryView", () => {
+  afterEach(() => vi.mocked(loadTournamentDetail).mockReset());
   it("大会詳細は参加者だけのレートと各リーグ全員の予選順位を表示する", async () => {
     vi.mocked(loadTournamentDetail).mockResolvedValue(DETAIL);
 
@@ -99,4 +100,34 @@ describe("TournamentHistoryView", () => {
       expect(within(openGroup as HTMLElement).getByText("参加者4")).toBeInTheDocument();
     }
   });
+});
+
+
+it("同じ大会IDの公開版が変わると旧版の遅い応答を使わず、開き直した時に最新版を取る", async () => {
+  let finishOld!: (value: MonthlyTournamentEntry) => void;
+  const old = new Promise<MonthlyTournamentEntry>((resolve) => { finishOld = resolve; });
+  const fresh = {
+    ...DETAIL,
+    ratings: [{ "player-id": "p-1", rating: 1530, "rating-change": 30 }],
+  };
+  vi.mocked(loadTournamentDetail).mockReset().mockReturnValueOnce(old).mockResolvedValueOnce(fresh);
+  const { container, rerender } = render(
+    <TournamentHistoryView tournaments={[TOURNAMENT]} playerNames={PLAYER_NAMES} catalogVersion={1} />,
+  );
+  const open = () => {
+    const details = container.querySelector("details");
+    if (!details) throw new Error("fixture detail is not available");
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+  };
+  open();
+  expect(loadTournamentDetail).toHaveBeenCalledTimes(1);
+  rerender(<TournamentHistoryView tournaments={[TOURNAMENT]} playerNames={PLAYER_NAMES} catalogVersion={2} />);
+  expect(container.querySelector("details")?.open).toBe(false);
+  open();
+  expect(await within(container).findByText("1530")).toBeInTheDocument();
+  await act(async () => finishOld(DETAIL));
+  expect(within(container).queryByText("1510")).not.toBeInTheDocument();
+  expect(within(container).getByText("1530")).toBeInTheDocument();
+  expect(loadTournamentDetail).toHaveBeenCalledTimes(2);
 });

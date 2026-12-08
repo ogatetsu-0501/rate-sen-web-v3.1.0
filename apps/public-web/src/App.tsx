@@ -121,7 +121,13 @@ export default function App() {
       return <NewsView notices={publicData.notices.notices} />;
     }
     if (currentPage === "tournament-history") {
-      return <TournamentHistoryView tournaments={publicData.tournaments.tournaments} playerNames={playerNames} />;
+      return (
+        <TournamentHistoryView
+          tournaments={publicData.tournaments.tournaments}
+          catalogVersion={publicData.tournaments["publish-revision"] ?? publicData.tournaments["generated-at"]}
+          playerNames={playerNames}
+        />
+      );
     }
     if (currentPage === "statistics") {
       return (

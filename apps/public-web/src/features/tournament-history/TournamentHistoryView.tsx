@@ -117,7 +117,7 @@ function TournamentCard({
 }
 
 /** 大会一覧はindex.json、詳細データは大会を開いた時だけ該当月JSONから取得します。 */
-export function TournamentHistoryView({ tournaments, playerNames }: TournamentHistoryViewProps) {
+export function TournamentHistoryView({ tournaments, catalogVersion, playerNames }: TournamentHistoryViewProps) {
   return (
     <section className="page-section" aria-labelledby="history-title">
       <header className="page-heading">
@@ -126,7 +126,21 @@ export function TournamentHistoryView({ tournaments, playerNames }: TournamentHi
       </header>
       {!tournaments.length
         ? <div className="data-panel empty-state"><p>確定済みの大会はまだありません。</p></div>
-        : <div className="tournament-list">{tournaments.map((tournament) => <TournamentCard key={tournament["tournament-id"]} tournament={tournament} playerNames={playerNames} />)}</div>}
+        : (
+          <div className="tournament-list">
+            {tournaments.map((tournament) => (
+              <TournamentCard
+                // 公開版をまたいで、開いた詳細や通信中の旧結果を引き継がない。
+                key={JSON.stringify([
+                  catalogVersion, tournament["tournament-id"], tournament["held-on"], tournament["asset-path"],
+                ])}
+                tournament={tournament}
+                playerNames={playerNames}
+              />
+            ))}
+          </div>
+        )}
     </section>
   );
 }
+
