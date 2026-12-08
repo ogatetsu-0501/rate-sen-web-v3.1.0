@@ -160,8 +160,17 @@
     width: 44px;
   }
 
-  .site-header__page,
+  .site-header__page {
+    display: none;
+  }
+
   .refresh-button {
+    width: 44px;
+    flex: 0 0 44px;
+    padding: 0;
+  }
+
+  .refresh-button__label {
     display: none;
   }
 

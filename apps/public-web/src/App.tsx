@@ -237,7 +237,14 @@ export default function App() {
           </div>
 
           {!isNavigationOpen && (currentPage === "news" || currentPage === "ranking" || currentPage === "tournament-history" || currentPage === "statistics") && (
-            <button className="refresh-button" type="button" disabled={isRefreshing} onClick={() => void updatePublicData(true)}>
+            <button
+              className="refresh-button"
+              type="button"
+              aria-label={isRefreshing ? "公開データを更新中" : "公開データを更新"}
+              title="公開データを更新"
+              disabled={isRefreshing}
+              onClick={() => void updatePublicData(true)}
+            >
               <span aria-hidden="true">↻</span>
               <span className="refresh-button__label">{isRefreshing ? "SYNCING" : "SYNC"}</span>
             </button>
