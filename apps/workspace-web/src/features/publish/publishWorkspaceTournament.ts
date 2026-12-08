@@ -7,7 +7,7 @@ import type { ActiveWorkspaceDraft, DraftCleanupInput } from "@workspace/feature
 import type { InitialPublishedWorkspaceResult, TournamentBundle } from "@workspace/types/workspaceType";
 import { calculateScopedTournament } from "./scopedTournamentCalculation";
 import { staticTournamentProposal } from "./staticTournamentProposal";
-import { commitStaticTournament, loadStaticPublicationStatus, loadStaticTournamentCalculation, releaseStaticReservation } from "./staticPublicationClient";
+import { commitStaticTournament, loadStaticPublicationStatus, loadStaticTournamentCalculation } from "./staticPublicationClient";
 
 interface PublishWorkspaceTournamentOptions {
   apiBaseUrl: string;
