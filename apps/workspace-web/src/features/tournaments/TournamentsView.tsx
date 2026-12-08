@@ -1,7 +1,8 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { MAX_TOURNAMENT_ONLY_PARTICIPANTS, PRELIMINARY_GROUPS } from "@shared/constants";
+import { MAX_TOURNAMENT_ONLY_PARTICIPANTS } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import type {
+  PreliminaryGroupName,
   PreliminaryLeagueCount,
   PlayerRecord,
   RatingState,
@@ -10,9 +11,7 @@ import type {
 } from "@shared/types";
 import {
   MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS,
-  assignPreliminaryGroups,
   automaticTournamentPlan,
-  preliminaryAssignmentRatingStates,
   validateTournament,
 } from "@core/index";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
@@ -35,6 +34,13 @@ import {
   nextLeagueCount,
   normalizedFinalsMode,
 } from "./tournamentFormModel";
+import {
+  assignedTournamentPlayers,
+  defaultTournamentLeagueDraft,
+  drawTournamentGroups,
+  nextTournamentParticipants,
+  setTournamentGroupSlot,
+} from "./tournamentGroupDraft";
 
 interface TournamentsViewProps {
   players: PlayerRecord[];
@@ -137,11 +143,7 @@ export function TournamentsView({
   const editParticipantSelectionLimit = editTournamentFormat === "tournament-only"
     ? MAX_TOURNAMENT_ONLY_PARTICIPANTS
     : MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS;
-  const editAssignedPlayerIds = useMemo(() => {
-    return PRELIMINARY_GROUPS.flatMap((groupName) => {
-      return editGroupAssignments[groupName] ?? [];
-    }).filter((playerId) => !!playerId);
-  }, [editGroupAssignments]);
+  const editAssignedPlayerIds = useMemo(() => assignedTournamentPlayers(editGroupAssignments), [editGroupAssignments]);
 
   function updateEditFormat(
     nextParticipantIds: string[],
@@ -184,14 +186,11 @@ export function TournamentsView({
   }
 
   function toggleEditParticipant(playerId: string) {
-    const isSelected = editParticipantIds.includes(playerId);
-    if (!isSelected && editParticipantIds.length >= editParticipantSelectionLimit) {
+    const nextParticipantIds = nextTournamentParticipants(editParticipantIds, playerId, editParticipantSelectionLimit);
+    if (!nextParticipantIds) {
       setError(`参加者は${editParticipantSelectionLimit}名までです。`);
       return;
     }
-    const nextParticipantIds = isSelected
-      ? editParticipantIds.filter((candidateId) => candidateId !== playerId)
-      : [...editParticipantIds, playerId];
     setEditParticipantIds(nextParticipantIds);
     setEditTournamentSeedPlayerIds([]);
 
@@ -211,28 +210,20 @@ export function TournamentsView({
 
   function changeEditLeagueCount(nextLeagueCount: PreliminaryLeagueCount) {
     setEditLeagueCount(nextLeagueCount);
-    const nextMatchCounts = defaultMatchCountsByLeagueSize(
-      editParticipantIds.length,
-      nextLeagueCount,
-    );
-    setEditMatchCountsByLeagueSize(nextMatchCounts);
-    setEditMatchCount(Object.values(nextMatchCounts).at(0) ?? 0);
+    const nextLeague = defaultTournamentLeagueDraft(editParticipantIds.length, nextLeagueCount);
+    setEditMatchCountsByLeagueSize(nextLeague.matchCounts);
+    setEditMatchCount(nextLeague.matchCount);
     setEditFinalsMode((current) => normalizedFinalsMode(nextLeagueCount, current));
     setEditFinalsCounts({});
-    setEditGroupAssignments(createEmptyGroupAssignments(editParticipantIds.length, nextLeagueCount));
+    setEditGroupAssignments(nextLeague.assignments);
   }
 
   function assignEditPlayerToGroupSlot(
-    groupName: (typeof PRELIMINARY_GROUPS)[number],
+    groupName: PreliminaryGroupName,
     slotIndex: number,
     playerId: string,
   ) {
-    setEditGroupAssignments((current) => ({
-      ...current,
-      [groupName]: (current[groupName] ?? []).map((currentPlayerId, currentIndex) => {
-        return currentIndex === slotIndex ? playerId : currentPlayerId;
-      }),
-    }));
+    setEditGroupAssignments((current) => setTournamentGroupSlot(current, groupName, slotIndex, playerId));
   }
 
   /** 修正画面でも同じ境界抽選を使い、必要なら手動で各枠を微調整できます。 */
@@ -243,22 +234,11 @@ export function TournamentsView({
     if (!editBundle) {
       return;
     }
-    const assignmentRatingStates = preliminaryAssignmentRatingStates(
-      editParticipantIds,
-      ratingStates,
-      tournaments.map((bundle) => bundle.tournament),
-      {
-        "tournament-id": editTournamentId,
-        "held-on": editHeldOn,
-        "created-at": editBundle.tournament["created-at"],
-      },
-    );
-    setEditGroupAssignments(assignPreliminaryGroups(
-      editParticipantIds,
-      assignmentRatingStates,
-      `edit-draw:${editTournamentId}:${crypto.randomUUID()}`,
-      editLeagueCount,
-    ));
+    setEditGroupAssignments(drawTournamentGroups({
+      ids: editParticipantIds, ratingStates, tournaments, leagueCount: editLeagueCount,
+      target: { "tournament-id": editTournamentId, "held-on": editHeldOn, "created-at": editBundle.tournament["created-at"] },
+      seed: () => `edit-draw:${editTournamentId}:${crypto.randomUUID()}`,
+    }));
     setError("");
   }
 

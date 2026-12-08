@@ -1,15 +1,21 @@
 import { useMemo, useState } from "react";
-import { MAX_TOURNAMENT_ONLY_PARTICIPANTS, PRELIMINARY_GROUPS } from "@shared/constants";
+import { MAX_TOURNAMENT_ONLY_PARTICIPANTS } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
-import type { FinalsAdvanceCounts, FinalsAdvanceMode, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize, RatingState, TournamentFormat } from "@shared/types";
+import type { FinalsAdvanceCounts, FinalsAdvanceMode, PreliminaryGroupName, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize, RatingState, TournamentFormat } from "@shared/types";
 import {
-  MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS, assignPreliminaryGroups, automaticTournamentPlan,
+  MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS, automaticTournamentPlan,
   availablePreliminaryLeagueCounts, availablePreliminaryMatchCountsForLeagueSize, leagueCapacitiesFor,
-  preliminaryAssignmentRatingStates,
 } from "@core/index";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { buildBlankLeagueTemplates, createEmptyGroupAssignments } from "./blankTournamentTemplate";
 import { defaultMatchCountsByLeagueSize, matchCountForSize, normalizedFinalsMode, uniqueLeagueSizes } from "./tournamentFormModel";
+import {
+  assignedTournamentPlayers,
+  defaultTournamentLeagueDraft,
+  drawTournamentGroups,
+  nextTournamentParticipants,
+  setTournamentGroupSlot,
+} from "./tournamentGroupDraft";
 
 interface TournamentCreateDraftOptions {
   ratingStates: Record<string, RatingState>;
@@ -62,11 +68,7 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
     return options.includes(selectedCount);
   });
 
-  const assignedPlayerIds = useMemo(() => {
-    return PRELIMINARY_GROUPS.flatMap((groupName) => {
-      return groupAssignments[groupName] ?? [];
-    }).filter((playerId) => !!playerId);
-  }, [groupAssignments]);
+  const assignedPlayerIds = useMemo(() => assignedTournamentPlayers(groupAssignments), [groupAssignments]);
   function updateCreateFormat(
     nextParticipantCount: number,
     requestedFormat = tournamentFormat,
@@ -114,14 +116,11 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
   }
 
   function toggleParticipant(playerId: string) {
-    const isSelected = participantIds.includes(playerId);
-    if (!isSelected && participantIds.length >= participantSelectionLimit) {
+    const nextParticipantIds = nextTournamentParticipants(participantIds, playerId, participantSelectionLimit);
+    if (!nextParticipantIds) {
       setError(`参加者は${participantSelectionLimit}名までです。`);
       return;
     }
-    const nextParticipantIds = isSelected
-      ? participantIds.filter((candidateId) => candidateId !== playerId)
-      : [...participantIds, playerId];
     setParticipantIds(nextParticipantIds);
 
     if (tournamentFormat === "tournament-only") {
@@ -140,16 +139,11 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
   }
 
   function assignPlayerToGroupSlot(
-    groupName: (typeof PRELIMINARY_GROUPS)[number],
+    groupName: PreliminaryGroupName,
     slotIndex: number,
     playerId: string,
   ) {
-    setGroupAssignments((current) => ({
-      ...current,
-      [groupName]: (current[groupName] ?? []).map((currentPlayerId, currentIndex) => {
-        return currentIndex === slotIndex ? playerId : currentPlayerId;
-      }),
-    }));
+    setGroupAssignments((current) => setTournamentGroupSlot(current, groupName, slotIndex, playerId));
   }
 
   /**
@@ -161,22 +155,11 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
       setError("参加者を2名以上選択してから抽選してください。");
       return;
     }
-    const assignmentRatingStates = preliminaryAssignmentRatingStates(
-      participantIds,
-      ratingStates,
-      tournaments.map((bundle) => bundle.tournament),
-      {
-        "tournament-id": "",
-        "held-on": heldOn,
-        "created-at": currentTimestamp(),
-      },
-    );
-    setGroupAssignments(assignPreliminaryGroups(
-      participantIds,
-      assignmentRatingStates,
-      `create-draw:${heldOn}:${crypto.randomUUID()}`,
-      leagueCount,
-    ));
+    setGroupAssignments(drawTournamentGroups({
+      ids: participantIds, ratingStates, tournaments, leagueCount: leagueCount,
+      target: { "tournament-id": "", "held-on": heldOn, "created-at": currentTimestamp() },
+      seed: () => `create-draw:${heldOn}:${crypto.randomUUID()}`,
+    }));
     setError("");
   }
 
@@ -217,12 +200,12 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
 
   function changeLeagueCount(nextLeagueCount: PreliminaryLeagueCount) {
     setLeagueCount(nextLeagueCount);
-    const nextMatchCounts = defaultMatchCountsByLeagueSize(participantCount, nextLeagueCount);
-    setMatchCountsByLeagueSize(nextMatchCounts);
-    setMatchCount(Object.values(nextMatchCounts).at(0) ?? 0);
+    const nextLeague = defaultTournamentLeagueDraft(participantCount, nextLeagueCount);
+    setMatchCountsByLeagueSize(nextLeague.matchCounts);
+    setMatchCount(nextLeague.matchCount);
     setFinalsMode((current) => normalizedFinalsMode(nextLeagueCount, current));
     setFinalsCounts({});
-    setGroupAssignments(createEmptyGroupAssignments(participantCount, nextLeagueCount));
+    setGroupAssignments(nextLeague.assignments);
     setBlankLeagueTemplates([]);
   }
 
