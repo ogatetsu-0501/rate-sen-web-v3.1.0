@@ -159,6 +159,21 @@ describe("personal analytics", () => {
     expect(filtered.map((row) => row.matchId)).toEqual(["m-1"]);
   });
 
+  it("レートの欠損だけを集計から除き、0と無試合を区別する", () => {
+    const matches = buildPersonalAnalyticsMatches(personalData()).map((row) => ({
+      ...row,
+      opponentStartRating: row.isWin ? 0 : null,
+    }));
+    expect(summarizePersonalAnalytics(matches)).toEqual({
+      matches: 2, wins: 1, losses: 1, winRate: 50,
+      averageOpponentRating: 0, ratedMatches: 1, pointsFor: 5, pointsAgainst: 6,
+    });
+    expect(summarizePersonalAnalytics([])).toEqual({
+      matches: 0, wins: 0, losses: 0, winRate: 0,
+      averageOpponentRating: null, ratedMatches: 0, pointsFor: 0, pointsAgainst: 0,
+    });
+  });
+
   it("相手構成と自分構成の傾向差、対戦相手別H2Hを集計する", () => {
     const matches = buildPersonalAnalyticsMatches(personalData());
     const summary = summarizePersonalAnalytics(matches);

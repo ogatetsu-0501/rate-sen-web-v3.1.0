@@ -135,22 +135,29 @@ export function filterPersonalAnalyticsMatches(
 export function summarizePersonalAnalytics(
   matches: PersonalAnalyticsMatch[],
 ): PersonalAnalyticsSummary {
-  const wins = matches.filter((row) => row.isWin).length;
-  const rated = matches
-    .map((row) => row.opponentStartRating)
-    .filter((rating): rating is number => rating !== null);
-  const pointsFor = matches.reduce((sum, row) => sum + row.ownScore, 0);
-  const pointsAgainst = matches.reduce((sum, row) => sum + row.opponentScore, 0);
+  let wins = 0;
+  let ratedMatches = 0;
+  let totalOpponentRating = 0;
+  let pointsFor = 0;
+  let pointsAgainst = 0;
+
+  for (const row of matches) {
+    if (row.isWin) wins += 1;
+    if (row.opponentStartRating !== null) {
+      ratedMatches += 1;
+      totalOpponentRating += row.opponentStartRating;
+    }
+    pointsFor += row.ownScore;
+    pointsAgainst += row.opponentScore;
+  }
 
   return {
     matches: matches.length,
     wins,
     losses: matches.length - wins,
     winRate: percentage(wins, matches.length),
-    averageOpponentRating: rated.length
-      ? roundOne(rated.reduce((sum, rating) => sum + rating, 0) / rated.length)
-      : null,
-    ratedMatches: rated.length,
+    averageOpponentRating: ratedMatches ? roundOne(totalOpponentRating / ratedMatches) : null,
+    ratedMatches,
     pointsFor,
     pointsAgainst,
   };
