@@ -58,6 +58,12 @@
   cursor: pointer;
 }
 
+.statistics-scope-tabs button:disabled {
+  border-style: dashed;
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .statistics-scope-tabs button.active,
 .statistics-custom-tabs button.active {
   border-color: var(--orange);

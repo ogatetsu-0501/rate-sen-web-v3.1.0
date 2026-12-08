@@ -159,6 +159,21 @@ describe("StatisticsView", () => {
     expect(tournamentButton).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("大会別データがない場合も利用できる月別の統計を表示する", () => {
+    const tournament = statistics.tournaments.at(0);
+    if (!tournament) throw new Error("大会サンプルがありません");
+    const data: PublicStatisticsData = {
+      ...statistics,
+      tournaments: [],
+      months: [{ ...tournament, "scope-type": "month", "scope-key": "2026-10", label: "2026-10" }],
+    };
+    render(<StatisticsView statistics={data} viewer={null} />);
+    const filters = within(screen.getByRole("group", { name: "集計期間" }));
+    expect(filters.getByRole("button", { name: "月別", pressed: true })).toBeInTheDocument();
+    expect(filters.getByRole("button", { name: "大会別" })).toBeDisabled();
+    expect(screen.getByRole("option", { name: "2026-10" })).toBeInTheDocument();
+  });
+
   it("パーツ表を採用率優先で並べ、勝率順への切替と上位10件の折りたたみができる", () => {
     const rows = Array.from({ length: 12 }, (_, index) => ({
       key: `part-${index + 1}`,

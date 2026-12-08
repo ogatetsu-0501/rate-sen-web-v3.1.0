@@ -12,7 +12,8 @@ import { StatisticsCustomCards } from "./components/StatisticsCustomCards";
 import { percent } from "./statisticsDisplayFormat";
 import "./statistics.css";
 
-type PublicScope = "tournament" | "month" | "cumulative";
+const PUBLIC_SCOPES = ["tournament", "month", "cumulative"] as const;
+type PublicScope = (typeof PUBLIC_SCOPES)[number];
 const CUSTOM_TYPES: StatisticsCustomType[] = [
   "blade-bit",
   "blade-ratchet",
@@ -30,7 +31,10 @@ function periodOptions(scope: PublicScope, statistics: StatisticsViewProps["stat
 }
 
 export function StatisticsView({ statistics, viewer }: StatisticsViewProps) {
-  const [scope, setScope] = useState<PublicScope>("tournament");
+  const [preferredScope, setScope] = useState<PublicScope>("tournament");
+  const scope = periodOptions(preferredScope, statistics).length
+    ? preferredScope
+    : (PUBLIC_SCOPES.find((candidate) => periodOptions(candidate, statistics).length > 0) ?? preferredScope);
   const [selectedPeriodKey, setSelectedPeriodKey] = useState("");
   const [customType, setCustomType] = useState<StatisticsCustomType>("blade-bit");
   const options = useMemo(() => periodOptions(scope, statistics), [scope, statistics]);
@@ -99,7 +103,7 @@ export function StatisticsView({ statistics, viewer }: StatisticsViewProps) {
 
       <div className="statistics-scope-panel">
         <div className="statistics-scope-tabs" role="group" aria-label="集計期間">
-          {(["tournament", "month", "cumulative"] as const).map((candidate) => (
+          {PUBLIC_SCOPES.map((candidate) => (
             <button
               className={scope === candidate ? "active" : ""}
               type="button"
