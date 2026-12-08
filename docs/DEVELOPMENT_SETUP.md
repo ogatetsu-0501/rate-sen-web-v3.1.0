@@ -57,3 +57,5 @@ Worker側の公開設定・Bindingは [`wrangler.static.jsonc`](../cloudflare-da
 Worker・運用端末・テストの環境変数名、用途と秘密情報の置き場所は [Worker・CLI設定一覧](WORKER_CLI_SETTINGS.md) を参照してください。
 
 通常のコード更新と障害時の確認については [Data Workerの運用](../cloudflare-data/README.md) と [切替・復旧手順](CLOUDFLARE_CUTOVER_RUNBOOK.md) を参照してください。品質改善時に本番へ直接Wrangler deployを実行しません。
+
+品質CIの4ワークフローに対し、配備環境指定・GitHub Secrets参照・直接配備コマンドがないことと、チェックアウトに認証情報を残さないことを `npm run test:scripts` で検査します。現行Rulesテストは `demo-` プロジェクトのエミュレーター、Workerは固定dry-runを使用します。この検査はリポジトリ内のCI定義が対象で、本番や手動検証の実際の構成は確認しません。
