@@ -126,6 +126,29 @@ describe("Cloudflare大会別JSON", () => {
     expect(fetchMock).toHaveBeenCalledWith(index["asset-path"], { cache: "no-store" });
   });
 
+  it("同じURLで開催日が修正されたら、古い大会JSONを再利用せず照合する", async () => {
+    const previous = {
+      "tournament-id": "rescheduled-fixture", "tournament-name": "合成大会", "held-on": "2026-11-20", month: "2026-11",
+      "participant-ids": [], "top-four": [], "asset-path": "/data/tournaments/2026-11/rescheduled-fixture.json",
+    };
+    const next = { ...previous, "held-on": "2026-11-22" };
+    const responseFor = (index: typeof previous, revision: number) => Response.json({
+      version: 2, revision, "tournament-id": index["tournament-id"], "held-on": index["held-on"],
+      "private-data": { "key-id": "fixture", iv: "", ciphertext: "" },
+      "public-data": { "held-on": index["held-on"], "participant-ids": [], matches: [], ratings: [] },
+    });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(responseFor(previous, 1))
+      .mockResolvedValueOnce(responseFor(next, 2));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(loadTournamentDetail(previous)).resolves.toMatchObject({ "held-on": previous["held-on"] });
+    const corrected = loadTournamentAssetV2(next);
+    expect(loadTournamentAssetV2(next)).toBe(corrected);
+    await expect(corrected).resolves.toMatchObject({ "held-on": next["held-on"], revision: 2 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("配信された個別大会の対戦欄が壊れていれば拒否し、同じパスを再試行できる", async () => {
     const index = {
       "tournament-id": "retry-fixture", "tournament-name": "合成大会", "held-on": "2026-11-20", month: "2026-11",

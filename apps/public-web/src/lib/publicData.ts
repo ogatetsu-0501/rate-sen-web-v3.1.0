@@ -105,7 +105,9 @@ export function loadTournamentAssetV2(index: PublicTournamentIndexEntry): Promis
     return Promise.reject(new Error("公開大会JSONのパスが不正です。"));
   }
 
-  const cached = tournamentAssetCache.get(path);
+  // 同一月内で日付を修正してもURLは変わらないため、一覧で照合した開催日も区別します。
+  const cacheKey = JSON.stringify([path, index["held-on"]]);
+  const cached = tournamentAssetCache.get(cacheKey);
   if (cached) {
     return cached;
   }
@@ -115,10 +117,10 @@ export function loadTournamentAssetV2(index: PublicTournamentIndexEntry): Promis
     }
     return asset;
   }).catch((error: unknown) => {
-    if (tournamentAssetCache.get(path) === request) tournamentAssetCache.delete(path);
+    if (tournamentAssetCache.get(cacheKey) === request) tournamentAssetCache.delete(cacheKey);
     throw error;
   });
-  tournamentAssetCache.set(path, request);
+  tournamentAssetCache.set(cacheKey, request);
   return request;
 }
 
