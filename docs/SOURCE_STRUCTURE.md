@@ -50,3 +50,7 @@ Firebase IDトークン検証、選手認証レコード・レジストリ・変
 公開補助ツールの総当たり表生成・チーム分けの公開型4件をfeatures/tools/types.tsへ集約する。保存済みチーム履歴の型、任意項目、localStorageキー、計算ロジックを変更しない。コンポーネントおよびテストからは型をtypes.tsで参照する。
 
 管理画面の空欄リーグ表の戻り値型BlankLeagueTemplateもtournaments/types.tsへ移動する。大会設定・印刷・対戦順の計算は変更しない。
+
+## お知らせとWorker共通HTTP処理
+
+お知らせの入力検証とStatic Assetsへの公開処理を `cloudflare-data/notices/` に集約する。旧お知らせ公開からは同じ検証を参照する。共通HTTP処理は `cloudflare-data/routes/worker-http.mjs` に置く。公開API、入力検証、権限、CLI起動パスは維持する。

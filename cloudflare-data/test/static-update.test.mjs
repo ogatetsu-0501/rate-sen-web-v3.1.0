@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { PublicationCoordinator, callPublicationCoordinator } from "../publication/static-publication-coordinator.mjs";
 import { prepareStaticCatalog, CATALOG_PATH } from "../storage/static-data-catalog.mjs";
 import { buildStaticBattleChanges, publishStaticBattleBatch, BATTLE_INDEX } from "../battle-analysis/static-battle-analysis.mjs";
-import { publishStaticNotice } from "../static-notice-publication.mjs";
+import { publishStaticNotice } from "../notices/static-notice-publication.mjs";
 import { reconcileStaticUpdate } from "../publication/static-update.mjs";
 import { loadStaticPublicationStatus, releaseStaticDraftReservation } from "../publication/static-publication-status.mjs";
 import { loadStaticTournamentCalculation, commitStaticTournament } from "../tournaments/static-tournament-publication.mjs";

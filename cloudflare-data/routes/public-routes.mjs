@@ -6,7 +6,7 @@ import { loadConfirmedStaticCatalog } from "../static-admin-read.mjs";
 import { publishStaticBattleBatch } from "../battle-analysis/static-battle-analysis.mjs";
 import { loadLinkedPlayerIds, readStaticPersonalScope } from "../players/static-personal-scope.mjs";
 import { reconcileStaticUpdate } from "../publication/static-update.mjs";
-import { respond, authenticateUser } from "../worker-http.mjs";
+import { respond, authenticateUser } from "./worker-http.mjs";
 
 /** 一般利用者の投稿・本人スコープ・認可済み復旧を担当します。該当しなければ管理者認証へ進みます。 */
 export async function handlePublicRoutes(request, env, url) {

@@ -1,6 +1,6 @@
-import { assertGlobalPublisher, PublicationRequestError } from "./publication/publication-errors.mjs";
+import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { updateNoticeDocument } from "./notice-update.mjs";
-import { publishStaticUpdate, readStaticJson } from "./publication/static-update.mjs";
+import { publishStaticUpdate, readStaticJson } from "../publication/static-update.mjs";
 
 const NOTICE_PATH = "/data/notices.json";
 

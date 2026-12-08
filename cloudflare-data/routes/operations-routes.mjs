@@ -5,7 +5,7 @@ import { inspectOfficialBootstrap, registerOfficialBootstrap } from "../official
 import { publishOfficialResync, readOfficialResyncReceipt, reconcileOfficialResync } from "../official-resync.mjs";
 import { MAX_RESYNC_REQUEST_BYTES } from "../official-resync-package.mjs";
 import { CoordinatorError } from "../publication/static-publication-coordinator.mjs";
-import { respond } from "../worker-http.mjs";
+import { respond } from "./worker-http.mjs";
 import { loadAdminKeyDocument } from "../static-admin-crypto.mjs";
 import { readStaticCodeBase, publishStaticCode, readStaticCodeReceipt, reconcileStaticCode } from "../static-code-publication.mjs";
 import { publishStaticWriterSecrets } from "../static-writer-secret-publication.mjs";

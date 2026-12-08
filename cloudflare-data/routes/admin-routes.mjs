@@ -1,10 +1,10 @@
 import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { loadAnalysisKeys } from "../battle-analysis/battle-analysis-codec.mjs";
 import { readStaticAdminPlayers, loadStaticPlayerDraft } from "../players/static-player-master.mjs";
-import { respond } from "../worker-http.mjs";
+import { respond } from "./worker-http.mjs";
 import { loadAdminKeyDocument } from "../static-admin-crypto.mjs";
 import { loadConfirmedStaticCatalog, readStaticAdminTournament, readStaticRatingHistory, readEditableStaticTournamentIds } from "../static-admin-read.mjs";
-import { publishStaticNotice } from "../static-notice-publication.mjs";
+import { publishStaticNotice } from "../notices/static-notice-publication.mjs";
 import { publishStaticParts, publishStaticPlayer } from "../static-master-publication.mjs";
 import { loadStaticTournamentCalculation, commitStaticTournament } from "../tournaments/static-tournament-publication.mjs";
 import { assertStaticPlayerAuthEnabled, readStaticPlayerAuth, changeReservedStaticPlayerAuth } from "../auth/static-player-auth-api.mjs";

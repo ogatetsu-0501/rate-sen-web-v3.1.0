@@ -1,4 +1,4 @@
-import { corsHeaders, respond, authenticate, respondWorkerError } from "./worker-http.mjs";
+import { corsHeaders, respond, authenticate, respondWorkerError } from "./routes/worker-http.mjs";
 import { handlePublicRoutes } from "./routes/public-routes.mjs";
 import { handleOperationsRoutes } from "./routes/operations-routes.mjs";
 import { handleAdminRoutes } from "./routes/admin-routes.mjs";
