@@ -22,3 +22,5 @@
 コードの配置ルールと検査は [SOURCE_STRUCTURE.md](SOURCE_STRUCTURE.md) を参照。通常のコード更新は [Data Workerの運用手順](../cloudflare-data/README.md)。[初回の移行手順](CLOUDFLARE_CUTOVER_RUNBOOK.md) は現行の通常運用とは別です。
 
 各入出力をどこで検証するかは [外部データの信頼境界](DATA_TRUST_BOUNDARIES.md) を参照。
+
+データを書き換える入口と、計算・表示だけの処理の区別は[副作用の対応表](SIDE_EFFECTS.md)を参照。
