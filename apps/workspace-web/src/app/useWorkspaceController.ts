@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PRELIMINARY_ROUND } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import { canEditPlayer, canEditTournament, canManageGlobalData } from "@shared/access";
 import { sortNotices } from "@shared/notices";
@@ -16,7 +15,6 @@ import type {
 } from "@shared/types";
 import {
   buildPublicRatingStateData,
-  derivePlacements,
 } from "@core/index";
 import type { NoticeDraftInput } from "@workspace/features/notices/types";
 import type { TournamentManagersUpdateInput, TournamentUpdateInput } from "@workspace/features/tournaments/types";
@@ -31,6 +29,7 @@ import { rebaseWorkspaceDraft } from "@workspace/features/workspace-drafts/rebas
 import { applyWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad";
 import { recoverWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/recoverWorkspaceDraftOnLoad";
 import { ensureNextFinalMatch } from "@workspace/features/matches/finalsProgression";
+import { applyWorkspaceMatchResult, finalizeWorkspacePreliminary, finalizeWorkspaceTournament } from "@workspace/features/matches/workspaceMatchChanges";
 import { useWorkspaceRatingFallback } from "@workspace/features/rating/useWorkspaceRatingFallback";
 import { loadStaticPublicationStatus, loadStaticRatingHistory, loadStaticTournamentCalculation,
   commitStaticTournament, publishStaticMaster, reconcileStaticPublication, reserveStaticDraft,
@@ -786,40 +785,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         throw new Error("大会が見つかりません。");
       }
       assertCanEditTournament(targetBundle.tournament);
-      let updatedBundle: TournamentBundle = {
-        ...targetBundle,
-        matches: targetBundle.matches.map((candidate) => {
-          return candidate["match-id"] === match["match-id"] ? match : candidate;
-        }),
-      };
-
+      const updatedBundle = applyWorkspaceMatchResult(targetBundle, match);
       if (updatedBundle.tournament["finalized-at"]) {
-        const placements = derivePlacements(updatedBundle.tournament, updatedBundle.matches);
-        const expectedPlacementCount = Math.min(
-          4,
-          updatedBundle.tournament["participant-ids"].length,
-        );
-        updatedBundle = {
-          ...updatedBundle,
-          tournament: {
-            ...updatedBundle.tournament,
-            ...(placements.length === expectedPlacementCount
-              ? { "placement-player-ids": placements }
-              : {}),
-            "updated-at": currentTimestamp(),
-            revision: updatedBundle.tournament.revision + 1,
-          },
-        };
-        const nextData = await recalculateWorkspaceInWorker(replaceTournamentBundle(data, updatedBundle));
-        setData(nextData);
+        setData(await recalculateWorkspaceInWorker(replaceTournamentBundle(data, updatedBundle)));
         return;
-      }
-
-      const tournamentFormat = updatedBundle.tournament["tournament-format"] ?? "league-and-tournament";
-      const canAdvanceFinalTournament = tournamentFormat === "tournament-only"
-        || !!updatedBundle.tournament["preliminary-finalized-at"];
-      if (canAdvanceFinalTournament && match["round-name"] !== PRELIMINARY_ROUND) {
-        updatedBundle = ensureNextFinalMatch(updatedBundle);
       }
       setData((currentData) => replaceTournamentBundle(currentData, updatedBundle));
     }, data.tournaments.find((bundle) => bundle.tournament["tournament-id"] === tournamentId)?.tournament["finalized-at"]
@@ -840,12 +809,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       ? "総当たり順位を確定しました。大会順位を確認して確定してください。"
       : "予選順位を確定し、決勝カードを作成しました。";
     await runBusy(async () => {
-      const protectedTournament: TournamentRecord = {
-        ...tournament,
-        "created-by-uid": existing.tournament["created-by-uid"],
-      };
-      let updatedBundle: TournamentBundle = { tournament: protectedTournament, matches };
-      updatedBundle = ensureNextFinalMatch(updatedBundle);
+      const updatedBundle = finalizeWorkspacePreliminary(existing, tournament, matches);
       setData((currentData) => replaceTournamentBundle(currentData, updatedBundle));
     }, successMessage);
   }
@@ -859,27 +823,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }
     assertCanEditTournament(existing.tournament);
     await runBusy(async () => {
-      const placements = derivePlacements(existing.tournament, existing.matches);
-      const expectedPlacementCount = Math.min(
-        4,
-        existing.tournament["participant-ids"].length,
-      );
-      if (placements.length !== expectedPlacementCount) {
-        throw new Error("決勝トーナメントの結果を確認してください。");
-      }
-      const timestamp = currentTimestamp();
-      const finalizedTournament: TournamentRecord = {
-        ...existing.tournament,
-        "placement-player-ids": placements,
-        "finalized-at": timestamp,
-        "updated-at": timestamp,
-        revision: existing.tournament.revision + 1,
-      };
-      const nextData = await recalculateWorkspaceInWorker(replaceTournamentBundle(data, {
-        tournament: finalizedTournament,
-        matches: existing.matches,
-      }));
-      setData(nextData);
+      const finalizedBundle = finalizeWorkspaceTournament(existing);
+      setData(await recalculateWorkspaceInWorker(replaceTournamentBundle(data, finalizedBundle)));
     }, "大会を確定し、レートを更新しました。スコアと採用ベイは公開時に月単位で暗号化されます。");
   }
 
