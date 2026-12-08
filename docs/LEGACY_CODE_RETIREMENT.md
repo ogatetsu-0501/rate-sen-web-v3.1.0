@@ -88,3 +88,9 @@ WorkspaceShellでは旧Hostingモードに限り独立公開画面と手動統�
 認証原本の初回移行計画・適用・完了/復元ロジックをmigration/へ移動。CLI起動パスと確認文字列、暗号化バックアップ、復元手順は維持する。現行認証Writer、認証レコード検証、署名付き認証設定変更、汎用暗号化バックアップは残す。
 
 Knipで未使用と判定された旧ブラウザ直書きのcommitPlayerMasterDraftと専用引数型を削除。現行controllerはpublishStaticMasterでWorkerへ確定要求を送り、Worker側でpublishStaticPlayerを実行することを確認。旧Hosting互換のapplyPlayersToFirebase、既存の検証・認証・下書き・復旧処理は維持する。
+
+## 一回限りの移行CLIの配置
+
+- 初回退避・検証（`bootstrap-worker`、`initial-staged-backup`）、移行（`initial-migration`、`official-static-migration`、`static-migration`）、初回登録（`official-bootstrap`）、選手認証移行（`player-auth-migration` の計画・適用・完了）、旧R2の切離し（`static-r2-retirement`）は、実装を `cloudflare-data/migration/` に置く。
+- 従来の `cloudflare-data/*-cli.mjs` のパスと公開関数は維持する。入口をテストから読み込んでも移行処理は実行されない。
+- 通常運用・復旧でも使うコード更新、バックアップ、再同期、Writer再発行、認証有効化・復旧や切替前の読み取り確認は維持する。ファイル移動は旧エンドポイントの停止や本番の作業完了を意味しない。
