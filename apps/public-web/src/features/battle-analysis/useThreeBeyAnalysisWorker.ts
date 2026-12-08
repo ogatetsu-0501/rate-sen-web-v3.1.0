@@ -39,9 +39,11 @@ export function useThreeBeyAnalysisWorker(
 ): ThreeBeyWorkerState {
   const [state, setState] = useState<ThreeBeyWorkerState>(EMPTY_STATE);
   const workerRef = useRef<Worker | null>(null);
+  const basisWorkerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
 
   useEffect(() => {
+    basisWorkerRef.current = null;
     if (!canCalculate || targetPoints === null) {
       workerRef.current?.terminate();
       workerRef.current = null;
@@ -67,6 +69,7 @@ export function useThreeBeyAnalysisWorker(
         return;
       }
       if (response.type === "calculated") {
+        basisWorkerRef.current = worker;
         setState({
           analysis: response.analysis,
           basis: response.comparison,
@@ -104,6 +107,9 @@ export function useThreeBeyAnalysisWorker(
     // 中断時は実行中の計算も止めます。古いWorkerの応答は採用しません。
     return () => {
       worker.terminate();
+      if (basisWorkerRef.current === worker) {
+        basisWorkerRef.current = null;
+      }
       if (workerRef.current === worker) {
         workerRef.current = null;
       }
@@ -112,11 +118,14 @@ export function useThreeBeyAnalysisWorker(
 
   useEffect(() => {
     const worker = workerRef.current;
-    if (!worker || !state.basis || !Number.isInteger(opponentTopCount)) {
+    // 同じ描画で構成とmが変わっても、古い均衡を新しいWorkerの判断に使わない。
+    if (!worker || worker !== basisWorkerRef.current || !state.basis) {
       return;
     }
     const maxCount = state.basis["opponent-nash-orders"].length;
-    const isValidCount = opponentTopCount >= 1 && opponentTopCount <= maxCount;
+    const isValidCount = Number.isInteger(opponentTopCount)
+      && opponentTopCount >= 1
+      && opponentTopCount <= maxCount;
     // 同じWorker内に前のm件リクエストが残っていても、応答を採用しないようにします。
     requestIdRef.current += 1;
     if (!isValidCount) {
@@ -128,7 +137,6 @@ export function useThreeBeyAnalysisWorker(
       return;
     }
 
-
     worker.postMessage({
       type: "change-top-count",
       "request-id": requestIdRef.current,
@@ -138,3 +146,4 @@ export function useThreeBeyAnalysisWorker(
 
   return state;
 }
+
