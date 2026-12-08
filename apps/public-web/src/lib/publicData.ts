@@ -68,19 +68,44 @@ async function fetchJson<T>(path: string): Promise<T> {
 }
 
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function hasList(record: unknown, key: string): boolean {
+  return isRecord(record) && Array.isArray(record[key]);
+}
+
+/** セッション外で保存されたキャッシュは、画面が使う主要コンテナを照合してから利用します。 */
+function hasPublicCacheContainers(value: unknown): value is Omit<PublicDataBundle, "statistics"> & {
+  statistics?: PublicStatisticsData | null;
+} {
+  if (!isRecord(value)) return false;
+  const rating = value["rating-state"];
+  const statistics = value.statistics;
+  return hasList(value.players, "players")
+    && Array.isArray(value.ranking)
+    && isRecord(rating) && isRecord(rating.players)
+    && hasList(value.parts, "parts") && hasList(value.parts, "categories")
+    && hasList(value.tournaments, "tournaments")
+    && hasList(value.notices, "notices")
+    && (statistics == null || (hasList(statistics, "tournaments") && hasList(statistics, "months")));
+}
+
 export function readPublicDataCache(): PublicDataCache | null {
   try {
     const serialized = localStorage.getItem(CACHE_KEY);
     if (!serialized) {
       return null;
     }
-    const parsed = JSON.parse(serialized) as Partial<PublicDataCache>;
-    if (typeof parsed["cached-at"] !== "number" || !parsed.data) {
+    const parsed: unknown = JSON.parse(serialized);
+    if (!isRecord(parsed)) return null;
+    const cachedAt = parsed["cached-at"];
+    if (typeof cachedAt !== "number" || !Number.isFinite(cachedAt) || cachedAt < 0 || !hasPublicCacheContainers(parsed.data)) {
       return null;
     }
-    const data = parsed.data as PublicDataBundle;
-    data.statistics ??= emptyStatisticsData();
-    return { "cached-at": parsed["cached-at"], data };
+    const data = { ...parsed.data, statistics: parsed.data.statistics ?? emptyStatisticsData() };
+    return { "cached-at": cachedAt, data };
   } catch {
     return null;
   }

@@ -43,6 +43,25 @@ describe("publicData cache", () => {
     expect(cache?.data.statistics.tournaments).toEqual([]);
   });
 
+  it("不完全な保存データや配列になっていない大会一覧を使用しない", () => {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ "cached-at": 1000, data: true }));
+    expect(readPublicDataCache()).toBeNull();
+    setCache(1000);
+    const stored = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "{}");
+    stored.data.tournaments.tournaments = {};
+    localStorage.setItem(CACHE_KEY, JSON.stringify(stored));
+    expect(readPublicDataCache()).toBeNull();
+  });
+
+  it("統計を持たない旧キャッシュを保ち、壊れた統計を含むものは使用しない", () => {
+    setCache(1000);
+    expect(readPublicDataCache()?.data.statistics.tournaments).toEqual([]);
+    const stored = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "{}");
+    stored.data.statistics = { tournaments: "invalid", months: [] };
+    localStorage.setItem(CACHE_KEY, JSON.stringify(stored));
+    expect(readPublicDataCache()).toBeNull();
+  });
+
   it("10分以内だけ新しいキャッシュとして扱う", () => {
     vi.spyOn(Date, "now").mockReturnValue(600_000);
     setCache(1_000);
