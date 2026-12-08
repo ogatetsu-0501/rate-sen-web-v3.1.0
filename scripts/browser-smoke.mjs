@@ -19,6 +19,10 @@ const fixtures = {
   },
   "/data/parts.json": { version: 1, "updated-at": "", categories: [], parts: [] },
   "/data/tournaments/index.json": { version: 1, "generated-at": "", tournaments: [] },
+  "/data/statistics.json": {
+    version: 1, "generated-at": "", settings: { tournament: 10, month: 10, cumulative: 10 },
+    tournaments: [], months: [], cumulative: null,
+  },
   "/data/notices.json": { version: 1, "generated-at": "", notices: [] },
 };
 const mime = {
@@ -30,10 +34,12 @@ const csp = "default-src 'self' data:; connect-src 'self'; style-src 'self' 'uns
 
 async function startSite(app) {
   const root = resolve("dist", app);
+  const jsonRequests = new Map();
   const server = createServer(async (request, response) => {
     const path = new URL(request.url, "http://127.0.0.1").pathname;
     if (request.method !== "GET") { response.writeHead(405).end(); return; }
     if (app === "public" && Object.hasOwn(fixtures, path)) {
+      jsonRequests.set(path, (jsonRequests.get(path) ?? 0) + 1);
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(fixtures[path]));
       return;
     }
@@ -55,7 +61,7 @@ async function startSite(app) {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", ready);
   });
-  return { server, origin: `http://127.0.0.1:${server.address().port}` };
+  return { server, jsonRequests, origin: `http://127.0.0.1:${server.address().port}` };
 }
 
 async function until(check, timeoutMs) {
@@ -147,14 +153,40 @@ async function readBrowserDom(url, expectedMarker, { viewport, verify } = {}) {
 }
 
 const mobileViewport = { width: 390, height: 844 };
-async function verifyMobileViewport({ evaluate }) {
+async function verifyMobileViewport({ evaluate }, expectedWidth = mobileViewport.width) {
   const { viewportWidth, pageWidth } = await evaluate(`({
     viewportWidth: document.documentElement.clientWidth,
     pageWidth: document.documentElement.scrollWidth,
   })`);
-  assert.equal(viewportWidth, mobileViewport.width, "The browser must use the intended mobile layout width.");
+  assert.equal(viewportWidth, expectedWidth, "The browser must use the intended mobile layout width.");
   assert.ok(pageWidth <= viewportWidth + 1, `Mobile document overflow: ${pageWidth}px in ${viewportWidth}px.`);
 }
+async function verifyMobilePublicRefresh({ evaluate, send }, jsonRequests) {
+  await verifyMobileViewport({ evaluate }, 320);
+  const hasVisibleButton = await evaluate(`(() => {
+    const button = document.querySelector("button.refresh-button");
+    if (!button || button.getAttribute("aria-label") !== "公開データを更新") return false;
+    const { width, height, left, right } = button.getBoundingClientRect();
+    const brand = document.querySelector(".site-brand").getBoundingClientRect();
+    const menu = document.querySelector(".menu-trigger").getBoundingClientRect();
+    if (width < 44 || height < 44 || brand.right > left || right > menu.left) return false;
+    button.focus();
+    return document.activeElement === button;
+  })()`);
+  assert.ok(hasVisibleButton, "Manual refresh must be labeled, visible and focusable without header overlap.");
+  const previous = new Map(jsonRequests);
+  const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+  await send("Input.dispatchKeyEvent", { ...key, type: "keyDown", text: "\r", unmodifiedText: "\r" });
+  await send("Input.dispatchKeyEvent", { ...key, type: "keyUp" });
+  assert.ok(await until(() => Object.keys(fixtures).every((path) => jsonRequests.get(path) > previous.get(path)), 4000),
+    "Enter must request the latest public JSON.");
+  assert.ok(await until(() => evaluate('!document.querySelector(".refresh-button")?.disabled'), 4000),
+    "Manual refresh must be enabled again when the requests finish.");
+  for (const path of Object.keys(fixtures)) {
+    assert.equal(jsonRequests.get(path), previous.get(path) + 1, `Expected one refresh request for ${path}.`);
+  }
+}
+
 async function verifyLoginKeyboard({ evaluate, send }) {
   const login = await evaluate(`(() => {
     const username = document.querySelector('input[name="username"]');
@@ -253,6 +285,10 @@ try {
   await readBrowserDom(publicSite.origin + "/#ranking", syntheticPlayer, {
     viewport: mobileViewport, verify: verifyMobileViewport,
   });
+  await readBrowserDom(publicSite.origin + "/#ranking", syntheticPlayer, {
+    viewport: { width: 320, height: 700 },
+    verify: (browser) => verifyMobilePublicRefresh(browser, publicSite.jsonRequests),
+  });
   await readBrowserDom(publicSite.origin + "/#tools", 'id="team-builder-title"', {
     viewport: mobileViewport, verify: verifyTeamBuilderKeyboard,
   });
@@ -268,7 +304,8 @@ try {
   await readBrowserDom(workspace.origin + entry, 'name="username"', {
     viewport: mobileViewport, verify: verifyMobileViewport,
   });
-  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields, Tab order and team builder keyboard controls.");
+  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields, Tab order, mobile refresh, and team builder keyboard controls.");
 } finally {
   await Promise.all(sites.map(server => new Promise(resolveClose => server.close(resolveClose))));
 }
+
