@@ -21,7 +21,7 @@ const inputs: Omit<Parameters<typeof rebaseWorkspaceDraft>[0], "loadPublicationS
     document: { version: 1, "base-revision": 6, "draft-token": "old", "saved-at": "", payload: "{}" },
   },
   nextBase: {
-    revision: 7, data: { tournaments: [], notices: [], "rating-state": null },
+    revision: 7, data: { tournaments: [], notices: [] },
     parts: { version: 1, "updated-at": "", categories: [], parts: [] },
   },
   committed: [],
