@@ -1,10 +1,10 @@
-import { validateRatingHistory } from "./rating/rating-history-validation.mjs";
-import { toTournamentSnapshot } from "./tournaments/validate.mjs";
-import { readSnapshotCatalog, matchesSnapshotCatalog, snapshotCatalogEntry } from "./tournaments/snapshot-catalog.mjs";
-import { acceptPreparedTournamentAsset } from "./storage/build-public-files.mjs";
-import { buildStaticTournamentAsset } from "../packages/shared/src/tournament-asset.mjs";
-import { sealAdminAsset } from "./admin/static-admin-crypto.mjs";
-import { collectUsedPartIds } from "./masters/static-master-publication.mjs";
+import { validateRatingHistory } from "../rating/rating-history-validation.mjs";
+import { toTournamentSnapshot } from "../tournaments/validate.mjs";
+import { readSnapshotCatalog, matchesSnapshotCatalog, snapshotCatalogEntry } from "../tournaments/snapshot-catalog.mjs";
+import { acceptPreparedTournamentAsset } from "../storage/build-public-files.mjs";
+import { buildStaticTournamentAsset } from "../../packages/shared/src/tournament-asset.mjs";
+import { sealAdminAsset } from "../admin/static-admin-crypto.mjs";
+import { collectUsedPartIds } from "../masters/static-master-publication.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;

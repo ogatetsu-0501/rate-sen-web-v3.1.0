@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createOfficialBattleArchive } from "../official-battle-archive.mjs";
+import { createOfficialBattleArchive } from "../migration/official-battle-archive.mjs";
 
 test("詳細対戦アーカイブのみGETし、カーソルを維持して原本を列挙する", async () => {
   const calls = [];

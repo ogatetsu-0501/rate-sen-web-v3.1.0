@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { prepareOfficialStaticMigration } from "../official-static-migration.mjs";
+import { prepareOfficialStaticMigration } from "../migration/official-static-migration.mjs";
 import { openAdminAsset } from "../admin/static-admin-crypto.mjs";
 import { buildInitialMigrationInput } from "../migration/initial-migration.mjs";
 import { buildPreviewPublicCatalog } from "../storage/build-public-files.mjs";

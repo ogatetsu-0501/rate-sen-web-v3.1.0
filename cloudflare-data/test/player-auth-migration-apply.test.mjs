@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { planPlayerAuthMigration } from "../migration/player-auth-migration.mjs";
 import { applyPlayerAuthMigration, MIGRATION_CONFIRMATION } from "../migration/player-auth-migration-apply.mjs";
-import { saveMigrationBackup, decryptMigrationBackup, readBackupKey } from "../player-auth-migration-backup.mjs";
+import { saveMigrationBackup, decryptMigrationBackup, readBackupKey } from "../migration/player-auth-migration-backup.mjs";
 import { parseApplyArguments } from "../player-auth-migration-apply-cli.mjs";
 
 const date = "2026-11-01T00:00:00Z";

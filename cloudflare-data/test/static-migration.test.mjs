@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { buildTournamentAsset } from "../storage/build-public-files.mjs";
-import { buildStaticMigrationChanges } from "../static-migration-changes.mjs";
+import { buildStaticMigrationChanges } from "../migration/static-migration-changes.mjs";
 import { prepareR2StaticMigration } from "../legacy/static-migration.mjs";
 import { readStaticAdminTournament } from "../admin/static-admin-read.mjs";
 import { openAdminAsset } from "../admin/static-admin-crypto.mjs";

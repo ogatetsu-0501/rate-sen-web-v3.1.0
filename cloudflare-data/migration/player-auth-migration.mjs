@@ -1,5 +1,5 @@
 import { assertPlayerAuthGroups, toPlayerAuthRecord } from "../auth/player-auth-record.mjs";
-import { migrationDigest } from "../static-migration-digest.mjs";
+import { migrationDigest } from "./static-migration-digest.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const DISPLAY_FIELDS = ["management-id", "player-name", "is-anonymous", "is-active", "is-rating-participant", "created-at"];

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { planPlayerAuthMigration } from "./player-auth-migration.mjs";
-import { migrationDigest } from "../static-migration-digest.mjs";
+import { migrationDigest } from "./static-migration-digest.mjs";
 import { createPlayerAuthRegistry } from "../auth/player-auth-registry.mjs";
 
 const DIGEST = /^[a-f0-9]{64}$/;
