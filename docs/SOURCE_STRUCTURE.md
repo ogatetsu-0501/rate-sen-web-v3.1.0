@@ -96,7 +96,7 @@ Firebase IDトークン検証、選手認証レコード・レジストリ・変
 
 各featureは自分のデータの変換・画面・関連テストを所有し、アプリの組み立て役 `app/` はfeatureを組み合わせる。共通の文書形式・定数は `@shared`、大会・レートの計算は `@core` に置き、共通パッケージからアプリに戻らない。公開画面から管理画面への参照は置かない。画面横断の補助が必要でも、循環を作る代わりに共通パッケージかアプリ入口で組み合わせる。
 
-`npm run audit:layout` の `Direct sibling feature imports` に、同じアプリ内の別featureを実際に直接参照している組と呼出ファイルが出る。別名・相対importの重複を除き、テストと同一feature内の参照は除外する。この一覧は確認用で、帳票コンポーネントを大会画面が使う等の一方向の利用を一律に禁止しない。強制する方向のルールは `npm run audit:dependencies` で検査する。
+`npm run audit:layout` の `Direct sibling feature imports` に、同じアプリ内の別featureを実際に直接参照している組、呼出ファイル、解決済みの参照先ファイルが出る。公開する画面・型・関数と、feature内だけで使うフック・計算を見分ける材料にする。別名・相対importの重複を除き、テストと同一feature内の参照は除外する。この一覧は確認用で、帳票コンポーネントを大会画面が使う等の一方向の利用を一律に禁止しない。強制する方向のルールは `npm run audit:dependencies` で検査する。
 
 正式Firebase移行の旧起動パス `cloudflare-data/official-static-migration-cli.mjs` は互換用入口とし、処理と入出力の照合は `cloudflare-data/migration/official-static-migration-command.mjs` へ配置する。診断の固定文言、リポジトリ外出力の制限、既存テストの公開関数は維持。通常Workerの依存グラフに含めない。
 

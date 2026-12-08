@@ -27,13 +27,21 @@ test("separates reverse composition imports from direct sibling features and com
   const entrypoint = `${publicWeb}/app/session.ts`;
   const report = collectSourceLayout({ modules: [
     targets(feature, entrypoint, `${publicWeb}/features/notices/Notices.tsx`,
-      `./${publicWeb}/features/notices/Notices.tsx`, `${publicWeb}/features/events/model.ts`, "packages/shared/src/types.ts"),
+      `./${publicWeb}/features/notices/Notices.tsx`, `${publicWeb}/features/notices/formatNotice.ts`,
+      `${publicWeb}/features/events/model.ts`, "packages/shared/src/types.ts"),
     targets(`${publicWeb}/features/tools/View.test.tsx`, entrypoint),
     targets(entrypoint),
   ] });
   assert.deepEqual(report.reverseEdges, [`${feature} -> ${entrypoint}`]);
-  assert.deepEqual(report.featureEdges, [{ app: publicWeb, from: "events", to: "notices", callers: [feature] }]);
+  assert.deepEqual(report.featureEdges, [{
+    app: publicWeb, from: "events", to: "notices", callers: [feature],
+    imports: [
+      `${feature} -> ${publicWeb}/features/notices/Notices.tsx`,
+      `${feature} -> ${publicWeb}/features/notices/formatNotice.ts`,
+    ],
+  }]);
   assert.match(formatSourceLayout(report), /events -> notices/);
+  assert.match(formatSourceLayout(report), /events\/View\.tsx -> .*notices\/formatNotice\.ts/);
   assert.throws(() => collectSourceLayout({}), /dependency-cruiser JSON/);
 });
 

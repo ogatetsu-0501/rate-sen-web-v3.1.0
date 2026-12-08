@@ -53,10 +53,11 @@ export function collectSourceLayout(graph) {
         const key = [owner.app, owner.feature, destination.feature].join("/");
         let edge = featureEdges.get(key);
         if (!edge) {
-          edge = { app: owner.app, from: owner.feature, to: destination.feature, callers: new Set() };
+          edge = { app: owner.app, from: owner.feature, to: destination.feature, callers: new Set(), imports: new Set() };
           featureEdges.set(key, edge);
         }
         edge.callers.add(path);
+        edge.imports.add(`${path} -> ${target}`);
       }
       if (owner.feature && destination?.app === owner.app && destination.relative.startsWith("app/")) {
         reverseEdges.add(`${path} -> ${target}`);
@@ -68,7 +69,7 @@ export function collectSourceLayout(graph) {
       path, features: [...rows.features].sort(), entrypoints: [...rows.entrypoints].sort(),
     })),
     featureEdges: [...featureEdges].sort(([lhs], [rhs]) => lhs.localeCompare(rhs)).map(([, edge]) => ({
-      ...edge, callers: [...edge.callers].sort(),
+      ...edge, callers: [...edge.callers].sort(), imports: [...edge.imports].sort(),
     })),
     reverseEdges: [...reverseEdges].sort(),
     testRoots,
@@ -83,8 +84,10 @@ export function formatSourceLayout({ libraries, featureEdges, reverseEdges, test
       `${path} | feature: ${features.join(", ") || "-"} | other: ${entrypoints.join(", ") || "-"}`),
     "",
     "Direct sibling feature imports:",
-    ...(featureEdges.length ? featureEdges.map(({ app, from, to, callers }) =>
-      `${app} | ${from} -> ${to} | ${callers.join(", ")}`) : ["none"]),
+    ...(featureEdges.length ? featureEdges.flatMap(({ app, from, to, callers, imports }) => [
+      `${app} | ${from} -> ${to} | ${callers.join(", ")}`,
+      ...imports.map((dependency) => `  ${dependency}`),
+    ]) : ["none"]),
     "",
     "Feature -> app composition imports:",
     ...(reverseEdges.length ? reverseEdges : ["none"]),
