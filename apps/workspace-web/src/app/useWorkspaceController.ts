@@ -82,6 +82,7 @@ import {
   replaceTournamentBundle,
 } from "./workspaceModel";
 import { buildEditedTournamentBundle, tournamentStructureChanged } from "@workspace/features/tournaments/tournamentEditApplication";
+import { applyPlayerDraftEdit, assertCanApplyPlayerChanges, prepareOwnedPlayerDraft, preparePlayerDraftDeletion } from "@workspace/features/players/playerDraftChanges";
 import { dirtyPlayerIds } from "@workspace/features/players/playerWorkspaceSync";
 
 /** 管理画面の編集・一時保存・公開を接続モードに応じて制御します。 */
@@ -387,34 +388,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     credential: PendingLoginCredential | null,
     shouldPublish = false,
   ): Promise<void> {
-    const existing = data.players.find((candidate) => {
-      return candidate["management-id"] === player["management-id"];
-    });
-    if (existing && !canEditPlayer(access, existing)) {
-      throw new Error("この選手の編集権限がありません。");
-    }
-    const ownedPlayer: PlayerRecord = { ...player };
-    if (existing) {
-      // 旧選手は所有者未設定のまま保持し、勝手に作成者を付け替えません。
-      if (!existing["created-by-uid"]) {
-        delete ownedPlayer["created-by-uid"];
-      } else {
-        ownedPlayer["created-by-uid"] = existing["created-by-uid"];
-      }
-    } else {
-      ownedPlayer["created-by-uid"] = access.uid;
-    }
+    const { existing, ownedPlayer } = prepareOwnedPlayerDraft(access, data.players, player);
     let savedToken = "";
     await runBusy(async () => {
-      const hasExistingPlayer = !!existing;
-      const players = hasExistingPlayer
-        ? data.players.map((candidate) => {
-            return candidate["management-id"] === player["management-id"]
-              ? ownedPlayer
-              : candidate;
-          })
-        : [...data.players, ownedPlayer];
-      players.sort((left, right) => left["management-id"].localeCompare(right["management-id"]));
+      const players = applyPlayerDraftEdit(data.players, ownedPlayer, !!existing);
 
       // 先にWorkerで計算し、成功した下書きだけを端末へ反映します。
       const updatedData = await recalculateWorkspaceInWorker({ ...data, players });
@@ -434,28 +411,14 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   }
 
   async function handleDeletePlayerDraft(playerId: string): Promise<void> {
-    if (protectedPlayerIds.has(playerId)) {
-      setError("過去大会への参加履歴がある選手は削除できません。大会参加候補から外す設定で対応してください。");
-      return;
-    }
-    const target = data.players.find((player) => player["management-id"] === playerId);
-    if (!target) {
-      return;
-    }
-    if (!canEditPlayer(access, target)) {
-      throw new Error("この選手を削除する権限がありません。");
-    }
-    if (!!target["firebase-uid"]) {
-      setError("ログインアカウント発行済みの選手は削除できません。ログイン無効化で対応してください。");
-      return;
-    }
-
-    const wasCommitted = committedPlayers.some((player) => {
-      return player["management-id"] === playerId;
+    const deletion = preparePlayerDraftDeletion({
+      access, playerId, players: data.players, committedPlayers, protectedPlayerIds,
     });
-    const message = wasCommitted
-      ? `${target["player-name"]} を削除予定にしました。「Firestoreに反映」でクラウド側も削除されます。公開JSONは次の「公開」で更新されます。`
-      : `${target["player-name"]} を端末内の下書きから削除しました。`;
+    if (!deletion) return;
+    if ("error" in deletion) {
+      setError(deletion.error);
+      return;
+    }
     await runBusy(async () => {
       const updatedData = await recalculateWorkspaceInWorker({
         ...data,
@@ -471,7 +434,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       setPendingCredentials((current) => {
         return current.filter((credential) => credential["player-id"] !== playerId);
       });
-    }, isStaticWorkspace ? "選手の削除予定をFirestoreへ一時保存しました。" : message);
+    }, isStaticWorkspace ? "選手の削除予定をFirestoreへ一時保存しました。" : deletion.message);
   }
 
   async function handleApplyPlayers(): Promise<void> {
@@ -483,14 +446,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       setStatus("Firestoreへ反映する選手変更はありません。");
       return;
     }
-    // 権限チェック後にだけ認証アカウントの発行やFirestore書込みを開始します。
-    for (const playerId of unsyncedPlayerIds) {
-      const player = data.players.find((candidate) => candidate["management-id"] === playerId)
-        ?? committedPlayers.find((candidate) => candidate["management-id"] === playerId);
-      if (player && !canEditPlayer(access, player)) {
-        throw new Error(`選手 ${playerId} の編集権限がありません。`);
-      }
-    }
+    assertCanApplyPlayerChanges(access, data.players, committedPlayers, unsyncedPlayerIds);
     await runBusy(async () => {
       const updatedPlayers = await applyPlayersToFirebase(
         data.players,
