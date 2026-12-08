@@ -4,6 +4,9 @@ import type { PendingLoginCredential, PlayerRecord } from "@shared/types";
 import { nextManagementId, validatePlayer } from "@core/validation";
 import type { PlayersViewProps } from "./types";
 import { PlayerAuthSettings } from "./PlayerAuthSettings";
+import { PlayerMasterList } from "./PlayerMasterList";
+import { LegacyPlayerLoginPanel } from "./LegacyPlayerLoginPanel";
+import { PlayerPublishedRatingCard } from "./PlayerPublishedRatingCard";
 
 const MIN_PASSWORD_LENGTH = 6;
 
@@ -229,41 +232,10 @@ export function PlayersView({
       </header>
 
       <div className="split-layout">
-        <div className="list-panel">
-          {!players.length ? (
-            <p className="empty-message">選手はまだ登録されていません。</p>
-          ) : (
-            players.map((player) => (
-              <button
-                className={
-                  player["management-id"] === selectedPlayerId
-                    ? "record-button record-button--selected"
-                    : "record-button"
-                }
-                type="button"
-                key={player["management-id"]}
-                onClick={() => setSelectedPlayerId(player["management-id"])}
-              >
-                <span>
-                  {player["management-id"]}
-                  {dirtyIdSet.has(player["management-id"]) ? " ●" : ""}
-                </span>
-                <strong>{player["player-name"]}</strong>
-                <small>
-                  {player["is-anonymous"] ? "匿名公開" : "通常公開"}
-                  {player["is-active"] ? " / 大会候補" : " / 大会対象外"}
-                  {player["is-rating-participant"] ? " / レート公開" : " / レート対象外"}
-                  {!integrated && (player["firebase-uid"]
-                    ? ` / ログイン${player["is-login-enabled"] ? "有効" : "無効"}`
-                    : player["login-id"] ? " / 初回パスワード設定待ち" : "")}
-                  {publishedRatingState?.players[player["management-id"]]
-                    ? ` / R ${publishedRatingState.players[player["management-id"]].rating.toFixed(1)}`
-                    : ""}
-                </small>
-              </button>
-            ))
-          )}
-        </div>
+        <PlayerMasterList
+          players={players} selectedPlayerId={selectedPlayerId} dirtyIdSet={dirtyIdSet}
+          integrated={integrated} publishedRatingState={publishedRatingState} onSelect={setSelectedPlayerId}
+        />
 
         <form className="editor-card" onSubmit={handleSubmit}>
           {!isEditable && <p className="field-note">他の管理者が登録した選手は閲覧のみ可能です。</p>}
@@ -319,123 +291,28 @@ export function PlayersView({
             <span>レーティング対象にする</span>
           </label>
 
-          <section className="player-rating-card" aria-labelledby="player-rating-title">
-            <div className="player-rating-card__heading">
-              <div>
-                <span className="field-label" id="player-rating-title">公開中レート</span>
-              </div>
-              {!!publishedRank && <span className="status-chip">#{publishedRank}</span>}
-            </div>
-            {publishedRating ? (
-              <dl className="player-rating-grid">
-                <div><dt>レート</dt><dd>{publishedRating.rating.toFixed(1)}</dd></div>
-                <div><dt>RD</dt><dd>{publishedRating.deviation.toFixed(1)}</dd></div>
-                <div><dt>Volatility</dt><dd>{publishedRating.volatility.toFixed(4)}</dd></div>
-                <div><dt>最終参加日</dt><dd className="player-rating-date">{publishedRating["last-participated-on"]?.replaceAll("-", "/") || "—"}</dd></div>
-              </dl>
-            ) : (
-              <p className="field-note">この選手の公開レート情報はありません。</p>
-            )}
-          </section>
+          <PlayerPublishedRatingCard publishedRating={publishedRating} publishedRank={publishedRank} />
 
-          {!integrated && <section className="login-account-card" aria-labelledby="login-account-title">
-            <div className="login-account-card__heading">
-              <div>
-                <span className="field-label" id="login-account-title">ログインアカウント</span>
-                <small>Firebase UIDはAuth登録時に自動発行され、画面入力は不要です。</small>
-              </div>
-              {issuedAccount && <span className="status-chip">発行済み</span>}
-            </div>
-
-            {issuedAccount && (
-              <label className="check-field">
-                <input
-                  type="checkbox"
-                  checked={draft["is-login-enabled"]}
-                  onChange={(event) => setDraft({
-                    ...draft,
-                    "is-login-enabled": event.target.checked,
-                  })}
-                />
-                <span>BEYRateログインを有効にする</span>
-              </label>
-            )}
-
-            {!issuedAccount && (
-              <label className="check-field">
-                <input
-                  type="checkbox"
-                  checked={createLoginAccount}
-                  onChange={(event) => {
-                    setCreateLoginAccount(event.target.checked);
-                    if (!event.target.checked) {
-                      setDraft({ ...draft, "login-id": "" });
-                      setPassword("");
-                      setPasswordConfirmation("");
-                    }
-                  }}
-                />
-                <span>この選手にログインIDを発行する</span>
-              </label>
-            )}
-
-            {(createLoginAccount || issuedAccount) && (
-              <div className="form-grid login-account-fields">
-                <label>
-                  <span>ログインID</span>
-                  <input
-                    value={draft["login-id"]}
-                    readOnly={issuedAccount}
-                    autoComplete="off"
-                    onChange={(event) => setDraft({
-                      ...draft,
-                      "login-id": event.target.value,
-                    })}
-                  />
-                </label>
-                {!issuedAccount && (
-                  <>
-                    <label>
-                      <span>初期パスワード（任意）</span>
-                      <input
-                        type="password"
-                        value={password}
-                        autoComplete="new-password"
-                        onChange={(event) => setPassword(event.target.value)}
-                      />
-                    </label>
-                    <label>
-                      <span>初期パスワード確認</span>
-                      <input
-                        type="password"
-                        value={passwordConfirmation}
-                        autoComplete="new-password"
-                        onChange={(event) => setPasswordConfirmation(event.target.value)}
-                      />
-                    </label>
-                  </>
-                )}
-              </div>
-            )}
-            {!issuedAccount && createLoginAccount && (
-              <p className="field-note">
-                初期パスワードを空欄で保存すると、本人が公開サイトの「パスワード未設定の方はこちら」から初回設定できます。
-                入力した場合もパスワードはFirestore・IndexedDB・静的JSONへ保存せず、「Firestoreに反映」までこの画面セッション内だけ保持します。
-              </p>
-            )}
-            {!!sharedLoginPlayers.length && (
-              <p className="field-note field-note--warning">
-                このログインIDは
-                {sharedLoginPlayers.map((player) => `「${player["player-name"]}」`).join("、")}
-                と共有します。ログイン後はブレーダーネームのプルダウンで表示を切り替えられます。
-              </p>
-            )}
-            {issuedAccount && (
-              <p className="field-note">
-                ログインIDは発行済みです。パスワード自体はFirebase Authenticationが管理するため、この画面では表示・保存しません。
-              </p>
-            )}
-          </section>}
+          {!integrated && (
+            <LegacyPlayerLoginPanel
+              issuedAccount={issuedAccount} createLoginAccount={createLoginAccount}
+              loginId={draft["login-id"]} loginEnabled={draft["is-login-enabled"]}
+              password={password} passwordConfirmation={passwordConfirmation}
+              sharedLoginPlayers={sharedLoginPlayers}
+              onLoginEnabledChange={(enabled) => setDraft({ ...draft, "is-login-enabled": enabled })}
+              onLoginIdChange={(loginId) => setDraft({ ...draft, "login-id": loginId })}
+              onCreateLoginChange={(enabled) => {
+                setCreateLoginAccount(enabled);
+                if (!enabled) {
+                  setDraft({ ...draft, "login-id": "" });
+                  setPassword("");
+                  setPasswordConfirmation("");
+                }
+              }}
+              onPasswordChange={setPassword}
+              onPasswordConfirmationChange={setPasswordConfirmation}
+            />
+          )}
 
           {!!error && <p className="form-error" role="alert">{error}</p>}
           <div className="player-editor-actions">
