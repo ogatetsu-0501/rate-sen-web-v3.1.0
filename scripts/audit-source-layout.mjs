@@ -29,6 +29,7 @@ export function collectSourceLayout(graph) {
     .filter(({ owner }) => owner.relative.startsWith("lib/"))
     .map(({ path }) => [path, { features: new Set(), entrypoints: new Set() }]));
   const reverseEdges = new Set();
+  const featureEdges = new Map();
   const testRoots = { apps: 0, packages: 0, "cloudflare-data": 0, scripts: 0, tests: 0 };
   const testPlacementExceptions = new Set();
   for (const { source } of graph.modules) {
@@ -48,6 +49,15 @@ export function collectSourceLayout(graph) {
         else library.entrypoints.add(path);
       }
       const destination = sourceOwner(target);
+      if (owner.feature && destination?.app === owner.app && destination.feature && destination.feature !== owner.feature) {
+        const key = [owner.app, owner.feature, destination.feature].join("/");
+        let edge = featureEdges.get(key);
+        if (!edge) {
+          edge = { app: owner.app, from: owner.feature, to: destination.feature, callers: new Set() };
+          featureEdges.set(key, edge);
+        }
+        edge.callers.add(path);
+      }
       if (owner.feature && destination?.app === owner.app && destination.relative.startsWith("app/")) {
         reverseEdges.add(`${path} -> ${target}`);
       }
@@ -57,17 +67,24 @@ export function collectSourceLayout(graph) {
     libraries: [...libs].sort(([lhs], [rhs]) => lhs.localeCompare(rhs)).map(([path, rows]) => ({
       path, features: [...rows.features].sort(), entrypoints: [...rows.entrypoints].sort(),
     })),
+    featureEdges: [...featureEdges].sort(([lhs], [rhs]) => lhs.localeCompare(rhs)).map(([, edge]) => ({
+      ...edge, callers: [...edge.callers].sort(),
+    })),
     reverseEdges: [...reverseEdges].sort(),
     testRoots,
     testPlacementExceptions: [...testPlacementExceptions].sort(),
   };
 }
 
-export function formatSourceLayout({ libraries, reverseEdges, testRoots, testPlacementExceptions }) {
+export function formatSourceLayout({ libraries, featureEdges, reverseEdges, testRoots, testPlacementExceptions }) {
   return [
     "App lib direct production callers (review candidates; indirect callers are not included):",
     ...libraries.map(({ path, features, entrypoints }) =>
       `${path} | feature: ${features.join(", ") || "-"} | other: ${entrypoints.join(", ") || "-"}`),
+    "",
+    "Direct sibling feature imports:",
+    ...(featureEdges.length ? featureEdges.map(({ app, from, to, callers }) =>
+      `${app} | ${from} -> ${to} | ${callers.join(", ")}`) : ["none"]),
     "",
     "Feature -> app composition imports:",
     ...(reverseEdges.length ? reverseEdges : ["none"]),

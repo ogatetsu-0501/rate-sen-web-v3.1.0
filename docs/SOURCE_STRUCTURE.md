@@ -80,3 +80,20 @@ Firebase IDトークン検証、選手認証レコード・レジストリ・変
 公開側の日時・ベイの特徴・公開データ・本人向け取得やFirebase接続、管理側のFirebase接続と管理ロール、公開原本の読込・端末全体の保存・Workerクライアント・接続モードは、複数機能またはアプリ全体の基盤なのでlibに残す。Firebase配下の内部モジュールは基盤の実装であり、featureからの直接参照が0でも削除対象にしない。
 
 同じ配置一覧でテストモジュールを領域別に集計し、`test/` 外にある単体テストを列挙する。複数機能にまたがるFirestore Rules等のリポジトリ直下 `tests/` は例外として維持する。集計はテストの成功件数ではない。
+
+## Webの機能境界
+
+| アプリ | feature | 責務 |
+| --- | --- | --- |
+| 公開 | home, news, legal, navigation, analytics | 入口、お知らせ、規約、利用者の画面移動、計測 |
+| 公開 | ranking, tournament-history, statistics | 公開結果のランキング、大会閲覧、集計表示 |
+| 公開 | personal-results, battle-analysis | ログイン本人の成績と詳細対戦の分析 |
+| 公開 | league-guide, tools | 運営案内とブラウザ内の補助ツール |
+| 管理 | auth, admin-users, workspace-navigation | ログインと画面ガード、管理者管理、画面の移動 |
+| 管理 | tournaments, tournament-drafts, matches, beys, export | 大会設定・下書き・進行・ベイ記録と帳票 |
+| 管理 | players, parts, notices, rating, statistics | 選手・パーツ・お知らせとレート・統計の各処理 |
+| 管理 | workspace-drafts, publish, parallel-preview, legacy-hosting | 本人の下書きと確定公開、並行検証、旧互換 |
+
+各featureは自分のデータの変換・画面・関連テストを所有し、アプリの組み立て役 `app/` はfeatureを組み合わせる。共通の文書形式・定数は `@shared`、大会・レートの計算は `@core` に置き、共通パッケージからアプリに戻らない。公開画面から管理画面への参照は置かない。画面横断の補助が必要でも、循環を作る代わりに共通パッケージかアプリ入口で組み合わせる。
+
+`npm run audit:layout` の `Direct sibling feature imports` に、同じアプリ内の別featureを実際に直接参照している組と呼出ファイルが出る。別名・相対importの重複を除き、テストと同一feature内の参照は除外する。この一覧は確認用で、帳票コンポーネントを大会画面が使う等の一方向の利用を一律に禁止しない。強制する方向のルールは `npm run audit:dependencies` で検査する。
