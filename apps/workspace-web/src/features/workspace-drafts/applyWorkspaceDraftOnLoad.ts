@@ -1,5 +1,5 @@
 import { canEditPlayer, canEditTournament, canManageGlobalData } from "@shared/access";
-import { sortNotices } from "@shared/notices";
+import { applyWorkspaceNoticeDraft } from "@workspace/features/notices/noticeDraftChanges";
 import type { PartsData, PlayerRecord, WorkspaceAccess } from "@shared/types";
 import { parseTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
@@ -67,9 +67,7 @@ export async function applyWorkspaceDraftOnLoad({
   } else if (value.kind === "parts") {
     loadedParts = value.parts;
   } else {
-    const notices = loadedData.notices.filter(notice => notice["notice-id"] !== id);
-    if (value.notice) notices.push(value.notice);
-    loadedData = { ...loadedData, notices: sortNotices(notices) };
+    loadedData = { ...loadedData, notices: applyWorkspaceNoticeDraft(loadedData.notices, id, value.notice) };
   }
   return { data: loadedData, parts: loadedParts, navigation: {
     page: value.kind === "player" ? "players" : value.kind === "parts" ? "parts" : "notices",

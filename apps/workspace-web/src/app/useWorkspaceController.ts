@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { currentTimestamp } from "@shared/date";
 import { canEditPlayer, canEditTournament, canManageGlobalData } from "@shared/access";
-import { sortNotices } from "@shared/notices";
 import type {
   MatchRecord,
-  NoticeEntry,
   PartsData,
   PendingLoginCredential,
   PlayerRecord,
@@ -16,6 +14,7 @@ import type {
 import {
   buildPublicRatingStateData,
 } from "@core/index";
+import { applyWorkspaceNoticeDraft, buildWorkspaceNotice, removeWorkspaceNotice } from "@workspace/features/notices/noticeDraftChanges";
 import type { NoticeDraftInput } from "@workspace/features/notices/types";
 import type { TournamentManagersUpdateInput, TournamentUpdateInput } from "@workspace/features/tournaments/types";
 import {
@@ -375,9 +374,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         setPartsDirty(true);
       } else {
         setData(current => {
-          const notices = current.notices.filter(notice => notice["notice-id"] !== summary.id);
-          if (restored.notice) notices.push(restored.notice);
-          return { ...current, notices: sortNotices(notices) };
+          return { ...current, notices: applyWorkspaceNoticeDraft(current.notices, summary.id, restored.notice) };
         });
       }
       setMasterDraftTokens(current => ({ ...current, [`${kind}:${summary.id}`]: summary.token }));
@@ -726,15 +723,9 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
   async function handleSaveNotice(input: NoticeDraftInput, shouldPublish = false) {
     assertCanManageGlobal();
-    const timestamp = currentTimestamp();
-    const existing = data.notices.find(notice => notice["notice-id"] === input["notice-id"]);
-    const notice: NoticeEntry = {
-      "notice-id": existing?.["notice-id"] || input["notice-id"] || `notice-${crypto.randomUUID()}`,
-      "published-on": input["published-on"], title: input.title, url: input.url,
-      "created-at": existing?.["created-at"] || timestamp, "updated-at": timestamp,
-    };
+    const notice = buildWorkspaceNotice(input, data.notices, currentTimestamp());
     const applyLocal = () => setData(current => ({
-      ...current, notices: sortNotices([...current.notices.filter(item => item["notice-id"] !== notice["notice-id"]), notice]),
+      ...current, notices: applyWorkspaceNoticeDraft(current.notices, notice["notice-id"], notice),
     }));
     if (isStaticWorkspace) {
       let savedToken = "";
@@ -752,7 +743,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   async function handleDeleteNotice(noticeId: string) {
     assertCanManageGlobal();
     const applyLocal = () => setData(current => ({
-      ...current, notices: current.notices.filter(notice => notice["notice-id"] !== noticeId),
+      ...current, notices: removeWorkspaceNotice(current.notices, noticeId),
     }));
     if (isStaticWorkspace) {
       await runBusy(async () => {
