@@ -95,6 +95,17 @@ export interface PublicTournamentAssetV2 {
   "private-data": EncryptedPayload;
 }
 
+// 新規Static Assetsに管理用属性を含めない。旧月別／一覧の読取型は互換維持。
+type AdminTournamentMetadata =
+  "created-by-uid" | "owner-uid" | "manager-uids" | "grants-next-placement-rating-protection";
+type WithoutAdminTournamentMetadata<Value> =
+  Omit<Value, AdminTournamentMetadata> & { [Key in AdminTournamentMetadata]?: never };
+
+export type StaticPublicTournamentIndexEntry = WithoutAdminTournamentMetadata<PublicTournamentIndexEntry>;
+export type StaticPublicTournamentAssetV2 = Omit<PublicTournamentAssetV2, "public-data"> & {
+  "public-data": WithoutAdminTournamentMetadata<MonthlyTournamentEntry>;
+};
+
 export interface MonthlyTournamentPrivateEntry {
   /** 新形式では管理者UIDを暗号化領域へ保存します。 */
   "created-by-uid"?: string;

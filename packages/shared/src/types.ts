@@ -57,6 +57,8 @@ export type {
   PublicMatchEntry,
   MonthlyTournamentEntry,
   PublicTournamentAssetV2,
+  StaticPublicTournamentAssetV2,
+  StaticPublicTournamentIndexEntry,
   MonthlyTournamentPrivateEntry,
   MonthlyTournamentPrivateData,
   MonthlyTournamentData,
