@@ -55,12 +55,11 @@ import {
   loadPublishedWorkspaceData,
 } from "@workspace/lib/publishedWorkspace";
 import {
-  generateStatisticsInWorker,
   recalculateWorkspaceInWorker,
 } from "@workspace/lib/workspaceWorkerClient";
+import { generateWorkspaceStatisticsDraft } from "@workspace/features/statistics/generateWorkspaceStatisticsDraft";
 import {
   loadStatisticsDraft,
-  saveStatisticsDraft,
   statisticsSourceKey,
 } from "@workspace/features/statistics/statisticsStore";
 import { loadWorkspaceDraft, saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
@@ -810,15 +809,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     setStatus("");
     try {
       // 統計算出中も画面操作を止めず、終了した結果だけを下書きへ保存します。
-      const sourceKey = statisticsSourceKey(data.tournaments, partsData);
-      const statistics = await generateStatisticsInWorker(
-        data.tournaments,
-        partsData,
-        settings,
-        currentTimestamp(),
-      );
-      const draft = { "source-key": sourceKey, data: statistics };
-      saveStatisticsDraft(draft);
+      const draft = await generateWorkspaceStatisticsDraft(data.tournaments, partsData, settings);
       setStatisticsDraft(draft);
       setStatus("公開用の統計データを生成しました。「公開」からHostingへ反映できます。");
     } catch (caughtError) {
