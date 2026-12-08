@@ -27,6 +27,14 @@ npm run dev:workspace
 
 ## 3. 設定の一覧
 
+| 環境 | ブラウザ設定 | Worker／データ |
+| --- | --- | --- |
+| ローカルの単体・Rules・ビルド | 設定不要 | 合成データとローカルEmulator。クラウドへの書き込みなし |
+| CIの実ブラウザ | ワークフロー専用の合成識別子、管理入口とローカルfixture | 実プロジェクトや認証情報を使わず、外部データへの接続を遮断 |
+| 手動検証 | 検証用の `.env.local`、隔離した認証・配信先 | 本番とは別のプロジェクト、Worker、オリジンと権限 |
+| 本番 | 承認済み配備の設定のみ。開発・CIへコピーしない | 非公開のWriter資格情報はWorker Secret、運用CLI用の資格情報は承認済み端末に限定 |
+
+
 `VITE_` は公開・管理のブラウザバンドルに含まれ得ます。接続先や公開用クライアント識別子だけを設定し、管理者パスワード、暗号鍵、サービスアカウント秘密鍵、Cloudflare APIトークン、Writer資格情報は設定しません。
 
 | 設定 | 用途 |
@@ -43,5 +51,7 @@ npm run dev:workspace
 | `VITE_DATA_HOSTING_SITE_ID`, `VITE_GOOGLE_OAUTH_CLIENT_ID`, `VITE_BATTLE_ANALYSIS_DATA_BASE_URL` | 旧Hosting / R2互換用。通常のCloudflare運用へ流用しない |
 
 Worker側の公開設定・Bindingは [`wrangler.static.jsonc`](../cloudflare-data/wrangler.static.jsonc) を参照。 `FIREBASE_PROJECT_ID`、`ALLOWED_ORIGINS`、`STATIC_MIGRATION_FREEZE` はブラウザの設定ではありません。`PUBLICATION_COORDINATOR` と `STATIC_ASSETS` はWorkerの構成要素です。Writer等の秘密はWorker側の秘密管理、本番CLIの認証情報は承認済みの運用端末のみで管理し、本番・検証・ローカル間で値を使い回しません。
+
+公開クライアント設定の例と一覧は、通常テストで `import.meta.env.VITE_…` の直接参照、ブラウザCI設定と照合します。テストはGit管理下のソースだけを読み、実際の `.env.local`、Worker Secrets、CIの資格情報は読みません。
 
 通常のコード更新と障害時の確認については [Data Workerの運用](../cloudflare-data/README.md) と [切替・復旧手順](CLOUDFLARE_CUTOVER_RUNBOOK.md) を参照してください。品質改善時に本番へ直接Wrangler deployを実行しません。
