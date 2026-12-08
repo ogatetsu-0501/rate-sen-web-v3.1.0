@@ -23,6 +23,7 @@ export function respond(request, env, value, status = 200) {
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
       ...corsHeaders(request, env),
     },
   });
