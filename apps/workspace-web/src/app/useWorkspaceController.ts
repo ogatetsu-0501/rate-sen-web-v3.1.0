@@ -34,6 +34,7 @@ import { assertTournamentManagerSelection, buildOwnedTournamentDraft, buildTourn
 import { applyWorkspaceMatchResult, finalizeWorkspacePreliminary, finalizeWorkspaceTournament } from "@workspace/features/matches/workspaceMatchChanges";
 import { useWorkspaceRatingFallback } from "@workspace/features/rating/useWorkspaceRatingFallback";
 import { loadStaticPublicationStatus, loadStaticRatingHistory, loadStaticPlayers } from "@workspace/features/publish/staticPublicationClient";
+import { readWorkspacePublicationSession } from "@workspace/features/publish/workspacePublicationSession";
 import { publishWorkspaceTournament } from "@workspace/features/publish/publishWorkspaceTournament";
 import { recoverTournamentPublication } from "@workspace/features/publish/recoverTournamentPublication";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase";
@@ -894,8 +895,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
   /** 選手・パーツ・お知らせの固定下書きだけを確定し、配信失敗時も同じ申請を再利用します。 */
   async function handlePublishMasterDraft(expectedDraftToken = activeDraft?.document["draft-token"]) {
-    const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!apiBaseUrl || !user || user.uid !== access.uid) {
+    const session = readWorkspacePublicationSession(apiBaseUrl, access.uid);
+    if (!session) {
       setError("管理者ログイン・検証用APIを確認してください。");
       return;
     }
@@ -904,7 +905,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     setStatus("");
     try {
       await publishWorkspaceMaster({
-        apiBaseUrl, uid: access.uid, expectedDraftToken, getIdToken: () => user.getIdToken(),
+        ...session, uid: access.uid, expectedDraftToken,
         assertCanManageGlobal, loadConfirmedWorkspace, refreshData, onActiveDraft: setActiveDraft,
         onDraftToken: (key, token) => setMasterDraftTokens({ [key]: token }),
         onStatus: setStatus, onError: setError,
@@ -923,10 +924,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       await handleSaveTournamentDraft();
       return;
     }
-    const user = getWorkspaceFirebaseClients().auth.currentUser;
+    const session = readWorkspacePublicationSession(apiBaseUrl, access.uid);
     const bundle = data.tournaments.find(item => item.tournament["tournament-id"] === selectedTournamentId);
     const revision = data["cloudflare-preview-revision"];
-    if (!apiBaseUrl || !user || user.uid !== access.uid || !bundle || !revision) {
+    if (!session || !bundle || !revision) {
       setError("管理者ログイン・対象大会・公開基準を確認してください。");
       return;
     }
@@ -936,8 +937,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     setStatus("");
     try {
       await publishWorkspaceTournament({
-        apiBaseUrl, uid: access.uid, bundle, revision, draftToken: draftTokens[selectedTournamentId],
-        getIdToken: () => user.getIdToken(), assertCanEditTournament,
+        ...session, uid: access.uid, bundle, revision, draftToken: draftTokens[selectedTournamentId],
+        assertCanEditTournament,
         currentDraftTargetKey: () => currentDraftTargetKey("tournament-drafts", selectedTournamentId, revision),
         loadConfirmedWorkspace, refreshData, recover: handleRecoverTournamentPublication,
         onActiveDraft: setActiveDraft, onDraftToken: token => setDraftTokens({ [selectedTournamentId]: token }),
@@ -950,8 +951,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
   /** 読込失敗画面からも、固定された大会申請だけを使って公開を再試行します。 */
   async function handleRecoverTournamentPublication(onProgress: (message: string) => void = setStatus): Promise<void> {
-    const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!apiBaseUrl || !user || user.uid !== access.uid) {
+    const session = readWorkspacePublicationSession(apiBaseUrl, access.uid);
+    if (!session) {
       setError("管理者ログイン・検証用APIを確認してください。");
       return;
     }
@@ -959,7 +960,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     setError("");
     try {
       await recoverTournamentPublication({
-        apiBaseUrl, uid: access.uid, getIdToken: () => user.getIdToken(),
+        ...session, uid: access.uid,
         loadConfirmedWorkspace, refreshData, onProgress,
       });
     } catch (error) {
@@ -971,11 +972,11 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
   /** 公開状態の読込だけでは端末下書きの基準番号を変更しません。 */
   const handleLoadCloudflarePreviewStatus = useCallback(async () => {
-    const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!apiBaseUrl || !user || user.uid !== access.uid) {
+    const session = readWorkspacePublicationSession(apiBaseUrl, access.uid);
+    if (!session) {
       throw new Error("検証用APIの設定または管理者権限を確認してください。");
     }
-    return loadStaticPublicationStatus(apiBaseUrl, await user.getIdToken());
+    return loadStaticPublicationStatus(session.apiBaseUrl, await session.getIdToken());
   }, [access.uid, access.role, apiBaseUrl]);
 
   /** 破棄は取得時の内容に限定し、別端末の変更を消さないようにします。 */
