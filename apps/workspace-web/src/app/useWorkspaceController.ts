@@ -25,6 +25,7 @@ import {
 import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import { loadWorkspaceRefreshSnapshot } from "./loadWorkspaceRefreshSnapshot";
 import { loadTerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
+import { createWorkspacePublicationReads } from "./workspacePublicationReads";
 import { rebaseWorkspaceDraft } from "@workspace/features/workspace-drafts/rebaseWorkspaceDraft";
 import { assertSelectedDraft } from "@workspace/features/workspace-drafts/selectedDraft";
 import { restoreSelectedMasterDraft } from "@workspace/features/workspace-drafts/restoreSelectedMasterDraft";
@@ -33,11 +34,10 @@ import { recoverWorkspaceDraftOnLoad } from "@workspace/features/workspace-draft
 import { assertTournamentManagerSelection, buildOwnedTournamentDraft, buildTournamentBeyEdit, buildTournamentManagersEdit } from "@workspace/features/tournaments/workspaceTournamentChanges";
 import { applyWorkspaceMatchResult, finalizeWorkspacePreliminary, finalizeWorkspaceTournament } from "@workspace/features/matches/workspaceMatchChanges";
 import { useWorkspaceRatingFallback } from "@workspace/features/rating/useWorkspaceRatingFallback";
-import { loadStaticPublicationStatus, loadStaticRatingHistory, loadStaticPlayers } from "@workspace/features/publish/staticPublicationClient";
+import { loadStaticPublicationStatus } from "@workspace/features/publish/staticPublicationClient";
 import { readWorkspacePublicationSession } from "@workspace/features/publish/workspacePublicationSession";
 import { publishWorkspaceTournament } from "@workspace/features/publish/publishWorkspaceTournament";
 import { recoverTournamentPublication } from "@workspace/features/publish/recoverTournamentPublication";
-import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase";
 
 import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
 
@@ -50,8 +50,6 @@ import {
   savePartsDraft,
 } from "@workspace/features/parts/partsStore";
 import {
-  loadInitialPublishedWorkspaceData,
-  loadConfirmedStaticWorkspace,
   loadPublishedRatingState,
   loadPublishedWorkspaceData,
 } from "@workspace/lib/publishedWorkspace";
@@ -117,27 +115,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     [access.uid, access.role, isStaticWorkspace, activeDraft],
   );
 
-  /** 公開大会と同じリビジョンの計算履歴だけを復元し、異なる版の混在を防ぎます。 */
-  async function restorePreviewRatingHistory(published: Pick<WorkspaceData, "cloudflare-preview-revision">) {
-    if (!apiBaseUrl) return undefined;
-
-    const revision = published["cloudflare-preview-revision"];
-    if (!revision) {
-      throw new Error("Cloudflare版の公開レート履歴がありません。旧データの移行を完了してください。");
-    }
-    const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!user) throw new Error("計算履歴の復元には管理者ログインが必要です。");
-    const token = await user.getIdToken();
-    return loadStaticRatingHistory(apiBaseUrl, token, revision);
-  }
-
-  /** Cloudflare版は確定済みの管理用原本も復元し、旧R2へフォールバックしません。 */
-  async function loadConfirmedWorkspace() {
-    if (!isStaticWorkspace) return loadInitialPublishedWorkspaceData(ensurePrivateDataKeyDocument);
-    const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!apiBaseUrl || !user || user.uid !== access.uid) throw new Error("管理者ログインを確認してください。");
-    return loadConfirmedStaticWorkspace(apiBaseUrl, await user.getIdToken(), ensurePrivateDataKeyDocument);
-  }
+  const { restorePreviewRatingHistory, loadConfirmedWorkspace, loadConfirmedPlayers, assertConfirmedRevision } =
+    createWorkspacePublicationReads({
+      access, apiBaseUrl, isStaticWorkspace, loadPublicationStatus: () => handleLoadCloudflarePreviewStatus(),
+    });
 
   /** 編集したデータでなく、読み込んだ公開済み原本から比較値を取得します。 */
   async function currentDraftTargetKey(kind: DraftCollection, id: string, revision: number): Promise<string | undefined> {
@@ -145,23 +126,6 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     const base = publishedDraftBase.current;
     if (!base || base.revision !== revision) throw new Error("一時保存の基準を読み直してください。");
     return draftTargetKey({ kind, id, base });
-  }
-
-  /** Cloudflare版は公開済み選手だけを復元する。認証連携のための旧Firestore原本は通常読取に使わない。 */
-  async function loadConfirmedPlayers(revision?: number): Promise<PlayerRecord[]> {
-    if (!isStaticWorkspace) return loadCommittedPlayers();
-    const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!apiBaseUrl || !user || user.uid !== access.uid || !revision) throw new Error("確定選手の公開基準を確認してください。");
-    return loadStaticPlayers(apiBaseUrl, await user.getIdToken(), revision, access);
-  }
-
-  /** 読取途中の公開切替を検出し、異なる版の選手・大会・パーツを基準として保存しない。 */
-  async function assertConfirmedRevision(revision: number): Promise<void> {
-    if (!isStaticWorkspace) return;
-    const state = await handleLoadCloudflarePreviewStatus();
-    if (state.status !== "published" || state.revision !== revision || state["published-revision"] !== revision) {
-      throw new Error("読み込み中に公開版が変更されました。再読み込みしてください。");
-    }
   }
 
   async function refreshData() {
