@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { MAX_TOURNAMENT_ONLY_PARTICIPANTS, PRELIMINARY_GROUPS, PRELIMINARY_ROUND } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import type {
@@ -37,6 +37,7 @@ import {
 } from "./blankTournamentTemplate";
 import type { TournamentEditorMode, TournamentManagersUpdateInput, TournamentUpdateInput } from "./types";
 import { useTournamentManagers } from "./useTournamentManagers";
+import { useTournamentEditDraft } from "./useTournamentEditDraft";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import {
   LEAGUE_COUNT_OPTIONS,
@@ -45,7 +46,6 @@ import {
   configuredFinalsAdvanceCounts,
   defaultMatchCountsByLeagueSize,
   formatCapacityPreview,
-  legacyMatchCountsByLeagueSize,
   matchCountForSize,
   nextLeagueCount,
   normalizedFinalsMode,
@@ -102,25 +102,46 @@ export function TournamentsView({
   const [grantsNextPlacementRatingProtection, setGrantsNextPlacementRatingProtection] = useState(false);
   const [error, setError] = useState("");
 
-  const [editTournamentId, setEditTournamentId] = useState("");
   const managers = useTournamentManagers(isSuperAdmin, onUpdateManagers, setError);
-  const [editName, setEditName] = useState("");
-  const [editHeldOn, setEditHeldOn] = useState("");
-  const [editParticipantIds, setEditParticipantIds] = useState<string[]>([]);
-  const [editGroupAssignments, setEditGroupAssignments] = useState(() => {
-    return createEmptyGroupAssignments(0, 1);
+  const {
+    editTournamentId,
+    setEditTournamentId,
+    editName,
+    setEditName,
+    editHeldOn,
+    setEditHeldOn,
+    editParticipantIds,
+    setEditParticipantIds,
+    editGroupAssignments,
+    setEditGroupAssignments,
+    editTournamentFormat,
+    setEditTournamentFormat,
+    editTournamentSeedPlayerIds,
+    setEditTournamentSeedPlayerIds,
+    editLeagueCount,
+    setEditLeagueCount,
+    editMatchCount,
+    setEditMatchCount,
+    editMatchCountsByLeagueSize,
+    setEditMatchCountsByLeagueSize,
+    editFinalsMode,
+    setEditFinalsMode,
+    editFinalsCounts,
+    setEditFinalsCounts,
+    editFinalsThirdPlaceMatch,
+    setEditFinalsThirdPlaceMatch,
+    editCollectBeyData,
+    setEditCollectBeyData,
+    editGrantsNextPlacementRatingProtection,
+    setEditGrantsNextPlacementRatingProtection,
+    editPlacements,
+    setEditPlacements,
+    editBundle,
+    selectEditTournament,
+  } = useTournamentEditDraft({
+    tournaments, mode, selectedTournamentId, canEditTournament, onOpen, setError,
+    resetManagers: managers.resetManagers,
   });
-  const [editTournamentFormat, setEditTournamentFormat] = useState<TournamentFormat>("league-and-tournament");
-  const [editTournamentSeedPlayerIds, setEditTournamentSeedPlayerIds] = useState<string[]>([]);
-  const [editLeagueCount, setEditLeagueCount] = useState<PreliminaryLeagueCount>(1);
-  const [editMatchCount, setEditMatchCount] = useState(0);
-  const [editMatchCountsByLeagueSize, setEditMatchCountsByLeagueSize] = useState<PreliminaryMatchCountsByLeagueSize>({});
-  const [editFinalsMode, setEditFinalsMode] = useState<FinalsAdvanceMode>("standard");
-  const [editFinalsCounts, setEditFinalsCounts] = useState<FinalsAdvanceCounts>({});
-  const [editFinalsThirdPlaceMatch, setEditFinalsThirdPlaceMatch] = useState(true);
-  const [editCollectBeyData, setEditCollectBeyData] = useState(true);
-  const [editGrantsNextPlacementRatingProtection, setEditGrantsNextPlacementRatingProtection] = useState(false);
-  const [editPlacements, setEditPlacements] = useState<string[]>(["", "", "", ""]);
 
   const activePlayers = useMemo(() => {
     return players.filter((player) => player["is-active"]);
@@ -186,79 +207,6 @@ export function TournamentsView({
       return editGroupAssignments[groupName] ?? [];
     }).filter((playerId) => !!playerId);
   }, [editGroupAssignments]);
-
-  const editBundle = tournaments.find((bundle) => {
-    return bundle.tournament["tournament-id"] === editTournamentId;
-  }) ?? null;
-
-  function applyEditBundle(target: TournamentBundle) {
-    setEditTournamentId(target.tournament["tournament-id"]);
-    managers.resetManagers(target.tournament);
-    setEditName(target.tournament["tournament-name"]);
-    setEditHeldOn(target.tournament["held-on"]);
-    setEditParticipantIds([...target.tournament["participant-ids"]]);
-    setEditTournamentFormat(target.tournament["tournament-format"] ?? "league-and-tournament");
-    setEditTournamentSeedPlayerIds([...(target.tournament["tournament-seed-player-ids"] ?? [])]);
-    setEditGroupAssignments(Object.fromEntries(
-      PRELIMINARY_GROUPS.map((groupName) => [
-        groupName,
-        [...(target.tournament["preliminary-groups"][groupName] ?? [])],
-      ]),
-    ));
-    setEditLeagueCount(target.tournament["preliminary-league-count"]);
-    setEditMatchCount(target.tournament["preliminary-match-count"]);
-    setEditMatchCountsByLeagueSize(
-      target.tournament["preliminary-match-counts-by-league-size"]
-        ?? legacyMatchCountsByLeagueSize(
-          target.tournament["participant-ids"].length,
-          target.tournament["preliminary-league-count"],
-          target.tournament["preliminary-match-count"],
-        ),
-    );
-    setEditFinalsMode(target.tournament["finals-advance-mode"]);
-    setEditFinalsCounts(target.tournament["finals-advance-counts"] ?? {});
-    setEditFinalsThirdPlaceMatch(target.tournament["finals-third-place-match"] !== false);
-    setEditCollectBeyData(target.tournament["collect-bey-data"] !== false);
-    setEditGrantsNextPlacementRatingProtection(
-      !!target.tournament["grants-next-placement-rating-protection"],
-    );
-    setEditPlacements(Array.from({ length: 4 }, (_, index) => {
-      return target.tournament["placement-player-ids"][index] ?? "";
-    }));
-  }
-
-  useEffect(() => {
-    if (!tournaments.length) {
-      setEditTournamentId("");
-      return;
-    }
-    // 統合画面では結果・ベイと同じ大会だけを修正します。
-    const targetId = mode === "edit" ? selectedTournamentId : editTournamentId;
-    const selected = tournaments.find((bundle) => {
-      return bundle.tournament["tournament-id"] === targetId
-        && (!canEditTournament || canEditTournament(bundle.tournament));
-    });
-    const target = mode === "all"
-      ? selected ?? tournaments.find(bundle => !canEditTournament || canEditTournament(bundle.tournament))
-      : selected;
-    if (target) {
-      applyEditBundle(target);
-    } else {
-      setEditTournamentId("");
-    }
-  }, [tournaments, editTournamentId, canEditTournament, mode, selectedTournamentId]);
-
-  function selectEditTournament(tournamentId: string) {
-    const target = tournaments.find((bundle) => bundle.tournament["tournament-id"] === tournamentId);
-    if (target && canEditTournament && !canEditTournament(target.tournament)) {
-      setError("この大会は閲覧専用です。");
-      return;
-    }
-    if (target) {
-      applyEditBundle(target);
-      if (mode === "edit") onOpen(tournamentId);
-    }
-  }
 
   function updateCreateFormat(
     nextParticipantCount: number,

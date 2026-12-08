@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { TournamentRecord } from "@shared/types";
 import { listAdminUsers, type AdminUserSummary } from "@workspace/lib/firebase/adminUsers";
 import type { TournamentManagersUpdateInput } from "./types";
@@ -36,10 +36,10 @@ export function useTournamentManagers(
     };
   }, [isSuperAdmin, onUpdateManagers]);
 
-  function resetManagers(tournament: TournamentRecord) {
+  const resetManagers = useCallback((tournament: TournamentRecord) => {
     setEditOwnerUid(tournament["owner-uid"] || tournament["created-by-uid"] || "");
     setEditManagerUids(tournament["manager-uids"] ?? []);
-  }
+  }, []);
 
   function changeOwner(uid: string) {
     setEditOwnerUid(uid);
