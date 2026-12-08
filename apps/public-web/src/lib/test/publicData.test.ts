@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   isPublicDataCacheFresh,
   loadTournamentDetail,
+  loadTournamentAssetV2,
   loadMonthlyTournamentData,
   readPublicDataCache,
   refreshPublicData,
@@ -32,6 +33,7 @@ describe("publicData cache", () => {
   afterEach(() => {
     localStorage.clear();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
 
@@ -73,6 +75,19 @@ describe("publicData cache", () => {
 
     vi.spyOn(Date, "now").mockReturnValue(602_000);
     expect(cache ? isPublicDataCacheFresh(cache) : true).toBe(false);
+  });
+
+  it("設定された有効期限の境界と未来時刻を新しいキャッシュにしない", () => {
+    vi.stubEnv("VITE_PUBLIC_DATA_CACHE_TTL_MS", "2000");
+    const now = vi.spyOn(Date, "now").mockReturnValue(2_999);
+    setCache(1_000);
+    const cache = readPublicDataCache();
+    if (!cache) throw new Error("fixture cache missing");
+    expect(isPublicDataCacheFresh(cache)).toBe(true);
+    now.mockReturnValue(3_000);
+    expect(isPublicDataCacheFresh(cache)).toBe(false);
+    now.mockReturnValue(999);
+    expect(isPublicDataCacheFresh(cache)).toBe(false);
   });
 });
 
@@ -270,5 +285,52 @@ describe("公開データの同時再読込", () => {
     await expect(first).rejects.toThrow("503");
     vi.stubGlobal("fetch", vi.fn(async (path: string) => publicDocumentFixture(path)));
     await expect(refreshPublicData()).resolves.toMatchObject({ ranking: [] });
+  });
+});
+
+describe("公開データを再読込した後の大会キャッシュ", () => {
+  afterEach(() => {
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  const month = "2026-02";
+  const index = {
+    "tournament-id": "cache-fixture", "tournament-name": "合成大会", "held-on": "2026-02-02", month,
+    "participant-ids": [], "top-four": [], "asset-path": "/data/tournaments/2026-02/cache-fixture.json",
+  };
+  const envelope = { "key-id": "fixture", iv: "", ciphertext: "" };
+  const cases = [
+    {
+      type: "月別", load: () => loadMonthlyTournamentData(month), path: "/data/tournaments/2026-02.json",
+      body: { version: 1, month, "generated-at": "", tournaments: {}, "private-data": envelope },
+    },
+    {
+      type: "大会別", load: () => loadTournamentAssetV2(index), path: index["asset-path"],
+      body: {
+        version: 2, revision: 1, "tournament-id": index["tournament-id"], "tournament-name": index["tournament-name"],
+        "held-on": index["held-on"], "private-data": envelope,
+        "public-data": { "held-on": index["held-on"], "participant-ids": [], matches: [], ratings: [] },
+      },
+    },
+  ];
+
+  it.each(cases)("$type: 古い通信の失敗は再読込後のキャッシュを消さない", async ({ load, path, body }) => {
+    let rejectOld: (error: Error) => void = () => { throw new Error("fixture not started"); };
+    const oldResponse = new Promise<Response>((_, reject) => { rejectOld = reject; });
+    let fixtureRequests = 0;
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (url !== path) return Promise.resolve(publicDocumentFixture(url));
+      fixtureRequests += 1;
+      return fixtureRequests === 1 ? oldResponse : Promise.resolve(Response.json(body));
+    }));
+    const staleResult = expect(load()).rejects.toThrow("old fixture response");
+    await refreshPublicData();
+    const fresh = load();
+    await fresh;
+    rejectOld(new Error("old fixture response"));
+    await staleResult;
+    expect(load()).toBe(fresh);
+    expect(fixtureRequests).toBe(2);
   });
 });

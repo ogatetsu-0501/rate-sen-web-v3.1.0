@@ -76,7 +76,8 @@ export function readPublicDataCache(): PublicDataCache | null {
 }
 
 export function isPublicDataCacheFresh(cache: PublicDataCache): boolean {
-  return Date.now() - cache["cached-at"] < cacheTtlMs();
+  const ageMs = Date.now() - cache["cached-at"];
+  return ageMs >= 0 && ageMs < cacheTtlMs();
 }
 
 /** 月別大会JSONは同じ画面内で重複取得せず、失敗したPromiseは再試行できるよう破棄します。 */
@@ -88,7 +89,7 @@ export function loadMonthlyTournamentData(month: string): Promise<MonthlyTournam
   const request = fetchJson<unknown>(
     `/data/tournaments/${encodeURIComponent(month)}.json`,
   ).then(data => parseMonthlyTournamentData(data, month)).catch((error: unknown) => {
-    monthlyCache.delete(month);
+    if (monthlyCache.get(month) === request) monthlyCache.delete(month);
     throw error;
   });
   monthlyCache.set(month, request);
@@ -117,7 +118,7 @@ export function loadTournamentAssetV2(index: PublicTournamentIndexEntry): Promis
     }
     return asset;
   }).catch((error: unknown) => {
-    tournamentAssetCache.delete(path);
+    if (tournamentAssetCache.get(path) === request) tournamentAssetCache.delete(path);
     throw error;
   });
   tournamentAssetCache.set(path, request);
