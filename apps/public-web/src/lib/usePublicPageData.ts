@@ -1,0 +1,60 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  emptyStatisticsData,
+  isPublicDataCacheFresh,
+  readPublicDataCache,
+  refreshPublicData,
+  type PublicDataBundle,
+} from "./publicData";
+
+const EMPTY_PUBLIC_DATA: PublicDataBundle = {
+  players: { version: 1, "generated-at": "", players: [] },
+  ranking: [],
+  "rating-state": { version: 1, "last-tournament-id": "", "updated-at": "", players: {} },
+  parts: { version: 1, "updated-at": "", categories: [], parts: [] },
+  tournaments: { version: 1, "generated-at": "", tournaments: [] },
+  notices: { version: 1, "generated-at": "", notices: [] },
+  statistics: emptyStatisticsData(),
+};
+
+interface PublicPageState {
+  publicData: PublicDataBundle;
+  isLoadingData: boolean;
+  isRefreshing: boolean;
+  dataError: string;
+  shouldLoadOnMount: boolean;
+}
+
+/** 復元した公開データを表示し、必要なときだけ同じキャッシュを基準に更新する。 */
+export function usePublicPageData() {
+  const [state, setState] = useState<PublicPageState>(() => {
+    const cache = readPublicDataCache();
+    return {
+      publicData: cache?.data ?? EMPTY_PUBLIC_DATA,
+      isLoadingData: !cache,
+      isRefreshing: false,
+      dataError: "",
+      shouldLoadOnMount: !cache || !isPublicDataCacheFresh(cache),
+    };
+  });
+
+  const updatePublicData = useCallback(async (isManualRefresh: boolean): Promise<void> => {
+    setState((current) => ({
+      ...current, shouldLoadOnMount: false, dataError: "", isRefreshing: isManualRefresh || current.isRefreshing,
+    }));
+    try {
+      const publicData = await refreshPublicData();
+      setState((current) => ({ ...current, publicData, isLoadingData: false, isRefreshing: false }));
+    } catch (error) {
+      const dataError = error instanceof Error ? error.message : "公開データを取得できませんでした。";
+      setState((current) => ({ ...current, dataError, isLoadingData: false, isRefreshing: false }));
+    }
+  }, []);
+
+  const { publicData, isLoadingData, isRefreshing, dataError, shouldLoadOnMount } = state;
+  useEffect(() => {
+    if (shouldLoadOnMount) void updatePublicData(false);
+  }, [shouldLoadOnMount, updatePublicData]);
+
+  return { publicData, isLoadingData, isRefreshing, dataError, updatePublicData };
+}

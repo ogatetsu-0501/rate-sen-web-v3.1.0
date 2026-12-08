@@ -16,23 +16,7 @@ import type { PageKey } from "./features/navigation/types";
 import { RankingView } from "./features/ranking/RankingView";
 import { TournamentHistoryView } from "./features/tournament-history/TournamentHistoryView";
 import { observePublicUser } from "./lib/firebase";
-import {
-  isPublicDataCacheFresh,
-  readPublicDataCache,
-  emptyStatisticsData,
-  refreshPublicData,
-  type PublicDataBundle,
-} from "./lib/publicData";
-
-const EMPTY_PUBLIC_DATA: PublicDataBundle = {
-  players: { version: 1, "generated-at": "", players: [] },
-  ranking: [],
-  "rating-state": { version: 1, "last-tournament-id": "", "updated-at": "", players: {} },
-  parts: { version: 1, "updated-at": "", categories: [], parts: [] },
-  tournaments: { version: 1, "generated-at": "", tournaments: [] },
-  notices: { version: 1, "generated-at": "", notices: [] },
-  statistics: emptyStatisticsData(),
-};
+import { usePublicPageData } from "./lib/usePublicPageData";
 
 const PersonalResultsView = lazy(async () => {
   const module = await import("./features/personal-results/PersonalResultsView");
@@ -63,10 +47,7 @@ function initialPage(): PageKey {
 export default function App() {
   const [currentPage, setCurrentPage] = useState<PageKey>(initialPage);
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
-  const [publicData, setPublicData] = useState<PublicDataBundle>(() => readPublicDataCache()?.data ?? EMPTY_PUBLIC_DATA);
-  const [isLoadingData, setIsLoadingData] = useState(() => publicData === EMPTY_PUBLIC_DATA);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [dataError, setDataError] = useState("");
+  const { publicData, isLoadingData, isRefreshing, dataError, updatePublicData } = usePublicPageData();
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [firebaseError, setFirebaseError] = useState("");
   const [homeAnimationKey, setHomeAnimationKey] = useState(0);
@@ -80,30 +61,6 @@ export default function App() {
   const playerNames = useMemo(() => new Map(
     publicData.players.players.map((player) => [player["player-id"], player["public-name"]]),
   ), [publicData.players.players]);
-
-  async function updatePublicData(isManualRefresh: boolean): Promise<void> {
-    setDataError("");
-    if (isManualRefresh) {
-      setIsRefreshing(true);
-    }
-    try {
-      setPublicData(await refreshPublicData());
-    } catch (caughtError) {
-      setDataError(caughtError instanceof Error ? caughtError.message : "公開データを取得できませんでした。");
-    } finally {
-      setIsLoadingData(false);
-      setIsRefreshing(false);
-    }
-  }
-
-  useEffect(() => {
-    const cache = readPublicDataCache();
-    if (!cache || !isPublicDataCacheFresh(cache)) {
-      void updatePublicData(false);
-    } else {
-      setIsLoadingData(false);
-    }
-  }, []);
 
   useEffect(() => {
     try {
