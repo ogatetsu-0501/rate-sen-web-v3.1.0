@@ -29,6 +29,7 @@ import { loadTerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
 import { createWorkspacePublicationReads } from "./workspacePublicationReads";
 import { collectWorkspaceUsage } from "./workspaceUsage";
 import { rebaseWorkspaceDraft } from "@workspace/features/workspace-drafts/rebaseWorkspaceDraft";
+import { useWorkspaceDraftAutosave } from "@workspace/features/workspace-drafts/useWorkspaceDraftAutosave";
 import { assertSelectedDraft } from "@workspace/features/workspace-drafts/selectedDraft";
 import { restoreSelectedMasterDraft } from "@workspace/features/workspace-drafts/restoreSelectedMasterDraft";
 import { applyWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad";
@@ -238,16 +239,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     return refreshGate.invalidate;
   }, [refreshGate]);
 
-  useEffect(() => {
-    const canSaveDraft = !isLoading
-      && (loadState === "ready" || loadState === "empty");
-    if (!canSaveDraft) {
-      return;
-    }
-    void saveWorkspaceDraft(access.uid, data).catch((caughtError) => {
-      setError(caughtError instanceof Error ? caughtError.message : "端末内へ自動保存できませんでした。");
-    });
-  }, [data, isLoading, loadState, access.uid]);
+  useWorkspaceDraftAutosave({ accountUid: access.uid, data, isLoading, loadState, setError });
 
   const currentRatingStates = useWorkspaceRatingFallback(data, loadState, setError);
 
