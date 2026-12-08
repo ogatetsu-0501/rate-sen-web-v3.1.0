@@ -20,3 +20,5 @@
 4. **応答不明:** 公開済み記録と下書きのトークンを照合。配信済みなら再送しない。運用者は[障害時の確認](WORKER_RECOVERY.md)から始める。
 
 コードの配置ルールと検査は [SOURCE_STRUCTURE.md](SOURCE_STRUCTURE.md) を参照。通常のコード更新は [Data Workerの運用手順](../cloudflare-data/README.md)。[初回の移行手順](CLOUDFLARE_CUTOVER_RUNBOOK.md) は現行の通常運用とは別です。
+
+各入出力をどこで検証するかは [外部データの信頼境界](DATA_TRUST_BOUNDARIES.md) を参照。
