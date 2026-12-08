@@ -123,6 +123,57 @@ function parsePublicTournamentIndex(value: unknown): PublicTournamentIndexData {
   return value;
 }
 
+function hasDocumentHeader(value: Record<string, unknown>, timestamp: string): boolean {
+  return typeof value.version === "number" && Number.isSafeInteger(value.version)
+    && typeof value[timestamp] === "string";
+}
+
+function isPublicPlayersData(value: unknown): value is PublicPlayersData {
+  return isRecord(value) && hasDocumentHeader(value, "generated-at")
+    && Array.isArray(value.players) && value.players.every(player => isRecord(player)
+      && typeof player["player-id"] === "string"
+      && typeof player["public-name"] === "string"
+      && typeof player["is-active"] === "boolean");
+}
+
+function isPublishedRatingState(value: unknown): value is RatingStateDocument {
+  return isRecord(value) && hasDocumentHeader(value, "updated-at")
+    && typeof value["last-tournament-id"] === "string" && isRecord(value.players)
+    && Object.values(value.players).every(player => isRecord(player)
+      && typeof player.rating === "number" && Number.isFinite(player.rating)
+      && typeof player.deviation === "number" && Number.isFinite(player.deviation)
+      && typeof player.volatility === "number" && Number.isFinite(player.volatility)
+      && (player["last-participated-on"] === undefined || typeof player["last-participated-on"] === "string"));
+}
+
+function isPublishedParts(value: unknown): value is PartsData {
+  return isRecord(value) && hasDocumentHeader(value, "updated-at")
+    && Array.isArray(value.categories) && value.categories.every(category => isRecord(category)
+      && typeof category["type-id"] === "string" && typeof category.name === "string"
+      && typeof category["sort-order"] === "number" && Number.isFinite(category["sort-order"])
+      && typeof category.enabled === "boolean"
+      && (category["next-part-number"] === undefined
+        || (typeof category["next-part-number"] === "number" && Number.isFinite(category["next-part-number"]))))
+    && Array.isArray(value.parts) && value.parts.every(part => isRecord(part)
+      && typeof part["part-id"] === "string" && typeof part["type-id"] === "string"
+      && typeof part["part-name-id"] === "string" && typeof part.name === "string"
+      && typeof part.enabled === "boolean");
+}
+
+function isPublishedNotices(value: unknown): value is NoticesData {
+  return isRecord(value) && hasDocumentHeader(value, "generated-at")
+    && Array.isArray(value.notices) && value.notices.every(notice => isRecord(notice)
+      && ["notice-id", "published-on", "title", "url", "created-at", "updated-at"]
+        .every(key => typeof notice[key] === "string"));
+}
+
+function fetchPublicDocument<T>(path: string, label: string, isValid: (value: unknown) => value is T): Promise<T> {
+  return fetchJson<unknown>(path).then(value => {
+    if (!isValid(value)) throw new Error(`${label}の形式を確認できませんでした。`);
+    return value;
+  });
+}
+
 export function readPublicDataCache(): PublicDataCache | null {
   try {
     const serialized = localStorage.getItem(CACHE_KEY);
@@ -217,11 +268,11 @@ export async function refreshPublicData(): Promise<PublicDataBundle> {
   monthlyCache.clear();
   tournamentAssetCache.clear();
   const [players, ratingState, parts, tournaments, noticesData, statistics] = await Promise.all([
-    fetchJson<PublicPlayersData>("/data/players.json"),
-    fetchJson<RatingStateDocument>("/data/rating-state.json"),
-    fetchJson<PartsData>("/data/parts.json"),
+    fetchPublicDocument("/data/players.json", "公開選手一覧", isPublicPlayersData),
+    fetchPublicDocument("/data/rating-state.json", "公開レート", isPublishedRatingState),
+    fetchPublicDocument("/data/parts.json", "公開パーツ一覧", isPublishedParts),
     fetchJson<unknown>("/data/tournaments/index.json").then(parsePublicTournamentIndex),
-    fetchJson<NoticesData>("/data/notices.json"),
+    fetchPublicDocument("/data/notices.json", "公開お知らせ", isPublishedNotices),
     fetchJson<PublicStatisticsData>("/data/statistics.json").catch(() => emptyStatisticsData()),
   ]);
   const changes = await latestRatingChanges(tournaments);

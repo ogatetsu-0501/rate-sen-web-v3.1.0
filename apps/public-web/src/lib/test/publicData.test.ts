@@ -158,3 +158,37 @@ describe("公開大会一覧の受け取り", () => {
     expect(readPublicDataCache()?.data.statistics.months).toEqual([]);
   });
 });
+
+describe("公開の選手・レート・パーツ・お知らせの受け取り", () => {
+  afterEach(() => {
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  const bodies: Record<string, object> = {
+    "/data/players.json": { version: 1, "generated-at": "", players: [] },
+    "/data/rating-state.json": {
+      version: 1, "last-tournament-id": "", "updated-at": "",
+      players: { p1: { rating: 1500, deviation: 350, volatility: 0.06 } },
+    },
+    "/data/parts.json": { version: 1, "updated-at": "", categories: [], parts: [] },
+    "/data/tournaments/index.json": { version: 1, "generated-at": "", tournaments: [] },
+    "/data/notices.json": { version: 1, "generated-at": "", notices: [] },
+  };
+
+  const cases = [
+    ["/data/players.json", { ...bodies["/data/players.json"], players: [null] }, "公開選手一覧"],
+    ["/data/rating-state.json", { ...bodies["/data/rating-state.json"], players: { p1: null } }, "公開レート"],
+    ["/data/parts.json", { ...bodies["/data/parts.json"], categories: [true] }, "公開パーツ一覧"],
+    ["/data/notices.json", { ...bodies["/data/notices.json"], notices: [{ title: 1 }] }, "公開お知らせ"],
+  ] as const;
+
+  it.each(cases)("壊れた原本 %s は保存しない", async (failedPath, response, label) => {
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+      if (path === failedPath) return Response.json(response);
+      return path in bodies ? Response.json(bodies[path]) : new Response(null, { status: 404 });
+    }));
+    await expect(refreshPublicData()).rejects.toThrow(label);
+    expect(localStorage.getItem(CACHE_KEY)).toBeNull();
+  });
+});
