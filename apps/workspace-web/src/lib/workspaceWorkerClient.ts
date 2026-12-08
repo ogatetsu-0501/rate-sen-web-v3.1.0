@@ -22,39 +22,8 @@ import type {
 async function calculateWithoutWorker(
   request: WorkspaceCalculationRequest,
 ): Promise<WorkspaceCalculationResponse> {
-  if (request.type === "build-publication-assets") {
-    const { buildPublicationAssets } = await import("@shared/publication-assets");
-    return { type: "publication-assets-built", data: await buildPublicationAssets(request.data) };
-  }
-  if (request.type === "recalculate-workspace") {
-    const { recalculateWorkspaceData } = await import("@workspace/features/rating/ratingWorkspace");
-    return { type: "workspace-recalculated", data: recalculateWorkspaceData(request.data) };
-  }
-  if (request.type === "build-browser-statistics") {
-    const { buildBrowserStatistics } = await import("@core/statistics");
-    return { type: "browser-statistics-built", data: buildBrowserStatistics(request.data) };
-  }
-  if (request.type === "generate-statistics-from-inputs") {
-    const { buildStatisticsFromInputs } = await import("@core/statistics");
-    return { type: "statistics-generated", data: buildStatisticsFromInputs(request.data) };
-  }
-  if (request.type === "generate-statistics") {
-    const { buildPublicStatisticsData } = await import("@core/statistics");
-    return {
-      type: "statistics-generated",
-      data: buildPublicStatisticsData(
-        request.tournaments,
-        request.parts,
-        request.settings,
-        request["generated-at"],
-      ),
-    };
-  }
-  const { recalculateRatings } = await import("@core/rating");
-  return {
-    type: "rating-fallback-calculated",
-    "current-states": recalculateRatings(request.players, request.tournaments)["current-states"],
-  };
+  const { calculateWorkspaceRequest } = await import("@workspace/workers/workspaceCalculations");
+  return calculateWorkspaceRequest(request);
 }
 
 /**

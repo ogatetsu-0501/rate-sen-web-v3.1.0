@@ -22,6 +22,11 @@ afterEach(() => {
 });
 
 describe("管理画面の端末計算Worker", () => {
+  it("Worker非対応端末でも共通処理でレートを計算できる", async () => {
+    vi.stubGlobal("Worker", undefined);
+    await expect(calculateRatingFallbackInWorker([], [])).resolves.toEqual({});
+  });
+
   it("既に中止ならWorkerを作らない", async () => {
     vi.stubGlobal("Worker", WorkerFixture);
     const controller = new AbortController();
