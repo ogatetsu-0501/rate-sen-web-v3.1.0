@@ -1,0 +1,64 @@
+import type { PlayerRecord, RatingStateDocument } from "@shared/types";
+import { mergeCommittedAuthFields } from "@workspace/features/players/playerWorkspaceSync";
+import type { InitialPublishedWorkspaceResult, WorkspaceData, WorkspaceLoadState } from "@workspace/types/workspaceType";
+import { EMPTY_DATA } from "./workspaceModel";
+
+interface WorkspaceRefreshInputs {
+  isStaticWorkspace: boolean;
+  legacyPlayers: PlayerRecord[];
+  localDraft: WorkspaceData | null;
+  legacyPublishedRatingState: RatingStateDocument | null;
+}
+
+interface WorkspaceRefreshLoaders {
+  loadConfirmedWorkspace: () => Promise<InitialPublishedWorkspaceResult>;
+  restorePreviewRatingHistory: (published: Pick<WorkspaceData, "cloudflare-preview-revision">) => Promise<WorkspaceData["rating-replay-history"]>;
+  loadConfirmedPlayers: (revision?: number) => Promise<PlayerRecord[]>;
+  recalculateWorkspaceInWorker: (data: WorkspaceData) => Promise<WorkspaceData>;
+}
+
+/** 接続モードに応じて、下書きを適用する前の大会と選手を読み込みます。 */
+export async function loadWorkspaceRefreshSnapshot(
+  { isStaticWorkspace, legacyPlayers, localDraft, legacyPublishedRatingState }: WorkspaceRefreshInputs,
+  { loadConfirmedWorkspace, restorePreviewRatingHistory, loadConfirmedPlayers, recalculateWorkspaceInWorker }: WorkspaceRefreshLoaders,
+) {
+  let committed = legacyPlayers;
+  let currentPublishedRatingState = legacyPublishedRatingState;
+  let loadedData: WorkspaceData;
+  let resolvedLoadState: WorkspaceLoadState = "ready";
+  let allowInitialParts = false;
+
+  if (localDraft && !isStaticWorkspace) {
+    loadedData = {
+      ...localDraft,
+      players: mergeCommittedAuthFields(localDraft.players, committed),
+    };
+  } else {
+    const initial = await loadConfirmedWorkspace();
+    if (initial.state === "empty") {
+      // 大会一覧とレートの両方が404だった場合のみ、正常な初期状態です。
+      resolvedLoadState = "empty";
+      allowInitialParts = true;
+      loadedData = await recalculateWorkspaceInWorker({
+        ...EMPTY_DATA,
+        players: committed,
+      });
+    } else {
+      const replayHistory = await restorePreviewRatingHistory(initial.data);
+      if (isStaticWorkspace) {
+        committed = await loadConfirmedPlayers(initial.data["cloudflare-preview-revision"]);
+        currentPublishedRatingState = initial.data["rating-state"];
+      }
+      loadedData = {
+        players: committed,
+        "rating-replay-history": replayHistory,
+        tournaments: initial.data.tournaments,
+        notices: initial.data.notices,
+        "rating-state": initial.data["rating-state"],
+        "cloudflare-preview-revision": initial.data["cloudflare-preview-revision"],
+      };
+    }
+  }
+
+  return { committed, currentPublishedRatingState, loadedData, resolvedLoadState, allowInitialParts };
+}

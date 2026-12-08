@@ -27,6 +27,7 @@ import {
   loadCommittedPlayers,
 } from "@workspace/lib/firebase";
 import { readWorkspaceConnection } from "./workspaceConnection";
+import { loadWorkspaceRefreshSnapshot } from "./loadWorkspaceRefreshSnapshot";
 import { ensureNextFinalMatch } from "@workspace/features/matches/finalsProgression";
 import { useWorkspaceRatingFallback } from "@workspace/features/rating/useWorkspaceRatingFallback";
 import { loadStaticPublicationStatus, loadStaticRatingHistory, loadStaticTournamentCalculation,
@@ -81,7 +82,7 @@ import {
   replaceTournamentBundle,
 } from "./workspaceModel";
 import { createPreliminaryMatches, participantKey, placementIdsForParticipants } from "@workspace/features/tournaments/tournamentEditingModel";
-import { dirtyPlayerIds, mergeCommittedAuthFields } from "@workspace/features/players/playerWorkspaceSync";
+import { dirtyPlayerIds } from "@workspace/features/players/playerWorkspaceSync";
 
 /** 管理画面の編集・一時保存・公開を接続モードに応じて制御します。 */
 export function useWorkspaceController(access: WorkspaceAccess) {
@@ -218,43 +219,13 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         }
       }
 
-      let committed = legacyPlayers;
-      let currentPublishedRatingState = legacyPublishedRatingState;
-      let loadedData: WorkspaceData;
-      let resolvedLoadState: WorkspaceLoadState = "ready";
-      let allowInitialParts = false;
-
-      if (localDraft && !isStaticWorkspace) {
-        loadedData = {
-          ...localDraft,
-          players: mergeCommittedAuthFields(localDraft.players, committed),
-        };
-      } else {
-        const initial = await loadConfirmedWorkspace();
-        if (initial.state === "empty") {
-          // 大会一覧とレートの両方が404だった場合のみ、正常な初期状態です。
-          resolvedLoadState = "empty";
-          allowInitialParts = true;
-          loadedData = await recalculateWorkspaceInWorker({
-            ...EMPTY_DATA,
-            players: committed,
-          });
-        } else {
-          const replayHistory = await restorePreviewRatingHistory(initial.data);
-          if (isStaticWorkspace) {
-            committed = await loadConfirmedPlayers(initial.data["cloudflare-preview-revision"]);
-            currentPublishedRatingState = initial.data["rating-state"];
-          }
-          loadedData = {
-            players: committed,
-            "rating-replay-history": replayHistory,
-            tournaments: initial.data.tournaments,
-            notices: initial.data.notices,
-            "rating-state": initial.data["rating-state"],
-            "cloudflare-preview-revision": initial.data["cloudflare-preview-revision"],
-          };
-        }
-      }
+      const snapshot = await loadWorkspaceRefreshSnapshot({
+        isStaticWorkspace, legacyPlayers, localDraft, legacyPublishedRatingState,
+      }, {
+        loadConfirmedWorkspace, restorePreviewRatingHistory, loadConfirmedPlayers, recalculateWorkspaceInWorker,
+      });
+      const { committed, currentPublishedRatingState, resolvedLoadState, allowInitialParts } = snapshot;
+      let loadedData = snapshot.loadedData;
 
       // パーツも正常に読み込めてから管理画面と自動保存を解放します。
       let loadedParts = isStaticWorkspace && !allowInitialParts ? await loadPublishedPartsData() : await loadPartsDraft(allowInitialParts);
