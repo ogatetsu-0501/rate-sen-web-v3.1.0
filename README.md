@@ -30,22 +30,15 @@
 
 ## 開発環境
 
-Node.js 22.13以上を使用。Rulesの検証にはJava 21も必要です。
+初めて作業する場合は [開発環境と設定](docs/DEVELOPMENT_SETUP.md) を参照してください。ビルド・通常テストに本番資格情報や本番データは不要です。
 
-```powershell
+```sh
 npm ci
 npm run build
 npm run test:all
 ```
 
-開発時は必要に応じて `.env.example` を `.env.local` にコピーし、隔離された検証用環境の値を設定してください。管理画面は `VITE_WORKSPACE_ENTRY_PATH` に設定したパスで開きます。ルートは意図的に404になります。公開画面と管理画面は別々に起動します。
-
-```powershell
-npm run dev:public
-npm run dev:workspace
-```
-
-本番資格情報・実データを通常のCIやGitへ入れないでください。 `VITE_` 変数はブラウザから閲覧可能なので、AES鍵、管理者パスワード、Writer資格情報、Cloudflare APIトークン、サービスアカウント秘密鍵を入れないでください。
+Node.js 22.13以上、Rules検証にはJava 21が必要です。画面を起動するには公開用の `npm run dev:public` と管理用の `npm run dev:workspace` を使います。環境の値は本番・検証・ローカルで分離します。
 
 ## コーディング規約
 
