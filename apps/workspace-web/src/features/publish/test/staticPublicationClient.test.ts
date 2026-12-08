@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
-  reconcileStaticPublication, releaseStaticReservation, loadStaticPlayers, loadStaticRatingHistory } from "@workspace/features/publish/staticPublicationClient";
+  reconcileStaticPublication, releaseStaticReservation, loadStaticPlayers, loadStaticRatingHistory, loadStaticEditableTournaments } from "@workspace/features/publish/staticPublicationClient";
+import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { StaticTournamentRequest, ScopedTournamentCommitInput } from "../types";
 
 const base = "https://static.example.com";
@@ -117,5 +118,51 @@ describe("確定済みレート履歴の読み取り", () => {
     vi.stubGlobal("fetch", fetcher);
     await expect(loadStaticRatingHistory(base, "token", 7)).rejects.toThrow("確定レート履歴が一致しません。");
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("編集用の大会原本の読み取り", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const original = (id: string) => ({
+    version: 2,
+    tournament: { "tournament-id": id, "tournament-name": "合成原本", revision: 2, "participant-ids": ["p1", "p2"] },
+    matches: [{ "match-id": id + "-1", "player-1-management-id": "p1", "player-2-management-id": "p2",
+      "player-1-score": 0, "player-2-score": null }],
+  });
+  const publicBundle = (id: string) => ({
+    tournament: { ...original(id).tournament, "tournament-name": "合成公開版" }, matches: [],
+  }) as unknown as TournamentBundle;
+
+  it("編集可能な原本だけを取得し、0点・未入力・対象外大会をそのまま保持する", async () => {
+    const first = publicBundle("a");
+    const untouched = publicBundle("public-only");
+    const fetched = original("a");
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ revision: 7, "tournament-ids": ["a"] }))
+      .mockResolvedValueOnce(Response.json(fetched));
+    vi.stubGlobal("fetch", fetcher);
+    const actual = await loadStaticEditableTournaments(base, "token", 7, [first, untouched]);
+    expect(actual[0]).toEqual({ tournament: fetched.tournament, matches: fetched.matches });
+    expect(actual[1]).toBe(untouched);
+    expect(first.matches).toEqual([]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  const second = original("b");
+  it.each([
+    ["原本の版不一致", { ...second, tournament: { ...second.tournament, revision: 3 } }],
+    ["文字列の得点", { ...second, matches: [{ ...second.matches[0], "player-1-score": "3" }] }],
+    ["参加者一覧の欠損", { ...second, tournament: { ...second.tournament, "participant-ids": undefined } }],
+  ])("%sのときは成功した原本も部分反映しない", async (_label, invalid) => {
+    const input = [publicBundle("a"), publicBundle("b")];
+    const previous = structuredClone(input);
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ revision: 7, "tournament-ids": ["a", "b"] }))
+      .mockResolvedValueOnce(Response.json(original("a")))
+      .mockResolvedValueOnce(Response.json(invalid));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticEditableTournaments(base, "token", 7, input)).rejects.toThrow("管理用大会原本が一致しません。");
+    expect(input).toEqual(previous);
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 });

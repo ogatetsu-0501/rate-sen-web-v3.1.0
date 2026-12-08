@@ -3,7 +3,7 @@ import type { PlayerRecord, RatingReplayHistory, WorkspaceAccess } from "@shared
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { CloudflarePreviewDeploymentStatus, ScopedTournamentCalculationInput, ScopedTournamentCommitResult,
   ScopedMasterPublicationRequest, StaticTournamentRequest, StaticTournamentCommitRequest } from "@workspace/features/publish/types";
-import { parseDeploymentStatus, parseRatingHistory, validateConnection } from "./cloudflarePublicationProtocol";
+import { parseDeploymentStatus, parseEditableTournament, parseRatingHistory, validateConnection } from "./cloudflarePublicationProtocol";
 
 const MASTER_PATHS = {
   "player-add": PATHS.playerAdd,
@@ -95,12 +95,8 @@ export async function loadStaticEditableTournaments(base: string, token: string,
   // 同時通信数を抑え、確定原本の大会ID・revisionを照合します。
   for (let start = 0; start < ids.length; start += 8) {
     const group = await Promise.all(ids.slice(start, start + 8).map(async id => {
-      const item = await request(base, token, PATHS.tournamentPrefix + id + "?revision=" + revision) as TournamentBundle & { version: number };
-      const previous = published.get(id);
-      if (item?.version !== 2 || item.tournament?.["tournament-id"] !== id || item.tournament.revision !== previous?.tournament.revision
-        || !Array.isArray(item.matches)) throw new Error("管理用大会原本が一致しません。");
-      const { version, ...bundle } = item;
-      return [id, bundle] as const;
+      const item = await request(base, token, PATHS.tournamentPrefix + id + "?revision=" + revision);
+      return [id, parseEditableTournament(item, id, published.get(id)?.tournament.revision)] as const;
     }));
     for (const [id, bundle] of group) originals.set(id, bundle);
   }
