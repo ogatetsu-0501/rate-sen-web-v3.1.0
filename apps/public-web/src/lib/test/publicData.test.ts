@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   isPublicDataCacheFresh,
   loadTournamentDetail,
+  loadMonthlyTournamentData,
   readPublicDataCache,
   refreshPublicData,
 } from "@public/lib/publicData";
@@ -212,5 +213,42 @@ describe("公開の選手・レート・パーツ・お知らせの受け取り"
     }));
     await expect(refreshPublicData()).rejects.toThrow(label);
     expect(localStorage.getItem(CACHE_KEY)).toBeNull();
+  });
+});
+
+describe("公開月別JSONと任意統計", () => {
+  afterEach(() => {
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("要求月と異なる月別JSONをキャッシュせず、同じ月を再試行できる", async () => {
+    const envelope = {
+      version: 1, "generated-at": "", tournaments: {},
+      "private-data": { "key-id": "fixture", iv: "", ciphertext: "" },
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ ...envelope, month: "2026-01" }))
+      .mockResolvedValueOnce(Response.json({ ...envelope, month: "2026-04" }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(loadMonthlyTournamentData("2026-04")).rejects.toThrow("公開月別大会データの形式");
+    await expect(loadMonthlyTournamentData("2026-04")).resolves.toMatchObject({ month: "2026-04" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("正常な必須データを保持し、壊れた任意統計だけを空にする", async () => {
+    const documents: Record<string, object> = {
+      "/data/players.json": { version: 1, "generated-at": "", players: [] },
+      "/data/rating-state.json": { version: 1, "last-tournament-id": "", "updated-at": "", players: {} },
+      "/data/parts.json": { version: 1, "updated-at": "", categories: [], parts: [] },
+      "/data/tournaments/index.json": { version: 1, "generated-at": "", tournaments: [] },
+      "/data/notices.json": { version: 1, "generated-at": "", notices: [] },
+      "/data/statistics.json": { version: 1, "generated-at": "", tournaments: "broken" },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => Response.json(documents[path])));
+    await expect(refreshPublicData()).resolves.toMatchObject({
+      tournaments: { version: 1, tournaments: [] }, statistics: { tournaments: [], months: [], cumulative: null },
+    });
+    expect(readPublicDataCache()?.data.statistics.months).toEqual([]);
   });
 });

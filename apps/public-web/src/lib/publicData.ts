@@ -179,6 +179,35 @@ function hasEncryptedPayload(value: unknown): boolean {
     && typeof value.iv === "string" && typeof value.ciphertext === "string";
 }
 
+function hasTournamentDetailContainers(entry: unknown, heldOn: string): entry is MonthlyTournamentEntry {
+  return isRecord(entry) && entry["held-on"] === heldOn
+    && isStringList(entry["participant-ids"])
+    && Array.isArray(entry.matches) && Array.isArray(entry.ratings);
+}
+
+function isPublishedStatistics(value: unknown): value is PublicStatisticsData {
+  const isPeriod = (period: unknown): boolean =>
+    isRecord(period) && typeof period["scope-key"] === "string" && typeof period.label === "string"
+      && Array.isArray(period.parts) && period.parts.every(section => hasList(section, "rows"))
+      && Array.isArray(period.customs) && period.customs.every(group => hasList(group, "ranking") && hasList(group, "scatter"));
+  if (!isRecord(value) || !isRecord(value.settings)) return false;
+  const settings = value.settings;
+  return hasDocumentHeader(value, "generated-at")
+    && ["tournament", "month", "cumulative"].every(key => typeof settings[key] === "number")
+    && Array.isArray(value.tournaments) && value.tournaments.every(isPeriod)
+    && Array.isArray(value.months) && value.months.every(isPeriod)
+    && (value.cumulative === null || isPeriod(value.cumulative));
+}
+
+function parseMonthlyTournamentData(value: unknown, month: string): MonthlyTournamentData {
+  if (!isRecord(value) || value.month !== month || !hasDocumentHeader(value, "generated-at")
+    || !isRecord(value.tournaments) || !hasEncryptedPayload(value["private-data"])) {
+    throw new Error("公開月別大会データの形式を確認できませんでした。");
+  }
+  // 各大会の内容は利用するときに照合します。月内の全大会はここでは再検査しません。
+  return value as unknown as MonthlyTournamentData;
+}
+
 function hasPublicTournamentAsset(
   asset: unknown, index: PublicTournamentIndexEntry,
 ): asset is PublicTournamentAssetV2 {
@@ -188,9 +217,7 @@ function hasPublicTournamentAsset(
     && asset["tournament-id"] === index["tournament-id"]
     && asset["held-on"] === index["held-on"]
     && typeof asset.revision === "number" && Number.isSafeInteger(asset.revision)
-    && isRecord(entry) && entry["held-on"] === index["held-on"]
-    && isStringList(entry["participant-ids"])
-    && Array.isArray(entry.matches) && Array.isArray(entry.ratings)
+    && hasTournamentDetailContainers(entry, index["held-on"])
     && hasEncryptedPayload(asset["private-data"]);
 }
 
@@ -223,9 +250,9 @@ export function loadMonthlyTournamentData(month: string): Promise<MonthlyTournam
   if (existing) {
     return existing;
   }
-  const request = fetchJson<MonthlyTournamentData>(
+  const request = fetchJson<unknown>(
     `/data/tournaments/${encodeURIComponent(month)}.json`,
-  ).catch((error: unknown) => {
+  ).then(data => parseMonthlyTournamentData(data, month)).catch((error: unknown) => {
     monthlyCache.delete(month);
     throw error;
   });
@@ -288,7 +315,7 @@ export async function refreshPublicData(): Promise<PublicDataBundle> {
     fetchPublicDocument("/data/parts.json", "公開パーツ一覧", isPublishedParts),
     fetchJson<unknown>("/data/tournaments/index.json").then(parsePublicTournamentIndex),
     fetchPublicDocument("/data/notices.json", "公開お知らせ", isPublishedNotices),
-    fetchJson<PublicStatisticsData>("/data/statistics.json").catch(() => emptyStatisticsData()),
+    fetchPublicDocument("/data/statistics.json", "公開統計", isPublishedStatistics).catch(() => emptyStatisticsData()),
   ]);
   const changes = await latestRatingChanges(tournaments);
   const ranking: DerivedRankingEntry[] = Object.entries(ratingState.players)
@@ -331,6 +358,9 @@ export async function loadTournamentDetail(index: PublicTournamentIndexEntry): P
   const tournament = monthlyData.tournaments[index["tournament-id"]];
   if (!tournament) {
     throw new Error("大会詳細が月別データに見つかりませんでした。");
+  }
+  if (!hasTournamentDetailContainers(tournament, index["held-on"])) {
+    throw new Error("月別データの大会詳細が一覧と一致しません。");
   }
   return tournament;
 }
