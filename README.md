@@ -1,6 +1,6 @@
 # BEYRate
 
-ベイブレードX交流大会の運営・レーティング・戦績公開を行うWebシステムです。バージョンは `package.json` を正本とします。
+ベイブレードX交流大会の運営・レーティング・戦績公開を行うWebシステムです。バージョンは `package.json` を正本とします。公開前の変更と版管理は [CHANGELOG.md](CHANGELOG.md) を参照してください。
 
 ## 現行構成（Cloudflare運用候補）
 
