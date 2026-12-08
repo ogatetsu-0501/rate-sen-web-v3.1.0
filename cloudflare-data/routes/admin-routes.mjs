@@ -14,7 +14,9 @@ import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStat
 /** 認証済み管理者の選手認証・大会/マスター公開・データ照会を担当します。 */
 export async function handleAdminRoutes(request, env, url, admin, token) {
   // 認証管理は確定済み選手だけを対象とし、旧公開経路へフォールバックしません。
-  const playerAuth = /^\/api\/preview\/static\/players\/([a-zA-Z0-9_-]{1,128})\/auth$/.exec(url.pathname);
+  const playerAuth = url.pathname.startsWith(PATHS.playerPrefix)
+    ? /^([a-zA-Z0-9_-]{1,128})\/auth$/.exec(url.pathname.slice(PATHS.playerPrefix.length))
+    : null;
   if (playerAuth && ["GET", "POST"].includes(request.method)) {
     assertStaticPlayerAuthEnabled(env);
     const rawRevision = url.searchParams.get("revision");

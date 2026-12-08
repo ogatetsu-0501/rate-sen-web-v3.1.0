@@ -1,3 +1,4 @@
+import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
 import { validateConnection } from "@workspace/features/publish/cloudflarePublicationProtocol";
 import type { PlayerAuthChange, PlayerAuthResponse, PlayerAuthSettingsContext } from "./types";
 
@@ -13,7 +14,7 @@ export async function requestPlayerAuth(
   if (!valid) throw new Error("認証設定の取得条件が不正です。");
   const token = await context.user.getIdToken();
   const base = validateConnection(context.baseUrl, token);
-  const url = base + "/api/preview/static/players/" + playerId + "/auth?revision=" + context.revision;
+  const url = base + PATHS.playerPrefix + playerId + "/auth?revision=" + context.revision;
   const response = await fetch(url, {
     method: change ? "POST" : "GET",
     headers: { authorization: "Bearer " + token, ...(change ? { "content-type": "application/json" } : {}) },

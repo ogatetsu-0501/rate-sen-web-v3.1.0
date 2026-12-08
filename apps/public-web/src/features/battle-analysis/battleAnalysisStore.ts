@@ -1,3 +1,4 @@
+import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
 import { addDoc, collection, doc, getDoc, getDocs } from "firebase/firestore";
 import { getFirebaseClients } from "@public/lib/firebase";
 import { decryptJson } from "@shared/crypto";
@@ -27,7 +28,7 @@ async function analysisRequest(batch: BattleAnalysisBatch): Promise<Response> {
   const user = getFirebaseClients().auth.currentUser;
   if (!user) throw new Error("ログインしてください。");
   const token = await user.getIdToken();
-  const response = await fetch(CLOUDFLARE_API + "/api/preview/static/battle-analysis/batches", {
+  const response = await fetch(CLOUDFLARE_API + PATHS.battleBatches, {
     method: "POST", body: JSON.stringify(batch), cache: "no-store", redirect: "error",
     headers: { authorization: "Bearer " + token, "content-type": "application/json" },
   });

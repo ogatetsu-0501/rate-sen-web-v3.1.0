@@ -7,6 +7,7 @@ export const STATIC_PUBLICATION_PATHS: Readonly<{
   tournamentCalculation: "/api/preview/static/tournament-calculation";
   tournamentCommit: "/api/preview/static/tournament-commit";
   parts: "/api/preview/static/parts";
+  playerPrefix: "/api/preview/static/players/";
   playerAdd: "/api/preview/static/players/add";
   playerDisplay: "/api/preview/static/players/display";
   notices: "/api/preview/static/notices";

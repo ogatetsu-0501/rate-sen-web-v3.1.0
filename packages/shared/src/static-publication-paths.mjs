@@ -8,6 +8,7 @@ export const STATIC_PUBLICATION_PATHS = Object.freeze({
   tournamentCalculation: STATIC_PUBLICATION_ROOT + "/tournament-calculation",
   tournamentCommit: STATIC_PUBLICATION_ROOT + "/tournament-commit",
   parts: STATIC_PUBLICATION_ROOT + "/parts",
+  playerPrefix: STATIC_PUBLICATION_ROOT + "/players/",
   playerAdd: STATIC_PUBLICATION_ROOT + "/players/add",
   playerDisplay: STATIC_PUBLICATION_ROOT + "/players/display",
   notices: STATIC_PUBLICATION_ROOT + "/notices",
