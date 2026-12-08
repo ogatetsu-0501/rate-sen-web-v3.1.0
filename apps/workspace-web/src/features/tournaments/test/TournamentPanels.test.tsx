@@ -14,7 +14,7 @@ describe("大会の空欄総当たり表", () => {
     const { rerender } = render(<BlankLeagueTemplatePanel {...props} hasValidMatchCounts={false} />);
     const createButton = screen.getByRole("button", { name: "総当たり表を作成" }) as HTMLButtonElement;
     expect(createButton.disabled).toBe(true);
-    expect(screen.queryByRole("button", { name: "A4横で空欄表を印刷" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "A4横で空欄表を印刷" })).not.toBeInTheDocument();
     rerender(<BlankLeagueTemplatePanel {...props} hasValidMatchCounts />);
     fireEvent.click(createButton);
     expect(create).toHaveBeenCalledOnce();
@@ -38,8 +38,8 @@ describe("大会管理者の設定パネル", () => {
       onManagerChange={managerChange} onSave={save}
     />);
     const owners = screen.getByRole("combobox", { name: "主担当の管理者" });
-    expect(within(owners).queryByRole("option", { name: /停止中/ })).toBeNull();
-    expect(screen.queryByRole("checkbox", { name: "主担当" })).toBeNull();
+    expect(within(owners).queryByRole("option", { name: /停止中/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "主担当" })).not.toBeInTheDocument();
     fireEvent.change(owners, { target: { value: "helper" } });
     expect(ownerChange).toHaveBeenCalledWith("helper");
     fireEvent.click(screen.getByRole("checkbox", { name: "共同担当" }));

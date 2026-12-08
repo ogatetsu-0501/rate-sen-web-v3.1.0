@@ -31,7 +31,7 @@ describe("選手一覧と旧ログイン設定", () => {
       onLoginEnabledChange={enabled} onLoginIdChange={vi.fn()} onCreateLoginChange={vi.fn()}
       onPasswordChange={vi.fn()} onPasswordConfirmationChange={vi.fn()} />);
     expect((screen.getByLabelText("ログインID") as HTMLInputElement).readOnly).toBe(true);
-    expect(screen.queryByLabelText("初期パスワード（任意）")).toBeNull();
+    expect(screen.queryByLabelText("初期パスワード（任意）")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: "BEYRateログインを有効にする" }));
     expect(enabled).toHaveBeenCalledWith(false);
   });
