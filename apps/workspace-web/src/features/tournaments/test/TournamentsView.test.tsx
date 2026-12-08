@@ -142,4 +142,36 @@ describe("TournamentsView", () => {
     expect(created["collect-bey-data"]).toBe(true);
   });
 
+
+  it("作成と編集を別表示し、大会名だけの更新は構成変更確認を行わない", async () => {
+    const onCreate = vi.fn(async (_bundle: TournamentBundle) => {});
+    const onUpdate = vi.fn(async () => {});
+    const props = {
+      players: players(2), ratingStates: {}, isBusy: false,
+      onCreate, onUpdate, onOpen: vi.fn(), onDelete: vi.fn(async () => {}),
+    };
+    const { rerender } = render(<TournamentsView {...props} mode="create" tournaments={[]} />);
+    expect(screen.queryByRole("heading", { name: "大会情報を修正" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "元の大会名" } });
+    fireEvent.change(screen.getByLabelText("大会形式"), { target: { value: "tournament-only" } });
+    selectParticipants(2);
+    fireEvent.click(screen.getByRole("button", { name: "シードを確定して大会を作成" }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
+    const [created] = onCreate.mock.calls[0]!;
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      rerender(<TournamentsView {...props} mode="edit" tournaments={[created]}
+        selectedTournamentId={created.tournament["tournament-id"]} />);
+      expect(screen.queryByRole("heading", { name: "新しい大会" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "大会の管理者設定" })).not.toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "変更後の大会名" } });
+      fireEvent.click(screen.getByRole("button", { name: "大会設定の変更を反映" }));
+      await waitFor(() => expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        "tournament-id": created.tournament["tournament-id"], "tournament-name": "変更後の大会名",
+      })));
+      expect(confirm).not.toHaveBeenCalled();
+    } finally {
+      confirm.mockRestore();
+    }
+  });
 });

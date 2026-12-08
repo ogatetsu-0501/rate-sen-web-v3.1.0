@@ -11,22 +11,15 @@ import type {
 import {
   MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS,
   assignPreliminaryGroups,
-  leagueCapacitiesFor,
   automaticTournamentPlan,
-  availablePreliminaryLeagueCounts,
-  availablePreliminaryMatchCountsForLeagueSize,
   preliminaryAssignmentRatingStates,
   validateTournament,
 } from "@core/index";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { BlankLeagueTemplatePanel } from "./BlankLeagueTemplatePanel";
-import { TournamentManagersPanel } from "./TournamentManagersPanel";
-import { TournamentFinalsControls } from "./TournamentFinalsControls";
-import { TournamentPreliminaryControls } from "./TournamentPreliminaryControls";
-import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
-import { TournamentTransferGuide } from "./TournamentTransferGuide";
 import { TournamentList } from "./TournamentList";
 import { TournamentCreateForm } from "./TournamentCreateForm";
+import { TournamentEditForm } from "./TournamentEditForm";
 import { createPreliminaryMatches } from "./tournamentEditingModel";
 import { buildTournamentCreationRecord } from "./tournamentCreationModel";
 import { buildTournamentUpdateSubmission, prepareTournamentUpdate } from "./tournamentUpdateModel";
@@ -37,14 +30,10 @@ import type { TournamentEditorMode, TournamentManagersUpdateInput, TournamentUpd
 import { useTournamentManagers } from "./useTournamentManagers";
 import { useTournamentEditDraft } from "./useTournamentEditDraft";
 import { useTournamentCreateDraft } from "./useTournamentCreateDraft";
-import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import {
-  TOURNAMENT_FORMAT_LABELS,
   defaultMatchCountsByLeagueSize,
-  formatCapacityPreview,
   nextLeagueCount,
   normalizedFinalsMode,
-  uniqueLeagueSizes,
 } from "./tournamentFormModel";
 
 interface TournamentsViewProps {
@@ -107,13 +96,15 @@ export function TournamentsView({
     resetCreateDraft,
   } = createDraft;
   const managers = useTournamentManagers(isSuperAdmin, onUpdateManagers, setError);
+  const editDraft = useTournamentEditDraft({
+    tournaments, mode, selectedTournamentId, canEditTournament, onOpen, setError,
+    resetManagers: managers.resetManagers,
+  });
   const {
     editTournamentId,
     setEditTournamentId,
     editName,
-    setEditName,
     editHeldOn,
-    setEditHeldOn,
     editParticipantIds,
     setEditParticipantIds,
     editGroupAssignments,
@@ -133,19 +124,12 @@ export function TournamentsView({
     editFinalsCounts,
     setEditFinalsCounts,
     editFinalsThirdPlaceMatch,
-    setEditFinalsThirdPlaceMatch,
     editCollectBeyData,
-    setEditCollectBeyData,
     editGrantsNextPlacementRatingProtection,
-    setEditGrantsNextPlacementRatingProtection,
     editPlacements,
-    setEditPlacements,
     editBundle,
     selectEditTournament,
-  } = useTournamentEditDraft({
-    tournaments, mode, selectedTournamentId, canEditTournament, onOpen, setError,
-    resetManagers: managers.resetManagers,
-  });
+  } = editDraft;
 
   const activePlayers = useMemo(() => {
     return players.filter((player) => player["is-active"]);
@@ -153,25 +137,6 @@ export function TournamentsView({
   const editParticipantSelectionLimit = editTournamentFormat === "tournament-only"
     ? MAX_TOURNAMENT_ONLY_PARTICIPANTS
     : MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS;
-  const editHasPreliminary = editTournamentFormat !== "tournament-only";
-  const editHasFinalTournament = editTournamentFormat !== "league-only";
-  const editDefaultFinalsCounts = defaultFinalsAdvanceCounts(
-    editLeagueCount, editFinalsMode, editParticipantIds.length,
-  );
-  const editLeagueCapacities = leagueCapacitiesFor(editParticipantIds.length, editLeagueCount);
-
-  const editAvailableLeagueCounts = useMemo(() => {
-    if (!editHasPreliminary) {
-      return [];
-    }
-    if (editTournamentFormat === "league-only") {
-      return [1] as PreliminaryLeagueCount[];
-    }
-    return availablePreliminaryLeagueCounts(editParticipantIds.length);
-  }, [editHasPreliminary, editParticipantIds.length, editTournamentFormat]);
-  const editLeagueSizes = useMemo(() => {
-    return editHasPreliminary ? uniqueLeagueSizes(editParticipantIds.length, editLeagueCount) : [];
-  }, [editHasPreliminary, editParticipantIds.length, editLeagueCount]);
   const editAssignedPlayerIds = useMemo(() => {
     return PRELIMINARY_GROUPS.flatMap((groupName) => {
       return editGroupAssignments[groupName] ?? [];
@@ -393,195 +358,15 @@ export function TournamentsView({
       )}
 
       {mode !== "create" && !!editBundle && (
-        <form className="editor-card tournament-edit-card" onSubmit={handleUpdate}>
-          <div className="section-heading">
-            <div>
-              <p className="section-kicker">EDIT TOURNAMENT</p>
-              <h3>大会情報を修正</h3>
-            </div>
-            <select value={editTournamentId} onChange={(event) => selectEditTournament(event.target.value)}>
-              {tournaments.map((bundle) => (
-                <option key={bundle.tournament["tournament-id"]} value={bundle.tournament["tournament-id"]}>
-                  {bundle.tournament["held-on"]}｜{bundle.tournament["tournament-name"]}
-                </option>
-              ))}
-            </select>
-          </div>
-          {isSuperAdmin && onUpdateManagers && (
-            <TournamentManagersPanel
-              createdByUid={editBundle.tournament["created-by-uid"]}
-              adminUsers={managers.adminUsers}
-              adminUsersError={managers.adminUsersError}
-              editOwnerUid={managers.editOwnerUid}
-              editManagerUids={managers.editManagerUids}
-              isBusy={isBusy}
-              onOwnerChange={managers.changeOwner}
-              onManagerChange={managers.changeManager}
-              onSave={() => managers.saveManagers(editBundle.tournament["tournament-id"])}
-            />
-          )}
-          <div className="form-grid">
-            <label><span>大会名</span><input value={editName} onChange={(event) => setEditName(event.target.value)} /></label>
-            <label><span>開催日</span><input type="date" value={editHeldOn} onChange={(event) => setEditHeldOn(event.target.value)} /></label>
-            <label>
-              <span>大会形式</span>
-              <select
-                value={editTournamentFormat}
-                onChange={(event) => changeEditTournamentFormat(event.target.value as TournamentFormat)}
-              >
-                {Object.entries(TOURNAMENT_FORMAT_LABELS).map(([value, label]) => (
-                  <option value={value} key={value}>{label}</option>
-                ))}
-              </select>
-            </label>
-            {editHasPreliminary && (
-              <TournamentPreliminaryControls
-                leagueCount={editLeagueCount}
-                availableLeagueCounts={editAvailableLeagueCounts}
-                leagueSizes={editLeagueSizes}
-                matchCountsByLeagueSize={editMatchCountsByLeagueSize}
-                matchCount={editMatchCount}
-                leagueCountDisabled={editTournamentFormat === "league-only"}
-                onLeagueCountChange={changeEditLeagueCount}
-                onMatchCountChange={(sizeKey, nextCount) => {
-                  setEditMatchCountsByLeagueSize((current) => ({ ...current, [sizeKey]: nextCount }));
-                  setEditMatchCount(nextCount);
-                }}
-              />
-            )}
-            {editHasPreliminary && editHasFinalTournament && (
-              <TournamentFinalsControls
-                leagueCount={editLeagueCount}
-                finalsMode={editFinalsMode}
-                finalsCounts={editFinalsCounts}
-                leagueCapacities={editLeagueCapacities}
-                defaultFinalsCounts={editDefaultFinalsCounts}
-                isEditing
-                onModeChange={(nextMode) => {
-                  setEditFinalsMode(nextMode);
-                  setEditFinalsCounts({});
-                }}
-                onAdvancingChange={(groupName, count) => {
-                  setEditFinalsCounts((current) => ({ ...current, [groupName]: count }));
-                }}
-              />
-            )}
-          </div>
-          {editHasFinalTournament && (
-            <label className="tournament-setting-option">
-              <input
-                type="checkbox"
-                checked={editFinalsThirdPlaceMatch}
-                onChange={(event) => setEditFinalsThirdPlaceMatch(event.target.checked)}
-              />
-              <span>決勝トーナメントで3位決定戦を行う（修正）</span>
-            </label>
-          )}
-          <label className="tournament-setting-option">
-            <input
-              type="checkbox"
-              checked={editCollectBeyData}
-              onChange={(event) => setEditCollectBeyData(event.target.checked)}
-            />
-            <span>ベイのデータを収集する（修正）</span>
-          </label>
-          <label className="tournament-setting-option">
-            <input
-              type="checkbox"
-              checked={editGrantsNextPlacementRatingProtection}
-              onChange={(event) => setEditGrantsNextPlacementRatingProtection(event.target.checked)}
-            />
-            <span>次回組み分けレート保護</span>
-          </label>
-          <p className="field-note">
-            ONの場合、この大会で開催前よりレートが下がった参加者は、次に参加する大会の自動組み分けで1回だけ開催前レートを使います。実レート・総当たり表・印刷物には表示しません。
-          </p>
-          {editHasPreliminary ? (
-            <p className="field-note">
-              {formatCapacityPreview(editParticipantIds.length, editLeagueCount)}。大会形式を変えると対戦構造を再生成します。
-              {editTournamentFormat === "league-only" ? " 総当たり順位をそのまま最終順位にします。" : ""}
-            </p>
-          ) : (
-            <p className="field-note">
-              レート順のシード配置です。参加者または開催日を変更した場合は、保存時に組み分け用レートからシードを再計算します。
-            </p>
-          )}
-          <fieldset className="participant-fieldset">
-            <legend>参加者（{editParticipantIds.length}名）</legend>
-            <div className="participant-grid">
-              {players.map((player) => (
-                <label className="participant-option" key={player["management-id"]}>
-                  <input
-                    type="checkbox"
-                    checked={editParticipantIds.includes(player["management-id"])}
-                    disabled={!editParticipantIds.includes(player["management-id"]) && editParticipantIds.length >= editParticipantSelectionLimit}
-                    onChange={() => toggleEditParticipant(player["management-id"])}
-                  />
-                  <span>{player["management-id"]}｜{player["player-name"]}{player["is-active"] ? "" : "（無効）"}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          {editHasPreliminary && (
-            <GroupAssignmentEditor
-              leagueCount={editLeagueCount}
-              assignments={editGroupAssignments}
-              participantIds={editParticipantIds}
-              assignedPlayerIds={editAssignedPlayerIds}
-              players={players}
-              description="大会作成時と同じ組み分けレート・境界抽選でA/B/C…へ再配置できます。配置を変えると対戦構造を再生成します。"
-              actionLabel="抽選して再配置"
-              onDraw={drawEditGroupAssignments}
-              onAssign={assignEditPlayerToGroupSlot}
-              keyPrefix="edit"
-            />
-          )}
-          <TournamentTransferGuide tournament={editBundle.tournament} players={players} />
-          {!editHasPreliminary && (
-            <fieldset className="participant-fieldset">
-              <legend>トーナメントシード</legend>
-              {!!editTournamentSeedPlayerIds.length ? (
-                <ol>
-                  {editTournamentSeedPlayerIds.map((playerId, index) => (
-                    <li key={playerId}>
-                      {index + 1}位シード｜{players.find((player) => player["management-id"] === playerId)?.["player-name"] ?? playerId}
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="field-note">保存時にレート順でシードを作成します。</p>
-              )}
-            </fieldset>
-          )}
-          <fieldset className="placement-fieldset">
-            <legend>ベスト4（必要な場合だけ修正）</legend>
-            <div className="form-grid form-grid--four">
-              {["1位", "2位", "3位", "4位"].map((label, index) => (
-                <label key={label}>
-                  <span>{label}</span>
-                  <select
-                    value={editPlacements[index] ?? ""}
-                    onChange={(event) => setEditPlacements((current) => current.map((value, currentIndex) => {
-                      return currentIndex === index ? event.target.value : value;
-                    }))}
-                  >
-                    <option value="">未設定</option>
-                    {editParticipantIds.map((playerId) => (
-                      <option value={playerId} key={playerId}>
-                        {players.find((player) => player["management-id"] === playerId)?.["player-name"] ?? playerId}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <p className="field-note">
-            大会形式・参加者・組み分け・試合数など対戦構造に関わる設定を変更すると、大会を未確定へ戻して対戦を再生成します。
-          </p>
-          {!!error && <p className="form-error" role="alert">{error}</p>}
-          <button className="primary-action" type="submit" disabled={isBusy}>{mode === "all" ? "大会情報を保存" : "大会設定の変更を反映"}</button>
-        </form>
+        <TournamentEditForm
+          draft={editDraft} editBundle={editBundle} managers={managers}
+          canManageTournament={isSuperAdmin && !!onUpdateManagers}
+          players={players} tournaments={tournaments} mode={mode} error={error} isBusy={isBusy}
+          editParticipantSelectionLimit={editParticipantSelectionLimit} editAssignedPlayerIds={editAssignedPlayerIds}
+          changeEditTournamentFormat={changeEditTournamentFormat} changeEditLeagueCount={changeEditLeagueCount}
+          toggleEditParticipant={toggleEditParticipant} drawEditGroupAssignments={drawEditGroupAssignments}
+          assignEditPlayerToGroupSlot={assignEditPlayerToGroupSlot} onSubmit={handleUpdate}
+        />
       )}
     </section>
   );
