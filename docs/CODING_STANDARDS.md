@@ -38,7 +38,7 @@
 ## テスト・レビュー
 
 - 単体テストはfeatureのtest/配下に置く。複数機能の統合・境界テストは共通test/に置く。テスト名で期待する仕様を説明する。
-- DOMの存在はtoBeInTheDocument()で検証する。数値・文字列・明示booleanは目的に合った期待値を使い、曖昧なtruthy判定や意味のあるnullを機械的に変更しない。
+- DOMの存在はtoBeInTheDocument()で検証する。`npm run test:scripts` は Testing Library の `screen`・`within` を直接 `expect` に渡す単一要素の存在判定について、汎用の真偽値・null照合が混ざっていないかを検査する。数値・文字列・明示booleanは目的に合った期待値を使い、曖昧なtruthy判定や意味のあるnullを機械的に変更しない。
 - モックとfixtureには合成データを使用し、本番資格情報・実データをGitやCIに入れない。
 - 修正前に既存の処理と呼び出し元を確認し、小さな単位で実装する。レビュー時は存在判定、boolean比較、配列長、テストのtruthy判定、文字列key、用語・型・依存方向を重点的に確認する。
 - npm run build、npm testを確認し、対象に応じてnpm run test:rules、npm run lint:code、npm run format:check、npm run audit:unused、npm run audit:exports、npm run audit:dependenciesも実行する。CI結果と指摘を区別して記録する。現行の書式・未使用候補を機械的に修正しない。
