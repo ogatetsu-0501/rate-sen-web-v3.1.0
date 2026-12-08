@@ -1,9 +1,9 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import * as publicDataService from "../publicData";
+import * as publicDataService from "../../lib/publicData";
 import { usePublicPageData } from "../usePublicPageData";
 
-vi.mock("../publicData", async (importOriginal) => ({
+vi.mock("../../lib/publicData", async (importOriginal) => ({
   ...await importOriginal<typeof publicDataService>(),
   readPublicDataCache: vi.fn(),
   isPublicDataCacheFresh: vi.fn(),

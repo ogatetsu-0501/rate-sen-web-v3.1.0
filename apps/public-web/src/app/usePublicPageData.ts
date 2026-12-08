@@ -5,7 +5,7 @@ import {
   readPublicDataCache,
   refreshPublicData,
   type PublicDataBundle,
-} from "./publicData";
+} from "../lib/publicData";
 
 const EMPTY_PUBLIC_DATA: PublicDataBundle = {
   players: { version: 1, "generated-at": "", players: [] },

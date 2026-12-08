@@ -101,3 +101,5 @@ Firebase IDトークン検証、選手認証レコード・レジストリ・変
 正式Firebase移行の旧起動パス `cloudflare-data/official-static-migration-cli.mjs` は互換用入口とし、処理と入出力の照合は `cloudflare-data/migration/official-static-migration-command.mjs` へ配置する。診断の固定文言、リポジトリ外出力の制限、既存テストの公開関数は維持。通常Workerの依存グラフに含めない。
 
 予選リーグ名と参加者枠記号（A/B/C…）は `@shared/preliminary` に置く。管理の対戦入力・帳票が大会featureを逆参照せず同じ書式を使う。保存ID・試合順・表示文字列は維持する。
+
+公開アプリの初回ロード・手動更新の状態管理フック `usePublicPageData` は `app/` に置く。画面側は各機能を組み立てる `App.tsx` から利用し、公開JSONの取得・キャッシュの実装は `lib/publicData.ts` に残す。機能側から初期化フックを直接参照しない。ランキング・大会履歴・本人データ・統計に共通の取得や型は機能専用に移さない。

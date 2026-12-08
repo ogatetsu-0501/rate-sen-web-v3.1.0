@@ -16,7 +16,7 @@ import type { PageKey } from "./features/navigation/types";
 import { RankingView } from "./features/ranking/RankingView";
 import { TournamentHistoryView } from "./features/tournament-history/TournamentHistoryView";
 import { observePublicUser } from "./lib/firebase";
-import { usePublicPageData } from "./lib/usePublicPageData";
+import { usePublicPageData } from "./app/usePublicPageData";
 
 const PersonalResultsView = lazy(async () => {
   const module = await import("./features/personal-results/PersonalResultsView");
