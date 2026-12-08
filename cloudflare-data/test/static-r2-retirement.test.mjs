@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { createHmac, createHash } from "node:crypto";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { transitionPublication } from "../publication/static-publication-coordinator.mjs";
-import { inspectR2Retirement, retireStaticR2 } from "../static-r2-retirement.mjs";
-import { r2RetirementMessage } from "../static-r2-retirement-signature.mjs";
-import { codeUpdateMessage } from "../static-code-signature.mjs";
+import { inspectR2Retirement, retireStaticR2 } from "../operations/static-r2-retirement.mjs";
+import { r2RetirementMessage } from "../operations/static-r2-retirement-signature.mjs";
+import { codeUpdateMessage } from "../operations/static-code-signature.mjs";
 import { planR2Retirement, applyR2Retirement, verifyR2Retirement } from "../static-r2-retirement-cli.mjs";
 
 const active = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };

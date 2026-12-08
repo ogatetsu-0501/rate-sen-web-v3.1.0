@@ -6,7 +6,7 @@ import { MIGRATION_CONFIRMATION, publishInitialStaticMigration } from "../legacy
 import { verifyConfirmedStaticAssets } from "../publication/static-asset-verification.mjs";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { reserveStaticDraft } from "../publication/static-publication-status.mjs";
-import { readStaticCodeBase, publishStaticCode, codeUpdateMessage, readStaticCodeReceipt, reconcileStaticCode } from "../static-code-publication.mjs";
+import { readStaticCodeBase, publishStaticCode, codeUpdateMessage, readStaticCodeReceipt, reconcileStaticCode } from "../operations/static-code-publication.mjs";
 import { preserveStaticCatalog } from "../storage/static-data-catalog.mjs";
 
 const base = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };

@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { readMigrationCredentials, signInMigrationAdmin } from "./initial-migration-auth.mjs";
 import { decryptMigrationBackup, readBackupKey } from "./player-auth-migration-backup.mjs";
 import { validateWriterCredentials, WRITER_CREDENTIAL_CONTEXT } from "./auth/player-auth-writer-credentials.mjs";
-import { writerSecretUpdateMessage } from "./static-writer-secret-signature.mjs";
+import { writerSecretUpdateMessage } from "./operations/static-writer-secret-signature.mjs";
 import { validBase, sameBase, requestVersionUpdate, assertReceipt, readVersionReceipt, verifyVersionUpdate, reconcileVersionUpdate } from "./static-code-cli.mjs";
 
 const CONFIRMATION = "INSTALL_VERIFIED_PLAYER_AUTH_SECRETS";

@@ -3,7 +3,7 @@ import { callPublicationCoordinator, CoordinatorError } from "./static-publicati
 import { readActivePreviewDeployment } from "../storage/static-assets-deployment.mjs";
 import { staticDeploymentConfig } from "./static-update.mjs";
 import { readStaticCatalog, readCatalogAsset } from "../storage/static-data-catalog.mjs";
-import { sameVersion } from "../static-code-publication.mjs";
+import { sameVersion } from "../operations/static-code-publication.mjs";
 
 const DEFAULT_OPERATIONS = { active: readActivePreviewDeployment };
 

@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { readMigrationCredentials, signInMigrationAdmin } from "./initial-migration-auth.mjs";
 import { planCodeUpdate, applySignedCodeUpdate, validBase, sameBase, readVersionReceipt,
   verifyVersionUpdate, reconcileVersionUpdate, loadBundle, requestVersionUpdate } from "./static-code-cli.mjs";
-import { r2RetirementMessage } from "./static-r2-retirement-signature.mjs";
+import { r2RetirementMessage } from "./operations/static-r2-retirement-signature.mjs";
 
 const PATH = "/static/r2-retirement";
 const CONFIRM = "RETIRE_VERIFIED_R2_BINDINGS";

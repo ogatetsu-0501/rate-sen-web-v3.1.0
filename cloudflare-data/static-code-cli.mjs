@@ -3,7 +3,7 @@ import { readFile, writeFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readMigrationCredentials, signInMigrationAdmin } from "./initial-migration-auth.mjs";
-import { MAX_CODE, codeUpdateMessage } from "./static-code-signature.mjs";
+import { MAX_CODE, codeUpdateMessage } from "./operations/static-code-signature.mjs";
 
 export const PREVIEW_ORIGIN = "https://beyrate-data-preview.ogatetsushop.workers.dev";
 const ROOT = PREVIEW_ORIGIN + "/api/preview";
