@@ -1,7 +1,6 @@
+import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { readFile, writeFile, stat } from "node:fs/promises";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
 import { MAX_CODE, codeUpdateMessage } from "./operations/static-code-signature.mjs";
 
@@ -153,8 +152,8 @@ export async function loadBundle(path) {
   return readFile(path);
 }
 
-async function main() {
-  const [command, planPath, bundlePath, confirmation] = process.argv.slice(2);
+async function main(argv) {
+  const [command, planPath, bundlePath, confirmation] = argv;
   const hasBundle = command === "plan" || command === "apply";
   if (!["plan", "apply", "receipt", "verify", "reconcile"].includes(command) || !planPath || (hasBundle && !bundlePath)) {
     throw new Error("使用方法: node cloudflare-data/static-code-cli.mjs plan|apply|receipt|verify|reconcile <計画JSON> [バンドルJS] [PUBLISH_VERIFIED_CODE]");
@@ -173,10 +172,7 @@ async function main() {
     else if (command === "verify") result = await verifyCodeUpdate(token, plan);
     else result = await reconcileCodeUpdate(token, plan);
   }
-  console.log(JSON.stringify(result, null, 2));
+  printCliJson(result);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  try { await main(); }
-  catch (error) { console.error(error.message); process.exitCode = 1; }
-}
+await runCliMain(import.meta.url, main, error => { console.error(error.message); process.exitCode = 1; });

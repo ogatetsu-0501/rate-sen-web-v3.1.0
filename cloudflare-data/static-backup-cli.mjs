@@ -1,6 +1,7 @@
+import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, basename, relative, resolve, isAbsolute, join, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { CATALOG_PATH, preserveStaticCatalog, readCatalogAsset } from "./storage/static-data-catalog.mjs";
 import { PREVIEW_ORIGIN, requestVersionUpdate, validBase, sameBase } from "./static-code-cli.mjs";
 import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
@@ -75,19 +76,17 @@ export async function backupStaticData(token, directory, fetcher = fetch) {
   return report;
 }
 
-async function main() {
-  const args = process.argv.slice(2);
+async function main(argv) {
+  const args = argv;
   if (args.length !== 1 || !args[0]) throw new Error("Usage: node static-backup-cli.mjs <new-backup-directory>");
   const credentials = await readMigrationCredentials(process.stdin);
   const token = await signInMigrationAdmin(process.env.FIREBASE_WEB_API_KEY, credentials);
   const report = await backupStaticData(token, args[0]);
-  console.log(JSON.stringify(report, null, 2));
+  printCliJson(report);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(() => {
-    // 外部APIの任意の本文や管理者資格情報はログへ出しません。
-    console.error("静的JSON退避を完了できません。report.jsonのないフォルダは使用せず、新規退避先で再検証してください。");
-    process.exitCode = 1;
-  });
-}
+void runCliMain(import.meta.url, main, () => {
+  // 外部APIの任意の本文や管理者資格情報はログへ出しません。
+  console.error("静的JSON退避を完了できません。report.jsonのないフォルダは使用せず、新規退避先で再検証してください。");
+  process.exitCode = 1;
+});

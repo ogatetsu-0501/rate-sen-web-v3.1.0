@@ -1,6 +1,7 @@
+import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
 import { readFile, realpath, mkdir, writeFile } from "node:fs/promises";
 import { dirname, basename, resolve, relative, isAbsolute, join, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { verifyInitialMigration } from "./migration/verify-initial-migration.mjs";
 import { assertMigrationSourceCurrent, readOfficialPublicJson, INDEX_PATH, MASTER_PATHS } from "./migration/initial-migration-source.mjs";
@@ -203,10 +204,10 @@ export async function buildOfficialAssets(options, operations) {
   });
 }
 
-async function main() {
-  const [action, ...args] = process.argv.slice(2);
+async function main(argv) {
+  const [action, ...args] = argv;
   if (action === "download" && args.length === 1 && args.every(Boolean)) {
-    console.log(JSON.stringify(await downloadOfficialPublic(args[0]), null, 2));
+    printCliJson(await downloadOfficialPublic(args[0]));
     return;
   }
   if (action !== "prepare" || args.length !== 6 || !args.every(Boolean)) throw new Error(USAGE);
@@ -217,15 +218,13 @@ async function main() {
     checkPublic: assertMigrationSourceCurrent, loadFirestore: () => loadOfficialFirestore(db),
     loadBattle: (keys, loadFirestore) => loadBattleMigrationSources(archive, keys, loadFirestore, (stage, operation) => runMigrationStage("battle-archive-read/" + stage, operation)),
   })));
-  console.log(JSON.stringify(report, null, 2));
+  printCliJson(report);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(error => {
-    // SDKの詳細や原本、鍵を出力しない。失敗段階は既知の検証エラーのみ表示する。
-    console.error("正式Firebase版の移行準備に失敗しました。クラウド上の原本は変更していません。");
-    console.error(JSON.stringify(safeMigrationDiagnostic(error), null, 2));
-    if (error?.message === USAGE) console.error(USAGE);
-    process.exitCode = 1;
-  });
-}
+void runCliMain(import.meta.url, main, error => {
+  // SDKの詳細や原本、鍵を出力しない。失敗段階は既知の検証エラーのみ表示する。
+  console.error("正式Firebase版の移行準備に失敗しました。クラウド上の原本は変更していません。");
+  console.error(JSON.stringify(safeMigrationDiagnostic(error), null, 2));
+  if (error?.message === USAGE) console.error(USAGE);
+  process.exitCode = 1;
+});

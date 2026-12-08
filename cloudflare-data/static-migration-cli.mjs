@@ -1,8 +1,7 @@
+import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
 import { requestVersionUpdate } from "./static-code-cli.mjs";
 import { MIGRATION_CONFIRMATION } from "./legacy/static-initial-publication.mjs";
@@ -70,8 +69,8 @@ export async function applyStaticMigration(token, plan, confirmation, fetcher = 
   }
 }
 
-async function main() {
-  const args = process.argv.slice(2);
+async function main(argv) {
+  const args = argv;
   const [action, planPath, value] = args;
   const valid = args.length === 3 && args.every(Boolean)
     && (action === "plan" && /^\d+$/.test(value) || action === "apply" && value === MIGRATION_CONFIRMATION);
@@ -86,12 +85,10 @@ async function main() {
     const plan = JSON.parse((await readFile(planPath, "utf8")).replace(/^\uFEFF/, ""));
     result = await applyStaticMigration(token, plan, value);
   }
-  console.log(JSON.stringify(result, null, 2));
+  printCliJson(result);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(() => {
-    console.error("初回静的移行を確認できません。apply後の失敗は自動再送せず、現在の配信版と予約状態を照合してください。");
-    process.exitCode = 1;
-  });
-}
+void runCliMain(import.meta.url, main, () => {
+  console.error("初回静的移行を確認できません。apply後の失敗は自動再送せず、現在の配信版と予約状態を照合してください。");
+  process.exitCode = 1;
+});

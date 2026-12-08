@@ -1,6 +1,5 @@
+import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
 import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
 import { planCodeUpdate, applySignedCodeUpdate, validBase, sameBase, readVersionReceipt,
   verifyVersionUpdate, reconcileVersionUpdate, loadBundle, requestVersionUpdate } from "./static-code-cli.mjs";
@@ -54,8 +53,8 @@ export async function verifyR2Retirement(token, plan, fetcher = fetch) {
   return { ...receipt, "r2-bindings": [], "code-digest": status["code-digest"] };
 }
 
-async function main() {
-  const args = process.argv.slice(2);
+async function main(argv) {
+  const args = argv;
   const [action, planPath, bundlePath, confirmation] = args;
   const valid = action === "status" && args.length === 1
     || action === "plan" && args.length === 3 && args.every(Boolean)
@@ -77,13 +76,11 @@ async function main() {
     else if (action === "reconcile") result = await reconcileVersionUpdate(token, plan);
     else result = await verifyR2Retirement(token, plan);
   }
-  console.log(JSON.stringify(result, null, 2));
+  printCliJson(result);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(() => {
-    console.error("R2切離し操作を確認できません。再送せずstatus/receipt/reconcileで照合してください。");
-    console.error("status | plan <plan-json> <static-entry-bundle> | apply <plan-json> <static-entry-bundle> RETIRE_VERIFIED_R2_BINDINGS | receipt|verify|reconcile <plan-json>");
-    process.exitCode = 1;
-  });
-}
+void runCliMain(import.meta.url, main, () => {
+  console.error("R2切離し操作を確認できません。再送せずstatus/receipt/reconcileで照合してください。");
+  console.error("status | plan <plan-json> <static-entry-bundle> | apply <plan-json> <static-entry-bundle> RETIRE_VERIFIED_R2_BINDINGS | receipt|verify|reconcile <plan-json>");
+  process.exitCode = 1;
+});
