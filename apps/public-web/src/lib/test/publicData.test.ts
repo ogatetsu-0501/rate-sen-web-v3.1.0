@@ -57,6 +57,19 @@ describe("publicData cache", () => {
     expect(readPublicDataCache()).toBeNull();
   });
 
+  it.each([
+    ["ranking", [{ "player-id": "0001", rating: "broken", "rating-change": 0 }]],
+    ["players", { version: 1, "generated-at": "", players: [null] }],
+    ["tournaments", { version: 1, "generated-at": "", tournaments: [{}] }],
+    ["notices", { version: 1, "generated-at": "", notices: [{ "notice-id": "1" }] }],
+  ])("必須データ %s の中に壊れた行があればキャッシュを使わない", (field, invalid) => {
+    setCache(1000);
+    const stored = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "{}");
+    stored.data[field] = invalid;
+    localStorage.setItem(CACHE_KEY, JSON.stringify(stored));
+    expect(readPublicDataCache()).toBeNull();
+  });
+
   it("統計を持たない旧キャッシュを保ち、壊れた統計を含むものは使用しない", () => {
     setCache(1000);
     expect(readPublicDataCache()?.data.statistics.tournaments).toEqual([]);

@@ -21,19 +21,24 @@ function hasList(record: unknown, key: string): boolean {
   return isRecord(record) && Array.isArray(record[key]);
 }
 
-/** セッション外で保存されたキャッシュは、画面が使う主要コンテナを照合してから利用します。 */
+function isCachedRankingEntry(value: unknown): boolean {
+  return isRecord(value) && typeof value["player-id"] === "string"
+    && typeof value.rating === "number" && Number.isFinite(value.rating)
+    && typeof value["rating-change"] === "number" && Number.isFinite(value["rating-change"]);
+}
+
+/** 保存結果の必須データは、通信で受け取った場合と同じ行検証を行います。 */
 export function hasPublicCacheContainers(value: unknown): value is Omit<PublicDataBundle, "statistics"> & {
   statistics?: PublicStatisticsData | null;
 } {
   if (!isRecord(value)) return false;
-  const rating = value["rating-state"];
   const statistics = value.statistics;
-  return hasList(value.players, "players")
-    && Array.isArray(value.ranking)
-    && isRecord(rating) && isRecord(rating.players)
-    && hasList(value.parts, "parts") && hasList(value.parts, "categories")
-    && hasList(value.tournaments, "tournaments")
-    && hasList(value.notices, "notices")
+  return isPublicPlayersData(value.players)
+    && Array.isArray(value.ranking) && value.ranking.every(isCachedRankingEntry)
+    && isPublishedRatingState(value["rating-state"])
+    && isPublishedParts(value.parts)
+    && isPublicTournamentIndex(value.tournaments)
+    && isPublishedNotices(value.notices)
     && (statistics == null || (hasList(statistics, "tournaments") && hasList(statistics, "months")));
 }
 
