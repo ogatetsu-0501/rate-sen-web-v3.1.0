@@ -1,3 +1,4 @@
+import { STATIC_PUBLICATION_ROOT } from "../packages/shared/src/static-publication-paths.mjs";
 import { corsHeaders, respond, authenticate, respondWorkerError } from "./routes/worker-http.mjs";
 import { handlePublicRoutes } from "./routes/public-routes.mjs";
 import { handleOperationsRoutes } from "./routes/operations-routes.mjs";
@@ -7,7 +8,7 @@ import { handleAdminRoutes } from "./routes/admin-routes.mjs";
 export function isStaticWorkerRoute(pathname) {
   // 完了済みのレート形式移行は認証や保存処理へ進ませません。
   if (pathname === "/api/preview/static/rating-schema") return false;
-  return pathname === "/api/health" || pathname.startsWith("/api/preview/static/")
+  return pathname === "/api/health" || pathname.startsWith(STATIC_PUBLICATION_ROOT + "/")
     || pathname === "/api/preview/static-migration/verify"
     || pathname === "/api/preview/static-migration/official-bootstrap";
 }

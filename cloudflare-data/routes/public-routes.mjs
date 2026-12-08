@@ -1,3 +1,4 @@
+import { STATIC_PUBLICATION_PATHS as PATHS } from "../../packages/shared/src/static-publication-paths.mjs";
 import { assertWorkspaceAdmin, assertEnabledAccount } from "../auth/auth.mjs";
 import { PublicationRequestError } from "../publication/publication-errors.mjs";
 import { loadAnalysisKeys } from "../battle-analysis/battle-analysis-codec.mjs";
@@ -12,8 +13,8 @@ import { respond, authenticateUser } from "./worker-http.mjs";
 export async function handlePublicRoutes(request, env, url) {
   // 一般利用者の対戦投稿だけを処理します。閲覧は静的JSONから直接取得します。
   // Static Assets版では投稿・配信照合だけをWorkerで処理し、読み取りは静的JSONに限定します。
-  const staticBattle = url.pathname === "/api/preview/static/battle-analysis/batches";
-  const staticReconcile = url.pathname === "/api/preview/static/reconcile";
+  const staticBattle = url.pathname === PATHS.battleBatches;
+  const staticReconcile = url.pathname === PATHS.reconcile;
   if ((staticBattle || staticReconcile) && request.method === "POST") {
     const { uid, token } = await authenticateUser(request, env);
     if (staticReconcile) {
@@ -31,7 +32,7 @@ export async function handlePublicRoutes(request, env, url) {
     return respond(request, env, result.value, result.reused ? 200 : 201);
   }
   // 個人戦績・統計はログイン本人または認可済み管理者だけに表示名と対象大会IDを返します。
-  if (url.pathname === "/api/preview/static/personal-scope" && request.method === "GET") {
+  if (url.pathname === PATHS.personalScope && request.method === "GET") {
     const { uid, token } = await authenticateUser(request, env);
     let actor;
     try { actor = await assertWorkspaceAdmin(token, env.FIREBASE_PROJECT_ID, uid); }

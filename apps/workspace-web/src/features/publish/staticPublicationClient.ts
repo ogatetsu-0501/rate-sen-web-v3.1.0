@@ -1,20 +1,20 @@
+import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
 import type { PlayerRecord, RatingReplayHistory, WorkspaceAccess } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { CloudflarePreviewDeploymentStatus, ScopedTournamentCalculationInput, ScopedTournamentCommitResult,
   ScopedMasterPublicationRequest, StaticTournamentRequest, StaticTournamentCommitRequest } from "@workspace/features/publish/types";
 import { parseDeploymentStatus, validateConnection } from "./cloudflarePublicationProtocol";
 
-const ROOT = "/api/preview/static";
 const MASTER_PATHS = {
-  "player-add": "/players/add",
-  "player-display-update": "/players/display",
-  "part-add": "/parts",
-  "notice-update": "/notices",
+  "player-add": PATHS.playerAdd,
+  "player-display-update": PATHS.playerDisplay,
+  "part-add": PATHS.parts,
+  "notice-update": PATHS.notices,
 } as const;
 
 /** 新形式専用の固定API。失敗してもR2へフォールバックしない。 */
 async function request(base: string, token: string, path: string, body?: object): Promise<unknown> {
-  const url = validateConnection(base, token) + ROOT + path;
+  const url = validateConnection(base, token) + path;
   const response = await fetch(url, {
     method: body ? "POST" : "GET",
     headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) },
@@ -30,12 +30,12 @@ async function request(base: string, token: string, path: string, body?: object)
 }
 
 export async function loadStaticPublicationStatus(base: string, token: string): Promise<CloudflarePreviewDeploymentStatus> {
-  return parseDeploymentStatus(await request(base, token, "/status"));
+  return parseDeploymentStatus(await request(base, token, PATHS.status));
 }
 
 /** 計算開始時に固定した申請を、そのまま確定リクエストにも使用する。 */
 export async function loadStaticTournamentCalculation(base: string, token: string, proposal: StaticTournamentRequest): Promise<ScopedTournamentCalculationInput> {
-  const result = await request(base, token, "/tournament-calculation", proposal) as ScopedTournamentCalculationInput;
+  const result = await request(base, token, PATHS.tournamentCalculation, proposal) as ScopedTournamentCalculationInput;
   const valid = result?.revision === proposal["expected-revision"] && result.proposalId === proposal["draft-token"]
     && result.tournamentId === proposal.tournament["tournament-id"] && result["asset-format"] === "static-v1"
     && result["statistics-input-mode"] === "browser-v1" && Array.isArray(result["rating-prefix"])
@@ -53,7 +53,7 @@ function parseCommit(value: unknown, revision: number): ScopedTournamentCommitRe
 
 /** 新APIは保存と配信を一度で確定するので、旧deploy APIを呼ばない。 */
 export async function commitStaticTournament(base: string, token: string, input: StaticTournamentCommitRequest): Promise<ScopedTournamentCommitResult> {
-  return parseCommit(await request(base, token, "/tournament-commit", input), input.proposal["expected-revision"]);
+  return parseCommit(await request(base, token, PATHS.tournamentCommit, input), input.proposal["expected-revision"]);
 }
 
 export async function publishStaticMaster(base: string, token: string, input: ScopedMasterPublicationRequest): Promise<ScopedTournamentCommitResult> {
@@ -64,17 +64,17 @@ export async function publishStaticMaster(base: string, token: string, input: Sc
 
 /** 結果不明時は配信APIへの再POSTではなく、実配信版の照合だけを依頼する。 */
 export async function reconcileStaticPublication(base: string, token: string): Promise<CloudflarePreviewDeploymentStatus> {
-  await request(base, token, "/reconcile", {});
+  await request(base, token, PATHS.reconcile, {});
   return loadStaticPublicationStatus(base, token);
 }
 
 export async function releaseStaticReservation(base: string, token: string, draftToken: string): Promise<void> {
-  await request(base, token, "/release", { token: draftToken });
+  await request(base, token, PATHS.release, { token: draftToken });
 }
 
 export async function loadStaticRatingHistory(base: string, token: string, revision: number): Promise<RatingReplayHistory> {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開番号が不正です。");
-  const result = await request(base, token, "/rating-history?revision=" + revision) as { revision: number; history: RatingReplayHistory };
+  const result = await request(base, token, PATHS.ratingHistory + "?revision=" + revision) as { revision: number; history: RatingReplayHistory };
   if (result?.revision !== revision || result.history?.version !== 1
     || !Array.isArray(result.history.checkpoints) || !Array.isArray(result.history.resets)) throw new Error("確定レート履歴が一致しません。");
   return result.history;
@@ -82,13 +82,13 @@ export async function loadStaticRatingHistory(base: string, token: string, revis
 
 /** マスターのFirestore確定前に、固定下書きトークンで予約します。 */
 export async function reserveStaticDraft(base: string, token: string, revision: number, draftToken: string): Promise<void> {
-  const result = await request(base, token, "/reserve", { "expected-revision": revision, token: draftToken }) as { token: string; "expires-at": number };
+  const result = await request(base, token, PATHS.reserve, { "expected-revision": revision, token: draftToken }) as { token: string; "expires-at": number };
   if (result?.token !== draftToken || !Number.isFinite(result["expires-at"])) throw new Error("公開予約の応答が不正です。");
 }
 
 /** 編集権のある大会だけ管理用原本へ置換し、他大会の運営情報は取得しません。 */
 export async function loadStaticEditableTournaments(base: string, token: string, revision: number, bundles: TournamentBundle[]): Promise<TournamentBundle[]> {
-  const result = await request(base, token, "/editable-tournaments?revision=" + revision) as { revision: number; "tournament-ids": string[] };
+  const result = await request(base, token, PATHS.editableTournaments + "?revision=" + revision) as { revision: number; "tournament-ids": string[] };
   const ids = result?.["tournament-ids"];
   const published = new Map(bundles.map(bundle => [bundle.tournament["tournament-id"], bundle]));
   const valid = result?.revision === revision && Array.isArray(ids) && new Set(ids).size === ids.length
@@ -98,7 +98,7 @@ export async function loadStaticEditableTournaments(base: string, token: string,
   // 同時通信数を抑え、確定原本の大会ID・revisionを照合します。
   for (let start = 0; start < ids.length; start += 8) {
     const group = await Promise.all(ids.slice(start, start + 8).map(async id => {
-      const item = await request(base, token, "/tournaments/" + id + "?revision=" + revision) as TournamentBundle & { version: number };
+      const item = await request(base, token, PATHS.tournamentPrefix + id + "?revision=" + revision) as TournamentBundle & { version: number };
       const previous = published.get(id);
       if (item?.version !== 2 || item.tournament?.["tournament-id"] !== id || item.tournament.revision !== previous?.tournament.revision
         || !Array.isArray(item.matches)) throw new Error("管理用大会原本が一致しません。");
@@ -114,7 +114,7 @@ export async function loadStaticEditableTournaments(base: string, token: string,
 /** 確定済み選手を取得する。他管理者のログイン属性は取得せず、既存画面の型に合わせて空欄にする。 */
 export async function loadStaticPlayers(base: string, token: string, revision: number, access: WorkspaceAccess): Promise<PlayerRecord[]> {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開番号が不正です。");
-  const result = await request(base, token, "/players?revision=" + revision) as { revision: number; players: Partial<PlayerRecord>[] };
+  const result = await request(base, token, PATHS.players + "?revision=" + revision) as { revision: number; players: Partial<PlayerRecord>[] };
   if (result?.revision !== revision || !Array.isArray(result.players)) throw new Error("確定選手一覧が一致しません。");
   const ids = new Set<string>();
   const players: PlayerRecord[] = [];

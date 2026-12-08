@@ -1,3 +1,4 @@
+import { STATIC_PUBLICATION_PATHS as PATHS } from "../../packages/shared/src/static-publication-paths.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { loadAnalysisKeys } from "../battle-analysis/battle-analysis-codec.mjs";
 import { readStaticAdminPlayers, loadStaticPlayerDraft } from "../players/static-player-master.mjs";
@@ -34,17 +35,17 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
     const input = JSON.parse(source);
     return respond(request, env, await changeReservedStaticPlayerAuth(env, revision, admin, keys, id, input));
   }
-  if (url.pathname === "/api/preview/static/status" && request.method === "GET") {
+  if (url.pathname === PATHS.status && request.method === "GET") {
     return respond(request, env, await loadStaticPublicationStatus(env, admin));
   }
-  if (url.pathname === "/api/preview/static/reserve" && request.method === "POST") {
+  if (url.pathname === PATHS.reserve && request.method === "POST") {
     return respond(request, env, await reserveStaticDraft(env, admin, await request.json()));
   }
-  if (url.pathname === "/api/preview/static/release" && request.method === "POST") {
+  if (url.pathname === PATHS.release && request.method === "POST") {
     return respond(request, env, await releaseStaticDraftReservation(env, admin, await request.json()));
   }
-  const isStaticCalculation = url.pathname === "/api/preview/static/tournament-calculation";
-  const isStaticCommit = url.pathname === "/api/preview/static/tournament-commit";
+  const isStaticCalculation = url.pathname === PATHS.tournamentCalculation;
+  const isStaticCommit = url.pathname === PATHS.tournamentCommit;
   if ((isStaticCalculation || isStaticCommit) && request.method === "POST") {
     const input = await request.json();
     const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
@@ -54,9 +55,9 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
       : await commitStaticTournament(env, admin, input.proposal, input.commit, keys, publicKeys);
     return respond(request, env, result);
   }
-  const staticParts = url.pathname === "/api/preview/static/parts";
-  const staticPlayerAdd = url.pathname === "/api/preview/static/players/add";
-  const staticPlayerDisplay = url.pathname === "/api/preview/static/players/display";
+  const staticParts = url.pathname === PATHS.parts;
+  const staticPlayerAdd = url.pathname === PATHS.playerAdd;
+  const staticPlayerDisplay = url.pathname === PATHS.playerDisplay;
   if ((staticParts || staticPlayerAdd || staticPlayerDisplay) && request.method === "POST") {
     if (staticParts) assertGlobalPublisher(admin);
     const input = await request.json();
@@ -68,15 +69,17 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
         id => loadStaticPlayerDraft(admin, token, env.FIREBASE_PROJECT_ID, id, input["draft-token"], input["expected-revision"]), staticPlayerAdd);
     return respond(request, env, { revision: result.revision, status: "published" });
   }
-  if (url.pathname === "/api/preview/static/notices" && request.method === "POST") {
+  if (url.pathname === PATHS.notices && request.method === "POST") {
     const result = await publishStaticNotice(env, admin, await request.json());
     return respond(request, env, { revision: result.revision, status: "published" });
   }
   // 新形式は専用URLでのみ取得します。未移行の場合は旧R2へフォールバックしません。
-  const staticTournament = /^\/api\/preview\/static\/tournaments\/([a-zA-Z0-9_-]{1,128})$/.exec(url.pathname);
-  const isStaticPlayers = url.pathname === "/api/preview/static/players";
-  const isStaticHistory = url.pathname === "/api/preview/static/rating-history";
-  const isStaticEditable = url.pathname === "/api/preview/static/editable-tournaments";
+  const staticTournament = url.pathname.startsWith(PATHS.tournamentPrefix)
+    ? /^([a-zA-Z0-9_-]{1,128})$/.exec(url.pathname.slice(PATHS.tournamentPrefix.length))
+    : null;
+  const isStaticPlayers = url.pathname === PATHS.players;
+  const isStaticHistory = url.pathname === PATHS.ratingHistory;
+  const isStaticEditable = url.pathname === PATHS.editableTournaments;
   if ((staticTournament || isStaticPlayers || isStaticHistory || isStaticEditable) && request.method === "GET") {
     const rawRevision = url.searchParams.get("revision");
     const revision = Number(rawRevision);
