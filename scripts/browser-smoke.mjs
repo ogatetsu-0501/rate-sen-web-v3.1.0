@@ -11,6 +11,7 @@ const syntheticPlayer = "CI合成選手X1";
 const fixtures = {
   "/data/players.json": { version: 1, "generated-at": "", players: [
     { "player-id": "fixture-player", "public-name": syntheticPlayer, "is-active": true },
+    { "player-id": "fixture-player2", "public-name": "CI合成選手X2", "is-active": true },
   ] },
   "/data/rating-state.json": {
     version: 1, "last-tournament-id": "", "updated-at": "",
@@ -213,6 +214,34 @@ async function verifyHomeRoundRobinColors({ evaluate }) {
   assert.deepEqual(colors, ["rgb(23, 23, 23)", "rgb(11, 11, 11)"], "Round-robin sample must distinguish disabled and normal cells.");
 }
 
+async function verifyTeamBuilderKeyboard({ evaluate, send }) {
+  await verifyMobileViewport({ evaluate });
+  async function activateTeamButton(label) {
+    const focused = await evaluate(`(() => {
+      const buttons = [...document.querySelectorAll(".team-builder button")];
+      const button = buttons.find(element => element.textContent.trim() === ${JSON.stringify(label)});
+      button?.focus();
+      return document.activeElement === button && !button?.disabled;
+    })()`);
+    assert.equal(focused, true, `Team builder button must be keyboard-focusable: ${label}`);
+    const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+    await send("Input.dispatchKeyEvent", { ...key, type: "keyDown", text: "\r", unmodifiedText: "\r" });
+    await send("Input.dispatchKeyEvent", { ...key, type: "keyUp" });
+  }
+
+  assert.ok(await until(() => evaluate('document.querySelectorAll(".team-builder__players input[type=checkbox]").length === 2'), 3000),
+    "Team builder must render two synthetic players.");
+  await activateTeamButton("表示中を全選択");
+  assert.ok(await until(() => evaluate('document.querySelectorAll(".team-builder__players input:checked").length === 2'), 3000),
+    "Enter must select both players.");
+  await activateTeamButton("ランダムにチーム分け");
+  assert.ok(await until(() => evaluate('document.querySelector(".team-builder [role=status]")?.textContent.includes("第1回を記録しました")'), 3000),
+    "Team generation must announce its result.");
+  await activateTeamButton("直前の結果を取り消す");
+  assert.ok(await until(() => evaluate('document.querySelector(".team-builder [role=status]")?.textContent.includes("取り消しました")'), 3000),
+    "Undo must announce its result.");
+}
+
 const sites = [];
 try {
   const publicSite = await startSite("public");
@@ -223,6 +252,9 @@ try {
   assert.ok(ranking.includes(syntheticPlayer), "The ranking must render a player from the local fixture.");
   await readBrowserDom(publicSite.origin + "/#ranking", syntheticPlayer, {
     viewport: mobileViewport, verify: verifyMobileViewport,
+  });
+  await readBrowserDom(publicSite.origin + "/#tools", 'id="team-builder-title"', {
+    viewport: mobileViewport, verify: verifyTeamBuilderKeyboard,
   });
   const workspace = await startSite("workspace");
   sites.push(workspace.server);
@@ -236,7 +268,7 @@ try {
   await readBrowserDom(workspace.origin + entry, 'name="username"', {
     viewport: mobileViewport, verify: verifyMobileViewport,
   });
-  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields and Tab order.");
+  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields, Tab order and team builder keyboard controls.");
 } finally {
   await Promise.all(sites.map(server => new Promise(resolveClose => server.close(resolveClose))));
 }
