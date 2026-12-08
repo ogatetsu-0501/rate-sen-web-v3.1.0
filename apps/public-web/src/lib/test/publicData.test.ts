@@ -79,6 +79,26 @@ describe("publicData cache", () => {
     expect(readPublicDataCache()).toBeNull();
   });
 
+  it("端末に保存した統計の入れ子も通信時と同じ形で検証する", () => {
+    setCache(1000);
+    const stored = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "{}");
+    const cumulative = {
+      "scope-type": "cumulative", "scope-key": "all", label: "累計",
+      "participant-entry-count": 0, "registered-entry-count": 0, "registered-bey-count": 0,
+      "coverage-rate": 0, "match-count": 0, parts: [], customs: [],
+    };
+    stored.data.statistics = {
+      version: 1, "generated-at": "", settings: { tournament: 5, month: 5, cumulative: 5 },
+      tournaments: [], months: [], cumulative,
+    };
+    localStorage.setItem(CACHE_KEY, JSON.stringify(stored));
+    expect(readPublicDataCache()?.data.statistics.cumulative).toEqual(cumulative);
+
+    stored.data.statistics.cumulative = { ...cumulative, "coverage-rate": "broken" };
+    localStorage.setItem(CACHE_KEY, JSON.stringify(stored));
+    expect(readPublicDataCache()).toBeNull();
+  });
+
   it("10分以内だけ新しいキャッシュとして扱う", () => {
     vi.spyOn(Date, "now").mockReturnValue(600_000);
     setCache(1_000);

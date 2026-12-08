@@ -17,10 +17,6 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
-function hasList(record: unknown, key: string): boolean {
-  return isRecord(record) && Array.isArray(record[key]);
-}
-
 function isCachedRankingEntry(value: unknown): boolean {
   return isRecord(value) && typeof value["player-id"] === "string"
     && typeof value.rating === "number" && Number.isFinite(value.rating)
@@ -39,7 +35,7 @@ export function hasPublicCacheContainers(value: unknown): value is Omit<PublicDa
     && isPublishedParts(value.parts)
     && isPublicTournamentIndex(value.tournaments)
     && isPublishedNotices(value.notices)
-    && (statistics == null || (hasList(statistics, "tournaments") && hasList(statistics, "months")));
+    && (statistics == null || isPublishedStatistics(statistics));
 }
 
 function isStringList(value: unknown): value is string[] {
