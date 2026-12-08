@@ -1,7 +1,7 @@
 import type { PartsData } from "@shared/types";
 import {
   BEY_FEATURE_LABELS,
-  buildDeckFeatures,
+  createDeckFeatureReader,
   type BeyFeatureType,
 } from "@public/lib/beyFeatures";
 import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
@@ -155,15 +155,32 @@ export function filterReferenceMatches(
     .filter((match) => match.actorId !== playerId);
 }
 
+function createMatchFeatureReader(parts: PartsData, type: BeyFeatureType) {
+  const readDeckFeatures = createDeckFeatureReader(type, parts);
+  // 同じ大会・選手の対戦行は同じ登録デッキを共有する。再利用はこの集計内だけに限る。
+  const byDeck = new WeakMap<StatisticsPerspectiveMatch["beys"], Map<string, string>>();
+  return (match: StatisticsPerspectiveMatch): ReadonlyMap<string, string> => {
+    const deck = match.beys;
+    let features = byDeck.get(deck);
+    if (!features) {
+      features = readDeckFeatures(deck);
+      byDeck.set(deck, features);
+    }
+    return features;
+  };
+}
+
 export function buildFeatureOptions(
   matches: StatisticsPerspectiveMatch[],
   parts: PartsData,
   type: BeyFeatureType,
 ): FeatureOption[] {
+  if (!matches.length) return [];
+  const getFeatures = createMatchFeatureReader(parts, type);
   const byKey = new Map<string, FeatureOption>();
 
   for (const match of matches) {
-    for (const [key, name] of buildDeckFeatures(match.beys, type, parts)) {
+    for (const [key, name] of getFeatures(match)) {
       const current = byKey.get(key) ?? { key, name, matches: 0 };
       current.matches += 1;
       byKey.set(key, current);
@@ -181,8 +198,9 @@ export function filterMatchesByFeature(
   type: BeyFeatureType,
   featureKey: string,
 ): StatisticsPerspectiveMatch[] {
-  if (!featureKey) {
+  if (!featureKey || !matches.length) {
     return [];
   }
-  return matches.filter((match) => buildDeckFeatures(match.beys, type, parts).has(featureKey));
+  const getFeatures = createMatchFeatureReader(parts, type);
+  return matches.filter((match) => getFeatures(match).has(featureKey));
 }
