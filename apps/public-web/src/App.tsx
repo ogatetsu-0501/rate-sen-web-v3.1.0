@@ -61,11 +61,10 @@ function initialPage(): PageKey {
 }
 
 export default function App() {
-  const initialCache = readPublicDataCache();
   const [currentPage, setCurrentPage] = useState<PageKey>(initialPage);
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
-  const [publicData, setPublicData] = useState<PublicDataBundle>(initialCache?.data ?? EMPTY_PUBLIC_DATA);
-  const [isLoadingData, setIsLoadingData] = useState(!initialCache);
+  const [publicData, setPublicData] = useState<PublicDataBundle>(() => readPublicDataCache()?.data ?? EMPTY_PUBLIC_DATA);
+  const [isLoadingData, setIsLoadingData] = useState(() => publicData === EMPTY_PUBLIC_DATA);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [dataError, setDataError] = useState("");
   const [authUser, setAuthUser] = useState<User | null>(null);

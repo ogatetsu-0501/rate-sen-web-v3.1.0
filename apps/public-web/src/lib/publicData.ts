@@ -11,6 +11,8 @@ import {
 
 export type { DerivedRankingEntry, PublicDataBundle } from "./publicDataTypes";
 
+let refreshRequest: Promise<PublicDataBundle> | undefined;
+
 const CACHE_KEY = "rate-sen-static-public-data-v6";
 const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000;
 const monthlyCache = new Map<string, Promise<MonthlyTournamentData>>();
@@ -139,7 +141,13 @@ async function latestRatingChanges(
  * ranking.jsonは持たず、rating-state.jsonを正本として画面用ランキングを組み立てます。
  * 前回比だけは最新大会の月別JSONから参照します。
  */
-export async function refreshPublicData(): Promise<PublicDataBundle> {
+export function refreshPublicData(): Promise<PublicDataBundle> {
+  if (refreshRequest) return refreshRequest;
+  refreshRequest = fetchAndCachePublicData().finally(() => { refreshRequest = undefined; });
+  return refreshRequest;
+}
+
+async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
   monthlyCache.clear();
   tournamentAssetCache.clear();
   const [players, ratingState, parts, tournaments, noticesData, statistics] = await Promise.all([

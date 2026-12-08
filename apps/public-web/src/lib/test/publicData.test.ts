@@ -241,3 +241,34 @@ describe("公開月別JSONと任意統計", () => {
     expect(readPublicDataCache()?.data.statistics.months).toEqual([]);
   });
 });
+
+describe("公開データの同時再読込", () => {
+  afterEach(() => {
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("同時に要求しても同じ読込を利用し、完了後は次の読込を開始できる", async () => {
+    const fetchMock = vi.fn(async (path: string) => publicDocumentFixture(path));
+    vi.stubGlobal("fetch", fetchMock);
+    const first = refreshPublicData();
+    const second = refreshPublicData();
+    expect(second).toBe(first);
+    await Promise.all([first, second]);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(refreshPublicData()).not.toBe(first);
+    await refreshPublicData();
+    expect(fetchMock).toHaveBeenCalledTimes(12);
+  });
+
+  it("失敗を共有しても、次の操作では取り直せる", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const first = refreshPublicData();
+    const second = refreshPublicData();
+    expect(second).toBe(first);
+    await expect(first).rejects.toThrow("503");
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => publicDocumentFixture(path)));
+    await expect(refreshPublicData()).resolves.toMatchObject({ ranking: [] });
+  });
+});
