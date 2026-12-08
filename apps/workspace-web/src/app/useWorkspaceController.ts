@@ -34,7 +34,8 @@ import { useWorkspaceRatingFallback } from "@workspace/features/rating/useWorksp
 import { loadStaticPublicationStatus, loadStaticRatingHistory, loadStaticTournamentCalculation,
   commitStaticTournament, publishStaticMaster, reconcileStaticPublication, reserveStaticDraft,
   releaseStaticReservation, loadStaticPlayers } from "@workspace/features/publish/staticPublicationClient";
-import type { StaticTournamentRequest } from "@workspace/features/publish/types";
+import { staticTournamentProposal } from "@workspace/features/publish/staticTournamentProposal";
+import { recoverTournamentPublication } from "@workspace/features/publish/recoverTournamentPublication";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase";
 
 import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
@@ -137,12 +138,6 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     const user = getWorkspaceFirebaseClients().auth.currentUser;
     if (!apiBaseUrl || !user || user.uid !== access.uid) throw new Error("管理者ログインを確認してください。");
     return loadConfirmedStaticWorkspace(apiBaseUrl, await user.getIdToken(), ensurePrivateDataKeyDocument);
-  }
-
-  /** 固定済み大会下書きの内容と対象revisionを使い、計算・確定へ同一申請を送ります。 */
-  function staticTournamentProposal(bundle: TournamentBundle, revision: number, tournamentRevision: number, draftToken: string): StaticTournamentRequest {
-    return { "expected-revision": revision, "expected-tournament-revision": tournamentRevision, "draft-token": draftToken,
-      tournament: { ...bundle.tournament, revision: tournamentRevision + 1 }, matches: bundle.matches };
   }
 
   /** 編集したデータでなく、読み込んだ公開済み原本から比較値を取得します。 */
@@ -1280,50 +1275,14 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }
     setIsBusy(true);
     setError("");
-    let reservationToken: string | undefined;
-    let authToken: string | undefined;
     try {
-      const locked = await loadActiveWorkspaceDraft(access.uid);
-      const proposalId = locked?.["proposal-id"];
-      const isRecoverable = locked?.["draft-kind"] === "tournament-drafts" && !!locked["is-publishing"]
-        && !!locked["commit-started"] && !!proposalId;
-      if (!isRecoverable || !locked || !proposalId) throw new Error("復旧対象の公開申請を確認できません。");
-      authToken = await user.getIdToken();
-      let state = await loadStaticPublicationStatus(apiBaseUrl, authToken);
-      if (state.status === "activation-uncertain") state = await reconcileStaticPublication(apiBaseUrl, authToken);
-      const existing = resolveMasterPublicationRevision(locked, state);
-      if (existing?.isPublished) {
-        await refreshData();
-        return;
-      }
-      // 配信前に失敗した場合は固定下書きを使用して最新の確定版から再計算します。
-      if (state.status !== "published" || state.revision < locked.document["base-revision"]) throw new Error("公開基準が不正です。");
-      const published = await loadConfirmedWorkspace();
-      if (published.state !== "ready" || published.data["cloudflare-preview-revision"] !== state.revision) throw new Error("公開基準が一致しません。");
-      const id = locked["target-id"];
-      const parts = await loadPublishedPartsData();
-      const targetKey = await draftTargetKey({ kind: "tournament-drafts", id, base: { revision: state.revision,
-        data: published.data, parts } });
-      if (targetKey !== locked.document["base-target-key"]) throw new Error("同じ大会が変更されています。下書きを保持しています。");
-      if (proposalId !== locked.document["draft-token"]) throw new Error("旧形式の確定申請です。移行前に復旧してください。");
-      const bundle = parseTournamentDraft(locked.document, id).bundle;
-      const original = published.data.tournaments.find(item => item.tournament["tournament-id"] === id);
-      reservationToken = proposalId;
-      const proposal = staticTournamentProposal(bundle, state.revision, original?.tournament.revision ?? 0, proposalId);
-      onProgress("保存済み申請から最新基準でレート・統計を再計算しています…");
-      const input = await loadStaticTournamentCalculation(apiBaseUrl, authToken, proposal);
-      const calculated = await calculateScopedTournament(input, await ensurePrivateDataKeyDocument());
-      const result = await commitStaticTournament(apiBaseUrl, authToken, { proposal, commit: calculated });
-      await deleteMatchingWorkspaceDraft({ uid: access.uid, collection: "tournament-drafts", id, expected: locked.document, allowPublishing: true });
-      await refreshData();
-      onProgress("公開リビジョン " + result.revision + " の配信が完了しました。");
+      await recoverTournamentPublication({
+        apiBaseUrl, uid: access.uid, getIdToken: () => user.getIdToken(),
+        loadConfirmedWorkspace, refreshData, onProgress,
+      });
     } catch (error) {
       setError(error instanceof Error ? error.message : "大会の公開復旧に失敗しました。");
     } finally {
-      if (reservationToken && authToken) {
-        try { await releaseStaticReservation(apiBaseUrl, authToken, reservationToken); }
-        catch { /* 通信異常時は予約の有効期限で解除されます。 */ }
-      }
       setIsBusy(false);
     }
   }
