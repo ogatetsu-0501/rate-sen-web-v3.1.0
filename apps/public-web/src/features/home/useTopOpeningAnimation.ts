@@ -46,6 +46,8 @@ import {
   type PinnedLetterKey,
 } from "./openingTimeline";
 
+const OPENING_LOAD_TIMEOUT_MS = 4_000;
+
 function setLayerOpacity(element: HTMLElement | null, opacity: number): void {
   if (!element) {
     return;
@@ -115,6 +117,8 @@ const activeRightImpactFlashElement: HTMLDivElement = rightImpactFlashElement;
     const particles: EffectParticle[] = [];
     let animationFrameId = 0;
     let isCancelled = false;
+    const imageWait = new AbortController();
+    let loadingTimeoutId = 0;
     let startTimestamp = 0;
     let previousTimestamp = 0;
     let lastTravelSparkTimestamp = 0;
@@ -145,10 +149,25 @@ const activeRightImpactFlashElement: HTMLDivElement = rightImpactFlashElement;
         images.map(async (image) => {
           if (!image.complete) {
             await new Promise<void>((resolve) => {
-              image.addEventListener("load", () => resolve(), { once: true });
-              image.addEventListener("error", () => resolve(), { once: true });
+              const { signal } = imageWait;
+              function finishImageWait() {
+                image.removeEventListener("load", finishImageWait);
+                image.removeEventListener("error", finishImageWait);
+                signal.removeEventListener("abort", finishImageWait);
+                resolve();
+              }
+
+              if (signal.aborted) {
+                finishImageWait();
+              } else {
+                image.addEventListener("load", finishImageWait, { once: true });
+                image.addEventListener("error", finishImageWait, { once: true });
+                signal.addEventListener("abort", finishImageWait, { once: true });
+              }
             });
           }
+
+          if (isCancelled) return;
 
           if (!!image.decode && image.naturalWidth > 0) {
             try {
@@ -752,8 +771,7 @@ function updateRightImpact(elapsedMs: number): void {
       }
 
       if (elapsedMs >= OPENING_DURATION_MS) {
-        document.body.classList.remove("top-opening-active");
-        setIsVisible(false);
+        finishOpening();
         return;
       }
 
@@ -770,9 +788,10 @@ function updateRightImpact(elapsedMs: number): void {
         return;
       }
 
+      window.clearTimeout(loadingTimeoutId);
       setIsOpeningReady(true);
 
-      window.requestAnimationFrame(() => {
+      animationFrameId = window.requestAnimationFrame(() => {
         if (isCancelled) {
           return;
         }
@@ -782,13 +801,29 @@ function updateRightImpact(elapsedMs: number): void {
       });
     }
 
+    function releaseOpening() {
+      isCancelled = true;
+      imageWait.abort();
+      window.clearTimeout(loadingTimeoutId);
+      window.cancelAnimationFrame(animationFrameId);
+      window.removeEventListener("keydown", skipOnEscape);
+      document.body.classList.remove("top-opening-active");
+    }
+
+    function finishOpening() {
+      releaseOpening();
+      setIsVisible(false);
+    }
+
+    function skipOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") finishOpening();
+    }
+
+    window.addEventListener("keydown", skipOnEscape);
+    loadingTimeoutId = window.setTimeout(finishOpening, OPENING_LOAD_TIMEOUT_MS);
     void prepareAndStartOpening();
 
-    return () => {
-      isCancelled = true;
-      window.cancelAnimationFrame(animationFrameId);
-      document.body.classList.remove("top-opening-active");
-    };
+    return releaseOpening;
   }, []);
 
   return {
