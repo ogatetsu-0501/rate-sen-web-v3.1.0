@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PRELIMINARY_GROUPS, PRELIMINARY_ROUND } from "@shared/constants";
+import { PRELIMINARY_ROUND } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import { canEditPlayer, canEditTournament, canManageGlobalData } from "@shared/access";
 import { sortNotices } from "@shared/notices";
@@ -11,7 +11,6 @@ import type {
   PlayerRecord,
   RatingStateDocument,
   StatisticsTopNSettings,
-  TournamentBeyEntries,
   TournamentRecord,
   WorkspaceAccess,
 } from "@shared/types";
@@ -84,7 +83,7 @@ import {
   EMPTY_DATA,
   replaceTournamentBundle,
 } from "./workspaceModel";
-import { createPreliminaryMatches, participantKey, placementIdsForParticipants } from "@workspace/features/tournaments/tournamentEditingModel";
+import { buildEditedTournamentBundle, tournamentStructureChanged } from "@workspace/features/tournaments/tournamentEditApplication";
 import { dirtyPlayerIds } from "@workspace/features/players/playerWorkspaceSync";
 
 /** 管理画面の編集・一時保存・公開を接続モードに応じて制御します。 */
@@ -702,37 +701,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }
     assertCanEditTournament(targetBundle.tournament);
 
-    const participantsChanged = participantKey(targetBundle.tournament["participant-ids"])
-      !== participantKey(input["participant-ids"]);
-    const currentTournamentFormat = targetBundle.tournament["tournament-format"] ?? "league-and-tournament";
-    const formatChanged = currentTournamentFormat !== input["tournament-format"];
-    const seedChanged = (targetBundle.tournament["tournament-seed-player-ids"] ?? []).join(":")
-      !== input["tournament-seed-player-ids"].join(":");
-    const leagueCountChanged = targetBundle.tournament["preliminary-league-count"]
-      !== input["preliminary-league-count"];
-    const matchCountChanged = targetBundle.tournament["preliminary-match-count"]
-      !== input["preliminary-match-count"]
-      || JSON.stringify(targetBundle.tournament["preliminary-match-counts-by-league-size"] ?? {})
-        !== JSON.stringify(input["preliminary-match-counts-by-league-size"]);
-    const finalsModeChanged = targetBundle.tournament["finals-advance-mode"]
-      !== input["finals-advance-mode"];
-    const finalsAdvanceCountsChanged = JSON.stringify(targetBundle.tournament["finals-advance-counts"] ?? {})
-      !== JSON.stringify(input["finals-advance-counts"] ?? {});
-    const thirdPlaceChanged = (targetBundle.tournament["finals-third-place-match"] !== false)
-      !== input["finals-third-place-match"];
-    const groupAssignmentsChanged = PRELIMINARY_GROUPS.some((groupName) => {
-      return (targetBundle.tournament["preliminary-groups"][groupName] ?? []).join(":")
-        !== (input["preliminary-groups"][groupName] ?? []).join(":");
-    });
-    const structureChanged = formatChanged
-      || seedChanged
-      || participantsChanged
-      || leagueCountChanged
-      || matchCountChanged
-      || finalsModeChanged
-      || finalsAdvanceCountsChanged
-      || thirdPlaceChanged
-      || groupAssignmentsChanged;
+    const structureChanged = tournamentStructureChanged(targetBundle.tournament, input);
     const dateChanged = targetBundle.tournament["held-on"] !== input["held-on"];
     let successMessage = "大会情報を端末内へ保存しました。";
     if (structureChanged) {
@@ -742,102 +711,17 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }
 
     await runBusy(async () => {
-      const timestamp = currentTimestamp();
       const wasFinalized = !!targetBundle.tournament["finalized-at"];
-
-      if (structureChanged) {
-        const retainedBeyEntries: TournamentBeyEntries = {};
-        for (const playerId of input["participant-ids"]) {
-          const existingBeys = targetBundle.tournament["bey-entries"][playerId];
-          if (!existingBeys) {
-            continue;
-          }
-          retainedBeyEntries[playerId] = existingBeys.map((bey) => ({
-            parts: [...bey.parts],
-          }));
-        }
-        const resetTournament: TournamentRecord = {
-          ...targetBundle.tournament,
-          "tournament-name": input["tournament-name"],
-          "held-on": input["held-on"],
-          "participant-ids": [...input["participant-ids"]],
-          "tournament-format": input["tournament-format"],
-          "tournament-seed-player-ids": [...input["tournament-seed-player-ids"]],
-          "preliminary-league-count": input["preliminary-league-count"],
-          "preliminary-match-count": input["preliminary-match-count"],
-          "preliminary-match-counts-by-league-size": structuredClone(
-            input["preliminary-match-counts-by-league-size"],
-          ),
-          "grants-next-placement-rating-protection": input["grants-next-placement-rating-protection"],
-          "finals-advance-mode": input["finals-advance-mode"],
-          "finals-advance-counts": input["finals-advance-counts"],
-          "finals-third-place-match": input["finals-third-place-match"],
-          "collect-bey-data": input["collect-bey-data"],
-          "preliminary-groups": Object.fromEntries(
-            PRELIMINARY_GROUPS.map((groupName) => [
-              groupName,
-              [...(input["preliminary-groups"][groupName] ?? [])],
-            ]),
-          ),
-          "group-janken-orders": {},
-          "confirmed-preliminary-rankings": {},
-          "preliminary-finalized-at": "",
-          "placement-player-ids": [],
-          "bey-entries": retainedBeyEntries,
-          "public-ratings": undefined,
-          "finalized-at": "",
-          "updated-at": timestamp,
-          revision: targetBundle.tournament.revision + 1,
-        };
-        const baseResetBundle: TournamentBundle = {
-          tournament: resetTournament,
-          matches: createPreliminaryMatches(resetTournament, timestamp),
-        };
-        const resetBundle = input["tournament-format"] === "tournament-only"
-          ? ensureNextFinalMatch(baseResetBundle)
-          : baseResetBundle;
-        let nextData = replaceTournamentBundle(data, resetBundle);
-        if (wasFinalized) {
-          nextData = await recalculateWorkspaceInWorker(nextData);
-        }
-        setData(nextData);
-        setSelectedTournamentId(resetTournament["tournament-id"]);
-        setCurrentPage("matches");
-        return;
-      }
-
-      const updatedTournament: TournamentRecord = {
-        ...targetBundle.tournament,
-        "tournament-name": input["tournament-name"],
-        "held-on": input["held-on"],
-        "participant-ids": [...input["participant-ids"]],
-        "tournament-format": input["tournament-format"],
-        "tournament-seed-player-ids": [...input["tournament-seed-player-ids"]],
-        "preliminary-league-count": input["preliminary-league-count"],
-        "preliminary-match-count": input["preliminary-match-count"],
-        "preliminary-match-counts-by-league-size": structuredClone(
-          input["preliminary-match-counts-by-league-size"],
-        ),
-        "grants-next-placement-rating-protection": input["grants-next-placement-rating-protection"],
-        "finals-advance-mode": input["finals-advance-mode"],
-          "finals-advance-counts": input["finals-advance-counts"],
-          "finals-third-place-match": input["finals-third-place-match"],
-          "collect-bey-data": input["collect-bey-data"],
-        "placement-player-ids": placementIdsForParticipants(
-          input["placement-player-ids"],
-          input["participant-ids"],
-        ),
-        "updated-at": timestamp,
-        revision: targetBundle.tournament.revision + 1,
-      };
-      let nextData = replaceTournamentBundle(data, {
-        tournament: updatedTournament,
-        matches: targetBundle.matches,
-      });
-      if (wasFinalized && dateChanged) {
+      const nextBundle = buildEditedTournamentBundle(targetBundle, input, currentTimestamp(), structureChanged);
+      let nextData = replaceTournamentBundle(data, nextBundle);
+      if (wasFinalized && (structureChanged || dateChanged)) {
         nextData = await recalculateWorkspaceInWorker(nextData);
       }
       setData(nextData);
+      if (structureChanged) {
+        setSelectedTournamentId(nextBundle.tournament["tournament-id"]);
+        setCurrentPage("matches");
+      }
     }, successMessage);
   }
 

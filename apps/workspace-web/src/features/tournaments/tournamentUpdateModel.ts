@@ -1,5 +1,6 @@
 import { preliminaryAssignmentRatingStates, seedTournamentPlayers, validateTournament } from "@core/index";
-import { PRELIMINARY_GROUPS } from "@shared/constants";
+import { tournamentStructureChanged } from "./tournamentEditApplication";
+import { participantKey } from "./tournamentEditingModel";
 import type {
   FinalsAdvanceCounts, FinalsAdvanceMode, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize,
   RatingState, TournamentFormat, TournamentRecord,
@@ -32,8 +33,6 @@ interface TournamentUpdateDraft {
 
 interface PreparedTournamentUpdate {
   nextTournament: TournamentRecord;
-  formatChanged: boolean;
-  participantsChanged: boolean;
   nextFinalsMode: FinalsAdvanceMode;
   nextFinalsCounts: FinalsAdvanceCounts | undefined;
   nextTournamentSeedPlayerIds: string[];
@@ -71,8 +70,8 @@ export function prepareTournamentUpdate({
     return { error: "参加者をA/B/C…の全ての枠へ1人ずつ配置してください。" };
   }
 
-  const oldParticipantKey = [...currentTournament["participant-ids"]].sort().join(":");
-  const nextParticipantKey = [...editParticipantIds].sort().join(":");
+  const oldParticipantKey = participantKey(currentTournament["participant-ids"]);
+  const nextParticipantKey = participantKey(editParticipantIds);
   const participantsChanged = oldParticipantKey !== nextParticipantKey;
   const currentTournamentFormat = currentTournament["tournament-format"] ?? "league-and-tournament";
   const formatChanged = currentTournamentFormat !== editTournamentFormat;
@@ -134,59 +133,32 @@ export function prepareTournamentUpdate({
     "collect-bey-data": editCollectBeyData,
     "placement-player-ids": placementPlayerIds,
   };
-  return { nextTournament, formatChanged, participantsChanged, nextFinalsMode, nextFinalsCounts, nextTournamentSeedPlayerIds };
+  return { nextTournament, nextFinalsMode, nextFinalsCounts, nextTournamentSeedPlayerIds };
 }
 
 /** 表示側が構成変更の確認を出すか判断できるようにし、保存用の入力を作ります。 */
 export function buildTournamentUpdateSubmission(
   currentTournament: TournamentRecord,
-  { nextTournament, formatChanged, participantsChanged, nextFinalsMode, nextFinalsCounts, nextTournamentSeedPlayerIds }: PreparedTournamentUpdate,
+  { nextTournament, nextFinalsMode, nextFinalsCounts, nextTournamentSeedPlayerIds }: PreparedTournamentUpdate,
 ): { structureChanged: boolean; update: TournamentUpdateInput } {
   validateTournament(nextTournament);
-  const leagueCountChanged = currentTournament["preliminary-league-count"] !== nextTournament["preliminary-league-count"];
-  const matchCountChanged = currentTournament["preliminary-match-count"]
-    !== nextTournament["preliminary-match-count"]
-    || JSON.stringify(currentTournament["preliminary-match-counts-by-league-size"] ?? {})
-      !== JSON.stringify(nextTournament["preliminary-match-counts-by-league-size"] ?? {});
-  const finalsModeChanged = currentTournament["finals-advance-mode"] !== nextFinalsMode;
-  const finalsCountsChanged = JSON.stringify(currentTournament["finals-advance-counts"] ?? {})
-    !== JSON.stringify(nextFinalsCounts ?? {});
-  const thirdPlaceChanged = (currentTournament["finals-third-place-match"] !== false)
-    !== nextTournament["finals-third-place-match"];
-  const groupAssignmentsChanged = PRELIMINARY_GROUPS.some((groupName) => {
-    return (currentTournament["preliminary-groups"][groupName] ?? []).join(":")
-      !== (nextTournament["preliminary-groups"][groupName] ?? []).join(":");
-  });
-  const seedChanged = (currentTournament["tournament-seed-player-ids"] ?? []).join(":")
-    !== nextTournamentSeedPlayerIds.join(":");
-  const structureChanged = formatChanged
-    || participantsChanged
-    || leagueCountChanged
-    || matchCountChanged
-    || finalsModeChanged
-    || finalsCountsChanged
-    || thirdPlaceChanged
-    || groupAssignmentsChanged
-    || seedChanged;
-  return {
-    structureChanged,
-    update: {
-      "tournament-id": currentTournament["tournament-id"],
-      "tournament-name": nextTournament["tournament-name"],
-      "held-on": nextTournament["held-on"],
-      "participant-ids": nextTournament["participant-ids"],
-      "tournament-format": nextTournament["tournament-format"] ?? "league-and-tournament",
-      "tournament-seed-player-ids": nextTournamentSeedPlayerIds,
-      "preliminary-league-count": nextTournament["preliminary-league-count"],
-      "preliminary-match-count": nextTournament["preliminary-match-count"],
-      "preliminary-match-counts-by-league-size": nextTournament["preliminary-match-counts-by-league-size"] ?? {},
-      "grants-next-placement-rating-protection": !!nextTournament["grants-next-placement-rating-protection"],
-      "preliminary-groups": nextTournament["preliminary-groups"],
-      "finals-advance-mode": nextFinalsMode,
-      "finals-advance-counts": nextFinalsCounts,
-      "finals-third-place-match": nextTournament["finals-third-place-match"] !== false,
-      "collect-bey-data": nextTournament["collect-bey-data"] !== false,
-      "placement-player-ids": nextTournament["placement-player-ids"],
-    },
+  const update: TournamentUpdateInput = {
+    "tournament-id": currentTournament["tournament-id"],
+    "tournament-name": nextTournament["tournament-name"],
+    "held-on": nextTournament["held-on"],
+    "participant-ids": nextTournament["participant-ids"],
+    "tournament-format": nextTournament["tournament-format"] ?? "league-and-tournament",
+    "tournament-seed-player-ids": nextTournamentSeedPlayerIds,
+    "preliminary-league-count": nextTournament["preliminary-league-count"],
+    "preliminary-match-count": nextTournament["preliminary-match-count"],
+    "preliminary-match-counts-by-league-size": nextTournament["preliminary-match-counts-by-league-size"] ?? {},
+    "grants-next-placement-rating-protection": !!nextTournament["grants-next-placement-rating-protection"],
+    "preliminary-groups": nextTournament["preliminary-groups"],
+    "finals-advance-mode": nextFinalsMode,
+    "finals-advance-counts": nextFinalsCounts,
+    "finals-third-place-match": nextTournament["finals-third-place-match"] !== false,
+    "collect-bey-data": nextTournament["collect-bey-data"] !== false,
+    "placement-player-ids": nextTournament["placement-player-ids"],
   };
+  return { structureChanged: tournamentStructureChanged(currentTournament, update), update };
 }
