@@ -1,0 +1,653 @@
+/* --------------------------------------------------------------------------
+   v3.6.2 public redesign
+   モチーフを「基板のようなメカニカルライン」と「稲妻形の切り欠き」に統一します。
+   -------------------------------------------------------------------------- */
+:root {
+  --frame-glow: rgb(255 157 0 / 0.16);
+  --frame-shadow: 0 20px 48px rgb(0 0 0 / 0.36);
+}
+
+body {
+  background:
+    radial-gradient(circle at 88% 12%, rgb(255 157 0 / 0.12), transparent 20rem),
+    linear-gradient(90deg, transparent 0 9.6%, rgb(255 255 255 / 0.03) 9.6% 9.7%, transparent 9.7%),
+    linear-gradient(transparent 0 18.6%, rgb(255 255 255 / 0.028) 18.6% 18.7%, transparent 18.7%),
+    linear-gradient(90deg, transparent 0 72%, rgb(255 157 0 / 0.06) 72% 72.15%, transparent 72.15%),
+    linear-gradient(transparent 0 62%, rgb(255 157 0 / 0.05) 62% 62.15%, transparent 62.15%),
+    var(--black);
+}
+
+body::before {
+  opacity: 0.12;
+  background-image:
+    linear-gradient(rgb(255 255 255 / 4%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 4%) 1px, transparent 1px);
+  background-size: 82px 82px;
+  mask-image: linear-gradient(180deg, black, transparent 88%);
+}
+
+body::after {
+  opacity: 1;
+  background:
+    linear-gradient(90deg, transparent 0 15%, rgb(255 157 0 / 0.12) 15% 15.25%, transparent 15.25%),
+    linear-gradient(transparent 0 28%, rgb(255 157 0 / 0.1) 28% 28.18%, transparent 28.18%),
+    linear-gradient(90deg, transparent 0 84%, rgb(255 157 0 / 0.09) 84% 84.12%, transparent 84.12%);
+}
+
+.app-shell::before,
+.app-shell::after {
+  display: none;
+}
+
+.site-header {
+  height: 92px;
+  padding: 0 clamp(14px, 4vw, 54px);
+  background: linear-gradient(180deg, rgb(5 5 5 / 0.98), rgb(5 5 5 / 0.86) 72%, transparent);
+}
+
+.site-header::before {
+  position: absolute;
+  left: clamp(16px, 4vw, 54px);
+  bottom: 6px;
+  width: min(150px, 28vw);
+  height: 12px;
+  content: "";
+  border-left: 3px solid rgb(255 157 0 / 0.45);
+  border-bottom: 3px solid rgb(255 157 0 / 0.45);
+  clip-path: polygon(0 0, 92% 0, 100% 65%, 100% 100%, 0 100%);
+}
+
+.site-header::after {
+  width: min(420px, 34vw);
+  right: clamp(14px, 4vw, 54px);
+  bottom: 6px;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.2) 50%, var(--orange));
+}
+
+.site-brand {
+  width: clamp(152px, 18vw, 236px);
+  height: 72px;
+  padding: 4px 0 4px 14px;
+}
+
+.site-brand::before,
+.site-brand::after {
+  position: absolute;
+  content: "";
+  pointer-events: none;
+}
+
+.site-brand::before {
+  left: 0;
+  bottom: 8px;
+  width: 88px;
+  height: 16px;
+  background: linear-gradient(90deg, var(--orange), transparent);
+  clip-path: polygon(0 0, 88% 0, 100% 100%, 0 100%);
+  transform: none;
+}
+
+.site-brand::after {
+  left: 0;
+  top: 4px;
+  width: 72px;
+  height: 22px;
+  border-top: 2px solid rgb(255 157 0 / 0.65);
+  border-left: 2px solid rgb(255 157 0 / 0.65);
+  clip-path: polygon(0 0, 78% 0, 100% 46%, 100% 100%, 0 100%);
+}
+
+.site-brand:hover::before {
+  width: 112px;
+}
+
+.site-brand img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 0 18px rgb(255 157 0 / 0.14));
+}
+
+.site-brand:hover img {
+  transform: translateX(3px);
+}
+
+.site-header__page {
+  min-width: 132px;
+}
+
+.refresh-button,
+.menu-trigger,
+.primary-button,
+.secondary-button {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0;
+  clip-path: polygon(13px 0, 100% 0, 100% calc(100% - 13px), calc(100% - 18px) 100%, 0 100%, 0 13px);
+}
+
+.refresh-button::before,
+.menu-trigger::before,
+.primary-button::before,
+.secondary-button::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: linear-gradient(90deg, rgb(255 157 0 / 0.15), transparent 42%);
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.refresh-button {
+  border: 1px solid var(--line-bright);
+  background: rgb(12 12 12 / 0.95);
+}
+
+.menu-trigger {
+  min-width: 124px;
+  height: 50px;
+  gap: 12px;
+  padding-inline: 16px 14px;
+  color: var(--orange);
+  border: 1px solid rgb(255 157 0 / 0.48);
+  background: linear-gradient(
+    180deg,
+    rgb(255 157 0 / 0.12),
+    rgb(255 157 0 / 0.04)
+  );
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.03);
+}
+
+.menu-trigger:hover,
+.menu-trigger:focus-visible {
+  color: var(--black);
+}
+
+.menu-trigger__label {
+  letter-spacing: 0.16em;
+}
+
+.navigation-overlay {
+  background:
+    linear-gradient(90deg, rgb(255 157 0 / 0.05) 0 0.25%, transparent 0.25% 100%),
+    linear-gradient(transparent 0 8%, rgb(255 255 255 / 0.035) 8% 8.15%, transparent 8.15%),
+    radial-gradient(circle at 80% 18%, rgb(255 157 0 / 0.1), transparent 22rem),
+    var(--black);
+}
+
+.navigation-overlay::before {
+  top: 10%;
+  right: 6%;
+  width: min(160px, 12vw);
+  height: 58%;
+  opacity: 0.18;
+  background: linear-gradient(180deg, var(--orange), rgb(255 157 0 / 0.08));
+  clip-path: polygon(46% 0, 100% 0, 66% 44%, 94% 44%, 18% 100%, 43% 58%, 0 58%);
+}
+
+.navigation-overlay::after {
+  left: auto;
+  right: clamp(18px, 4vw, 54px);
+  bottom: 40px;
+  width: 200px;
+  height: 104px;
+  border-left: 0;
+  border-bottom: 0;
+  border-right: 3px solid rgb(255 157 0 / 0.28);
+  border-top: 3px solid rgb(255 157 0 / 0.28);
+  transform: none;
+  clip-path: polygon(0 0, 100% 0, 100% 78%, 74% 78%, 74% 100%, 0 100%);
+}
+
+.navigation-overlay__accent {
+  inset: 0 auto 0 0;
+  width: min(22vw, 360px);
+  background:
+    linear-gradient(180deg, rgb(255 157 0 / 0.14), rgb(255 157 0 / 0.03)),
+    linear-gradient(transparent 0 14%, rgb(255 255 255 / 0.08) 14% 14.25%, transparent 14.25%),
+    transparent;
+  transform: translateX(-88%);
+  clip-path: polygon(0 0, 84% 0, 100% 15%, 100% 100%, 0 100%);
+}
+
+.navigation-overlay__accent::after {
+  right: 0;
+  width: 16px;
+  background: linear-gradient(180deg, rgb(255 157 0 / 0.78), rgb(255 157 0 / 0.12));
+  clip-path: polygon(0 0, 100% 10%, 100% 78%, 0 100%);
+}
+
+.navigation-overlay--open .navigation-overlay__accent {
+  transform: translateX(-56%);
+}
+
+.navigation-overlay__inner {
+  grid-template-columns: minmax(260px, 0.78fr) minmax(480px, 1.22fr);
+  gap: 34px 72px;
+  padding-top: 118px;
+}
+
+.navigation-overlay__brand {
+  align-self: end;
+  padding: 0 0 72px 0;
+}
+
+.navigation-overlay__brand::before {
+  inset: auto auto 0 0;
+  width: 78%;
+  height: 180px;
+  border-top: 3px solid rgb(255 157 0 / 0.28);
+  border-left: 3px solid rgb(255 157 0 / 0.28);
+  clip-path: polygon(0 0, 100% 0, 100% 54%, 82% 54%, 82% 100%, 0 100%);
+}
+
+.navigation-overlay__brand::after {
+  right: 8%;
+  bottom: 52px;
+  width: 44%;
+  height: 4px;
+  opacity: 0.95;
+}
+
+.navigation-overlay__brand-logo {
+  position: absolute;
+  left: 0;
+  bottom: 136px;
+  width: min(360px, 100%);
+  filter: drop-shadow(0 0 18px rgb(255 157 0 / 0.08));
+}
+
+
+.navigation-overlay__heading {
+  padding-bottom: 18px;
+}
+
+.navigation-overlay__heading p {
+  color: var(--orange);
+}
+
+.navigation-link {
+  min-height: 118px;
+  padding: 10px 18px 10px 0;
+  border-bottom: 1px solid rgb(255 255 255 / 0.09);
+}
+
+.navigation-link::before {
+  inset: 12px auto 12px -140px;
+  width: 128px;
+  background: linear-gradient(90deg, var(--orange), rgb(255 157 0 / 0.44));
+  clip-path: polygon(0 0, 82% 0, 100% 50%, 82% 100%, 0 100%, 18% 50%);
+}
+
+.navigation-link::after {
+  right: 58px;
+  bottom: 12px;
+  width: 96px;
+  height: 4px;
+}
+
+.navigation-link:hover,
+.navigation-link--active {
+  padding-left: 22px;
+  background:
+    linear-gradient(90deg, rgb(255 157 0 / 0.09), transparent 48%),
+    linear-gradient(transparent 0 86%, rgb(255 157 0 / 0.2) 86% 86.6%, transparent 86.6%);
+}
+
+.navigation-link:hover::before,
+.navigation-link--active::before {
+  transform: translateX(102px);
+}
+
+.navigation-link__label strong {
+  letter-spacing: 0.02em;
+}
+
+.main-content {
+  width: min(var(--page-width), calc(100% - 48px));
+  padding-top: calc(var(--header-height) + 76px);
+}
+
+.page-section::before {
+  left: -18px;
+  top: -18px;
+  width: 126px;
+  height: 16px;
+  background: linear-gradient(90deg, var(--orange), rgb(255 157 0 / 0.24));
+  clip-path: polygon(0 0, 92% 0, 100% 100%, 0 100%);
+}
+
+.page-section::after {
+  top: 126px;
+  right: -10px;
+  width: 126px;
+  height: 116px;
+  border-top: 3px solid rgb(255 157 0 / 0.22);
+  border-right: 3px solid rgb(255 157 0 / 0.22);
+  transform: none;
+  clip-path: polygon(0 0, 100% 0, 100% 74%, 76% 74%, 76% 100%, 0 100%);
+}
+
+.page-heading {
+  min-height: 196px;
+  padding: 28px 30px 30px;
+  background:
+    linear-gradient(90deg, rgb(255 157 0 / 0.07), transparent 34%),
+    linear-gradient(transparent 0 78%, rgb(255 255 255 / 0.028) 78% 78.4%, transparent 78.4%),
+    #090909;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  box-shadow: var(--frame-shadow);
+  clip-path: polygon(24px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 38px) calc(100% - 18px), calc(100% - 54px) 100%, 0 100%, 0 24px);
+}
+
+.page-heading::before {
+  top: auto;
+  right: 22px;
+  bottom: 12px;
+  width: 126px;
+  height: 144px;
+  opacity: 0.15;
+  background: none;
+  transform: none;
+}
+
+.page-heading::after {
+  right: 0;
+  bottom: 0;
+  width: clamp(170px, 24vw, 330px);
+  height: 6px;
+  clip-path: polygon(24px 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
+}
+
+.page-lead {
+  max-width: 420px;
+  padding: 0 0 0 18px;
+  border-left: 2px solid rgb(255 157 0 / 0.9);
+}
+
+.data-panel {
+  background:
+    linear-gradient(transparent 0 18%, rgb(255 255 255 / 0.02) 18% 18.3%, transparent 18.3%),
+    linear-gradient(90deg, rgb(255 157 0 / 0.05), transparent 28%),
+    var(--panel);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow: var(--frame-shadow);
+  clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 22px) calc(100% - 16px), calc(100% - 36px) 100%, 0 100%, 0 18px);
+}
+
+.data-panel::before {
+  top: 0;
+  left: 0;
+  width: 112px;
+  height: 4px;
+  background: linear-gradient(90deg, var(--orange), transparent);
+}
+
+.data-panel::after {
+  right: 0;
+  bottom: 0;
+  width: 86px;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--orange));
+}
+
+.global-error,
+.form-error,
+.loading-state,
+.empty-state {
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 18px) calc(100% - 12px), calc(100% - 30px) 100%, 0 100%, 0 14px);
+}
+
+.ranking-table thead th,
+.rating-change-table thead th,
+.personal-table thead th {
+  background:
+    linear-gradient(90deg, rgb(255 157 0 / 0.15), transparent 32%),
+    #090909;
+}
+
+.ranking-table tbody tr:hover,
+.rating-change-table tbody tr:hover,
+.personal-table tbody tr:hover {
+  background: linear-gradient(90deg, rgb(255 157 0 / 0.06), transparent 72%);
+}
+
+.podium-grid {
+  gap: 14px;
+}
+
+.podium-card,
+.podium-card--1 {
+  min-height: 156px;
+  background:
+    linear-gradient(90deg, rgb(255 157 0 / 0.08), transparent 44%),
+    linear-gradient(transparent 0 82%, rgb(255 255 255 / 0.024) 82% 82.4%, transparent 82.4%),
+    #0c0c0c;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow: var(--frame-shadow);
+  clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 24px) calc(100% - 16px), calc(100% - 38px) 100%, 0 100%, 0 18px);
+}
+
+.podium-card::before,
+.podium-card--1::before {
+  top: auto;
+  right: 18px;
+  bottom: 10px;
+  width: 78px;
+  height: 110px;
+  opacity: 0.11;
+  background: none;
+}
+
+.podium-card::after,
+.podium-card--1::after {
+  left: auto;
+  right: 0;
+  bottom: 0;
+  width: 130px;
+  height: 5px;
+  background: linear-gradient(90deg, transparent, var(--orange));
+  clip-path: polygon(18px 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
+}
+
+.podium-card--1 {
+  background:
+    linear-gradient(90deg, rgb(255 157 0 / 0.14), transparent 46%),
+    linear-gradient(transparent 0 82%, rgb(255 255 255 / 0.024) 82% 82.4%, transparent 82.4%),
+    #101010;
+}
+
+.podium-card--1::before {
+  width: 92px;
+  height: 126px;
+  opacity: 0.16;
+}
+
+.podium-rank {
+  color: var(--black);
+  background: var(--orange);
+  box-shadow: 8px 8px 0 rgb(255 157 0 / 0.08);
+}
+
+.tournament-card {
+  background:
+    linear-gradient(90deg, rgb(255 157 0 / 0.06), transparent 36%),
+    linear-gradient(transparent 0 86%, rgb(255 255 255 / 0.02) 86% 86.4%, transparent 86.4%),
+    var(--panel);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow: var(--frame-shadow);
+  clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 24px) calc(100% - 16px), calc(100% - 36px) 100%, 0 100%, 0 18px);
+}
+
+.tournament-card::after {
+  width: 124px;
+  height: 4px;
+  background: linear-gradient(90deg, transparent, var(--orange));
+  clip-path: polygon(20px 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
+}
+
+.tournament-card__header {
+  padding-right: 24px;
+}
+
+.tournament-mark {
+  width: 62px;
+  height: 62px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 14px rgb(255 157 0 / 0.14));
+}
+
+.rating-change-details summary::after {
+  font-size: 1rem;
+}
+
+.login-panel,
+.personal-results-panel,
+.stat-card {
+  box-shadow: var(--frame-shadow);
+}
+
+.login-form::before {
+  color: rgb(255 255 255 / 0.1);
+}
+
+.stat-card {
+  min-height: 144px;
+  background:
+    linear-gradient(90deg, rgb(255 157 0 / 0.08), transparent 50%),
+    var(--panel);
+}
+
+.personal-tournament-header::after {
+  right: 16px;
+  top: 12px;
+  width: 68px;
+  height: 96px;
+  opacity: 0.12;
+  background: none;
+  transform: none;
+}
+
+.site-footer {
+  min-height: 108px;
+  background:
+    linear-gradient(90deg, transparent 0 14%, rgb(255 255 255 / 0.03) 14% 14.1%, transparent 14.1%),
+    #030303;
+}
+
+.site-footer::before {
+  width: 180px;
+  height: 5px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%);
+}
+
+.site-footer__brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+
+
+@media (max-width: 960px) {
+  .navigation-overlay__inner {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .navigation-overlay__brand {
+    right: -36px;
+    width: 320px;
+    padding: 0;
+  }
+
+  .navigation-overlay__brand-logo {
+    bottom: 108px;
+    width: 260px;
+  }
+
+
+  .navigation-overlay--open .navigation-overlay__brand {
+    opacity: 0.18;
+  }
+}
+
+@media (max-width: 680px) {
+  body::before {
+    background-size: 54px 54px;
+  }
+
+  .site-header {
+    height: 76px;
+    padding: 0 10px 0 12px;
+  }
+
+  .site-brand {
+    width: 132px;
+    height: 54px;
+    padding-left: 8px;
+  }
+
+  .site-brand::after {
+    width: 44px;
+    height: 14px;
+  }
+
+  .menu-trigger {
+    min-width: 102px;
+    height: 46px;
+    padding-inline: 14px 12px;
+  }
+
+  .navigation-overlay__accent {
+    width: 120px;
+  }
+
+  .navigation-overlay__inner {
+    width: calc(100% - 26px);
+    padding-top: 94px;
+  }
+
+  .navigation-link {
+    min-height: 90px;
+    padding-right: 8px;
+  }
+
+  .navigation-link__label strong {
+    font-size: clamp(2rem, 11vw, 3rem);
+  }
+
+  .main-content {
+    width: calc(100% - 22px);
+    padding-top: calc(var(--header-height) + 32px);
+  }
+
+  .page-heading {
+    padding: 20px 16px 22px;
+  }
+
+  .page-heading::before {
+    right: 12px;
+    width: 86px;
+    height: 110px;
+  }
+
+  .page-lead {
+    max-width: none;
+    padding-left: 12px;
+  }
+
+  .data-panel,
+  .podium-card,
+  .podium-card--1,
+  .tournament-card {
+    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 18px) calc(100% - 12px), calc(100% - 28px) 100%, 0 100%, 0 14px);
+  }
+
+  .tournament-mark {
+    width: 50px;
+    height: 50px;
+  }
+
+  }
+

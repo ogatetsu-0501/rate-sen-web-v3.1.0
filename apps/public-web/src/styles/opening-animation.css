@@ -1,0 +1,641 @@
+/* OP中はTOP本文を描画対象から外し、完成ロゴを下敷きとして見せません。 */
+body.top-opening-active .home-page > :not(.top-opening) {
+  visibility: hidden;
+}
+
+.top-opening {
+  position: fixed;
+  inset: 0;
+  z-index: 7000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #000;
+}
+
+.top-opening__stage {
+  position: relative;
+  width: min(92vw, 86vh, 900px);
+  aspect-ratio: 1;
+  isolation: isolate;
+  visibility: hidden;
+  opacity: 0;
+}
+
+/*
+ * 全画像のデコードが完了するまではロゴ本体を描画せず、
+ * NOW LOADING表示だけを見せます。準備完了後は同じフレームからOPへ切り替えます。
+ */
+.top-opening--ready .top-opening__stage {
+  visibility: visible;
+  opacity: 1;
+}
+
+.top-opening__loading {
+  position: absolute;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px;
+  background: #000;
+}
+
+.top-opening--ready .top-opening__loading {
+  display: none;
+}
+
+/* メカニカルな切り欠きを持つ回転リングです。 */
+.top-opening__loading-spinner {
+  position: relative;
+  width: 76px;
+  aspect-ratio: 1;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  filter: drop-shadow(0 0 8px rgb(255 157 0 / 0.28));
+  animation: top-opening-loader-spin 0.8s steps(12, end) infinite;
+}
+
+.top-opening__loading-spinner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    #ff9d00 0deg 8deg,
+    transparent 8deg 20deg
+  );
+  -webkit-mask: radial-gradient(circle, transparent 0 54%, #000 56% 100%);
+  mask: radial-gradient(circle, transparent 0 54%, #000 56% 100%);
+}
+
+.top-opening__loading-spinner::after {
+  content: "";
+  position: absolute;
+  inset: 17px;
+  border: 1px solid rgb(255 255 255 / 0.24);
+  border-radius: 50%;
+}
+
+.top-opening__loading-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 17px;
+  height: 17px;
+  border: 2px solid #ff9d00;
+  background: rgb(255 157 0 / 0.08);
+  transform: translate(-50%, -50%) rotate(45deg);
+  box-shadow: inset 0 0 0 3px #000, 0 0 8px rgb(255 157 0 / 0.2);
+}
+
+.top-opening__loading-label,
+.top-opening__loading-progress {
+  margin: 0;
+  font-family: "Arial Narrow", "Roboto Condensed", sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.top-opening__loading-label {
+  color: #ff9d00;
+  font-size: clamp(0.9rem, 2.8vw, 1.05rem);
+}
+
+.top-opening__loading-progress {
+  min-width: 4ch;
+  color: #fff;
+  font-size: clamp(1.45rem, 6vw, 2rem);
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.top-opening__loading-meter {
+  position: relative;
+  width: min(240px, 62vw);
+  height: 6px;
+  margin-top: 4px;
+  overflow: hidden;
+  border: 1px solid rgb(255 157 0 / 0.48);
+  background: rgb(255 255 255 / 0.04);
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 100%, 8px 100%);
+}
+
+.top-opening__loading-meter > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #ff9d00, #ffd178);
+  box-shadow: 0 0 10px rgb(255 157 0 / 0.42);
+  transition: width 80ms linear;
+}
+
+@keyframes top-opening-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.top-opening__visual,
+.top-opening__base-drop,
+.top-opening__split-y-motion {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.top-opening__visual {
+  will-change: transform;
+}
+
+/* 初回描画時に完成位置が一瞬見えないよう、落下グループはCSS側でも画面外から始めます。 */
+.top-opening__base-drop {
+  z-index: 10;
+  transform: translateY(-92vh);
+  will-change: transform;
+}
+
+.top-opening__layer {
+  position: absolute;
+  user-select: none;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/*
+ * PNG側の透明余白は物理的に削除済みです。
+ * wrapperもcrop矩形そのもののサイズにし、
+ * 不要なGPU合成面積を増やさないようにします。
+ */
+.top-opening__crop-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  max-width: none;
+  object-fit: fill;
+  user-select: none;
+  pointer-events: none;
+}
+
+.top-opening__letter {
+  z-index: 10;
+}
+
+.top-opening__placeholder-y {
+  z-index: 11;
+  transform-origin: 44.3359% 47.6563%;
+}
+
+/*
+ * 分割Yの移動と3D回転を分離します。
+ * 外側は走行・前傾、内側の画像はYを左右二分する縦中心線を軸にrotateYします。
+ */
+.top-opening__split-y-motion {
+  z-index: 20;
+  opacity: 0;
+  transform-origin: 44.2708% 51.4974%;
+  transform-style: preserve-3d;
+  perspective: 900px;
+  will-change: transform, opacity;
+}
+
+.top-opening__split-y-face {
+  z-index: 2;
+  transform-origin: 44.2708% 51.4974%;
+  backface-visibility: visible;
+  filter: drop-shadow(0 0 10px rgb(255 255 255 / 0.12));
+}
+
+/*
+ * 2D画像が横向きになった瞬間にも厚みが見えるようにする側面です。
+ * 上端はYの線幅程度、下へ行くほど細くなり、先端は尖る形にします。
+ */
+.top-opening__split-y-thickness {
+  position: absolute;
+  left: 44.2708%;
+  top: 36.9792%;
+  z-index: 1;
+  width: 3.65%;
+  height: 29.0365%;
+  opacity: 0;
+  transform: translateX(-50%);
+  transform-origin: 50% 50%;
+  clip-path: polygon(0 0, 100% 0, 51% 100%, 49% 100%);
+  background: linear-gradient(90deg, #8c9198 0%, #f8f8f8 38%, #ffffff 52%, #a9aeb4 100%);
+  filter: drop-shadow(0 0 8px rgb(255 255 255 / 0.12));
+  pointer-events: none;
+  will-change: opacity, transform;
+}
+
+.top-opening__hood {
+  z-index: 24;
+  opacity: 0;
+}
+
+.top-opening__eyes {
+  z-index: 25;
+  opacity: 0;
+  filter: drop-shadow(0 0 10px rgb(255 157 0 / 0.22));
+}
+
+/* 大きい稲妻はロゴ構成要素の最背面に固定し、画像自体以外の稲光は足しません。 */
+.top-opening__lightning-big {
+  z-index: 0;
+  opacity: 0;
+  transform: translateY(-271.604916%) scaleY(1.12);
+  filter: none;
+}
+
+.top-opening__accessory {
+  z-index: 30;
+  opacity: 0;
+  filter: drop-shadow(0 0 10px rgb(255 157 0 / 0.12));
+}
+
+/*
+ * 分割Yが右端へ衝突した瞬間の全画面フラッシュです。
+ * stageの外側へ配置することで、ロゴ領域だけでなく
+ * ブラウザの表示領域全体を白く光らせます。
+ */
+.top-opening__right-impact-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 200;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+
+/* 火花・煙・フラッシュ・最終黒マスクを同じCanvasで描画します。 */
+.top-opening__effects {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .top-opening__stage {
+    width: min(calc(100vw - 24px), 88dvh, 900px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-opening {
+    display: none;
+  }
+}
+
+/* =========================================
+   v5.0.0 NEWS / LINKS / LEGAL
+   ========================================= */
+.news-list {
+  display: grid;
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+}
+
+.news-item {
+  min-height: 92px;
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  padding: 18px 22px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.09);
+  background:
+    linear-gradient(90deg, rgb(255 157 0 / 0.055), transparent 42%),
+    rgb(10 10 10 / 0.78);
+}
+
+.news-item time {
+  color: var(--orange);
+  font-family: "Arial Black", sans-serif;
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+}
+
+.news-item > strong,
+.news-item a strong {
+  white-space: pre-line;
+  color: var(--white);
+  font-size: clamp(0.98rem, 1.8vw, 1.18rem);
+  line-height: 1.55;
+}
+
+.news-item a {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.news-item a > span {
+  flex: 0 0 auto;
+  color: var(--orange);
+  font-size: 1.3rem;
+  transition: transform 180ms var(--ease-out);
+}
+
+.news-item a:hover strong {
+  color: var(--orange-light);
+}
+
+.news-item a:hover > span {
+  transform: translate(4px, -4px);
+}
+
+.home-more-button {
+  justify-self: end;
+  min-width: 220px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  color: var(--white);
+  border: 1px solid rgb(255 157 0 / 0.45);
+  background: rgb(255 157 0 / 0.06);
+  cursor: pointer;
+}
+
+.home-more-button span:first-child {
+  color: var(--orange);
+  font-family: "Arial Black", sans-serif;
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+}
+
+.home-more-button strong {
+  text-align: left;
+}
+
+.home-more-button:hover {
+  color: var(--black);
+  background: var(--orange);
+}
+
+.home-more-button:hover span:first-child {
+  color: var(--black);
+}
+
+.home-link-list {
+  display: grid;
+  gap: 12px;
+}
+
+.home-link-item {
+  position: relative;
+  min-height: 106px;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  padding: 20px 26px;
+  overflow: hidden;
+  color: var(--white);
+  text-decoration: none;
+  background:
+    var(--lightning-watermark-image) calc(100% + 12px) center / 62px 122px no-repeat,
+    linear-gradient(90deg, rgb(255 157 0 / 0.065), transparent 55%),
+    #0b0b0b;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 22px) calc(100% - 14px), calc(100% - 34px) 100%, 0 100%, 0 16px);
+  transition: border-color 180ms ease, transform 180ms var(--ease-out), background 180ms ease;
+}
+
+.home-link-item > span {
+  color: var(--orange);
+  font-family: "Arial Black", sans-serif;
+  font-size: 0.72rem;
+}
+
+.home-link-item > div {
+  display: grid;
+  gap: 5px;
+}
+
+.home-link-item strong {
+  font-size: clamp(1.05rem, 2vw, 1.35rem);
+  letter-spacing: 0.05em;
+}
+
+.home-link-item small {
+  color: var(--muted, var(--gray));
+}
+
+.home-link-item b {
+  color: var(--orange);
+  font-size: 1.45rem;
+}
+
+.home-link-item:hover {
+  transform: translateX(6px);
+  border-color: rgb(255 157 0 / 0.55);
+  background:
+    var(--lightning-watermark-image) calc(100% + 8px) center / 70px 138px no-repeat,
+    linear-gradient(90deg, rgb(255 157 0 / 0.14), transparent 62%),
+    #0d0d0d;
+}
+
+.home-copyright > div {
+  display: grid;
+  gap: 6px;
+}
+
+.home-legal-links,
+.site-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.home-legal-links a,
+.site-footer__links a {
+  color: var(--gray);
+  font-size: 0.76rem;
+  text-decoration: none;
+}
+
+.home-legal-links a:hover,
+.site-footer__links a:hover {
+  color: var(--orange);
+}
+
+.content-section {
+  display: grid;
+  gap: 34px;
+  animation: page-enter 620ms var(--ease-out) both;
+}
+
+.page-hero {
+  position: relative;
+  min-height: 230px;
+  display: grid;
+  align-content: end;
+  gap: 10px;
+  padding: 34px 38px;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  background:
+    var(--lightning-watermark-strong-image) calc(100% + 22px) center / 126px 250px no-repeat,
+    linear-gradient(90deg, rgb(255 157 0 / 0.08), transparent 56%),
+    #090909;
+  clip-path: polygon(24px 0, 100% 0, 100% calc(100% - 20px), calc(100% - 34px) calc(100% - 20px), calc(100% - 52px) 100%, 0 100%, 0 24px);
+}
+
+.page-hero--compact {
+  min-height: 200px;
+}
+
+.page-hero h1 {
+  margin: 0;
+  color: var(--white);
+  font-size: clamp(2.2rem, 6vw, 4.6rem);
+  line-height: 0.95;
+}
+
+.page-hero > p:last-child:not(.eyebrow) {
+  max-width: 720px;
+  margin: 8px 0 0;
+  color: var(--gray);
+  line-height: 1.8;
+}
+
+.news-list--all {
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-bottom: 0;
+}
+
+.legal-document {
+  display: grid;
+  gap: 16px;
+  padding: clamp(24px, 5vw, 54px);
+  color: var(--white-soft);
+  background:
+    linear-gradient(90deg, rgb(255 157 0 / 0.035), transparent 38%),
+    #0a0a0a;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  line-height: 1.9;
+}
+
+.legal-document h2 {
+  margin: 34px 0 4px;
+  padding: 0 0 10px 14px;
+  color: var(--white);
+  font-size: clamp(1.2rem, 2.5vw, 1.55rem);
+  border-left: 4px solid var(--orange);
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.legal-document h2:first-of-type {
+  margin-top: 14px;
+}
+
+.legal-document p {
+  margin: 0;
+}
+
+.legal-document ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 1.5em;
+}
+
+.legal-document a {
+  color: var(--orange-light);
+}
+
+.legal-date {
+  color: var(--gray);
+  font-size: 0.82rem;
+}
+
+.contact-card {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+  padding: 24px;
+  border: 1px solid rgb(255 157 0 / 0.35);
+  background: rgb(255 157 0 / 0.055);
+}
+
+.contact-card span {
+  color: var(--orange);
+  font-family: "Arial Black", sans-serif;
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+}
+
+.contact-card a {
+  width: fit-content;
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.site-footer {
+  flex-wrap: wrap;
+  gap: 18px 28px;
+}
+
+.site-footer__links {
+  justify-content: center;
+}
+
+@media (max-width: 760px) {
+  .news-item {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    min-height: 0;
+    padding: 18px;
+  }
+
+  .home-more-button {
+    justify-self: stretch;
+    min-width: 0;
+  }
+
+  .home-link-item {
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    gap: 12px;
+    min-height: 94px;
+    padding: 18px;
+  }
+
+  .home-copyright {
+    width: 100%;
+  }
+
+  .home-legal-links {
+    gap: 10px 16px;
+  }
+
+  .page-hero {
+    min-height: 170px;
+    padding: 28px 22px;
+  }
+
+  .legal-document {
+    padding: 24px 20px;
+  }
+
+  .site-footer__links {
+    justify-content: flex-start;
+  }
+}
+
+

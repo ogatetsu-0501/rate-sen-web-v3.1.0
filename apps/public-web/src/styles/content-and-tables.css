@@ -1,0 +1,301 @@
+/* --------------------------------------------------------------------------
+   Main content / common mechanical frame
+   注意・補足文はテーブル内へ埋めず、見出しや独立した領域へ置く前提です。
+   -------------------------------------------------------------------------- */
+.main-content {
+  width: min(var(--page-width), calc(100% - 64px));
+  min-height: calc(100vh - 120px);
+  flex: 1;
+  margin: 0 auto;
+  padding: calc(var(--header-height) + 70px) 0 96px;
+}
+
+.page-section {
+  position: relative;
+  animation: page-enter 620ms var(--ease-out) both;
+}
+
+.page-section::before,
+.page-section::after {
+  position: absolute;
+  content: "";
+  pointer-events: none;
+}
+
+.page-section::before {
+  top: -34px;
+  left: -30px;
+  width: 118px;
+  height: 12px;
+  background: var(--orange);
+  clip-path: polygon(0 0, 100% 0, 88% 100%, 24% 100%, 14% 48%, 0 48%);
+}
+
+.page-section::after {
+  top: 112px;
+  right: -28px;
+  width: 96px;
+  height: 118px;
+  border-top: 4px solid rgb(255 157 0 / 26%);
+  border-right: 4px solid rgb(255 157 0 / 26%);
+  transform: skewY(-22deg);
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-heading {
+  position: relative;
+  min-height: 184px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 440px);
+  align-items: end;
+  gap: 48px;
+  margin-bottom: 34px;
+  padding: 20px 24px 32px 28px;
+  overflow: hidden;
+  background:
+    linear-gradient(108deg, rgb(255 157 0 / 7%), transparent 32%),
+    linear-gradient(180deg, rgb(255 255 255 / 1.5%), transparent),
+    #090909;
+  border: 1px solid var(--line);
+  clip-path: polygon(var(--cut-large) 0, 100% 0, 100% calc(100% - var(--cut-medium)), calc(100% - var(--cut-medium)) 100%, 0 100%, 0 var(--cut-large));
+}
+
+.page-heading::before,
+.page-heading::after {
+  position: absolute;
+  content: "";
+  pointer-events: none;
+}
+
+.page-heading::before {
+  top: -34px;
+  right: 80px;
+  width: 92px;
+  height: 190px;
+  background: var(--orange);
+  opacity: 0.11;
+  transform: skewX(-22deg);
+}
+
+.page-heading::after {
+  right: 0;
+  bottom: 0;
+  width: clamp(150px, 24vw, 300px);
+  height: 5px;
+  background: var(--orange);
+  clip-path: polygon(18px 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  color: var(--orange);
+  font-family: "Arial Black", sans-serif;
+  font-size: 0.7rem;
+  font-weight: 900;
+  letter-spacing: 0.2em;
+}
+
+.page-heading h1 {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  color: var(--white);
+  font-family: Impact, "Arial Black", "Noto Sans JP", sans-serif;
+  font-size: clamp(2.7rem, 5.2vw, 4.8rem);
+  font-weight: 900;
+  line-height: 0.98;
+  white-space: nowrap;
+  letter-spacing: 0.025em;
+  text-shadow: 10px 12px 0 rgb(255 157 0 / 5%);
+}
+
+.page-lead {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  padding: 12px 0 12px 22px;
+  color: var(--gray);
+  border-left: 3px solid var(--orange);
+  font-size: 0.9rem;
+  line-height: 1.85;
+}
+
+.data-panel {
+  position: relative;
+  overflow: hidden;
+  color: var(--white);
+  background:
+    linear-gradient(135deg, rgb(255 255 255 / 2%), transparent 45%),
+    var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-heavy);
+  clip-path: polygon(var(--cut-medium) 0, 100% 0, 100% calc(100% - var(--cut-medium)), calc(100% - var(--cut-medium)) 100%, 0 100%, 0 var(--cut-medium));
+}
+
+.data-panel::before,
+.data-panel::after {
+  position: absolute;
+  z-index: 3;
+  content: "";
+  pointer-events: none;
+}
+
+.data-panel::before {
+  top: 0;
+  left: 0;
+  width: 92px;
+  height: 4px;
+  background: var(--orange);
+  clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%);
+}
+
+.data-panel::after {
+  right: 0;
+  bottom: 0;
+  width: 54px;
+  height: 3px;
+  background: rgb(255 255 255 / 14%);
+}
+
+.loading-state,
+.empty-state {
+  min-height: 220px;
+  display: grid;
+  place-content: center;
+  gap: 7px;
+  padding: 34px;
+  color: var(--gray);
+  text-align: center;
+}
+
+.empty-state p {
+  margin: 0;
+  color: var(--white);
+  font-size: 1rem;
+  font-weight: 850;
+}
+
+.empty-state span {
+  font-size: 0.82rem;
+}
+
+.global-error,
+.form-error {
+  padding: 13px 16px;
+  color: #ffd2ce;
+  background: rgb(119 28 20 / 42%);
+  border: 1px solid rgb(255 119 104 / 40%);
+  line-height: 1.6;
+  clip-path: polygon(var(--cut-small) 0, 100% 0, 100% calc(100% - var(--cut-small)), calc(100% - var(--cut-small)) 100%, 0 100%, 0 var(--cut-small));
+}
+
+.global-error {
+  margin: 0 0 24px;
+}
+
+.form-error {
+  margin: 0;
+  font-size: 0.86rem;
+}
+
+/* --------------------------------------------------------------------------
+   Shared tables
+   表はデータだけに集中させ、説明・注意書きは外側へ分離します。
+   -------------------------------------------------------------------------- */
+.table-scroll {
+  overflow-x: auto;
+  scrollbar-color: var(--orange) var(--panel);
+}
+
+.ranking-table,
+.personal-table,
+.rating-change-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ranking-table th,
+.ranking-table td,
+.personal-table th,
+.personal-table td {
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ranking-table thead th,
+.personal-table thead th {
+  position: relative;
+  color: var(--gray);
+  background: #090909;
+  border-bottom-color: var(--line-bright);
+  font-size: 0.67rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+.ranking-table thead th:first-child::before,
+.personal-table thead th:first-child::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 54px;
+  height: 3px;
+  content: "";
+  background: var(--orange);
+}
+
+.ranking-table tbody tr,
+.personal-table tbody tr {
+  position: relative;
+  transition: background 160ms ease, box-shadow 160ms ease;
+}
+
+.ranking-table tbody tr:hover,
+.personal-table tbody tr:hover {
+  background: linear-gradient(90deg, rgb(255 157 0 / 8%), transparent 46%);
+  box-shadow: inset 3px 0 0 var(--orange);
+}
+
+.ranking-table tbody tr:last-child th,
+.ranking-table tbody tr:last-child td,
+.personal-table tbody tr:last-child th,
+.personal-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ranking-table tbody th,
+.personal-table tbody th {
+  color: var(--white);
+  font-weight: 850;
+}
+
+.rank-number {
+  width: 38px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--black);
+  background: var(--white);
+  font-family: "Arial Black", sans-serif;
+  font-size: 0.76rem;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+}
+
+.rating-number {
+  color: var(--orange);
+  font-family: "Arial Black", sans-serif;
+  font-weight: 900;
+}
+
