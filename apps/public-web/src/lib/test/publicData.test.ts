@@ -148,6 +148,37 @@ describe("Cloudflare大会別JSON", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("配列の中に壊れた対戦・レートがあれば拒否し、正常な再取得は表示できる", async () => {
+    const index = {
+      "tournament-id": "rows-fixture", "tournament-name": "合成大会", "held-on": "2026-11-20", month: "2026-11",
+      "participant-ids": ["0001", "0002"], "top-four": [], "asset-path": "/data/tournaments/2026-11/rows-fixture.json",
+    };
+    const match = {
+      "match-id": "match-fixture", "player-1-id": "0001", "player-2-id": "0002",
+      phase: "qualifying", group: "A", round: "予選総当たり", "match-order": 1, "is-forfeit": false,
+    };
+    const rating = { "player-id": "0001", rating: 1500, "rating-change": 12 };
+    const base = {
+      version: 2, revision: 1, "tournament-id": index["tournament-id"], "tournament-name": index["tournament-name"],
+      "held-on": index["held-on"], "private-data": { "key-id": "fixture", iv: "", ciphertext: "" },
+    };
+    const body = (matches: unknown[], ratings: unknown[]) => Response.json({
+      ...base, "public-data": { "held-on": index["held-on"], "participant-ids": index["participant-ids"], matches, ratings },
+    });
+    const fetchMock = vi.fn().mockResolvedValueOnce(body([null], [rating]))
+      .mockResolvedValueOnce(body([match], [{ ...rating, "rating-change": "12" }]))
+      .mockResolvedValueOnce(body([match], [rating]));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await expect(loadTournamentDetail(index)).rejects.toThrow("公開大会JSONと一覧の内容が一致");
+      await expect(loadTournamentDetail(index)).rejects.toThrow("公開大会JSONと一覧の内容が一致");
+      await expect(loadTournamentDetail(index)).resolves.toMatchObject({ matches: [match], ratings: [rating] });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("不正な大会パスは通信前に拒否する", async () => {
     // インデックスが不正でも任意のURLへアクセスしないことを確認します。
     const fetchMock = vi.fn();

@@ -117,10 +117,26 @@ function hasEncryptedPayload(value: unknown): boolean {
     && typeof value.iv === "string" && typeof value.ciphertext === "string";
 }
 
+function isPublicMatchRow(value: unknown): boolean {
+  return isRecord(value)
+    && ["match-id", "player-1-id", "player-2-id", "group", "round"]
+      .every(key => typeof value[key] === "string")
+    && (value.phase === "qualifying" || value.phase === "final")
+    && typeof value["match-order"] === "number" && Number.isFinite(value["match-order"])
+    && typeof value["is-forfeit"] === "boolean";
+}
+
+function isPublicRatingRow(value: unknown): boolean {
+  return isRecord(value) && typeof value["player-id"] === "string"
+    && typeof value.rating === "number" && Number.isFinite(value.rating)
+    && typeof value["rating-change"] === "number" && Number.isFinite(value["rating-change"]);
+}
+
 export function hasTournamentDetailContainers(entry: unknown, heldOn: string): entry is MonthlyTournamentEntry {
   return isRecord(entry) && entry["held-on"] === heldOn
     && isStringList(entry["participant-ids"])
-    && Array.isArray(entry.matches) && Array.isArray(entry.ratings);
+    && Array.isArray(entry.matches) && entry.matches.every(isPublicMatchRow)
+    && Array.isArray(entry.ratings) && entry.ratings.every(isPublicRatingRow);
 }
 
 export function isPublishedStatistics(value: unknown): value is PublicStatisticsData {
