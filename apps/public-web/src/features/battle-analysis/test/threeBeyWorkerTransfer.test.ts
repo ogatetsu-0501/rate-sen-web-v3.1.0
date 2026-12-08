@@ -77,3 +77,23 @@ it("転送後もWorkerに元の結果が残り、同じ均衡から上位mを再
     vi.unstubAllGlobals();
   }
 });
+
+it.each([0.8, 0.7])("4点先取で循環する勝率%fの均衡も元の検算基準を満たす", (edge) => {
+  const matchups = Array.from({ length: 9 }, (_, index): import("../types").MatchupPointDistribution => {
+    const own = Math.floor(index / 3);
+    const opponent = index % 3;
+    const leftWin = own === opponent ? 0.5 : (own + 1) % 3 === opponent ? edge : Number((1 - edge).toFixed(1));
+    return {
+      "own-index": own,
+      "opponent-index": opponent,
+      "sample-count": 50,
+      probabilities: [leftWin, 0, 0, 1 - leftWin, 0, 0],
+    };
+  });
+  const analysis = analyzeThreeBeyOrders(matchups, 4);
+  expect(analysis["all-rows"]).toHaveLength(11_664);
+  const comparison = compareThreeBeyStrategies(analysis, 2);
+  expect(comparison?.equilibrium["own-win-rate"]).toBeCloseTo(50, 8);
+  expect(comparison?.equilibrium["exploitability-points"]).toBeLessThanOrEqual(1e-5);
+  expect(comparison?.["own-best-response-vs-opponent-top"]["opponent-count"]).toBe(2);
+}, 15_000);

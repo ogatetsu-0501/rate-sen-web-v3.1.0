@@ -160,10 +160,22 @@ export function solveZeroSumNash(
     });
   });
   const ownProbabilities = solvePositivePacking(ownCoefficients);
-  if (!opponentProbabilities || !ownProbabilities) {
-    return null;
-  }
+  const solved = opponentProbabilities && ownProbabilities
+    ? verifyEquilibrium(payoffMatrix, ownProbabilities, opponentProbabilities)
+    : null;
+  if (solved) return solved;
 
+  // 単体法で精度を満たす解が得られなくても、均等戦略そのものが同じ精度基準を満たせば表示できます。
+  const uniform = (count: number) => Array<number>(count).fill(1 / count);
+  return verifyEquilibrium(payoffMatrix, uniform(ownCount), uniform(opponentCount));
+}
+
+function verifyEquilibrium(
+  payoffMatrix: readonly (readonly number[])[],
+  ownProbabilities: number[],
+  opponentProbabilities: number[],
+): ZeroSumNashEquilibrium | null {
+  const opponentCount = opponentProbabilities.length;
   // 自分・相手がそれぞれ単独で方針を変更した場合の改善余地を検証します。
   const ownAgainstEachOpponent = Array.from({ length: opponentCount }, (_, column) => {
     return payoffMatrix.reduce((sum, row, ownIndex) => {
@@ -194,3 +206,4 @@ export function solveZeroSumNash(
     "exploitability-points": exploitabilityPoints,
   };
 }
+
