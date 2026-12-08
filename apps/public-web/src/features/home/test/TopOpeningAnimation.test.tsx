@@ -41,3 +41,20 @@ it("Escapeで冒頭演出の待機を閉じ、ページのロックを解除す�
   expect(screen.queryByText("NOW LOADING...")).not.toBeInTheDocument();
   expect(document.body).not.toHaveClass("top-opening-active");
 });
+
+it("画像が揃えば従来どおり演出を開始し、画面を離れたら残ったフレームを解放する", async () => {
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false })));
+  vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+  const scheduleFrame = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(17);
+  const cancelFrame = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  const { container, unmount } = render(<TopOpeningAnimation />);
+
+  await act(async () => {});
+  expect(container.querySelector(".top-opening")).toHaveClass("top-opening--ready");
+  expect(scheduleFrame).toHaveBeenCalled();
+  expect(document.body).toHaveClass("top-opening-active");
+
+  unmount();
+  expect(cancelFrame).toHaveBeenCalledWith(17);
+  expect(document.body).not.toHaveClass("top-opening-active");
+});
