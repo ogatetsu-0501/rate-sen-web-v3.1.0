@@ -28,6 +28,7 @@ import {
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { BlankLeagueTemplatePanel } from "./BlankLeagueTemplatePanel";
 import { TournamentManagersPanel } from "./TournamentManagersPanel";
+import { TournamentFinalsControls } from "./TournamentFinalsControls";
 import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
 import { TournamentTransferGuide } from "./TournamentTransferGuide";
 import { TournamentList } from "./TournamentList";
@@ -836,46 +837,21 @@ export function TournamentsView({
               );
             })}
             {hasPreliminary && hasFinalTournament && (
-              <>
-                <label>
-                  <span>決勝トーナメント方式</span>
-                  <select
-                    value={normalizedFinalsMode(leagueCount, finalsMode)}
-                    disabled={leagueCount === 1}
-                    onChange={(event) => {
-                      setFinalsMode(event.target.value as FinalsAdvanceMode);
-                      setFinalsCounts({});
-                      setBlankLeagueTemplates([]);
-                    }}
-                  >
-                    <option value="standard">通常配置</option>
-                    <option value="balanced">均等人数勝ち上がり</option>
-                  </select>
-                </label>
-                {PRELIMINARY_GROUPS.slice(0, leagueCount).map((groupName, index) => {
-                  const maxAdvancing = createLeagueCapacities[index] ?? 0;
-                  const preset = createDefaultFinalsCounts[groupName] ?? 0;
-                  const selected = finalsCounts[groupName] ?? preset;
-                  return (
-                    <label key={groupName}>
-                      <span>{groupName}リーグ：決勝進出数</span>
-                      <select
-                        value={selected}
-                        onChange={(event) => {
-                          setFinalsCounts((current) => ({
-                            ...current,
-                            [groupName]: Number(event.target.value),
-                          }));
-                        }}
-                      >
-                        {Array.from({ length: maxAdvancing + 1 }, (_, count) => (
-                          <option key={count} value={count}>{count}名</option>
-                        ))}
-                      </select>
-                    </label>
-                  );
-                })}
-              </>
+              <TournamentFinalsControls
+                leagueCount={leagueCount}
+                finalsMode={finalsMode}
+                finalsCounts={finalsCounts}
+                leagueCapacities={createLeagueCapacities}
+                defaultFinalsCounts={createDefaultFinalsCounts}
+                onModeChange={(nextMode) => {
+                  setFinalsMode(nextMode);
+                  setFinalsCounts({});
+                  setBlankLeagueTemplates([]);
+                }}
+                onAdvancingChange={(groupName, count) => {
+                  setFinalsCounts((current) => ({ ...current, [groupName]: count }));
+                }}
+              />
             )}
           </div>
           {hasFinalTournament && (
@@ -1067,43 +1043,21 @@ export function TournamentsView({
               );
             })}
             {editHasPreliminary && editHasFinalTournament && (
-              <>
-                <label>
-                  <span>決勝トーナメント方式</span>
-                  <select
-                    value={normalizedFinalsMode(editLeagueCount, editFinalsMode)}
-                    disabled={editLeagueCount === 1}
-                    onChange={(event) => {
-                      setEditFinalsMode(event.target.value as FinalsAdvanceMode);
-                      setEditFinalsCounts({});
-                    }}
-                  >
-                    <option value="standard">通常配置</option>
-                    <option value="balanced">均等人数勝ち上がり</option>
-                  </select>
-                </label>
-                {PRELIMINARY_GROUPS.slice(0, editLeagueCount).map((groupName, index) => {
-                  const maxAdvancing = editLeagueCapacities[index] ?? 0;
-                  const preset = editDefaultFinalsCounts[groupName] ?? 0;
-                  const selected = editFinalsCounts[groupName] ?? preset;
-                  return (
-                    <label key={groupName}>
-                      <span>{groupName}リーグ：決勝進出数（修正）</span>
-                      <select
-                        value={selected}
-                        onChange={(event) => setEditFinalsCounts((current) => ({
-                          ...current,
-                          [groupName]: Number(event.target.value),
-                        }))}
-                      >
-                        {Array.from({ length: maxAdvancing + 1 }, (_, count) => (
-                          <option key={count} value={count}>{count}名</option>
-                        ))}
-                      </select>
-                    </label>
-                  );
-                })}
-              </>
+              <TournamentFinalsControls
+                leagueCount={editLeagueCount}
+                finalsMode={editFinalsMode}
+                finalsCounts={editFinalsCounts}
+                leagueCapacities={editLeagueCapacities}
+                defaultFinalsCounts={editDefaultFinalsCounts}
+                isEditing
+                onModeChange={(nextMode) => {
+                  setEditFinalsMode(nextMode);
+                  setEditFinalsCounts({});
+                }}
+                onAdvancingChange={(groupName, count) => {
+                  setEditFinalsCounts((current) => ({ ...current, [groupName]: count }));
+                }}
+              />
             )}
           </div>
           {editHasFinalTournament && (
