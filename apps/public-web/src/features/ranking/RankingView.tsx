@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { RankingViewProps } from "./types";
 
 function RatingChange({ value }: { value: number }) {
@@ -27,7 +28,7 @@ function buildCompetitionRanking(ranking: RankingViewProps["ranking"]) {
 }
 
 /** rating-state.jsonを正本として組み立てた最新ランキングを表示します。 */
-export function RankingView({ ranking, playerNames }: RankingViewProps) {
+export const RankingView = memo(function RankingView({ ranking, playerNames }: RankingViewProps) {
   const entries = buildCompetitionRanking(ranking);
   const podium = entries.slice(0, 3);
   return (
@@ -75,4 +76,4 @@ export function RankingView({ ranking, playerNames }: RankingViewProps) {
       </div>
     </section>
   );
-}
+});
