@@ -70,7 +70,7 @@ async function until(check, timeoutMs) {
 }
 
 /** Inspect only our isolated browser's localhost test page. Wait in real time for IndexedDB/Auth startup. */
-async function readBrowserDom(url, expectedMarker) {
+async function readBrowserDom(url, expectedMarker, { viewport, verify } = {}) {
   const profile = await mkdtemp(join(tmpdir(), "beyrate-browser-fixture-"));
   const child = spawn(process.env.CHROME_BIN || "google-chrome", [
     "--headless", "--no-first-run", "--disable-background-networking",
@@ -120,14 +120,22 @@ async function readBrowserDom(url, expectedMarker) {
       });
     }
     await send("Runtime.enable");
+    if (viewport) {
+      await send("Emulation.setDeviceMetricsOverride", { ...viewport, deviceScaleFactor: 1, mobile: true });
+    }
+    function evaluate(expression) {
+      return send("Runtime.evaluate", { expression, returnByValue: true }).then(({ result, exceptionDetails }) => {
+        assert.ok(!exceptionDetails, "Failed to read browser fixture state.");
+        return result.value;
+      });
+    }
     await send("Page.navigate", { url });
     const documentHtml = await until(async () => {
-      const { result } = await send("Runtime.evaluate", {
-        expression: "document.documentElement?.outerHTML", returnByValue: true,
-      });
-      return result.value?.includes(expectedMarker) && result.value;
+      const html = await evaluate("document.documentElement?.outerHTML");
+      return html?.includes(expectedMarker) && html;
     }, 15000);
     assert.ok(documentHtml, `Fixture did not render ${expectedMarker}. Browser exceptions: ${errors.join(" | ") || "none"}`);
+    await verify?.({ evaluate, send });
     return documentHtml;
   } finally {
     socket?.close();
@@ -137,6 +145,32 @@ async function readBrowserDom(url, expectedMarker) {
   }
 }
 
+const mobileViewport = { width: 390, height: 844 };
+async function verifyMobileViewport({ evaluate }) {
+  const { viewportWidth, pageWidth } = await evaluate(`({
+    viewportWidth: document.documentElement.clientWidth,
+    pageWidth: document.documentElement.scrollWidth,
+  })`);
+  assert.equal(viewportWidth, mobileViewport.width, "The browser must use the intended mobile layout width.");
+  assert.ok(pageWidth <= viewportWidth + 1, `Mobile document overflow: ${pageWidth}px in ${viewportWidth}px.`);
+}
+async function verifyLoginKeyboard({ evaluate, send }) {
+  const login = await evaluate(`(() => {
+    const username = document.querySelector('input[name="username"]');
+    const password = username?.form?.querySelector('input[type="password"]');
+    const hasLabel = field => Boolean(field?.getAttribute("aria-label")?.trim() ||
+      field?.getAttribute("aria-labelledby")?.trim().split(/\\s+/).some(id => document.getElementById(id)?.textContent?.trim()) ||
+      Array.from(field?.labels ?? []).some(label => label.textContent?.trim()));
+    username?.focus();
+    return { focused: document.activeElement === username, usernameLabel: hasLabel(username), passwordLabel: hasLabel(password) };
+  })()`);
+  assert.deepEqual(login, { focused: true, usernameLabel: true, passwordLabel: true }, "Login inputs must be labeled and the username keyboard-focusable.");
+  const key = { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 };
+  await send("Input.dispatchKeyEvent", { ...key, type: "keyDown" });
+  await send("Input.dispatchKeyEvent", { ...key, type: "keyUp" });
+  assert.equal(await evaluate("document.activeElement?.type"), "password", "Tab from username must reach the password field.");
+}
+
 const sites = [];
 try {
   const publicSite = await startSite("public");
@@ -144,14 +178,22 @@ try {
   const ranking = await readBrowserDom(publicSite.origin + "/#ranking", syntheticPlayer);
   assert.ok(ranking.includes('id="ranking-title"'), "The production build must render the ranking route.");
   assert.ok(ranking.includes(syntheticPlayer), "The ranking must render a player from the local fixture.");
+  await readBrowserDom(publicSite.origin + "/#ranking", syntheticPlayer, {
+    viewport: mobileViewport, verify: verifyMobileViewport,
+  });
   const workspace = await startSite("workspace");
   sites.push(workspace.server);
   const root = await readBrowserDom(workspace.origin + '/', 'class="not-found-shell"');
   assert.ok(root.includes('class="not-found-shell"'), "The workspace root must be hidden.");
-  const signIn = await readBrowserDom(workspace.origin + entry, 'name="username"');
+  const signIn = await readBrowserDom(workspace.origin + entry, 'name="username"', {
+    verify: verifyLoginKeyboard,
+  });
   assert.ok(signIn.includes('name="username"'), "The configured workspace entry must render a signed-out login.");
   assert.ok(!signIn.includes('class="workspace-shell"'), "The editing shell must not appear while signed out.");
-  console.log("Browser smoke passed: public ranking fixture, workspace root protection, signed-out workspace entry.");
+  await readBrowserDom(workspace.origin + entry, 'name="username"', {
+    viewport: mobileViewport, verify: verifyMobileViewport,
+  });
+  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields and Tab order.");
 } finally {
   await Promise.all(sites.map(server => new Promise(resolveClose => server.close(resolveClose))));
 }
