@@ -99,3 +99,5 @@ Firebase IDトークン検証、選手認証レコード・レジストリ・変
 `npm run audit:layout` の `Direct sibling feature imports` に、同じアプリ内の別featureを実際に直接参照している組と呼出ファイルが出る。別名・相対importの重複を除き、テストと同一feature内の参照は除外する。この一覧は確認用で、帳票コンポーネントを大会画面が使う等の一方向の利用を一律に禁止しない。強制する方向のルールは `npm run audit:dependencies` で検査する。
 
 正式Firebase移行の旧起動パス `cloudflare-data/official-static-migration-cli.mjs` は互換用入口とし、処理と入出力の照合は `cloudflare-data/migration/official-static-migration-command.mjs` へ配置する。診断の固定文言、リポジトリ外出力の制限、既存テストの公開関数は維持。通常Workerの依存グラフに含めない。
+
+予選リーグ名と参加者枠記号（A/B/C…）は `@shared/preliminary` に置く。管理の対戦入力・帳票が大会featureを逆参照せず同じ書式を使う。保存ID・試合順・表示文字列は維持する。

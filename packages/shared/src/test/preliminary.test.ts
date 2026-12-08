@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   participantSlotLabel,
   preliminaryLeagueDisplayName,
-} from "../preliminaryDisplay";
+} from "../preliminary";
 
-describe("preliminaryDisplay", () => {
+describe("予選リーグと参加者枠の表示", () => {
   it("3リーグ時はエリート・レギュラー・オープンの順で表示する", () => {
     expect(preliminaryLeagueDisplayName(3, "A")).toBe("エリートリーグ");
     expect(preliminaryLeagueDisplayName(3, "B")).toBe("レギュラーリーグ");

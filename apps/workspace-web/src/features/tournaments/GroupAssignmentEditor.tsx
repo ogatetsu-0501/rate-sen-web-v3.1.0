@@ -4,7 +4,7 @@ import type {
   PreliminaryGroupName,
   PreliminaryLeagueCount,
 } from "@shared/types";
-import { participantSlotLabel, preliminaryLeagueDisplayName } from "./preliminaryDisplay";
+import { participantSlotLabel, preliminaryLeagueDisplayName } from "@shared/preliminary";
 
 interface GroupAssignmentEditorProps {
   leagueCount: PreliminaryLeagueCount;

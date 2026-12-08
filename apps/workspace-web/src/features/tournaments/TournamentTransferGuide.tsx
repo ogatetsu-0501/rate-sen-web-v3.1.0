@@ -3,7 +3,7 @@ import type { PlayerRecord, PreliminaryGroupName, TournamentRecord } from "@shar
 import { tournamentFormatOf } from "@core/index";
 import { hasCustomFinalsAdvanceCounts } from "@core/finalsSettings";
 import { buildTournamentBracketTemplate } from "@workspace/features/export/tournamentBracket";
-import { participantSlotLabel, preliminaryLeagueDisplayName } from "./preliminaryDisplay";
+import { participantSlotLabel, preliminaryLeagueDisplayName } from "@shared/preliminary";
 
 interface TournamentTransferGuideProps {
   tournament: TournamentRecord;

@@ -1,6 +1,6 @@
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import type { PreliminaryGroupName, ScheduledMatch } from "@shared/types";
-import { participantSlotLabel } from "@workspace/features/tournaments/preliminaryDisplay";
+import { participantSlotLabel } from "@shared/preliminary";
 
 interface LeagueSheetProps {
   groupName?: PreliminaryGroupName;

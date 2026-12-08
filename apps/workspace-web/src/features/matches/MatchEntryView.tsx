@@ -24,7 +24,7 @@ import {
   validatePreliminaryResultsComplete,
 } from "@core/index";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
-import { preliminaryLeagueDisplayName } from "@workspace/features/tournaments/preliminaryDisplay";
+import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 
 interface MatchEntryViewProps {
   players: PlayerRecord[];

@@ -13,7 +13,7 @@ import {
   leagueCapacitiesFor,
   preliminaryLeagueSizeKey,
 } from "@core/index";
-import { preliminaryLeagueDisplayName } from "./preliminaryDisplay";
+import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import { defaultFinalsAdvanceCounts, finalsAdvanceCounts } from "@core/finalsSettings";
 
 export const LEAGUE_COUNT_OPTIONS: PreliminaryLeagueCount[] = [1, 2, 3];
