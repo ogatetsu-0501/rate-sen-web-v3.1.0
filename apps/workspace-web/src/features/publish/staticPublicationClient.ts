@@ -3,7 +3,7 @@ import type { PlayerRecord, RatingReplayHistory, WorkspaceAccess } from "@shared
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { CloudflarePreviewDeploymentStatus, ScopedTournamentCalculationInput, ScopedTournamentCommitResult,
   ScopedMasterPublicationRequest, StaticTournamentRequest, StaticTournamentCommitRequest } from "@workspace/features/publish/types";
-import { parseDeploymentStatus, validateConnection } from "./cloudflarePublicationProtocol";
+import { parseDeploymentStatus, parseRatingHistory, validateConnection } from "./cloudflarePublicationProtocol";
 
 const MASTER_PATHS = {
   "player-add": PATHS.playerAdd,
@@ -74,10 +74,7 @@ export async function releaseStaticReservation(base: string, token: string, draf
 
 export async function loadStaticRatingHistory(base: string, token: string, revision: number): Promise<RatingReplayHistory> {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開番号が不正です。");
-  const result = await request(base, token, PATHS.ratingHistory + "?revision=" + revision) as { revision: number; history: RatingReplayHistory };
-  if (result?.revision !== revision || result.history?.version !== 1
-    || !Array.isArray(result.history.checkpoints) || !Array.isArray(result.history.resets)) throw new Error("確定レート履歴が一致しません。");
-  return result.history;
+  return parseRatingHistory(await request(base, token, PATHS.ratingHistory + "?revision=" + revision), revision);
 }
 
 /** マスターのFirestore確定前に、固定下書きトークンで予約します。 */

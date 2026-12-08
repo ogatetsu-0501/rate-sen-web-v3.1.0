@@ -1,3 +1,4 @@
+import type { RatingReplayHistory, RatingState } from "@shared/types";
 import type { CloudflarePreviewDeploymentStatus } from "@workspace/features/publish/types";
 
 /** APIの設定と認証情報を検証し、後続のリクエストで共通利用します。 */
@@ -26,4 +27,42 @@ export function parseDeploymentStatus(value: unknown): CloudflarePreviewDeployme
     throw new Error("公開済みリビジョンが一致しません。");
   }
   return state as CloudflarePreviewDeploymentStatus;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function isDate(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value));
+}
+
+function isPositiveNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+function isRatingState(value: unknown): value is RatingState {
+  return isRecord(value) && Number.isFinite(value.rating)
+    && isPositiveNumber(value.deviation) && isPositiveNumber(value.volatility)
+    && (value["last-participated-on"] === undefined || isDate(value["last-participated-on"]));
+}
+
+function isRatingHistory(value: unknown): value is RatingReplayHistory {
+  if (!isRecord(value) || value.version !== 1
+    || !Array.isArray(value.checkpoints) || !Array.isArray(value.resets)) return false;
+  return value.checkpoints.every((checkpoint: unknown) => isRecord(checkpoint)
+    && typeof checkpoint["event-key"] === "string" && !!checkpoint["event-key"]
+    && isRecord(checkpoint.players) && Object.values(checkpoint.players).every(isRatingState))
+    && value.resets.every((reset: unknown) => isRecord(reset)
+      && typeof reset["reset-id"] === "string" && !!reset["reset-id"]
+      && isDate(reset["held-on"])
+      && typeof reset["created-at"] === "string" && Number.isFinite(Date.parse(reset["created-at"])));
+}
+
+/** 計算に渡す前に、レート履歴の公開版と各行の必須項目を検証します。 */
+export function parseRatingHistory(value: unknown, revision: number): RatingReplayHistory {
+  if (!isRecord(value) || value.revision !== revision || !isRatingHistory(value.history)) {
+    throw new Error("確定レート履歴が一致しません。");
+  }
+  return value.history;
 }

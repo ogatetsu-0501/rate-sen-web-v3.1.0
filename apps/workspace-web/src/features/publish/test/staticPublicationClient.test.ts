@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
-  reconcileStaticPublication, releaseStaticReservation, loadStaticPlayers } from "@workspace/features/publish/staticPublicationClient";
+  reconcileStaticPublication, releaseStaticReservation, loadStaticPlayers, loadStaticRatingHistory } from "@workspace/features/publish/staticPublicationClient";
 import type { StaticTournamentRequest, ScopedTournamentCommitInput } from "../types";
 
 const base = "https://static.example.com";
@@ -85,5 +85,37 @@ describe("確定選手の読み取り", () => {
     vi.stubGlobal("fetch", fetcher);
     for (let i = 0; i < 4; i++) await expect(loadStaticPlayers(base, "token", 7, access)).rejects.toThrow();
     expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("確定済みレート履歴の読み取り", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const rating = { rating: 1510, deviation: 200, volatility: 0.06 };
+  const reset = { "reset-id": "fixture-reset", "held-on": "2026-11-26", "created-at": "2026-11-25T15:00:00Z" };
+  const checkpoint = { "event-key": '["reset","fixture-reset","2026-11-26","2026-11-25T15:00:00Z"]',
+    players: { "0001": rating, "0002": { ...rating, "last-participated-on": "2026-11-20" } } };
+  const history = { version: 1, checkpoints: [checkpoint], resets: [reset] };
+
+  it("最終参加日未設定の状態も含めて、確定済みの履歴をそのまま返す", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ revision: 7, history }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticRatingHistory(base, "token", 7)).resolves.toEqual(history);
+    expect(fetcher.mock.calls[0]?.[0]).toBe(base + "/api/preview/static/rating-history?revision=7");
+    expect(fetcher.mock.calls[0]?.[1]?.method).toBe("GET");
+  });
+
+  it.each([
+    ["異なる公開版", { revision: 8, history }],
+    ["異なる履歴バージョン", { revision: 7, history: { ...history, version: 2 } }],
+    ["選手状態の欠損", { revision: 7, history: { ...history, checkpoints: [{ "event-key": "fixture" }] } }],
+    ["数値型でない選手レート", { revision: 7, history: { ...history, checkpoints: [
+      { ...checkpoint, players: { "0001": { ...rating, rating: "1510" } } },
+    ] } }],
+    ["開催日の欠損", { revision: 7, history: { ...history, resets: [{ ...reset, "held-on": undefined }] } }],
+  ])("%sを計算へ渡さず拒否する", async (_label, body) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(body));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticRatingHistory(base, "token", 7)).rejects.toThrow("確定レート履歴が一致しません。");
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
