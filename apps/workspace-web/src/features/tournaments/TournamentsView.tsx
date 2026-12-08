@@ -20,7 +20,6 @@ import {
   availablePreliminaryLeagueCounts,
   availablePreliminaryMatchCountsForLeagueSize,
   buildPreliminarySchedule,
-  preliminaryLeagueSizeKey,
   preliminaryAssignmentRatingStates,
   seedTournamentPlayers,
   validateTournament,
@@ -29,6 +28,7 @@ import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { BlankLeagueTemplatePanel } from "./BlankLeagueTemplatePanel";
 import { TournamentManagersPanel } from "./TournamentManagersPanel";
 import { TournamentFinalsControls } from "./TournamentFinalsControls";
+import { TournamentPreliminaryControls } from "./TournamentPreliminaryControls";
 import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
 import { TournamentTransferGuide } from "./TournamentTransferGuide";
 import { TournamentList } from "./TournamentList";
@@ -41,7 +41,6 @@ import { useTournamentManagers } from "./useTournamentManagers";
 import { useTournamentEditDraft } from "./useTournamentEditDraft";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import {
-  LEAGUE_COUNT_OPTIONS,
   TOURNAMENT_FORMAT_LABELS,
   createTournamentId,
   configuredFinalsAdvanceCounts,
@@ -792,50 +791,22 @@ export function TournamentsView({
               </select>
             </label>
             {hasPreliminary && (
-              <label>
-                <span>予選リーグ数</span>
-                <select
-                  value={leagueCount}
-                  disabled
-                  onChange={(event) => changeLeagueCount(Number(event.target.value) as PreliminaryLeagueCount)}
-                >
-                  {LEAGUE_COUNT_OPTIONS.map((value) => (
-                    <option
-                      value={value}
-                      key={value}
-                      disabled={!availableLeagueCounts.includes(value)}
-                    >
-                      {value}リーグ
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <TournamentPreliminaryControls
+                leagueCount={leagueCount}
+                availableLeagueCounts={availableLeagueCounts}
+                leagueSizes={leagueSizes}
+                matchCountsByLeagueSize={matchCountsByLeagueSize}
+                matchCount={matchCount}
+                leagueCountDisabled
+                matchCountsDisabled
+                onLeagueCountChange={changeLeagueCount}
+                onMatchCountChange={(sizeKey, nextCount) => {
+                  setMatchCountsByLeagueSize((current) => ({ ...current, [sizeKey]: nextCount }));
+                  setMatchCount(nextCount);
+                  setBlankLeagueTemplates([]);
+                }}
+              />
             )}
-            {hasPreliminary && leagueSizes.map((leagueSize) => {
-              const options = availablePreliminaryMatchCountsForLeagueSize(leagueSize);
-              const sizeKey = preliminaryLeagueSizeKey(leagueSize);
-              const selectedCount = matchCountForSize(matchCountsByLeagueSize, leagueSize, matchCount);
-              return (
-                <label key={sizeKey}>
-                  <span>{leagueSize}人リーグ：1人あたり予選試合数</span>
-                  <select
-                    value={selectedCount}
-                    disabled
-                    onChange={(event) => {
-                      const nextCount = Number(event.target.value);
-                      setMatchCountsByLeagueSize((current) => ({ ...current, [sizeKey]: nextCount }));
-                      setMatchCount(nextCount);
-                      setBlankLeagueTemplates([]);
-                    }}
-                  >
-                    {!options.length && <option value={0}>選択不可</option>}
-                    {options.map((value) => (
-                      <option value={value} key={value}>{value}試合</option>
-                    ))}
-                  </select>
-                </label>
-              );
-            })}
             {hasPreliminary && hasFinalTournament && (
               <TournamentFinalsControls
                 leagueCount={leagueCount}
@@ -999,49 +970,20 @@ export function TournamentsView({
               </select>
             </label>
             {editHasPreliminary && (
-              <label>
-                <span>予選リーグ数</span>
-                <select
-                  value={editLeagueCount}
-                  disabled={editTournamentFormat === "league-only"}
-                  onChange={(event) => changeEditLeagueCount(Number(event.target.value) as PreliminaryLeagueCount)}
-                >
-                  {LEAGUE_COUNT_OPTIONS.map((value) => (
-                    <option
-                      value={value}
-                      key={value}
-                      disabled={!editAvailableLeagueCounts.includes(value)}
-                    >
-                      {value}リーグ
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <TournamentPreliminaryControls
+                leagueCount={editLeagueCount}
+                availableLeagueCounts={editAvailableLeagueCounts}
+                leagueSizes={editLeagueSizes}
+                matchCountsByLeagueSize={editMatchCountsByLeagueSize}
+                matchCount={editMatchCount}
+                leagueCountDisabled={editTournamentFormat === "league-only"}
+                onLeagueCountChange={changeEditLeagueCount}
+                onMatchCountChange={(sizeKey, nextCount) => {
+                  setEditMatchCountsByLeagueSize((current) => ({ ...current, [sizeKey]: nextCount }));
+                  setEditMatchCount(nextCount);
+                }}
+              />
             )}
-            {editHasPreliminary && editLeagueSizes.map((leagueSize) => {
-              const options = availablePreliminaryMatchCountsForLeagueSize(leagueSize);
-              const sizeKey = preliminaryLeagueSizeKey(leagueSize);
-              const selectedCount = matchCountForSize(editMatchCountsByLeagueSize, leagueSize, editMatchCount);
-              return (
-                <label key={sizeKey}>
-                  <span>{leagueSize}人リーグ：1人あたり予選試合数</span>
-                  <select
-                    value={selectedCount}
-                    disabled={!options.length}
-                    onChange={(event) => {
-                      const nextCount = Number(event.target.value);
-                      setEditMatchCountsByLeagueSize((current) => ({ ...current, [sizeKey]: nextCount }));
-                      setEditMatchCount(nextCount);
-                    }}
-                  >
-                    {!options.length && <option value={0}>選択不可</option>}
-                    {options.map((value) => (
-                      <option value={value} key={value}>{value}試合</option>
-                    ))}
-                  </select>
-                </label>
-              );
-            })}
             {editHasPreliminary && editHasFinalTournament && (
               <TournamentFinalsControls
                 leagueCount={editLeagueCount}
