@@ -36,7 +36,7 @@ import {
   createEmptyGroupAssignments,
 } from "./blankTournamentTemplate";
 import type { TournamentEditorMode, TournamentManagersUpdateInput, TournamentUpdateInput } from "./types";
-import { listAdminUsers, type AdminUserSummary } from "@workspace/lib/firebase/adminUsers";
+import { useTournamentManagers } from "./useTournamentManagers";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import {
   LEAGUE_COUNT_OPTIONS,
@@ -103,10 +103,7 @@ export function TournamentsView({
   const [error, setError] = useState("");
 
   const [editTournamentId, setEditTournamentId] = useState("");
-  const [adminUsers, setAdminUsers] = useState<AdminUserSummary[]>([]);
-  const [adminUsersError, setAdminUsersError] = useState("");
-  const [editOwnerUid, setEditOwnerUid] = useState("");
-  const [editManagerUids, setEditManagerUids] = useState<string[]>([]);
+  const managers = useTournamentManagers(isSuperAdmin, onUpdateManagers, setError);
   const [editName, setEditName] = useState("");
   const [editHeldOn, setEditHeldOn] = useState("");
   const [editParticipantIds, setEditParticipantIds] = useState<string[]>([]);
@@ -124,29 +121,6 @@ export function TournamentsView({
   const [editCollectBeyData, setEditCollectBeyData] = useState(true);
   const [editGrantsNextPlacementRatingProtection, setEditGrantsNextPlacementRatingProtection] = useState(false);
   const [editPlacements, setEditPlacements] = useState<string[]>(["", "", "", ""]);
-
-  /** 管理者一覧は本人のスーパー管理者権限をFirestore Rulesで確認して取得します。 */
-  useEffect(() => {
-    if (!isSuperAdmin || !onUpdateManagers) {
-      return;
-    }
-    let cancelled = false;
-    void listAdminUsers().then((users) => {
-      if (!cancelled) {
-        setAdminUsers(users);
-        setAdminUsersError("");
-      }
-    }).catch((caughtError: unknown) => {
-      if (!cancelled) {
-        setAdminUsersError(caughtError instanceof Error
-          ? caughtError.message
-          : "管理者アカウントを読み込めませんでした。");
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [isSuperAdmin, onUpdateManagers]);
 
   const activePlayers = useMemo(() => {
     return players.filter((player) => player["is-active"]);
@@ -219,8 +193,7 @@ export function TournamentsView({
 
   function applyEditBundle(target: TournamentBundle) {
     setEditTournamentId(target.tournament["tournament-id"]);
-    setEditOwnerUid(target.tournament["owner-uid"] || target.tournament["created-by-uid"] || "");
-    setEditManagerUids(target.tournament["manager-uids"] ?? []);
+    managers.resetManagers(target.tournament);
     setEditName(target.tournament["tournament-name"]);
     setEditHeldOn(target.tournament["held-on"]);
     setEditParticipantIds([...target.tournament["participant-ids"]]);
@@ -563,32 +536,6 @@ export function TournamentsView({
       editLeagueCount,
     ));
     setError("");
-  }
-
-  /** 大会の進行情報を変更せず、担当管理者の割り当てだけを更新します。 */
-  async function handleUpdateManagers(): Promise<void> {
-    if (!editBundle || !isSuperAdmin || !onUpdateManagers) {
-      return;
-    }
-    setError("");
-    const activeUids = new Set(adminUsers.filter((user) => user.enabled).map((user) => user.uid));
-    const isValidOwner = activeUids.has(editOwnerUid);
-    const hasInvalidCoManager = editManagerUids.some((uid) => !activeUids.has(uid));
-    if (!isValidOwner || hasInvalidCoManager) {
-      setError("主担当・共同管理者は有効な管理者アカウントから選択してください。");
-      return;
-    }
-    try {
-      await onUpdateManagers({
-        "tournament-id": editBundle.tournament["tournament-id"],
-        "owner-uid": editOwnerUid,
-        "manager-uids": editManagerUids.filter((uid) => uid !== editOwnerUid),
-      });
-    } catch (caughtError) {
-      setError(caughtError instanceof Error
-        ? caughtError.message
-        : "大会の管理者を変更できませんでした。");
-    }
   }
 
   async function handleUpdate(event: FormEvent<HTMLFormElement>) {
@@ -1103,21 +1050,14 @@ export function TournamentsView({
           {isSuperAdmin && onUpdateManagers && (
             <TournamentManagersPanel
               createdByUid={editBundle.tournament["created-by-uid"]}
-              adminUsers={adminUsers}
-              adminUsersError={adminUsersError}
-              editOwnerUid={editOwnerUid}
-              editManagerUids={editManagerUids}
+              adminUsers={managers.adminUsers}
+              adminUsersError={managers.adminUsersError}
+              editOwnerUid={managers.editOwnerUid}
+              editManagerUids={managers.editManagerUids}
               isBusy={isBusy}
-              onOwnerChange={(uid) => {
-                setEditOwnerUid(uid);
-                setEditManagerUids((current) => current.filter((managerUid) => managerUid !== uid));
-              }}
-              onManagerChange={(uid, checked) => {
-                setEditManagerUids((current) => checked
-                  ? [...current, uid]
-                  : current.filter((managerUid) => managerUid !== uid));
-              }}
-              onSave={handleUpdateManagers}
+              onOwnerChange={managers.changeOwner}
+              onManagerChange={managers.changeManager}
+              onSave={() => managers.saveManagers(editBundle.tournament["tournament-id"])}
             />
           )}
           <div className="form-grid">
