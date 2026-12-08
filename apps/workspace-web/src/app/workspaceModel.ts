@@ -1,6 +1,5 @@
 import { PRELIMINARY_ROUND } from "@shared/constants";
-import { currentTimestamp } from "@shared/date";
-import type { MatchRecord, PlayerRecord, ScheduledMatch, TournamentRecord } from "@shared/types";
+import type { MatchRecord, PlayerRecord, TournamentRecord } from "@shared/types";
 import { buildPreliminarySchedule } from "@core/index";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 
@@ -10,40 +9,6 @@ export const EMPTY_DATA: WorkspaceData = {
   notices: [],
   "rating-state": null,
 };
-
-export function finalMatchKey(match: Pick<MatchRecord | ScheduledMatch,
-  "round-name" | "player-1-management-id" | "player-2-management-id"
->): string {
-  const playerIds = [
-    match["player-1-management-id"],
-    match["player-2-management-id"],
-  ].sort();
-  return `${match["round-name"]}:${playerIds.join(":")}`;
-}
-
-export function createPendingFinalMatch(
-  scheduledMatch: ScheduledMatch,
-  matches: MatchRecord[],
-): MatchRecord {
-  const timestamp = currentTimestamp();
-  const lastOrder = matches.reduce((largestOrder, match) => {
-    return Math.max(largestOrder, match["match-order"]);
-  }, 0);
-  return {
-    "match-id": `match-${crypto.randomUUID()}`,
-    "player-1-management-id": scheduledMatch["player-1-management-id"],
-    "player-2-management-id": scheduledMatch["player-2-management-id"],
-    "player-1-score": null,
-    "player-2-score": null,
-    "round-name": scheduledMatch["round-name"],
-    "group-name": "",
-    "is-forfeit": false,
-    "match-order": lastOrder + 1,
-    status: "pending",
-    "created-at": timestamp,
-    "updated-at": timestamp,
-  };
-}
 
 export function replaceTournamentBundle(
   data: WorkspaceData,

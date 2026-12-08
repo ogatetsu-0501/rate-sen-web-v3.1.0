@@ -18,7 +18,6 @@ import type {
 import {
   buildPublicRatingStateData,
   derivePlacements,
-  nextFinalsMatch,
 } from "@core/index";
 import type { NoticeDraftInput } from "@workspace/features/notices/types";
 import type { TournamentManagersUpdateInput, TournamentUpdateInput } from "@workspace/features/tournaments/types";
@@ -28,6 +27,7 @@ import {
   loadCommittedPlayers,
 } from "@workspace/lib/firebase";
 import { readWorkspaceConnection } from "./workspaceConnection";
+import { ensureNextFinalMatch } from "@workspace/features/matches/finalsProgression";
 import { useWorkspaceRatingFallback } from "@workspace/features/rating/useWorkspaceRatingFallback";
 import { loadStaticPublicationStatus, loadStaticRatingHistory, loadStaticTournamentCalculation,
   commitStaticTournament, publishStaticMaster, reconcileStaticPublication, reserveStaticDraft,
@@ -78,10 +78,8 @@ import type {
 
 import {
   EMPTY_DATA,
-  createPendingFinalMatch,
   createPreliminaryMatches,
   dirtyPlayerIds,
-  finalMatchKey,
   mergeCommittedAuthFields,
   participantKey,
   placementIdsForParticipants,
@@ -1008,20 +1006,6 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }, bundle.tournament["finalized-at"]
       ? "大会を削除し、全確定大会のレートを再計算しました。"
       : "未確定大会を削除しました。");
-  }
-
-  function ensureNextFinalMatch(bundle: TournamentBundle): TournamentBundle {
-    const nextMatch = nextFinalsMatch(bundle.tournament, bundle.matches);
-    if (!nextMatch) {
-      return bundle;
-    }
-    const nextMatchKey = finalMatchKey(nextMatch);
-    const hasExistingMatch = bundle.matches.some((match) => finalMatchKey(match) === nextMatchKey);
-    if (hasExistingMatch) {
-      return bundle;
-    }
-    const pendingMatch = createPendingFinalMatch(nextMatch, bundle.matches);
-    return { ...bundle, matches: [...bundle.matches, pendingMatch] };
   }
 
   async function handleSaveMatch(tournamentId: string, match: MatchRecord) {
