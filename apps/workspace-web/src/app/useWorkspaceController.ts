@@ -26,6 +26,8 @@ import {
 import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import { loadWorkspaceRefreshSnapshot } from "./loadWorkspaceRefreshSnapshot";
 import { rebaseWorkspaceDraft } from "@workspace/features/workspace-drafts/rebaseWorkspaceDraft";
+import { assertSelectedDraft } from "@workspace/features/workspace-drafts/selectedDraft";
+import { restoreSelectedMasterDraft } from "@workspace/features/workspace-drafts/restoreSelectedMasterDraft";
 import { applyWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad";
 import { recoverWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/recoverWorkspaceDraftOnLoad";
 import { ensureNextFinalMatch } from "@workspace/features/matches/finalsProgression";
@@ -65,7 +67,7 @@ import { loadWorkspaceDraft, saveWorkspaceDraft } from "@workspace/lib/workspace
 import { loadTournamentDraft, loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
 import { publishWorkspaceMaster } from "@workspace/features/publish/publishWorkspaceMaster";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
-import { loadActiveWorkspaceDraft, deleteMatchingWorkspaceDraft, loadMasterDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
+import { loadActiveWorkspaceDraft, deleteMatchingWorkspaceDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
 import { draftTargetKey, draftPlayerRecord, playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
 import type { ActiveWorkspaceDraft, MasterDraftCollection, MasterDraftValue, PublishedDraftBase, DraftCollection } from "@workspace/features/workspace-drafts/types";
 import type {
@@ -358,52 +360,21 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     if (!isStaticWorkspace) throw new Error("Cloudflare版専用の一時保存です。");
     if (kind !== "player-drafts") assertCanManageGlobal();
     await runBusy(async () => {
-      const { document, value } = await loadMasterDraft(access.uid, kind, summary.id);
-      const isCurrent = document["draft-token"] === summary.token;
-      if (!isCurrent) throw new Error("別端末で一時保存が更新されました。一覧を再取得してください。");
-      const isMatchingBase = document["base-revision"] === (data["cloudflare-preview-revision"] ?? 0);
-      if (!isMatchingBase) throw new Error("公開リビジョンの異なる一時保存です。最新公開情報との照合が必要です。");
-      if (value.kind === "player") {
-        const latestPlayers = await loadConfirmedPlayers(document["base-revision"]);
-        await assertConfirmedRevision(document["base-revision"]);
-        const committed = latestPlayers.find(player => player["management-id"] === summary.id);
-        const local = data.players.find(player => player["management-id"] === summary.id);
-        const localCommitted = committedPlayers.find(player => player["management-id"] === summary.id);
-        const baseKey = value["base-player-key"];
-        const isMatchingPlayer = playerDraftBaseKey(committed) === baseKey && playerDraftBaseKey(localCommitted) === baseKey;
-        if (!isMatchingPlayer) throw new Error("確定選手情報が変更されています。再読込して最新情報を確認してください。");
-        const targets = [committed, local, value.player];
-        const hasForbiddenPlayer = targets.some(player => !!player && !canEditPlayer(access, player));
-        if (hasForbiddenPlayer) throw new Error("この選手の編集権限がありません。");
-        const hasProtectedDeletion = !value.player && (protectedPlayerIds.has(summary.id) || !!committed?.["firebase-uid"] || !!local?.["firebase-uid"]);
-        if (hasProtectedDeletion) throw new Error("参加履歴またはログイン登録がある選手は削除できません。");
-        const players = data.players.filter(player => player["management-id"] !== summary.id);
-        if (value.player) {
-          const restored = draftPlayerRecord(value.player);
-          // 認証UIDと所有者は確定マスターを信頼します。
-          restored["firebase-uid"] = committed?.["firebase-uid"] ?? "";
-          if (committed) {
-            if (committed["created-by-uid"]) restored["created-by-uid"] = committed["created-by-uid"];
-            else delete restored["created-by-uid"];
-          } else {
-            restored["created-by-uid"] = access.uid;
-          }
-          players.push(restored);
-        }
-        players.sort((left, right) => left["management-id"].localeCompare(right["management-id"]));
-        setData(await recalculateWorkspaceInWorker({ ...data, players }));
+      const restored = await restoreSelectedMasterDraft({
+        access, kind, summary, data, committedPlayers, protectedPlayerIds, usedPartIds,
+        loadConfirmedPlayers, assertConfirmedRevision,
+      });
+      if (restored.kind === "player") {
+        setData(restored.data);
         // 復元した選手には以前のセッションのパスワードを引き継ぎません。
         setPendingCredentials(current => current.filter(credential => credential["player-id"] !== summary.id));
-      } else if (value.kind === "parts") {
-        const restoredIds = new Set(value.parts.parts.map(part => part["part-id"]));
-        const hasMissingUsedPart = [...usedPartIds].some(id => !restoredIds.has(id));
-        if (hasMissingUsedPart) throw new Error("使用済みパーツが不足しています。現在のマスターを確認してください。");
-        setPartsData(savePartsDraft(value.parts, value.parts["updated-at"]));
+      } else if (restored.kind === "parts") {
+        setPartsData(savePartsDraft(restored.parts, restored.parts["updated-at"]));
         setPartsDirty(true);
       } else {
         setData(current => {
           const notices = current.notices.filter(notice => notice["notice-id"] !== summary.id);
-          if (value.notice) notices.push(value.notice);
+          if (restored.notice) notices.push(restored.notice);
           return { ...current, notices: sortNotices(notices) };
         });
       }
@@ -597,10 +568,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     await runBusy(async () => {
       const item = await loadTournamentDraft(access.uid, summary.id);
       const baseRevision = data["cloudflare-preview-revision"] ?? 0;
-      const isCurrentDraft = item.document["draft-token"] === summary.token;
-      if (!isCurrentDraft) throw new Error("別端末で一時保存が更新されました。一覧を再取得してください。");
-      const isMatchingBase = item.document["base-revision"] === baseRevision;
-      if (!isMatchingBase) throw new Error("公開リビジョンの異なる一時保存です。最新公開情報との照合が必要です。");
+      assertSelectedDraft(item.document, summary, baseRevision);
       const tournament = item.bundle.tournament;
       const existing = data.tournaments.find(bundle => bundle.tournament["tournament-id"] === summary.id);
       assertCanEditTournament(tournament);
