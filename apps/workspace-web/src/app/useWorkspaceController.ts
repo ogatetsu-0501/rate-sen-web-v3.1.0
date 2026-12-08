@@ -29,6 +29,7 @@ import {
 import { readWorkspaceConnection } from "./workspaceConnection";
 import { loadWorkspaceRefreshSnapshot } from "./loadWorkspaceRefreshSnapshot";
 import { rebaseWorkspaceDraft } from "@workspace/features/workspace-drafts/rebaseWorkspaceDraft";
+import { applyWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad";
 import { recoverWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/recoverWorkspaceDraftOnLoad";
 import { ensureNextFinalMatch } from "@workspace/features/matches/finalsProgression";
 import { useWorkspaceRatingFallback } from "@workspace/features/rating/useWorkspaceRatingFallback";
@@ -215,51 +216,23 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       setActiveDraft(serverDraft);
       setDraftTokens({});
       setMasterDraftTokens({});
-      if (serverDraft?.["draft-kind"] === "tournament-drafts") {
-        const id = serverDraft["target-id"];
-        const item = parseTournamentDraft(serverDraft.document, id);
-        const existing = loadedData.tournaments.find(bundle => bundle.tournament["tournament-id"] === id);
-        const canRestore = canEditTournament(access, item.bundle.tournament)
-          && (!existing || canEditTournament(access, existing.tournament));
-        if (!canRestore) throw new Error("一時保存した大会の編集権限がありません。");
-        if (item.document["base-revision"] !== (loadedData["cloudflare-preview-revision"] ?? 0)) {
-          throw new Error("一時保存の公開基準が変更されています。下書きは保持しています。");
+      if (serverDraft) {
+        const restored = await applyWorkspaceDraftOnLoad({
+          access, serverDraft, committed, loadedData, loadedParts,
+          replaceTournamentBundle, recalculateWorkspaceInWorker,
+        });
+        loadedData = restored.data;
+        loadedParts = restored.parts;
+        const navigation = restored.navigation;
+        if (navigation) {
+          if (navigation.page === "matches") {
+            setDraftTokens({ [navigation.id]: navigation.token });
+            setSelectedTournamentId(navigation.id);
+          } else {
+            setMasterDraftTokens({ [navigation.key]: navigation.token });
+          }
+          setCurrentPage(navigation.page);
         }
-        loadedData = await recalculateWorkspaceInWorker(existing
-          ? replaceTournamentBundle(loadedData, item.bundle)
-          : { ...loadedData, tournaments: [item.bundle, ...loadedData.tournaments] });
-        setDraftTokens({ [id]: item.document["draft-token"] });
-        setSelectedTournamentId(id);
-        setCurrentPage("matches");
-      }
-      if (serverDraft && serverDraft["draft-kind"] !== "tournament-drafts") {
-        const kind = serverDraft["draft-kind"];
-        const id = serverDraft["target-id"];
-        const { document, value } = parseMasterDraft(serverDraft.document, id, kind);
-        if (document["base-revision"] !== (loadedData["cloudflare-preview-revision"] ?? 0)) {
-          throw new Error("一時保存の公開基準が変更されています。下書きは保持しています。");
-        }
-        if (kind !== "player-drafts" && !canManageGlobalData(access)) throw new Error("編集権限がありません。");
-        if (value.kind === "player") {
-          const original = committed.find(player => player["management-id"] === id);
-          const isCommittedDraft = !!serverDraft["commit-started"] && !!value.player
-            && playerDraftBaseKey(original) === playerDraftBaseKey(value.player);
-          if (!isCommittedDraft && playerDraftBaseKey(original) !== value["base-player-key"]) throw new Error("確定選手情報が変更されています。");
-          if ([original, value.player].some(player => !!player && !canEditPlayer(access, player))) throw new Error("選手の編集権限がありません。");
-          const players = loadedData.players.filter(player => player["management-id"] !== id);
-          if (value.player) players.push(draftPlayerRecord(value.player));
-          else if (original?.["firebase-uid"] || loadedData.tournaments.some(bundle => bundle.matches.some(match => Object.values(match).includes(id)))) throw new Error("使用済み選手は削除できません。");
-          players.sort((left, right) => left["management-id"].localeCompare(right["management-id"]));
-          loadedData = await recalculateWorkspaceInWorker({ ...loadedData, players });
-        } else if (value.kind === "parts") {
-          loadedParts = value.parts;
-        } else {
-          const notices = loadedData.notices.filter(notice => notice["notice-id"] !== id);
-          if (value.notice) notices.push(value.notice);
-          loadedData = { ...loadedData, notices: sortNotices(notices) };
-        }
-        setMasterDraftTokens({ [`${kind}:${id}`]: document["draft-token"] });
-        setCurrentPage(value.kind === "player" ? "players" : value.kind === "parts" ? "parts" : "notices");
       }
       if (isStaticWorkspace) {
         if (serverDraft?.["draft-kind"] === "parts-drafts") savePartsDraft(loadedParts, loadedParts["updated-at"]);
