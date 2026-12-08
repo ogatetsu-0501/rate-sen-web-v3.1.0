@@ -31,6 +31,7 @@ export function GroupAssignmentEditor({
   onAssign,
   keyPrefix = "group",
 }: GroupAssignmentEditorProps) {
+  const assignedIds = new Set(assignedPlayerIds);
   const playersById = new Map(players.map((player) => [player["management-id"], player]));
 
   return (
@@ -60,7 +61,7 @@ export function GroupAssignmentEditor({
                     {participantIds.map((playerId) => (
                       <option
                         value={playerId}
-                        disabled={assignedPlayerIds.includes(playerId) && assignedPlayerId !== playerId}
+                        disabled={assignedIds.has(playerId) && assignedPlayerId !== playerId}
                         key={playerId}
                       >
                         {playersById.get(playerId)?.["player-name"] ?? playerId}
