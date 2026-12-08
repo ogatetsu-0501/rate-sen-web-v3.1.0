@@ -182,7 +182,11 @@ async function verifyMenuKeyboard({ evaluate, send }) {
   assert.equal(isReady, true, "Menu trigger must be focusable and identify its overlay.");
   async function press(key, windowsVirtualKeyCode) {
     const parameters = { key, code: key, windowsVirtualKeyCode };
-    await send("Input.dispatchKeyEvent", { ...parameters, type: "keyDown" });
+    // Enter's carriage return lets Chrome run the native button activation.
+    const text = key === "Enter" ? "\r" : "";
+    await send("Input.dispatchKeyEvent", {
+      ...parameters, type: text ? "keyDown" : "rawKeyDown", text, unmodifiedText: text,
+    });
     await send("Input.dispatchKeyEvent", { ...parameters, type: "keyUp" });
   }
   await press("Enter", 13);
