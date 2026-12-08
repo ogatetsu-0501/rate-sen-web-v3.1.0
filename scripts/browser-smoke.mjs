@@ -201,10 +201,23 @@ async function verifyMenuKeyboard({ evaluate, send }) {
   })()`), 3000), "Escape must close the menu and return focus to its trigger.");
 }
 
+async function verifyHomeRoundRobinColors({ evaluate }) {
+  const colors = await evaluate(`(() => {
+    const disabled = document.querySelector(".home-round-robin-preview td.home-round-robin-preview__disabled");
+    const normal = document.querySelector(".home-round-robin-preview td:not(.home-round-robin-preview__disabled)");
+    return [
+      disabled ? getComputedStyle(disabled).backgroundColor : null,
+      normal ? getComputedStyle(normal).backgroundColor : null,
+    ];
+  })()`);
+  assert.deepEqual(colors, ["rgb(23, 23, 23)", "rgb(11, 11, 11)"], "Round-robin sample must distinguish disabled and normal cells.");
+}
+
 const sites = [];
 try {
   const publicSite = await startSite("public");
   sites.push(publicSite.server);
+  await readBrowserDom(publicSite.origin + "/", "home-round-robin-preview__disabled", { verify: verifyHomeRoundRobinColors });
   const ranking = await readBrowserDom(publicSite.origin + "/#ranking", syntheticPlayer, { verify: verifyMenuKeyboard });
   assert.ok(ranking.includes('id="ranking-title"'), "The production build must render the ranking route.");
   assert.ok(ranking.includes(syntheticPlayer), "The ranking must render a player from the local fixture.");

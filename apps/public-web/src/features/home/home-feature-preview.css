@@ -236,9 +236,9 @@
   background: #0b0b0b;
 }
 
-.home-round-robin-preview__disabled {
+.home-round-robin-preview td.home-round-robin-preview__disabled {
   color: #777;
-  background: #171717 !important;
+  background: #171717;
 }
 
 .home-round-robin-preview__disabled svg {
