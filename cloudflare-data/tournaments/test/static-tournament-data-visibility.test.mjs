@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { buildStaticTournamentAsset, buildTournamentIndexEntry } from "../../packages/shared/src/tournament-asset.mjs";
-import { acceptPreparedTournamentAsset } from "../storage/build-public-files.mjs";
+import { buildStaticTournamentAsset, buildTournamentIndexEntry } from "../../../packages/shared/src/tournament-asset.mjs";
+import { acceptPreparedTournamentAsset } from "../../storage/build-public-files.mjs";
 
-const fixture = JSON.parse(await readFile(new URL("../fixtures/sample-snapshot.json", import.meta.url), "utf8"));
+const fixture = JSON.parse(await readFile(new URL("../../fixtures/sample-snapshot.json", import.meta.url), "utf8"));
 const fixtureKey = Buffer.alloc(32, 7);
 const keys = { "active-key-id": "fixture-general", keys: { "fixture-general": fixtureKey.toString("base64") } };
 const adminFields = ["created-by-uid", "owner-uid", "manager-uids", "grants-next-placement-rating-protection"];
