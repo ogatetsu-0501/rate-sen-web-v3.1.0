@@ -48,7 +48,7 @@ Node.js 22.13以上、Rules検証にはJava 21が必要です。画面を起動�
 
 ## 品質検証
 
-`npm test` はVitest、Cloudflare Nodeテスト、運用スクリプトテストを実行します。 `npm run test:all` はローカルFirestore EmulatorのRules検証も実行します。静的解析とカバレッジは [PRODUCT_QUALITY_BASELINE.md](docs/PRODUCT_QUALITY_BASELINE.md) を参照してください。
+`npm test` はVitest、Cloudflare Nodeテスト、運用スクリプトテストを実行します。 `npm run test:all` はローカルFirestore EmulatorのRules検証も実行します。個別テスト・ビルド・静的検査の一覧は [npmコマンド早見表](docs/NPM_COMMANDS.md)、検証方針は [PRODUCT_QUALITY_BASELINE.md](docs/PRODUCT_QUALITY_BASELINE.md) を参照してください。
 
 ## 配備・データ保全
 

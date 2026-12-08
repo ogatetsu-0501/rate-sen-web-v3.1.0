@@ -4,4 +4,4 @@ Browser smoke は本番向けのビルドを、ネット接続先と資格情報
 
 CIは[GitHub ActionsのUbuntu 24.04イメージのChrome](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md)を利用し、プロダクション依存は追加しない。公開JSONはローカルのテスト用サーバーから返し、ブラウザは外部ホストを名前解決しない。CIに本番資格情報を設定しない。
 
-ローカルの再現には `.github/workflows/browser-smoke.yml` と同じ合成環境変数で `npm run build` を実行し、Chromeをインストールした状態で `node scripts/browser-smoke.mjs` を実行する。Chromeの実行ファイルは `CHROME_BIN` で上書きできる。出力先の `dist/` はテスト用で、本番配備には使用しない。
+ローカルの再現には `.github/workflows/browser-smoke.yml` と同じ合成環境変数で `npm run build` を実行し、Chromeをインストールした状態で `npm run test:browser` を実行する。Chromeの実行ファイルは `CHROME_BIN` で上書きできる。出力先の `dist/` はテスト用で、本番配備には使用しない。

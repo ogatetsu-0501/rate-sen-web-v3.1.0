@@ -37,4 +37,4 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: google-chrome --version
-      - run: node scripts/browser-smoke.mjs
+      - run: npm run test:browser
