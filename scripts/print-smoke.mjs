@@ -47,7 +47,12 @@ async function buildFixtureMarkup() {
       assert.equal(sheets.length, scenario.leagues);
       for (const sheet of sheets) {
         assert.equal(sheet.playerIds.length, scenario.participants / scenario.leagues);
-        assert.equal(sheet.matches.length, scenario.pairs);
+        const groupMatches = sheet.matches.filter(match => match["group-name"] === sheet.groupName);
+        assert.equal(groupMatches.length, scenario.pairs);
+        const uniquePairs = new Set(groupMatches.map(match => [
+          match["player-1-management-id"], match["player-2-management-id"],
+        ].sort().join(":")));
+        assert.equal(uniquePairs.size, scenario.pairs);
       }
       const panel = renderToStaticMarkup(createElement(BlankLeagueTemplatePanel, {
         blankLeagueTemplates: sheets, hasValidMatchCounts: true,
