@@ -25,7 +25,7 @@ import {
   ensurePrivateDataKeyDocument,
   loadCommittedPlayers,
 } from "@workspace/lib/firebase";
-import { readWorkspaceConnection } from "./workspaceConnection";
+import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import { loadWorkspaceRefreshSnapshot } from "./loadWorkspaceRefreshSnapshot";
 import { rebaseWorkspaceDraft } from "@workspace/features/workspace-drafts/rebaseWorkspaceDraft";
 import { applyWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad";

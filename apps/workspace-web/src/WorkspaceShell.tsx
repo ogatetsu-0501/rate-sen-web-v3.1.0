@@ -8,7 +8,7 @@ import { workspaceDraftControls } from "@workspace/features/workspace-navigation
 import { TournamentDraftPicker } from "@workspace/features/tournament-drafts/TournamentDraftPicker";
 import { signOutWorkspace } from "@workspace/lib/firebase";
 import { useWorkspaceController } from "@workspace/app/useWorkspaceController";
-import { readWorkspaceConnection } from "@workspace/app/workspaceConnection";
+import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import { WorkspaceScreens } from "@workspace/app/WorkspaceScreens";
 
 interface WorkspaceShellProps {

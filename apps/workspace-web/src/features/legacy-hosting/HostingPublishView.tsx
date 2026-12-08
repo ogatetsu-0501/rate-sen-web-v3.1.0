@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { readWorkspaceConnection } from "@workspace/app/workspaceConnection";
+import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import type { HostingPublishViewProps } from "./types";
 
 /** 旧Hosting互換モードでのみ表示する公開画面です。 */

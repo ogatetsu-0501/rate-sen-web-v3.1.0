@@ -1,4 +1,4 @@
-import { readWorkspaceConnection } from "@workspace/app/workspaceConnection";
+import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import { toArrayBuffer } from "@shared/crypto";
 import type { StaticDataFiles } from "@shared/types";
 

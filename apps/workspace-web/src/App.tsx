@@ -2,7 +2,7 @@ import { AuthGate } from "@workspace/features/auth/AuthGate";
 import { isWorkspaceEntryPath } from "@workspace/lib/path";
 import { WorkspaceShell } from "./WorkspaceShell";
 import { ParallelPreview } from "@workspace/features/parallel-preview/ParallelPreview";
-import { readWorkspaceConnection } from "@workspace/app/workspaceConnection";
+import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 
 function NotFound() {
   return (
