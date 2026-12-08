@@ -30,7 +30,7 @@ import { assertSelectedDraft } from "@workspace/features/workspace-drafts/select
 import { restoreSelectedMasterDraft } from "@workspace/features/workspace-drafts/restoreSelectedMasterDraft";
 import { applyWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad";
 import { recoverWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/recoverWorkspaceDraftOnLoad";
-import { ensureNextFinalMatch } from "@workspace/features/matches/finalsProgression";
+import { assertTournamentManagerSelection, buildOwnedTournamentDraft, buildTournamentBeyEdit, buildTournamentManagersEdit } from "@workspace/features/tournaments/workspaceTournamentChanges";
 import { applyWorkspaceMatchResult, finalizeWorkspacePreliminary, finalizeWorkspaceTournament } from "@workspace/features/matches/workspaceMatchChanges";
 import { useWorkspaceRatingFallback } from "@workspace/features/rating/useWorkspaceRatingFallback";
 import { loadStaticPublicationStatus, loadStaticRatingHistory, loadStaticPlayers } from "@workspace/features/publish/staticPublicationClient";
@@ -542,20 +542,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
   async function handleCreateTournament(bundle: TournamentBundle) {
     if (isStaticWorkspace && activeDraft) throw new Error("一時保存を確定または破棄してください。");
-    const ownedBundle: TournamentBundle = {
-      tournament: {
-        ...bundle.tournament,
-        "created-by-uid": access.uid,
-        "owner-uid": access.uid,
-        "manager-uids": [],
-      },
-      matches: bundle.matches,
-    };
     await runBusy(async () => {
-      const tournamentFormat = ownedBundle.tournament["tournament-format"] ?? "league-and-tournament";
-      const createdBundle = tournamentFormat === "tournament-only"
-        ? ensureNextFinalMatch(ownedBundle)
-        : ownedBundle;
+      const createdBundle = buildOwnedTournamentDraft(bundle, access.uid);
       setData((currentData) => ({
         ...currentData,
         tournaments: [createdBundle, ...currentData.tournaments],
@@ -577,32 +565,13 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     if (!existing) {
       throw new Error("対象の大会が見つかりません。");
     }
-    const isValidOwner = !!input["owner-uid"];
-    const hasDuplicateManagers = new Set(input["manager-uids"]).size !== input["manager-uids"].length;
-    const includesOwner = input["manager-uids"].includes(input["owner-uid"]);
-    if (!isValidOwner || hasDuplicateManagers || includesOwner) {
-      throw new Error("主担当と共同管理者の指定に重複または不正な値があります。");
-    }
+    assertTournamentManagerSelection(input);
 
     await runBusy(async () => {
       const users = await listAdminUsers();
       const enabledUids = new Set(users.filter((user) => user.enabled).map((user) => user.uid));
-      const isValidSelection = enabledUids.has(input["owner-uid"])
-        && input["manager-uids"].every((uid) => enabledUids.has(uid));
-      if (!isValidSelection) {
-        throw new Error("有効な管理者アカウントだけを指定してください。");
-      }
-      const updatedTournament: TournamentRecord = {
-        ...existing.tournament,
-        "owner-uid": input["owner-uid"],
-        "manager-uids": [...input["manager-uids"]],
-        "updated-at": currentTimestamp(),
-        revision: existing.tournament.revision + 1,
-      };
-      setData((currentData) => replaceTournamentBundle(currentData, {
-        tournament: updatedTournament,
-        matches: existing.matches,
-      }));
+      const changed = buildTournamentManagersEdit(existing, input, enabledUids, currentTimestamp);
+      setData((currentData) => replaceTournamentBundle(currentData, changed));
     }, "大会の主担当・共同管理者を更新しました。公開済み大会は次回の公開時に反映されます。");
   }
 
@@ -648,16 +617,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         throw new Error("大会が見つかりません。");
       }
       assertCanEditTournament(existingBundle.tournament);
-      const updatedTournament: TournamentRecord = {
-        ...tournament,
-        "created-by-uid": existingBundle.tournament["created-by-uid"],
-        "updated-at": currentTimestamp(),
-        revision: tournament.revision + 1,
-      };
-      setData((currentData) => replaceTournamentBundle(currentData, {
-        tournament: updatedTournament,
-        matches: existingBundle.matches,
-      }));
+      const updated = buildTournamentBeyEdit(existingBundle, tournament, currentTimestamp());
+      setData((currentData) => replaceTournamentBundle(currentData, updated));
     }, tournament["finalized-at"]
       ? "採用ベイを修正しました。レート再計算は不要です。次回公開時に月別JSONへ反映します。"
       : "採用ベイを端末内へ保存しました。");
