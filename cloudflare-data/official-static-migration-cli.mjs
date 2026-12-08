@@ -1,4 +1,4 @@
-import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
+import { printCliJson, runCliMain } from "./operations/cli-runtime.mjs";
 import { readFile, realpath, mkdir, writeFile } from "node:fs/promises";
 import { dirname, basename, resolve, relative, isAbsolute, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";

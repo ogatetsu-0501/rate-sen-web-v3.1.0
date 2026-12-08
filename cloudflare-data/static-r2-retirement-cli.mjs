@@ -1,6 +1,6 @@
-import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operationPaths.mjs";
-import { hasOperationDigest } from "./operations/operationPlanValues.mjs";
-import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
+import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operation-paths.mjs";
+import { hasOperationDigest } from "./operations/operation-plan-values.mjs";
+import { printCliJson, runCliMain } from "./operations/cli-runtime.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
 import { planCodeUpdate, applySignedCodeUpdate, validBase, sameBase, readVersionReceipt,

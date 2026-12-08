@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchPublishedDataResponse } from "../published-data-fetch";
+import { fetchPublishedDataResponse } from "../publishedDataFetch";
 
 afterEach(() => vi.unstubAllGlobals());
 

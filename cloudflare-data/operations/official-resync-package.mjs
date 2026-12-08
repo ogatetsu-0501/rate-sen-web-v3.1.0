@@ -1,4 +1,4 @@
-import { OPERATION_SUFFIXES as OP_PATHS } from "./operationPaths.mjs";
+import { OPERATION_SUFFIXES as OP_PATHS } from "./operation-paths.mjs";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 
 export const OFFICIAL_RESYNC_PATH = OP_PATHS.officialResync;

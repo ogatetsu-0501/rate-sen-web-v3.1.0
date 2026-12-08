@@ -1,4 +1,4 @@
-import { OPERATION_PATHS as OP_PATHS } from "../operations/operationPaths.mjs";
+import { OPERATION_PATHS as OP_PATHS } from "../operations/operation-paths.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { loadAnalysisKeys } from "../battle-analysis/battle-analysis-codec.mjs";
 import { verifyConfirmedStaticAssets } from "../publication/static-asset-verification.mjs";

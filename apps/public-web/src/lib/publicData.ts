@@ -1,4 +1,4 @@
-import { fetchPublishedDataResponse } from "@shared/published-data-fetch";
+import { fetchPublishedDataResponse } from "@shared/publishedDataFetch";
 import type {
   MonthlyTournamentData, MonthlyTournamentEntry, PublicStatisticsData, PublicTournamentAssetV2,
   PublicTournamentIndexData, PublicTournamentIndexEntry,

@@ -1,5 +1,5 @@
-import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operationPaths.mjs";
-import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
+import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operation-paths.mjs";
+import { printCliJson, runCliMain } from "./operations/cli-runtime.mjs";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, basename, relative, resolve, isAbsolute, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";

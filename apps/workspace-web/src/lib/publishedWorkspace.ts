@@ -1,4 +1,4 @@
-import { fetchPublishedDataResponse } from "@shared/published-data-fetch";
+import { fetchPublishedDataResponse } from "@shared/publishedDataFetch";
 import { decryptJson } from "@shared/crypto";
 import { loadStaticEditableTournaments, loadStaticPublicationStatus } from "@workspace/features/publish/staticPublicationClient";
 import type {

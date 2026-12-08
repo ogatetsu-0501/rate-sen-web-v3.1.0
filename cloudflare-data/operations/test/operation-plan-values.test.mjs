@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hasOperationDigest, hasOperationUuid } from "../operationPlanValues.mjs";
+import { hasOperationDigest, hasOperationUuid } from "../operation-plan-values.mjs";
 
 test("operation tokens keep the previous UUID and canonical lowercase digest formats", () => {
   assert.equal(hasOperationUuid("12345678-abcd-ABCD-0000-123456789abc"), true);

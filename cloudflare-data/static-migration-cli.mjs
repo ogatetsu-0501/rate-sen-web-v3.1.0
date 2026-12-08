@@ -1,4 +1,4 @@
-import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
+import { printCliJson, runCliMain } from "./operations/cli-runtime.mjs";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { readFile, writeFile } from "node:fs/promises";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { OPERATIONS_API_ROOT, OPERATION_PATHS, OPERATION_SUFFIXES } from "../operationPaths.mjs";
+import { OPERATIONS_API_ROOT, OPERATION_PATHS, OPERATION_SUFFIXES } from "../operation-paths.mjs";
 
 test("operation CLI suffixes and Worker routes keep the compatible URLs", () => {
   assert.equal(OPERATIONS_API_ROOT, "/api/preview");

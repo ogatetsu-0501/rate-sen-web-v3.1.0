@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { test } from "node:test";
-import { printCliJson, runCliMain } from "../cliRuntime.mjs";
+import { printCliJson, runCliMain } from "../cli-runtime.mjs";
 
 const fixture = resolve("fixture dir", "entry.mjs");
 const moduleUrl = pathToFileURL(fixture).href;

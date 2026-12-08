@@ -1,5 +1,5 @@
-import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
-import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operationPaths.mjs";
+import { printCliJson, runCliMain } from "./operations/cli-runtime.mjs";
+import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operation-paths.mjs";
 import { readFile } from "node:fs/promises";
 import { createHmac } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";

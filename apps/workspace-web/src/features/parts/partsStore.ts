@@ -1,4 +1,4 @@
-import { fetchPublishedDataResponse } from "@shared/published-data-fetch";
+import { fetchPublishedDataResponse } from "@shared/publishedDataFetch";
 import { createInitialPartsData } from "@core/parts";
 import { currentTimestamp } from "@shared/date";
 import type { PartsData } from "@shared/types";

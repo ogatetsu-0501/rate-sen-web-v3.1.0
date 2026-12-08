@@ -1,6 +1,6 @@
-import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
-import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operationPaths.mjs";
-import { hasOperationUuid, hasOperationDigest } from "./operations/operationPlanValues.mjs";
+import { printCliJson, runCliMain } from "./operations/cli-runtime.mjs";
+import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operation-paths.mjs";
+import { hasOperationUuid, hasOperationDigest } from "./operations/operation-plan-values.mjs";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";

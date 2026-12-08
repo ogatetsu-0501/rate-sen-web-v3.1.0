@@ -1,4 +1,4 @@
-import { OPERATION_PATHS as OP_PATHS } from "./operations/operationPaths.mjs";
+import { OPERATION_PATHS as OP_PATHS } from "./operations/operation-paths.mjs";
 import { STATIC_PUBLICATION_ROOT } from "../packages/shared/src/static-publication-paths.mjs";
 import { corsHeaders, respond, authenticate, respondWorkerError } from "./routes/worker-http.mjs";
 import { handlePublicRoutes } from "./routes/public-routes.mjs";
