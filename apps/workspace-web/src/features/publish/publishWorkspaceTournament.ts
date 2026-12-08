@@ -70,8 +70,8 @@ export async function publishWorkspaceTournament({
     // 公開前に最新入力を固定下書きへ保存し、競合時は確定を開始しません。
     const saved = await saveTournamentDraft({
       uid: uid, bundle, baseRevision: revision,
-      baseTargetKey: await currentDraftTargetKey("tournament-drafts", selectedTournamentId, revision),
-      expectedToken: draftTokens[selectedTournamentId], isPublishing: true,
+      baseTargetKey: await currentDraftTargetKey(),
+      expectedToken: draftToken, isPublishing: true,
     });
     publicationLock = { uid: uid, collection: "tournament-drafts", id: selectedTournamentId, expected: saved };
     onDraftToken(saved["draft-token"]);
