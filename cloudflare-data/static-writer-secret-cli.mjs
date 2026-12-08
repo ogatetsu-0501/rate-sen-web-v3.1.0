@@ -1,3 +1,4 @@
+import { hasOperationUuid, hasOperationDigest } from "./operations/operationPlanValues.mjs";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -9,8 +10,6 @@ import { writerSecretUpdateMessage } from "./operations/static-writer-secret-sig
 import { validBase, sameBase, requestVersionUpdate, assertReceipt, readVersionReceipt, verifyVersionUpdate, reconcileVersionUpdate } from "./static-code-cli.mjs";
 
 const CONFIRMATION = "INSTALL_VERIFIED_PLAYER_AUTH_SECRETS";
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const DIGEST = /^[a-f0-9]{64}$/;
 const USAGE = "plan|apply <plan-json> <encrypted-credentials> <encryption-key-file> [INSTALL_VERIFIED_PLAYER_AUTH_SECRETS] | receipt|verify|reconcile <plan-json>";
 
 /** 固定順の照合値だけを保存し、資格情報本体は計画JSONへ保存しません。 */
@@ -21,8 +20,8 @@ function credentialDigest(value) {
 
 function assertPlan(plan) {
   if (plan?.version !== 1 || plan.kind !== "writer-secret" || !validBase(plan)
-    || typeof plan["update-token"] !== "string" || !UUID.test(plan["update-token"])
-    || typeof plan["credential-digest"] !== "string" || !DIGEST.test(plan["credential-digest"])) throw new Error("認証Secret更新計画が不正です。");
+    || typeof plan["update-token"] !== "string" || !hasOperationUuid(plan["update-token"])
+    || typeof plan["credential-digest"] !== "string" || !hasOperationDigest(plan["credential-digest"])) throw new Error("認証Secret更新計画が不正です。");
 }
 
 export async function planWriterSecretUpdate(token, credentials, fetcher = fetch) {

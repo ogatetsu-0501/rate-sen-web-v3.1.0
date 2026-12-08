@@ -1,3 +1,4 @@
+import { hasOperationDigest } from "./operations/operationPlanValues.mjs";
 import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
@@ -14,7 +15,7 @@ export async function readR2RetirementStatus(token, fetcher = fetch) {
   const value = await requestVersionUpdate(token, PATH, undefined, fetcher);
   const bindings = value["r2-bindings"];
   const valid = value.status === "verified" && validBase(value)
-    && /^[a-f0-9]{64}$/.test(value["code-digest"] ?? "") && Array.isArray(bindings)
+    && hasOperationDigest(value["code-digest"] ?? "") && Array.isArray(bindings)
     && (bindings.length === 0 || JSON.stringify(bindings) === JSON.stringify(EXPECTED));
   if (!valid) throw new Error("R2切離し状態が不正です。");
   return value;
@@ -23,7 +24,7 @@ export async function readR2RetirementStatus(token, fetcher = fetch) {
 function assertPlan(plan) {
   const valid = plan?.kind === "r2-retirement" && plan.version === 1 && validBase(plan)
     && /^[a-f0-9-]{36}$/i.test(plan["update-token"] ?? "")
-    && /^[a-f0-9]{64}$/.test(plan["code-digest"] ?? "") && Number.isSafeInteger(plan["code-size"]) && plan["code-size"] > 0;
+    && hasOperationDigest(plan["code-digest"] ?? "") && Number.isSafeInteger(plan["code-size"]) && plan["code-size"] > 0;
   if (!valid) throw new Error("R2切離し計画が不正です。");
 }
 

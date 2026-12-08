@@ -1,3 +1,4 @@
+import { hasOperationUuid, hasOperationDigest } from "./operations/operationPlanValues.mjs";
 import { createHmac, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -9,15 +10,13 @@ import { validBase, sameBase, requestVersionUpdate, assertReceipt, readVersionRe
 
 const PATH = "/static/auth-activation";
 const CONFIRMATION = "ENABLE_VERIFIED_PLAYER_AUTH";
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const DIGEST = /^[a-f0-9]{64}$/;
 const UID = /^[a-zA-Z0-9_-]{1,128}$/;
 const MODE_KEYS = ["writer-uid", "source-digest", "target-digest"];
 
 function validMode(mode) {
   return !!mode && ["migration-pending", "active"].includes(mode.phase) && UID.test(mode["writer-uid"] ?? "")
     && Number.isSafeInteger(mode.revision) && mode.revision >= 1
-    && ["catalog-digest", "source-digest", "target-digest"].every(key => typeof mode[key] === "string" && DIGEST.test(mode[key]));
+    && ["catalog-digest", "source-digest", "target-digest"].every(key => typeof mode[key] === "string" && hasOperationDigest(mode[key]));
 }
 
 export async function inspectLiveAuthActivation(token, fetcher = fetch) {
@@ -39,8 +38,8 @@ export async function assertLivePendingAuth(token, expectedMode, fetcher = fetch
 
 function assertPlan(plan) {
   if (plan?.version !== 1 || plan.kind !== "auth-enable" || !validBase(plan)
-    || !UUID.test(plan["update-token"] ?? "") || !UID.test(plan["writer-uid"] ?? "")
-    || !["source-digest", "target-digest"].every(key => typeof plan[key] === "string" && DIGEST.test(plan[key]))) {
+    || !hasOperationUuid(plan["update-token"] ?? "") || !UID.test(plan["writer-uid"] ?? "")
+    || !["source-digest", "target-digest"].every(key => typeof plan[key] === "string" && hasOperationDigest(plan[key]))) {
     throw new Error("認証有効化計画が不正です。");
   }
 }

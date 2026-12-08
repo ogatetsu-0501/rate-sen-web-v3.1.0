@@ -1,3 +1,4 @@
+import { hasOperationUuid, hasOperationDigest } from "./operations/operationPlanValues.mjs";
 import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { readFile, writeFile, stat } from "node:fs/promises";
@@ -7,8 +8,6 @@ import { MAX_CODE, codeUpdateMessage } from "./operations/static-code-signature.
 export const PREVIEW_ORIGIN = "https://beyrate-data-preview.ogatetsushop.workers.dev";
 const ROOT = PREVIEW_ORIGIN + "/api/preview";
 const CONFIRMATION = "PUBLISH_VERIFIED_CODE";
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const DIGEST = /^[a-f0-9]{64}$/;
 const MAX_BYTES = MAX_CODE / 4 * 3;
 
 function digest(value) {
@@ -16,8 +15,8 @@ function digest(value) {
 }
 
 function validActive(active) {
-  return typeof active?.versionId === "string" && UUID.test(active.versionId)
-    && typeof active?.deploymentId === "string" && UUID.test(active.deploymentId);
+  return typeof active?.versionId === "string" && hasOperationUuid(active.versionId)
+    && typeof active?.deploymentId === "string" && hasOperationUuid(active.deploymentId);
 }
 
 function sameActive(a, b) {
@@ -26,7 +25,7 @@ function sameActive(a, b) {
 
 export function validBase(base) {
   return Number.isSafeInteger(base?.["expected-revision"]) && base["expected-revision"] >= 1
-    && validActive(base["expected-active"]) && typeof base["catalog-digest"] === "string" && DIGEST.test(base["catalog-digest"]);
+    && validActive(base["expected-active"]) && typeof base["catalog-digest"] === "string" && hasOperationDigest(base["catalog-digest"]);
 }
 
 export function sameBase(a, b) {
@@ -58,8 +57,8 @@ export async function planCodeUpdate(token, bundle, fetcher = fetch) {
 }
 
 function assertPlan(plan) {
-  const valid = plan?.version === 1 && validBase(plan) && typeof plan["update-token"] === "string" && UUID.test(plan["update-token"])
-    && typeof plan["code-digest"] === "string" && DIGEST.test(plan["code-digest"])
+  const valid = plan?.version === 1 && validBase(plan) && typeof plan["update-token"] === "string" && hasOperationUuid(plan["update-token"])
+    && typeof plan["code-digest"] === "string" && hasOperationDigest(plan["code-digest"])
     && Number.isSafeInteger(plan["code-size"]) && plan["code-size"] > 0 && plan["code-size"] <= MAX_BYTES;
   if (!valid) throw new Error("コード更新計画が不正です。");
 }
