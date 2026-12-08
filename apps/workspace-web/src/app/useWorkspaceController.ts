@@ -78,13 +78,10 @@ import type {
 
 import {
   EMPTY_DATA,
-  createPreliminaryMatches,
-  dirtyPlayerIds,
-  mergeCommittedAuthFields,
-  participantKey,
-  placementIdsForParticipants,
   replaceTournamentBundle,
 } from "./workspaceModel";
+import { createPreliminaryMatches, participantKey, placementIdsForParticipants } from "@workspace/features/tournaments/tournamentEditingModel";
+import { dirtyPlayerIds, mergeCommittedAuthFields } from "@workspace/features/players/playerWorkspaceSync";
 
 /** 管理画面の編集・一時保存・公開を接続モードに応じて制御します。 */
 export function useWorkspaceController(access: WorkspaceAccess) {
