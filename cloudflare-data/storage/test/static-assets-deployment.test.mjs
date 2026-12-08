@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPreviewAssetVersion, activatePreviewAssetVersion, createStaticCodeVersion, createStaticWriterSecretVersion, createStaticAuthEnableVersion, createStaticCatalogVersion, createStaticR2FreeCodeVersion, inspectLegacyR2Bindings } from "../storage/static-assets-deployment.mjs";
+import { createPreviewAssetVersion, activatePreviewAssetVersion, createStaticCodeVersion, createStaticWriterSecretVersion, createStaticAuthEnableVersion, createStaticCatalogVersion, createStaticR2FreeCodeVersion, inspectLegacyR2Bindings } from "../static-assets-deployment.mjs";
 
 const config = { accountId: "a".repeat(32), apiToken: "mock-token" };
 const oldVersion = "00000000-0000-4000-8000-000000000001";
