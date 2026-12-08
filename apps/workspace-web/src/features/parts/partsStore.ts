@@ -1,13 +1,10 @@
+import { fetchPublishedDataResponse } from "@shared/published-data-fetch";
 import { createInitialPartsData } from "@core/parts";
 import { currentTimestamp } from "@shared/date";
 import type { PartsData } from "@shared/types";
 
 const PARTS_DRAFT_KEY = "rate-sen-parts-draft-v1";
 const PARTS_DIRTY_KEY = "rate-sen-parts-dirty-v1";
-
-function dataSiteBaseUrl(): string {
-  return (import.meta.env.VITE_DATA_SITE_BASE_URL ?? "").replace(/\/$/, "");
-}
 
 function isPartsData(value: unknown): value is PartsData {
   if (typeof value !== "object" || value === null) {
@@ -62,9 +59,7 @@ export async function loadPartsDraft(allowMissingPublished = false): Promise<Par
     return normalizePartsData(parsed);
   }
 
-  const response = await fetch(`${dataSiteBaseUrl()}/data/parts.json`, {
-    cache: "no-store",
-  });
+  const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, "/data/parts.json");
   if (response.status === 404 && allowMissingPublished) {
     // 公開データが存在しない初回セットアップだけ初期値を作ります。
     const initial = createInitialPartsData(currentTimestamp());
@@ -96,7 +91,7 @@ export function savePartsDraft(partsData: PartsData, updatedAt = currentTimestam
 
 /** 公開中のparts.jsonだけをキャッシュ無しで取得します。端末復旧時に使用します。 */
 export async function loadPublishedPartsData(): Promise<PartsData> {
-  const response = await fetch(`${dataSiteBaseUrl()}/data/parts.json`, { cache: "no-store" });
+  const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, "/data/parts.json");
   if (!response.ok) {
     throw new Error(`公開済みパーツデータを取得できませんでした (${response.status})。`);
   }

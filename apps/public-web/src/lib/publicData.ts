@@ -1,3 +1,4 @@
+import { fetchPublishedDataResponse } from "@shared/published-data-fetch";
 import type {
   MonthlyTournamentData, MonthlyTournamentEntry, PublicStatisticsData, PublicTournamentAssetV2,
   PublicTournamentIndexData, PublicTournamentIndexEntry,
@@ -29,10 +30,6 @@ export function emptyStatisticsData(): PublicStatisticsData {
   };
 }
 
-function dataSiteBaseUrl(): string {
-  return (import.meta.env.VITE_DATA_SITE_BASE_URL ?? "").replace(/\/$/, "");
-}
-
 function cacheTtlMs(): number {
   const configuredValue = Number(import.meta.env.VITE_PUBLIC_DATA_CACHE_TTL_MS);
   return Number.isFinite(configuredValue) && configuredValue > 0
@@ -41,7 +38,7 @@ function cacheTtlMs(): number {
 }
 
 async function fetchJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${dataSiteBaseUrl()}${path}`, { cache: "no-store" });
+  const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, path);
   if (!response.ok) {
     throw new Error(`公開データを取得できませんでした (${response.status})。`);
   }

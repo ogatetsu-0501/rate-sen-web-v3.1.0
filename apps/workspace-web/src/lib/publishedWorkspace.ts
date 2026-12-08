@@ -1,3 +1,4 @@
+import { fetchPublishedDataResponse } from "@shared/published-data-fetch";
 import { decryptJson } from "@shared/crypto";
 import { loadStaticEditableTournaments, loadStaticPublicationStatus } from "@workspace/features/publish/staticPublicationClient";
 import type {
@@ -13,12 +14,8 @@ import type {
 } from "@shared/types";
 import type { InitialPublishedWorkspaceResult, TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 
-function dataSiteBaseUrl(): string {
-  return (import.meta.env.VITE_DATA_SITE_BASE_URL ?? "").replace(/\/$/, "");
-}
-
 async function fetchJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${dataSiteBaseUrl()}${path}`, { cache: "no-store" });
+  const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, path);
   if (!response.ok) {
     throw new Error(`公開済みデータを取得できませんでした (${response.status})。`);
   }
@@ -27,7 +24,7 @@ async function fetchJson<T>(path: string): Promise<T> {
 
 
 async function fetchOptionalJson<T>(path: string): Promise<T | null> {
-  const response = await fetch(`${dataSiteBaseUrl()}${path}`, { cache: "no-store" });
+  const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, path);
   if (response.status === 404) {
     return null;
   }
