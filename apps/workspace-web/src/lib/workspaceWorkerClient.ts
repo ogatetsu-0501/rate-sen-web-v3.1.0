@@ -85,10 +85,16 @@ function executeWorkspaceWorker(
       return;
     }
 
+    let isFinished = false;
     const onAbort = () => finish(new Error("計算が中断されました。"));
 
     function finish(error?: Error, result?: WorkspaceCalculationResponse): void {
+      if (isFinished) return;
+      isFinished = true;
       signal?.removeEventListener("abort", onAbort);
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.onmessageerror = null;
       worker.terminate();
       if (error) {
         reject(error);
@@ -112,7 +118,15 @@ function executeWorkspaceWorker(
       finish(new Error("Workerの計算結果を受信できませんでした。"));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
-    worker.postMessage(request);
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    try {
+      worker.postMessage(request);
+    } catch (error) {
+      finish(error instanceof Error ? error : new Error("計算Workerに入力を送信できませんでした。"));
+    }
   });
 }
 
