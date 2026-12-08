@@ -24,22 +24,17 @@ function percentage(wins: number, matches: number): number {
   return matches ? roundOne((wins / matches) * 100) : 0;
 }
 
-function startRating(
-  tournament: PersonalAnalyticsData["tournaments"][number],
-  playerId: string,
-): number | null {
-  const rating = tournament.publicData.ratings.find((entry) => {
-    return entry["player-id"] === playerId;
-  });
-  return rating ? roundOne(rating.rating - rating["rating-change"]) : null;
-}
-
 export function buildPersonalAnalyticsMatches(
   personalData: PersonalAnalyticsData,
 ): PersonalAnalyticsMatch[] {
   const matches: PersonalAnalyticsMatch[] = [];
 
   for (const tournament of personalData.tournaments) {
+    const ratingsByPlayer = new Map<string, (typeof tournament.publicData.ratings)[number]>();
+    for (const rating of tournament.publicData.ratings) {
+      const id = rating["player-id"];
+      if (!ratingsByPlayer.has(id)) ratingsByPlayer.set(id, rating);
+    }
     for (const match of tournament.publicData.matches) {
       const isPlayer1 = match["player-1-id"] === personalData.playerId;
       const isPlayer2 = match["player-2-id"] === personalData.playerId;
@@ -53,6 +48,7 @@ export function buildPersonalAnalyticsMatches(
       }
 
       const opponentId = isPlayer1 ? match["player-2-id"] : match["player-1-id"];
+      const rating = ratingsByPlayer.get(opponentId);
       const ownScore = isPlayer1 ? score[0] : score[1];
       const opponentScore = isPlayer1 ? score[1] : score[0];
 
@@ -67,7 +63,7 @@ export function buildPersonalAnalyticsMatches(
         opponentScore,
         isWin: ownScore > opponentScore,
         phase: match.phase,
-        opponentStartRating: startRating(tournament, opponentId),
+        opponentStartRating: rating ? roundOne(rating.rating - rating["rating-change"]) : null,
         ownBeys: tournament.privateData["bey-entries"][personalData.playerId] ?? [],
         opponentBeys: tournament.privateData["bey-entries"][opponentId] ?? [],
       });

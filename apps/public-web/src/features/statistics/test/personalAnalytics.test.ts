@@ -128,12 +128,25 @@ const baseFilters: PersonalAnalyticsFilters = {
   ratingMax: null,
 };
 
-describe("v5.8.3 personal analytics", () => {
+describe("personal analytics", () => {
   it("不戦試合を除外し、大会開始レートを大会後レート-変動で算出する", () => {
     const matches = buildPersonalAnalyticsMatches(personalData());
     expect(matches).toHaveLength(2);
     expect(matches.find((row) => row.opponentId === "0002")?.opponentStartRating).toBe(1500);
     expect(matches.find((row) => row.opponentId === "0003")?.opponentStartRating).toBe(1700);
+  });
+
+  it("同じ相手のレートが複数あっても従来通り先頭を使い、欠損は未測定にする", () => {
+    const data = personalData();
+    const tournament = data.tournaments.at(0);
+    if (!tournament) throw new Error("大会サンプルがありません");
+    tournament.publicData.ratings = [
+      { "player-id": "0002", rating: 1520, "rating-change": 20 },
+      { "player-id": "0002", rating: 1800, "rating-change": 10 },
+    ];
+    expect(buildPersonalAnalyticsMatches(data).map(({ matchId, opponentStartRating }) =>
+      [matchId, opponentStartRating],
+    )).toEqual([["m-2", null], ["m-1", 1500]]);
   });
 
   it("レート帯・試合区分をメモリ上で絞り込みできる", () => {
