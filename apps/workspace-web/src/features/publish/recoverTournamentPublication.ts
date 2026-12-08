@@ -1,3 +1,4 @@
+import { releasePublicationReservation } from "./publicationCleanup";
 import { ensurePrivateDataKeyDocument } from "@workspace/lib/firebase";
 import { loadPublishedPartsData } from "@workspace/features/parts/partsStore";
 import { parseTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
@@ -9,8 +10,7 @@ import { calculateScopedTournament } from "./scopedTournamentCalculation";
 import { staticTournamentProposal } from "./staticTournamentProposal";
 import {
   commitStaticTournament, loadStaticPublicationStatus, loadStaticTournamentCalculation,
-  reconcileStaticPublication, releaseStaticReservation,
-} from "./staticPublicationClient";
+  reconcileStaticPublication, } from "./staticPublicationClient";
 
 /** 保存済みの大会申請だけを使い、確定状態を確認してから必要な場合に再試行します。 */
 export async function recoverTournamentPublication({
@@ -61,9 +61,6 @@ export async function recoverTournamentPublication({
     await refreshData();
     onProgress("公開リビジョン " + result.revision + " の配信が完了しました。");
   } finally {
-    if (reservationToken && authToken) {
-      try { await releaseStaticReservation(apiBaseUrl, authToken, reservationToken); }
-      catch { /* 通信異常時は予約の有効期限で解除されます。 */ }
-    }
+    await releasePublicationReservation(apiBaseUrl, authToken, reservationToken);
   }
 }

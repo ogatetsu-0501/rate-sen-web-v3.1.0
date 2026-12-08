@@ -1,3 +1,4 @@
+import { releaseUncommittedPublicationDraft, releasePublicationReservation } from "./publicationCleanup";
 import { ensurePrivateDataKeyDocument } from "@workspace/lib/firebase";
 import { parseTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
 import { saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
@@ -110,20 +111,12 @@ export async function publishWorkspaceTournament({
     onProgress(message);
   } catch (caughtError) {
     // 確定前だけ解除を試みます。通信結果不明でもトランザクションが確定開始済みを拒否します。
-    if (publicationLock && !hasCommitStarted) {
-      try {
-        await transitionPublicationLock(publicationLock, "release");
-        onActiveDraft(await loadActiveWorkspaceDraft(uid));
-      } catch {
-        onStatus("一時保存を保持しています。再読み込みして公開状態を確認してください。");
-      }
-    }
+    await releaseUncommittedPublicationDraft({
+      lock: publicationLock, hasCommitStarted, onActiveDraft, onStatus,
+    });
     onError(caughtError instanceof Error ? caughtError.message : "大会の確定に失敗しました。");
     throw caughtError;
   } finally {
-    if (reservationToken && reservationAuthToken) {
-      try { await releaseStaticReservation(apiBaseUrl, reservationAuthToken, reservationToken); }
-      catch { /* 通信異常時は予約の有効期限で解除されます。 */ }
-    }
+    await releasePublicationReservation(apiBaseUrl, reservationAuthToken, reservationToken);
   }
 }

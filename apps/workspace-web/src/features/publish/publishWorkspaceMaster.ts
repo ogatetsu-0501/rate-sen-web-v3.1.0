@@ -1,3 +1,4 @@
+import { releaseUncommittedPublicationDraft, releasePublicationReservation } from "./publicationCleanup";
 import { loadPublishedPartsData } from "@workspace/features/parts/partsStore";
 import { draftTargetKey, parseMasterDraft } from "@workspace/features/workspace-drafts/draftModel";
 import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft, saveMasterDraft, transitionPublicationLock } from "@workspace/features/workspace-drafts/firestoreDrafts";
@@ -5,7 +6,7 @@ import type { ActiveWorkspaceDraft, DraftCleanupInput } from "@workspace/feature
 import type { InitialPublishedWorkspaceResult } from "@workspace/types/workspaceType";
 import { buildMasterPublicationRequest, resolveMasterPublicationRevision } from "./masterPublication";
 import {
-  loadStaticPublicationStatus, publishStaticMaster, reconcileStaticPublication, releaseStaticReservation, reserveStaticDraft,
+  loadStaticPublicationStatus, publishStaticMaster, reconcileStaticPublication, reserveStaticDraft,
 } from "./staticPublicationClient";
 
 interface PublishWorkspaceMasterOptions {
@@ -138,19 +139,11 @@ export async function publishWorkspaceMaster({
       : `公開リビジョン ${nextRevision} の配信が完了しました。`);
   } catch (caughtError) {
     // 確定開始前だけ解除し、通信結果が不明な確定済み下書きは保持します。
-    if (publicationLock && !hasCommitStarted) {
-      try {
-        await transitionPublicationLock(publicationLock, "release");
-        onActiveDraft(await loadActiveWorkspaceDraft(uid));
-      } catch {
-        onStatus("一時保存を保持しています。再読み込みしてください。");
-      }
-    }
+    await releaseUncommittedPublicationDraft({
+      lock: publicationLock, hasCommitStarted, onActiveDraft, onStatus,
+    });
     onError(caughtError instanceof Error ? caughtError.message : "マスター公開に失敗しました。");
   } finally {
-    if (reservationToken && reservationAuthToken) {
-      try { await releaseStaticReservation(apiBaseUrl, reservationAuthToken, reservationToken); }
-      catch { /* 通信異常時は予約の有効期限で解除されます。 */ }
-    }
+    await releasePublicationReservation(apiBaseUrl, reservationAuthToken, reservationToken);
   }
 }
