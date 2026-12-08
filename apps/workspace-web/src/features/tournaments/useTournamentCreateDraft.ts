@@ -7,7 +7,8 @@ import {
   availablePreliminaryLeagueCounts, availablePreliminaryMatchCountsForLeagueSize, leagueCapacitiesFor,
 } from "@core/index";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
-import { buildBlankLeagueTemplates, createEmptyGroupAssignments } from "./blankTournamentTemplate";
+import { createEmptyGroupAssignments } from "./blankTournamentTemplate";
+import { useBlankLeagueSheets } from "./useBlankLeagueSheets";
 import { defaultMatchCountsByLeagueSize, matchCountForSize, normalizedFinalsMode, uniqueLeagueSizes } from "./tournamentFormModel";
 import {
   assignedTournamentPlayers,
@@ -59,14 +60,17 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
   const leagueSizes = useMemo(() => {
     return hasPreliminary ? uniqueLeagueSizes(participantCount, leagueCount) : [];
   }, [hasPreliminary, participantCount, leagueCount]);
-  const [blankLeagueTemplates, setBlankLeagueTemplates] = useState<
-    ReturnType<typeof buildBlankLeagueTemplates>
-  >([]);
   const hasValidMatchCounts = !hasPreliminary || leagueSizes.every((leagueSize) => {
     const options = availablePreliminaryMatchCountsForLeagueSize(leagueSize);
     const selectedCount = matchCountForSize(matchCountsByLeagueSize, leagueSize, matchCount);
     return options.includes(selectedCount);
   });
+
+  const { blankLeagueTemplates, setBlankLeagueTemplates, createBlankLeagueSheets, printBlankLeagueSheets } =
+    useBlankLeagueSheets({
+      hasPreliminary, participantCount, hasValidMatchCounts, leagueCount, matchCount,
+      matchCountsByLeagueSize, finalsMode, setError,
+    });
 
   const assignedPlayerIds = useMemo(() => assignedTournamentPlayers(groupAssignments), [groupAssignments]);
   function updateCreateFormat(
@@ -161,41 +165,6 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
       seed: () => `create-draw:${heldOn}:${crypto.randomUUID()}`,
     }));
     setError("");
-  }
-
-  function createBlankLeagueSheets() {
-    if (!hasPreliminary || !participantCount) {
-      setBlankLeagueTemplates([]);
-      return;
-    }
-    if (!hasValidMatchCounts) {
-      setError("リーグ人数ごとの予選試合数を確認してください。");
-      return;
-    }
-
-    try {
-      const templates = buildBlankLeagueTemplates(
-        participantCount,
-        leagueCount,
-        matchCount,
-        matchCountsByLeagueSize,
-        normalizedFinalsMode(leagueCount, finalsMode),
-      );
-      setBlankLeagueTemplates(templates);
-      setError("");
-    } catch (caughtError) {
-      setBlankLeagueTemplates([]);
-      setError(caughtError instanceof Error ? caughtError.message : "総当たり表を作成できませんでした。");
-    }
-  }
-
-  function printBlankLeagueSheets() {
-    document.body.classList.add("print-blank-league-template");
-    try {
-      window.print();
-    } finally {
-      document.body.classList.remove("print-blank-league-template");
-    }
   }
 
   function changeLeagueCount(nextLeagueCount: PreliminaryLeagueCount) {
