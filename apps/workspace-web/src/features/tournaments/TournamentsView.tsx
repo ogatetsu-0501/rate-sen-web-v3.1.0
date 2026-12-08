@@ -26,7 +26,8 @@ import {
   validateTournament,
 } from "@core/index";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
-import { LeagueSheet } from "@workspace/features/export/LeagueSheet";
+import { BlankLeagueTemplatePanel } from "./BlankLeagueTemplatePanel";
+import { TournamentManagersPanel } from "./TournamentManagersPanel";
 import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
 import { TournamentTransferGuide } from "./TournamentTransferGuide";
 import { TournamentList } from "./TournamentList";
@@ -1076,44 +1077,12 @@ export function TournamentsView({
       </div>
 
       {mode === "all" && hasPreliminary && participantCount > 0 && (
-        <section className="blank-league-template">
-          <div className="blank-league-template__heading no-print">
-            <div>
-              <p className="section-kicker">BLANK SHEETS</p>
-              <h3>空欄の総当たり表</h3>
-              <p className="field-note">
-                人数・リーグ数・試合数を決めたあと「総当たり表を作成」を押すと反映します。入力途中には自動生成しません。
-              </p>
-            </div>
-            <div className="blank-league-template__actions">
-              <button
-                className="secondary-action"
-                type="button"
-                disabled={!hasValidMatchCounts}
-                onClick={createBlankLeagueSheets}
-              >
-                総当たり表を作成
-              </button>
-              {!!blankLeagueTemplates.length && (
-                <button className="primary-action" type="button" onClick={printBlankLeagueSheets}>
-                  A4横で空欄表を印刷
-                </button>
-              )}
-            </div>
-          </div>
-          {!!blankLeagueTemplates.length && (
-            <div className="league-sheets blank-league-template__sheets">
-              {blankLeagueTemplates.map((template) => (
-                <LeagueSheet
-                  groupName={template.groupName}
-                  playerIds={template.playerIds}
-                  matches={template.matches}
-                  key={template.groupName}
-                />
-              ))}
-            </div>
-          )}
-        </section>
+        <BlankLeagueTemplatePanel
+          blankLeagueTemplates={blankLeagueTemplates}
+          hasValidMatchCounts={hasValidMatchCounts}
+          createBlankLeagueSheets={createBlankLeagueSheets}
+          printBlankLeagueSheets={printBlankLeagueSheets}
+        />
       )}
 
       {mode !== "create" && !!editBundle && (
@@ -1132,64 +1101,24 @@ export function TournamentsView({
             </select>
           </div>
           {isSuperAdmin && onUpdateManagers && (
-            <section className="editor-card" aria-label="大会の管理者設定">
-              <h4>大会の管理者設定</h4>
-              <p className="field-note">
-                実際の登録者は履歴として保持します。主担当を変更した場合、以前の主担当は
-                共同管理者に追加しない限り編集できなくなります。
-              </p>
-              <p className="field-note">登録者UID：{editBundle.tournament["created-by-uid"] || "旧大会（記録なし）"}</p>
-              {!!adminUsersError && <p role="alert" className="form-error">{adminUsersError}</p>}
-              <div className="form-grid">
-                <label>
-                  <span>主担当の管理者</span>
-                  <select
-                    aria-label="主担当の管理者"
-                    value={editOwnerUid}
-                    onChange={(event) => {
-                      const nextOwnerUid = event.target.value;
-                      setEditOwnerUid(nextOwnerUid);
-                      setEditManagerUids((current) => current.filter((uid) => uid !== nextOwnerUid));
-                    }}
-                  >
-                    <option value="">未設定</option>
-                    {adminUsers.filter((user) => user.enabled).map((user) => (
-                      <option key={user.uid} value={user.uid}>
-                        {user["login-id"] || user.uid}（{user.role === "super-admin" ? "スーパー管理者" : "管理者"}）
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <fieldset className="participant-fieldset">
-                <legend>共同管理者（複数選択可）</legend>
-                <div className="participant-grid">
-                  {adminUsers.filter((user) => user.enabled && user.uid !== editOwnerUid).map((user) => (
-                    <label key={user.uid} className="participant-check">
-                      <input
-                        type="checkbox"
-                        checked={editManagerUids.includes(user.uid)}
-                        onChange={(event) => setEditManagerUids((current) => {
-                          if (event.target.checked) {
-                            return [...current, user.uid];
-                          }
-                          return current.filter((uid) => uid !== user.uid);
-                        })}
-                      />
-                      <span>{user["login-id"] || user.uid}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              <button
-                type="button"
-                className="secondary-action"
-                disabled={isBusy || !!adminUsersError || !adminUsers.length || !editOwnerUid}
-                onClick={() => void handleUpdateManagers()}
-              >
-                主担当・共同管理者を保存
-              </button>
-            </section>
+            <TournamentManagersPanel
+              createdByUid={editBundle.tournament["created-by-uid"]}
+              adminUsers={adminUsers}
+              adminUsersError={adminUsersError}
+              editOwnerUid={editOwnerUid}
+              editManagerUids={editManagerUids}
+              isBusy={isBusy}
+              onOwnerChange={(uid) => {
+                setEditOwnerUid(uid);
+                setEditManagerUids((current) => current.filter((managerUid) => managerUid !== uid));
+              }}
+              onManagerChange={(uid, checked) => {
+                setEditManagerUids((current) => checked
+                  ? [...current, uid]
+                  : current.filter((managerUid) => managerUid !== uid));
+              }}
+              onSave={handleUpdateManagers}
+            />
           )}
           <div className="form-grid">
             <label><span>大会名</span><input value={editName} onChange={(event) => setEditName(event.target.value)} /></label>
