@@ -59,3 +59,5 @@ Worker・運用端末・テストの環境変数名、用途と秘密情報の�
 通常のコード更新と障害時の確認については [Data Workerの運用](../cloudflare-data/README.md) と [切替・復旧手順](CLOUDFLARE_CUTOVER_RUNBOOK.md) を参照してください。品質改善時に本番へ直接Wrangler deployを実行しません。
 
 品質CIの4ワークフローに対し、配備環境指定・GitHub Secrets参照・直接配備コマンドがないことと、チェックアウトに認証情報を残さないことを `npm run test:scripts` で検査します。現行Rulesテストは `demo-` プロジェクトのエミュレーター、Workerは固定dry-runを使用します。この検査はリポジトリ内のCI定義が対象で、本番や手動検証の実際の構成は確認しません。
+
+同じPRの品質CIが重なったときは、同じワークフローの古い実行だけが新しい実行に置き換わります。別PRや手動実行は中断しません。CIの検査項目や起動条件は変えていません。[GitHub Actionsの実行グループ](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
