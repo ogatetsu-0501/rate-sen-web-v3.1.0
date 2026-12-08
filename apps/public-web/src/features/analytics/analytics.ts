@@ -4,7 +4,7 @@ import {
   logEvent,
   type Analytics,
 } from "firebase/analytics";
-import { getFirebaseClients } from "./firebase";
+import { getFirebaseClients } from "@public/lib/firebase";
 
 export type StatisticsAnalyticsScope = "tournament" | "month" | "cumulative";
 
