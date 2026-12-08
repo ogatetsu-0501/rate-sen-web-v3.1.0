@@ -134,8 +134,29 @@ describe("StatisticsView", () => {
     expect(screen.getByRole("button", { name: "プラロックチップ / ブレードA / Rを選択" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("採用率平均との差")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "ブレード × ラチェット" }));
+    const customFilters = within(screen.getByRole("group", { name: "カスタム集計種類" }));
+    const bladeRatchet = customFilters.getByRole("button", { name: "ブレード × ラチェット" });
+    expect(bladeRatchet).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(bladeRatchet);
+    expect(bladeRatchet).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("対象カスタムがありません。")).toBeInTheDocument();
+  });
+
+  it("集計期間の選択を伝え、データのない期間には切り替えない", () => {
+    const tournament = statistics.tournaments.at(0);
+    if (!tournament) throw new Error("大会サンプルがありません");
+    const withMonth: PublicStatisticsData = {
+      ...statistics,
+      months: [{ ...tournament, "scope-type": "month", "scope-key": "2026-10", label: "2026-10" }],
+    };
+    render(<StatisticsView statistics={withMonth} viewer={null} />);
+    const filters = within(screen.getByRole("group", { name: "集計期間" }));
+    const tournamentButton = filters.getByRole("button", { name: "大会別", pressed: true });
+    const monthly = filters.getByRole("button", { name: "月別", pressed: false });
+    expect(filters.getByRole("button", { name: "累計" })).toBeDisabled();
+    fireEvent.click(monthly);
+    expect(monthly).toHaveAttribute("aria-pressed", "true");
+    expect(tournamentButton).toHaveAttribute("aria-pressed", "false");
   });
 
   it("パーツ表を採用率優先で並べ、勝率順への切替と上位10件の折りたたみができる", () => {

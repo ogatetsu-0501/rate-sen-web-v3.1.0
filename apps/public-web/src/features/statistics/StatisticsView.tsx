@@ -98,14 +98,15 @@ export function StatisticsView({ statistics, viewer }: StatisticsViewProps) {
       </div>
 
       <div className="statistics-scope-panel">
-        <div className="statistics-scope-tabs" role="tablist" aria-label="集計期間">
+        <div className="statistics-scope-tabs" role="group" aria-label="集計期間">
           {(["tournament", "month", "cumulative"] as const).map((candidate) => (
             <button
               className={scope === candidate ? "active" : ""}
               type="button"
-              role="tab"
-              aria-selected={scope === candidate}
+
+              aria-pressed={scope === candidate}
               key={candidate}
+              disabled={periodOptions(candidate, statistics).length === 0}
               onClick={() => setScope(candidate)}
             >
               {candidate === "tournament" ? "大会別" : candidate === "month" ? "月別" : "累計"}
@@ -144,15 +145,15 @@ export function StatisticsView({ statistics, viewer }: StatisticsViewProps) {
         <p>採用率上位を勝率と共に表示します。</p>
       </div>
 
-      <div className="statistics-custom-tabs" role="tablist" aria-label="カスタム集計種類">
+      <div className="statistics-custom-tabs" role="group" aria-label="カスタム集計種類">
         {CUSTOM_TYPES.map((type) => {
           const group = period.customs.find((candidate) => candidate.type === type);
           return (
             <button
               className={customType === type ? "active" : ""}
               type="button"
-              role="tab"
-              aria-selected={customType === type}
+
+              aria-pressed={customType === type}
               key={type}
               onClick={() => setCustomType(type)}
             >{group?.label ?? type}</button>
