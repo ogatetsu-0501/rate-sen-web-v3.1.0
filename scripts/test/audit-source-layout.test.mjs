@@ -33,3 +33,18 @@ test("reports feature-to-composition imports, not cross-feature or type package 
   assert.deepEqual(report.reverseEdges, [`${feature} -> ${entrypoint}`]);
   assert.throws(() => collectSourceLayout({}), /dependency-cruiser JSON/);
 });
+
+test("counts test placement by root and keeps shared test suites out of the exceptions", () => {
+  const misplaced = `${workspace}/features/tournaments/Form.test.tsx`;
+  const report = collectSourceLayout({ modules: [
+    targets(misplaced),
+    targets(`${workspace}/features/tournaments/test/model.test.ts`),
+    targets("packages/shared/src/test/access.test.ts"),
+    targets("cloudflare-data/players/test/registry.test.mjs"),
+    targets("scripts/test/verify.test.mjs"),
+    targets("tests/firestore.rules.test.ts"),
+  ] });
+  assert.deepEqual(report.testPlacementExceptions, [misplaced]);
+  assert.deepEqual(report.testRoots, { apps: 2, packages: 1, "cloudflare-data": 1, scripts: 1, tests: 1 });
+  assert.match(formatSourceLayout(report), /Test modules outside test\//);
+});

@@ -29,6 +29,16 @@ export function collectSourceLayout(graph) {
     .filter(({ owner }) => owner.relative.startsWith("lib/"))
     .map(({ path }) => [path, { features: new Set(), entrypoints: new Set() }]));
   const reverseEdges = new Set();
+  const testRoots = { apps: 0, packages: 0, "cloudflare-data": 0, scripts: 0, tests: 0 };
+  const testPlacementExceptions = new Set();
+  for (const { source } of graph.modules) {
+    const path = normalize(source);
+    if (!/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path)) continue;
+    const root = path.split("/")[0];
+    if (!Object.hasOwn(testRoots, root)) continue;
+    testRoots[root] += 1;
+    if (root !== "tests" && !/(^|\/)test\//.test(path)) testPlacementExceptions.add(path);
+  }
   for (const { path, owner, dependencies } of appModules) {
     for (const dependency of dependencies) {
       const target = normalize(dependency.resolved);
@@ -48,10 +58,12 @@ export function collectSourceLayout(graph) {
       path, features: [...rows.features].sort(), entrypoints: [...rows.entrypoints].sort(),
     })),
     reverseEdges: [...reverseEdges].sort(),
+    testRoots,
+    testPlacementExceptions: [...testPlacementExceptions].sort(),
   };
 }
 
-export function formatSourceLayout({ libraries, reverseEdges }) {
+export function formatSourceLayout({ libraries, reverseEdges, testRoots, testPlacementExceptions }) {
   return [
     "App lib direct production callers (review candidates; indirect callers are not included):",
     ...libraries.map(({ path, features, entrypoints }) =>
@@ -59,6 +71,11 @@ export function formatSourceLayout({ libraries, reverseEdges }) {
     "",
     "Feature -> app composition imports:",
     ...(reverseEdges.length ? reverseEdges : ["none"]),
+    "",
+    "Test modules by root:",
+    ...Object.entries(testRoots).map(([root, count]) => `${root}: ${count}`),
+    "Test modules outside test/ (shared tests/ allowed):",
+    ...(testPlacementExceptions.length ? testPlacementExceptions : ["none"]),
   ].join("\n");
 }
 
