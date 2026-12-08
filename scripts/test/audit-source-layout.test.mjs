@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { collectSourceLayout, formatSourceLayout } from "../audit-source-layout.mjs";
+
+const workspace = "apps/workspace-web/src";
+const publicWeb = "apps/public-web/src";
+const targets = (source, ...paths) => ({ source, dependencies: paths.map(resolved => ({ resolved })) });
+
+test("groups direct production callers, deduplicates aliases and excludes tests", () => {
+  const saved = `${workspace}/lib/fixture.ts`;
+  const report = collectSourceLayout({ modules: [
+    targets(saved),
+    targets(`${workspace}/features/tournaments/first.ts`, saved, `./${saved}`),
+    targets(`${workspace}/features/tournaments/second.tsx`, saved),
+    targets(`${workspace}/features/players/test/useFixture.test.ts`, saved),
+    targets(`${workspace}/features/auth/Fixture.spec.tsx`, saved),
+    targets(`${workspace}/app/controller.ts`, saved),
+  ] });
+  assert.deepEqual(report.libraries, [{
+    path: saved, features: ["tournaments"], entrypoints: [`${workspace}/app/controller.ts`],
+  }]);
+  assert.match(formatSourceLayout(report), /feature: tournaments/);
+});
+
+test("reports feature-to-composition imports, not cross-feature or type package imports", () => {
+  const feature = `${publicWeb}/features/events/View.tsx`;
+  const entrypoint = `${publicWeb}/app/session.ts`;
+  const report = collectSourceLayout({ modules: [
+    targets(feature, entrypoint, `${publicWeb}/features/notices/Notices.tsx`, "packages/shared/src/types.ts"),
+    targets(`${publicWeb}/features/tools/View.test.tsx`, entrypoint),
+    targets(entrypoint),
+  ] });
+  assert.deepEqual(report.reverseEdges, [`${feature} -> ${entrypoint}`]);
+  assert.throws(() => collectSourceLayout({}), /dependency-cruiser JSON/);
+});

@@ -125,14 +125,14 @@ jobs:
         run: |
           mkdir -p quality-reports
           tool_error=0
-          for check in lint:code format:check audit:unused audit:exports audit:dependencies; do
+          for check in lint:code format:check audit:unused audit:exports audit:dependencies audit:layout; do
             report="quality-reports/${check//:/-}.txt"
             status=0
             npm run "$check" > "$report" 2>&1 || status=$?
             printf '%s: exit %s\n' "$check" "$status" | tee -a "$GITHUB_STEP_SUMMARY"
             # 最初の出力をログにも残す。詳細はartifactで確認する。
-            if [ "$check" = audit:exports ]; then
-              # 未使用候補は全件をログで確認できるようにします。
+            if [ "$check" = audit:exports ] || [ "$check" = audit:layout ]; then
+              # 未使用候補・配置一覧は全件をログで確認できるようにします。
               cat "$report"
             else
               head -n 25 "$report"
