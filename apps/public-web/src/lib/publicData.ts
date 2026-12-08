@@ -176,10 +176,12 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
     notices: noticesData,
     statistics,
   };
-  localStorage.setItem(
-    CACHE_KEY,
-    JSON.stringify({ "cached-at": Date.now(), data } satisfies PublicDataCache),
-  );
+  const serialized = JSON.stringify({ "cached-at": Date.now(), data } satisfies PublicDataCache);
+  try {
+    localStorage.setItem(CACHE_KEY, serialized);
+  } catch {
+    // 端末側でキャッシュを保存できなくても、取得・検証済みの公開データはそのまま表示する。
+  }
   return data;
 }
 

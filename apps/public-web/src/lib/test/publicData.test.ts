@@ -276,6 +276,21 @@ describe("公開データの同時再読込", () => {
     expect(fetchMock).toHaveBeenCalledTimes(12);
   });
 
+  it("端末へキャッシュを保存できなくても取得した公開データを使える", async () => {
+    const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("fixture storage full", "QuotaExceededError");
+    });
+    const fetchMock = vi.fn(async (path: string) => publicDocumentFixture(path));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await expect(refreshPublicData()).resolves.toMatchObject({ ranking: [] });
+      expect(set).toHaveBeenCalledWith(CACHE_KEY, expect.any(String));
+      expect(fetchMock).toHaveBeenCalledTimes(6);
+    } finally {
+      set.mockRestore();
+    }
+  });
+
   it("失敗を共有しても、次の操作では取り直せる", async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 503 }));
     vi.stubGlobal("fetch", fetchMock);
