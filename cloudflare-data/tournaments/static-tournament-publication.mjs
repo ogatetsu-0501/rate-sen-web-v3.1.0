@@ -5,7 +5,7 @@ import { readStaticJson, staticDeploymentConfig } from "../publication/static-up
 import { readStaticCatalog, prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { reserveStaticPublication, runStaticPublication } from "../publication/static-publication-runner.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "../publication/static-publication-coordinator.mjs";
-import { sealAdminAsset } from "../static-admin-crypto.mjs";
+import { sealAdminAsset } from "../admin/static-admin-crypto.mjs";
 import { validateTournamentSnapshot } from "./validate.mjs";
 import { validateRatingHistory } from "../rating/rating-history-validation.mjs";
 import { snapshotCatalogEntry } from "./snapshot-catalog.mjs";

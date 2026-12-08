@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { sealAdminAsset } from "../static-admin-crypto.mjs";
+import { sealAdminAsset } from "../admin/static-admin-crypto.mjs";
 import { transitionPublication, callPublicationCoordinator } from "../publication/static-publication-coordinator.mjs";
 import { prepareOfficialResync, officialResyncMessage, OFFICIAL_RESYNC_CONFIRMATION } from "../official-resync-package.mjs";
 import { publishOfficialResync, reconcileOfficialResync, readOfficialResyncReceipt } from "../official-resync.mjs";

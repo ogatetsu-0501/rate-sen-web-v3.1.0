@@ -5,7 +5,7 @@ import { readActivePreviewDeployment } from "./storage/static-assets-deployment.
 import { staticDeploymentConfig } from "./publication/static-update.mjs";
 import { sameVersion, verifyVersionUpdateSignature } from "./static-code-publication.mjs";
 import { OFFICIAL_BOOTSTRAP_CONFIRMATION, officialBootstrapMessage } from "./official-bootstrap-signature.mjs";
-import { isAdminAssetPath, openAdminAsset } from "./static-admin-crypto.mjs";
+import { isAdminAssetPath, openAdminAsset } from "./admin/static-admin-crypto.mjs";
 
 const DIGEST = /^[a-f0-9]{64}$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;

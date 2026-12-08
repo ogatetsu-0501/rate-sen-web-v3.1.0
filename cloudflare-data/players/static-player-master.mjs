@@ -1,5 +1,5 @@
 import { publicPlayerName } from "../../packages/shared/src/public-player-name.mjs";
-import { sealAdminAsset, openAdminAsset } from "../static-admin-crypto.mjs";
+import { sealAdminAsset, openAdminAsset } from "../admin/static-admin-crypto.mjs";
 import { readCatalogAsset } from "../storage/static-data-catalog.mjs";
 import { PublicationRequestError } from "../publication/publication-errors.mjs";
 import { assertPlayerAuthGroups } from "../auth/player-auth-record.mjs";

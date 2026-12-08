@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { decodeSdkPlayer } from "../official-static-migration-cli.mjs";
 import { decodePlayer, buildStaticDisplayPlayerMaster, ADMIN_PLAYERS_PATH } from "../players/static-player-master.mjs";
-import { openAdminAsset } from "../static-admin-crypto.mjs";
+import { openAdminAsset } from "../admin/static-admin-crypto.mjs";
 
 const date = "2026-11-01T00:00:00Z";
 const original = { "management-id": "0001", "player-name": "匿名者の実名",

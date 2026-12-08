@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readStaticCatalog, readCatalogAsset } from "./storage/static-data-catalog.mjs";
 import { loadStaticPlayerOriginals, assertStaticPlayerMaster } from "./players/static-player-master.mjs";
-import { openAdminAsset } from "./static-admin-crypto.mjs";
+import { openAdminAsset } from "./admin/static-admin-crypto.mjs";
 import { planPlayerAuthMigration } from "./migration/player-auth-migration.mjs";
 
 const PROJECT_ID = "beyrate-prod";

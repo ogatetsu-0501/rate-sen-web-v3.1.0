@@ -6,7 +6,7 @@ import { publishOfficialResync, readOfficialResyncReceipt, reconcileOfficialResy
 import { MAX_RESYNC_REQUEST_BYTES } from "../official-resync-package.mjs";
 import { CoordinatorError } from "../publication/static-publication-coordinator.mjs";
 import { respond } from "./worker-http.mjs";
-import { loadAdminKeyDocument } from "../static-admin-crypto.mjs";
+import { loadAdminKeyDocument } from "../admin/static-admin-crypto.mjs";
 import { readStaticCodeBase, publishStaticCode, readStaticCodeReceipt, reconcileStaticCode } from "../static-code-publication.mjs";
 import { publishStaticWriterSecrets } from "../static-writer-secret-publication.mjs";
 import { inspectStaticAuthActivation, enableStaticAuth } from "../static-auth-activation.mjs";

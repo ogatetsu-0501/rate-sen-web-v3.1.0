@@ -13,7 +13,7 @@ import { ratingHistoryEventKeys } from "../rating/rating-history-validation.mjs"
 import { collectTournamentStatisticsInput } from "../../packages/shared/src/statistics-input.mjs";
 import { readFile } from "node:fs/promises";
 import { publishStaticParts, publishStaticPlayer, collectUsedPartIds } from "../masters/static-master-publication.mjs";
-import { sealAdminAsset, openAdminAsset } from "../static-admin-crypto.mjs";
+import { sealAdminAsset, openAdminAsset } from "../admin/static-admin-crypto.mjs";
 import { buildStaticPlayerMaster, ADMIN_PLAYERS_PATH, toStaticDisplayPlayer } from "../players/static-player-master.mjs";
 
 const INDEX = "/data/tournaments/index.json";

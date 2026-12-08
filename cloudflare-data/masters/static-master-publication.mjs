@@ -1,7 +1,7 @@
 import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { appendParts } from "./part-additions.mjs";
 import { readStaticJson, publishStaticUpdate } from "../publication/static-update.mjs";
-import { openAdminAsset, sealAdminAsset } from "../static-admin-crypto.mjs";
+import { openAdminAsset, sealAdminAsset } from "../admin/static-admin-crypto.mjs";
 import { readCatalogAsset } from "../storage/static-data-catalog.mjs";
 import { ADMIN_PLAYERS_PATH, loadStaticPlayerOriginals, buildStaticPlayerMaster, assertStaticPlayerMaster, matchesStaticPlayerBase } from "../players/static-player-master.mjs";
 import { createInitialRatingState } from "../../packages/shared/src/initial-rating-state.mjs";

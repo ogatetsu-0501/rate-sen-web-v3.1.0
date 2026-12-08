@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { transitionPublication } from "../publication/static-publication-coordinator.mjs";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
-import { sealAdminAsset } from "../static-admin-crypto.mjs";
+import { sealAdminAsset } from "../admin/static-admin-crypto.mjs";
 import { inspectOfficialBootstrap, registerOfficialBootstrap } from "../official-bootstrap.mjs";
 import { OFFICIAL_BOOTSTRAP_CONFIRMATION, officialBootstrapMessage } from "../official-bootstrap-signature.mjs";
 import { applyOfficialRegistration, inspectOfficialDeployment, verifyOfficialRegistration, diagnoseOfficialDeployment } from "../official-bootstrap-cli.mjs";

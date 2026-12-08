@@ -2,7 +2,7 @@ import { buildStaticMigrationChanges } from "./static-migration-changes.mjs";
 import { buildStaticDisplayPlayerMaster, ADMIN_PLAYERS_PATH, toStaticDisplayPlayer } from "./players/static-player-master.mjs";
 import { buildStaticBattleChanges } from "./battle-analysis/static-battle-analysis.mjs";
 import { decodeAnalysisBatch } from "./battle-analysis/battle-analysis-codec.mjs";
-import { openAdminAsset, loadAdminKeyDocument } from "./static-admin-crypto.mjs";
+import { openAdminAsset, loadAdminKeyDocument } from "./admin/static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "./storage/static-data-catalog.mjs";
 import { migrationDigest } from "./static-migration-digest.mjs";
 

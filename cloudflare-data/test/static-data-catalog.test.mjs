@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { prepareStaticCatalog, readStaticCatalog, readCatalogAsset, CATALOG_PATH } from "../storage/static-data-catalog.mjs";
 import { uploadPreparedPreviewAssets } from "../storage/static-assets-upload.mjs";
-import { sealAdminAsset, openAdminAsset, loadAdminKeyDocument } from "../static-admin-crypto.mjs";
+import { sealAdminAsset, openAdminAsset, loadAdminKeyDocument } from "../admin/static-admin-crypto.mjs";
 
 const players = "/data/players.json";
 const parts = "/data/parts.json";
