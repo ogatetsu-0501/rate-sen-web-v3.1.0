@@ -26,6 +26,7 @@ import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import { loadWorkspaceRefreshSnapshot } from "./loadWorkspaceRefreshSnapshot";
 import { loadTerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
 import { createWorkspacePublicationReads } from "./workspacePublicationReads";
+import { collectWorkspaceUsage } from "./workspaceUsage";
 import { rebaseWorkspaceDraft } from "@workspace/features/workspace-drafts/rebaseWorkspaceDraft";
 import { assertSelectedDraft } from "@workspace/features/workspace-drafts/selectedDraft";
 import { restoreSelectedMasterDraft } from "@workspace/features/workspace-drafts/restoreSelectedMasterDraft";
@@ -237,33 +238,14 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
   const currentRatingStates = useWorkspaceRatingFallback(data, loadState, setError);
 
-  const usedPartIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const bundle of data.tournaments) {
-      for (const beys of Object.values(bundle.tournament["bey-entries"] ?? {})) {
-        for (const bey of beys) {
-          for (const partId of bey.parts) {
-            ids.add(partId);
-          }
-        }
-      }
-    }
-    return ids;
-  }, [data.tournaments]);
+  const { usedPartIds, protectedPlayerIds } = useMemo(
+    () => collectWorkspaceUsage(data.tournaments),
+    [data.tournaments],
+  );
 
   const unsyncedPlayerIds = useMemo(() => {
     return dirtyPlayerIds(data.players, committedPlayers);
   }, [data.players, committedPlayers]);
-
-  const protectedPlayerIds = useMemo(() => {
-    const playerIds = new Set<string>();
-    for (const bundle of data.tournaments) {
-      for (const playerId of bundle.tournament["participant-ids"]) {
-        playerIds.add(playerId);
-      }
-    }
-    return playerIds;
-  }, [data.tournaments]);
 
   const currentStatisticsSourceKey = useMemo(() => {
     return partsData ? statisticsSourceKey(data.tournaments, partsData) : "";
