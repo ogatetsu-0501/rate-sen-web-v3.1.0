@@ -4,6 +4,7 @@ import type { WorkspaceAccess } from "@shared/types";
 import { canManageGlobalData } from "@shared/access";
 import { lazy, Suspense, useState } from "react";
 import { workspaceActivePage, workspaceNavigation } from "@workspace/features/workspace-navigation/navigation";
+import { workspaceDraftControls } from "@workspace/features/workspace-navigation/draftControls";
 import { TournamentDraftPicker } from "@workspace/features/tournament-drafts/TournamentDraftPicker";
 import { signOutWorkspace } from "@workspace/lib/firebase";
 import { useWorkspaceController } from "@workspace/app/useWorkspaceController";
@@ -78,12 +79,9 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
   const [tournamentMode, setTournamentMode] = useState<"create" | "edit">("create");
   const { mode, apiBaseUrl: authBaseUrl } = readWorkspaceConnection();
   const isStaticWorkspace = mode !== "legacy-hosting";
-  const draftKind = workspace.activeDraft?.["draft-kind"];
-  const canPublishMaster = isStaticWorkspace && (draftKind === "player-drafts"
-    || (isSuperAdmin && (draftKind === "parts-drafts" || draftKind === "notice-drafts")));
-
-  const canRecoverTournament = isStaticWorkspace && draftKind === "tournament-drafts"
-    && !!workspace.activeDraft?.["is-publishing"] && !!workspace.activeDraft?.["commit-started"];
+  const activePage = workspaceActivePage(workspace.currentPage, isStaticWorkspace);
+  const { activeDraft, canPublishMaster, canRecoverTournament, isLockedPage } =
+    workspaceDraftControls(workspace.activeDraft, activePage, isStaticWorkspace, isSuperAdmin);
 
   if (workspace.isLoading) {
     return <main className="workspace-loading" role="status">読み込み中…</main>;
@@ -113,9 +111,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
   const selectedBundle = workspace.data.tournaments.find(bundle =>
     bundle.tournament["tournament-id"] === workspace.selectedTournamentId);
   const canSaveSelected = !!selectedBundle && workspace.canEditTournament(selectedBundle.tournament);
-  const activePage = workspaceActivePage(workspace.currentPage, isStaticWorkspace);
   const isIntegratedTournament = isStaticWorkspace && activePage === "tournaments";
-  const activeDraft = isStaticWorkspace ? workspace.activeDraft : undefined;
   const isTournamentDraft = activeDraft?.["draft-kind"] === "tournament-drafts";
   // 削除予定の記事は編集フォームがなくなるため、上部から確定できるようにします。
   const isNoticeDeletion = activeDraft?.["draft-kind"] === "notice-drafts"
@@ -123,9 +119,6 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
   const showMasterRecovery = canPublishMaster && (!!activeDraft?.["is-publishing"] || isNoticeDeletion);
   const effectiveTournamentMode = isTournamentDraft ? "edit" : tournamentMode;
   const showTournamentWorkflow = isIntegratedTournament && effectiveTournamentMode === "edit" && !!selectedBundle;
-  const isLockedPage = !!activeDraft && activePage !== "export" && activePage !== ({
-    "tournament-drafts": "tournaments", "player-drafts": "players", "parts-drafts": "parts", "notice-drafts": "notices",
-  } as const)[activeDraft["draft-kind"]];
   const navigation = workspaceNavigation(isStaticWorkspace, isSuperAdmin);
   const authRevision = workspace.data["cloudflare-preview-revision"];
   // 認証専用フォームには確定版と接続先が揃った場合だけ設定を渡します。
