@@ -294,6 +294,28 @@ describe("公開の選手・レート・パーツ・お知らせの受け取り"
 });
 
 describe("公開月別JSONと任意統計", () => {
+  it.each([false, true])("統計の入れ子の採用率を検証する（壊れた値: %s）", async (invalid) => {
+    const row = {
+      key: "sample", name: "合成パーツ", "adoption-count": 1, "adoption-denominator": 2,
+      "adoption-rate": invalid ? "broken" : 50, wins: 2, losses: 1, "match-count": 3, "win-rate": null,
+    };
+    const tournament = {
+      "scope-type": "tournament", "scope-key": "fixture", label: "合成大会",
+      "participant-entry-count": 2, "registered-entry-count": 2, "registered-bey-count": 3,
+      "coverage-rate": 100, "match-count": 1,
+      parts: [{ key: "blade", label: "ブレード", "sort-order": 1, "denominator-label": "合成", rows: [row] }],
+      customs: [],
+    };
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => publicDocumentFixture(path, {
+      "/data/statistics.json": {
+        version: 1, "generated-at": "2026-12-08", settings: { tournament: 5, month: 5, cumulative: 5 },
+        tournaments: [tournament], months: [], cumulative: null,
+      },
+    })));
+    const data = await refreshPublicData();
+    expect(data.statistics.tournaments).toEqual(invalid ? [] : [tournament]);
+    expect(data.ranking).toEqual([]);
+  });
   afterEach(() => {
     localStorage.clear();
     vi.unstubAllGlobals();

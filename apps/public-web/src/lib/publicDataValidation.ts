@@ -144,18 +144,64 @@ export function hasTournamentDetailContainers(entry: unknown, heldOn: string): e
     && Array.isArray(entry.ratings) && entry.ratings.every(isPublicRatingRow);
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function hasFiniteFields(row: Record<string, unknown>, keys: string[]): boolean {
+  return keys.every(key => isFiniteNumber(row[key]));
+}
+
+function isStatisticsMetricRow(value: unknown): value is Record<string, unknown> {
+  return isRecord(value) && typeof value.key === "string" && typeof value.name === "string"
+    && hasFiniteFields(value, ["adoption-count", "adoption-denominator", "adoption-rate", "wins", "losses", "match-count"])
+    && (value["win-rate"] === null || isFiniteNumber(value["win-rate"]))
+    && ["overall-adoption-count", "overall-adoption-denominator", "overall-adoption-rate",
+      "usage-count", "usage-denominator", "usage-share"].every(key => value[key] === undefined || isFiniteNumber(value[key]))
+    && (value["usage-label"] === undefined || typeof value["usage-label"] === "string");
+}
+
+function isStatisticsCustomRow(value: unknown): boolean {
+  return isStatisticsMetricRow(value) && isStringList(value.parts)
+    && isFiniteNumber(value["adoption-delta"])
+    && (value["win-rate-delta"] === null || isFiniteNumber(value["win-rate-delta"]));
+}
+
+function isStatisticsPart(value: unknown): boolean {
+  return isRecord(value)
+    && typeof value.key === "string" && ["lock-chip", "blade", "assist-blade", "over-blade", "ratchet", "bit"].includes(value.key)
+    && typeof value.label === "string" && typeof value["denominator-label"] === "string"
+    && isFiniteNumber(value["sort-order"])
+    && Array.isArray(value.rows) && value.rows.every(isStatisticsMetricRow)
+    && (value["sub-rows"] === undefined
+      || (Array.isArray(value["sub-rows"]) && value["sub-rows"].every(isStatisticsMetricRow)));
+}
+
+function isStatisticsCustom(value: unknown): boolean {
+  return isRecord(value) && typeof value.type === "string" && ["blade-bit", "blade-ratchet", "blade-ratchet-bit"].includes(value.type)
+    && typeof value.label === "string"
+    && hasFiniteFields(value, ["top-limit", "average-adoption-rate"])
+    && (value["overall-win-rate"] === null || isFiniteNumber(value["overall-win-rate"]))
+    && Array.isArray(value.ranking) && value.ranking.every(isStatisticsCustomRow)
+    && Array.isArray(value.scatter) && value.scatter.every(isStatisticsCustomRow);
+}
+
+function isStatisticsPeriod(period: unknown, scope: string): boolean {
+  return isRecord(period) && period["scope-type"] === scope
+    && typeof period["scope-key"] === "string" && typeof period.label === "string"
+    && hasFiniteFields(period, ["participant-entry-count", "registered-entry-count", "registered-bey-count",
+      "coverage-rate", "match-count"])
+    && Array.isArray(period.parts) && period.parts.every(isStatisticsPart)
+    && Array.isArray(period.customs) && period.customs.every(isStatisticsCustom);
+}
+
 export function isPublishedStatistics(value: unknown): value is PublicStatisticsData {
-  const isPeriod = (period: unknown): boolean =>
-    isRecord(period) && typeof period["scope-key"] === "string" && typeof period.label === "string"
-      && Array.isArray(period.parts) && period.parts.every(section => hasList(section, "rows"))
-      && Array.isArray(period.customs) && period.customs.every(group => hasList(group, "ranking") && hasList(group, "scatter"));
   if (!isRecord(value) || !isRecord(value.settings)) return false;
-  const settings = value.settings;
   return hasDocumentHeader(value, "generated-at")
-    && ["tournament", "month", "cumulative"].every(key => typeof settings[key] === "number")
-    && Array.isArray(value.tournaments) && value.tournaments.every(isPeriod)
-    && Array.isArray(value.months) && value.months.every(isPeriod)
-    && (value.cumulative === null || isPeriod(value.cumulative));
+    && hasFiniteFields(value.settings, ["tournament", "month", "cumulative"])
+    && Array.isArray(value.tournaments) && value.tournaments.every(period => isStatisticsPeriod(period, "tournament"))
+    && Array.isArray(value.months) && value.months.every(period => isStatisticsPeriod(period, "month"))
+    && (value.cumulative === null || isStatisticsPeriod(value.cumulative, "cumulative"));
 }
 
 export function parseMonthlyTournamentData(value: unknown, month: string): MonthlyTournamentData {
