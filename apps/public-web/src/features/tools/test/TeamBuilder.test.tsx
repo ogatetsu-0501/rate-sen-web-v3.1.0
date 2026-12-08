@@ -22,3 +22,18 @@ it("空の結果通知欄を維持し、チーム分けと取り消しの結果�
   expect(screen.getByRole("status")).toBe(status);
   expect(status).toHaveTextContent("直前のチーム分けを取り消しました。");
 });
+
+it("検索結果の一括選択と、絞り込みを変えた後の選択状態を維持する", () => {
+  render(<TeamBuilder players={[
+    { "player-id": "01", "public-name": "Alpha", "is-active": true },
+    { "player-id": "02", "public-name": "Beta", "is-active": true },
+  ]} />);
+  const search = screen.getByRole("textbox", { name: "選手を検索" });
+  fireEvent.change(search, { target: { value: "  ALPH  " } });
+  expect(screen.queryByRole("checkbox", { name: /Beta/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "表示中を全選択" }));
+  expect(screen.getByRole("checkbox", { name: /Alpha/ })).toBeChecked();
+  fireEvent.change(search, { target: { value: "" } });
+  expect(screen.getByRole("checkbox", { name: /Alpha/ })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /Beta/ })).not.toBeChecked();
+});

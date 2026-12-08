@@ -60,10 +60,12 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
   const selected = useMemo<TeamParticipant[]>(() => selectedIds
     .map((id) => byId.get(id))
     .filter((item): item is NonNullable<typeof item> => !!item), [byId, selectedIds]);
-  const available = useMemo(() => roster.filter((player) =>
-    (showInactive || player.active)
-    && player.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),
-  [roster, query, showInactive]);
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const available = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    return roster.filter(player => (showInactive || player.active)
+      && (!normalizedQuery || player.name.toLocaleLowerCase().includes(normalizedQuery)));
+  }, [roster, query, showInactive]);
 
   const dayRounds = useMemo(() => rounds.filter((round) => round.date === date), [date, rounds]);
   const latest = dayRounds.at(-1) ?? null;
@@ -174,8 +176,8 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
       </div>
       <div className="team-builder__players" role="group" aria-label="参加者一覧">
         {available.length ? available.map((player) => (
-          <label key={player.id} className={selectedIds.includes(player.id) ? "team-builder__player team-builder__player--checked" : "team-builder__player"}>
-            <input type="checkbox" checked={selectedIds.includes(player.id)} onChange={(event) => setPlayerChecked(player.id, event.target.checked)} />
+          <label key={player.id} className={selectedIdSet.has(player.id) ? "team-builder__player team-builder__player--checked" : "team-builder__player"}>
+            <input type="checkbox" checked={selectedIdSet.has(player.id)} onChange={(event) => setPlayerChecked(player.id, event.target.checked)} />
             <strong>{player.name}</strong>
           </label>
         )) : <p className="team-builder__empty">該当する選手はいません。</p>}
