@@ -4,10 +4,10 @@ import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { readPublicationHead, PublicationConflictError } from "./publication-store.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
 import { readTournamentProposal, assertTournamentProposalBase, assertTournamentRecoveryBase } from "./tournament-proposals.mjs";
-import { validateTournamentSnapshot } from "../validate.mjs";
+import { validateTournamentSnapshot } from "../tournaments/validate.mjs";
 import { collectTournamentStatisticsInput } from "../../packages/shared/src/statistics-input.mjs";
 import { planStatisticsUpdate } from "../statistics/statistics-delta.mjs";
-import { hasCompleteStatisticsInputs, matchesSnapshotCatalog, readSnapshotCatalog } from "../snapshot-catalog.mjs";
+import { hasCompleteStatisticsInputs, matchesSnapshotCatalog, readSnapshotCatalog } from "../tournaments/snapshot-catalog.mjs";
 import { validateRatingHistory } from "../rating/rating-history-validation.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

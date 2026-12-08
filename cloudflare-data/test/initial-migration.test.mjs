@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { prepareOfficialStaticMigration } from "../official-static-migration.mjs";
 import { openAdminAsset } from "../static-admin-crypto.mjs";
 import { buildInitialMigrationInput } from "../migration/initial-migration.mjs";
-import { buildPreviewPublicCatalog } from "../build-public-files.mjs";
+import { buildPreviewPublicCatalog } from "../storage/build-public-files.mjs";
 
 // 実データや秘密鍵を使わず、通常の公開形式への変換を検証します。
 function fixture() {

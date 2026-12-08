@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { buildInitialMigrationInput } from "./initial-migration.mjs";
-import { buildPreviewPublicCatalog } from "../build-public-files.mjs";
+import { buildPreviewPublicCatalog } from "../storage/build-public-files.mjs";
 
 // Windows PowerShellで保存されたUTF-8 BOM付きJSONにも対応します。
 export async function readJson(path) {

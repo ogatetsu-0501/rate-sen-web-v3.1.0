@@ -2,8 +2,8 @@ import { hydrateDomainCandidate, storePublicationDomains } from "./publication-c
 import { readPublicationHead, updatePublicationState, activePublicationDomainLocks, assertPublicationReservation, PublicationBusyError, PublicationConflictError } from "./publication-store.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "./publication-api.mjs";
 import { validateRatingHistory } from "../rating/rating-history-validation.mjs";
-import { snapshotCatalogEntry, readSnapshotCatalog, matchesSnapshotCatalog } from "../snapshot-catalog.mjs";
-import { toTournamentSnapshot } from "../validate.mjs";
+import { snapshotCatalogEntry, readSnapshotCatalog, matchesSnapshotCatalog } from "../tournaments/snapshot-catalog.mjs";
+import { toTournamentSnapshot } from "../tournaments/validate.mjs";
 
 const SNAPSHOT_PREFIX = "preview/snapshots/";
 const CANDIDATE_PREFIX = "preview/publications/candidates/";

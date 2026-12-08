@@ -6,7 +6,7 @@ import { saveAnalysisBatch, loadAnalysisKeys } from "./battle-analysis-storage.m
 import { isLegacyPublicationFrozen, readMigrationBase, publishInitialStaticMigration } from "./static-initial-publication.mjs";
 import { loadMigrationPlayers } from "../players/static-player-master.mjs";
 import { respond, authenticateUser, authenticate, respondWorkerError } from "../routes/worker-http.mjs";
-import { validateSnapshot, buildPreviewStatistics } from "../validate.mjs";
+import { validateSnapshot, buildPreviewStatistics } from "../tournaments/validate.mjs";
 import { loadPublishedRatingHistory } from "./rating-history.mjs";
 import { migrateTournamentSnapshots } from "./migrate-tournament-snapshots.mjs";
 import { prepareR2StaticMigration } from "./static-migration.mjs";

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { validateRatingHistory } from "../rating/rating-history-validation.mjs";
-import { validateSnapshot } from "../validate.mjs";
+import { validateSnapshot } from "../tournaments/validate.mjs";
 
 /**
  * 一度限りの移行処理。復号済み月別データを通常の公開候補入力へ変換します。

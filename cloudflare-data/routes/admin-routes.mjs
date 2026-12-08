@@ -5,7 +5,7 @@ import { respond } from "./worker-http.mjs";
 import { loadAdminKeyDocument } from "../static-admin-crypto.mjs";
 import { loadConfirmedStaticCatalog, readStaticAdminTournament, readStaticRatingHistory, readEditableStaticTournamentIds } from "../static-admin-read.mjs";
 import { publishStaticNotice } from "../notices/static-notice-publication.mjs";
-import { publishStaticParts, publishStaticPlayer } from "../static-master-publication.mjs";
+import { publishStaticParts, publishStaticPlayer } from "../masters/static-master-publication.mjs";
 import { loadStaticTournamentCalculation, commitStaticTournament } from "../tournaments/static-tournament-publication.mjs";
 import { assertStaticPlayerAuthEnabled, readStaticPlayerAuth, changeReservedStaticPlayerAuth } from "../auth/static-player-auth-api.mjs";
 import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "../publication/static-publication-status.mjs";

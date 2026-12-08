@@ -1,5 +1,5 @@
-import { validateSnapshot, validateTournamentSnapshot } from "./validate.mjs";
-import { buildTournamentAsset as createTournamentAsset, buildTournamentIndexEntry, assembleTournamentAsset, buildPrivateData, buildStaticPrivateData } from "../packages/shared/src/tournament-asset.mjs";
+import { validateSnapshot, validateTournamentSnapshot } from "../tournaments/validate.mjs";
+import { buildTournamentAsset as createTournamentAsset, buildTournamentIndexEntry, assembleTournamentAsset, buildPrivateData, buildStaticPrivateData } from "../../packages/shared/src/tournament-asset.mjs";
 
 export { buildTournamentIndexEntry };
 

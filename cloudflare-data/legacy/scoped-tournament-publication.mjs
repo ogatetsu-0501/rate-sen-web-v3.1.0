@@ -5,9 +5,9 @@ import { loadScopedPublicationInput } from "./scoped-publication.mjs";
 import { readTournamentProposal, assertTournamentProposalBase, assertTournamentRecoveryBase } from "./tournament-proposals.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
-import { buildTournamentAsset, buildTournamentIndexEntry, acceptPreparedTournamentAsset } from "../build-public-files.mjs";
-import { validateTournamentSnapshot } from "../validate.mjs";
-import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
+import { buildTournamentAsset, buildTournamentIndexEntry, acceptPreparedTournamentAsset } from "../storage/build-public-files.mjs";
+import { validateTournamentSnapshot } from "../tournaments/validate.mjs";
+import { snapshotCatalogEntry } from "../tournaments/snapshot-catalog.mjs";
 import { resolveStatisticsUpdate } from "../statistics/statistics-delta.mjs";
 
 const INDEX_PATH = "/data/tournaments/index.json";

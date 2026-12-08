@@ -1,4 +1,4 @@
-import { collectTournamentStatisticsInput, STATISTICS_REGISTERED_BEY_COUNT } from "../packages/shared/src/statistics-input.mjs";
+import { collectTournamentStatisticsInput, STATISTICS_REGISTERED_BEY_COUNT } from "../../packages/shared/src/statistics-input.mjs";
 
 // 確定済みの原本IDと、再計算範囲・権限判定に必要な最小限の大会情報です。
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;

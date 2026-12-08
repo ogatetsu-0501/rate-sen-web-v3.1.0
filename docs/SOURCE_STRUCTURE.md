@@ -54,3 +54,7 @@ Firebase IDトークン検証、選手認証レコード・レジストリ・変
 ## お知らせとWorker共通HTTP処理
 
 お知らせの入力検証とStatic Assetsへの公開処理を `cloudflare-data/notices/` に集約する。旧お知らせ公開からは同じ検証を参照する。共通HTTP処理は `cloudflare-data/routes/worker-http.mjs` に置く。公開API、入力検証、権限、CLI起動パスは維持する。
+
+## マスター・大会検証・配信ファイル
+
+パーツ追加とマスター公開を `masters/` へ、大会スナップショットの検証と索引を `tournaments/` へ、公開ファイルの構築を `storage/` へ移す。従来の移行・公開コードは同じ実装を参照し、CLI起動パス・保存形式・業務処理は維持する。

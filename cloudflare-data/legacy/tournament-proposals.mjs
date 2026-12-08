@@ -1,6 +1,6 @@
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
-import { validateSnapshot } from "../validate.mjs";
-import { matchesSnapshotCatalog, readSnapshotCatalog } from "../snapshot-catalog.mjs";
+import { validateSnapshot } from "../tournaments/validate.mjs";
+import { matchesSnapshotCatalog, readSnapshotCatalog } from "../tournaments/snapshot-catalog.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
 import { readPublicationHead, readDomainRevisions, readPartsCalculationRevision, readPlayersCalculationRevision, assertPublicationReservation, PublicationConflictError } from "./publication-store.mjs";
 

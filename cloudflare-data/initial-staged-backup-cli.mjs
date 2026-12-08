@@ -7,7 +7,7 @@ import { hydrateDomainCandidate } from "./legacy/publication-candidate-storage.m
 import { isInitialStagedHead } from "./legacy/initial-staged-source.mjs";
 import { migrationDigest } from "./static-migration-digest.mjs";
 import { validateRatingHistory } from "./rating/rating-history-validation.mjs";
-import { toTournamentSnapshot } from "./validate.mjs";
+import { toTournamentSnapshot } from "./tournaments/validate.mjs";
 import { readBackupKey, saveMigrationBackup } from "./player-auth-migration-backup.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
