@@ -10,7 +10,7 @@ vi.mock("@workspace/lib/workspaceWorkerClient", () => ({
 
 const calculate = vi.mocked(calculateRatingFallbackInWorker);
 const result = { "0001": { rating: 1500, deviation: 350, volatility: 0.06 } };
-const emptyData = { players: [], tournaments: [] };
+const emptyData = { players: [], tournaments: [], "rating-state": null };
 
 describe("管理画面の暫定レート", () => {
   beforeEach(() => { calculate.mockReset(); });
