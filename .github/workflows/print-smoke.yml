@@ -1,0 +1,52 @@
+name: Print smoke (synthetic)
+
+on:
+  pull_request:
+    paths:
+      - "apps/workspace-web/**"
+      - "packages/**"
+      - "vite.workspace.config.ts"
+      - "package*.json"
+      - "scripts/print-smoke.mjs"
+      - ".github/workflows/print-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  print:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 6687130a8a394fba1f0351d4ca1fd62f615ca994
+          path: stylesheet-baseline
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install PDF verification utilities and Japanese fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y poppler-utils fonts-noto-cjk
+      - name: Build both workspace stylesheets
+        run: |
+          npm ci --prefix stylesheet-baseline
+          npm --prefix stylesheet-baseline run build:workspace
+          npm ci
+          npm run build:workspace
+      - name: Compare synthetic printed sheets
+        run: node scripts/print-smoke.mjs stylesheet-baseline/dist/workspace print-fixtures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-league-sheet-pdfs
+          path: print-fixtures/*.pdf
+          if-no-files-found: ignore
+          retention-days: 7
