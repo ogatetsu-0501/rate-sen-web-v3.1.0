@@ -24,6 +24,7 @@ import {
 } from "@workspace/lib/firebase";
 import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import { loadWorkspaceRefreshSnapshot } from "./loadWorkspaceRefreshSnapshot";
+import { createWorkspaceRefreshGate } from "./workspaceRefreshGate";
 import { loadTerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
 import { createWorkspacePublicationReads } from "./workspacePublicationReads";
 import { collectWorkspaceUsage } from "./workspaceUsage";
@@ -100,6 +101,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   );
   const [selectedTournamentId, setSelectedTournamentId] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [refreshGate] = useState(createWorkspaceRefreshGate);
   const [loadState, setLoadState] = useState<WorkspaceLoadState>("loading");
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
@@ -130,6 +132,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   }
 
   async function refreshData() {
+    const isCurrentRefresh = refreshGate.begin();
     setError("");
     setStatus("");
     setLoadState("loading");
@@ -143,24 +146,30 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         isStaticWorkspace ? loadActiveWorkspaceDraft(access.uid) : Promise.resolve(undefined),
       ]);
 
+      if (!isCurrentRefresh()) return;
       let serverDraft = await recoverWorkspaceDraftOnLoad({
         isStaticWorkspace, initialServerDraft, uid: access.uid,
-        loadPublicationStatus: handleLoadCloudflarePreviewStatus, onActiveDraft: setActiveDraft,
+        loadPublicationStatus: handleLoadCloudflarePreviewStatus,
+        onActiveDraft: draft => { if (isCurrentRefresh()) setActiveDraft(draft); },
       });
 
+      if (!isCurrentRefresh()) return;
       const snapshot = await loadWorkspaceRefreshSnapshot({
         isStaticWorkspace, legacyPlayers, localDraft, legacyPublishedRatingState,
       }, {
         loadConfirmedWorkspace, restorePreviewRatingHistory, loadConfirmedPlayers, recalculateWorkspaceInWorker,
       });
+      if (!isCurrentRefresh()) return;
       const { committed, currentPublishedRatingState, resolvedLoadState, allowInitialParts } = snapshot;
       let loadedData = snapshot.loadedData;
 
       // パーツも正常に読み込めてから管理画面と自動保存を解放します。
       let loadedParts = isStaticWorkspace && !allowInitialParts ? await loadPublishedPartsData() : await loadPartsDraft(allowInitialParts);
+      if (!isCurrentRefresh()) return;
       // 公開済み原本は下書き適用前に保持し、再保存しても比較元を上書きしません。
       const revision = loadedData["cloudflare-preview-revision"] ?? 0;
       await assertConfirmedRevision(revision);
+      if (!isCurrentRefresh()) return;
       const nextBase: PublishedDraftBase = { revision, data: loadedData, parts: loadedParts };
       const didRebase = isStaticWorkspace && !!serverDraft && serverDraft.document["base-revision"] !== revision;
       if (didRebase && serverDraft) {
@@ -169,6 +178,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
           loadPublicationStatus: handleLoadCloudflarePreviewStatus, assertCanManageGlobal,
         });
       }
+      if (!isCurrentRefresh()) return;
       // Cloudflare版では端末の古い大会編集よりFirestoreの一時保存を優先します。
       setActiveDraft(serverDraft);
       setDraftTokens({});
@@ -178,6 +188,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
           access, serverDraft, committed, loadedData, loadedParts,
           replaceTournamentBundle, recalculateWorkspaceInWorker,
         });
+        if (!isCurrentRefresh()) return;
         loadedData = restored.data;
         loadedParts = restored.parts;
         const navigation = restored.navigation;
@@ -213,17 +224,19 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       setLoadState(resolvedLoadState);
       if (didRebase) setStatus("編集対象が変更されていないため、一時保存を最新の公開基準へ更新しました。「公開情報を更新」から再実行できます。");
     } catch (caughtError) {
+      if (!isCurrentRefresh()) return;
       // 以前のデータや空の初期値を勝手に上書きせず、画面操作を停止します。
       setLoadState("failed");
       setError(caughtError instanceof Error ? caughtError.message : "データを取得できませんでした。");
     } finally {
-      setIsLoading(false);
+      if (isCurrentRefresh()) setIsLoading(false);
     }
   }
 
   useEffect(() => {
     void refreshData();
-  }, []);
+    return refreshGate.invalidate;
+  }, [refreshGate]);
 
   useEffect(() => {
     const canSaveDraft = !isLoading
