@@ -64,7 +64,7 @@ import {
   loadStatisticsDraft,
   statisticsSourceKey,
 } from "@workspace/features/statistics/statisticsStore";
-import { loadWorkspaceDraft, saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
+import { loadWorkspaceDraft } from "@workspace/lib/workspaceStore";
 import { loadTournamentDraft, loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
 import { publishWorkspaceMaster } from "@workspace/features/publish/publishWorkspaceMaster";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
