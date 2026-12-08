@@ -3,6 +3,7 @@ import {
   isPublicDataCacheFresh,
   loadTournamentDetail,
   readPublicDataCache,
+  refreshPublicData,
 } from "@public/lib/publicData";
 
 const CACHE_KEY = "rate-sen-static-public-data-v6";
@@ -123,5 +124,37 @@ describe("Cloudflare大会別JSON", () => {
       "asset-path": "https://invalid.example/private.json",
     })).rejects.toThrow("パスが不正");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("公開大会一覧の受け取り", () => {
+  afterEach(() => {
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("型の違う大会を含む一覧を保存せず、誤った大会別の取得も行わない", async () => {
+    const fetchMock = vi.fn(async (path: string, _options?: RequestInit) => Response.json(path.endsWith("/tournaments/index.json")
+      ? { version: 1, "generated-at": "", tournaments: [{ "tournament-id": 1 }] }
+      : {}));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(refreshPublicData()).rejects.toThrow("公開大会一覧の形式");
+    expect(localStorage.getItem(CACHE_KEY)).toBeNull();
+    expect(fetchMock.mock.calls.filter(([path]) => path.includes("/tournaments/"))).toEqual([["/data/tournaments/index.json", { cache: "no-store" }]]);
+  });
+
+  it("旧版互換の空一覧を保存し、統計未配信なら空にする", async () => {
+    const bodies: Record<string, object> = {
+      "/data/players.json": { version: 1, "generated-at": "", players: [] },
+      "/data/rating-state.json": { version: 1, "last-tournament-id": "", "updated-at": "", players: {} },
+      "/data/parts.json": { version: 1, "updated-at": "", categories: [], parts: [] },
+      "/data/tournaments/index.json": { version: 1, "generated-at": "", tournaments: [] },
+      "/data/notices.json": { version: 1, "generated-at": "", notices: [] },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+      return path in bodies ? Response.json(bodies[path]) : new Response(null, { status: 404 });
+    }));
+    await expect(refreshPublicData()).resolves.toMatchObject({ tournaments: { tournaments: [] } });
+    expect(readPublicDataCache()?.data.statistics.months).toEqual([]);
   });
 });

@@ -92,6 +92,37 @@ function hasPublicCacheContainers(value: unknown): value is Omit<PublicDataBundl
     && (statistics == null || (hasList(statistics, "tournaments") && hasList(statistics, "months")));
 }
 
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(item => typeof item === "string");
+}
+
+function isPublicTournamentIndexEntry(value: unknown): value is PublicTournamentIndexEntry {
+  if (!isRecord(value)) return false;
+  return typeof value["tournament-id"] === "string"
+    && typeof value["tournament-name"] === "string"
+    && typeof value["held-on"] === "string"
+    && typeof value.month === "string"
+    && isStringList(value["participant-ids"]) && isStringList(value["top-four"])
+    && (value["asset-path"] === undefined || typeof value["asset-path"] === "string")
+    && (value["created-by-uid"] === undefined || typeof value["created-by-uid"] === "string")
+    && (value["owner-uid"] === undefined || typeof value["owner-uid"] === "string")
+    && (value["manager-uids"] === undefined || isStringList(value["manager-uids"]));
+}
+
+function isPublicTournamentIndex(value: unknown): value is PublicTournamentIndexData {
+  return isRecord(value)
+    && typeof value.version === "number" && Number.isSafeInteger(value.version)
+    && typeof value["generated-at"] === "string"
+    && (value["publish-revision"] === undefined
+      || (typeof value["publish-revision"] === "number" && Number.isSafeInteger(value["publish-revision"])))
+    && Array.isArray(value.tournaments) && value.tournaments.every(isPublicTournamentIndexEntry);
+}
+
+function parsePublicTournamentIndex(value: unknown): PublicTournamentIndexData {
+  if (!isPublicTournamentIndex(value)) throw new Error("公開大会一覧の形式を確認できませんでした。");
+  return value;
+}
+
 export function readPublicDataCache(): PublicDataCache | null {
   try {
     const serialized = localStorage.getItem(CACHE_KEY);
@@ -189,7 +220,7 @@ export async function refreshPublicData(): Promise<PublicDataBundle> {
     fetchJson<PublicPlayersData>("/data/players.json"),
     fetchJson<RatingStateDocument>("/data/rating-state.json"),
     fetchJson<PartsData>("/data/parts.json"),
-    fetchJson<PublicTournamentIndexData>("/data/tournaments/index.json"),
+    fetchJson<unknown>("/data/tournaments/index.json").then(parsePublicTournamentIndex),
     fetchJson<NoticesData>("/data/notices.json"),
     fetchJson<PublicStatisticsData>("/data/statistics.json").catch(() => emptyStatisticsData()),
   ]);
