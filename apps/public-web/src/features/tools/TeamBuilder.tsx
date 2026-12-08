@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { PublicDataBundle } from "../../lib/publicData";
+import type { PublicPlayerEntry } from "@shared/types";
 import { makeTeamGrouping } from "./teamGrouping";
 import type { TeamParticipant, TeamRound } from "./types";
 import "./team-builder.css";
@@ -37,7 +37,7 @@ function teamName(index: number): string {
 }
 
 /** 公開名簿に載っている選手だけを使います。レートの取得・計算・表示はしません。 */
-export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
+export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
   const [date, setDate] = useState(localDate);
   const [teamCount, setTeamCount] = useState(2);
   const [query, setQuery] = useState("");
@@ -47,14 +47,14 @@ export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
   const [message, setMessage] = useState("");
   const [showHistory, setShowHistory] = useState(false);
 
-  const roster = useMemo(() => publicData.players.players
+  const roster = useMemo(() => players
     .map((player) => ({
       id: player["player-id"],
       name: player["public-name"],
       active: player["is-active"],
     }))
     .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "ja")),
-  [publicData.players.players]);
+  [players]);
 
   const byId = useMemo(() => new Map(roster.map((p) => [p.id, p])), [roster]);
   const selected = useMemo<TeamParticipant[]>(() => selectedIds
@@ -187,7 +187,7 @@ export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
         </button>
         <span>{teamCountError || "本日の履歴を考慮してランダムに組み分けます。"}</span>
       </div>
-      {message && <p className="team-builder__message" role="status">{message}</p>}
+      <p className="team-builder__message" role="status" aria-atomic="true">{message}</p>
 
       {latest && (
         <section className="team-builder__output" aria-label="最新の組み分け結果">

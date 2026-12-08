@@ -23,6 +23,7 @@
 .team-builder__actions { border-top: 1px solid var(--line); padding-top: 16px; }
 .team-builder__actions > span, .team-builder__message { color: var(--gray); line-height: 1.5; }
 .team-builder__message { padding: 10px; border-left: 3px solid var(--orange); margin: 0; background: var(--panel-raised); }
+.team-builder__message:empty { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; clip-path: inset(50%); overflow: hidden; }
 .team-builder__output { display: grid; gap: 12px; min-width: 0; }
 .team-builder__teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px),1fr)); gap: 12px; }
 .team-builder__team { min-width: 0; border: 1px solid var(--line-bright); background: var(--panel-raised); }
