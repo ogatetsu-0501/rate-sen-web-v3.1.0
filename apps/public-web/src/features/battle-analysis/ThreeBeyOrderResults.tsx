@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { BeyDefinition } from "@shared/types";
+import { readThreeBeyRowsPage } from "./threeBeyRowTransfer";
 import type { ThreeBeyDecks } from "./types";
 import type { useThreeBeyAnalysisWorker } from "./useThreeBeyAnalysisWorker";
 
@@ -49,10 +50,10 @@ export function ThreeBeyOrderResults({
     && opponentTopCount >= 1
     && opponentTopCount <= opponentSupportCount;
 
-  const maxPage = Math.max(1, Math.ceil((analysis?.["all-rows"].length ?? 0) / ROWS_PER_PAGE));
-  const shownRows = analysis?.["all-rows"].slice(
-    combinationPage * ROWS_PER_PAGE, (combinationPage + 1) * ROWS_PER_PAGE,
-  ) ?? [];
+  const maxPage = Math.max(1, Math.ceil((analysis?.["all-rows"]["win-rates"].length ?? 0) / ROWS_PER_PAGE));
+  const shownRows = analysis && showAllCombinations
+    ? readThreeBeyRowsPage(analysis["all-rows"], combinationPage * ROWS_PER_PAGE, ROWS_PER_PAGE)
+    : [];
 
   if (!analysis) return null;
 
@@ -303,3 +304,4 @@ export function ThreeBeyOrderResults({
     </>
   );
 }
+

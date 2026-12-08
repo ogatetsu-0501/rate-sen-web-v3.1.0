@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PartsData } from "@shared/types";
 import type {
   ThreeBeyDecks,
-  ThreeBeyOrderAnalysis,
   ThreeBeyStrategyComparison,
 } from "../types";
+import { packThreeBeyRows, type ThreeBeyDisplayAnalysis } from "../threeBeyRowTransfer";
 import { useThreeBeyAnalysisWorker } from "../useThreeBeyAnalysisWorker";
 
 /** テスト用のWorkerは計算せず、送受信と終了処理だけを模擬します。 */
@@ -44,11 +44,11 @@ const decks: ThreeBeyDecks = {
   own: Array.from({ length: 3 }, () => ({ parts: [] })),
   opponent: Array.from({ length: 3 }, () => ({ parts: [] })),
 };
-const analysis: ThreeBeyOrderAnalysis = {
+const analysis: ThreeBeyDisplayAnalysis = {
   matchups: [],
   "missing-pair-count": 0,
   "own-rankings": [],
-  "all-rows": [],
+  "all-rows": packThreeBeyRows([]),
 };
 const comparison: ThreeBeyStrategyComparison = {
   equilibrium: {
@@ -188,4 +188,5 @@ describe("useThreeBeyAnalysisWorker", () => {
     expect(result.current["is-calculating"]).toBe(false);
   });
 });
+
 

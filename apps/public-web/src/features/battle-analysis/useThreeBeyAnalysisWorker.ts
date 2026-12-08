@@ -3,13 +3,13 @@ import type { PartsData } from "@shared/types";
 import type {
   BattleAnalysisBatch,
   ThreeBeyDecks,
-  ThreeBeyOrderAnalysis,
   ThreeBeyStrategyComparison,
 } from "./types";
+import type { ThreeBeyDisplayAnalysis } from "./threeBeyRowTransfer";
 import type { ThreeBeyWorkerResponse } from "./threeBeyWorkerTypes";
 
 interface ThreeBeyWorkerState {
-  analysis: ThreeBeyOrderAnalysis | null;
+  analysis: ThreeBeyDisplayAnalysis | null;
   basis: ThreeBeyStrategyComparison | null;
   comparison: ThreeBeyStrategyComparison | null;
   "is-calculating": boolean;
@@ -146,4 +146,5 @@ export function useThreeBeyAnalysisWorker(
 
   return state;
 }
+
 
