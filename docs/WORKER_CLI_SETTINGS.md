@@ -27,3 +27,5 @@
 | `BATTLE_ANALYSIS_DELETE_CONFIRMATION`, `BATTLE_ANALYSIS_EXPECTED_SHA256` | 旧詳細対戦の削除ワークフローに渡す照合値等。品質改善ではワークフローを実行しない。 |
 
 上記はリポジトリにある実装上の参照名であり、配備先に設定されていることの確認ではない。ファイル引数・環境固有の値は[管理Worker運用手順](../cloudflare-data/README.md)を参照。テストは `env.NAME` / `process.env.NAME` の直接参照を照合し、動的参照・旧Worker・移行専用モジュール・秘密値は扱わない。
+
+通常CIのWebビルドでは、上のサーバー専用設定の一部に合成値を入れ、両Webの出力へ混入していないことを検査する。運用中の実値を利用した検査ではなく、Worker配備や認証も行わない。

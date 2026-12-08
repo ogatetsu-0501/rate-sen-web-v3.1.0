@@ -84,6 +84,13 @@ jobs:
         run: npm ci
       # 失敗箇所をActionsで追えるよう、各検証を分けて実行します。
       - name: Build
+        # These synthetic values are only used to check that the Web outputs exclude server settings.
+        env:
+          STATIC_ADMIN_KEYS: "beyrate-fixture-no-browser-admin-keys"
+          STATIC_CODE_UPDATE_KEY: "beyrate-fixture-no-browser-code-signing"
+          CF_API_TOKEN: "beyrate-fixture-no-browser-cloudflare-token"
+          PLAYER_AUTH_WRITER_PASSWORD: "beyrate-fixture-no-browser-writer-password"
+          FIREBASE_SERVICE_ACCOUNT_JSON: "beyrate-fixture-no-browser-service-account"
         run: npm run build
       - name: Verify tracked source ZIP
         run: |

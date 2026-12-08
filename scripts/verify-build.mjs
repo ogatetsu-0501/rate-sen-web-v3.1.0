@@ -48,4 +48,20 @@ for (const filePath of publicFiles) {
   }
 }
 
+
+const syntheticServerOnlyValues = [
+  "beyrate-fixture-no-browser-admin-keys",
+  "beyrate-fixture-no-browser-code-signing",
+  "beyrate-fixture-no-browser-cloudflare-token",
+  "beyrate-fixture-no-browser-writer-password",
+  "beyrate-fixture-no-browser-service-account",
+];
+for (const filePath of [...publicFiles, ...workspaceFiles]) {
+  if (!/\.(?:html|js|css|json|map|svg)$/.test(filePath)) continue;
+  const content = await readFile(filePath, "utf8");
+  if (syntheticServerOnlyValues.some(value => content.includes(value))) {
+    throw new Error("サーバー専用の合成設定値がWebのビルド成果物に含まれています。");
+  }
+}
+
 console.log("Build verification passed.");
