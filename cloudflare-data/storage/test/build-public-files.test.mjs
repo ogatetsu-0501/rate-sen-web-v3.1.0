@@ -2,13 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { buildPreviewPublicCatalog, buildPreviewPublicFiles, buildTournamentAsset, acceptPreparedTournamentAsset } from "../storage/build-public-files.mjs";
+import { buildPreviewPublicCatalog, buildPreviewPublicFiles, buildTournamentAsset, acceptPreparedTournamentAsset } from "../build-public-files.mjs";
 
 /**
  * 合成大会だけを用いて、月別ディレクトリ・大会別JSONを確認します。
  * FirebaseやCloudflareへ接続せず、暗号化もNodeのWeb Cryptoで検証します。
  */
-const fixtureUrl = new URL("../fixtures/sample-snapshot.json", import.meta.url);
+const fixtureUrl = new URL("../../fixtures/sample-snapshot.json", import.meta.url);
 const snapshot = JSON.parse(await readFile(fixtureUrl, "utf-8"));
 const keyBase64 = Buffer.alloc(32, 17).toString("base64");
 const keys = { "active-key-id": "preview-test-key", keys: { "preview-test-key": keyBase64 } };

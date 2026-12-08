@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
-import { readMigrationCredentials, signInMigrationAdmin } from "../migration/initial-migration-auth.mjs";
-import { parseMigrationArguments } from "../initial-migration-cli.mjs";
+import { readMigrationCredentials, signInMigrationAdmin } from "../initial-migration-auth.mjs";
+import { parseMigrationArguments } from "../../initial-migration-cli.mjs";
 
 test("migration defaults to read-only and requires explicit staging arguments", () => {
   const paths = ["public", "history.json", "key.json", "account.json"];

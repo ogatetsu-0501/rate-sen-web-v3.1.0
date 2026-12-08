@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildPreviewStatistics, validateSnapshot, validateTournamentSnapshot } from "../tournaments/validate.mjs";
+import { buildPreviewStatistics, validateSnapshot, validateTournamentSnapshot } from "../validate.mjs";
 
 /** 本番の選手情報を使わず、保存形式と集計JSONの互換性を確認します。 */
 function fixture() {
