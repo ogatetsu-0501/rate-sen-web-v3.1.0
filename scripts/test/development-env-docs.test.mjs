@@ -39,3 +39,18 @@ test("direct Vite settings in application code and the browser fixture are in th
   }
   assert.deepEqual([...missing].sort(), [], "document browser setting names; never add actual credentials or values");
 });
+
+test("explicit Worker and CLI environment references have a documented purpose", async () => {
+  const docs = await read("docs/WORKER_CLI_SETTINGS.md");
+  const missing = new Set();
+  for (const dir of ["cloudflare-data/", "scripts/"]) {
+    for await (const path of sourceFiles(dir)) {
+      if (/\/(?:legacy|migration|operations-cli)\//.test(path)) continue;
+      const source = await read(path);
+      for (const [, name] of source.matchAll(/\b(?:env|workerEnv|process\.env)\s*(?:\?\.|\.)\s*([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b/g)) {
+        if (!docs.includes("\x60" + name + "\x60")) missing.add(name);
+      }
+    }
+  }
+  assert.deepEqual([...missing].sort(), [], "document the Worker/CLI setting name and where to keep its value");
+});

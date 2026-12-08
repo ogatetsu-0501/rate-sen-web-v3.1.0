@@ -1,0 +1,29 @@
+# Worker・CLI設定一覧
+
+以下は名前と用途の目録。実際の値をこの文書・Git・CIログに書かない。適用・切替・復旧は承認済み手順に限る。ブラウザの設定は[開発環境と設定](DEVELOPMENT_SETUP.md)を参照。
+
+## Static Assets版Worker
+
+| 名前 | 用途・管理先 |
+| --- | --- |
+| `FIREBASE_PROJECT_ID`, `ALLOWED_ORIGINS` | 対象Firebaseプロジェクトと許可オリジン。環境ごとのWorker設定。 |
+| `STATIC_MIGRATION_FREEZE`, `STATIC_PLAYER_AUTH_ENABLED` | 旧経路からの更新防止と、選手認証の新経路の有効化。現行の運用状態と照合してから変更する。 |
+| `STATIC_BOOTSTRAP_CATALOG_DIGEST` | 初期登録時に想定している配信カタログの照合値。通常のブラウザ設定ではない。 |
+| `PUBLICATION_COORDINATOR`, `STATIC_ASSETS` | 公開を直列化するDurable Objectsと、確定済み配信ファイルのBinding。 |
+| `CF_ACCOUNT_ID`, `CF_API_TOKEN` | WorkerがCloudflareの配信版を照合・更新する際のアカウント識別子とAPIトークン。トークンはWorker Secret。 |
+| `STATIC_ADMIN_KEYS`, `STATIC_CODE_UPDATE_KEY` | 管理データの暗号鍵情報と署名付き運用の検証鍵。Worker Secret。 |
+| `PLAYER_AUTH_WRITER_API_KEY`, `PLAYER_AUTH_WRITER_UID`, `PLAYER_AUTH_WRITER_EMAIL`, `PLAYER_AUTH_WRITER_PASSWORD` | 選手認証Writer専用の接続・本人照合。現在の構成ではWorker Secretとして管理。利用者の認証情報と混ぜない。 |
+
+## 運用端末・テスト・旧ワークフロー
+
+| 名前 | 用途・管理先 |
+| --- | --- |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | 承認済み運用CLIのCloudflareアカウントとAPIトークン。Worker側の設定名とは別。 |
+| `FIREBASE_WEB_API_KEY` | 運用CLIが該当FirebaseプロジェクトのAuthに接続するためのWeb APIキー。管理者・Writerの秘密を兼ねない。 |
+| `STATIC_CODE_UPDATE_KEY` | 対応する運用CLIの署名照合で使う鍵。承認済み端末のみ。本番の値をテストに流用しない。 |
+| `CHROME_BIN` | ローカルの合成ブラウザ検証でChrome実行ファイルを指定する任意値。 |
+| `BATTLE_ANALYSIS_OUTPUT_FILE`, `BATTLE_ANALYSIS_MANIFEST_FILE` | 詳細対戦の旧スクリプトの出力先指定。 |
+| `BATTLE_ANALYSIS_SYNC_ENABLED`, `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT_JSON`, `BATTLE_ANALYSIS_PUBLIC_URL`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `BATTLE_ANALYSIS_R2_BUCKET` | 旧詳細対戦の同期用ワークフローで参照する名前。通常CI・Static Assetsの新経路では設定しない。 |
+| `BATTLE_ANALYSIS_DELETE_CONFIRMATION`, `BATTLE_ANALYSIS_EXPECTED_SHA256` | 旧詳細対戦の削除ワークフローに渡す照合値等。品質改善ではワークフローを実行しない。 |
+
+上記はリポジトリにある実装上の参照名であり、配備先に設定されていることの確認ではない。ファイル引数・環境固有の値は[管理Worker運用手順](../cloudflare-data/README.md)を参照。テストは `env.NAME` / `process.env.NAME` の直接参照を照合し、動的参照・旧Worker・移行専用モジュール・秘密値は扱わない。

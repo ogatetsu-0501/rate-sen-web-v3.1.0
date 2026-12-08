@@ -54,4 +54,6 @@ Worker側の公開設定・Bindingは [`wrangler.static.jsonc`](../cloudflare-da
 
 公開クライアント設定の例と一覧は、通常テストで `import.meta.env.VITE_…` の直接参照、ブラウザCI設定と照合します。テストはGit管理下のソースだけを読み、実際の `.env.local`、Worker Secrets、CIの資格情報は読みません。
 
+Worker・運用端末・テストの環境変数名、用途と秘密情報の置き場所は [Worker・CLI設定一覧](WORKER_CLI_SETTINGS.md) を参照してください。
+
 通常のコード更新と障害時の確認については [Data Workerの運用](../cloudflare-data/README.md) と [切替・復旧手順](CLOUDFLARE_CUTOVER_RUNBOOK.md) を参照してください。品質改善時に本番へ直接Wrangler deployを実行しません。
