@@ -385,6 +385,46 @@ describe("公開データの同時再読込", () => {
     expect(fetchMock).toHaveBeenCalledTimes(12);
   });
 
+  it.each(["大会別", "月別"])("%s: ランキングの前回比と大会画面を開く操作が同じ通信を使う", async (format) => {
+    const month = "2026-03";
+    const id = "concurrent-ranking-history";
+    const heldOn = "2026-03-03";
+    const path = format === "大会別" ? `/data/tournaments/${month}/${id}.json` : `/data/tournaments/${month}.json`;
+    const index = {
+      "tournament-id": id, "tournament-name": "合成大会", "held-on": heldOn, month,
+      "participant-ids": ["0001"], "top-four": [],
+      ...(format === "大会別" ? { "asset-path": path } : {}),
+    };
+    const detail = {
+      "tournament-name": "合成大会", "held-on": heldOn, "participant-ids": ["0001"],
+      matches: [], ratings: [{ "player-id": "0001", rating: 1520, "rating-change": 20 }],
+    };
+    const envelope = { "key-id": "fixture", iv: "", ciphertext: "" };
+    let respond: (value: Response) => void = () => { throw new Error("response pending"); };
+    const delayed = new Promise<Response>((resolve) => { respond = resolve; });
+    const fetchMock = vi.fn((url: string) => url === path ? delayed : Promise.resolve(publicDocumentFixture(url, {
+      "/data/tournaments/index.json": { version: 1, "generated-at": "", tournaments: [index] },
+      "/data/rating-state.json": {
+        version: 1, "last-tournament-id": id, "updated-at": "",
+        players: { "0001": { rating: 1520, deviation: 200, volatility: 0.06 } },
+      },
+    })));
+    vi.stubGlobal("fetch", fetchMock);
+    const loadingRanking = refreshPublicData();
+    const loadingHistory = loadTournamentDetail(index);
+    respond(Response.json(format === "大会別" ? {
+      version: 2, revision: 1, "tournament-id": id, "tournament-name": "合成大会", "held-on": heldOn,
+      "public-data": detail, "private-data": envelope,
+    } : {
+      version: 1, month, "generated-at": "", tournaments: { [id]: detail }, "private-data": envelope,
+    }));
+    await expect(loadingHistory).resolves.toMatchObject(detail);
+    await expect(loadingRanking).resolves.toMatchObject({ ranking: [{ "rating-change": 20 }] });
+    await expect(loadTournamentDetail(index)).resolves.toMatchObject(detail);
+    expect(fetchMock.mock.calls.filter(([url]) => url === path)).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(7);
+  });
+
   it("端末へキャッシュを保存できなくても取得した公開データを使える", async () => {
     const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("fixture storage full", "QuotaExceededError");
@@ -458,3 +498,4 @@ describe("公開データを再読込した後の大会キャッシュ", () => {
     expect(fixtureRequests).toBe(2);
   });
 });
+
