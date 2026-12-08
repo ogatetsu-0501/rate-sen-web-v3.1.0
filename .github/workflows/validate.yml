@@ -85,6 +85,11 @@ jobs:
       # 失敗箇所をActionsで追えるよう、各検証を分けて実行します。
       - name: Build
         run: npm run build
+      - name: Verify tracked source ZIP
+        run: |
+          check_dir="$(mktemp -d)"
+          trap 'rm -rf "$check_dir"' EXIT
+          node scripts/build-source-zip.mjs "$check_dir/beyrate-source.zip"
       - name: Test TypeScript
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: npm run test:unit
