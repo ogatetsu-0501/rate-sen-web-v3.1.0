@@ -1,3 +1,4 @@
+import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operationPaths.mjs";
 import { hasOperationDigest } from "./operations/operationPlanValues.mjs";
 import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -6,7 +7,7 @@ import { planCodeUpdate, applySignedCodeUpdate, validBase, sameBase, readVersion
   verifyVersionUpdate, reconcileVersionUpdate, loadBundle, requestVersionUpdate } from "./static-code-cli.mjs";
 import { r2RetirementMessage } from "./operations/static-r2-retirement-signature.mjs";
 
-const PATH = "/static/r2-retirement";
+const PATH = OP_PATHS.r2Retirement;
 const CONFIRM = "RETIRE_VERIFIED_R2_BINDINGS";
 const EXPECTED = ["BATTLE_ANALYSIS_R2", "TOURNAMENT_R2"];
 

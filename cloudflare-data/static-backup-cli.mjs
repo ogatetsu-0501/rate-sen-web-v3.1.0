@@ -1,3 +1,4 @@
+import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operationPaths.mjs";
 import { printCliJson, runCliMain } from "./operations/cliRuntime.mjs";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, basename, relative, resolve, isAbsolute, join, sep } from "node:path";
@@ -23,7 +24,7 @@ async function createBackupDirectory(directory) {
 
 /** APIによる照合結果と、現在の公開版が同じことを確認します。 */
 async function verifyPublished(token, base, fetcher) {
-  const result = await requestVersionUpdate(token, "/static-migration/verify",
+  const result = await requestVersionUpdate(token, OP_PATHS.verify,
     { "expected-revision": base["expected-revision"] }, fetcher);
   const valid = result?.status === "verified" && result.revision === base["expected-revision"]
     && result["catalog-digest"] === base["catalog-digest"]
@@ -38,7 +39,7 @@ async function verifyPublished(token, base, fetcher) {
  * 秘密鍵・管理者トークン・復号した選手情報は保存しません。
  */
 export async function backupStaticData(token, directory, fetcher = fetch) {
-  const base = await requestVersionUpdate(token, "/static/code-update/base", undefined, fetcher);
+  const base = await requestVersionUpdate(token, OP_PATHS.codeUpdateBase, undefined, fetcher);
   if (!validBase(base)) throw new Error("基準公開版が不正です。");
   const state = { revision: base["expected-revision"], "catalog-digest": base["catalog-digest"] };
   const assets = { fetch(request) {
@@ -66,7 +67,7 @@ export async function backupStaticData(token, directory, fetcher = fetch) {
   for (const path of Object.keys(local.catalog.manifest)) await readCatalogAsset(saved, local.catalog, path);
 
   const verified = await verifyPublished(token, base, fetcher);
-  const after = await requestVersionUpdate(token, "/static/code-update/base", undefined, fetcher);
+  const after = await requestVersionUpdate(token, OP_PATHS.codeUpdateBase, undefined, fetcher);
   if (!sameBase(base, after) || verified["file-count"] !== Object.keys(prepared.manifest).length) {
     throw new Error("退避中に配信版が変更されました。");
   }

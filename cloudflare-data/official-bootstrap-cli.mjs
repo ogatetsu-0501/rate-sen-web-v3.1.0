@@ -1,3 +1,4 @@
+import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operationPaths.mjs";
 import { readFile } from "node:fs/promises";
 import { createHmac } from "node:crypto";
 import { resolve } from "node:path";
@@ -7,7 +8,7 @@ import { readMigrationCredentials, signInMigrationAdmin } from "./migration/init
 import { requestVersionUpdate } from "./static-code-cli.mjs";
 import { OFFICIAL_BOOTSTRAP_CONFIRMATION, officialBootstrapMessage } from "./operations/official-bootstrap-signature.mjs";
 
-const PATH = "/static-migration/official-bootstrap";
+const PATH = OP_PATHS.officialBootstrap;
 const DIGEST = /^[a-f0-9]{64}$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
@@ -55,7 +56,7 @@ export async function applyOfficialRegistration(token, report, plan, encodedKey,
 /** DO確定後の実配信を再照合します。登録要求の再送は行いません。 */
 export async function verifyOfficialRegistration(token, report, fetcher = fetch) {
   if (!validReport(report)) throw new Error("初回生成レポートが不正です。");
-  const checked = await requestVersionUpdate(token, "/static-migration/verify", { "expected-revision": 1 }, fetcher);
+  const checked = await requestVersionUpdate(token, OP_PATHS.verify, { "expected-revision": 1 }, fetcher);
   if (checked?.status !== "verified" || checked.revision !== 1 || checked["catalog-digest"] !== report["catalog-digest"]
     || checked["file-count"] !== report["file-count"]) throw new Error("初回登録済み配信の照合に失敗しました。");
   return checked;

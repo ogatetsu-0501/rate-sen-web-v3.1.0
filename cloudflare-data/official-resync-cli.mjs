@@ -1,3 +1,4 @@
+import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operationPaths.mjs";
 import { createHmac, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -10,7 +11,7 @@ import { OFFICIAL_RESYNC_PATH, OFFICIAL_RESYNC_CONFIRMATION, MAX_RESYNC_REQUEST_
 
 const DIGEST = /^[a-f0-9]{64}$/;
 const FRESH_MS = 10 * 60 * 1000;
-const BASE_PATH = "/static/code-update/base";
+const BASE_PATH = OP_PATHS.codeUpdateBase;
 
 async function readJson(path) {
   return JSON.parse((await readFile(path, "utf8")).replace(/^\uFEFF/, ""));
@@ -131,7 +132,7 @@ export async function verifyOfficialResync(token, plan, fetcher = fetch) {
   const expected = { "expected-revision": revision, "expected-active": receipt?.active ?? plan["expected-active"], "catalog-digest": plan["next-catalog-digest"] };
   const before = await requestVersionUpdate(token, BASE_PATH, undefined, fetcher);
   if (!sameBase(before, expected)) throw new Error("同期後に配信版が変更されています。");
-  const verified = await requestVersionUpdate(token, "/static-migration/verify", { "expected-revision": revision }, fetcher);
+  const verified = await requestVersionUpdate(token, OP_PATHS.verify, { "expected-revision": revision }, fetcher);
   const after = await requestVersionUpdate(token, BASE_PATH, undefined, fetcher);
   if (!sameBase(before, after) || verified?.status !== "verified" || verified.revision !== revision
     || verified["catalog-digest"] !== expected["catalog-digest"] || verified["file-count"] !== plan["file-count"]) throw new Error("同期後の全件照合に失敗しました。");

@@ -1,3 +1,4 @@
+import { OPERATION_PATHS as OP_PATHS } from "./operations/operationPaths.mjs";
 import { STATIC_PUBLICATION_ROOT } from "../packages/shared/src/static-publication-paths.mjs";
 import { corsHeaders, respond, authenticate, respondWorkerError } from "./routes/worker-http.mjs";
 import { handlePublicRoutes } from "./routes/public-routes.mjs";
@@ -7,22 +8,22 @@ import { handleAdminRoutes } from "./routes/admin-routes.mjs";
 /** 通常運用で利用するAPIだけを許可します。旧移行経路へフォールバックしません。 */
 export function isStaticWorkerRoute(pathname) {
   // 完了済みのレート形式移行は認証や保存処理へ進ませません。
-  if (pathname === "/api/preview/static/rating-schema") return false;
+  if (pathname === OP_PATHS.retiredRatingSchema) return false;
   return pathname === "/api/health" || pathname.startsWith(STATIC_PUBLICATION_ROOT + "/")
-    || pathname === "/api/preview/static-migration/verify"
-    || pathname === "/api/preview/static-migration/official-bootstrap";
+    || pathname === OP_PATHS.verify
+    || pathname === OP_PATHS.officialBootstrap;
 }
 
 // 並行稼働中は旧Firebaseを正本とし、静的配信の登録・照合・署名付き運用準備だけを許可します。
 const PREVIEW_PREPARATION_POST_PATHS = new Set([
-  "/api/preview/static-migration/official-bootstrap",
-  "/api/preview/static-migration/verify",
-  "/api/preview/static/code-update",
-  "/api/preview/static/code-update/reconcile",
-  "/api/preview/static/writer-secret-update",
-  "/api/preview/static/auth-activation",
-  "/api/preview/static/official-resync",
-  "/api/preview/static/official-resync/reconcile",
+  OP_PATHS.officialBootstrap,
+  OP_PATHS.verify,
+  OP_PATHS.codeUpdate,
+  OP_PATHS.codeUpdateReconcile,
+  OP_PATHS.writerSecretUpdate,
+  OP_PATHS.authActivation,
+  OP_PATHS.officialResync,
+  OP_PATHS.officialResyncReconcile,
 ]);
 
 export default {
@@ -42,10 +43,10 @@ export default {
     const isPreviewReadOnly = env.STATIC_PLAYER_AUTH_ENABLED !== "true";
     // 認証切替後は初回登録・再同期・認証有効化の再実行を入口で拒否します。
     // 状態照合・応答喪失時のreceipt/reconcile・R2解除は引き続き利用可能です。
-    const isBootstrap = url.pathname === "/api/preview/static-migration/official-bootstrap";
+    const isBootstrap = url.pathname === OP_PATHS.officialBootstrap;
     const isMigrationApply = request.method === "POST"
-      && (url.pathname === "/api/preview/static/official-resync"
-        || url.pathname === "/api/preview/static/auth-activation");
+      && (url.pathname === OP_PATHS.officialResync
+        || url.pathname === OP_PATHS.authActivation);
     if (!isPreviewReadOnly && (isBootstrap || isMigrationApply)) {
       return respond(request, env, { error: "認証切替済みのため初回移行APIは終了しました。" }, 410);
     }

@@ -1,6 +1,7 @@
+import { OPERATION_SUFFIXES as OP_PATHS } from "./operationPaths.mjs";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 
-export const OFFICIAL_RESYNC_PATH = "/static/official-resync";
+export const OFFICIAL_RESYNC_PATH = OP_PATHS.officialResync;
 export const OFFICIAL_RESYNC_CONFIRMATION = "PUBLISH_VERIFIED_OFFICIAL_RESYNC";
 export const MAX_RESYNC_REQUEST_BYTES = 8 * 1024 * 1024;
 export const INDEX_PATH = "/data/tournaments/index.json";

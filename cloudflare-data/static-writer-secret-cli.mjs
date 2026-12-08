@@ -1,3 +1,4 @@
+import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operationPaths.mjs";
 import { hasOperationUuid, hasOperationDigest } from "./operations/operationPlanValues.mjs";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
@@ -26,7 +27,7 @@ function assertPlan(plan) {
 
 export async function planWriterSecretUpdate(token, credentials, fetcher = fetch) {
   const digest = credentialDigest(credentials);
-  const base = await requestVersionUpdate(token, "/static/code-update/base", undefined, fetcher);
+  const base = await requestVersionUpdate(token, OP_PATHS.codeUpdateBase, undefined, fetcher);
   if (!validBase(base)) throw new Error("基準配信版の応答が不正です。");
   return { version: 1, kind: "writer-secret", "expected-revision": base["expected-revision"],
     "expected-active": base["expected-active"], "catalog-digest": base["catalog-digest"],
@@ -37,13 +38,13 @@ export async function applyWriterSecretUpdate(token, credentials, plan, encodedK
   assertPlan(plan);
   if (confirmation !== CONFIRMATION || credentialDigest(credentials) !== plan["credential-digest"]) throw new Error("確認文字列または資格情報の照合値が不正です。");
   const key = readBackupKey(encodedKey);
-  const base = await requestVersionUpdate(token, "/static/code-update/base", undefined, fetcher);
+  const base = await requestVersionUpdate(token, OP_PATHS.codeUpdateBase, undefined, fetcher);
   if (!sameBase(plan, base)) throw new Error("計画作成後に配信版が変更されています。");
   const input = { "expected-revision": plan["expected-revision"], "expected-active": plan["expected-active"],
     "catalog-digest": plan["catalog-digest"], "update-token": plan["update-token"], credentials };
   input.signature = createHmac("sha256", key).update(writerSecretUpdateMessage(input)).digest("hex");
   try {
-    const result = await requestVersionUpdate(token, "/static/writer-secret-update", input, fetcher);
+    const result = await requestVersionUpdate(token, OP_PATHS.writerSecretUpdate, input, fetcher);
     assertReceipt(plan, result);
     return result;
   } catch { throw new Error("認証Secret更新結果を確認できません。再送せず確定記録を照合してください。"); }

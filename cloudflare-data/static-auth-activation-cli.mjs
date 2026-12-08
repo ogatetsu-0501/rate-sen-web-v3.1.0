@@ -1,3 +1,4 @@
+import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operationPaths.mjs";
 import { hasOperationUuid, hasOperationDigest } from "./operations/operationPlanValues.mjs";
 import { createHmac, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
@@ -8,7 +9,7 @@ import { readBackupKey } from "./migration/player-auth-migration-backup.mjs";
 import { authActivationMessage } from "./operations/static-auth-activation-signature.mjs";
 import { validBase, sameBase, requestVersionUpdate, assertReceipt, readVersionReceipt, reconcileVersionUpdate, verifyVersionUpdate } from "./static-code-cli.mjs";
 
-const PATH = "/static/auth-activation";
+const PATH = OP_PATHS.authActivation;
 const CONFIRMATION = "ENABLE_VERIFIED_PLAYER_AUTH";
 const UID = /^[a-zA-Z0-9_-]{1,128}$/;
 const MODE_KEYS = ["writer-uid", "source-digest", "target-digest"];
