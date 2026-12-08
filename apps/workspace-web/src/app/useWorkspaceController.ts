@@ -28,6 +28,7 @@ import {
 } from "@workspace/lib/firebase";
 import { readWorkspaceConnection } from "./workspaceConnection";
 import { loadWorkspaceRefreshSnapshot } from "./loadWorkspaceRefreshSnapshot";
+import { rebaseWorkspaceDraft } from "@workspace/features/workspace-drafts/rebaseWorkspaceDraft";
 import { ensureNextFinalMatch } from "@workspace/features/matches/finalsProgression";
 import { useWorkspaceRatingFallback } from "@workspace/features/rating/useWorkspaceRatingFallback";
 import { loadStaticPublicationStatus, loadStaticRatingHistory, loadStaticTournamentCalculation,
@@ -68,7 +69,7 @@ import { calculateScopedTournament } from "@workspace/features/publish/scopedTou
 import { buildMasterPublicationRequest, resolveMasterPublicationRevision } from "@workspace/features/publish/masterPublication";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
 import { loadActiveWorkspaceDraft, deleteMatchingWorkspaceDraft, transitionPublicationLock, loadMasterDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
-import { assertDraftRebase, draftTargetKey, draftPlayerRecord, playerDraftBaseKey, parseMasterDraft } from "@workspace/features/workspace-drafts/draftModel";
+import { draftTargetKey, draftPlayerRecord, playerDraftBaseKey, parseMasterDraft } from "@workspace/features/workspace-drafts/draftModel";
 import type { ActiveWorkspaceDraft, DraftCleanupInput, MasterDraftCollection, MasterDraftValue, PublishedDraftBase, DraftCollection } from "@workspace/features/workspace-drafts/types";
 import type {
   TournamentBundle,
@@ -233,39 +234,12 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       const revision = loadedData["cloudflare-preview-revision"] ?? 0;
       await assertConfirmedRevision(revision);
       const nextBase: PublishedDraftBase = { revision, data: loadedData, parts: loadedParts };
-      let didRebase = false;
-      if (isStaticWorkspace && serverDraft && serverDraft.document["base-revision"] !== revision) {
-        const kind = serverDraft["draft-kind"];
-        const id = serverDraft["target-id"];
-        // 配信中に異なる版の静的JSONが混ざった場合は基準を書き換えません。
-        const state = await handleLoadCloudflarePreviewStatus();
-        if (state.status !== "published" || state.revision !== revision || state["published-revision"] !== revision || state["publication-reserved"]) {
-          throw new Error("別の公開処理が進行中です。時間をおいて再読み込みしてください。");
-        }
-        const targetKey = kind === "player-drafts" ? undefined : await draftTargetKey({ kind, id, base: nextBase });
-        const playerDraft = kind === "player-drafts" ? parseMasterDraft(serverDraft.document, id, kind).value : undefined;
-        const currentPlayer = committed.find(player => player["management-id"] === id);
-        const isPlayerBaseMatching = playerDraft?.kind === "player"
-          && playerDraftBaseKey(currentPlayer) === playerDraft["base-player-key"]
-          && [currentPlayer, playerDraft.player].every(player => !player || canEditPlayer(access, player));
-        assertDraftRebase({ draft: serverDraft, revision, targetKey, isPlayerBaseMatching });
-        let saved;
-        if (kind === "tournament-drafts") {
-          const { bundle } = parseTournamentDraft(serverDraft.document, id);
-          const current = loadedData.tournaments.find(item => item.tournament["tournament-id"] === id);
-          if (!canEditTournament(access, bundle.tournament) || (current && !canEditTournament(access, current.tournament))) {
-            throw new Error("一時保存した大会の編集権限がありません。");
-          }
-          saved = await saveTournamentDraft({ uid: access.uid, bundle, baseRevision: revision,
-            baseTargetKey: targetKey, expectedToken: serverDraft.document["draft-token"] });
-        } else {
-          if (kind !== "player-drafts") assertCanManageGlobal();
-          const { value } = parseMasterDraft(serverDraft.document, id, kind);
-          saved = await saveMasterDraft({ uid: access.uid, collection: kind, id, value, baseRevision: revision,
-            baseTargetKey: targetKey, expectedToken: serverDraft.document["draft-token"] });
-        }
-        serverDraft = { "draft-kind": kind, "target-id": id, document: saved };
-        didRebase = true;
+      const didRebase = isStaticWorkspace && !!serverDraft && serverDraft.document["base-revision"] !== revision;
+      if (didRebase && serverDraft) {
+        serverDraft = await rebaseWorkspaceDraft({
+          access, draft: serverDraft, nextBase, committed,
+          loadPublicationStatus: handleLoadCloudflarePreviewStatus, assertCanManageGlobal,
+        });
       }
       // Cloudflare版では端末の古い大会編集よりFirestoreの一時保存を優先します。
       setActiveDraft(serverDraft);
