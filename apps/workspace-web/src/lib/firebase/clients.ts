@@ -17,7 +17,7 @@ import {
   type Firestore,
 } from "firebase/firestore";
 
-export interface WorkspaceFirebaseClients {
+interface WorkspaceFirebaseClients {
   app: FirebaseApp;
   auth: Auth;
   database: Firestore;

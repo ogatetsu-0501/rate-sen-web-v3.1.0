@@ -114,7 +114,6 @@ export type ScopedMasterPublicationRequest = {
   | { kind: "part-add"; additions: Pick<import("@shared/types").PartEntry, "type-id" | "name">[] }
   | { kind: "notice-update"; "notice-id": string; notice: Pick<import("@shared/types").NoticeEntry, "published-on" | "title" | "url"> | null }
 );
-export type ScopedMasterPublicationResult = ScopedTournamentCommitResult;
 
 export interface ValidatePlayerMasterInput {
   access: import("@shared/types").WorkspaceAccess;
