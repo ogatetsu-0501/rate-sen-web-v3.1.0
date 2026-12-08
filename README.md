@@ -13,6 +13,8 @@
 
 旧Firebase Hosting / R2経路は停止状況を確認してから段階的に隔離する。旧版と現行版の設定を混ぜない。実稼働中の配信版とソースの一致は管理者が照合する。
 
+[アーキテクチャとデータの流れ](docs/ARCHITECTURE.md)を参照してください。
+
 ## ソース構成
 
 | パス | 用途 |
@@ -53,7 +55,8 @@ Node.js 22.13以上、Rules検証にはJava 21が必要です。画面を起動�
 **本番へ直接Wrangler deployを実行しないでください。** 確定済みStatic Assetsを失うおそれがあります。通常の開発・品質改善ではデプロイを実施しません。旧Firebase Hostingのnpm deployコマンドは誤実行防止のためエラー終了するようにしています。Workerのビルドは `npm run build:worker -- <新規出力先>` を使用してください。
 
 - [Data Workerの通常運用手順](cloudflare-data/README.md)
-- [Cloudflare切替・復旧手順](docs/CLOUDFLARE_CUTOVER_RUNBOOK.md)（過去の移行段階を含むため、実施前に現在の状態を確認）
+- [障害時の確認・復旧判断](docs/WORKER_RECOVERY.md)
+- [Cloudflare初回切替の履歴](docs/CLOUDFLARE_CUTOVER_RUNBOOK.md)（過去の移行段階を含むため、実施前に現在の状態を確認）
 - [製品品質の基準・ブランチ運用](docs/PRODUCT_QUALITY_BASELINE.md)
 
 承認済みのコード更新は署名付きの `static-code-cli.mjs` のplan/apply/verifyを使用します。失敗や応答不明時は無条件に再送・旧版へ戻さず、実配信版と確定状態を照合してください。

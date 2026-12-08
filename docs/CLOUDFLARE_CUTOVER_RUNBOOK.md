@@ -1,6 +1,6 @@
 # BEYRate Cloudflare切替手順（実行前レビュー用）
 
-> **移行時の履歴・初回導入用手順です。** 現行運用のコード更新には [Data Workerの通常運用手順](../cloudflare-data/README.md) と [品質・データ保全基準](PRODUCT_QUALITY_BASELINE.md) を使用してください。以下の初回配備・旧経路停止・認証移行を再実行しないこと。再実行が必要な障害時は確定状態を照合して別途承認を得ます。
+> **移行時の履歴・初回導入用手順です。** 現行運用のコード更新には [Data Workerの通常運用手順](../cloudflare-data/README.md) と [品質・データ保全基準](PRODUCT_QUALITY_BASELINE.md) を使用してください。障害の切り分けは [障害時の確認](WORKER_RECOVERY.md) から始めます。以下の初回配備・旧経路停止・認証移行を再実行しないこと。再実行が必要な障害時は確定状態を照合して別途承認を得ます。
 
 ## 最新方針：正式Firebase版から直接移行
 
