@@ -25,14 +25,6 @@ function matchupKey(player1Id: string, player2Id: string): string {
   return [player1Id, player2Id].sort().join(":");
 }
 
-function slotLabel(
-  playerIds: string[],
-  playerId: string,
-): string {
-  const playerIndex = playerIds.indexOf(playerId);
-  return participantSlotLabel(playerIndex);
-}
-
 /**
  * 1リーグをA4横1枚で印刷します。
  * 運営現場で参加者名を書き込めるよう、名前は印字せずA/B/C…の枠記号だけ表示します。
@@ -42,6 +34,13 @@ export function LeagueSheet({
   playerIds,
   matches,
 }: LeagueSheetProps) {
+  // 表のセルごとに参加者一覧を探索せず、最初の枠を一度だけ記録する。
+  const slotLabels = new Map<string, string>();
+  playerIds.forEach((playerId, index) => {
+    if (!slotLabels.has(playerId)) slotLabels.set(playerId, participantSlotLabel(index));
+  });
+  const slotLabel = (playerId: string) => slotLabels.get(playerId) ?? "?";
+
   const groupMatches = matches
     .filter((match) => {
       return match["round-name"] === PRELIMINARY_ROUND
@@ -81,7 +80,7 @@ export function LeagueSheet({
                 {playerIds.map((playerId) => (
                   <th className="league-sheet__opponent-name" key={playerId}>
                     <span className="league-sheet__slot-label">
-                      {slotLabel(playerIds, playerId)}
+                      {slotLabel(playerId)}
                     </span>
                     <span className="league-sheet__name-write-space" aria-hidden="true" />
                   </th>
@@ -106,7 +105,7 @@ export function LeagueSheet({
                 <tr key={rowPlayerId}>
                   <th className="league-sheet__row-name">
                     <span className="league-sheet__slot-label">
-                      {slotLabel(playerIds, rowPlayerId)}
+                      {slotLabel(rowPlayerId)}
                     </span>
                     <span className="league-sheet__name-write-space" aria-hidden="true" />
                   </th>
@@ -115,8 +114,8 @@ export function LeagueSheet({
                     const isSelf = rowPlayerId === columnPlayerId;
                     const match = matchesByPair.get(matchupKey(rowPlayerId, columnPlayerId));
                     const hasMatch = !isSelf && !!match;
-                    const rowLabel = slotLabel(playerIds, rowPlayerId);
-                    const columnLabel = slotLabel(playerIds, columnPlayerId);
+                    const rowLabel = slotLabel(rowPlayerId);
+                    const columnLabel = slotLabel(columnPlayerId);
                     const scoreGuideLabel = `( ${rowLabel} - ${columnLabel} )`;
 
                     return (
@@ -221,11 +220,11 @@ export function LeagueSheet({
               <li key={`${groupName}-${match["match-order"]}-${matchIndex}`}>
                 <span className="league-sheet__schedule-order">{match["match-order"]}</span>
                 <span className="league-sheet__schedule-player">
-                  {slotLabel(playerIds, match["player-1-management-id"])}
+                  {slotLabel(match["player-1-management-id"])}
                 </span>
                 <b>vs</b>
                 <span className="league-sheet__schedule-player">
-                  {slotLabel(playerIds, match["player-2-management-id"])}
+                  {slotLabel(match["player-2-management-id"])}
                 </span>
               </li>
             ))}
