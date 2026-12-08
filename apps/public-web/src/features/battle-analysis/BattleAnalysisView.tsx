@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import type { BeyDefinition, PartsData } from "@shared/types";
 import { canAddPartToBey } from "@core/beyAssembly";
 import type { BattleAnalysisDraft, BattleAnalysisViewProps, BattleSide, FinishType, BattleAnalysisBatch } from "./types";
 import {
-  ANALYSIS_FEATURE_TYPES,
-  BEY_FEATURE_LABELS,
   DEFAULT_TARGET_POINTS,
   FINISH_LABELS,
   calculateFinishDistribution,
@@ -23,12 +20,15 @@ import { loadBattleAnalysisBatches, submitBattleAnalysisBatch } from "./battleAn
 import "./battle-analysis.css";
 import { ThreeBeyOrderView } from "./ThreeBeyOrderView";
 import { BattleAnalysisBatchList } from "./BattleAnalysisBatchList";
+import { BattleDraftHistory } from "./BattleDraftHistory";
+import { BattleLocalFinishDistribution } from "./BattleFinishDistribution";
+import { BattlePredictionPanel } from "./BattlePredictionPanel";
+import { SIDE_LABELS } from "./battleAnalysisDisplay";
 
 const STORAGE_PREFIX = "beyrate-battle-analysis-draft-v1:";
 const SIDES: BattleSide[] = ["left", "right"];
 const ALL_PART_TYPES = "all-parts";
 const FINISHES: FinishType[] = ["spin", "over", "burst", "extreme"];
-const SIDE_LABELS: Record<BattleSide, string> = { left: "左ベイ", right: "右ベイ" };
 
 function blankDraft(): BattleAnalysisDraft {
   return { "left-bey": { parts: [] }, "right-bey": { parts: [] }, events: [] };
@@ -53,26 +53,6 @@ function readDraft(uid: string): BattleAnalysisDraft {
     // 破損した保存データがあっても、入力画面を利用できるようにします。
   }
   return blankDraft();
-}
-
-function beyLabel(bey: BeyDefinition, parts: PartsData): string {
-  const names = new Map(parts.parts.map((part) => [part["part-id"], part.name]));
-  return bey.parts.map((id) => names.get(id) ?? id).join(" / ");
-}
-
-function percentage(value: number | null): string {
-  if (value === null) {
-    return "—";
-  }
-  return `${value.toFixed(1)}%`;
-}
-
-function signedDifference(value: number | null): string {
-  if (value === null) {
-    return "—";
-  }
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(1)}pt`;
 }
 
 /**
@@ -169,7 +149,6 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
   const serverFinishDistribution = useMemo(() => calculateFinishDistribution(
     getMatchingServerEvents(batches, draft["left-bey"], draft["right-bey"], parts, "blade-ratchet-bit"),
   ), [batches, draft, parts]);
-  const serverFinishCount = serverFinishDistribution.reduce((sum, row) => sum + row.count, 0);
   const sortedHistory = useMemo(
     () => draft.events.map((event, index) => ({ event, number: index + 1 })).reverse(),
     [draft.events],
@@ -422,56 +401,11 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
         <p className="battle-analysis__hint">左右それぞれ、ブレード・ラチェット・ビットの役割が揃うと入力できます。一体型ブレード＋通常ビットなどの2パーツ構成にも対応します。</p>
       )}
 
-      <section className="data-panel battle-analysis__history" aria-label="未送信の対戦履歴">
-        <div className="battle-analysis__section-head">
-          <h2>入力履歴 ({draft.events.length}件)</h2>
-          <div>
-            <button type="button" disabled={!draft.events.length || isSubmitting} onClick={undoLastResult}>最後の1件を取り消す</button>
-            <button type="button" disabled={isSubmitting} onClick={clearDraft}>入力をすべて消去</button>
-          </div>
-        </div>
-        {!draft.events.length && <p>左右の決まり手ボタンから結果を記録してください。</p>}
-        {!!sortedHistory.length && (
-          <ol className="battle-analysis__event-list">
-            {sortedHistory.map(({ event, number }) => (
-              <li key={number}>
-                <span>#{number}</span>
-                <strong>{SIDE_LABELS[event.side]} 勝利</strong>
-                <span>{FINISH_LABELS[event.finish]} +{FINISH_POINTS[event.finish]}pt</span>
-              </li>
-            ))}
-          </ol>
-        )}
-        <button
-          type="button"
-          className="primary-button battle-analysis__submit"
-          disabled={!canSubmit}
-          onClick={() => void submitResults()}
-        >{isSubmitting ? "送信中…" : `${draft.events.length}件をサーバーへ送信`}</button>
-        <small>50件以上で送信可能（1回最大{MAX_SUBMISSION_EVENTS}件）。送信した記録は取り消せません。</small>
-        {!!message && <p role="status">{message}</p>}
-        {!!error && <p className="form-error" role="alert">{error}</p>}
-      </section>
-
-      <section className="data-panel battle-analysis__finish-distribution" aria-label="フィニッシュ内訳">
-        <h2>フィニッシュ内訳（全{draft.events.length}件）</h2>
-        <div className="table-scroll">
-          <table className="ranking-table">
-            <thead><tr><th>勝った側</th><th>決まり手</th><th>件数</th><th>全体に占める割合</th></tr></thead>
-            <tbody>
-              {finishDistribution.map((row) => (
-                <tr key={row.side + "-" + row.finish}>
-                  <th scope="row">{SIDE_LABELS[row.side]}</th>
-                  <td>{FINISH_LABELS[row.finish]}</td>
-                  <td>{row.count}件</td>
-                  <td>{row["percent-of-all"].toFixed(1)}%</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <small>左右それぞれの4種類の決まり手を、全シュートを分母として表示します。</small>
-      </section>
+      <BattleDraftHistory
+        eventCount={draft.events.length} sortedHistory={sortedHistory} canSubmit={canSubmit} isSubmitting={isSubmitting}
+        message={message} error={error} undoLastResult={undoLastResult} clearDraft={clearDraft} submitResults={submitResults}
+      />
+      <BattleLocalFinishDistribution eventCount={draft.events.length} rows={finishDistribution} />
 
       <BattleAnalysisBatchList
         batches={batches}
@@ -480,59 +414,12 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
         isLoading={isLoading}
       />
 
-      <section className="data-panel battle-analysis__comparison">
-        <div className="battle-analysis__section-head">
-          <h2>Nポイント先取 勝率予測</h2>
-          <label>先取ポイント
-            <input
-              type="number"
-              min={1}
-              max={MAX_TARGET_POINTS}
-              value={targetPointsInput}
-              onChange={(event) => setTargetPointsInput(event.target.value)}
-            />
-          </label>
-        </div>
-        {!hasValidTarget && <p className="form-error" role="alert">先取ポイントは1～{MAX_TARGET_POINTS}の整数を指定してください。</p>}
-        <div className="battle-analysis__prediction">
-          <div><small>{SIDE_LABELS.left}の予測勝率</small><strong>{percentage(ownWinRate)}</strong></div>
-          <div><small>{SIDE_LABELS.right}の予測勝率</small><strong>{percentage(ownWinRate === null ? null : 100 - ownWinRate)}</strong></div>
-        </div>
-        <p>各シュートが独立に同じ確率で起こると仮定し、決まり手の得点差を考慮して計算します。標本数が少ない場合は参考値です。</p>
-        <h3>同じカスタム同士のフィニッシュ内訳（サーバー全{serverFinishCount}件）</h3>
-        <div className="table-scroll">
-          <table className="ranking-table">
-            <thead><tr><th>勝った側</th><th>決まり手</th><th>件数</th><th>割合</th></tr></thead>
-            <tbody>{serverFinishDistribution.map((row) => (
-              <tr key={row.side + "-" + row.finish}>
-                <th scope="row">{SIDE_LABELS[row.side]}</th>
-                <td>{FINISH_LABELS[row.finish]}</td><td>{row.count}件</td>
-                <td>{row["percent-of-all"].toFixed(1)}%</td>
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
-        <h3>サーバー記録との比較（左ベイ視点）</h3>
-        {isLoading && <p role="status">サーバー記録を取得しています…</p>}
-        <div className="table-scroll">
-          <table className="ranking-table">
-            <thead><tr><th>比較条件（左右とも一致）</th><th>今回</th><th>サーバー</th><th>差</th><th>サーバー件数</th></tr></thead>
-            <tbody>
-              {comparisons.map((comparison) => (
-                <tr key={comparison.type}>
-                  <th scope="row">{BEY_FEATURE_LABELS[comparison.type]}</th>
-                  <td>{percentage(comparison["local-win-rate"])}</td>
-                  <td>{percentage(comparison["server-win-rate"])}</td>
-                  <td>{signedDifference(comparison["difference-points"])}</td>
-                  <td>{comparison["sample-count"]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p>サーバー集計は、この分析機能で送信された結果だけが対象です。双方の構成が比較分類で一致した記録を使用し、左右逆の投稿は補正します。</p>
-        <small>現在の選択：{beyLabel(draft["left-bey"], parts) || "未選択"} 対 {beyLabel(draft["right-bey"], parts) || "未選択"} / 比較分類{ANALYSIS_FEATURE_TYPES.length}種</small>
-      </section>
+      <BattlePredictionPanel
+        leftBey={draft["left-bey"]} rightBey={draft["right-bey"]} parts={parts}
+        targetPointsInput={targetPointsInput} setTargetPointsInput={setTargetPointsInput}
+        hasValidTarget={hasValidTarget} ownWinRate={ownWinRate}
+        serverFinishDistribution={serverFinishDistribution} comparisons={comparisons} isLoading={isLoading}
+      />
 
       <section className="data-panel battle-analysis__three-bey-option">
         <button
