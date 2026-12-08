@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve, sep } from "node:path";
-import { promisify } from "node:util";
-
-const exec = promisify(execFile);
+import { setTimeout as delay } from "node:timers/promises";
 const entry = "/fixture-workspace";
 const syntheticPlayer = "CI合成選手X1";
 const fixtures = {
@@ -58,17 +57,82 @@ async function startSite(app) {
   return { server, origin: `http://127.0.0.1:${server.address().port}` };
 }
 
-async function readBrowserDom(url) {
+async function until(check, timeoutMs) {
+  const untilMs = Date.now() + timeoutMs;
+  do {
+    try {
+      const result = await check();
+      if (result) return result;
+    } catch { /* Chrome may still be starting. */ }
+    await delay(100);
+  } while (Date.now() < untilMs);
+  return undefined;
+}
+
+/** Inspect only our isolated browser's localhost test page. Wait in real time for IndexedDB/Auth startup. */
+async function readBrowserDom(url, expectedMarker) {
   const profile = await mkdtemp(join(tmpdir(), "beyrate-browser-fixture-"));
+  const child = spawn(process.env.CHROME_BIN || "google-chrome", [
+    "--headless", "--no-first-run", "--disable-background-networking",
+    "--disable-gpu", "--no-proxy-server", "--disable-dev-shm-usage",
+    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+    "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
+    `--user-data-dir=${profile}`, "about:blank",
+  ], { stdio: "ignore" });
+  const exited = once(child, "exit").catch(() => []);
+  let socket;
   try {
-    const { stdout } = await exec(process.env.CHROME_BIN || "google-chrome", [
-      "--headless", "--no-first-run", "--disable-background-networking",
-      "--disable-gpu", "--no-proxy-server", "--disable-dev-shm-usage",
-      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-      "--virtual-time-budget=10000", "--dump-dom", `--user-data-dir=${profile}`, url,
-    ], { timeout: 35000, maxBuffer: 2 * 1024 * 1024 });
-    return stdout;
+    const port = await until(async () => {
+      const [candidate] = (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n");
+      return /^\d+$/.test(candidate) && candidate;
+    }, 12000);
+    assert.ok(port, "Chrome did not open a local debugging port.");
+    const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(4000) })).json();
+    const target = tabs.find(tab => tab.type === "page");
+    assert.ok(target?.webSocketDebuggerUrl, "Chrome did not expose the fixture tab.");
+    socket = new WebSocket(target.webSocketDebuggerUrl);
+    await once(socket, "open", { signal: AbortSignal.timeout(4000) });
+    let nextId = 0;
+    const inflight = new Map(), errors = [];
+    socket.addEventListener("message", event => {
+      const packet = JSON.parse(event.data);
+      if (packet.method === "Runtime.exceptionThrown" && errors.length < 4) {
+        const detail = packet.params.exceptionDetails;
+        errors.push(detail.exception?.description?.split("\n")[0] ?? detail.text);
+      }
+      const pending = inflight.get(packet.id);
+      if (pending) {
+        inflight.delete(packet.id);
+        clearTimeout(pending.timer);
+        if (packet.error) pending.reject(new Error(packet.error.message));
+        else pending.resolve(packet.result);
+      }
+    });
+    function send(method, params) {
+      const id = ++nextId;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          inflight.delete(id);
+          reject(new Error(`Chrome did not respond to ${method}.`));
+        }, 4000);
+        inflight.set(id, { resolve, reject, timer });
+        socket.send(JSON.stringify({ id, method, params }));
+      });
+    }
+    await send("Runtime.enable");
+    await send("Page.navigate", { url });
+    const documentHtml = await until(async () => {
+      const { result } = await send("Runtime.evaluate", {
+        expression: "document.documentElement?.outerHTML", returnByValue: true,
+      });
+      return result.value?.includes(expectedMarker) && result.value;
+    }, 15000);
+    assert.ok(documentHtml, `Fixture did not render ${expectedMarker}. Browser exceptions: ${errors.join(" | ") || "none"}`);
+    return documentHtml;
   } finally {
+    socket?.close();
+    child.kill();
+    await exited;
     await rm(profile, { recursive: true, force: true, maxRetries: 3 });
   }
 }
@@ -77,14 +141,14 @@ const sites = [];
 try {
   const publicSite = await startSite("public");
   sites.push(publicSite.server);
-  const ranking = await readBrowserDom(publicSite.origin + "/#ranking");
+  const ranking = await readBrowserDom(publicSite.origin + "/#ranking", syntheticPlayer);
   assert.ok(ranking.includes('id="ranking-title"'), "The production build must render the ranking route.");
   assert.ok(ranking.includes(syntheticPlayer), "The ranking must render a player from the local fixture.");
   const workspace = await startSite("workspace");
   sites.push(workspace.server);
-  const root = await readBrowserDom(workspace.origin + "/");
+  const root = await readBrowserDom(workspace.origin + '/', 'class="not-found-shell"');
   assert.ok(root.includes('class="not-found-shell"'), "The workspace root must be hidden.");
-  const signIn = await readBrowserDom(workspace.origin + entry);
+  const signIn = await readBrowserDom(workspace.origin + entry, 'name="username"');
   assert.ok(signIn.includes('name="username"'), "The configured workspace entry must render a signed-out login.");
   assert.ok(!signIn.includes('class="workspace-shell"'), "The editing shell must not appear while signed out.");
   console.log("Browser smoke passed: public ranking fixture, workspace root protection, signed-out workspace entry.");
