@@ -366,6 +366,41 @@ describe("Cloudflare大会別JSONの復元", () => {
     expect(restored.tournaments[0].matches[0]["player-2-score"]).toBe(1);
   });
 
+  it.each([
+    { "tournament-name": 12 },
+    { "held-on": null },
+    { "participant-ids": ["fixture", 2] },
+    { "top-four": "fixture" },
+    { "manager-uids": [2] },
+  ])("一覧の行の型が不正ならv1・v2の復元前に停止する (%o)", async (changes) => {
+    for (const version of [1, 2]) {
+      const fetchMock = stubPublishedFiles({
+        "/data/tournaments/index.json": {
+          ...index, version, tournaments: [{
+            ...index.tournaments[0],
+            ...(version === 2 ? { "asset-path": "/data/tournaments/2026-11/sample.json" } : {}),
+            ...changes,
+          }],
+        },
+        "/data/rating-state.json": ratings,
+      });
+      const getKeys = vi.fn(async () => keyDocument);
+      await expect(loadInitialPublishedWorkspaceData(getKeys)).rejects.toThrow("大会一覧の形式が不正");
+      expect(getKeys).not.toHaveBeenCalled();
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    }
+  });
+
+  it("整数でない公開版を復元前に拒否する", async () => {
+    stubPublishedFiles({
+      "/data/tournaments/index.json": { ...index, version: 2, "publish-revision": "7", tournaments: [] },
+      "/data/rating-state.json": ratings,
+    });
+    const getKeys = vi.fn(async () => keyDocument);
+    await expect(loadInitialPublishedWorkspaceData(getKeys)).rejects.toThrow("大会一覧の形式が不正");
+    expect(getKeys).not.toHaveBeenCalled();
+  });
+
   it("v2の不正な大会パスは通信する前に拒否する", async () => {
     // 外部URLをasset-pathに紛れ込ませてもデータを取りに行きません。
     const fetchMock = stubPublishedFiles({

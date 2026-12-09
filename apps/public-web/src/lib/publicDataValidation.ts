@@ -11,6 +11,7 @@ import type {
 } from "@shared/types";
 
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
+import { isPublicTournamentIndexEntry } from "@shared/publishedTournamentIndexValidation";
 import type { PublicDataBundle } from "./publicDataTypes";
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -41,19 +42,6 @@ export function hasPublicCacheContainers(value: unknown): value is Omit<PublicDa
 
 function isStringList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(item => typeof item === "string");
-}
-
-function isPublicTournamentIndexEntry(value: unknown): value is PublicTournamentIndexEntry {
-  if (!isRecord(value)) return false;
-  return typeof value["tournament-id"] === "string"
-    && typeof value["tournament-name"] === "string"
-    && typeof value["held-on"] === "string"
-    && typeof value.month === "string"
-    && isStringList(value["participant-ids"]) && isStringList(value["top-four"])
-    && (value["asset-path"] === undefined || typeof value["asset-path"] === "string")
-    && (value["created-by-uid"] === undefined || typeof value["created-by-uid"] === "string")
-    && (value["owner-uid"] === undefined || typeof value["owner-uid"] === "string")
-    && (value["manager-uids"] === undefined || isStringList(value["manager-uids"]));
 }
 
 function isPublicTournamentIndex(value: unknown): value is PublicTournamentIndexData {

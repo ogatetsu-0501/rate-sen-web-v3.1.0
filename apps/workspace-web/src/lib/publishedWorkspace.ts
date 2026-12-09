@@ -1,4 +1,5 @@
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
+import { isPublicTournamentIndexEntry } from "@shared/publishedTournamentIndexValidation";
 import { fetchPublishedDataResponse } from "@shared/publishedDataFetch";
 import { decryptJson } from "@shared/crypto";
 import { parsePublishedRatingState } from "@workspace/features/rating/parsePublishedRatingState";
@@ -122,13 +123,24 @@ function reconstructBundle(
  * インデックスとレートの両方が404の場合だけ、初回セットアップと判定します。
  * 一方だけが欠落する状態やJSON形式の不正は、空データではなく障害です。
  */
+type WorkspacePublishedTournamentIndex = Pick<PublicTournamentIndexData, "version" | "tournaments" | "publish-revision">;
+
+function isWorkspacePublishedTournamentIndex(value: unknown): value is WorkspacePublishedTournamentIndex {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const index = value as Record<string, unknown>;
+  // 管理の復元は生成時刻を使わないため、省略されている確定一覧も受け付けます。
+  return (index.version === 1 || index.version === 2)
+    && (index["publish-revision"] === undefined || Number.isSafeInteger(index["publish-revision"]))
+    && Array.isArray(index.tournaments) && index.tournaments.every(isPublicTournamentIndexEntry);
+}
+
 async function readPublishedHeaders(): Promise<{
-  index: PublicTournamentIndexData | null;
+  index: WorkspacePublishedTournamentIndex | null;
   ratingState: RatingStateDocument | null;
   notices: NoticesData | null;
 }> {
   const [index, ratingState, notices] = await Promise.all([
-    fetchOptionalJson<PublicTournamentIndexData>("/data/tournaments/index.json"),
+    fetchOptionalJson<unknown>("/data/tournaments/index.json"),
     fetchOptionalJson<unknown>("/data/rating-state.json"),
     fetchOptionalJson<unknown>("/data/notices.json"),
   ]);
@@ -142,14 +154,7 @@ async function readPublishedHeaders(): Promise<{
   if (!index || !ratingState) {
     throw new Error("大会一覧とレートデータが片方だけ存在します。公開データを確認してください。");
   }
-  const isValidIndex = (index.version === 1 || index.version === 2)
-    && Array.isArray(index.tournaments)
-    && index.tournaments.every((entry) => {
-      return !!entry
-        && typeof entry["tournament-id"] === "string"
-        && typeof entry.month === "string";
-    });
-  if (!isValidIndex) {
+  if (!isWorkspacePublishedTournamentIndex(index)) {
     throw new Error("公開済みの大会一覧の形式が不正です。");
   }
   const parsedRatings = parsePublishedRatingState(ratingState);
@@ -161,7 +166,7 @@ async function readPublishedHeaders(): Promise<{
 
 /** 必要な大会をすべて読み込んでから復元します。欠落があれば途中で止めます。 */
 async function reconstructPublishedData(
-  indexData: PublicTournamentIndexData,
+  indexData: WorkspacePublishedTournamentIndex,
   ratingState: RatingStateDocument,
   noticesData: NoticesData | null,
   loadKeys: () => Promise<PrivateDataKeyDocument>,
