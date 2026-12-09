@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { User } from "firebase/auth";
 import type { BattleAnalysisBatch } from "../types";
@@ -30,6 +30,21 @@ const parts: PartsData = {
 };
 
 describe("BattleAnalysisView", () => {
+  it("登録一覧の通信失敗は未送信の入力欄に出さず、一覧で再試行できる", async () => {
+    const user = { uid: "fixture-battle-retry" } as User;
+    vi.mocked(loadBattleAnalysisBatches).mockRejectedValueOnce(new Error("合成の取得エラー"));
+    render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
+    const saved = within(screen.getByRole("region", { name: "登録データ一覧" }));
+    const unsent = within(screen.getByRole("region", { name: "未送信の対戦履歴" }));
+    expect(saved.getByRole("status")).toHaveTextContent("登録データを読み込んでいます");
+    expect(await saved.findByRole("alert")).toHaveTextContent("合成の取得エラー");
+    expect(unsent.queryByRole("alert")).not.toBeInTheDocument();
+    expect(saved.queryByText("登録済みの対戦記録はありません。")).not.toBeInTheDocument();
+    fireEvent.click(saved.getByRole("button", { name: "登録データを再読み込み" }));
+    expect(await saved.findByText("登録済みの対戦記録はありません。")).toBeInTheDocument();
+    expect(saved.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("記録済みの左右を入れ替えると履歴とフィニッシュ率も反転する", () => {
     const user = { uid: "battle-swap-test" } as User;
     localStorage.setItem("beyrate-battle-analysis-draft-v1:" + user.uid, JSON.stringify({

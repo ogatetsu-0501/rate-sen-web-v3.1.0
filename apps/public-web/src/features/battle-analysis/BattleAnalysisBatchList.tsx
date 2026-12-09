@@ -20,6 +20,8 @@ interface BattleAnalysisBatchListProps {
   parts: PartsData;
   targetPoints: number | null;
   isLoading: boolean;
+  loadError: string;
+  onRetry: () => void;
 }
 
 function percentage(value: number | null): string {
@@ -38,6 +40,8 @@ export function BattleAnalysisBatchList({
   parts,
   targetPoints,
   isLoading,
+  loadError,
+  onRetry,
 }: BattleAnalysisBatchListProps) {
   const [selectedId, setSelectedId] = useState("");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -75,10 +79,16 @@ export function BattleAnalysisBatchList({
 
   return (
     <section className="data-panel battle-analysis__sent-history" aria-label="登録データ一覧">
-      <h2>登録データ一覧（{entries.length}件）</h2>
+      <h2>登録データ一覧{entries.length || (!isLoading && !loadError) ? `（${entries.length}件）` : ""}</h2>
       <p>自分や他のユーザーが送信した対戦記録です。カードを押すと、その投稿の期待勝率とフィニッシュ割合を確認できます。</p>
       {isLoading && <p role="status">登録データを読み込んでいます…</p>}
-      {!isLoading && !entries.length && <p>登録済みの対戦記録はありません。</p>}
+      {!isLoading && !!loadError && (
+        <>
+          <p className="form-error" role="alert">{loadError}</p>
+          <button type="button" className="secondary-button" onClick={onRetry}>登録データを再読み込み</button>
+        </>
+      )}
+      {!isLoading && !loadError && !entries.length && <p>登録済みの対戦記録はありません。</p>}
 
       {/* カードは投稿単位。別の投稿の勝敗は混ぜずに表示します。 */}
       {!!visibleEntries.length && (

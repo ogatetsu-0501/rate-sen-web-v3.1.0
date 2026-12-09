@@ -72,7 +72,9 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     && parsedTarget <= MAX_TARGET_POINTS;
   const targetPoints = hasValidTarget ? parsedTarget : null;
   const [batches, setBatches] = useState<BattleAnalysisBatch[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(!!user);
+  const [batchLoadError, setBatchLoadError] = useState("");
+  const [batchLoadAttempt, setBatchLoadAttempt] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -92,11 +94,13 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
   useEffect(() => {
     if (!user) {
       setBatches([]);
+      setIsLoading(false);
+      setBatchLoadError("");
       return;
     }
     let active = true;
     setIsLoading(true);
-    setError("");
+    setBatchLoadError("");
     void loadBattleAnalysisBatches()
       .then((items) => {
         if (active) {
@@ -105,7 +109,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
       })
       .catch((caughtError: unknown) => {
         if (active) {
-          setError(caughtError instanceof Error ? caughtError.message : "サーバー記録を取得できませんでした。");
+          setBatchLoadError(caughtError instanceof Error ? caughtError.message : "サーバー記録を取得できませんでした。");
         }
       })
       .finally(() => {
@@ -114,7 +118,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
         }
       });
     return () => { active = false; };
-  }, [user?.uid]);
+  }, [user?.uid, batchLoadAttempt]);
 
   const categories = useMemo(
     () => parts.categories.filter((category) => category.enabled)
@@ -412,6 +416,8 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
         parts={parts}
         targetPoints={targetPoints}
         isLoading={isLoading}
+        loadError={batchLoadError}
+        onRetry={() => setBatchLoadAttempt((attempt) => attempt + 1)}
       />
 
       <BattlePredictionPanel
