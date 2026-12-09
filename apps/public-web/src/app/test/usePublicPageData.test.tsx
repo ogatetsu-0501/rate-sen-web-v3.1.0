@@ -1,69 +1,97 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import * as publicDataService from "../../lib/publicData";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyStatisticsData, readPublicDataCache, type PublicDataBundle } from "../../lib/publicData";
 import { usePublicPageData } from "../usePublicPageData";
 
-vi.mock("../../lib/publicData", async (importOriginal) => ({
-  ...await importOriginal<typeof publicDataService>(),
-  readPublicDataCache: vi.fn(),
-  isPublicDataCacheFresh: vi.fn(),
-  refreshPublicData: vi.fn(),
-}));
-
-const cached: publicDataService.PublicDataBundle = {
-  players: { version: 1, "generated-at": "cache", players: [] },
-  ranking: [],
+const cacheKey = "rate-sen-static-public-data-v6";
+const statisticsPath = "/data/statistics.json";
+const newest = { ...emptyStatisticsData(), "generated-at": "2026-12-09T10:00:00Z" };
+const cached: PublicDataBundle = {
+  players: { version: 1, "generated-at": "", players: [] },
   "rating-state": { version: 1, "last-tournament-id": "", "updated-at": "", players: {} },
+  ranking: [],
   parts: { version: 1, "updated-at": "", categories: [], parts: [] },
   tournaments: { version: 1, "generated-at": "", tournaments: [] },
   notices: { version: 1, "generated-at": "", notices: [] },
-  statistics: publicDataService.emptyStatisticsData(),
+  statistics: { ...emptyStatisticsData(), "generated-at": "2026-12-08T10:00:00Z" },
+  statisticsUnavailable: true,
 };
-const fresh = { ...cached, players: { ...cached.players, "generated-at": "fresh" } };
-const snapshot = { "cached-at": 111, data: cached };
+const documents = new Map<string, unknown>([
+  ["/data/players.json", cached.players],
+  ["/data/rating-state.json", cached["rating-state"]],
+  ["/data/parts.json", cached.parts],
+  ["/data/tournaments/index.json", cached.tournaments],
+  ["/data/notices.json", cached.notices],
+  [statisticsPath, newest],
+]);
 
-describe("公開画面の初期データ", () => {
+function save(cachedAt: number, data = cached): void {
+  localStorage.setItem(cacheKey, JSON.stringify({ "cached-at": cachedAt, data }));
+}
+
+describe("公開画面の起動時読み込み", () => {
   beforeEach(() => {
-    vi.resetAllMocks();
-    vi.mocked(publicDataService.readPublicDataCache).mockReturnValue(null);
+    localStorage.clear();
+    vi.stubEnv("VITE_DATA_SITE_BASE_URL", "");
+    vi.stubEnv("VITE_PUBLIC_DATA_CACHE_TTL_MS", "600000");
+  });
+  afterEach(() => {
+    localStorage.clear();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
-  it("同一スナップショットを初期表示と期限判定に使い、有効なら通信しない", () => {
-    vi.mocked(publicDataService.readPublicDataCache).mockReturnValue(snapshot);
-    vi.mocked(publicDataService.isPublicDataCacheFresh).mockReturnValue(true);
-    const hook = renderHook(() => usePublicPageData());
-    hook.rerender();
-    expect(hook.result.current.publicData).toBe(cached);
-    expect(hook.result.current.isLoadingData).toBe(false);
-    expect(publicDataService.readPublicDataCache).toHaveBeenCalledTimes(1);
-    expect(publicDataService.isPublicDataCacheFresh).toHaveBeenCalledExactlyOnceWith(snapshot);
-    expect(publicDataService.refreshPublicData).not.toHaveBeenCalled();
-  });
+  it("新しい必須キャッシュがあれば統計だけを取得し、時刻は延長しない", async () => {
+    const timestamp = Date.now() - 1_000;
+    save(timestamp);
+    const fetchMock = vi.fn(async (url: string) => Response.json(documents.get(url)));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(usePublicPageData, { wrapper: StrictMode });
 
-  it("有効期限切れは表示を保った状態で更新し、成功時だけ差し替える", async () => {
-    vi.mocked(publicDataService.readPublicDataCache).mockReturnValue(snapshot);
-    vi.mocked(publicDataService.isPublicDataCacheFresh).mockReturnValue(false);
-    vi.mocked(publicDataService.refreshPublicData).mockResolvedValue(fresh);
-    const { result } = renderHook(() => usePublicPageData());
-    expect(result.current.publicData).toBe(cached);
+    await waitFor(() => expect(result.current.publicData.statistics).toEqual(newest));
+    expect(result.current.publicData.statisticsUnavailable).toBeUndefined();
     expect(result.current.isLoadingData).toBe(false);
-    await waitFor(() => expect(result.current.publicData).toBe(fresh));
-    expect(publicDataService.readPublicDataCache).toHaveBeenCalledTimes(1);
-    expect(publicDataService.refreshPublicData).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([statisticsPath]);
+    expect(readPublicDataCache()?.["cached-at"]).toBe(timestamp);
   });
 
-  it("保存がないときの読込失敗後に手動で取り直せる", async () => {
-    vi.mocked(publicDataService.refreshPublicData)
-      .mockRejectedValueOnce(new Error("合成通信エラー"))
-      .mockResolvedValueOnce(fresh);
-    const { result } = renderHook(() => usePublicPageData());
-    expect(result.current.isLoadingData).toBe(true);
-    await waitFor(() => expect(result.current.dataError).toBe("合成通信エラー"));
-    expect(result.current.isLoadingData).toBe(false);
-    await act(() => result.current.updatePublicData(true));
-    expect(result.current.publicData).toBe(fresh);
-    expect(result.current.dataError).toBe("");
-    expect(result.current.isRefreshing).toBe(false);
-    expect(publicDataService.refreshPublicData).toHaveBeenCalledTimes(2);
+  it("起動時の統計失敗で既存表示を消さず、自動で繰り返さずに手動再試行できる", async () => {
+    save(Date.now() - 1_000);
+    const fetchMock = vi.fn(async (_url: string) => Response.json(newest))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(usePublicPageData, { wrapper: StrictMode });
+
+    await waitFor(() => expect(result.current.isRetryingStatistics).toBe(false));
+    expect(result.current.publicData.statistics).toEqual(cached.statistics);
+    expect(result.current.publicData.statisticsUnavailable).toBe(true);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([statisticsPath]);
+
+    await act(async () => { await result.current.updateStatistics(); });
+    expect(result.current.publicData.statistics).toEqual(newest);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([statisticsPath, statisticsPath]);
+  });
+
+  it.each(["expired", "empty"])("%sでは起動時に従来どおり全体を読み込む", async kind => {
+    if (kind === "expired") save(Date.now() - 900_000);
+    const fetchMock = vi.fn(async (url: string) => Response.json(documents.get(url)));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(usePublicPageData, { wrapper: StrictMode });
+
+    await waitFor(() => expect(result.current.publicData.statistics).toEqual(newest));
+    expect(fetchMock.mock.calls.map(([url]) => url).sort()).toEqual([...documents.keys()].sort());
+  });
+
+  it("新しい正常キャッシュは通信なしで開き、手動全体更新は維持する", async () => {
+    save(Date.now() - 1_000, { ...cached, statisticsUnavailable: undefined });
+    const fetchMock = vi.fn(async (url: string) => Response.json(documents.get(url)));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(usePublicPageData, { wrapper: StrictMode });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await act(async () => { await result.current.updatePublicData(true); });
+    expect(fetchMock.mock.calls.map(([url]) => url).sort()).toEqual([...documents.keys()].sort());
+    expect(result.current.publicData.statistics).toEqual(newest);
   });
 });

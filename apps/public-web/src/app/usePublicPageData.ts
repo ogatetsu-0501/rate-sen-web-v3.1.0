@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   emptyStatisticsData,
   isPublicDataCacheFresh,
@@ -25,11 +25,12 @@ interface PublicPageState {
   isLoadingData: boolean;
   isRefreshing: boolean;
   dataError: string;
-  shouldLoadOnMount: boolean;
+  startupLoad: "all" | "statistics" | "none";
 }
 
 /** 復元した公開データを表示し、必要なときだけ同じキャッシュを基準に更新する。 */
 export function usePublicPageData() {
+  const didStart = useRef(false);
   const [isRetryingStatistics, setIsRetryingStatistics] = useState(false);
   const [state, setState] = useState<PublicPageState>(() => {
     const cache = readPublicDataCache();
@@ -39,13 +40,14 @@ export function usePublicPageData() {
       isLoadingData: !cache,
       isRefreshing: false,
       dataError: "",
-      shouldLoadOnMount: !cache || !isPublicDataCacheFresh(cache) || cache.data.statisticsUnavailable === true,
+      startupLoad: !cache || !isPublicDataCacheFresh(cache)
+        ? "all" : cache.data.statisticsUnavailable === true ? "statistics" : "none",
     };
   });
 
   const updatePublicData = useCallback(async (isManualRefresh: boolean): Promise<void> => {
     setState((current) => ({
-      ...current, shouldLoadOnMount: false, dataError: "",
+      ...current, dataError: "",
       isLoadingData: !current.hasPublicData, isRefreshing: isManualRefresh || current.isRefreshing,
     }));
     try {
@@ -75,10 +77,13 @@ export function usePublicPageData() {
     }
   }, []);
 
-  const { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, shouldLoadOnMount } = state;
+  const { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, startupLoad } = state;
   useEffect(() => {
-    if (shouldLoadOnMount) void updatePublicData(false);
-  }, [shouldLoadOnMount, updatePublicData]);
+    if (didStart.current) return;
+    didStart.current = true;
+    if (startupLoad === "all") void updatePublicData(false);
+    else if (startupLoad === "statistics") void updateStatistics();
+  }, [startupLoad, updatePublicData, updateStatistics]);
 
   return { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics };
 }
