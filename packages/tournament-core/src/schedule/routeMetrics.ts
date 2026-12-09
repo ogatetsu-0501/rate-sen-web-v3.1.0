@@ -2,7 +2,7 @@ import type { ScheduledMatch } from "@shared/types";
 import type { CandidateMatch } from "./roundRobinPairs";
 
 /** 前後2試合で共通する選手IDを返します。 */
-export function sharedPlayerIds(
+function sharedPlayerIds(
   firstMatch: Pick<ScheduledMatch, "player-1-management-id" | "player-2-management-id">,
   secondMatch: Pick<ScheduledMatch, "player-1-management-id" | "player-2-management-id">,
 ): string[] {

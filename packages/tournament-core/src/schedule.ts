@@ -5,7 +5,7 @@ import { optimizedRoute } from "./schedule/routeOptimization";
 
 export { nextPendingResultMatch, sortMatchesForResultEntry, sortPreliminaryMatchesForEntry } from "./schedule/resultEntry";
 export { excludedPreliminaryPairKeys } from "./schedule/roundRobinPairs";
-export { consecutiveMatchCount, sharedPlayerIds } from "./schedule/routeMetrics";
+export { consecutiveMatchCount } from "./schedule/routeMetrics";
 
 /** 予選カードをグループごとに最適化し、各グループの対戦番号を1から振ります。 */
 export function buildOptimizedPreliminarySchedule(
