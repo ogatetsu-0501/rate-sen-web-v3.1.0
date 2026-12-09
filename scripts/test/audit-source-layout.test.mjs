@@ -59,3 +59,21 @@ test("counts test placement by root and keeps shared test suites out of the exce
   assert.deepEqual(report.testRoots, { apps: 2, packages: 1, "cloudflare-data": 1, scripts: 1, tests: 1 });
   assert.match(formatSourceLayout(report), /Test modules outside test\//);
 });
+
+test("reports unresolved local and alias imports with the production caller", () => {
+  const app = `${workspace}/features/tournaments/Form.tsx`;
+  const unresolved = module => ({ module, couldNotResolve: true });
+  const report = collectSourceLayout({ modules: [
+    { source: app, dependencies: [
+      unresolved("./retiredDraft"), unresolved("./retiredDraft"), unresolved("@shared/moved"),
+      unresolved("optional-external"), { module: "@core/standing", couldNotResolve: false },
+    ] },
+    { source: "cloudflare-data/routes/fixture.mjs", dependencies: [unresolved("../moved.mjs")] },
+    { source: `${workspace}/features/tournaments/test/Form.test.tsx`, dependencies: [unresolved("./test-helper")] },
+  ] });
+  assert.deepEqual(report.unresolvedProjectImports, [
+    `${app} -> @shared/moved`, `${app} -> ./retiredDraft`, "cloudflare-data/routes/fixture.mjs -> ../moved.mjs",
+  ].sort());
+  assert.match(formatSourceLayout(report), /Unresolved local or workspace-alias imports:/);
+  assert.match(formatSourceLayout(report), /fixture\.mjs -> \.\.\/moved\.mjs/);
+});

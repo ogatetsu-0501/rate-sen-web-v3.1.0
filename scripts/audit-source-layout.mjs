@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const appSource = /^(apps\/(?:public-web|workspace-web)\/src)\/(.*)$/;
+const projectModule = /^(?:apps|packages|cloudflare-data|scripts)\//;
+const internalSpecifier = /^(?:\.{1,2}\/|@(?:public|workspace|shared|core)\/)/;
 const productionScript = /\.[cm]?[jt]sx?$/;
 const testPath = /(?:^|\/)(?:test|__tests__)(?:\/|$)|\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
@@ -32,8 +34,17 @@ export function collectSourceLayout(graph) {
   const featureEdges = new Map();
   const testRoots = { apps: 0, packages: 0, "cloudflare-data": 0, scripts: 0, tests: 0 };
   const testPlacementExceptions = new Set();
-  for (const { source } of graph.modules) {
+  const unresolvedProjectImports = new Set();
+  for (const { source, dependencies = [] } of graph.modules) {
     const path = normalize(source);
+    if (projectModule.test(path) && productionScript.test(path) && !testPath.test(path)) {
+      for (const dependency of dependencies) {
+        const specifier = dependency.module?.replaceAll("\\", "/") ?? "";
+        if (dependency.couldNotResolve === true && internalSpecifier.test(specifier)) {
+          unresolvedProjectImports.add(path + " -> " + specifier);
+        }
+      }
+    }
     if (!/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path)) continue;
     const root = path.split("/")[0];
     if (!Object.hasOwn(testRoots, root)) continue;
@@ -72,12 +83,13 @@ export function collectSourceLayout(graph) {
       ...edge, callers: [...edge.callers].sort(), imports: [...edge.imports].sort(),
     })),
     reverseEdges: [...reverseEdges].sort(),
+    unresolvedProjectImports: [...unresolvedProjectImports].sort(),
     testRoots,
     testPlacementExceptions: [...testPlacementExceptions].sort(),
   };
 }
 
-export function formatSourceLayout({ libraries, featureEdges, reverseEdges, testRoots, testPlacementExceptions }) {
+export function formatSourceLayout({ libraries, featureEdges, reverseEdges, unresolvedProjectImports, testRoots, testPlacementExceptions }) {
   return [
     "App lib direct production callers (review candidates; indirect callers are not included):",
     ...libraries.map(({ path, features, entrypoints }) =>
@@ -91,6 +103,9 @@ export function formatSourceLayout({ libraries, featureEdges, reverseEdges, test
     "",
     "Feature -> app composition imports:",
     ...(reverseEdges.length ? reverseEdges : ["none"]),
+    "",
+    "Unresolved local or workspace-alias imports:",
+    ...(unresolvedProjectImports.length ? unresolvedProjectImports : ["none"]),
     "",
     "Test modules by root:",
     ...Object.entries(testRoots).map(([root, count]) => `${root}: ${count}`),
