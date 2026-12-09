@@ -380,7 +380,7 @@ async function verifyRankingDetailRecovery({ evaluate, send }, jsonRequests) {
   assert.equal(jsonRequests.get(rankingDetailPath), 2, "The next refresh must make one detail request.");
 }
 
-async function verifyHomeRoundRobinColors({ evaluate }) {
+async function verifyHomePreviewColors({ evaluate }) {
   const colors = await evaluate(`(() => {
     const disabled = document.querySelector(".home-round-robin-preview td.home-round-robin-preview__disabled");
     const normal = document.querySelector(".home-round-robin-preview td:not(.home-round-robin-preview__disabled)");
@@ -390,6 +390,11 @@ async function verifyHomeRoundRobinColors({ evaluate }) {
     ];
   })()`);
   assert.deepEqual(colors, ["rgb(23, 23, 23)", "rgb(11, 11, 11)"], "Round-robin sample must distinguish disabled and normal cells.");
+  const surfaces = await evaluate(`[".home-feature-card--ranking", ".home-feature-statistics-grid > section"].map(selector => {
+    const surface = document.querySelector(selector);
+    return surface ? getComputedStyle(surface).backgroundColor : null;
+  })`);
+  assert.deepEqual(surfaces, ["rgb(16, 16, 16)", "rgb(10, 10, 10)"], "Home preview cards and statistics tiles must retain their original backgrounds.");
 }
 
 async function verifyTeamBuilderKeyboard({ evaluate, send }) {
@@ -424,7 +429,7 @@ const sites = [];
 try {
   const publicSite = await startSite("public");
   sites.push(publicSite.server);
-  await readBrowserDom(publicSite.origin + "/", "home-round-robin-preview__disabled", { verify: verifyHomeRoundRobinColors });
+  await readBrowserDom(publicSite.origin + "/", "home-round-robin-preview__disabled", { verify: verifyHomePreviewColors });
   const ranking = await readBrowserDom(publicSite.origin + "/#ranking", syntheticPlayer, { verify: verifyMenuKeyboard });
   assert.ok(ranking.includes('id="ranking-title"'), "The production build must render the ranking route.");
   assert.ok(ranking.includes(syntheticPlayer), "The ranking must render a player from the local fixture.");
