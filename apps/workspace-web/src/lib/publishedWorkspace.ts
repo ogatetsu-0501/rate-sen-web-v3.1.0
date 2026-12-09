@@ -1,5 +1,6 @@
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
 import { isPublicTournamentIndexEntry } from "@shared/publishedTournamentIndexValidation";
+import { hasPublicTournamentAsset } from "@shared/publishedTournamentAssetValidation";
 import { fetchPublishedDataResponse } from "@shared/publishedDataFetch";
 import { decryptJson } from "@shared/crypto";
 import { parsePublishedRatingState } from "@workspace/features/rating/parsePublishedRatingState";
@@ -8,7 +9,6 @@ import type {
   MatchRecord,
   MonthlyTournamentData,
   MonthlyTournamentPrivateData,
-  PublicTournamentAssetV2,
   NoticesData,
   PrivateDataKeyDocument,
   PublicTournamentIndexData,
@@ -183,13 +183,8 @@ async function reconstructPublishedData(
         throw new Error(`大会 ${tournamentId} の公開パスが不正です。`);
       }
 
-      const asset = await fetchJson<PublicTournamentAssetV2>(expectedPath);
-      const isMatching = asset.version === 2
-        && asset["tournament-id"] === tournamentId
-        && asset["held-on"] === index["held-on"]
-        && !!asset["private-data"]
-        && !!asset["public-data"];
-      if (!isMatching) {
+      const asset = await fetchJson<unknown>(expectedPath);
+      if (!hasPublicTournamentAsset(asset, index)) {
         throw new Error(`大会 ${tournamentId} の公開データに不整合があります。`);
       }
       const keyId = asset["private-data"]["key-id"];

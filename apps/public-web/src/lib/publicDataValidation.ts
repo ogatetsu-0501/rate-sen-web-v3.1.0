@@ -1,8 +1,5 @@
 import type {
   MonthlyTournamentData,
-  MonthlyTournamentEntry,
-  PublicTournamentAssetV2,
-  PublicTournamentIndexEntry,
   PartsData,
   PublicPlayersData,
   PublicStatisticsData,
@@ -11,6 +8,7 @@ import type {
 } from "@shared/types";
 
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
+import { hasEncryptedPayload } from "@shared/publishedTournamentAssetValidation";
 import { isPublicTournamentIndexEntry } from "@shared/publishedTournamentIndexValidation";
 import type { PublicDataBundle } from "./publicDataTypes";
 
@@ -95,33 +93,6 @@ export function isPublishedParts(value: unknown): value is PartsData {
       && typeof part.enabled === "boolean");
 }
 
-function hasEncryptedPayload(value: unknown): boolean {
-  return isRecord(value) && typeof value["key-id"] === "string"
-    && typeof value.iv === "string" && typeof value.ciphertext === "string";
-}
-
-function isPublicMatchRow(value: unknown): boolean {
-  return isRecord(value)
-    && ["match-id", "player-1-id", "player-2-id", "group", "round"]
-      .every(key => typeof value[key] === "string")
-    && (value.phase === "qualifying" || value.phase === "final")
-    && typeof value["match-order"] === "number" && Number.isFinite(value["match-order"])
-    && typeof value["is-forfeit"] === "boolean";
-}
-
-function isPublicRatingRow(value: unknown): boolean {
-  return isRecord(value) && typeof value["player-id"] === "string"
-    && typeof value.rating === "number" && Number.isFinite(value.rating)
-    && typeof value["rating-change"] === "number" && Number.isFinite(value["rating-change"]);
-}
-
-export function hasTournamentDetailContainers(entry: unknown, heldOn: string): entry is MonthlyTournamentEntry {
-  return isRecord(entry) && entry["held-on"] === heldOn
-    && isStringList(entry["participant-ids"])
-    && Array.isArray(entry.matches) && entry.matches.every(isPublicMatchRow)
-    && Array.isArray(entry.ratings) && entry.ratings.every(isPublicRatingRow);
-}
-
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
@@ -191,16 +162,4 @@ export function parseMonthlyTournamentData(value: unknown, month: string): Month
   return value as unknown as MonthlyTournamentData;
 }
 
-export function hasPublicTournamentAsset(
-  asset: unknown, index: PublicTournamentIndexEntry,
-): asset is PublicTournamentAssetV2 {
-  if (!isRecord(asset)) return false;
-  const entry = asset["public-data"];
-  return asset.version === 2
-    && asset["tournament-id"] === index["tournament-id"]
-    && asset["held-on"] === index["held-on"]
-    && typeof asset.revision === "number" && Number.isSafeInteger(asset.revision)
-    && hasTournamentDetailContainers(entry, index["held-on"])
-    && hasEncryptedPayload(asset["private-data"]);
-}
 

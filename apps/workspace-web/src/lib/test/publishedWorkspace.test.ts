@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { decryptJson } from "@shared/crypto";
 import type {
   MatchRecord,
   MonthlyTournamentData,
@@ -24,7 +25,7 @@ vi.mock("@shared/crypto", () => ({
     iv: "test-iv",
     ciphertext: JSON.stringify(value),
   }),
-  decryptJson: async (payload: { ciphertext: string }) => JSON.parse(payload.ciphertext) as unknown,
+  decryptJson: vi.fn(async (payload: { ciphertext: string }) => JSON.parse(payload.ciphertext) as unknown),
 }));
 
 const keyDocument: PrivateDataKeyDocument = {
@@ -399,6 +400,29 @@ describe("Cloudflare大会別JSONの復元", () => {
     const getKeys = vi.fn(async () => keyDocument);
     await expect(loadInitialPublishedWorkspaceData(getKeys)).rejects.toThrow("大会一覧の形式が不正");
     expect(getKeys).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { revision: "2" },
+    { "held-on": "2026-10-11" },
+    { "public-data": { ...tournament(), matches: [null], ratings: [] } },
+    { "public-data": { ...tournament(), matches: [], ratings: [{ "player-id": "p1", rating: "1500", "rating-change": 0 }] } },
+    { "private-data": { "key-id": "test-key", iv: 123, ciphertext: "{}" } },
+  ])("v2の個別大会の形式が不正なら復号に進まない (%o)", async (changes) => {
+    const assetPath = "/data/tournaments/2026-11/sample.json";
+    vi.mocked(decryptJson).mockClear();
+    stubPublishedFiles({
+      "/data/tournaments/index.json": { ...index, version: 2, tournaments: [{ ...index.tournaments[0], "asset-path": assetPath }] },
+      "/data/rating-state.json": ratings,
+      [assetPath]: {
+        version: 2, "tournament-id": "sample", "held-on": tournament()["held-on"], revision: 2,
+        "public-data": { ...tournament(), matches: [], ratings: [] },
+        "private-data": { "key-id": "test-key", iv: "test-iv", ciphertext: JSON.stringify({ results: {}, "bey-entries": {} }) },
+        ...changes,
+      },
+    });
+    await expect(loadPublishedWorkspaceData(keyDocument)).rejects.toThrow("公開データに不整合");
+    expect(decryptJson).not.toHaveBeenCalled();
   });
 
   it("v2の不正な大会パスは通信する前に拒否する", async () => {
