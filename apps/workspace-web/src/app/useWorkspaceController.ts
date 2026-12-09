@@ -30,7 +30,6 @@ import { createWorkspacePublicationReads } from "./workspacePublicationReads";
 import { collectWorkspaceUsage } from "./workspaceUsage";
 import { rebaseWorkspaceDraft } from "@workspace/features/workspace-drafts/rebaseWorkspaceDraft";
 import { useWorkspaceDraftAutosave } from "@workspace/features/workspace-drafts/useWorkspaceDraftAutosave";
-import { assertSelectedDraft } from "@workspace/features/workspace-drafts/selectedDraft";
 import { summarizeMasterDraft, summarizeTournamentDraft } from "@workspace/features/workspace-drafts/draftListPresentation";
 import { restoreSelectedMasterDraft } from "@workspace/features/workspace-drafts/restoreSelectedMasterDraft";
 import { applyWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad";
@@ -66,7 +65,8 @@ import {
   statisticsSourceKey,
 } from "@workspace/features/statistics/statisticsStore";
 import { loadWorkspaceDraft } from "@workspace/lib/workspaceStore";
-import { loadTournamentDraft, loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
+import { loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
+import { restoreSelectedTournamentDraft } from "@workspace/features/tournament-drafts/restoreSelectedTournamentDraft";
 import { publishWorkspaceMaster } from "@workspace/features/publish/publishWorkspaceMaster";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
 import { loadActiveWorkspaceDraft, deleteMatchingWorkspaceDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
@@ -455,18 +455,9 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   /** 選択した1大会だけを復元し、他の端末入力は変更しません。 */
   async function handleRestoreTournamentDraft(summary: TournamentDraftSummary) {
     await runBusy(async () => {
-      const item = await loadTournamentDraft(access.uid, summary.id);
-      const baseRevision = data["cloudflare-preview-revision"] ?? 0;
-      assertSelectedDraft(item.document, summary, baseRevision);
-      const tournament = item.bundle.tournament;
-      const existing = data.tournaments.find(bundle => bundle.tournament["tournament-id"] === summary.id);
-      assertCanEditTournament(tournament);
-      if (existing) assertCanEditTournament(existing.tournament);
-      const nextData = existing
-        ? replaceTournamentBundle(data, item.bundle)
-        : { ...data, tournaments: [item.bundle, ...data.tournaments] };
-      // 復元後のレートは既存の差分計算経路を利用します。
-      const restored = await recalculateWorkspaceInWorker(nextData);
+      const restored = await restoreSelectedTournamentDraft({
+        uid: access.uid, summary, data, assertCanEditTournament, replaceTournamentBundle,
+      });
       setData(restored);
       setDraftTokens(current => ({ ...current, [summary.id]: summary.token }));
       setSelectedTournamentId(summary.id);
