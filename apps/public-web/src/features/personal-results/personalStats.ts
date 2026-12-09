@@ -1,3 +1,4 @@
+import { competitionRanking } from "@public/lib/competitionRanking";
 import { restoreMatchRatingContributions } from "@core/glicko2";
 import type { PublicDataBundle } from "../../lib/publicData";
 import type {
@@ -131,14 +132,7 @@ export function findPersonalStanding(
   ranking: PublicDataBundle["ranking"],
   playerId: string,
 ): PersonalStanding | null {
-  let previousRating: number | null = null;
-  let previousRank = 0;
-
-  for (const [index, entry] of ranking.entries()) {
-    const rank = previousRating === entry.rating ? previousRank : index + 1;
-    previousRating = entry.rating;
-    previousRank = rank;
-
+  for (const [entry, rank] of competitionRanking(ranking)) {
     if (entry["player-id"] === playerId) {
       return {
         rank,

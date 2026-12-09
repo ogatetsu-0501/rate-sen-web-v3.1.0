@@ -1,3 +1,4 @@
+import { competitionRanking } from "@public/lib/competitionRanking";
 import { formatPercentValue } from "@shared/numberDisplay";
 import { formatDateWithSlashes } from "@shared/date";
 import type {
@@ -22,17 +23,6 @@ const SAMPLE_OMITTED_MATCHUPS = new Set(["A:H", "B:G", "C:F", "D:E"]);
 
 function pairKey(left: string, right: string): string {
   return [left, right].sort().join(":");
-}
-
-function competitionRanks(entries: DerivedRankingEntry[]) {
-  let previousRating: number | null = null;
-  let previousRank = 0;
-  return entries.map((entry, index) => {
-    const rank = previousRating === entry.rating ? previousRank : index + 1;
-    previousRating = entry.rating;
-    previousRank = rank;
-    return { ...entry, rank };
-  });
 }
 
 function topAdoptedParts(statistics: PublicStatisticsData) {
@@ -142,7 +132,11 @@ export function HomeFeaturePreview({
   playerNames,
   onNavigate,
 }: HomeFeaturePreviewProps) {
-  const podium = competitionRanks(ranking).slice(0, 3);
+  const podium: Array<DerivedRankingEntry & { rank: number }> = [];
+  for (const [entry, rank] of competitionRanking(ranking)) {
+    podium.push({ ...entry, rank });
+    if (podium.length === 3) break;
+  }
   const latestTournament = tournaments.at(0) ?? null;
   const adoptedParts = topAdoptedParts(statistics);
   const bladeBitWinRates = topBladeBitWinRates(statistics);

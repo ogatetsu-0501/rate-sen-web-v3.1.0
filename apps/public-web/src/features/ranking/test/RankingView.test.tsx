@@ -55,7 +55,7 @@ it("メニュー開閉で順位を作り直さず、レートや公開名を更�
     "player-id": `fixture-${index}`, rating: 2000 - index, "rating-change": 0,
   }));
   const playerNames = new Map([["fixture-0", "合成選手"]]);
-  const calculateRanks = vi.spyOn(ranking, "map");
+  const calculateRanks = vi.spyOn(ranking, "entries");
   function Screen({ currentRanking = ranking, currentNames = playerNames }) {
     const [isOpen, setIsOpen] = useState(false);
     return (
