@@ -34,35 +34,43 @@ export function AuthGate({ children }: AuthGateProps) {
   const [isSigningIn, setIsSigningIn] = useState(false);
 
   useEffect(() => {
-    return observeWorkspaceUser((nextUser) => {
+    let generation = 0;
+    const stop = observeWorkspaceUser((nextUser) => {
+      const ownGeneration = ++generation;
+      const isCurrent = () => ownGeneration === generation;
+      setUser(null);
+      setAccess(null);
+      setIsCheckingAccess(!!nextUser);
       if (!nextUser) {
-        setUser(null);
-        setAccess(null);
         setIsResolved(true);
         return;
       }
-      setIsCheckingAccess(true);
-      loadWorkspaceAccess(nextUser.uid)
-        .then(async (nextAccess) => {
-          if (!nextAccess) {
-            await signOutWorkspace();
-            setError("認証できませんでした。");
-            setUser(null);
-            return;
-          }
+
+      async function checkAccess(currentUser: User) {
+        try {
+          const nextAccess = await loadWorkspaceAccess(currentUser.uid);
+          if (!isCurrent()) return;
+          if (!nextAccess) throw new Error("管理画面の利用権限がありません。");
           setAccess(nextAccess);
-          setUser(nextUser);
-        })
-        .catch(async () => {
-          await signOutWorkspace();
+          setUser(currentUser);
+        } catch {
+          if (!isCurrent()) return;
           setError("認証できませんでした。");
-          setUser(null);
-        })
-        .finally(() => {
-          setIsCheckingAccess(false);
-          setIsResolved(true);
-        });
+          // サインアウトの結果にかかわらず、権限を確認できない画面は表示しません。
+          await signOutWorkspace().catch(() => {});
+        } finally {
+          if (isCurrent()) {
+            setIsCheckingAccess(false);
+            setIsResolved(true);
+          }
+        }
+      }
+      void checkAccess(nextUser);
     });
+    return () => {
+      generation += 1;
+      stop();
+    };
   }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
