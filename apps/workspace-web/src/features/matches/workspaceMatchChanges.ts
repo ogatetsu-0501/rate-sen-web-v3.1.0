@@ -3,7 +3,7 @@ import { PRELIMINARY_ROUND } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import type { MatchRecord, TournamentRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
-import { ensureNextFinalMatch } from "./finalsProgression";
+import { ensureNextFinalMatch } from "@workspace/lib/finalsProgression";
 
 /** 結果更新後、確定順位の再評価または次の決勝カードの生成を行います。 */
 export function applyWorkspaceMatchResult(targetBundle: TournamentBundle, match: MatchRecord): TournamentBundle {

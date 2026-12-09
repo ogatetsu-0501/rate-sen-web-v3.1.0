@@ -1,7 +1,7 @@
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import type { TournamentBeyEntries, TournamentRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
-import { ensureNextFinalMatch } from "@workspace/features/matches/finalsProgression";
+import { ensureNextFinalMatch } from "@workspace/lib/finalsProgression";
 import { createPreliminaryMatches, participantKey, placementIdsForParticipants } from "./tournamentEditingModel";
 import type { TournamentUpdateInput } from "./types";
 

@@ -1,5 +1,5 @@
 import type { TournamentRecord } from "@shared/types";
-import { ensureNextFinalMatch } from "@workspace/features/matches/finalsProgression";
+import { ensureNextFinalMatch } from "@workspace/lib/finalsProgression";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { TournamentManagersUpdateInput } from "./types";
 

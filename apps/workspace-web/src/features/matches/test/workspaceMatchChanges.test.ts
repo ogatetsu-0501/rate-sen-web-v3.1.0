@@ -3,14 +3,14 @@ import { derivePlacements } from "@core/bracket";
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import type { MatchRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
-import { ensureNextFinalMatch } from "../finalsProgression";
+import { ensureNextFinalMatch } from "@workspace/lib/finalsProgression";
 import { applyWorkspaceMatchResult, finalizeWorkspacePreliminary, finalizeWorkspaceTournament } from "../workspaceMatchChanges";
 
 vi.mock("@core/bracket", async (importOriginal) => ({
   ...await importOriginal<typeof import("@core/bracket")>(),
   derivePlacements: vi.fn(),
 }));
-vi.mock("../finalsProgression", () => ({ ensureNextFinalMatch: vi.fn() }));
+vi.mock("@workspace/lib/finalsProgression", () => ({ ensureNextFinalMatch: vi.fn() }));
 
 const match: MatchRecord = {
   "match-id": "m1", "player-1-management-id": "p1", "player-2-management-id": "p2",
