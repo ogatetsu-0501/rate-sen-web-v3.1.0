@@ -1,0 +1,123 @@
+@page {
+  size: 297mm 210mm;
+  margin: 2mm;
+}
+
+@media print {
+  html,
+  body {
+    width: auto;
+    min-width: 0;
+    min-height: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .league-sheets,
+  body.print-blank-league-template .blank-league-template__sheets {
+    display: block !important;
+    gap: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /*
+   * A4横の物理サイズをページ側へ任せ、帳票は印刷可能領域より1mmだけ低くします。
+   * 「ほぼ210mmの要素 + break-after」の組み合わせはChrome系印刷で丸め誤差により
+   * 空白ページを作ることがあるため、改ページは2枚目以降のbreak-beforeで行います。
+   */
+  .league-sheet {
+    box-sizing: border-box;
+    width: 100%;
+    height: 205mm;
+    max-height: 205mm;
+    display: grid;
+    grid-template-rows: 14mm minmax(0, 1fr);
+    margin: 0;
+    padding: 3mm;
+    overflow: hidden;
+    break-inside: avoid-page;
+    page-break-inside: avoid;
+    break-after: auto;
+    page-break-after: auto;
+    border: 0;
+    border-radius: 0;
+    background: #fff;
+    color: #000;
+  }
+
+  .league-sheets > .league-sheet + .league-sheet,
+  body.print-blank-league-template .blank-league-template__sheets > .league-sheet + .league-sheet {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .league-sheet__header {
+    height: auto;
+    min-height: 0;
+    padding: 0 0 2mm;
+  }
+
+  .league-sheet__body {
+    height: auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .league-sheet__table-wrap,
+  .league-sheet__schedule {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .league-sheet__table {
+    height: 100%;
+  }
+
+  .league-sheet__opponent-name,
+  .league-sheet__row-name {
+    position: relative;
+    padding: 0.7mm !important;
+  }
+
+  .league-sheet__slot-label {
+    top: 0.8mm;
+    right: 0.8mm;
+    color: #000;
+    font-size: 6.5pt;
+  }
+
+  .league-sheet__name-write-space {
+    right: 0.8mm;
+    bottom: 1.1mm;
+    left: 0.8mm;
+    width: auto;
+    height: 0;
+    margin: 0;
+    border-bottom: 0.25mm solid #000;
+  }
+
+  .league-sheet__match-cell--disabled {
+    background: #fff !important;
+    color: #000;
+  }
+
+  .league-sheet__disabled-mark {
+    display: inline-block;
+    color: #000;
+    font-size: 10pt;
+    font-weight: 700;
+  }
+
+  .league-sheet__score-area {
+    color: #000;
+  }
+
+  .league-sheet__score-space {
+    width: 100%;
+    height: 50%;
+    object-fit: contain;
+    object-position: center;
+    filter: none;
+  }
+}

@@ -2,7 +2,9 @@ import type { TournamentBracketSheetProps } from "./bracket/BracketFields";
 import { BilateralBracket, StandardBracket } from "./bracket/FlowBrackets";
 import { EightPlayerManualBracket, isThreeLeagueStandardBracket, ThreeLeagueStandardBracket } from "./bracket/CanvasBrackets";
 import "./tournament-bracket-bilateral.css";
+import "./print/tournament-bracket-bilateral.css";
 import "./tournament-bracket-three-league-standard.css";
+import "./print/tournament-bracket-three-league-standard.css";
 
 export function TournamentBracketSheet({ template }: TournamentBracketSheetProps) {
   const maxMatchCount = Math.max(...template.rounds.map((round) => round.matches.length));

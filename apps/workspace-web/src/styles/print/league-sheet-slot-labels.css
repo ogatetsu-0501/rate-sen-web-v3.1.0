@@ -1,0 +1,29 @@
+@media print {
+  .league-sheet__slot-label {
+    color: #000;
+    font-size: 6.5pt;
+  }
+
+  .league-sheet__name-write-space {
+    height: 4mm;
+    margin-top: 0.7mm;
+    border-bottom: 0.25mm solid #000;
+  }
+
+  body.print-blank-league-template .workspace-section > * {
+    display: none !important;
+  }
+
+  body.print-blank-league-template .workspace-section > .blank-league-template {
+    display: block !important;
+    margin: 0;
+  }
+
+  body.print-blank-league-template .blank-league-template__heading {
+    display: none !important;
+  }
+
+  body.print-blank-league-template .blank-league-template__sheets {
+    display: block !important;
+  }
+}

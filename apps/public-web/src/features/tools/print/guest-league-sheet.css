@@ -1,0 +1,254 @@
+@page {
+  size: 297mm 210mm;
+  margin: 2mm;
+}
+
+@media print {
+  body.print-guest-league-tool {
+    width: auto;
+    min-width: 0;
+    min-height: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #000;
+    background: #fff !important;
+  }
+
+  body.print-guest-league-tool::before,
+  body.print-guest-league-tool::after,
+  body.print-guest-league-tool .site-header,
+  body.print-guest-league-tool .navigation-overlay,
+  body.print-guest-league-tool .site-footer,
+  body.print-guest-league-tool .no-guest-tool-print,
+  body.print-guest-league-tool .tools-page__hero {
+    display: none !important;
+  }
+
+  body.print-guest-league-tool .app-shell,
+  body.print-guest-league-tool .main-content,
+  body.print-guest-league-tool .content-section,
+  body.print-guest-league-tool .tools-page,
+  body.print-guest-league-tool .guest-tool-preview,
+  body.print-guest-league-tool .guest-league-sheet-shell {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 205mm;
+    max-height: 205mm;
+    display: grid;
+    grid-template-rows: 14mm minmax(0, 1fr);
+    margin: 0;
+    padding: 3mm;
+    overflow: hidden;
+    color: #000;
+    background: #fff;
+    border: 0;
+    border-radius: 0;
+    break-inside: avoid-page;
+    page-break-inside: avoid;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__header {
+    height: auto;
+    min-height: 0;
+    padding: 0 0 2mm;
+    color: #000;
+    border: 0;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__header h3 {
+    font-size: 12pt;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__header p {
+    color: #000;
+    font-size: 8pt;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__header > strong {
+    color: #000;
+    font-size: 11pt;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__body {
+    /* 印刷時も対戦順は内容幅だけにして、総当たり表を最大限広げます。 */
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 3mm;
+    height: auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__table-wrap,
+  body.print-guest-league-tool .guest-league-sheet__schedule {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__table-wrap {
+    padding: 0;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__table {
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    color: #000;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__table th,
+  body.print-guest-league-tool .guest-league-sheet__table td {
+    padding: 0.7mm;
+    color: #000;
+    border: 0.35mm solid #000;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__table thead th {
+    height: 13mm;
+    color: #000;
+    background: #fff;
+    font-size: 6.8pt;
+    line-height: 1.1;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__row-name {
+    color: #000;
+    background: #fff;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__opponent-name,
+  body.print-guest-league-tool .guest-league-sheet__row-name {
+    position: relative;
+    padding: 0.7mm !important;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__slot-label {
+    top: 0.8mm;
+    right: 0.8mm;
+    color: #000;
+    font-size: 6.5pt;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__name-write-space {
+    right: 0.8mm;
+    bottom: 1.1mm;
+    left: 0.8mm;
+    border-bottom: 0.25mm solid #000;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__summary-heading {
+    color: #000;
+    font-size: 6.3pt !important;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__match-cell {
+    height: auto;
+    color: #000;
+    background: #fff;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__order-number {
+    top: 0.7mm;
+    right: 0.8mm;
+    color: #000;
+    font-size: 6pt;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__mark-space {
+    height: 100%;
+    min-height: 5mm;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__match-cell--disabled {
+    color: #000;
+    background: #fff;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__disabled-mark {
+    color: #000;
+    font-size: 10pt;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__score-space {
+    width: 100%;
+    height: 50%;
+    object-fit: contain;
+    object-position: center;
+    filter: none;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__summary-cell {
+    background: #fff;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__schedule {
+    display: flex;
+    flex-direction: column;
+    padding: 2mm;
+    color: #000;
+    background: #fff;
+    border: 0.35mm solid #000;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__schedule-heading {
+    flex: 0 0 auto;
+    margin-bottom: 1mm;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__schedule-heading h4 {
+    font-size: 9pt;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__schedule-heading span {
+    color: #000;
+    font-size: 6.5pt;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__schedule ol {
+    min-height: 0;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__schedule li {
+    min-height: 0;
+    display: grid;
+    flex: 1 1 0;
+    grid-template-columns: 3ch max-content max-content max-content;
+    align-items: center;
+    gap: 0.7mm;
+    color: #000;
+    border-bottom: 0.2mm solid #999;
+    font-size: 6.2pt;
+    line-height: 1;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__schedule-order,
+  body.print-guest-league-tool .guest-league-sheet__schedule li b {
+    color: #000;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__schedule-player {
+    white-space: nowrap;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet[data-player-count="11"] .guest-league-sheet__table thead th,
+  body.print-guest-league-tool .guest-league-sheet[data-player-count="11"] .guest-league-sheet__row-name,
+  body.print-guest-league-tool .guest-league-sheet[data-player-count="12"] .guest-league-sheet__table thead th,
+  body.print-guest-league-tool .guest-league-sheet[data-player-count="12"] .guest-league-sheet__row-name {
+    font-size: 5.8pt;
+  }
+}

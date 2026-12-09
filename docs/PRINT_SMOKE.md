@@ -11,6 +11,8 @@
 
 ローカルでは環境変数を引き継がない作業ツリーで両方のworkspaceをビルドし、ChromeとPopplerの `pdfinfo`、`pdftotext`、`pdftoppm` を用意する。候補リポジトリの直下から `node scripts/print-smoke.mjs <基準のdist/workspace> <新規出力先>` を実行する。実データや本番設定は不要。
 
-## 管理画面のCSS配置
+## 印刷専用CSSの配置
 
 画面と印刷で共用する基本ルールは `apps/workspace-web/src/styles/`、分離済みの印刷専用ルールは `styles/print/` に置く。両方が同じスタイルシートにあった場合は、`src/styles.css` で元の順序のまま読み込む。印刷CSSをまとめて末尾へ動かすと、`@page` の向きや余白、帳票の上書き順が変わるため注意する。参加者名簿のA4縦は `ExportView` が印刷時だけ指定する。
+
+管理の決勝表の専用ルールは `apps/workspace-web/src/features/export/print/`、公開のゲスト用リーグ表の専用ルールは `apps/public-web/src/features/tools/print/` に置く。画面にも必要な罫線やレイアウトは共用CSSのままにする。分割を変更するときは、管理・公開の両方をビルドしてすべてのCSS成果物を比較し、上書き順が変わっていないことを確認する。

@@ -1,0 +1,59 @@
+@media print {
+  body.print-guest-league-tool .guest-league-sheet__result-owner {
+    padding-bottom: 0.8mm;
+    color: #d9d9d9;
+    font-size: 7pt;
+    opacity: 1;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__score-guide-label {
+    fill: #d9d9d9;
+    opacity: 1;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__score-guide-mark {
+    fill: #7a7a7a;
+    opacity: 1;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   v5.5.8: 公開ツールA4横帳票の安全余白と1ページ収まり
+   管理者版と同じ印刷安全領域を使い、最下段だけの2ページ目発生を防ぎます。
+   -------------------------------------------------------------------------- */
+@page {
+  size: A4 landscape;
+  margin: 6mm;
+}
+
+@media print {
+  body.print-guest-league-tool .guest-league-sheet {
+    box-sizing: border-box;
+    width: calc(100% - 4mm);
+    height: 186mm;
+    max-height: 186mm;
+    grid-template-rows: 12mm minmax(0, 1fr);
+    margin: 0 auto;
+    padding: 4mm;
+    overflow: hidden;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__header {
+    padding-bottom: 1.5mm;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__body,
+  body.print-guest-league-tool .guest-league-sheet__table-wrap,
+  body.print-guest-league-tool .guest-league-sheet__schedule {
+    min-height: 0;
+    max-height: 100%;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__table-wrap {
+    height: 100%;
+  }
+
+  body.print-guest-league-tool .guest-league-sheet__table {
+    height: 100%;
+  }
+}

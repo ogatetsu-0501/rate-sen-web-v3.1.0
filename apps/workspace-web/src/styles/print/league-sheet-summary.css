@@ -1,0 +1,21 @@
+@media print {
+  .league-sheet__summary-heading {
+    position: relative;
+    padding: 0.7mm !important;
+  }
+
+  .league-sheet__summary-label {
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+  }
+
+  .league-sheet__priority-number {
+    top: 0.8mm;
+    left: 0.8mm;
+    width: 3.8mm;
+    height: 3.8mm;
+    border: 0.25mm solid #000;
+    color: #000;
+    font-size: 5.5pt;
+  }
+}
