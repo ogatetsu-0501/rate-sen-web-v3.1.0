@@ -6,6 +6,7 @@ import {
   loadMonthlyTournamentData,
   readPublicDataCache,
   refreshPublicData,
+  retryPublicStatistics,
 } from "@public/lib/publicData";
 
 const CACHE_KEY = "rate-sen-static-public-data-v6";
@@ -392,6 +393,59 @@ describe("公開月別JSONと任意統計", () => {
       tournaments: { version: 1, tournaments: [] }, statistics: { tournaments: [], months: [], cumulative: null },
     });
     expect(readPublicDataCache()?.data.statistics.months).toEqual([]);
+  });
+});
+
+describe("公開統計だけの再試行", () => {
+  const path = "/data/statistics.json";
+  const stats = { version: 1, "generated-at": "2026-12-09", settings: { tournament: 5, month: 5, cumulative: 5 },
+    tournaments: [], months: [], cumulative: null };
+
+  afterEach(() => {
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("次の操作では統計JSONだけを取り直し、必須データとキャッシュ時刻を変えない", async () => {
+    let statisticsRespond = false;
+    const fetchMock = vi.fn(async (url: string) => url !== path ? publicDocumentFixture(url)
+      : statisticsRespond ? Response.json(stats) : new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const before = await refreshPublicData();
+    expect(before.statisticsUnavailable).toBe(true);
+    const oldCache = readPublicDataCache();
+    fetchMock.mockClear();
+    statisticsRespond = true;
+    const a = retryPublicStatistics();
+    const b = retryPublicStatistics();
+    expect(a).toBe(b);
+    await expect(a).resolves.toEqual(stats);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([path]);
+    const { statisticsUnavailable: _ignored, ...otherData } = before;
+    expect(readPublicDataCache()).toEqual({
+      "cached-at": oldCache?.["cached-at"], data: { ...otherData, statistics: stats },
+    });
+  });
+
+  it.each(["retry", "full"])("全体更新に重なっても統計を二重取得しない（先に%s）", async (first) => {
+    let answer: (response: Response) => void = () => {};
+    const pending = new Promise<Response>(resolve => { answer = resolve; });
+    const fetchMock = vi.fn(async (url: string) => url === path ? pending : publicDocumentFixture(url));
+    vi.stubGlobal("fetch", fetchMock);
+    let full: ReturnType<typeof refreshPublicData>;
+    let partial: ReturnType<typeof retryPublicStatistics>;
+    if (first === "retry") {
+      partial = retryPublicStatistics();
+      full = refreshPublicData();
+    } else {
+      full = refreshPublicData();
+      partial = retryPublicStatistics();
+    }
+    answer(Response.json(stats));
+    await expect(partial).resolves.toEqual(stats);
+    await expect(full).resolves.toMatchObject({ statistics: stats });
+    expect(fetchMock.mock.calls.filter(([url]) => url === path)).toHaveLength(1);
+    expect(readPublicDataCache()?.data.statistics).toEqual(stats);
   });
 });
 

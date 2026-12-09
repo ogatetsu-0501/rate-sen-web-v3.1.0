@@ -4,6 +4,8 @@ import {
   isPublicDataCacheFresh,
   readPublicDataCache,
   refreshPublicData,
+  retryPublicStatistics,
+  withPublicStatistics,
   type PublicDataBundle,
 } from "../lib/publicData";
 
@@ -28,6 +30,7 @@ interface PublicPageState {
 
 /** 復元した公開データを表示し、必要なときだけ同じキャッシュを基準に更新する。 */
 export function usePublicPageData() {
+  const [isRetryingStatistics, setIsRetryingStatistics] = useState(false);
   const [state, setState] = useState<PublicPageState>(() => {
     const cache = readPublicDataCache();
     return {
@@ -60,10 +63,22 @@ export function usePublicPageData() {
     }
   }, []);
 
+  const updateStatistics = useCallback(async (): Promise<void> => {
+    setIsRetryingStatistics(true);
+    try {
+      const statistics = await retryPublicStatistics();
+      if (statistics) {
+        setState(current => ({ ...current, publicData: withPublicStatistics(current.publicData, statistics) }));
+      }
+    } finally {
+      setIsRetryingStatistics(false);
+    }
+  }, []);
+
   const { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, shouldLoadOnMount } = state;
   useEffect(() => {
     if (shouldLoadOnMount) void updatePublicData(false);
   }, [shouldLoadOnMount, updatePublicData]);
 
-  return { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData };
+  return { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics };
 }

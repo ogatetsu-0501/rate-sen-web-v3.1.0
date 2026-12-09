@@ -47,7 +47,7 @@ function initialPage(): PageKey {
 export default function App() {
   const [currentPage, setCurrentPage] = useState<PageKey>(initialPage);
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
-  const { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData } = usePublicPageData();
+  const { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics } = usePublicPageData();
   const usesPublishedData = currentPage === "ranking" || currentPage === "tournament-history"
     || currentPage === "news" || currentPage === "statistics";
   const [authUser, setAuthUser] = useState<User | null>(null);
@@ -143,9 +143,9 @@ export default function App() {
                   ? "公開統計を更新できませんでした。前回取得した統計を表示しています。"
                   : "公開統計を読み込めませんでした。"}
               </p>
-              <button className="secondary-button" type="button" disabled={isRefreshing}
-                onClick={() => void updatePublicData(true)}>
-                統計の読み込みを再試行
+              <button className="secondary-button" type="button" disabled={isRefreshing || isRetryingStatistics}
+                onClick={() => void updateStatistics()}>
+                {isRetryingStatistics ? "統計を読み込んでいます…" : "統計の読み込みを再試行"}
               </button>
             </div>
           )}

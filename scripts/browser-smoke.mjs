@@ -350,7 +350,7 @@ try {
     viewport: mobileViewport, verify: verifyTeamBuilderKeyboard,
   });
   publicSite.failStatisticsOnce();
-  const previousStatsRequests = publicSite.jsonRequests.get("/data/statistics.json") ?? 0;
+  const beforeStatisticsPage = new Map(publicSite.jsonRequests);
   await readBrowserDom(publicSite.origin + "/#statistics", "公開統計を読み込めませんでした。", {
     viewport: mobileViewport,
     verify: async (browser) => {
@@ -364,7 +364,10 @@ try {
       })()`), "A temporary statistics error must show a retry, not the unpublished state.");
       assert.ok(await until(() => evaluate(`document.querySelector(".statistics-summary-grid")?.textContent
         ?.includes(${JSON.stringify(monthlyStatisticsLabel)})`), 6000), "Retry must restore the synthetic statistics.");
-      assert.equal(publicSite.jsonRequests.get("/data/statistics.json"), previousStatsRequests + 2);
+      for (const path of Object.keys(fixtures)) {
+        const expected = (beforeStatisticsPage.get(path) ?? 0) + (path === "/data/statistics.json" ? 2 : 1);
+        assert.equal(publicSite.jsonRequests.get(path), expected, `Unexpected request count after a statistics-only retry: ${path}.`);
+      }
       await verifyPublicStatistics(browser);
     },
   });

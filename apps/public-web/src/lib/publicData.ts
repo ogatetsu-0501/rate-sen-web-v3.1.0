@@ -13,6 +13,7 @@ import {
 export type { DerivedRankingEntry, PublicDataBundle } from "./publicDataTypes";
 
 let refreshRequest: Promise<PublicDataBundle> | undefined;
+let statisticsRetryRequest: Promise<PublicStatisticsData | undefined> | undefined;
 
 const CACHE_KEY = "rate-sen-static-public-data-v6";
 const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -79,6 +80,36 @@ export function readPublicDataCache(): PublicDataCache | null {
   } catch {
     return null;
   }
+}
+
+function writePublicDataCache(cache: PublicDataCache): void {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // 端末側で保存できなくても、確認済みの公開データはそのまま表示します。
+  }
+}
+
+export function withPublicStatistics(data: PublicDataBundle, statistics: PublicStatisticsData): PublicDataBundle {
+  const { statisticsUnavailable: _unavailable, ...availableData } = data;
+  return { ...availableData, statistics };
+}
+
+/** 統計だけ再試行し、全体更新と重なった場合は進行中の取得を使います。 */
+export function retryPublicStatistics(): Promise<PublicStatisticsData | undefined> {
+  if (statisticsRetryRequest) return statisticsRetryRequest;
+  if (refreshRequest) {
+    return refreshRequest.then(data => data.statisticsUnavailable ? undefined : data.statistics, () => undefined);
+  }
+  statisticsRetryRequest = loadPublishedStatistics().catch(() => undefined).then(statistics => {
+    // 全体更新が始まっていれば、同じ統計を含む全体キャッシュを書き込むのはそちらに任せます。
+    if (statistics && !refreshRequest) {
+      const cache = readPublicDataCache();
+      if (cache) writePublicDataCache({ ...cache, data: withPublicStatistics(cache.data, statistics) });
+    }
+    return statistics;
+  }).finally(() => { statisticsRetryRequest = undefined; });
+  return statisticsRetryRequest;
 }
 
 export function isPublicDataCacheFresh(cache: PublicDataCache): boolean {
@@ -165,7 +196,7 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
     fetchPublicDocument("/data/parts.json", "公開パーツ一覧", isPublishedParts),
     fetchJson<unknown>("/data/tournaments/index.json").then(parsePublicTournamentIndex),
     fetchPublicDocument("/data/notices.json", "公開お知らせ", isPublishedNotices),
-    loadPublishedStatistics().catch(() => undefined),
+    statisticsRetryRequest ?? loadPublishedStatistics().catch(() => undefined),
   ]);
   const changes = await latestRatingChanges(tournaments);
   const ranking: DerivedRankingEntry[] = Object.entries(ratingState.players)
@@ -188,12 +219,7 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
     statistics: statistics ?? readPublicDataCache()?.data.statistics ?? emptyStatisticsData(),
     ...(statistics ? {} : { statisticsUnavailable: true }),
   };
-  const serialized = JSON.stringify({ "cached-at": Date.now(), data } satisfies PublicDataCache);
-  try {
-    localStorage.setItem(CACHE_KEY, serialized);
-  } catch {
-    // 端末側でキャッシュを保存できなくても、取得・検証済みの公開データはそのまま表示する。
-  }
+  writePublicDataCache({ "cached-at": Date.now(), data });
   return data;
 }
 
