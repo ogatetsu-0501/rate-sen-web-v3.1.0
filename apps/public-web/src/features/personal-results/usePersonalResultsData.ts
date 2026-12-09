@@ -38,6 +38,7 @@ export function usePersonalResultsData(
       setPersonalData(null);
       setVisibleTournaments([]);
       setIsAdmin(false);
+      setIsLoadingAccount(false);
       setLoadError("");
       return;
     }
@@ -89,6 +90,7 @@ export function usePersonalResultsData(
 
   useEffect(() => {
     if (!user || !selectedPlayerId) {
+      setIsLoadingTournaments(false);
       return;
     }
 

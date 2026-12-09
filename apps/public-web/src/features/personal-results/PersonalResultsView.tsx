@@ -315,7 +315,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
         <button className="secondary-button" type="button" onClick={() => void signOutCurrentUser()}>ログアウト</button>
       </header>
 
-      {isLoading && <div className="data-panel loading-state">月別戦績データを読み込んでいます…</div>}
+      {isLoading && <div className="data-panel loading-state" role="status">月別戦績データを読み込んでいます…</div>}
       {!!loadError && <p className="form-error" role="alert">{loadError}</p>}
 
       {personalData && !isLoading && (

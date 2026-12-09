@@ -283,7 +283,7 @@ export function AuthenticatedStatisticsDashboard({
         <div className="statistics-section-heading">
           <div><small>LOGIN / PERSONAL</small><h2>あなたの分析</h2></div>
         </div>
-        <div className="data-panel loading-state">ログインユーザー向け統計を復号しています…</div>
+        <div className="data-panel loading-state" role="status">ログインユーザー向け統計を復号しています…</div>
       </section>
     );
   }

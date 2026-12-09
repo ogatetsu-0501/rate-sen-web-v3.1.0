@@ -74,6 +74,26 @@ describe("usePersonalResultsData player scope", () => {
     await waitFor(() => expect(result.current.personalData?.playerId).toBe("002"));
   });
 
+  it("公開版が切り替わった後の通信失敗は、古い読込状態を残さずに表示する", async () => {
+    const players = [player("001", "合成選手")];
+    mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
+    mocks.loadAllPlayersForAdmin.mockResolvedValueOnce(players).mockRejectedValueOnce(new Error("合成通信エラー"));
+    let finishPrevious!: (value: { playerId: string; tournaments: [] }) => void;
+    mocks.loadPersonalTournamentData.mockReturnValue(new Promise(resolve => { finishPrevious = resolve; }));
+    const { result, rerender } = renderHook(({ revision }) => usePersonalResultsData(user, tournaments, revision), {
+      initialProps: { revision: 7 },
+    });
+    await waitFor(() => expect(mocks.loadPersonalTournamentData).toHaveBeenCalledOnce());
+    expect(result.current.isLoading).toBe(true);
+
+    rerender({ revision: 8 });
+    await waitFor(() => expect(result.current.loadError).toBe("合成通信エラー"));
+    expect(result.current.isLoading).toBe(false);
+    await act(async () => { finishPrevious({ playerId: "001", tournaments: [] }); });
+    expect(result.current.personalData).toBeNull();
+    expect(result.current.loadError).toBe("合成通信エラー");
+  });
+
   it("通常ユーザーは同じログインID/UIDに紐づく複数プレイヤーを切り替えられる", async () => {
     const players = [
       player("001", "A", "viewer-uid"),
