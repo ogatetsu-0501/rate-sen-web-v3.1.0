@@ -208,6 +208,43 @@ async function verifyMobileViewport({ evaluate }, expectedWidth = mobileViewport
   assert.equal(viewportWidth, expectedWidth, "The browser must use the intended mobile layout width.");
   assert.ok(pageWidth <= viewportWidth + 1, `Mobile document overflow: ${pageWidth}px in ${viewportWidth}px.`);
 }
+async function verifyLeagueGuideLayout({ evaluate, send }) {
+  await verifyMobileViewport({ evaluate });
+  const mobile = await evaluate(`(() => {
+    const scroller = document.querySelector(".league-guide-table-panel > .table-scroll");
+    const table = scroller?.querySelector("table.league-guide-table");
+    const lastHeading = table?.querySelector("thead th:last-child");
+    const hint = document.querySelector(".league-guide-scroll-hint");
+    if (!scroller || !table?.tBodies[0]?.rows.length || !lastHeading || !hint) return null;
+    const scrollerRight = scroller.getBoundingClientRect().right;
+    const headingRight = lastHeading.getBoundingClientRect().right;
+    scroller.scrollLeft = scroller.scrollWidth;
+    const scrolled = scroller.scrollLeft;
+    const lastColumnRevealed = lastHeading.getBoundingClientRect().right <= scrollerRight + 1;
+    scroller.scrollLeft = 0;
+    return {
+      scrolled, lastColumnRevealed, overflowX: getComputedStyle(scroller).overflowX,
+      shouldScroll: headingRight > scrollerRight + 1,
+      hintVisible: hint.getClientRects().length > 0,
+    };
+  })()`);
+  assert.ok(mobile?.shouldScroll && mobile.hintVisible, "The phone layout must show the scroll hint and keep columns wider than the table frame.");
+  assert.equal(mobile.overflowX, "auto", "The league table itself must allow horizontal scrolling.");
+  assert.ok(mobile.scrolled > 0 && mobile.lastColumnRevealed, "Scrolling the table must reveal the last column.");
+  await verifyMobileViewport({ evaluate });
+
+  await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  assert.ok(await until(() => evaluate("window.innerWidth === 1280"), 4000), "The league guide must be resized to the desktop width.");
+  const desktop = await evaluate(`({
+    width: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+    hasLeagueTable: !!document.querySelector(".league-guide-table tbody tr")?.getClientRects().length,
+    hasPhoneHint: !!document.querySelector(".league-guide-scroll-hint")?.getClientRects().length,
+  })`);
+  assert.ok(desktop.hasLeagueTable && !desktop.hasPhoneHint, "The desktop guide must still show the table without the phone swipe hint.");
+  assert.ok(desktop.scrollWidth <= desktop.width + 1, "The desktop league guide must not overflow the document horizontally.");
+}
+
 async function verifyMobilePublicRefresh({ evaluate, send }, jsonRequests) {
   await verifyMobileViewport({ evaluate }, 320);
   const hasVisibleButton = await evaluate(`(() => {
@@ -398,6 +435,9 @@ try {
     viewport: { width: 320, height: 700 },
     verify: (browser) => verifyMobilePublicRefresh(browser, publicSite.jsonRequests),
   });
+  await readBrowserDom(publicSite.origin + "/#league-guide", 'id="league-guide-title"', {
+    viewport: mobileViewport, verify: verifyLeagueGuideLayout,
+  });
   await readBrowserDom(publicSite.origin + "/#tools", 'id="team-builder-title"', {
     viewport: mobileViewport, verify: verifyTeamBuilderKeyboard,
   });
@@ -441,7 +481,7 @@ try {
   await readBrowserDom(workspace.origin + entry, 'name="username"', {
     viewport: mobileViewport, verify: verifyMobileViewport,
   });
-  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields, Tab order, mobile refresh, team builder keyboard controls, and mobile statistics retry/rendering/navigation, and ranking detail failure recovery.");
+  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields, Tab order, mobile refresh, league guide scroll and desktop layout, team builder keyboard controls, and mobile statistics retry/rendering/navigation, and ranking detail failure recovery.");
 } finally {
   await Promise.all(sites.map(server => new Promise(resolveClose => server.close(resolveClose))));
 }
