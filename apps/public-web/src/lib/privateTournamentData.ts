@@ -8,7 +8,9 @@ import type {
 } from "@shared/types";
 import { loadMonthlyTournamentData, loadTournamentAssetV2 } from "./publicData";
 
-const privateMonthCache = new Map<string, Promise<Record<string, unknown>>>();
+type MonthlyDecrypt = Promise<Record<string, unknown>>;
+// 公開データの再読込で月別JSONが差し替わったら、復号結果も使い回さない。
+const privateMonthCache = new WeakMap<MonthlyTournamentData, WeakMap<PrivateDataKeyDocument, MonthlyDecrypt>>();
 
 export interface DecryptedTournamentData {
   index: PublicTournamentIndexEntry;
@@ -26,8 +28,12 @@ function decryptMonthlyData(
     return Promise.reject(new Error(`${monthlyData.month} の復号鍵 ${keyId} が見つかりません。`));
   }
 
-  const cacheKey = `${monthlyData.month}:${keyId}`;
-  const cached = privateMonthCache.get(cacheKey);
+  let monthCache = privateMonthCache.get(monthlyData);
+  if (!monthCache) {
+    monthCache = new WeakMap();
+    privateMonthCache.set(monthlyData, monthCache);
+  }
+  const cached = monthCache.get(keyDocument);
   if (cached) {
     return cached;
   }
@@ -35,10 +41,10 @@ function decryptMonthlyData(
   const request = decryptJson<unknown>(monthlyData["private-data"], key)
     .then(value => readPrivateTournamentMonth(value, monthlyData.month))
     .catch((error: unknown) => {
-      privateMonthCache.delete(cacheKey);
+      if (monthCache.get(keyDocument) === request) monthCache.delete(keyDocument);
       throw error;
     });
-  privateMonthCache.set(cacheKey, request);
+  monthCache.set(keyDocument, request);
   return request;
 }
 

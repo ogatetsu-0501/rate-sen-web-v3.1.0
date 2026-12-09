@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrivateDataKeyDocument, PublicTournamentIndexEntry } from "@shared/types";
-import { loadDecryptedTournamentData } from "../privateTournamentData";
+let loadDecryptedTournamentData: typeof import("../privateTournamentData").loadDecryptedTournamentData;
 
 const services = vi.hoisted(() => ({
   decrypt: vi.fn(), loadMonth: vi.fn(), loadAsset: vi.fn(),
@@ -21,9 +21,19 @@ const current: PublicTournamentIndexEntry = {
 const envelope = { "key-id": "fixture-key", iv: "", ciphertext: "fixture" };
 const keys: PrivateDataKeyDocument = { "active-key-id": "fixture-key", "updated-at": "", keys: { "fixture-key": "synthetic" } };
 
+function monthlyFixture(ciphertext: string) {
+  return { month: legacy.month, tournaments: { old: {} }, "private-data": { ...envelope, ciphertext } };
+}
+
+function monthlyResult(score: [number, number]) {
+  return { tournaments: { old: { results: { playable: score }, "bey-entries": {} } } };
+}
+
 describe("本人大会の復号済みデータ", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.resetAllMocks();
+    vi.resetModules();
+    ({ loadDecryptedTournamentData } = await import("../privateTournamentData"));
     services.loadMonth.mockResolvedValue({ month: legacy.month, tournaments: { old: {} }, "private-data": envelope });
     services.loadAsset.mockResolvedValue({ "public-data": {}, "private-data": envelope });
   });
@@ -35,6 +45,52 @@ describe("本人大会の復号済みデータ", () => {
     await expect(loadDecryptedTournamentData([legacy], keys)).rejects.toThrow("非公開データの形式が不正");
     const [loaded] = await loadDecryptedTournamentData([legacy], keys);
     expect(loaded.privateData.results).toStrictEqual({ playable: [0, 4] });
+    expect(services.decrypt).toHaveBeenCalledTimes(2);
+  });
+
+  it("同じ月・鍵IDでも、再取得された本文の試合結果を表示する", async () => {
+    const previous = monthlyFixture("previous");
+    const updated = monthlyFixture("updated");
+    services.loadMonth.mockResolvedValueOnce(previous).mockResolvedValue(updated);
+    services.decrypt.mockResolvedValueOnce(monthlyResult([0, 4])).mockResolvedValue(monthlyResult([4, 0]));
+
+    const [first] = await loadDecryptedTournamentData([legacy], keys);
+    const [second] = await loadDecryptedTournamentData([legacy], keys);
+    expect(first.privateData.results).toStrictEqual({ playable: [0, 4] });
+    expect(second.privateData.results).toStrictEqual({ playable: [4, 0] });
+    expect(services.decrypt).toHaveBeenCalledTimes(2);
+  });
+
+  it("同じ本文・鍵文書の同時表示は復号を共有する", async () => {
+    services.loadMonth.mockResolvedValue(monthlyFixture("concurrent"));
+    services.decrypt.mockResolvedValue(monthlyResult([4, 1]));
+    const reads = await Promise.all([
+      loadDecryptedTournamentData([legacy], keys),
+      loadDecryptedTournamentData([legacy], keys),
+    ]);
+    expect(reads.map(([result]) => result.privateData.results)).toStrictEqual([
+      { playable: [4, 1] }, { playable: [4, 1] },
+    ]);
+    expect(services.decrypt).toHaveBeenCalledTimes(1);
+  });
+
+  it("遅れて失敗した古い本文は、新しい本文の復号結果を捨てない", async () => {
+    const previous = monthlyFixture("slow");
+    const updated = monthlyFixture("current");
+    let rejectPrevious!: (error: Error) => void;
+    const pending = new Promise<never>((_, reject) => { rejectPrevious = reject; });
+    services.loadMonth.mockResolvedValueOnce(previous).mockResolvedValue(updated);
+    services.decrypt.mockResolvedValue(monthlyResult([4, 1])).mockReturnValueOnce(pending);
+    const reads = Promise.allSettled([
+      loadDecryptedTournamentData([legacy], keys),
+      loadDecryptedTournamentData([legacy], keys),
+    ]);
+    await vi.waitFor(() => expect(services.loadMonth).toHaveBeenCalledTimes(2));
+    rejectPrevious(new Error("旧本文の読み取りが失敗"));
+    const [oldRead, newRead] = await reads;
+    expect(oldRead).toEqual({ status: "rejected", reason: new Error("旧本文の読み取りが失敗") });
+    expect(newRead).toMatchObject({ status: "fulfilled", value: [{ privateData: { results: { playable: [4, 1] } } }] });
+    await loadDecryptedTournamentData([legacy], keys);
     expect(services.decrypt).toHaveBeenCalledTimes(2);
   });
 
