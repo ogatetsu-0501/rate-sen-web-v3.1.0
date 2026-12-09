@@ -1,3 +1,4 @@
+import { isPublishedParts } from "@shared/publishedPartsValidation";
 import { fetchPublishedDataResponse } from "@shared/publishedDataFetch";
 import { createInitialPartsData } from "@core/parts";
 import { currentTimestamp } from "@shared/date";
@@ -71,7 +72,7 @@ export async function loadPartsDraft(allowMissingPublished = false): Promise<Par
     throw new Error(`パーツマスターを読み込めませんでした (${response.status})。再読み込みしてください。`);
   }
   const parsed: unknown = await response.json();
-  if (!isPartsData(parsed)) {
+  if (!isPublishedParts(parsed)) {
     throw new Error("公開パーツマスターの形式が不正です。");
   }
   const normalized = normalizePartsData(parsed);
@@ -96,7 +97,7 @@ export async function loadPublishedPartsData(): Promise<PartsData> {
     throw new Error(`公開済みパーツデータを取得できませんでした (${response.status})。`);
   }
   const parsed: unknown = await response.json();
-  if (!isPartsData(parsed)) {
+  if (!isPublishedParts(parsed)) {
     throw new Error("公開済みパーツデータの形式が不正です。");
   }
   return normalizePartsData(parsed);

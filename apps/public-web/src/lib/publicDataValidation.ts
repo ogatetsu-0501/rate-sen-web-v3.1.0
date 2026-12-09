@@ -1,5 +1,4 @@
 import type {
-  PartsData,
   PublicPlayersData,
   PublicStatisticsData,
   PublicTournamentIndexData,
@@ -7,6 +6,7 @@ import type {
 } from "@shared/types";
 
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
+import { isPublishedParts } from "@shared/publishedPartsValidation";
 import { isPublicTournamentIndexEntry } from "@shared/publishedTournamentIndexValidation";
 import type { PublicDataBundle } from "./publicDataTypes";
 
@@ -75,20 +75,6 @@ export function isPublishedRatingState(value: unknown): value is RatingStateDocu
       && typeof player.deviation === "number" && Number.isFinite(player.deviation)
       && typeof player.volatility === "number" && Number.isFinite(player.volatility)
       && (player["last-participated-on"] === undefined || typeof player["last-participated-on"] === "string"));
-}
-
-export function isPublishedParts(value: unknown): value is PartsData {
-  return isRecord(value) && hasDocumentHeader(value, "updated-at")
-    && Array.isArray(value.categories) && value.categories.every(category => isRecord(category)
-      && typeof category["type-id"] === "string" && typeof category.name === "string"
-      && typeof category["sort-order"] === "number" && Number.isFinite(category["sort-order"])
-      && typeof category.enabled === "boolean"
-      && (category["next-part-number"] === undefined
-        || (typeof category["next-part-number"] === "number" && Number.isFinite(category["next-part-number"]))))
-    && Array.isArray(value.parts) && value.parts.every(part => isRecord(part)
-      && typeof part["part-id"] === "string" && typeof part["type-id"] === "string"
-      && typeof part["part-name-id"] === "string" && typeof part.name === "string"
-      && typeof part.enabled === "boolean");
 }
 
 function isFiniteNumber(value: unknown): value is number {
