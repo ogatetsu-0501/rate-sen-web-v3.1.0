@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import type { MonthlyTournamentEntry, PublicTournamentIndexEntry } from "@shared/types";
@@ -124,7 +124,7 @@ function TournamentCard({
 }
 
 /** 大会一覧はindex.json、詳細データは大会を開いた時だけ該当月JSONから取得します。 */
-export function TournamentHistoryView({ tournaments, catalogVersion, playerNames }: TournamentHistoryViewProps) {
+export const TournamentHistoryView = memo(function TournamentHistoryView({ tournaments, catalogVersion, playerNames }: TournamentHistoryViewProps) {
   return (
     <section className="page-section" aria-labelledby="history-title">
       <header className="page-heading">
@@ -149,5 +149,4 @@ export function TournamentHistoryView({ tournaments, catalogVersion, playerNames
         )}
     </section>
   );
-}
-
+});
