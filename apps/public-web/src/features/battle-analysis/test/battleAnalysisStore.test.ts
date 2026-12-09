@@ -50,6 +50,65 @@ describe("Cloudflare版の静的対戦JSON", () => {
     expect(mocks.getIdToken).not.toHaveBeenCalled();
   });
 
+  it.each([null, { version: 1, batches: [null] }, { version: 2, batches: [] }])(
+    "静的一覧の形が不正なら鍵・個別JSONを取得しない (%#)", async body => {
+      vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "https://write.example.com");
+      vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(body));
+      vi.stubGlobal("fetch", fetchMock);
+      const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
+      await expect(loadBattleAnalysisBatches()).rejects.toThrow("詳細対戦一覧の形式が不正");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(mocks.getDoc).not.toHaveBeenCalled();
+      expect(mocks.getDocs).not.toHaveBeenCalled();
+    },
+  );
+
+  it("個別JSONの暗号化容器が不正なら復号エラーではなく形式エラーにする", async () => {
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "https://write.example.com");
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");
+    const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(17)));
+    mocks.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ keys: { test: key } }) });
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ version: 1, batches: [{ "batch-id": id, "asset-path": "/data/battle-analysis/2026-11/" + id + ".json" }] }))
+      .mockResolvedValueOnce(Response.json({ version: 1, "private-data": { "key-id": "test", iv: 12, ciphertext: "" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
+    await expect(loadBattleAnalysisBatches()).rejects.toThrow("JSONの形式が不正");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(mocks.getDocs).not.toHaveBeenCalled();
+  });
+
+  it("旧アーカイブでは404だけを未公開として扱い、既存のFirestore一覧を読む", async () => {
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "");
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_DATA_BASE_URL", "https://archive.example.com");
+    mocks.getDocs.mockResolvedValue({ docs: [{ id, data: () => batch }] });
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
+    await expect(loadBattleAnalysisBatches()).resolves.toEqual([batch]);
+    await expect(loadBattleAnalysisBatches()).rejects.toThrow("503");
+    expect(mocks.getDoc).not.toHaveBeenCalled();
+  });
+
+  it("旧アーカイブも文書形式を検証し、正常なv1は従来どおり復号する", async () => {
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "");
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_DATA_BASE_URL", "https://archive.example.com");
+    const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(17)));
+    const encrypted = await encryptJson({ batches: [batch] }, "test", key);
+    mocks.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ keys: { test: key } }) });
+    mocks.getDocs.mockResolvedValue({ docs: [] });
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(null))
+      .mockResolvedValueOnce(Response.json({ version: 1, "private-data": encrypted })));
+    const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
+    await expect(loadBattleAnalysisBatches()).rejects.toThrow("JSONの形式が不正");
+    expect(mocks.getDoc).not.toHaveBeenCalled();
+    await expect(loadBattleAnalysisBatches()).resolves.toEqual([batch]);
+  });
+
   it("投稿応答の喪失後も同一ID・時刻で再送し、Firestoreに書き込まない", async () => {
     vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "https://write.example.com");
     vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");

@@ -23,6 +23,38 @@ const STATIC_ROOT = "/data/battle-analysis/";
 const BATCH_ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const STATIC_FETCH_GROUP = 8;
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function isStaticBatchEntry(value: unknown): value is { "batch-id": string; "asset-path": string } {
+  if (!isRecord(value)) return false;
+  const id = value["batch-id"];
+  const path = value["asset-path"];
+  const match = typeof path === "string" && /^\/data\/battle-analysis\/\d{4}-(?:0[1-9]|1[0-2])\/([a-zA-Z0-9_-]{1,128})\.json$/.exec(path);
+  return typeof id === "string" && BATCH_ID.test(id) && !!match && match[1] === id;
+}
+
+function readStaticIndex(value: unknown) {
+  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.batches)
+    || !value.batches.every(isStaticBatchEntry)
+    || new Set(value.batches.map(entry => entry["batch-id"])).size !== value.batches.length) {
+    throw new Error("詳細対戦一覧の形式が不正です。");
+  }
+  return value.batches;
+}
+
+function isPublishedAnalysisArchive(value: unknown): value is PublishedAnalysisArchive {
+  if (!isRecord(value) || value.version !== 1 || !isRecord(value["private-data"])) return false;
+  const payload = value["private-data"];
+  return typeof payload["key-id"] === "string" && typeof payload.iv === "string" && typeof payload.ciphertext === "string";
+}
+
+function readAnalysisArchive(value: unknown): PublishedAnalysisArchive {
+  if (!isPublishedAnalysisArchive(value)) throw new Error("詳細対戦投稿のJSONの形式が不正です。");
+  return value;
+}
+
 async function analysisRequest(batch: BattleAnalysisBatch): Promise<Response> {
   if (!/^https:\/\/[a-z0-9.-]+$/i.test(CLOUDFLARE_API)) throw new Error("詳細対戦分析APIの接続設定が不正です。");
   const user = getFirebaseClients().auth.currentUser;
@@ -69,17 +101,7 @@ async function loadCloudflareBatches(): Promise<BattleAnalysisBatch[]> {
   const root = baseUrl + STATIC_ROOT;
   const response = await fetch(root + "index.json", { cache: "no-store", redirect: "error" });
   if (!response.ok) throw new Error("詳細対戦一覧のJSONを取得できません。");
-  const index = await response.json() as { version: number; batches: { "batch-id": string; "asset-path": string }[] };
-  const entries = index.batches;
-  const valid = index.version === 1 && Array.isArray(entries)
-    && entries.every(entry => {
-      const id = entry?.["batch-id"];
-      const path = entry?.["asset-path"];
-      const match = typeof path === "string" && /^\/data\/battle-analysis\/\d{4}-(?:0[1-9]|1[0-2])\/([a-zA-Z0-9_-]{1,128})\.json$/.exec(path);
-      return typeof id === "string" && BATCH_ID.test(id) && !!match && match[1] === id;
-    })
-    && new Set(entries.map(entry => entry["batch-id"])).size === entries.length;
-  if (!valid) throw new Error("詳細対戦一覧の形式が不正です。");
+  const entries = readStaticIndex(await response.json());
   const keyDocument = await loadAnalysisKeyDocument();
   const batches: BattleAnalysisBatch[] = [];
   // 一度に多数の接続を作らず、未変更の個別JSONは通常のブラウザキャッシュを使用します。
@@ -88,10 +110,10 @@ async function loadCloudflareBatches(): Promise<BattleAnalysisBatch[]> {
       const id = entry["batch-id"];
       const result = await fetch(baseUrl + entry["asset-path"], { redirect: "error" });
       if (!result.ok) throw new Error("詳細対戦投稿のJSONを取得できません。");
-      const archive = await result.json() as PublishedAnalysisArchive;
-      const keyId = archive["private-data"]?.["key-id"];
+      const archive = readAnalysisArchive(await result.json());
+      const keyId = archive["private-data"]["key-id"];
       const key = Object.hasOwn(keyDocument.keys, keyId) && keyDocument.keys[keyId];
-      if (archive.version !== 1 || !key) throw new Error("詳細対戦分析の復号鍵が不足しています。");
+      if (!key) throw new Error("詳細対戦分析の復号鍵が不足しています。");
       const batch = await decryptJson<unknown>(archive["private-data"], key);
       if (!isValidAnalysisBatch(batch) || batch["batch-id"] !== id) throw new Error("詳細対戦投稿の内容が一致しません。");
       return batch;
@@ -126,14 +148,15 @@ async function loadPublishedBatches(): Promise<BattleAnalysisBatch[]> {
     throw new Error(`詳細対戦分析のJSONを読み込めませんでした (${response.status})。`);
   }
 
-  const archive = await response.json() as PublishedAnalysisArchive;
+  const archive = readAnalysisArchive(await response.json());
   const keyDocument = await loadAnalysisKeyDocument();
   const keyId = archive["private-data"]["key-id"];
   const key = keyDocument.keys[keyId];
   if (!key) {
     throw new Error("詳細対戦分析の復号鍵を取得できません。");
   }
-  const data = await decryptJson<{ batches: BattleAnalysisBatch[] }>(archive["private-data"], key);
+  const data = await decryptJson<unknown>(archive["private-data"], key);
+  if (!isRecord(data) || !Array.isArray(data.batches)) throw new Error("詳細対戦分析の保存データの形式が不正です。");
   return data.batches.filter(isValidAnalysisBatch);
 }
 
