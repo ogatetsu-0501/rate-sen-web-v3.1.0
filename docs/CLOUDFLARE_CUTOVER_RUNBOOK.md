@@ -163,6 +163,24 @@ node cloudflare-data/static-r2-retirement-cli.mjs verify <retirement-plan.json>
 dry-runの出力名を実際に確認して、static-entryの単一ESMバンドル（外部モジュールなし）を使用する。直接deployは禁止。R2接続なし・公開revision/hash・実配信コードSHA256・認証状態・全機能を確認してから通常運用へ移行。バケット/オブジェクトは削除しない。旧R2 APIは410になる。
 コード更新は以後 static-code-cli.mjs の plan/apply/verify を使用し、同じ通常運用用バンドルを生成する。
 
+## 公開処理の合成負荷確認（No.136・本番計測前）
+
+モックR2と合成大会だけを使用する。配備・本番接続・実データは不要。
+
+```sh
+BEYRATE_PUBLICATION_BENCHMARK=1 node --test --test-name-pattern='公開処理の負荷計測' cloudflare-data/test/scoped-tournament-publication.test.mjs
+```
+
+100大会でのサンプル（`2cd0091`、[専用CIのログ](https://github.com/ogatetsu-0501/rate-sen-web-v3.1.0/actions/runs/48291468711/job/148259749928)と同じ版のローカル再現）:
+
+| 更新 | 計算入力の原本GET | 確定の原本GET / PUT | 確定のNode CPU（CI / ローカル） |
+| --- | ---: | ---: | ---: |
+| 1大会 | 1 | 1 / 1 | 17.57 / 16.34 ms |
+| 10大会 | 10 | 10 / 10 | 17.68 / 17.68 ms |
+| 100大会 | 100 | 100 / 100 | 86.43 / 67.48 ms |
+
+原本操作数は両環境で一致。カタログなどを含む全読取り量が一定という意味ではない。最終行の最大RSSはCI 95,928 KiB・ローカル 83,696 KiBで、複数ケースを実行したNodeプロセス全体の累積ピーク。CPU・RSSはマシンとランタイムに左右され、Workerの実CPU・isolateのメモリや利用枠を示さない。実Workerの代表ケースを承認された検証環境で計測するまで、No.136は未完扱い。
+
 ## 停止・照合ルール
 
 - どの工程でもCI失敗、照合不一致、実配信の認証/権限失敗があれば次へ進まない。
