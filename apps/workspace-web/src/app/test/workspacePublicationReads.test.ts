@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudflarePreviewDeploymentStatus } from "@workspace/features/publish/types";
-import { loadStaticPlayers } from "@workspace/features/publish/staticPublicationClient";
+import { loadStaticPlayers, loadStaticRatingHistory } from "@workspace/features/publish/staticPublicationClient";
 import { loadCommittedPlayers } from "@workspace/lib/firebase";
 import { createWorkspacePublicationReads } from "../workspacePublicationReads";
 
@@ -38,6 +38,11 @@ describe("管理画面が確定データを読む経路", () => {
     await expect(sources().loadConfirmedPlayers(7)).rejects.toThrow("確定選手の公開基準");
     expect(loadStaticPlayers).not.toHaveBeenCalled();
     expect(loadCommittedPlayers).not.toHaveBeenCalled();
+  });
+
+  it("ログインしていない状態ではレート履歴を要求しない", async () => {
+    await expect(sources().restorePreviewRatingHistory({ "cloudflare-preview-revision": 7 })).rejects.toThrow("管理者ログイン");
+    expect(loadStaticRatingHistory).not.toHaveBeenCalled();
   });
 
   it("旧モードだけで旧Firestoreの確定選手を参照する", async () => {

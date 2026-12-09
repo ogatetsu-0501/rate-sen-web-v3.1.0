@@ -44,9 +44,13 @@ export async function loadWorkspaceRefreshSnapshot(
         players: committed,
       });
     } else {
-      const replayHistory = await restorePreviewRatingHistory(initial.data);
+      // 大会の公開版が確定してから、互いに依存しない2つの読取を開始します。
+      const [replayHistory, publishedPlayers] = await Promise.all([
+        restorePreviewRatingHistory(initial.data),
+        isStaticWorkspace ? loadConfirmedPlayers(initial.data["cloudflare-preview-revision"]) : Promise.resolve(committed),
+      ]);
       if (isStaticWorkspace) {
-        committed = await loadConfirmedPlayers(initial.data["cloudflare-preview-revision"]);
+        committed = publishedPlayers;
         currentPublishedRatingState = initial.data["rating-state"];
       }
       loadedData = {

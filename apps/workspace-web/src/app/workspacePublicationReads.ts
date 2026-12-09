@@ -21,7 +21,7 @@ export function createWorkspacePublicationReads({
       throw new Error("Cloudflare版の公開レート履歴がありません。旧データの移行を完了してください。");
     }
     const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!user) throw new Error("計算履歴の復元には管理者ログインが必要です。");
+    if (!user || user.uid !== access.uid) throw new Error("計算履歴の復元には管理者ログインが必要です。");
     const token = await user.getIdToken();
     return loadStaticRatingHistory(apiBaseUrl, token, revision);
   }

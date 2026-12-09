@@ -7,9 +7,11 @@ import type {
   RatingStateDocument,
   TournamentRecord,
 } from "@shared/types";
+import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
 import { buildMonthlyTournamentData } from "@core/static-data";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import {
+  loadConfirmedStaticWorkspace,
   loadInitialPublishedWorkspaceData,
   loadPublishedWorkspaceData,
 } from "../publishedWorkspace";
@@ -294,4 +296,27 @@ describe("Cloudflare大会別JSONの復元", () => {
       .rejects.toThrow("公開パスが不正");
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
+});
+
+it("確定版の空大会一覧は公開3ファイルと編集一覧を各1回読み、前後の版を照合する", async () => {
+  const revision = 7;
+  const fetchMock = stubPublishedFiles({
+    [PATHS.status]: { revision, "published-revision": revision, status: "published", "updated-at": "", "error-code": "" },
+    [PATHS.editableTournaments]: { revision, "tournament-ids": [] },
+    "/data/tournaments/index.json": { version: 2, "publish-revision": revision, tournaments: [] },
+    "/data/rating-state.json": ratings,
+    "/data/notices.json": { version: 1, "generated-at": "", notices: [] },
+  });
+  const getKeys = vi.fn(async () => keyDocument);
+  const result = await loadConfirmedStaticWorkspace("https://fixture.invalid", "fixture-token", getKeys);
+  expect(result).toMatchObject({ state: "ready", data: { "cloudflare-preview-revision": revision, tournaments: [] } });
+  expect(getKeys).not.toHaveBeenCalled();
+  const routes = fetchMock.mock.calls.map(([url]) => new URL(String(url), "https://fixture.invalid"));
+  expect(routes[0].pathname).toBe(PATHS.status);
+  expect(routes.at(-1)?.pathname).toBe(PATHS.status);
+  expect(routes.find(url => url.pathname === PATHS.editableTournaments)?.search).toBe("?revision=7");
+  expect(routes.map(url => url.pathname).sort()).toEqual([
+    PATHS.status, PATHS.status, PATHS.editableTournaments,
+    "/data/tournaments/index.json", "/data/rating-state.json", "/data/notices.json",
+  ].sort());
 });

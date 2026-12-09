@@ -40,11 +40,19 @@ describe("管理画面の読み込み基準", () => {
     const source = loaders();
     const published = { ...empty, "cloudflare-preview-revision": 7 };
     source.loadConfirmedWorkspace.mockResolvedValue({ state: "ready", data: published });
-    const result = await loadWorkspaceRefreshSnapshot({
+    let releaseHistory!: (value: undefined) => void;
+    source.restorePreviewRatingHistory.mockReturnValue(new Promise(resolve => { releaseHistory = resolve; }));
+    const loading = loadWorkspaceRefreshSnapshot({
       isStaticWorkspace: true, localDraft: empty, legacyPlayers: [], legacyPublishedRatingState: null,
     }, source);
-    expect(source.restorePreviewRatingHistory).toHaveBeenCalledWith(published);
-    expect(source.loadConfirmedPlayers).toHaveBeenCalledWith(7);
+    try {
+      // 履歴の合成応答が届く前でも、同じ公開版の選手一覧の読取を開始します。
+      await vi.waitFor(() => expect(source.loadConfirmedPlayers).toHaveBeenCalledExactlyOnceWith(7));
+      expect(source.restorePreviewRatingHistory).toHaveBeenCalledExactlyOnceWith(published);
+    } finally {
+      releaseHistory(undefined);
+    }
+    const result = await loading;
     expect(result.loadedData["cloudflare-preview-revision"]).toBe(7);
     expect(result.allowInitialParts).toBe(false);
     expect(source.recalculateWorkspaceInWorker).not.toHaveBeenCalled();
