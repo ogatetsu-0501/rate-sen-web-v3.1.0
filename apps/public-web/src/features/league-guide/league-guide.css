@@ -135,7 +135,6 @@
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   text-align: center;
-  white-space: nowrap;
   word-break: keep-all;
 }
 
@@ -484,11 +483,6 @@
 /* v6.1.0 league guide responsive matrix */
 .league-guide-table-panel {
   min-width: 0;
-  max-width: 100%;
-}
-
-.league-guide-table-panel > .table-scroll {
-  width: 100%;
   max-width: 100%;
 }
 

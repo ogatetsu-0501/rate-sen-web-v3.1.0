@@ -176,12 +176,10 @@
   display: flex;
   flex-wrap: wrap;
   align-content: flex-start;
-  gap: 7px;
 }
 
 .part-chip {
   display: inline-grid;
-  grid-template-columns: minmax(0, 1fr) auto;
   gap: 1px 8px;
   align-items: center;
   max-width: 100%;
@@ -210,7 +208,6 @@
 .part-picker {
   display: grid;
   grid-template-columns: minmax(120px, 0.8fr) minmax(140px, 1fr);
-  gap: 8px;
 }
 
 .part-picker select,
@@ -221,10 +218,6 @@
   background: #0f1217;
   color: #fff;
   padding: 9px;
-}
-
-.part-picker .secondary-action {
-  grid-column: 1 / -1;
 }
 
 .publish-settings-card {
