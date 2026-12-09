@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type { StatisticsMetricEntry, StatisticsPartSection } from "@shared/types";
 import { percent } from "../statisticsDisplayFormat";
 
@@ -159,7 +159,7 @@ function PartSectionTable({ section }: { section: StatisticsPartSection }) {
   );
 }
 
-export function StatisticsPartCard({ label, sections }: { label: string; sections: StatisticsPartSection[] }) {
+export const StatisticsPartCard = memo(function StatisticsPartCard({ label, sections }: { label: string; sections: StatisticsPartSection[] }) {
   return (
     <article className="statistics-card" key={label}>
       <header>
@@ -181,4 +181,4 @@ export function StatisticsPartCard({ label, sections }: { label: string; section
       ))}
     </article>
   );
-}
+});

@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { PublicStatisticsData } from "@shared/types";
 import { StatisticsView } from "../StatisticsView";
+import * as displayFormat from "../statisticsDisplayFormat";
 
 const statistics: PublicStatisticsData = {
   version: 1,
@@ -140,6 +141,43 @@ describe("StatisticsView", () => {
     fireEvent.click(bladeRatchet);
     expect(bladeRatchet).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("対象カスタムがありません。")).toBeInTheDocument();
+  });
+
+  it("カスタム種類だけを替えてもパーツ表を描き直さず、新しい期間と公開値は表示する", () => {
+    const percent = vi.spyOn(displayFormat, "percent");
+    const tournament = statistics.tournaments[0];
+    const month = structuredClone(tournament);
+    month["scope-type"] = "month";
+    month["scope-key"] = "2026-10";
+    month.label = "2026-10";
+    month.parts[0].rows[0]["usage-share"] = 73.4;
+    const data = { ...statistics, months: [month] };
+
+    try {
+      const { rerender } = render(<StatisticsView statistics={data} viewer={null} />);
+      const row = screen.getByRole("row", { name: /プラロックチップ/ });
+      expect(within(row).getByText("66.7%")).toBeInTheDocument();
+      const table = row.closest("table")!;
+      fireEvent.click(within(table).getByRole("button", { name: "勝率" }));
+      expect(within(table).getByRole("columnheader", { name: "勝率" })).toHaveAttribute("aria-sort", "descending");
+      percent.mockClear();
+
+      const customFilters = within(screen.getByRole("group", { name: "カスタム集計種類" }));
+      fireEvent.click(customFilters.getByRole("button", { name: "ブレード × ラチェット" }));
+      expect(screen.getByText("対象カスタムがありません。")).toBeInTheDocument();
+      expect(percent).not.toHaveBeenCalledWith(66.7);
+      expect(within(table).getByRole("columnheader", { name: "勝率" })).toHaveAttribute("aria-sort", "descending");
+
+      fireEvent.click(screen.getByRole("button", { name: "月別" }));
+      expect(within(row).getByText("73.4%")).toBeInTheDocument();
+      const refreshed = structuredClone(data);
+      refreshed.months[0].parts[0].rows[0]["usage-share"] = 81.2;
+      rerender(<StatisticsView statistics={refreshed} viewer={null} />);
+      expect(within(row).getByText("81.2%")).toBeInTheDocument();
+      expect(within(row).queryByText("73.4%")).not.toBeInTheDocument();
+    } finally {
+      percent.mockRestore();
+    }
   });
 
   it("集計期間の選択を伝え、データのない期間には切り替えない", () => {
