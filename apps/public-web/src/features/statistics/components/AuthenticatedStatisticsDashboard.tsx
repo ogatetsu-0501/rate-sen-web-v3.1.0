@@ -1,5 +1,5 @@
 import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { User } from "firebase/auth";
 import type { ChartConfiguration } from "chart.js";
 import type { PartsData, PublicTournamentIndexEntry } from "@shared/types";
@@ -183,7 +183,7 @@ export function AuthenticatedStatisticsDashboard({
   const [rangeMin, setRangeMin] = useState(DEFAULT_RANGE_MIN);
   const [rangeMax, setRangeMax] = useState(DEFAULT_RANGE_MAX);
   const [featureType, setFeatureType] = useState<BeyFeatureType>("blade-ratchet-bit");
-  const [featureKey, setFeatureKey] = useState("");
+  const [requestedFeatureKey, setFeatureKey] = useState("");
 
   const selectedPlayer = linkedPlayers.find((player) => {
     return player["management-id"] === selectedPlayerId;
@@ -236,13 +236,14 @@ export function AuthenticatedStatisticsDashboard({
     [featureType, ownMatches, parts],
   );
 
-  useEffect(() => {
-    if (!featureOptions.some((feature) => feature.key === featureKey)) {
-      setFeatureKey(featureOptions.at(0)?.key ?? "");
-    }
-  }, [featureKey, featureOptions]);
-
-  const selectedFeature = featureOptions.find((feature) => feature.key === featureKey) ?? null;
+  const selectedFeature = featureOptions.find((feature) => feature.key === requestedFeatureKey)
+    ?? featureOptions.at(0)
+    ?? null;
+  const featureKey = selectedFeature?.key ?? "";
+  if (requestedFeatureKey !== featureKey) {
+    // 比較の3集計は表示する候補と同じキーで計算する。
+    setFeatureKey(featureKey);
+  }
   const ownFeatureSummary = useMemo(
     () => summarizeComparisonMatches(filterMatchesByFeature(ownMatches, parts, featureType, featureKey)),
     [featureKey, featureType, ownMatches, parts],
