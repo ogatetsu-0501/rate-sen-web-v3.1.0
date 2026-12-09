@@ -1,5 +1,6 @@
 import { fetchPublishedDataResponse } from "@shared/publishedDataFetch";
 import { decryptJson } from "@shared/crypto";
+import { parsePublishedRatingState } from "@workspace/features/rating/parsePublishedRatingState";
 import { loadStaticEditableTournaments, loadStaticPublicationStatus } from "@workspace/features/publish/staticPublicationClient";
 import type {
   MatchRecord,
@@ -40,7 +41,7 @@ async function fetchOptionalJson<T>(path: string): Promise<T | null> {
 
 /** 選手画面の確認用に、公開中のrating-state.jsonだけをキャッシュ無しで取得します。 */
 export async function loadPublishedRatingState(): Promise<RatingStateDocument> {
-  return fetchJson<RatingStateDocument>("/data/rating-state.json");
+  return parsePublishedRatingState(await fetchJson<unknown>("/data/rating-state.json"));
 }
 
 function reconstructBundle(
@@ -127,7 +128,7 @@ async function readPublishedHeaders(): Promise<{
 }> {
   const [index, ratingState, notices] = await Promise.all([
     fetchOptionalJson<PublicTournamentIndexData>("/data/tournaments/index.json"),
-    fetchOptionalJson<RatingStateDocument>("/data/rating-state.json"),
+    fetchOptionalJson<unknown>("/data/rating-state.json"),
     fetchOptionalJson<NoticesData>("/data/notices.json"),
   ]);
 
@@ -147,17 +148,14 @@ async function readPublishedHeaders(): Promise<{
         && typeof entry["tournament-id"] === "string"
         && typeof entry.month === "string";
     });
-  const isValidRatings = ratingState.version === 1
-    && !!ratingState.players
-    && typeof ratingState.players === "object"
-    && !Array.isArray(ratingState.players);
-  if (!isValidIndex || !isValidRatings) {
-    throw new Error("公開済みの大会一覧またはレートデータの形式が不正です。");
+  if (!isValidIndex) {
+    throw new Error("公開済みの大会一覧の形式が不正です。");
   }
+  const parsedRatings = parsePublishedRatingState(ratingState);
   if (notices && !Array.isArray(notices.notices)) {
     throw new Error("お知らせデータの形式が不正です。");
   }
-  return { index, ratingState, notices };
+  return { index, ratingState: parsedRatings, notices };
 }
 
 /** 必要な大会をすべて読み込んでから復元します。欠落があれば途中で止めます。 */

@@ -14,6 +14,7 @@ import {
   loadConfirmedStaticWorkspace,
   loadInitialPublishedWorkspaceData,
   loadPublishedWorkspaceData,
+  loadPublishedRatingState,
 } from "../publishedWorkspace";
 
 // 月別JSONの暗号化・復号だけを模擬し、保存と復元のフィールド対応をテストします。
@@ -182,6 +183,37 @@ describe("公開済み大会の完全復元", () => {
       expect(loaded.data.tournaments).toHaveLength(0);
     }
     expect(getKeys).not.toHaveBeenCalled();
+  });
+
+  it("選手ごとのレートを確認し、最終参加日のない旧データも維持する", async () => {
+    const published = {
+      ...ratings,
+      players: {
+        old: { rating: 1500, deviation: 50, volatility: 0.06 },
+        current: { rating: 1520, deviation: 40, volatility: 0.05, "last-participated-on": "2026-11-11" },
+      },
+    };
+    const fetchMock = stubPublishedFiles({ "/data/rating-state.json": published });
+    await expect(loadPublishedRatingState()).resolves.toEqual(published);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [1, { p1: { rating: "1500", deviation: 50, volatility: 0.06 } }],
+    [1, { p1: { rating: 1500, deviation: 50 } }],
+    [1, { p1: { rating: 1500, deviation: 50, volatility: 0.06, "last-participated-on": 20261111 } }],
+    [1, { p1: null }],
+    [2, {}],
+  ])("レートの行や版が不正なら、単独読込と管理画面の初期読込の両方で止める (%#)", async (version, players) => {
+    const fetchMock = stubPublishedFiles({
+      "/data/tournaments/index.json": index,
+      "/data/rating-state.json": { ...ratings, version, players },
+    });
+    const getKeys = vi.fn(async () => keyDocument);
+    await expect(loadPublishedRatingState()).rejects.toThrow("レートデータの形式が不正");
+    await expect(loadInitialPublishedWorkspaceData(getKeys)).rejects.toThrow("レートデータの形式が不正");
+    expect(getKeys).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/2026-11.json"))).toBe(false);
   });
 
   it("一覧とレートの片方だけが欠けていれば、初期状態として扱わない", async () => {
