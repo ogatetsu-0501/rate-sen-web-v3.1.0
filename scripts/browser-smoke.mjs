@@ -8,6 +8,19 @@ import { extname, join, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 const entry = "/fixture-workspace";
 const syntheticPlayer = "CI合成選手X1";
+const monthlyStatisticsLabel = "CI合成月別統計";
+const cumulativeStatisticsLabel = "CI合成累計統計";
+const cumulativeStatistics = {
+  "scope-type": "cumulative", "scope-key": "fixture-total", label: cumulativeStatisticsLabel,
+  "participant-entry-count": 4, "registered-entry-count": 4, "registered-bey-count": 12,
+  "coverage-rate": 100, "match-count": 2, customs: [],
+  parts: [{
+    key: "blade", label: "ブレード", "sort-order": 1, "denominator-label": "全登録枠",
+    rows: [{ key: "fixture-blade", name: "CI合成ブレード",
+      "adoption-count": 2, "adoption-denominator": 4, "adoption-rate": 50,
+      wins: 1, losses: 1, "match-count": 2, "win-rate": 50 }],
+  }],
+};
 const fixtures = {
   "/data/players.json": { version: 1, "generated-at": "", players: [
     { "player-id": "fixture-player", "public-name": syntheticPlayer, "is-active": true },
@@ -20,8 +33,10 @@ const fixtures = {
   "/data/parts.json": { version: 1, "updated-at": "", categories: [], parts: [] },
   "/data/tournaments/index.json": { version: 1, "generated-at": "", tournaments: [] },
   "/data/statistics.json": {
-    version: 1, "generated-at": "", settings: { tournament: 10, month: 10, cumulative: 10 },
-    tournaments: [], months: [], cumulative: null,
+    version: 1, "generated-at": "2026-01-01T00:00:00Z", settings: { tournament: 10, month: 10, cumulative: 10 },
+    tournaments: [],
+    months: [{ ...cumulativeStatistics, "scope-type": "month", "scope-key": "2026-01", label: monthlyStatisticsLabel }],
+    cumulative: cumulativeStatistics,
   },
   "/data/notices.json": { version: 1, "generated-at": "", notices: [] },
 };
@@ -234,6 +249,41 @@ async function verifyMenuKeyboard({ evaluate, send }) {
   })()`), 3000), "Escape must close the menu and return focus to its trigger.");
 }
 
+async function verifyPublicStatistics({ evaluate, send }) {
+  await verifyMobileViewport({ evaluate });
+  const chartSelector = '.statistics-page canvas[role="img"][aria-label="採用率上位パーツ"]';
+  // 要素の有無だけでなく、遅延読込後に採用率のオレンジ色の棒が実際に描かれたことを確認。
+  const chartDrawn = () => evaluate(`(() => {
+    const canvas = document.querySelector(${JSON.stringify(chartSelector)});
+    if (!canvas?.width || !canvas.height) return false;
+    const pixels = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
+    if (!pixels) return false;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] === 255 && pixels[i + 1] === 157 && pixels[i + 2] === 0 && pixels[i + 3] === 255) return true;
+    }
+    return false;
+  })()`);
+  assert.ok(await until(chartDrawn, 6000), "The named monthly adoption chart must paint its bar.");
+  assert.ok(await evaluate(`(() => {
+    const tabs = Array.from(document.querySelectorAll(".statistics-scope-tabs button"));
+    const monthly = tabs.find(button => button.textContent.trim() === "月別");
+    const cumulative = tabs.find(button => button.textContent.trim() === "累計");
+    cumulative?.focus();
+    return monthly?.getAttribute("aria-pressed") === "true" && !!cumulative && document.activeElement === cumulative;
+  })()`), "Monthly must be selected and the cumulative scope must accept keyboard focus.");
+  const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+  await send("Input.dispatchKeyEvent", { ...key, type: "keyDown", text: "\r", unmodifiedText: "\r" });
+  await send("Input.dispatchKeyEvent", { ...key, type: "keyUp" });
+  assert.ok(await until(() => evaluate(`document.querySelector(".statistics-summary-grid")
+    ?.textContent?.includes(${JSON.stringify(cumulativeStatisticsLabel)})`), 4000),
+  "Enter must update the displayed statistics scope.");
+  assert.ok(await until(chartDrawn, 6000), "The cumulative adoption chart must paint its bar.");
+  await evaluate('location.hash = "#ranking"');
+  assert.ok(await until(() => evaluate(`document.querySelector("#ranking-title")
+    && document.body.textContent.includes(${JSON.stringify(syntheticPlayer)}) && !document.querySelector(".statistics-page")`), 5000),
+  "Navigating away must remove the statistics page and display the synthetic ranking.");
+}
+
 async function verifyHomeRoundRobinColors({ evaluate }) {
   const colors = await evaluate(`(() => {
     const disabled = document.querySelector(".home-round-robin-preview td.home-round-robin-preview__disabled");
@@ -292,6 +342,9 @@ try {
   await readBrowserDom(publicSite.origin + "/#tools", 'id="team-builder-title"', {
     viewport: mobileViewport, verify: verifyTeamBuilderKeyboard,
   });
+  await readBrowserDom(publicSite.origin + "/#statistics", monthlyStatisticsLabel, {
+    viewport: mobileViewport, verify: verifyPublicStatistics,
+  });
   const workspace = await startSite("workspace");
   sites.push(workspace.server);
   const root = await readBrowserDom(workspace.origin + '/', 'class="not-found-shell"');
@@ -304,7 +357,7 @@ try {
   await readBrowserDom(workspace.origin + entry, 'name="username"', {
     viewport: mobileViewport, verify: verifyMobileViewport,
   });
-  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields, Tab order, mobile refresh, and team builder keyboard controls.");
+  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields, Tab order, mobile refresh, team builder keyboard controls, and mobile statistics rendering and navigation.");
 } finally {
   await Promise.all(sites.map(server => new Promise(resolveClose => server.close(resolveClose))));
 }
