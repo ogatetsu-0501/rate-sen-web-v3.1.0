@@ -16,6 +16,8 @@ export interface PublicDataBundle {
   tournaments: PublicTournamentIndexData;
   notices: NoticesData;
   statistics: PublicStatisticsData;
+  /** 端末用。統計未公開と、一時的に取得できなかった状態を区別します。 */
+  statisticsUnavailable?: true;
 }
 
 export interface PublicDataCache {

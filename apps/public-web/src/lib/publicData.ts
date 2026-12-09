@@ -53,6 +53,15 @@ function fetchPublicDocument<T>(path: string, label: string, isValid: (value: un
   });
 }
 
+async function loadPublishedStatistics(): Promise<PublicStatisticsData | undefined> {
+  const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, "/data/statistics.json");
+  // 統計を配信していない旧サイトの404は従来どおり未公開として扱います。
+  if (response.status === 404) return emptyStatisticsData();
+  if (!response.ok) return undefined;
+  const value: unknown = await response.json();
+  return isPublishedStatistics(value) ? value : undefined;
+}
+
 export function readPublicDataCache(): PublicDataCache | null {
   try {
     const serialized = localStorage.getItem(CACHE_KEY);
@@ -156,7 +165,7 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
     fetchPublicDocument("/data/parts.json", "公開パーツ一覧", isPublishedParts),
     fetchJson<unknown>("/data/tournaments/index.json").then(parsePublicTournamentIndex),
     fetchPublicDocument("/data/notices.json", "公開お知らせ", isPublishedNotices),
-    fetchPublicDocument("/data/statistics.json", "公開統計", isPublishedStatistics).catch(() => emptyStatisticsData()),
+    loadPublishedStatistics().catch(() => undefined),
   ]);
   const changes = await latestRatingChanges(tournaments);
   const ranking: DerivedRankingEntry[] = Object.entries(ratingState.players)
@@ -176,7 +185,8 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
     parts,
     tournaments,
     notices: noticesData,
-    statistics,
+    statistics: statistics ?? readPublicDataCache()?.data.statistics ?? emptyStatisticsData(),
+    ...(statistics ? {} : { statisticsUnavailable: true }),
   };
   const serialized = JSON.stringify({ "cached-at": Date.now(), data } satisfies PublicDataCache);
   try {

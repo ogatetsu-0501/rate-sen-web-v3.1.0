@@ -132,20 +132,37 @@ export default function App() {
       );
     }
     if (currentPage === "statistics") {
+      const isStatisticsUnavailable = publicData.statisticsUnavailable === true;
+      const hasPreviousStatistics = !!publicData.statistics["generated-at"];
       return (
-        <Suspense fallback={<div className="data-panel loading-state" role="status">統計を準備しています…</div>}>
-          <StatisticsView
-            statistics={publicData.statistics}
-            viewer={authUser ? {
-              user: authUser,
-              parts: publicData.parts,
-              ranking: publicData.ranking,
-              tournaments: publicData.tournaments.tournaments,
-              revision: publicData.tournaments["publish-revision"],
-              playerNames,
-            } : null}
-          />
-        </Suspense>
+        <>
+          {isStatisticsUnavailable && (
+            <div className="data-panel">
+              <p className="global-error" role="alert">
+                {hasPreviousStatistics
+                  ? "公開統計を更新できませんでした。前回取得した統計を表示しています。"
+                  : "公開統計を読み込めませんでした。"}
+              </p>
+              <button className="secondary-button" type="button" disabled={isRefreshing}
+                onClick={() => void updatePublicData(true)}>
+                統計の読み込みを再試行
+              </button>
+            </div>
+          )}
+          {(!isStatisticsUnavailable || hasPreviousStatistics) && <Suspense fallback={<div className="data-panel loading-state" role="status">統計を準備しています…</div>}>
+            <StatisticsView
+              statistics={publicData.statistics}
+              viewer={authUser ? {
+                user: authUser,
+                parts: publicData.parts,
+                ranking: publicData.ranking,
+                tournaments: publicData.tournaments.tournaments,
+                revision: publicData.tournaments["publish-revision"],
+                playerNames,
+              } : null}
+            />
+          </Suspense>}
+        </>
       );
     }
     if (currentPage === "battle-analysis") {

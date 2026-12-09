@@ -50,11 +50,17 @@ const csp = "default-src 'self' data:; connect-src 'self'; style-src 'self' 'uns
 async function startSite(app) {
   const root = resolve("dist", app);
   const jsonRequests = new Map();
+  let failNextStatistics = false;
   const server = createServer(async (request, response) => {
     const path = new URL(request.url, "http://127.0.0.1").pathname;
     if (request.method !== "GET") { response.writeHead(405).end(); return; }
     if (app === "public" && Object.hasOwn(fixtures, path)) {
       jsonRequests.set(path, (jsonRequests.get(path) ?? 0) + 1);
+      if (path === "/data/statistics.json" && failNextStatistics) {
+        failNextStatistics = false;
+        response.writeHead(503).end();
+        return;
+      }
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(fixtures[path]));
       return;
     }
@@ -76,7 +82,8 @@ async function startSite(app) {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", ready);
   });
-  return { server, jsonRequests, origin: `http://127.0.0.1:${server.address().port}` };
+  return { server, jsonRequests, origin: `http://127.0.0.1:${server.address().port}`,
+    failStatisticsOnce: () => { failNextStatistics = true; } };
 }
 
 async function until(check, timeoutMs) {
@@ -342,8 +349,24 @@ try {
   await readBrowserDom(publicSite.origin + "/#tools", 'id="team-builder-title"', {
     viewport: mobileViewport, verify: verifyTeamBuilderKeyboard,
   });
-  await readBrowserDom(publicSite.origin + "/#statistics", monthlyStatisticsLabel, {
-    viewport: mobileViewport, verify: verifyPublicStatistics,
+  publicSite.failStatisticsOnce();
+  const previousStatsRequests = publicSite.jsonRequests.get("/data/statistics.json") ?? 0;
+  await readBrowserDom(publicSite.origin + "/#statistics", "公開統計を読み込めませんでした。", {
+    viewport: mobileViewport,
+    verify: async (browser) => {
+      const { evaluate } = browser;
+      assert.ok(await evaluate(`(() => {
+        const button = Array.from(document.querySelectorAll("main button"))
+          .find(candidate => candidate.textContent.trim() === "統計の読み込みを再試行");
+        if (!button || document.querySelector(".statistics-empty-panel")) return false;
+        button.click();
+        return true;
+      })()`), "A temporary statistics error must show a retry, not the unpublished state.");
+      assert.ok(await until(() => evaluate(`document.querySelector(".statistics-summary-grid")?.textContent
+        ?.includes(${JSON.stringify(monthlyStatisticsLabel)})`), 6000), "Retry must restore the synthetic statistics.");
+      assert.equal(publicSite.jsonRequests.get("/data/statistics.json"), previousStatsRequests + 2);
+      await verifyPublicStatistics(browser);
+    },
   });
   const workspace = await startSite("workspace");
   sites.push(workspace.server);
@@ -357,7 +380,7 @@ try {
   await readBrowserDom(workspace.origin + entry, 'name="username"', {
     viewport: mobileViewport, verify: verifyMobileViewport,
   });
-  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields, Tab order, mobile refresh, team builder keyboard controls, and mobile statistics rendering and navigation.");
+  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields, Tab order, mobile refresh, team builder keyboard controls, and mobile statistics retry, rendering and navigation.");
 } finally {
   await Promise.all(sites.map(server => new Promise(resolveClose => server.close(resolveClose))));
 }

@@ -285,7 +285,9 @@ describe("公開大会一覧の受け取り", () => {
     vi.stubGlobal("fetch", vi.fn(async (path: string) => {
       return publicDocumentFixture(path);
     }));
-    await expect(refreshPublicData()).resolves.toMatchObject({ tournaments: { tournaments: [] } });
+    const data = await refreshPublicData();
+    expect(data.tournaments.tournaments).toEqual([]);
+    expect(data.statisticsUnavailable).toBeUndefined();
     expect(readPublicDataCache()?.data.statistics.months).toEqual([]);
   });
 });
@@ -334,6 +336,7 @@ describe("公開月別JSONと任意統計", () => {
     })));
     const data = await refreshPublicData();
     expect(data.statistics.tournaments).toEqual(invalid ? [] : [tournament]);
+    expect(data.statisticsUnavailable).toBe(invalid ? true : undefined);
     expect(data.ranking).toEqual([]);
   });
   afterEach(() => {
@@ -353,6 +356,32 @@ describe("公開月別JSONと任意統計", () => {
     await expect(loadMonthlyTournamentData("2026-04")).rejects.toThrow("公開月別大会データの形式");
     await expect(loadMonthlyTournamentData("2026-04")).resolves.toMatchObject({ month: "2026-04" });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("統計だけの一時的な失敗では直前の統計を保持し、再試行で更新する", async () => {
+    let status = 200;
+    let generatedAt = "2026-12-08";
+    const fetchMock = vi.fn(async (path: string) => {
+      if (path !== "/data/statistics.json") return publicDocumentFixture(path);
+      return status === 200 ? Response.json({
+        version: 1, "generated-at": generatedAt, settings: { tournament: 5, month: 5, cumulative: 5 },
+        tournaments: [], months: [], cumulative: null,
+      }) : new Response(null, { status });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const first = await refreshPublicData();
+    status = 503;
+    const unavailable = await refreshPublicData();
+    expect(unavailable.statisticsUnavailable).toBe(true);
+    expect(unavailable.statistics).toEqual(first.statistics);
+    expect(readPublicDataCache()?.data.statisticsUnavailable).toBe(true);
+    expect(unavailable.tournaments).toEqual(first.tournaments);
+    status = 200;
+    generatedAt = "2026-12-09";
+    const recovered = await refreshPublicData();
+    expect(recovered.statisticsUnavailable).toBeUndefined();
+    expect(recovered.statistics["generated-at"]).toBe(generatedAt);
+    expect(fetchMock.mock.calls.filter(([path]) => path === "/data/statistics.json")).toHaveLength(3);
   });
 
   it("正常な必須データを保持し、壊れた任意統計だけを空にする", async () => {

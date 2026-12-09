@@ -36,7 +36,7 @@ export function usePublicPageData() {
       isLoadingData: !cache,
       isRefreshing: false,
       dataError: "",
-      shouldLoadOnMount: !cache || !isPublicDataCacheFresh(cache),
+      shouldLoadOnMount: !cache || !isPublicDataCacheFresh(cache) || cache.data.statisticsUnavailable === true,
     };
   });
 
@@ -47,7 +47,13 @@ export function usePublicPageData() {
     }));
     try {
       const publicData = await refreshPublicData();
-      setState((current) => ({ ...current, publicData, hasPublicData: true, isLoadingData: false, isRefreshing: false }));
+      setState((current) => ({
+        ...current,
+        publicData: publicData.statisticsUnavailable === true && current.publicData.statistics["generated-at"]
+          ? { ...publicData, statistics: current.publicData.statistics }
+          : publicData,
+        hasPublicData: true, isLoadingData: false, isRefreshing: false,
+      }));
     } catch (error) {
       const dataError = error instanceof Error ? error.message : "公開データを取得できませんでした。";
       setState((current) => ({ ...current, dataError, isLoadingData: false, isRefreshing: false }));
