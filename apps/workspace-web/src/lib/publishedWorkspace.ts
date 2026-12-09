@@ -16,6 +16,7 @@ import type {
 } from "@shared/types";
 import type { InitialPublishedWorkspaceResult, TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 import { readPrivateTournamentEntry, readPrivateTournamentMonth } from "./publishedPrivateTournament";
+import { assertPublishedTournamentMetadata } from "./publishedTournamentMetadata";
 
 async function fetchJson<T>(path: string): Promise<T> {
   const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, path);
@@ -190,6 +191,7 @@ async function reconstructPublishedData(
       if (!hasPublicTournamentAsset(asset, index)) {
         throw new Error(`大会 ${tournamentId} の公開データに不整合があります。`);
       }
+      assertPublishedTournamentMetadata(asset["public-data"], tournamentId);
       const keyId = asset["private-data"]["key-id"];
       const key = keyDocument?.keys[keyId];
       if (!key) {
@@ -235,6 +237,7 @@ async function reconstructPublishedData(
     if (!hasTournamentDetailContainers(publicEntry, entry["held-on"])) {
       throw new Error(`大会 ${entry["tournament-id"]} の公開データに不整合があります。`);
     }
+    assertPublishedTournamentMetadata(publicEntry, entry["tournament-id"]);
   }
 
   // 大会がまだない場合は共通鍵を取得しません。

@@ -338,6 +338,23 @@ describe("公開済み大会の完全復元", () => {
     expect(restored.tournaments[0].matches[0]).toMatchObject({ "player-1-score": null, "player-2-score": 0 });
   });
 
+  it.each([
+    { "placement-player-ids": "fixture" },
+    { "preliminary-groups": { A: "fixture" } },
+    { "finals-advance-mode": "unknown" },
+    { "created-at": null },
+  ])("管理復元に必要な公開大会属性が不正なら復号前に止める (%o)", async (changes) => {
+    const files = await publishedFiles();
+    const monthly = files["/data/tournaments/2026-11.json"] as MonthlyTournamentData;
+    files["/data/tournaments/2026-11.json"] = { ...monthly, tournaments: {
+      sample: { ...monthly.tournaments.sample, ...changes },
+    } };
+    vi.mocked(decryptJson).mockClear();
+    stubPublishedFiles(files);
+    await expect(loadPublishedWorkspaceData(keyDocument)).rejects.toThrow("公開大会属性の形式が不正");
+    expect(decryptJson).not.toHaveBeenCalled();
+  });
+
   it("暗号化された非公開大会が欠落した場合も失敗する", async () => {
     const files = await publishedFiles();
     const monthly = files["/data/tournaments/2026-11.json"] as MonthlyTournamentData;
