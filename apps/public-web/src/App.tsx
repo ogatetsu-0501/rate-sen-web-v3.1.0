@@ -47,7 +47,9 @@ function initialPage(): PageKey {
 export default function App() {
   const [currentPage, setCurrentPage] = useState<PageKey>(initialPage);
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
-  const { publicData, isLoadingData, isRefreshing, dataError, updatePublicData } = usePublicPageData();
+  const { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData } = usePublicPageData();
+  const usesPublishedData = currentPage === "ranking" || currentPage === "tournament-history"
+    || currentPage === "news" || currentPage === "statistics";
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [firebaseError, setFirebaseError] = useState("");
   const [homeAnimationKey, setHomeAnimationKey] = useState(0);
@@ -239,12 +241,21 @@ export default function App() {
       />
 
       <main className="main-content">
-        {!!dataError && (currentPage === "ranking" || currentPage === "tournament-history" || currentPage === "news" || currentPage === "statistics") && (
-          <p className="global-error" role="alert">{dataError}</p>
+        {usesPublishedData && !hasPublicData && dataError ? (
+          <div className="data-panel">
+            <p className="global-error" role="alert">{dataError}</p>
+            <button className="secondary-button" type="button" onClick={() => void updatePublicData(true)}>
+              読み込みを再試行
+            </button>
+          </div>
+        ) : (
+          <>
+            {usesPublishedData && !!dataError && <p className="global-error" role="alert">{dataError}</p>}
+            {usesPublishedData && isLoadingData
+              ? <div className="data-panel loading-state" role="status">公開データを読み込んでいます…</div>
+              : renderCurrentPage()}
+          </>
         )}
-        {isLoadingData && (currentPage === "ranking" || currentPage === "tournament-history" || currentPage === "statistics")
-          ? <div className="data-panel loading-state" role="status">公開データを読み込んでいます…</div>
-          : renderCurrentPage()}
       </main>
 
       {currentPage !== "home" && (

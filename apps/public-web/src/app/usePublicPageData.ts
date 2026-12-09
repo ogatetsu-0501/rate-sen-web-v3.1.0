@@ -19,6 +19,7 @@ const EMPTY_PUBLIC_DATA: PublicDataBundle = {
 
 interface PublicPageState {
   publicData: PublicDataBundle;
+  hasPublicData: boolean;
   isLoadingData: boolean;
   isRefreshing: boolean;
   dataError: string;
@@ -31,6 +32,7 @@ export function usePublicPageData() {
     const cache = readPublicDataCache();
     return {
       publicData: cache?.data ?? EMPTY_PUBLIC_DATA,
+      hasPublicData: !!cache,
       isLoadingData: !cache,
       isRefreshing: false,
       dataError: "",
@@ -40,21 +42,22 @@ export function usePublicPageData() {
 
   const updatePublicData = useCallback(async (isManualRefresh: boolean): Promise<void> => {
     setState((current) => ({
-      ...current, shouldLoadOnMount: false, dataError: "", isRefreshing: isManualRefresh || current.isRefreshing,
+      ...current, shouldLoadOnMount: false, dataError: "",
+      isLoadingData: !current.hasPublicData, isRefreshing: isManualRefresh || current.isRefreshing,
     }));
     try {
       const publicData = await refreshPublicData();
-      setState((current) => ({ ...current, publicData, isLoadingData: false, isRefreshing: false }));
+      setState((current) => ({ ...current, publicData, hasPublicData: true, isLoadingData: false, isRefreshing: false }));
     } catch (error) {
       const dataError = error instanceof Error ? error.message : "公開データを取得できませんでした。";
       setState((current) => ({ ...current, dataError, isLoadingData: false, isRefreshing: false }));
     }
   }, []);
 
-  const { publicData, isLoadingData, isRefreshing, dataError, shouldLoadOnMount } = state;
+  const { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, shouldLoadOnMount } = state;
   useEffect(() => {
     if (shouldLoadOnMount) void updatePublicData(false);
   }, [shouldLoadOnMount, updatePublicData]);
 
-  return { publicData, isLoadingData, isRefreshing, dataError, updatePublicData };
+  return { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData };
 }
