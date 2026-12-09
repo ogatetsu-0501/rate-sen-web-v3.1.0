@@ -1,4 +1,4 @@
-import type { MonthlyTournamentPrivateEntry } from "@shared/types";
+import type { MonthlyTournamentPrivateEntry } from "./types";
 
 type RestorablePrivateEntry = Omit<MonthlyTournamentPrivateEntry, "results"> & {
   results: Record<string, unknown>;

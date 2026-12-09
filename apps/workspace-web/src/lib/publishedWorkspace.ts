@@ -15,7 +15,7 @@ import type {
   TournamentRecord,
 } from "@shared/types";
 import type { InitialPublishedWorkspaceResult, TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
-import { readPrivateTournamentEntry, readPrivateTournamentMonth } from "./publishedPrivateTournament";
+import { readPrivateTournamentEntry, readPrivateTournamentMonth } from "@shared/privateTournamentValidation";
 import { assertPublishedTournamentMetadata } from "./publishedTournamentMetadata";
 
 async function fetchJson<T>(path: string): Promise<T> {
