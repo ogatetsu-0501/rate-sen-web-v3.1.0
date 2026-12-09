@@ -23,21 +23,23 @@ async function* sourceFiles(directory) {
   }
 }
 
-test("direct Vite settings in application code and the browser fixture are in the example", async () => {
+test("the Vite example and direct application settings agree", async () => {
   const [example, browserWorkflow] = await Promise.all([read(".env.example"), read(".github/workflows/browser-smoke.yml")]);
   const names = new Set([...example.matchAll(/^(VITE_[A-Z0-9_]+)=/gm)].map(match => match[1]));
-  const missing = new Set(
-    [...browserWorkflow.matchAll(/^\s+(VITE_[A-Z0-9_]+):/gm)].map(match => match[1]).filter(name => !names.has(name)),
-  );
+  const fixtureSettings = [...browserWorkflow.matchAll(/^\s+(VITE_[A-Z0-9_]+):/gm)].map(match => match[1]);
+  const consumed = new Set();
   for (const dir of ["apps/public-web/src/", "apps/workspace-web/src/", "packages/"]) {
     for await (const path of sourceFiles(dir)) {
       const source = await read(path);
       for (const [, name] of source.matchAll(/\bimport\.meta\.env\s*(?:\?\.|\.)\s*(VITE_[A-Z0-9_]+)\b/g)) {
-        if (!names.has(name)) missing.add(name);
+        consumed.add(name);
       }
     }
   }
-  assert.deepEqual([...missing].sort(), [], "document browser setting names; never add actual credentials or values");
+  const missing = [...new Set([...consumed, ...fixtureSettings])].filter(name => !names.has(name));
+  const withoutConsumer = [...names].filter(name => !consumed.has(name));
+  assert.deepEqual(missing.sort(), [], "document browser setting names; never add actual credentials or values");
+  assert.deepEqual(withoutConsumer.sort(), [], "example settings need an application consumer; a test or CI fixture alone is not one");
 });
 
 test("explicit Worker and CLI environment references have a documented purpose", async () => {
