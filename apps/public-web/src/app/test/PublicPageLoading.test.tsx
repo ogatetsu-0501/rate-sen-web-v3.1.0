@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import * as notices from "@shared/notices";
 import App from "../../App";
 
 vi.mock("@public/lib/firebase", () => ({
@@ -22,6 +23,7 @@ const whenResponse = () => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   localStorage.clear();
   window.history.replaceState(null, "", "/");
 });
@@ -75,4 +77,84 @@ it("公開データを読込済みなら、手動更新が失敗しても以前�
   expect(await screen.findByRole("alert")).toHaveTextContent("503");
   expect(screen.getByText("合成のお知らせ")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "読み込みを再試行" })).not.toBeInTheDocument();
+});
+
+function homeNotices(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    "notice-id": `fixture-${index}`,
+    "published-on": `2026-11-0${index + 1}`,
+    title: `合成のお知らせ ${index + 1}`,
+    url: "",
+    "created-at": "",
+    "updated-at": "",
+  }));
+}
+
+it("トップのメニュー開閉でお知らせを並べ直さず、通信後の内容には追従する", async () => {
+  const sortNotices = vi.spyOn(notices, "sortNotices");
+  const response = whenResponse();
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path === "/data/notices.json") return response.pending;
+    return fixtures[path] ? Response.json(fixtures[path]) : new Response(null, { status: 404 });
+  }));
+
+  render(<App />);
+  expect(screen.getByText("お知らせはまだありません。")).toBeInTheDocument();
+  const initialSorts = sortNotices.mock.calls.length;
+
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "メニューを開く" }));
+    expect(screen.getByRole("button", { name: "メニューを閉じる" })).toHaveAttribute("aria-expanded", "true");
+    expect(sortNotices).toHaveBeenCalledTimes(initialSorts);
+    fireEvent.click(screen.getByRole("button", { name: "メニューを閉じる" }));
+    expect(sortNotices).toHaveBeenCalledTimes(initialSorts);
+  } finally {
+    await act(async () => {
+      response.finish(Response.json({ version: 1, "generated-at": "", notices: homeNotices(6) }));
+    });
+  }
+
+  expect(screen.getByText("合成のお知らせ 6")).toBeInTheDocument();
+  expect(screen.queryByText("合成のお知らせ 1")).not.toBeInTheDocument();
+  expect(sortNotices).toHaveBeenCalledTimes(initialSorts + 1);
+});
+
+it("もっと見るとハッシュによるページ移動を維持し、トップへ戻ったときだけ冒頭演出を再初期化する", async () => {
+  const matchMedia = vi.fn(() => ({ matches: true }));
+  const scrollTo = vi.fn();
+  vi.stubGlobal("matchMedia", matchMedia);
+  vi.stubGlobal("scrollTo", scrollTo);
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path === "/data/notices.json") {
+      return Response.json({ version: 1, "generated-at": "", notices: homeNotices(6) });
+    }
+    return fixtures[path] ? Response.json(fixtures[path]) : new Response(null, { status: 404 });
+  }));
+  const openingChecks = () => matchMedia.mock.calls.length;
+  const hashChange = (hash: string) => act(() => {
+    window.history.replaceState(null, "", "/" + hash);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+
+  render(<App />);
+  expect(openingChecks()).toBe(1);
+  fireEvent.click(await screen.findByRole("button", { name: /もっと見る/ }));
+  expect(window.location.hash).toBe("#news");
+  expect(screen.getByText("合成のお知らせ 1")).toBeInTheDocument();
+  expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
+
+  hashChange("");
+  expect(screen.getByRole("heading", { name: "BEYRate" })).toBeInTheDocument();
+  expect(openingChecks()).toBe(2);
+  expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: "auto" });
+  hashChange("");
+  expect(openingChecks()).toBe(2);
+  hashChange("#news");
+  expect(screen.getByText("合成のお知らせ 1")).toBeInTheDocument();
+  expect(openingChecks()).toBe(2);
+
+  fireEvent.click(screen.getByRole("button", { name: "BEYRate トップへ" }));
+  expect(screen.getByRole("heading", { name: "BEYRate" })).toBeInTheDocument();
+  expect(openingChecks()).toBe(3);
 });

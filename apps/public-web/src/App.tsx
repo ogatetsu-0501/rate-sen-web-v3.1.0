@@ -83,7 +83,7 @@ export default function App() {
     }
   }, []);
 
-  function changePage(nextPage: PageKey) {
+  const changePage = useCallback((nextPage: PageKey) => {
     const previousPage = previousPageRef.current;
     const hasEnteredHome = previousPage !== "home" && nextPage === "home";
     if (hasEnteredHome) {
@@ -91,7 +91,7 @@ export default function App() {
     }
     previousPageRef.current = nextPage;
     setCurrentPage(nextPage);
-  }
+  }, []);
 
   useEffect(() => {
     // ブラウザの戻る・進むでも画面表示とURLを同期します。
@@ -103,13 +103,14 @@ export default function App() {
 
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
-  }, []);
+  }, [changePage]);
 
-  function handleNavigate(page: PageKey) {
+  const handleNavigate = useCallback((page: PageKey) => {
     changePage(page);
     window.location.hash = page === "home" ? "" : page;
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  }, [changePage]);
+  const openNews = useCallback(() => handleNavigate("news"), [handleNavigate]);
 
   function renderCurrentPage() {
     if (currentPage === "home") {
@@ -121,7 +122,7 @@ export default function App() {
           tournaments={publicData.tournaments.tournaments}
           statistics={publicData.statistics}
           playerNames={playerNames}
-          onOpenNews={() => handleNavigate("news")}
+          onOpenNews={openNews}
           onNavigate={handleNavigate}
         />
       );

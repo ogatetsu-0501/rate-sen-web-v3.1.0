@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { formatDateWithSlashes } from "@shared/date";
 import { BRAND_LOGO_PATH } from "@public/constants";
 import { sortNotices } from "@shared/notices";
@@ -21,7 +22,7 @@ const LINK_ITEMS = [
 ] as const;
 
 /** TOPページは最新5件のお知らせと、公式導線として使う外部リンクを表示します。 */
-export function HomeView({
+export const HomeView = memo(function HomeView({
   animationKey,
   notices,
   ranking,
@@ -129,4 +130,4 @@ export function HomeView({
       </footer>
     </section>
   );
-}
+});
