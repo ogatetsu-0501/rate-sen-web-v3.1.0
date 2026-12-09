@@ -14,6 +14,7 @@ import { Navigation, PUBLIC_NAVIGATION_ID } from "./features/navigation/Navigati
 import { NewsView } from "./features/news/NewsView";
 import type { PageKey } from "./features/navigation/types";
 import { RankingView } from "./features/ranking/RankingView";
+import type { StatisticsViewerContext } from "./features/statistics/types";
 import { TournamentHistoryView } from "./features/tournament-history/TournamentHistoryView";
 import { observePublicUser } from "./lib/firebase";
 import { usePublicPageData } from "./app/usePublicPageData";
@@ -63,6 +64,15 @@ export default function App() {
   const playerNames = useMemo(() => new Map(
     publicData.players.players.map((player) => [player["player-id"], player["public-name"]]),
   ), [publicData.players.players]);
+  const { parts, ranking, tournaments } = publicData;
+  const statisticsViewer = useMemo<StatisticsViewerContext | null>(() => authUser ? {
+    user: authUser,
+    parts,
+    ranking,
+    tournaments: tournaments.tournaments,
+    revision: tournaments["publish-revision"],
+    playerNames,
+  } : null, [authUser, parts, ranking, tournaments, playerNames]);
 
   useEffect(() => {
     try {
@@ -152,14 +162,7 @@ export default function App() {
           {(!isStatisticsUnavailable || hasPreviousStatistics) && <Suspense fallback={<div className="data-panel loading-state" role="status">統計を準備しています…</div>}>
             <StatisticsView
               statistics={publicData.statistics}
-              viewer={authUser ? {
-                user: authUser,
-                parts: publicData.parts,
-                ranking: publicData.ranking,
-                tournaments: publicData.tournaments.tournaments,
-                revision: publicData.tournaments["publish-revision"],
-                playerNames,
-              } : null}
+              viewer={statisticsViewer}
             />
           </Suspense>}
         </>

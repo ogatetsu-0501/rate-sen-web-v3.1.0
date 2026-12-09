@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import type {
   PublicStatisticsPeriod,
   StatisticsCustomType,
@@ -30,7 +30,7 @@ function periodOptions(scope: PublicScope, statistics: StatisticsViewProps["stat
   return statistics.cumulative ? [statistics.cumulative] : [];
 }
 
-export function StatisticsView({ statistics, viewer }: StatisticsViewProps) {
+export const StatisticsView = memo(function StatisticsView({ statistics, viewer }: StatisticsViewProps) {
   const [preferredScope, setScope] = useState<PublicScope>("tournament");
   const scope = periodOptions(preferredScope, statistics).length
     ? preferredScope
@@ -179,4 +179,4 @@ export function StatisticsView({ statistics, viewer }: StatisticsViewProps) {
       )}
     </section>
   );
-}
+});
