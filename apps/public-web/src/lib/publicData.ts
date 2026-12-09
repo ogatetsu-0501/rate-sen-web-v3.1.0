@@ -198,7 +198,8 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
     fetchPublicDocument("/data/notices.json", "公開お知らせ", isPublishedNotices),
     statisticsRetryRequest ?? loadPublishedStatistics().catch(() => undefined),
   ]);
-  const changes = await latestRatingChanges(tournaments);
+  // 前回比は補助情報。大会詳細が一時的に取れなくても、確定レートと順位は表示します。
+  const changes = await latestRatingChanges(tournaments).catch(() => null);
   const ranking: DerivedRankingEntry[] = Object.entries(ratingState.players)
     .sort(([leftId, left], [rightId, right]) => {
       return right.rating - left.rating || leftId.localeCompare(rightId);
@@ -206,7 +207,7 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
     .map(([playerId, state]) => ({
       "player-id": playerId,
       rating: Math.round(state.rating * 10) / 10,
-      "rating-change": changes.get(playerId) ?? 0,
+      "rating-change": changes === null ? null : changes.get(playerId) ?? 0,
     }));
 
   const data: PublicDataBundle = {

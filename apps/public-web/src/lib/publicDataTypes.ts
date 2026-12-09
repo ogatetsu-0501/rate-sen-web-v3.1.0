@@ -5,7 +5,8 @@ import type {
 export interface DerivedRankingEntry {
   "player-id": string;
   rating: number;
-  "rating-change": number;
+  /** 最新大会の詳細を取得できなかった場合だけ null。 */
+  "rating-change": number | null;
 }
 
 export interface PublicDataBundle {

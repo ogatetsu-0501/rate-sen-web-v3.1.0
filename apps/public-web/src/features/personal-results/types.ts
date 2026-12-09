@@ -50,7 +50,7 @@ export interface PersonalMatchSummary extends PersonalRecordSummary {
 export interface PersonalStanding {
   rank: number;
   rating: number;
-  "rating-change": number;
+  "rating-change": PublicDataBundle["ranking"][number]["rating-change"];
 }
 
 export interface PersonalRatingHistoryRow {

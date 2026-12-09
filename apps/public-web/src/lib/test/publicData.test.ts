@@ -508,6 +508,42 @@ describe("公開データの同時再読込", () => {
     expect(fetchMock).toHaveBeenCalledTimes(7);
   });
 
+  it("最新大会の詳細だけ失敗しても確定ランキングと大会一覧を維持し、再試行で前回比を復元する", async () => {
+    const month = "2026-04", id = "ranking-optional-movement", heldOn = "2026-04-11";
+    const path = `/data/tournaments/${month}/${id}.json`;
+    const index = { "tournament-id": id, "tournament-name": "合成大会", "held-on": heldOn, month,
+      "participant-ids": ["0001", "0002"], "top-four": [], "asset-path": path };
+    const rate = (rating: number) => ({ rating, deviation: 200, volatility: 0.06 });
+    const overrides = {
+      "/data/tournaments/index.json": { version: 1, "generated-at": "", tournaments: [index] },
+      "/data/rating-state.json": { version: 1, "last-tournament-id": id, "updated-at": "",
+        players: { "0001": rate(1520), "0002": rate(1500) } },
+    };
+    const detail = {
+      version: 2, revision: 1, "tournament-id": id, "tournament-name": index["tournament-name"], "held-on": heldOn,
+      "public-data": { "tournament-name": index["tournament-name"], "held-on": heldOn,
+        "participant-ids": ["0001", "0002"], matches: [],
+        ratings: [
+          { "player-id": "0001", rating: 1520, "rating-change": 20 },
+          { "player-id": "0002", rating: 1500, "rating-change": 0 },
+        ],
+      },
+      "private-data": { "key-id": "fixture", iv: "", ciphertext: "" },
+    };
+    let fails = true;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url !== path ? publicDocumentFixture(url, overrides)
+      : fails ? new Response(null, { status: 503 }) : Response.json(detail)));
+    const failedDetail = await refreshPublicData();
+    expect(failedDetail.tournaments.tournaments).toEqual([index]);
+    expect(failedDetail.ranking).toEqual([
+      { "player-id": "0001", rating: 1520, "rating-change": null },
+      { "player-id": "0002", rating: 1500, "rating-change": null },
+    ]);
+    expect(readPublicDataCache()?.data.ranking).toEqual(failedDetail.ranking);
+    fails = false;
+    expect((await refreshPublicData()).ranking.map(entry => entry["rating-change"])).toEqual([20, 0]);
+  });
+
   it("端末へキャッシュを保存できなくても取得した公開データを使える", async () => {
     const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("fixture storage full", "QuotaExceededError");

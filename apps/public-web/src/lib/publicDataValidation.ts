@@ -20,7 +20,8 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 function isCachedRankingEntry(value: unknown): boolean {
   return isRecord(value) && typeof value["player-id"] === "string"
     && typeof value.rating === "number" && Number.isFinite(value.rating)
-    && typeof value["rating-change"] === "number" && Number.isFinite(value["rating-change"]);
+    && (value["rating-change"] === null
+      || (typeof value["rating-change"] === "number" && Number.isFinite(value["rating-change"])));
 }
 
 /** 保存結果の必須データは、通信で受け取った場合と同じ行検証を行います。 */

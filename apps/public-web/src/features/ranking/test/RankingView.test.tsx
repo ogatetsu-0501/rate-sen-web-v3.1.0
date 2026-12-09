@@ -4,6 +4,22 @@ import { describe, expect, it, vi } from "vitest";
 import { RankingView } from "../RankingView";
 
 describe("RankingView", () => {
+  it("前回比が未取得でも順位を表示し、変動ゼロとは区別する", () => {
+    render(<RankingView
+      ranking={[
+        { "player-id": "p-unknown", rating: 1600, "rating-change": null },
+        { "player-id": "p-stable", rating: 1500, "rating-change": 0 },
+      ]}
+      playerNames={new Map([["p-unknown", "合成選手A"], ["p-stable", "合成選手B"]])}
+    />);
+    expect(screen.getByRole("status")).toHaveTextContent("最新大会の前回比を取得できませんでした");
+    const unknown = screen.getByRole("row", { name: /合成選手A/ });
+    const stable = screen.getByRole("row", { name: /合成選手B/ });
+    expect(within(unknown).getByText("1600")).toBeInTheDocument();
+    expect(within(unknown).getByText("未取得")).toBeInTheDocument();
+    expect(within(stable).getByText("—")).toBeInTheDocument();
+  });
+
   it("完全に同じレートは同順位にして次の順位を人数分繰り下げる", () => {
     render(
       <RankingView
