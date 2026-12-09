@@ -94,3 +94,9 @@ Knipで未使用と判定された旧ブラウザ直書きのcommitPlayerMasterD
 - 初回退避・検証（`bootstrap-worker`、`initial-staged-backup`）、移行（`initial-migration`、`official-static-migration`、`static-migration`）、初回登録（`official-bootstrap`）、選手認証移行（`player-auth-migration` の計画・適用・完了）、旧R2の切離し（`static-r2-retirement`）は、実装を `cloudflare-data/migration/` に置く。
 - 従来の `cloudflare-data/*-cli.mjs` のパスと公開関数は維持する。入口をテストから読み込んでも移行処理は実行されない。
 - 通常運用・復旧でも使うコード更新、バックアップ、再同期、Writer再発行、認証有効化・復旧や切替前の読み取り確認は維持する。ファイル移動は旧エンドポイントの停止や本番の作業完了を意味しない。
+
+## 予選の未使用ヘルパー
+
+候補コミットの全追跡ファイルを検索し、`preliminaryMatchCountForLeagueSize` は定義以外に参照がないことを確認して削除した。現行の試合日程は `packages/tournament-core/src/schedule.ts` がリーグ人数別設定を優先し、なければ旧単一設定へ戻る。人数別設定を作る `preliminaryLeagueSizeKey`、日程の挙動、公開データ形式は維持する。
+
+`audit:unused` は TypeScript の未使用ローカル・引数・import を見つける。Knip の export 候補はこれと別で、CLI・Worker の入口や宣言ファイルへの指摘を含むため、参照と運用の確認なしに削除しない。

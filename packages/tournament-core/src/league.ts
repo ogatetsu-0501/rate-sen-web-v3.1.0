@@ -244,16 +244,6 @@ export function defaultPreliminaryMatchCountForLeagueSize(playerCount: number): 
   return defaultPreliminaryMatchCount(playerCount, 1);
 }
 
-/** 大会設定から、このリーグ人数で使う試合数を解決します。旧データは単一設定へフォールバックします。 */
-export function preliminaryMatchCountForLeagueSize(
-  tournament: TournamentRecord,
-  playerCount: number,
-): number {
-  const key = preliminaryLeagueSizeKey(playerCount);
-  return tournament["preliminary-match-counts-by-league-size"]?.[key]
-    ?? tournament["preliminary-match-count"];
-}
-
 /**
  * レート降順に並べ、同レートは先にランダム化します。
  * その後、各リーグ境界の2人だけを50%で入れ替えます。
