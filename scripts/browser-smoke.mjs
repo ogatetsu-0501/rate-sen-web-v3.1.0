@@ -271,6 +271,14 @@ async function verifyMobilePublicRefresh({ evaluate, send }, jsonRequests) {
   }
 }
 
+async function verifyWorkspaceCanvas({ evaluate }, selector) {
+  const backgrounds = await evaluate(`["html", "body", ${JSON.stringify(selector)}].map(target => {
+    const element = document.querySelector(target);
+    return element ? getComputedStyle(element).backgroundColor : null;
+  })`);
+  assert.deepEqual(backgrounds, Array(3).fill("rgb(12, 14, 18)"), "The workspace canvas, body and signed-out shell must retain their dark background.");
+}
+
 async function verifyLoginKeyboard({ evaluate, send }) {
   const login = await evaluate(`(() => {
     const username = document.querySelector('input[name="username"]');
@@ -476,10 +484,15 @@ try {
   });
   const workspace = await startSite("workspace");
   sites.push(workspace.server);
-  const root = await readBrowserDom(workspace.origin + '/', 'class="not-found-shell"');
+  const root = await readBrowserDom(workspace.origin + '/', 'class="not-found-shell"', {
+    verify: (browser) => verifyWorkspaceCanvas(browser, ".not-found-shell"),
+  });
   assert.ok(root.includes('class="not-found-shell"'), "The workspace root must be hidden.");
   const signIn = await readBrowserDom(workspace.origin + entry, 'name="username"', {
-    verify: verifyLoginKeyboard,
+    verify: async (browser) => {
+      await verifyWorkspaceCanvas(browser, ".gate-shell");
+      await verifyLoginKeyboard(browser);
+    },
   });
   assert.ok(signIn.includes('name="username"'), "The configured workspace entry must render a signed-out login.");
   assert.ok(!signIn.includes('class="workspace-shell"'), "The editing shell must not appear while signed out.");

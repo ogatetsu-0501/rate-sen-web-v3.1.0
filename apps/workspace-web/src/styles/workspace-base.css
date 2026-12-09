@@ -1,13 +1,14 @@
 :root {
+  --workspace-canvas: #0c0e12;
   font-family: Inter, "Noto Sans JP", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #eef2f7;
-  background: #0c0e12;
+  background: var(--workspace-canvas);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; min-height: 100vh; background: #0c0e12; }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--workspace-canvas); }
 button, input, select { font: inherit; }
 button { touch-action: manipulation; }
 
@@ -18,7 +19,7 @@ button { touch-action: manipulation; }
   display: grid;
   place-items: center;
   padding: 24px;
-  background: #0c0e12;
+  background: var(--workspace-canvas);
 }
 
 .not-found-shell { align-content: center; text-align: center; color: #9ca6b5; }
