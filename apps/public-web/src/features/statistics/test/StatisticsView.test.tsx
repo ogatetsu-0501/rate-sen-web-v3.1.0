@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { PublicStatisticsData } from "@shared/types";
@@ -195,6 +196,45 @@ describe("StatisticsView", () => {
     fireEvent.click(monthly);
     expect(monthly).toHaveAttribute("aria-pressed", "true");
     expect(tournamentButton).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("集計期間を一度の画面更新で選び、選択が消えたら候補の先頭へ戻る", () => {
+    const base = { ...statistics.tournaments[0], parts: [], customs: [] };
+    const first = { ...base, "scope-key": "first", label: "合成大会A" };
+    const second = { ...base, "scope-key": "second", label: "合成大会B" };
+    const month = { ...base, "scope-type": "month" as const, "scope-key": "month", label: "合成月" };
+    const data = { ...statistics, tournaments: [first, second], months: [month] };
+    const commits = vi.fn();
+    const view = (value: PublicStatisticsData) => (
+      <Profiler id="statistics" onRender={commits}>
+        <StatisticsView statistics={value} viewer={null} />
+      </Profiler>
+    );
+    const { rerender } = render(view(data));
+    expect(screen.getByRole("combobox", { name: "大会" })).toHaveValue("first");
+    expect.soft(commits).toHaveBeenCalledTimes(1);
+
+    const filters = within(screen.getByRole("group", { name: "集計期間" }));
+    commits.mockClear();
+    fireEvent.click(filters.getByRole("button", { name: "月別" }));
+    expect(screen.getByRole("combobox", { name: "月" })).toHaveValue("month");
+    expect.soft(commits).toHaveBeenCalledTimes(1);
+    fireEvent.click(filters.getByRole("button", { name: "大会別" }));
+    const tournamentSelect = screen.getByRole("combobox", { name: "大会" });
+    expect(tournamentSelect).toHaveValue("first");
+    fireEvent.change(tournamentSelect, { target: { value: "second" } });
+
+    const revisedSecond = { ...second, label: "合成大会B・更新後" };
+    rerender(view({ ...data, tournaments: [first, revisedSecond] }));
+    expect(tournamentSelect).toHaveValue("second");
+    expect(screen.getByRole("option", { name: "合成大会B・更新後", selected: true })).toBeInTheDocument();
+
+    commits.mockClear();
+    rerender(view({ ...data, tournaments: [first] }));
+    expect(tournamentSelect).toHaveValue("first");
+    expect.soft(commits).toHaveBeenCalledTimes(1);
+    rerender(view({ ...data, tournaments: [revisedSecond, first] }));
+    expect(tournamentSelect).toHaveValue("first");
   });
 
   it("大会別データがない場合も利用できる月別の統計を表示する", () => {

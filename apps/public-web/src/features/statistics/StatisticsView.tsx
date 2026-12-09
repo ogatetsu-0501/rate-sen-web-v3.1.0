@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type {
   PublicStatisticsPeriod,
   StatisticsCustomType,
@@ -39,15 +39,14 @@ export const StatisticsView = memo(function StatisticsView({ statistics, viewer 
   const [customType, setCustomType] = useState<StatisticsCustomType>("blade-bit");
   const options = useMemo(() => periodOptions(scope, statistics), [scope, statistics]);
 
-  useEffect(() => {
-    if (!options.some((period) => period["scope-key"] === selectedPeriodKey)) {
-      setSelectedPeriodKey(options.at(0)?.["scope-key"] ?? "");
-    }
-  }, [options, selectedPeriodKey]);
-
   const period = options.find((candidate) => candidate["scope-key"] === selectedPeriodKey)
     ?? options.at(0)
     ?? null;
+  const resolvedPeriodKey = period?.["scope-key"] ?? "";
+  if (selectedPeriodKey !== resolvedPeriodKey) {
+    // 表示前に選択を確定し、消えた期間が復活しても勝手に戻らないようにする。
+    setSelectedPeriodKey(resolvedPeriodKey);
+  }
   const customGroup = period?.customs.find((group) => group.type === customType) ?? null;
   const partCards = useMemo(() => {
     if (!period) {
