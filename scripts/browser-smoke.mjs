@@ -8,6 +8,7 @@ import { extname, join, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 const entry = "/fixture-workspace";
 const syntheticPlayer = "CI合成選手X1";
+const noticeTitles = Array.from({ length: 6 }, (_, index) => `CI合成お知らせ${6 - index}`);
 const monthlyStatisticsLabel = "CI合成月別統計";
 const cumulativeStatisticsLabel = "CI合成累計統計";
 const cumulativeStatistics = {
@@ -38,7 +39,12 @@ const fixtures = {
     months: [{ ...cumulativeStatistics, "scope-type": "month", "scope-key": "2026-01", label: monthlyStatisticsLabel }],
     cumulative: cumulativeStatistics,
   },
-  "/data/notices.json": { version: 1, "generated-at": "", notices: [] },
+  "/data/notices.json": {
+    version: 1, "generated-at": "", notices: [...noticeTitles].reverse().map((title, index) => ({
+      "notice-id": `fixture-notice-${index + 1}`, "published-on": `2026-01-0${index + 1}`,
+      title, url: "", "created-at": "", "updated-at": "",
+    })),
+  },
 };
 const rankingDetailPath = "/data/tournaments/2026-01/fixture-ranking-detail.json";
 const rankingDetailIndex = {
@@ -124,7 +130,7 @@ async function until(check, timeoutMs) {
 }
 
 /** Inspect only our isolated browser's localhost test page. Wait in real time for IndexedDB/Auth startup. */
-async function readBrowserDom(url, expectedMarker, { viewport, verify } = {}) {
+async function readBrowserDom(url, expectedMarker, { viewport, reducedMotion, verify } = {}) {
   const profile = await mkdtemp(join(tmpdir(), "beyrate-browser-fixture-"));
   const child = spawn(process.env.CHROME_BIN || "google-chrome", [
     "--headless", "--no-first-run", "--disable-background-networking",
@@ -176,6 +182,9 @@ async function readBrowserDom(url, expectedMarker, { viewport, verify } = {}) {
     await send("Runtime.enable");
     if (viewport) {
       await send("Emulation.setDeviceMetricsOverride", { ...viewport, deviceScaleFactor: 1, mobile: true });
+    }
+    if (reducedMotion) {
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     }
     function evaluate(expression) {
       return send("Runtime.evaluate", { expression, returnByValue: true }).then(({ result, exceptionDetails }) => {
@@ -405,6 +414,47 @@ async function verifyHomePreviewColors({ evaluate }) {
   assert.deepEqual(surfaces, ["rgb(16, 16, 16)", "rgb(10, 10, 10)"], "Home preview cards and statistics tiles must retain their original backgrounds.");
 }
 
+async function verifyHomeNewsHistory({ evaluate, send }, jsonRequests) {
+  assert.equal(await evaluate("document.documentElement.clientWidth"), mobileViewport.width);
+  for (const path of Object.keys(fixtures)) {
+    assert.equal(jsonRequests.get(path), 1, `Home must read ${path} once on first load.`);
+  }
+  const initialRequests = new Map(jsonRequests);
+  const timeOrigin = await evaluate("performance.timeOrigin");
+  const readNotices = () => evaluate(`({
+    hash: location.hash,
+    heading: document.querySelector("main h1")?.id,
+    titles: Array.from(document.querySelectorAll("main .news-item strong"), node => node.textContent.trim()),
+  })`);
+  const home = { hash: "", heading: "home-title", titles: noticeTitles.slice(0, 5) };
+  const news = { hash: "#news", heading: "news-page-title", titles: noticeTitles };
+  const waitForPage = async (expected, message) => {
+    assert.ok(await until(async () => {
+      const actual = await readNotices();
+      return actual.hash === expected.hash && actual.heading === expected.heading;
+    }, 5000), message);
+    assert.deepEqual(await readNotices(), expected);
+    assert.equal(await evaluate("performance.timeOrigin"), timeOrigin, "Page moves must not reload the document.");
+    assert.deepEqual(jsonRequests, initialRequests, "Changing the news view must not request extra public JSON.");
+  };
+  await waitForPage(home, "Home must render the five latest notices.");
+
+  assert.ok(await evaluate(`(() => {
+    const button = document.querySelector(".home-more-button");
+    button?.focus();
+    return !!button && button === document.activeElement;
+  })()`), "The more news button must be keyboard-focusable.");
+  const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+  await send("Input.dispatchKeyEvent", { ...key, type: "keyDown", text: "\r", unmodifiedText: "\r" });
+  await send("Input.dispatchKeyEvent", { ...key, type: "keyUp" });
+  await waitForPage(news, "Enter must show all six notices.");
+
+  await evaluate("history.back()");
+  await waitForPage(home, "Browser Back must restore the home preview.");
+  await evaluate("history.forward()");
+  await waitForPage(news, "Browser Forward must restore the news list.");
+}
+
 async function verifyTeamBuilderKeyboard({ evaluate, send }) {
   await verifyMobileViewport({ evaluate });
   async function activateTeamButton(label) {
@@ -437,7 +487,14 @@ const sites = [];
 try {
   const publicSite = await startSite("public");
   sites.push(publicSite.server);
-  await readBrowserDom(publicSite.origin + "/", "home-round-robin-preview__disabled", { verify: verifyHomePreviewColors });
+  await readBrowserDom(publicSite.origin + "/", noticeTitles[0], {
+    viewport: mobileViewport,
+    reducedMotion: true,
+    verify: async (browser) => {
+      await verifyHomePreviewColors(browser);
+      await verifyHomeNewsHistory(browser, publicSite.jsonRequests);
+    },
+  });
   const ranking = await readBrowserDom(publicSite.origin + "/#ranking", syntheticPlayer, { verify: verifyMenuKeyboard });
   assert.ok(ranking.includes('id="ranking-title"'), "The production build must render the ranking route.");
   assert.ok(ranking.includes(syntheticPlayer), "The ranking must render a player from the local fixture.");
@@ -499,7 +556,7 @@ try {
   await readBrowserDom(workspace.origin + entry, 'name="username"', {
     viewport: mobileViewport, verify: verifyMobileViewport,
   });
-  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields, Tab order, mobile refresh, league guide scroll and desktop layout, team builder keyboard controls, and mobile statistics retry/rendering/navigation, and ranking detail failure recovery.");
+  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields, Tab order, mobile refresh, league guide scroll and desktop layout, team builder keyboard controls, and mobile statistics retry/rendering/navigation, ranking detail failure recovery, and news browser history without extra public data requests.");
 } finally {
   await Promise.all(sites.map(server => new Promise(resolveClose => server.close(resolveClose))));
 }
