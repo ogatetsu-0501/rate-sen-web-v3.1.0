@@ -8,17 +8,4 @@ export function beyLabel(bey: BeyDefinition, parts: PartsData): string {
   return bey.parts.map((id) => names.get(id) ?? id).join(" / ");
 }
 
-export function percentage(value: number | null): string {
-  if (value === null) {
-    return "—";
-  }
-  return `${value.toFixed(1)}%`;
-}
-
-export function signedDifference(value: number | null): string {
-  if (value === null) {
-    return "—";
-  }
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(1)}pt`;
-}
+export { formatPercentValue as percentage, formatSignedPoints as signedDifference } from "@shared/numberDisplay";

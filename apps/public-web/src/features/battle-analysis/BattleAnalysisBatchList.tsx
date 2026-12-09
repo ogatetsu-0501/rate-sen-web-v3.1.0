@@ -1,3 +1,4 @@
+import { formatPercentValue } from "@shared/numberDisplay";
 import { useMemo, useState } from "react";
 import type { PartsData } from "@shared/types";
 import type { BattleAnalysisBatch, BattleSide } from "./types";
@@ -22,13 +23,6 @@ interface BattleAnalysisBatchListProps {
   isLoading: boolean;
   loadError: string;
   onRetry: () => void;
-}
-
-function percentage(value: number | null): string {
-  if (value === null) {
-    return "—";
-  }
-  return `${value.toFixed(1)}%`;
 }
 
 /**
@@ -135,11 +129,11 @@ export function BattleAnalysisBatchList({
           <div className="battle-analysis__prediction">
             <div>
               <small>左ベイの予測勝率</small>
-              <strong>{percentage(expectedLeftRate)}</strong>
+              <strong>{formatPercentValue(expectedLeftRate)}</strong>
             </div>
             <div>
               <small>右ベイの予測勝率</small>
-              <strong>{percentage(expectedLeftRate === null ? null : 100 - expectedLeftRate)}</strong>
+              <strong>{formatPercentValue(expectedLeftRate === null ? null : 100 - expectedLeftRate)}</strong>
             </div>
           </div>
           {!targetPoints && <small>期待勝率を表示するには、先取ポイントを1〜20に設定してください。</small>}
@@ -156,7 +150,7 @@ export function BattleAnalysisBatchList({
                     <th scope="row">{SIDE_LABELS[row.side]}</th>
                     <td>{FINISH_LABELS[row.finish]}</td>
                     <td>{row.count}件</td>
-                    <td>{percentage(row["percent-of-all"])}</td>
+                    <td>{formatPercentValue(row["percent-of-all"])}</td>
                   </tr>
                 ))}
               </tbody>

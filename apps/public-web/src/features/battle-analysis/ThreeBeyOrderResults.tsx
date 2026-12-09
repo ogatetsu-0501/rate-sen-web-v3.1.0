@@ -1,3 +1,4 @@
+import { formatPercentValue } from "@shared/numberDisplay";
 import { useState } from "react";
 import type { BeyDefinition } from "@shared/types";
 import { readThreeBeyRowsPage } from "./threeBeyRowTransfer";
@@ -7,10 +8,6 @@ import type { useThreeBeyAnalysisWorker } from "./useThreeBeyAnalysisWorker";
 type ThreeBeyWorkerState = ReturnType<typeof useThreeBeyAnalysisWorker>;
 const INITIAL_RANKING_COUNT = 10;
 const ROWS_PER_PAGE = 100;
-
-function percentage(value: number): string {
-  return `${value.toFixed(1)}%`;
-}
 
 function formatOrder(order: readonly number[], offset: number): string {
   const labels = order.map((index) => String(index + offset + 1));
@@ -76,7 +73,7 @@ export function ThreeBeyOrderResults({
                   </th>
                   {Array.from({ length: 6 }, (_, index) => (
                     <td key={index}>
-                      {entry.probabilities ? percentage(entry.probabilities[index] * 100) : "—"}
+                      {entry.probabilities ? formatPercentValue(entry.probabilities[index] * 100) : "—"}
                     </td>
                   ))}
                   <td>{entry["sample-count"]}</td>
@@ -108,7 +105,7 @@ export function ThreeBeyOrderResults({
                 <div className="battle-analysis__prediction">
                   <div>
                     <small>双方ナッシュ均衡時の自分の勝率</small>
-                    <strong>{percentage(nashBasis.equilibrium["own-win-rate"])}</strong>
+                    <strong>{formatPercentValue(nashBasis.equilibrium["own-win-rate"])}</strong>
                   </div>
                   <div>
                     <small>ナッシュ均衡の搾取可能性（誤差）</small>
@@ -164,19 +161,19 @@ export function ThreeBeyOrderResults({
                         <th scope="row">自分：ナッシュ均衡／相手：完全ランダム</th>
                         <td>自分の均衡混合戦略</td>
                         <td>全{ownOrderCount}通りを均等抽選</td>
-                        <td>{percentage(strategyComparison["own-nash-vs-random"]["own-win-rate"])}</td>
+                        <td>{formatPercentValue(strategyComparison["own-nash-vs-random"]["own-win-rate"])}</td>
                       </tr>
                       <tr>
                         <th scope="row">自分：完全ランダム／相手：ナッシュ均衡</th>
                         <td>全{ownOrderCount}通りを均等抽選</td>
                         <td>相手の均衡混合戦略</td>
-                        <td>{percentage(strategyComparison["random-vs-opponent-nash"]["own-win-rate"])}</td>
+                        <td>{formatPercentValue(strategyComparison["random-vs-opponent-nash"]["own-win-rate"])}</td>
                       </tr>
                       <tr>
                         <th scope="row">自分：最適応答／相手：均衡上位{strategyComparison["own-best-response-vs-opponent-top"]["opponent-count"]}通り</th>
                         <td>{formatOrder(strategyComparison["own-best-response-vs-opponent-top"]["own-order"], 0)}</td>
                         <td>上位{strategyComparison["own-best-response-vs-opponent-top"]["opponent-count"]}通りを均衡確率の比率で選択</td>
-                        <td>{percentage(strategyComparison["own-best-response-vs-opponent-top"]["own-win-rate"])}</td>
+                        <td>{formatPercentValue(strategyComparison["own-best-response-vs-opponent-top"]["own-win-rate"])}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -199,7 +196,7 @@ export function ThreeBeyOrderResults({
                           <tr key={`own-${entry.order.join("-")}`}>
                             <th scope="row">自分</th>
                             <td>{formatOrder(entry.order, 0)}</td>
-                            <td>{percentage(entry.probability * 100)}</td>
+                            <td>{formatPercentValue(entry.probability * 100)}</td>
                           </tr>
                         ))}
                       {strategyComparison["opponent-nash-orders"]
@@ -208,7 +205,7 @@ export function ThreeBeyOrderResults({
                           <tr key={`opponent-${entry.order.join("-")}`}>
                             <th scope="row">相手</th>
                             <td>{formatOrder(entry.order, 3)}</td>
-                            <td>{percentage(entry.probability * 100)}</td>
+                            <td>{formatPercentValue(entry.probability * 100)}</td>
                           </tr>
                         ))}
                     </tbody>
@@ -244,9 +241,9 @@ export function ThreeBeyOrderResults({
                     <tr key={row["own-order"].join("-")}>
                       <td>{index + 1}</td>
                       <th scope="row">{formatOrder(row["own-order"], 0)}</th>
-                      <td>{percentage(row["average-win-rate"])}</td>
-                      <td>{percentage(row["worst-win-rate"])}</td>
-                      <td>{percentage(row["best-win-rate"])}</td>
+                      <td>{formatPercentValue(row["average-win-rate"])}</td>
+                      <td>{formatPercentValue(row["worst-win-rate"])}</td>
+                      <td>{formatPercentValue(row["best-win-rate"])}</td>
                       <td>{formatOrder(row["worst-opponent-order"], 3)}</td>
                       <td>{formatOrder(row["best-opponent-order"], 3)}</td>
                     </tr>
@@ -285,7 +282,7 @@ export function ThreeBeyOrderResults({
                           <td>{combinationPage * ROWS_PER_PAGE + index + 1}</td>
                           <td>{formatOrder(row["own-order"], 0)}</td>
                           <td>{formatOrder(row["opponent-order"], 3)}</td>
-                          <td>{percentage(row["own-win-rate"])}</td>
+                          <td>{formatPercentValue(row["own-win-rate"])}</td>
                         </tr>
                       ))}
                     </tbody>

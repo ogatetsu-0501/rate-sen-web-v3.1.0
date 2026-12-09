@@ -1,3 +1,4 @@
+import { formatPercentValue } from "@shared/numberDisplay";
 import { formatDateWithSlashes } from "@shared/date";
 import type {
   PublicStatisticsData,
@@ -21,10 +22,6 @@ const SAMPLE_OMITTED_MATCHUPS = new Set(["A:H", "B:G", "C:F", "D:E"]);
 
 function pairKey(left: string, right: string): string {
   return [left, right].sort().join(":");
-}
-
-function rate(value: number | null): string {
-  return value === null ? "—" : `${value.toFixed(1)}%`;
 }
 
 function competitionRanks(entries: DerivedRankingEntry[]) {
@@ -208,7 +205,7 @@ export function HomeFeaturePreview({
                 rows={adoptedParts.map((row) => ({
                   key: row.key,
                   name: row.name,
-                  value: rate(row.adoptionRate),
+                  value: formatPercentValue(row.adoptionRate),
                 }))}
               />
             </section>
@@ -218,7 +215,7 @@ export function HomeFeaturePreview({
                 rows={bladeBitWinRates.map((row) => ({
                   key: row.key,
                   name: row.name,
-                  value: rate(row["win-rate"]),
+                  value: formatPercentValue(row["win-rate"]),
                 }))}
               />
             </section>
