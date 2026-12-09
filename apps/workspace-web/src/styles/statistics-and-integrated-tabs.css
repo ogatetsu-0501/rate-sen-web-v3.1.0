@@ -52,4 +52,3 @@
 @media (max-width: 720px) {
   .workspace-nav--integrated { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media print { .workspace-submenu { display: none !important; } }

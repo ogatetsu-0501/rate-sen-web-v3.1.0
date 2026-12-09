@@ -1,10 +1,15 @@
 /* 元のカスケード順を維持します。@media print と @page の上書きがあるため、importの順序を入れ替えないでください。 */
 @import "./styles/workspace-base.css";
+@import "./styles/print/workspace-base.css";
 @import "./styles/tournaments-parts-and-beys.css";
 @import "./styles/players-and-notices.css";
 @import "./styles/league-setup-and-rating.css";
 @import "./styles/league-sheet-guides.css";
-@import "./styles/participant-roster-and-print-layout.css";
+@import "./styles/participant-roster.css";
+@import "./styles/print/participant-roster-and-league-layout.css";
 @import "./styles/tournament-brackets.css";
+@import "./styles/print/tournament-brackets.css";
 @import "./styles/export-tools.css";
+@import "./styles/print/export-tools.css";
 @import "./styles/statistics-and-integrated-tabs.css";
+@import "./styles/print/statistics-and-integrated-tabs.css";

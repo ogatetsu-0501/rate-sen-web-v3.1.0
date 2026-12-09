@@ -1,0 +1,93 @@
+@page { size: A4 landscape; margin: 6mm; }
+
+@media print {
+  :root { color: #000; background: #fff; }
+  body { background: #fff; }
+  .workspace-header,
+  .workspace-nav,
+  .workspace-footer,
+  .no-print,
+  .workspace-error,
+  .workspace-status,
+  .section-heading { display: none !important; }
+  .workspace-main { width: 100%; max-width: none; margin: 0; padding: 0; }
+  .workspace-section { display: block; }
+  .league-sheets { display: block; }
+  .league-sheet {
+    width: 285mm;
+    height: 198mm;
+    margin: 0;
+    overflow: hidden;
+    break-after: page;
+    page-break-after: always;
+    border: 0;
+    border-radius: 0;
+    background: #fff;
+    color: #000;
+  }
+  .league-sheet:last-child { break-after: auto; page-break-after: auto; }
+  .league-sheet__header {
+    height: 15mm;
+    padding: 0 0 2mm;
+    border-bottom: 0;
+    color: #000;
+  }
+  .league-sheet__header h3 { font-size: 12pt; }
+  .league-sheet__header p { color: #000; font-size: 8pt; }
+  .league-sheet__header > strong { color: #000; font-size: 11pt; }
+  .league-sheet__body {
+    /* 印刷時も対戦順は内容幅だけにして、総当たり表を最大限広げます。 */
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 3mm;
+    min-width: 0;
+    height: 183mm;
+  }
+  .league-sheet__table-wrap { overflow: hidden; padding: 0; }
+  .league-sheet__table { min-width: 0; height: 100%; color: #000; }
+  .league-sheet__table th,
+  .league-sheet__table td {
+    border: 0.35mm solid #000;
+    color: #000;
+    padding: 0.7mm;
+  }
+  .league-sheet__table thead th {
+    height: 13mm;
+    background: #fff;
+    font-size: 6.8pt;
+    line-height: 1.1;
+  }
+  .league-sheet__row-name { background: #fff; font-size: 7pt; line-height: 1.1; }
+  .league-sheet__summary-heading { writing-mode: vertical-rl; font-size: 6.3pt !important; }
+  .league-sheet__match-cell { height: auto; background: #fff; }
+  .league-sheet__order-number { top: 0.7mm; right: 0.8mm; color: #000; font-size: 6pt; }
+  .league-sheet__mark-space { height: 100%; min-height: 8mm; }
+  .league-sheet__score-space { bottom: 0.8mm; color: #000; font-size: 6.2pt; }
+  .league-sheet__match-cell--disabled { background: #e8e8e8; color: #000; }
+  .league-sheet__summary-cell { background: #fff; }
+  .league-sheet__schedule {
+    overflow: hidden;
+    border: 0.35mm solid #000;
+    padding: 2mm;
+    background: #fff;
+    color: #000;
+  }
+  .league-sheet__schedule-heading { margin-bottom: 1mm; }
+  .league-sheet__schedule-heading h4 { font-size: 9pt; }
+  .league-sheet__schedule-heading span { color: #000; font-size: 6.5pt; }
+  .league-sheet__schedule ol { gap: 0; }
+  .league-sheet__schedule li {
+    grid-template-columns: 3ch max-content max-content max-content;
+    gap: 0.7mm;
+    min-height: 6.4mm;
+    border-bottom: 0.2mm solid #999;
+    color: #000;
+    font-size: 6.5pt;
+    line-height: 1.1;
+  }
+  .league-sheet__schedule-order,
+  .league-sheet__schedule li b { color: #000; }
+  .league-sheet__schedule-player { white-space: nowrap; }
+  .league-sheet[data-player-count="8"] .league-sheet__table thead th,
+  .league-sheet[data-player-count="8"] .league-sheet__row-name { font-size: 6.2pt; }
+  .league-sheet[data-player-count="8"] .league-sheet__schedule li { min-height: 6mm; font-size: 6.1pt; }
+}

@@ -10,3 +10,7 @@
 画面用の操作がPDFに出ないこと、ページ数と用紙寸法、および基準PDFとの全ページのピクセル一致を確認する。CIには合成PDFのみを短期保存する。実際のプリンターで書き込めるか、ログイン後の画面全体、決勝表、他の帳票は別に確認する。
 
 ローカルでは環境変数を引き継がない作業ツリーで両方のworkspaceをビルドし、ChromeとPopplerの `pdfinfo`、`pdftotext`、`pdftoppm` を用意する。候補リポジトリの直下から `node scripts/print-smoke.mjs <基準のdist/workspace> <新規出力先>` を実行する。実データや本番設定は不要。
+
+## 管理画面のCSS配置
+
+画面と印刷で共用する基本ルールは `apps/workspace-web/src/styles/`、分離済みの印刷専用ルールは `styles/print/` に置く。両方が同じスタイルシートにあった場合は、`src/styles.css` で元の順序のまま読み込む。印刷CSSをまとめて末尾へ動かすと、`@page` の向きや余白、帳票の上書き順が変わるため注意する。参加者名簿のA4縦は `ExportView` が印刷時だけ指定する。
