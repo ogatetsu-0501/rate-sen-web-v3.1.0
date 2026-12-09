@@ -11,18 +11,10 @@ import type {
   PreliminaryGroupName,
   TournamentRecord,
 } from "@shared/types";
-import {
-  buildConfirmedPreliminaryRankings,
-  calculateGroupStandings,
-  derivePlacements,
-  nextPendingResultMatch,
-  sortMatchesForResultEntry,
-  tournamentFormatOf,
-  tournamentHasPreliminary,
-  unresolvedJankenGroups,
-  validateCompletedMatch,
-  validatePreliminaryResultsComplete,
-} from "@core/index";
+import { buildConfirmedPreliminaryRankings, calculateGroupStandings, unresolvedJankenGroups, validatePreliminaryResultsComplete } from "@core/standings";
+import { derivePlacements, tournamentFormatOf, tournamentHasPreliminary } from "@core/bracket";
+import { nextPendingResultMatch, sortMatchesForResultEntry } from "@core/schedule/resultEntry";
+import { validateCompletedMatch } from "@core/validation";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 

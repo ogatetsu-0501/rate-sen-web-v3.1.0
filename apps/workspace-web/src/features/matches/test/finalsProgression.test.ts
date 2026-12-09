@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { nextFinalsMatch } from "@core/index";
+import { nextFinalsMatch } from "@core/bracket";
 import { FINAL_ROUNDS } from "@shared/constants";
 import type { ScheduledMatch } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { ensureNextFinalMatch } from "../finalsProgression";
 
-vi.mock("@core/index", () => ({ nextFinalsMatch: vi.fn() }));
+vi.mock("@core/bracket", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@core/bracket")>(),
+  nextFinalsMatch: vi.fn(),
+}));
 
 const next = vi.mocked(nextFinalsMatch);
 const scheduled: ScheduledMatch = {

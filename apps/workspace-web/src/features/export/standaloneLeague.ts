@@ -1,6 +1,6 @@
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import type { TournamentRecord } from "@shared/types";
-import { buildPreliminarySchedule } from "@core/index";
+import { buildPreliminarySchedule } from "@core/league";
 import type {
   StandaloneLeagueConfig,
   StandaloneLeagueSheet,

@@ -1,4 +1,4 @@
-import { nextFinalsMatch } from "@core/index";
+import { nextFinalsMatch } from "@core/bracket";
 import { currentTimestamp } from "@shared/date";
 import type { MatchRecord, ScheduledMatch } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";

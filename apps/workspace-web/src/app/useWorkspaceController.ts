@@ -11,9 +11,7 @@ import type {
   TournamentRecord,
   WorkspaceAccess,
 } from "@shared/types";
-import {
-  buildPublicRatingStateData,
-} from "@core/index";
+import { buildPublicRatingStateData } from "@core/static-data";
 import { applyWorkspaceNoticeDraft, buildWorkspaceNotice, removeWorkspaceNotice } from "@workspace/features/notices/noticeDraftChanges";
 import type { NoticeDraftInput } from "@workspace/features/notices/types";
 import type { TournamentManagersUpdateInput, TournamentUpdateInput } from "@workspace/features/tournaments/types";

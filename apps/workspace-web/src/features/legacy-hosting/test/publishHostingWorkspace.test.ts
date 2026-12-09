@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { STATIC_DATA_PATHS } from "@shared/constants";
 import type { PartsData, PrivateDataKeyDocument, PublicStatisticsData, RatingStateDocument } from "@shared/types";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
-import { buildStaticDataFiles } from "@core/index";
+import { buildStaticDataFiles } from "@core/static-data";
 import { ensurePrivateDataKeyDocument } from "@workspace/lib/firebase";
 import { recalculateWorkspaceInWorker } from "@workspace/lib/workspaceWorkerClient";
 import { deployStaticDataToHosting } from "../hostingPublisher";
@@ -10,7 +10,10 @@ import { prepareTournamentStaticRepublishFiles } from "../tournamentStaticRepubl
 import { publishHostingWorkspace } from "../publishHostingWorkspace";
 
 // 実際の鍵取得・Worker計算・配備は行わず、分離した処理の接続を検証します。
-vi.mock("@core/index", () => ({ buildStaticDataFiles: vi.fn() }));
+vi.mock("@core/static-data", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@core/static-data")>(),
+  buildStaticDataFiles: vi.fn(),
+}));
 vi.mock("@workspace/lib/firebase", () => ({ ensurePrivateDataKeyDocument: vi.fn() }));
 vi.mock("@workspace/lib/workspaceWorkerClient", () => ({ recalculateWorkspaceInWorker: vi.fn() }));
 vi.mock("../hostingPublisher", () => ({ deployStaticDataToHosting: vi.fn() }));

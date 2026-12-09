@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { derivePlacements } from "@core/index";
+import { derivePlacements } from "@core/bracket";
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import type { MatchRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { ensureNextFinalMatch } from "../finalsProgression";
 import { applyWorkspaceMatchResult, finalizeWorkspacePreliminary, finalizeWorkspaceTournament } from "../workspaceMatchChanges";
 
-vi.mock("@core/index", () => ({ derivePlacements: vi.fn() }));
+vi.mock("@core/bracket", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@core/bracket")>(),
+  derivePlacements: vi.fn(),
+}));
 vi.mock("../finalsProgression", () => ({ ensureNextFinalMatch: vi.fn() }));
 
 const match: MatchRecord = {

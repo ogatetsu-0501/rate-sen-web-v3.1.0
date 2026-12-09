@@ -1,4 +1,4 @@
-import { derivePlacements } from "@core/index";
+import { derivePlacements } from "@core/bracket";
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import type { MatchRecord, TournamentRecord } from "@shared/types";
