@@ -1,6 +1,6 @@
 import { doc, getDocFromServer, runTransaction } from "firebase/firestore";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase/clients";
-import { draftCleanupDecision, parseMasterDraft, resolveDraftWrite, serializeDraft } from "./draftModel";
+import { draftCleanupDecision, masterDraftCollectionFor, parseMasterDraft, resolveDraftWrite, serializeDraft } from "./draftModel";
 import type { ActiveWorkspaceDraft, DraftCleanupInput, DraftCleanupResult, DraftCollection, DraftMetadata, MasterDraftCollection, MasterDraftDocument, MasterDraftInput, PublicationLockTransition, StoredMasterDraft } from "./types";
 
 const ROOT = "workspace-drafts";
@@ -48,13 +48,14 @@ export async function writeWorkspaceDraft<T extends DraftMetadata>(
 }
 
 export async function saveMasterDraft(input: MasterDraftInput): Promise<MasterDraftDocument> {
+  const collection = masterDraftCollectionFor(input.value);
   const next: MasterDraftDocument = {
     version: 1, "record-id": input.id, "base-revision": input.baseRevision,
     "draft-token": crypto.randomUUID(), "saved-at": new Date().toISOString(), payload: serializeDraft(input.value),
     ...(input.baseTargetKey ? { "base-target-key": input.baseTargetKey } : {}),
   };
-  return writeWorkspaceDraft(input.uid, input.collection, input.id, next,
-    value => parseMasterDraft(value, input.id, input.collection).document, input.expectedToken, input.isPublishing);
+  return writeWorkspaceDraft(input.uid, collection, input.id, next,
+    value => parseMasterDraft(value, input.id, collection).document, input.expectedToken, input.isPublishing);
 }
 
 /** 既存の一覧呼び出しも最大1件に統一します。 */

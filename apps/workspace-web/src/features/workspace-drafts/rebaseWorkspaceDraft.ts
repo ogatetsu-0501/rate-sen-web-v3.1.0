@@ -47,7 +47,7 @@ export async function rebaseWorkspaceDraft({
   } else {
     if (kind !== "player-drafts") assertCanManageGlobal();
     const { value } = parseMasterDraft(draft.document, id, kind);
-    saved = await saveMasterDraft({ uid: access.uid, collection: kind, id, value, baseRevision: revision,
+    saved = await saveMasterDraft({ uid: access.uid, id, value, baseRevision: revision,
       baseTargetKey: targetKey, expectedToken: draft.document["draft-token"] });
   }
   return { "draft-kind": kind, "target-id": id, document: saved };

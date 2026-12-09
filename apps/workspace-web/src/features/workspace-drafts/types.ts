@@ -22,7 +22,6 @@ export type MasterDraftValue =
   | { kind: "parts"; parts: PartsData };
 export interface MasterDraftInput {
   uid: string;
-  collection: MasterDraftCollection;
   id: string;
   baseRevision: number;
   baseTargetKey?: string;

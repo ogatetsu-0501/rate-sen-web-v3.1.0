@@ -96,7 +96,7 @@ export async function publishWorkspaceMaster({
           throw new Error("別端末で一時保存が更新されています。再読み込みしてください。");
         }
         const saved = await saveMasterDraft({
-          uid: uid, collection: kind, id, value: draft.value, baseRevision: revision,
+          uid: uid, id, value: draft.value, baseRevision: revision,
           baseTargetKey: draft.document["base-target-key"],
           expectedToken: draft.document["draft-token"], isPublishing: true,
         });

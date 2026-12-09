@@ -69,7 +69,7 @@ import { loadTournamentDraft, loadTournamentDrafts, saveTournamentDraft } from "
 import { publishWorkspaceMaster } from "@workspace/features/publish/publishWorkspaceMaster";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
 import { loadActiveWorkspaceDraft, deleteMatchingWorkspaceDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
-import { draftTargetKey, draftPlayerRecord, playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
+import { draftTargetKey, draftPlayerRecord, masterDraftCollectionFor, playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
 import type { ActiveWorkspaceDraft, MasterDraftCollection, MasterDraftValue, PublishedDraftBase, DraftCollection } from "@workspace/features/workspace-drafts/types";
 import type {
   TournamentBundle,
@@ -272,13 +272,14 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   }
 
   /** Cloudflare版の本人専用下書きへ保存し、確定マスターは変更しません。 */
-  async function persistMasterDraft(kind: MasterDraftCollection, id: string, value: MasterDraftValue) {
+  async function persistMasterDraft(id: string, value: MasterDraftValue) {
+    const kind = masterDraftCollectionFor(value);
     if (!isStaticWorkspace) throw new Error("Cloudflare版専用の一時保存です。");
     if (kind !== "player-drafts") assertCanManageGlobal();
     if (activeDraft && (activeDraft["draft-kind"] !== kind || activeDraft["target-id"] !== id)) throw new Error("別の一時保存を確定または破棄してください。");
     const key = `${kind}:${id}`;
     const saved = await saveMasterDraft({
-      uid: access.uid, collection: kind, id, value,
+      uid: access.uid, id, value,
       baseRevision: data["cloudflare-preview-revision"] ?? 0,
       baseTargetKey: await currentDraftTargetKey(kind, id, data["cloudflare-preview-revision"] ?? 0),
       expectedToken: masterDraftTokens[key],
@@ -346,7 +347,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       const updatedData = await recalculateWorkspaceInWorker({ ...data, players });
       if (isStaticWorkspace) {
         const committed = committedPlayers.find(item => item["management-id"] === player["management-id"]);
-        savedToken = await persistMasterDraft("player-drafts", player["management-id"], {
+        savedToken = await persistMasterDraft(player["management-id"], {
           kind: "player", "base-player-key": playerDraftBaseKey(committed), player: draftPlayerRecord(ownedPlayer),
         });
       }
@@ -375,7 +376,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       });
       if (isStaticWorkspace) {
         const committed = committedPlayers.find(item => item["management-id"] === playerId);
-        await persistMasterDraft("player-drafts", playerId, {
+        await persistMasterDraft(playerId, {
           kind: "player", "base-player-key": playerDraftBaseKey(committed), player: null,
         });
       }
@@ -665,7 +666,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     let savedToken = "";
     await runBusy(async () => {
       const updated = { ...nextPartsData, "updated-at": currentTimestamp() };
-      savedToken = await persistMasterDraft("parts-drafts", "master", { kind: "parts", parts: updated });
+      savedToken = await persistMasterDraft("master", { kind: "parts", parts: updated });
       setPartsData(savePartsDraft(updated, updated["updated-at"]));
       setPartsDirty(true);
     }, "パーツ情報をFirestoreへ一時保存しました。公開は行っていません。");
@@ -681,7 +682,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     if (isStaticWorkspace) {
       let savedToken = "";
       await runBusy(async () => {
-        savedToken = await persistMasterDraft("notice-drafts", notice["notice-id"], { kind: "notice", notice });
+        savedToken = await persistMasterDraft(notice["notice-id"], { kind: "notice", notice });
         applyLocal();
       }, "お知らせをFirestoreへ一時保存しました。公開は行っていません。");
       if (shouldPublish && !!savedToken) await handlePublishMasterDraft(savedToken);
@@ -698,7 +699,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }));
     if (isStaticWorkspace) {
       await runBusy(async () => {
-        await persistMasterDraft("notice-drafts", noticeId, { kind: "notice", notice: null });
+        await persistMasterDraft(noticeId, { kind: "notice", notice: null });
         applyLocal();
       }, "お知らせの削除予定をFirestoreへ一時保存しました。");
     } else {
