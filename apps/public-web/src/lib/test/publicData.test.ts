@@ -8,6 +8,7 @@ import {
   refreshPublicData,
   retryPublicStatistics,
 } from "@public/lib/publicData";
+import { makePublicDocumentFixtures } from "./fixtures/publicDocuments";
 
 const CACHE_KEY = "rate-sen-static-public-data-v6";
 
@@ -253,13 +254,16 @@ describe("Cloudflare大会別JSON", () => {
   });
 });
 
-const validPublicDocuments: Record<string, object> = {
-  "/data/players.json": { version: 1, "generated-at": "", players: [] },
-  "/data/rating-state.json": { version: 1, "last-tournament-id": "", "updated-at": "", players: {} },
-  "/data/parts.json": { version: 1, "updated-at": "", categories: [], parts: [] },
-  "/data/tournaments/index.json": { version: 1, "generated-at": "", tournaments: [] },
-  "/data/notices.json": { version: 1, "generated-at": "", notices: [] },
-};
+const validPublicDocuments = makePublicDocumentFixtures();
+
+it("公開JSONの合成原本はシナリオごとに独立し、統計を暗黙に配信しない", () => {
+  const one = makePublicDocumentFixtures("fixture-one");
+  const two = makePublicDocumentFixtures();
+  one["/data/players.json"].players.push({ "player-id": "fixture-player", "public-name": "合成選手", "is-active": true });
+  expect(one["/data/players.json"]["generated-at"]).toBe("fixture-one");
+  expect(two["/data/players.json"]).toEqual({ version: 1, "generated-at": "", players: [] });
+  expect(two["/data/statistics.json"]).toBeUndefined();
+});
 
 function publicDocumentFixture(path: string, overrides: Record<string, object> = {}) {
   const body = overrides[path] ?? validPublicDocuments[path];

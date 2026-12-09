@@ -1,15 +1,8 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { readPublicDataCache } from "../../lib/publicData";
+import { makePublicDocumentFixtures } from "../../lib/test/fixtures/publicDocuments";
 import { usePublicPageData } from "../usePublicPageData";
-
-const baseDocuments: Record<string, object> = {
-  "/data/players.json": { version: 1, "generated-at": "fixture-refresh", players: [] },
-  "/data/rating-state.json": { version: 1, "last-tournament-id": "", "updated-at": "", players: {} },
-  "/data/parts.json": { version: 1, "updated-at": "", categories: [], parts: [] },
-  "/data/tournaments/index.json": { version: 1, "generated-at": "", tournaments: [] },
-  "/data/notices.json": { version: 1, "generated-at": "", notices: [] },
-};
 
 afterEach(() => {
   cleanup();
@@ -23,7 +16,7 @@ it("期限切れの自動取得と手動更新は通信を共有し、失敗時�
   let respond!: (response: Response) => void;
   const delayed = new Promise<Response>((resolve) => { respond = resolve; });
   let delayPlayers = false;
-  const documents = { ...baseDocuments };
+  const documents = makePublicDocumentFixtures("fixture-refresh");
   const fetchMock = vi.fn(async (path: string) => {
     if (delayPlayers && path === "/data/players.json") return delayed;
     const body = documents[path];

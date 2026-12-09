@@ -1,19 +1,18 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as notices from "@shared/notices";
 import App from "../../App";
+import { makePublicDocumentFixtures } from "../../lib/test/fixtures/publicDocuments";
 
 vi.mock("@public/lib/firebase", () => ({
   observePublicUser: () => () => {},
 }));
 
-const fixtures: Record<string, object> = {
-  "/data/players.json": { version: 1, "generated-at": "", players: [] },
-  "/data/rating-state.json": { version: 1, "last-tournament-id": "", "updated-at": "", players: {} },
-  "/data/parts.json": { version: 1, "updated-at": "", categories: [], parts: [] },
-  "/data/tournaments/index.json": { version: 1, "generated-at": "", tournaments: [] },
-  "/data/notices.json": { version: 1, "generated-at": "", notices: [] },
-};
+let fixtures: ReturnType<typeof makePublicDocumentFixtures>;
+
+beforeEach(() => {
+  fixtures = makePublicDocumentFixtures();
+});
 
 const whenResponse = () => {
   let finish!: (value: Response) => void;
