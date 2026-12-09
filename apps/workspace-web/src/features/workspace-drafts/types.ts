@@ -45,6 +45,9 @@ export interface DraftCleanupInput {
 }
 export type DraftCleanupResult = "deleted" | "missing" | "changed";
 
+/** 確定には申請IDが必要ですが、解除には渡しません。 */
+export type PublicationLockTransition = [action: "commit", proposalId: string] | [action: "release"];
+
 /** 管理者ごとに唯一の編集中レコードです。 */
 export interface ActiveWorkspaceDraft {
   "draft-kind": DraftCollection;

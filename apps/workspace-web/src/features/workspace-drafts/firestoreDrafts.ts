@@ -1,7 +1,7 @@
 import { doc, getDocFromServer, runTransaction } from "firebase/firestore";
 import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase/clients";
 import { draftCleanupDecision, parseMasterDraft, resolveDraftWrite, serializeDraft } from "./draftModel";
-import type { ActiveWorkspaceDraft, DraftCleanupInput, DraftCleanupResult, DraftCollection, DraftMetadata, MasterDraftCollection, MasterDraftDocument, MasterDraftInput, StoredMasterDraft } from "./types";
+import type { ActiveWorkspaceDraft, DraftCleanupInput, DraftCleanupResult, DraftCollection, DraftMetadata, MasterDraftCollection, MasterDraftDocument, MasterDraftInput, PublicationLockTransition, StoredMasterDraft } from "./types";
 
 const ROOT = "workspace-drafts";
 
@@ -87,7 +87,7 @@ export async function deleteMatchingWorkspaceDraft(input: DraftCleanupInput): Pr
 }
 
 /** 確定送信前のロックだけを変更します。再取得されたロックには触れません。 */
-export async function transitionPublicationLock(input: DraftCleanupInput, action: "commit" | "release", proposalId?: string): Promise<boolean> {
+export async function transitionPublicationLock(input: DraftCleanupInput, ...[action, proposalId]: PublicationLockTransition): Promise<boolean> {
   const reference = activeDraftReference(input.uid);
   return runTransaction(reference.firestore, async transaction => {
     const current = await transaction.get(reference);
