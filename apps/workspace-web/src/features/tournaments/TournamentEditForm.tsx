@@ -67,6 +67,14 @@ export function TournamentEditForm({
     setEditPlacements,
     selectEditTournament,
   } = draft;
+  const playerNameById = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const player of players) {
+      const id = player["management-id"];
+      if (!names.has(id)) names.set(id, player["player-name"]);
+    }
+    return names;
+  }, [players]);
   const editHasPreliminary = editTournamentFormat !== "tournament-only";
   const editHasFinalTournament = editTournamentFormat !== "league-only";
   const editDefaultFinalsCounts = defaultFinalsAdvanceCounts(
@@ -238,7 +246,7 @@ export function TournamentEditForm({
             <ol>
               {editTournamentSeedPlayerIds.map((playerId, index) => (
                 <li key={playerId}>
-                  {index + 1}位シード｜{players.find((player) => player["management-id"] === playerId)?.["player-name"] ?? playerId}
+                  {index + 1}位シード｜{playerNameById.get(playerId) ?? playerId}
                 </li>
               ))}
             </ol>
@@ -262,7 +270,7 @@ export function TournamentEditForm({
                 <option value="">未設定</option>
                 {editParticipantIds.map((playerId) => (
                   <option value={playerId} key={playerId}>
-                    {players.find((player) => player["management-id"] === playerId)?.["player-name"] ?? playerId}
+                    {playerNameById.get(playerId) ?? playerId}
                   </option>
                 ))}
               </select>
