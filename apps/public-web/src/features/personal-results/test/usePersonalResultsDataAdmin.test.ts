@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { User } from "firebase/auth";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlayerRecord, PublicTournamentIndexEntry } from "@shared/types";
+import type { LoadedPersonalData } from "../types";
 
 const mocks = vi.hoisted(() => ({
   loadPersonalAccount: vi.fn(),
@@ -44,6 +45,16 @@ function player(id: string, name: string, firebaseUid = ""): PlayerRecord {
   };
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((complete, fail) => {
+    resolve = complete;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
 describe("usePersonalResultsData player scope", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -72,6 +83,52 @@ describe("usePersonalResultsData player scope", () => {
 
     act(() => result.current.setSelectedPlayerId("002"));
     await waitFor(() => expect(result.current.personalData?.playerId).toBe("002"));
+  });
+
+  it("選択を切り替えた後は、前の選手の遅い成功で戦績を上書きしない", async () => {
+    const previous = deferred<LoadedPersonalData>();
+    const current = deferred<LoadedPersonalData>();
+    mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
+    mocks.loadAllPlayersForAdmin.mockResolvedValue([player("001", "A"), player("002", "B")]);
+    mocks.loadPersonalTournamentData.mockImplementation((_index, playerId: string) =>
+      playerId === "001" ? previous.promise : current.promise);
+
+    const { result } = renderHook(() => usePersonalResultsData(user, tournaments));
+    await waitFor(() => expect(mocks.loadPersonalTournamentData.mock.calls.map(([, id]) => id)).toEqual(["001"]));
+    act(() => result.current.setSelectedPlayerId("002"));
+    await waitFor(() => expect(mocks.loadPersonalTournamentData.mock.calls.map(([, id]) => id)).toEqual(["001", "002"]));
+    await act(async () => { current.resolve({ playerId: "002", tournaments: [] }); });
+    expect(result.current.personalData?.playerId).toBe("002");
+    expect(result.current.isLoading).toBe(false);
+
+    await act(async () => { previous.resolve({ playerId: "001", tournaments: [] }); });
+    expect(result.current.selectedPlayerId).toBe("002");
+    expect(result.current.personalData?.playerId).toBe("002");
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.loadError).toBe("");
+  });
+
+  it("前の選手の通信失敗は、新しい選手の読み込みを終わらせない", async () => {
+    const previous = deferred<LoadedPersonalData>();
+    const current = deferred<LoadedPersonalData>();
+    mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
+    mocks.loadAllPlayersForAdmin.mockResolvedValue([player("001", "A"), player("002", "B")]);
+    mocks.loadPersonalTournamentData.mockImplementation((_index, playerId: string) =>
+      playerId === "001" ? previous.promise : current.promise);
+
+    const { result } = renderHook(() => usePersonalResultsData(user, tournaments));
+    await waitFor(() => expect(mocks.loadPersonalTournamentData.mock.calls.map(([, id]) => id)).toEqual(["001"]));
+    act(() => result.current.setSelectedPlayerId("002"));
+    await waitFor(() => expect(mocks.loadPersonalTournamentData.mock.calls.map(([, id]) => id)).toEqual(["001", "002"]));
+    await act(async () => { previous.reject(new Error("前の選手の合成通信エラー")); });
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.loadError).toBe("");
+    expect(result.current.personalData).toBeNull();
+
+    await act(async () => { current.resolve({ playerId: "002", tournaments: [] }); });
+    expect(result.current.personalData?.playerId).toBe("002");
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.loadError).toBe("");
   });
 
   it("公開版が切り替わった後の通信失敗は、古い読込状態を残さずに表示する", async () => {
