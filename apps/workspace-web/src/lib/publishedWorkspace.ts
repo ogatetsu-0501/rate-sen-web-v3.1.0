@@ -1,7 +1,7 @@
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
 import { isPublicTournamentIndexEntry } from "@shared/publishedTournamentIndexValidation";
 import { hasPublicTournamentAsset, hasTournamentDetailContainers, parseMonthlyTournamentData } from "@shared/publishedTournamentAssetValidation";
-import { fetchPublishedDataResponse } from "@shared/publishedDataFetch";
+import { fetchPublishedDataResponse, fetchRequiredPublishedJson } from "@shared/publishedDataFetch";
 import { decryptJson } from "@shared/crypto";
 import { parsePublishedRatingState } from "@workspace/features/rating/parsePublishedRatingState";
 import { loadStaticEditableTournaments, loadStaticPublicationStatus } from "@workspace/features/publish/staticPublicationClient";
@@ -18,12 +18,8 @@ import type { InitialPublishedWorkspaceResult, TournamentBundle, WorkspaceData }
 import { readPrivateTournamentEntry, readPrivateTournamentMonth } from "@shared/privateTournamentValidation";
 import { assertPublishedTournamentMetadata } from "./publishedTournamentMetadata";
 
-async function fetchJson<T>(path: string): Promise<T> {
-  const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, path);
-  if (!response.ok) {
-    throw new Error(`公開済みデータを取得できませんでした (${response.status})。`);
-  }
-  return response.json() as Promise<T>;
+function fetchJson(path: string): Promise<unknown> {
+  return fetchRequiredPublishedJson(import.meta.env.VITE_DATA_SITE_BASE_URL, path, "公開済みデータ");
 }
 
 
@@ -44,7 +40,7 @@ async function fetchOptionalJson<T>(path: string): Promise<T | null> {
 
 /** 選手画面の確認用に、公開中のrating-state.jsonだけをキャッシュ無しで取得します。 */
 export async function loadPublishedRatingState(): Promise<RatingStateDocument> {
-  return parsePublishedRatingState(await fetchJson<unknown>("/data/rating-state.json"));
+  return parsePublishedRatingState(await fetchJson("/data/rating-state.json"));
 }
 
 function reconstructBundle(
@@ -187,7 +183,7 @@ async function reconstructPublishedData(
         throw new Error(`大会 ${tournamentId} の公開パスが不正です。`);
       }
 
-      const asset = await fetchJson<unknown>(expectedPath);
+      const asset = await fetchJson(expectedPath);
       if (!hasPublicTournamentAsset(asset, index)) {
         throw new Error(`大会 ${tournamentId} の公開データに不整合があります。`);
       }
@@ -224,7 +220,7 @@ async function reconstructPublishedData(
 
   const months = [...new Set(indexData.tournaments.map((tournament) => tournament.month))];
   const monthlyFiles = await Promise.all(
-    months.map(async (month) => parseMonthlyTournamentData(await fetchJson<unknown>(`/data/tournaments/${month}.json`), month)),
+    months.map(async (month) => parseMonthlyTournamentData(await fetchJson(`/data/tournaments/${month}.json`), month)),
   );
   const monthlyByMonth = new Map(monthlyFiles.map((data) => [data.month, data]));
   const privateByMonth = new Map<string, Record<string, unknown>>();

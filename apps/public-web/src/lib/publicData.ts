@@ -1,7 +1,7 @@
 import { isPublishedParts } from "@shared/publishedPartsValidation";
 import { hasPublicTournamentAsset, hasTournamentDetailContainers, parseMonthlyTournamentData } from "@shared/publishedTournamentAssetValidation";
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
-import { fetchPublishedDataResponse } from "@shared/publishedDataFetch";
+import { fetchPublishedDataResponse, fetchRequiredPublishedJson } from "@shared/publishedDataFetch";
 import type {
   MonthlyTournamentData, MonthlyTournamentEntry, PublicStatisticsData, PublicTournamentAssetV2,
   PublicTournamentIndexData, PublicTournamentIndexEntry,
@@ -41,17 +41,13 @@ function cacheTtlMs(): number {
     : DEFAULT_CACHE_TTL_MS;
 }
 
-async function fetchJson<T>(path: string): Promise<T> {
-  const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, path);
-  if (!response.ok) {
-    throw new Error(`公開データを取得できませんでした (${response.status})。`);
-  }
-  return response.json() as Promise<T>;
+function fetchJson(path: string): Promise<unknown> {
+  return fetchRequiredPublishedJson(import.meta.env.VITE_DATA_SITE_BASE_URL, path, "公開データ");
 }
 
 
 function fetchPublicDocument<T>(path: string, label: string, isValid: (value: unknown) => value is T): Promise<T> {
-  return fetchJson<unknown>(path).then(value => {
+  return fetchJson(path).then(value => {
     if (!isValid(value)) throw new Error(`${label}の形式を確認できませんでした。`);
     return value;
   });
@@ -126,7 +122,7 @@ export function loadMonthlyTournamentData(month: string): Promise<MonthlyTournam
   if (existing) {
     return existing;
   }
-  const request = fetchJson<unknown>(
+  const request = fetchJson(
     `/data/tournaments/${encodeURIComponent(month)}.json`,
   ).then(data => parseMonthlyTournamentData(data, month)).catch((error: unknown) => {
     if (monthlyCache.get(month) === request) monthlyCache.delete(month);
@@ -154,7 +150,7 @@ export function loadTournamentAssetV2(index: PublicTournamentIndexEntry): Promis
   if (cached) {
     return cached;
   }
-  const request = fetchJson<unknown>(path).then((asset) => {
+  const request = fetchJson(path).then((asset) => {
     if (!hasPublicTournamentAsset(asset, index)) {
       throw new Error("公開大会JSONと一覧の内容が一致しません。");
     }
@@ -197,7 +193,7 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
     fetchPublicDocument("/data/players.json", "公開選手一覧", isPublicPlayersData),
     fetchPublicDocument("/data/rating-state.json", "公開レート", isPublishedRatingState),
     fetchPublicDocument("/data/parts.json", "公開パーツ一覧", isPublishedParts),
-    fetchJson<unknown>("/data/tournaments/index.json").then(parsePublicTournamentIndex),
+    fetchJson("/data/tournaments/index.json").then(parsePublicTournamentIndex),
     fetchPublicDocument("/data/notices.json", "公開お知らせ", isPublishedNotices),
     statisticsRetryRequest ?? loadPublishedStatistics().catch(() => undefined),
   ]);
