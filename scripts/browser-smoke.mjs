@@ -397,6 +397,46 @@ async function verifyRankingDetailRecovery({ evaluate, send }, jsonRequests) {
   assert.equal(jsonRequests.get(rankingDetailPath), 2, "The next refresh must make one detail request.");
 }
 
+async function verifyWorkspaceFormLabelLayouts({ evaluate }) {
+  const layouts = await evaluate(`(() => {
+    const makeLabel = (className, type) => {
+      const label = document.createElement("label");
+      label.className = className;
+      const field = document.createElement("input");
+      field.type = type;
+      label.append(field, " Fixture");
+      return label;
+    };
+    const editor = document.createElement("section");
+    editor.className = "editor-card";
+    const labels = [
+      makeLabel("", "text"),
+      makeLabel("check-field", "checkbox"),
+      makeLabel("participant-option", "checkbox"),
+      makeLabel("tournament-setting-option", "checkbox"),
+      makeLabel("inline-check", "checkbox"),
+    ];
+    const table = document.createElement("table");
+    table.className = "parts-table";
+    table.insertRow().insertCell().append(labels[4]);
+    editor.append(...labels.slice(0, 4), table);
+    document.body.append(editor);
+    try {
+      return labels.map(label => [getComputedStyle(label).display,
+        label.firstElementChild.type === "checkbox" ? getComputedStyle(label.firstElementChild).width : null]);
+    } finally {
+      editor.remove();
+    }
+  })()`);
+  assert.deepEqual(layouts, [
+    ["grid", null],
+    ["flex", "18px"],
+    ["flex", "18px"],
+    ["flex", "18px"],
+    ["inline-flex", "18px"],
+  ], "Ordinary editor labels must stay stacked, and checkbox labels must stay horizontal.");
+}
+
 async function verifyHomePreviewColors({ evaluate }) {
   const colors = await evaluate(`(() => {
     const disabled = document.querySelector(".home-round-robin-preview td.home-round-robin-preview__disabled");
@@ -549,14 +589,18 @@ try {
     verify: async (browser) => {
       await verifyWorkspaceCanvas(browser, ".gate-shell");
       await verifyLoginKeyboard(browser);
+      await verifyWorkspaceFormLabelLayouts(browser);
     },
   });
   assert.ok(signIn.includes('name="username"'), "The configured workspace entry must render a signed-out login.");
   assert.ok(!signIn.includes('class="workspace-shell"'), "The editing shell must not appear while signed out.");
   await readBrowserDom(workspace.origin + entry, 'name="username"', {
-    viewport: mobileViewport, verify: verifyMobileViewport,
+    viewport: mobileViewport, verify: async (browser) => {
+      await verifyMobileViewport(browser);
+      await verifyWorkspaceFormLabelLayouts(browser);
+    },
   });
-  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields, Tab order, mobile refresh, league guide scroll and desktop layout, team builder keyboard controls, and mobile statistics retry/rendering/navigation, ranking detail failure recovery, and news browser history without extra public data requests.");
+  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, editor checkbox layouts, labeled login fields, Tab order, mobile refresh, league guide scroll and desktop layout, team builder keyboard controls, and mobile statistics retry/rendering/navigation, ranking detail failure recovery, and news browser history without extra public data requests.");
 } finally {
   await Promise.all(sites.map(server => new Promise(resolveClose => server.close(resolveClose))));
 }

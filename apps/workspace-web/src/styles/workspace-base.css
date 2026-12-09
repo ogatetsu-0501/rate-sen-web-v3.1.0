@@ -39,6 +39,8 @@ button { touch-action: manipulation; }
 .gate-card label,
 .editor-card label,
 .wide-select { display: grid; gap: 7px; color: #bdc6d4; font-size: 0.88rem; }
+/* 汎用ラベルの段組みは通常の入力欄用。チェック欄は横並びにする。 */
+label:is(.check-field, .participant-option, .tournament-setting-option) { display: flex; }
 .gate-card input,
 .editor-card input,
 .editor-card select,
@@ -161,7 +163,7 @@ button { touch-action: manipulation; }
 .editor-card { display: grid; gap: 16px; padding: 18px; }
 .editor-card h3 { margin: 0; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
-.check-field { display: flex !important; align-items: center; gap: 10px; color: #c6cfda; }
+.check-field { align-items: center; gap: 10px; color: #c6cfda; }
 .check-field input { width: 18px; height: 18px; }
 .secondary-action {
   min-height: 42px;
@@ -197,11 +199,10 @@ button { touch-action: manipulation; }
 .participant-fieldset { border: 1px solid #303744; border-radius: 12px; padding: 12px; }
 .participant-fieldset legend { padding: 0 6px; color: #cbd3df; }
 .participant-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 330px; overflow: auto; }
-.participant-option { display: flex !important; align-items: center; gap: 8px; padding: 9px; border-radius: 8px; background: #10141a; }
+.participant-option { align-items: center; gap: 8px; padding: 9px; border-radius: 8px; background: #10141a; }
 .participant-option input { width: 18px; height: 18px; }
 
 .tournament-setting-option {
-  display: flex !important;
   align-items: center;
   gap: 9px;
   width: fit-content;

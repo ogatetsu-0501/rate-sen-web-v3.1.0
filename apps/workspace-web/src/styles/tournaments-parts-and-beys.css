@@ -126,8 +126,8 @@
   min-width: 190px;
 }
 
+label.inline-check { display: inline-flex; }
 .inline-check {
-  display: inline-flex !important;
   grid-template-columns: none;
   align-items: center;
   gap: 7px;
