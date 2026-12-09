@@ -3,7 +3,6 @@ import type {
   MonthlyTournamentEntry,
   PublicTournamentAssetV2,
   PublicTournamentIndexEntry,
-  NoticesData,
   PartsData,
   PublicPlayersData,
   PublicStatisticsData,
@@ -11,6 +10,7 @@ import type {
   RatingStateDocument,
 } from "@shared/types";
 
+import { isPublishedNotices } from "@shared/publishedNoticesValidation";
 import type { PublicDataBundle } from "./publicDataTypes";
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -105,13 +105,6 @@ export function isPublishedParts(value: unknown): value is PartsData {
       && typeof part["part-id"] === "string" && typeof part["type-id"] === "string"
       && typeof part["part-name-id"] === "string" && typeof part.name === "string"
       && typeof part.enabled === "boolean");
-}
-
-export function isPublishedNotices(value: unknown): value is NoticesData {
-  return isRecord(value) && hasDocumentHeader(value, "generated-at")
-    && Array.isArray(value.notices) && value.notices.every(notice => isRecord(notice)
-      && ["notice-id", "published-on", "title", "url", "created-at", "updated-at"]
-        .every(key => typeof notice[key] === "string"));
 }
 
 function hasEncryptedPayload(value: unknown): boolean {

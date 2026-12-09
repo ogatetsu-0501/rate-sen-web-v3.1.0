@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | 公開JSON → 公開画面 | HTTP成功だけでは形式を保証しない。主要文書の構造を先に検証し、個別大会は一覧と対象・日付を照合。壊れた必須文書を確定データとして保存しない。任意の統計が使えない場合は統計だけを空にする | [publicData.ts](../apps/public-web/src/lib/publicData.ts)、[合成テスト](../apps/public-web/src/lib/test/publicData.test.ts) |
 | 公開レートJSON → 管理画面 | 単独読込・初期読込のどちらも、版と選手ごとのレート・RD・ボラティリティを検証してから適用。最終参加日のない旧データと、両ファイルが未公開の初期状態は維持する | [レートJSONの検証](../apps/workspace-web/src/features/rating/parsePublishedRatingState.ts)、[管理側の合成テスト](../apps/workspace-web/src/lib/test/publishedWorkspace.test.ts) |
+| お知らせJSON → 公開・管理画面 | 同じ検証関数で版・生成時刻と一覧の各項目を照合する。管理側は404だけを未公開のお知らせとして扱う | [共通の検証](../packages/shared/src/publishedNoticesValidation.ts) |
 | 端末キャッシュ → 公開画面 | 保存時刻と主要な配列・レコードを確認し、壊れた保存値は無視する。端末値はログインや公開リビジョンの根拠にしない | [公開データのキャッシュ](../apps/public-web/src/lib/publicData.ts) |
 | 管理画面 → Firestore | UIでの操作可否に加え、RulesのUID・権限と下書きの対象・版・トークンを照合。別端末で更新したものの上書きや破棄を前提にしない | [Rules](../firestore.rules)、[下書きのトランザクション](../apps/workspace-web/src/features/workspace-drafts/firestoreDrafts.ts) |
 | 管理・本人API → Worker | 認証済みトークンの本人性と、操作対象に対する権限は別に確認。エンドポイントごとに入力形式とサイズ、公開版／固定申請を検証する。画面のロールや申請IDだけを認可に使わない | [Worker入口](../cloudflare-data/static-worker.mjs)、[共通HTTP処理](../cloudflare-data/routes/worker-http.mjs) |

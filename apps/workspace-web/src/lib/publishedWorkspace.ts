@@ -1,3 +1,4 @@
+import { isPublishedNotices } from "@shared/publishedNoticesValidation";
 import { fetchPublishedDataResponse } from "@shared/publishedDataFetch";
 import { decryptJson } from "@shared/crypto";
 import { parsePublishedRatingState } from "@workspace/features/rating/parsePublishedRatingState";
@@ -129,7 +130,7 @@ async function readPublishedHeaders(): Promise<{
   const [index, ratingState, notices] = await Promise.all([
     fetchOptionalJson<PublicTournamentIndexData>("/data/tournaments/index.json"),
     fetchOptionalJson<unknown>("/data/rating-state.json"),
-    fetchOptionalJson<NoticesData>("/data/notices.json"),
+    fetchOptionalJson<unknown>("/data/notices.json"),
   ]);
 
   if (!index && !ratingState) {
@@ -152,7 +153,7 @@ async function readPublishedHeaders(): Promise<{
     throw new Error("公開済みの大会一覧の形式が不正です。");
   }
   const parsedRatings = parsePublishedRatingState(ratingState);
-  if (notices && !Array.isArray(notices.notices)) {
+  if (notices !== null && !isPublishedNotices(notices)) {
     throw new Error("お知らせデータの形式が不正です。");
   }
   return { index, ratingState: parsedRatings, notices };

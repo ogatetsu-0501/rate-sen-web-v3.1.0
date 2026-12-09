@@ -216,6 +216,58 @@ describe("公開済み大会の完全復元", () => {
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/2026-11.json"))).toBe(false);
   });
 
+  it("404のお知らせは任意で、正常なお知らせはそのまま取り込む", async () => {
+    const documents = {
+      "/data/tournaments/index.json": { ...index, tournaments: [] },
+      "/data/rating-state.json": ratings,
+    };
+    const getKeys = vi.fn(async () => keyDocument);
+    stubPublishedFiles(documents);
+    await expect(loadInitialPublishedWorkspaceData(getKeys)).resolves.toMatchObject({
+      state: "ready", data: { notices: [] },
+    });
+    const notice = {
+      "notice-id": "fixture-notice", "published-on": "2026-11-11", title: "合成お知らせ",
+      url: "", "created-at": "", "updated-at": "",
+    };
+    stubPublishedFiles({ ...documents, "/data/notices.json": { version: 1, "generated-at": "", notices: [notice] } });
+    await expect(loadInitialPublishedWorkspaceData(getKeys)).resolves.toMatchObject({
+      state: "ready", data: { notices: [notice] },
+    });
+    expect(getKeys).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { version: 1, "generated-at": "", notices: [null] },
+    { version: 1, "generated-at": "", notices: [{ "notice-id": "fixture", title: 1 }] },
+    { version: 1, notices: [] },
+    { version: 1.5, "generated-at": "", notices: [] },
+  ])("破損したお知らせJSONを空の一覧として扱わず、復元前に停止する (%#)", async (notices) => {
+    stubPublishedFiles({
+      "/data/tournaments/index.json": index,
+      "/data/rating-state.json": ratings,
+      "/data/notices.json": notices,
+    });
+    const getKeys = vi.fn(async () => keyDocument);
+    await expect(loadInitialPublishedWorkspaceData(getKeys)).rejects.toThrow("お知らせデータの形式が不正");
+    expect(getKeys).not.toHaveBeenCalled();
+  });
+
+  it("お知らせだけのHTTP失敗は404扱いにしない", async () => {
+    const fetchMock = stubPublishedFiles({
+      "/data/tournaments/index.json": { ...index, tournaments: [] },
+      "/data/rating-state.json": ratings,
+    });
+    const initialFetch = fetchMock.getMockImplementation();
+    if (!initialFetch) throw new Error("合成応答が設定されていません。");
+    fetchMock.mockImplementation(async input => String(input).endsWith("/data/notices.json")
+      ? { ok: false, status: 503, json: async () => { throw new Error("unexpected response read"); } }
+      : initialFetch(input));
+    const getKeys = vi.fn(async () => keyDocument);
+    await expect(loadInitialPublishedWorkspaceData(getKeys)).rejects.toThrow("503");
+    expect(getKeys).not.toHaveBeenCalled();
+  });
+
   it("一覧とレートの片方だけが欠けていれば、初期状態として扱わない", async () => {
     stubPublishedFiles({ "/data/rating-state.json": ratings });
     await expect(loadInitialPublishedWorkspaceData(async () => keyDocument))
