@@ -26,6 +26,14 @@ describe("大会管理者の割り当て", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it("担当変更の操作が提供されない画面では管理者一覧を読まない", async () => {
+    const setError = vi.fn();
+    const { result } = renderHook(() => useTournamentManagers(true, undefined, setError));
+    await act(async () => { await result.current.saveManagers("t1"); });
+    expect(list).not.toHaveBeenCalled();
+    expect(setError).not.toHaveBeenCalled();
+  });
+
   it("所有者の兼任を除いて、有効な管理者の割り当てを保存する", async () => {
     const save = vi.fn(async () => {});
     const setError = vi.fn();
@@ -40,6 +48,25 @@ describe("大会管理者の割り当て", () => {
     await act(async () => { await result.current.saveManagers("t1"); });
     expect(save).toHaveBeenCalledWith({
       "tournament-id": "t1", "owner-uid": "owner", "manager-uids": ["helper"],
+    });
+  });
+
+  it("保存関数が画面更新で新しくなっても、管理者一覧を取り直さず最新の関数で保存する", async () => {
+    const initialSave = vi.fn(async () => {});
+    const currentSave = vi.fn(async () => {});
+    const setError = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ save }) => useTournamentManagers(true, save, setError),
+      { initialProps: { save: initialSave } },
+    );
+    await waitFor(() => expect(result.current.adminUsers).toHaveLength(3));
+    act(() => { result.current.changeOwner("owner"); });
+    await act(async () => { rerender({ save: currentSave }); });
+    expect(list).toHaveBeenCalledTimes(1);
+    await act(async () => { await result.current.saveManagers("t1"); });
+    expect(initialSave).not.toHaveBeenCalled();
+    expect(currentSave).toHaveBeenCalledExactlyOnceWith({
+      "tournament-id": "t1", "owner-uid": "owner", "manager-uids": [],
     });
   });
 

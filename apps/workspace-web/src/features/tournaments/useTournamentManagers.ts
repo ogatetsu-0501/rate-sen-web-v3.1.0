@@ -13,9 +13,10 @@ export function useTournamentManagers(
   const [editOwnerUid, setEditOwnerUid] = useState("");
   const [editManagerUids, setEditManagerUids] = useState<string[]>([]);
 
-  /** 管理者一覧は本人のスーパー管理者権限をFirestore Rulesで確認して取得します。 */
+  const canReadManagers = isSuperAdmin && !!onUpdateManagers;
+  /** 一覧の読取は表示可否の変更で行い、保存関数の作り直しでは繰り返しません。 */
   useEffect(() => {
-    if (!isSuperAdmin || !onUpdateManagers) {
+    if (!canReadManagers) {
       return;
     }
     let cancelled = false;
@@ -34,7 +35,7 @@ export function useTournamentManagers(
     return () => {
       cancelled = true;
     };
-  }, [isSuperAdmin, onUpdateManagers]);
+  }, [canReadManagers]);
 
   const resetManagers = useCallback((tournament: TournamentRecord) => {
     setEditOwnerUid(tournament["owner-uid"] || tournament["created-by-uid"] || "");
