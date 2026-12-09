@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlayerRecord, TournamentRecord, MatchRecord, RatingReplayPrefixTournament } from "@shared/types";
 import { PRELIMINARY_ROUND } from "@shared/constants";
-import { calculateTournamentRatingPeriod, createInitialRatingState } from "@core/index";
+import { calculateTournamentRatingPeriod, createInitialRatingState, privateRatingChangesByMatch as indexChanges } from "@core/index";
+import { privateRatingChangesByMatch as ratingChanges } from "@core/rating";
+import { privateRatingChangesByMatch as staticChanges } from "@core/static-data";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 import { recalculateWorkspaceRating } from "../ratingWorkspace";
 
@@ -61,6 +63,12 @@ describe("管理画面の共通レート計算", () => {
     const fresh = recalculateWorkspaceData(workspace([next]));
     expect(result["rating-state"]?.players).toEqual(fresh["rating-state"]?.players);
     expect(result["rating-state"]?.players["0003"]).toEqual(createInitialRatingState());
+  });
+
+  it("既存の試合別変動の入口を維持する", () => {
+    expect(indexChanges).toBe(ratingChanges);
+    expect(staticChanges).toBe(ratingChanges);
+    expect(ratingChanges(undefined)).toEqual({});
   });
 
   it("試合別変動を大会レートと同じ計算から生成する", () => {

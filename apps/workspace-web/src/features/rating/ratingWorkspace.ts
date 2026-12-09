@@ -1,6 +1,8 @@
 import { currentTimestamp } from "@shared/date";
-import type { RatingStateDocument } from "@shared/types";
-import { ratingReplayEvents, replayRatings, recalculateRatings, createInitialRatingState, privateRatingChangesByMatch, buildMatchRatingBasis } from "@core/index";
+import type { RatingStateDocument } from "@shared/types/rating";
+import { createInitialRatingState } from "@core/glicko2";
+import { buildMatchRatingBasis, privateRatingChangesByMatch, recalculateRatings } from "@core/rating";
+import { ratingReplayEvents, replayRatings } from "@core/ratingReplay";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 
 export type WorkspaceRatingInput = Pick<WorkspaceData,

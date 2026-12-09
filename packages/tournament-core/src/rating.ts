@@ -280,3 +280,22 @@ export function buildMatchRatingBasis(result: TournamentRatingResult): Record<st
     }];
   }));
 }
+
+/** 大会別の計算結果から、試合ごとの変動を公開用の精度へ変換します。 */
+export function privateRatingChangesByMatch(
+  ratingResult: TournamentRatingResult | undefined,
+): Record<string, Record<string, number>> {
+  const byMatch: Record<string, Record<string, number>> = {};
+  if (!ratingResult) {
+    return byMatch;
+  }
+
+  for (const playerRating of Object.values(ratingResult.players)) {
+    for (const [matchId, change] of Object.entries(playerRating["match-rating-changes"] ?? {})) {
+      const matchChanges = byMatch[matchId] ?? {};
+      matchChanges[playerRating["management-id"]] = Math.round(change * 10) / 10;
+      byMatch[matchId] = matchChanges;
+    }
+  }
+  return byMatch;
+}
