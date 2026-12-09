@@ -45,3 +45,9 @@
 - 修正前に既存の処理と呼び出し元を確認し、小さな単位で実装する。レビュー時は存在判定、boolean比較、配列長、テストのtruthy判定、文字列key、用語・型・依存方向を重点的に確認する。
 - npm run build、npm testを確認し、対象に応じてnpm run test:rules、npm run lint:code、npm run format:check、npm run audit:unused、npm run audit:exports、npm run audit:dependenciesも実行する。CI結果と指摘を区別して記録する。現行の書式・未使用候補を機械的に修正しない。
 - 検証できなかった項目・意図的に残した例外はIssue/PRに理由を記録する。機能変更・配信・データ変更は品質改善とは分ける。詳細は [PRODUCT_QUALITY_BASELINE.md](PRODUCT_QUALITY_BASELINE.md) を参照する。
+
+## 表示用の日付・数値・文字列
+
+- 公開・管理の日付で区切りだけを変更する場合は `formatDateWithSlashes`（`@shared/date`）。既存の大会日付用 `formatHeldOn` は不完全な旧入力の契約が異なるので別とし、表示のために日付を再解析しない。保存時刻の生成、HTMLの日付入力、ファイル名用の区切り除去は表示整形に混ぜない。
+- 採用率・勝率・決まり手割合などは、すでに百分率へ計算した値を `formatPercentValue`（`@shared/numberDisplay`）に渡す。ポイント差は `formatSignedPoints`。小数1桁、正だけにプラス、欠損は「—」、0は数字。グラフの元データ・軸・分母・丸め前の計算は変更しない。
+- 単位の異なる表示は別扱い。レートの整数・軸ラベル、対戦順の件数の日本語ロケール桁区切り、均衡の誤差の小数6桁は個々の表示契約とする。匿名選手の表示名は既存の `public-player-name.mjs` を使う。シード、順位、対戦順、リーグ名等の文言を作る関数には、数値整形とドメインのルールや画面文言を混同しない。

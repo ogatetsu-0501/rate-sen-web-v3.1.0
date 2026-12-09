@@ -1,3 +1,4 @@
+import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
 import { useEffect, useMemo, useState } from "react";
 import type { User } from "firebase/auth";
 import type { ChartConfiguration } from "chart.js";
@@ -44,15 +45,11 @@ function optionalNumber(value: string): number | null {
   return Number.isFinite(numeric) ? numeric : null;
 }
 
-function signedPoint(value: number): string {
-  return `${value > 0 ? "+" : ""}${value.toFixed(1)}pt`;
-}
-
 function ComparisonCard({ label, summary, detail }: ComparisonCardProps) {
   return (
     <article className="statistics-user-summary-card">
       <small>{label}</small>
-      <strong>{summary.winRate.toFixed(1)}%</strong>
+      <strong>{formatPercentValue(summary.winRate)}</strong>
       <span>{summary.wins}勝 {summary.losses}敗 / {summary.matches}試合</span>
       {detail && <em>{detail}</em>}
     </article>
@@ -92,7 +89,7 @@ function winRateComparisonChart(
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: (context: { raw: unknown }) => `勝率 ${Number(context.raw).toFixed(1)}%`,
+            label: (context: { raw: unknown }) => `勝率 ${formatPercentValue(Number(context.raw))}`,
           },
         },
       },
@@ -369,8 +366,8 @@ export function AuthenticatedStatisticsDashboard({
           <header><small>WIN RATE COMPARISON</small><h3>勝率比較</h3></header>
           <ChartJsCanvas ariaLabel={`自分、${range.label}、全体の勝率比較`} config={overallChart} height={300} />
           <dl className="statistics-comparison-details statistics-comparison-details--two">
-            <div><dt>自分 − {range.label}</dt><dd>{signedPoint(ownSummary.winRate - referenceSummary.winRate)}</dd></div>
-            <div><dt>自分 − 全体</dt><dd>{signedPoint(ownSummary.winRate - allSummary.winRate)}</dd></div>
+            <div><dt>自分 − {range.label}</dt><dd>{formatSignedPoints(ownSummary.winRate - referenceSummary.winRate)}</dd></div>
+            <div><dt>自分 − 全体</dt><dd>{formatSignedPoints(ownSummary.winRate - allSummary.winRate)}</dd></div>
           </dl>
         </article>
 

@@ -1,3 +1,4 @@
+import { formatPercentValue } from "@shared/numberDisplay";
 import { FINISH_LABELS, type calculateFinishDistribution } from "./battleAnalysis";
 import { SIDE_LABELS } from "./battleAnalysisDisplay";
 
@@ -14,7 +15,7 @@ export function BattleFinishDistributionTable({ rows, percentLabel }: { rows: Fi
                 <th scope="row">{SIDE_LABELS[row.side]}</th>
                 <td>{FINISH_LABELS[row.finish]}</td>
                 <td>{row.count}件</td>
-                <td>{row["percent-of-all"].toFixed(1)}%</td>
+                <td>{formatPercentValue(row["percent-of-all"])}</td>
               </tr>
             ))}
           </tbody>

@@ -1,3 +1,4 @@
+import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
 import { useEffect, useMemo, useState } from "react";
 import type { PartsData } from "@shared/types";
 import { formatHeldOn } from "../../../lib/date";
@@ -53,10 +54,6 @@ function optionalNumber(value: string): number | null {
   return Number.isFinite(numeric) ? numeric : null;
 }
 
-function signedPoint(value: number): string {
-  return `${value > 0 ? "+" : ""}${value.toFixed(1)}pt`;
-}
-
 function scoreClass(isWin: boolean): string {
   return isWin
     ? "personal-analytics-result personal-analytics-result--win"
@@ -99,9 +96,9 @@ function TrendTable({
               {rows.map((row) => (
                 <tr key={`${row.source}:${row.type}:${row.key}`}>
                   <th scope="row" data-label="登録構成の特徴">{row.name}</th>
-                  <td data-label="勝率">{row.winRate.toFixed(1)}%</td>
+                  <td data-label="勝率">{formatPercentValue(row.winRate)}</td>
                   <td data-label="平均との差" className={row.delta > 0 ? "personal-value--up" : row.delta < 0 ? "personal-value--down" : ""}>
-                    {signedPoint(row.delta)}
+                    {formatSignedPoints(row.delta)}
                   </td>
                   <td data-label="勝敗">{row.wins}-{row.losses}<small>{row.matches}試合</small></td>
                 </tr>
@@ -135,7 +132,7 @@ function OpponentDetail({
         <dl>
           <div><dt>対戦</dt><dd>{summary.matches}</dd></div>
           <div><dt>勝敗</dt><dd>{summary.wins}-{summary.losses}</dd></div>
-          <div><dt>勝率</dt><dd>{summary.winRate.toFixed(1)}%</dd></div>
+          <div><dt>勝率</dt><dd>{formatPercentValue(summary.winRate)}</dd></div>
           <div><dt>得失点</dt><dd>{summary.pointsFor}-{summary.pointsAgainst}</dd></div>
         </dl>
       </header>
@@ -392,7 +389,7 @@ export function PersonalAnalyticsDashboard({
         </article>
         <article className="data-panel">
           <span>対象勝率</span>
-          <strong>{summary.winRate.toFixed(1)}%</strong>
+          <strong>{formatPercentValue(summary.winRate)}</strong>
           <small>傾向差の基準</small>
         </article>
         <article className="data-panel">
@@ -477,7 +474,7 @@ export function PersonalAnalyticsDashboard({
                     <th scope="row">{playerNames.get(opponent.opponentId) ?? opponent.opponentId}</th>
                     <td>{opponent.matches}</td>
                     <td>{opponent.wins}-{opponent.losses}</td>
-                    <td>{opponent.winRate.toFixed(1)}%</td>
+                    <td>{formatPercentValue(opponent.winRate)}</td>
                     <td>{opponent.pointsFor}-{opponent.pointsAgainst}</td>
                     <td>
                       <button
