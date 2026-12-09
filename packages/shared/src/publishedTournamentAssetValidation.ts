@@ -1,4 +1,4 @@
-import type { MonthlyTournamentEntry, PublicTournamentAssetV2, PublicTournamentIndexEntry } from "./types";
+import type { MonthlyTournamentData, MonthlyTournamentEntry, PublicTournamentAssetV2, PublicTournamentIndexEntry } from "./types";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -8,7 +8,7 @@ function isStringList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(item => typeof item === "string");
 }
 
-export function hasEncryptedPayload(value: unknown): boolean {
+function hasEncryptedPayload(value: unknown): boolean {
   return isRecord(value) && typeof value["key-id"] === "string"
     && typeof value.iv === "string" && typeof value.ciphertext === "string";
 }
@@ -47,4 +47,13 @@ export function hasPublicTournamentAsset(
     && typeof asset.revision === "number" && Number.isSafeInteger(asset.revision)
     && hasTournamentDetailContainers(entry, index["held-on"])
     && hasEncryptedPayload(asset["private-data"]);
+}
+
+export function parseMonthlyTournamentData(value: unknown, month: string): MonthlyTournamentData {
+  if (!isRecord(value) || value.month !== month || !Number.isSafeInteger(value.version) || typeof value["generated-at"] !== "string"
+    || !isRecord(value.tournaments) || !hasEncryptedPayload(value["private-data"])) {
+    throw new Error("公開月別大会データの形式を確認できませんでした。");
+  }
+  // 各大会の内容は利用するときに照合します。月内の全大会はここでは再検査しません。
+  return value as unknown as MonthlyTournamentData;
 }

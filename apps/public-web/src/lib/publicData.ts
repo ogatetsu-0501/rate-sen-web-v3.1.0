@@ -1,4 +1,4 @@
-import { hasPublicTournamentAsset, hasTournamentDetailContainers } from "@shared/publishedTournamentAssetValidation";
+import { hasPublicTournamentAsset, hasTournamentDetailContainers, parseMonthlyTournamentData } from "@shared/publishedTournamentAssetValidation";
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
 import { fetchPublishedDataResponse } from "@shared/publishedDataFetch";
 import type {
@@ -9,7 +9,7 @@ import type { DerivedRankingEntry, PublicDataBundle, PublicDataCache } from "./p
 import {
   hasPublicCacheContainers, isRecord,
   isPublicPlayersData, isPublishedParts, isPublishedRatingState, isPublishedStatistics,
-  parseMonthlyTournamentData, parsePublicTournamentIndex,
+  parsePublicTournamentIndex,
 } from "./publicDataValidation";
 
 export type { DerivedRankingEntry, PublicDataBundle } from "./publicDataTypes";

@@ -284,6 +284,36 @@ describe("公開済み大会の完全復元", () => {
       .rejects.toThrow("404");
   });
 
+  it.each([
+    { month: "2026-10" },
+    { "generated-at": null },
+    { tournaments: [] },
+    { "private-data": { "key-id": "test-key", iv: 123, ciphertext: "{}" } },
+  ])("要求月または月別JSONの構造が不正なら復号に進まない (%o)", async (changes) => {
+    const files = await publishedFiles();
+    files["/data/tournaments/2026-11.json"] = {
+      ...files["/data/tournaments/2026-11.json"] as MonthlyTournamentData, ...changes,
+    };
+    vi.mocked(decryptJson).mockClear();
+    stubPublishedFiles(files);
+    const getKeys = vi.fn(async () => keyDocument);
+    await expect(loadInitialPublishedWorkspaceData(getKeys)).rejects.toThrow("公開月別大会データの形式");
+    expect(getKeys).not.toHaveBeenCalled();
+    expect(decryptJson).not.toHaveBeenCalled();
+  });
+
+  it("月別JSONで参照された大会の公開行が不正なら復号に進まない", async () => {
+    const files = await publishedFiles();
+    const monthly = files["/data/tournaments/2026-11.json"] as MonthlyTournamentData;
+    files["/data/tournaments/2026-11.json"] = { ...monthly, tournaments: {
+      sample: { ...monthly.tournaments.sample, matches: [{ ...monthly.tournaments.sample.matches[0], "player-1-id": undefined }] },
+    } };
+    vi.mocked(decryptJson).mockClear();
+    stubPublishedFiles(files);
+    await expect(loadPublishedWorkspaceData(keyDocument)).rejects.toThrow("公開データに不整合");
+    expect(decryptJson).not.toHaveBeenCalled();
+  });
+
   it("暗号化された非公開大会が欠落した場合も失敗する", async () => {
     const files = await publishedFiles();
     const monthly = files["/data/tournaments/2026-11.json"] as MonthlyTournamentData;

@@ -1,6 +1,6 @@
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
 import { isPublicTournamentIndexEntry } from "@shared/publishedTournamentIndexValidation";
-import { hasPublicTournamentAsset } from "@shared/publishedTournamentAssetValidation";
+import { hasPublicTournamentAsset, hasTournamentDetailContainers, parseMonthlyTournamentData } from "@shared/publishedTournamentAssetValidation";
 import { fetchPublishedDataResponse } from "@shared/publishedDataFetch";
 import { decryptJson } from "@shared/crypto";
 import { parsePublishedRatingState } from "@workspace/features/rating/parsePublishedRatingState";
@@ -226,15 +226,19 @@ async function reconstructPublishedData(
 
   const months = [...new Set(indexData.tournaments.map((tournament) => tournament.month))];
   const monthlyFiles = await Promise.all(
-    months.map((month) => fetchJson<MonthlyTournamentData>(`/data/tournaments/${month}.json`)),
+    months.map(async (month) => parseMonthlyTournamentData(await fetchJson<unknown>(`/data/tournaments/${month}.json`), month)),
   );
   const monthlyByMonth = new Map(monthlyFiles.map((data) => [data.month, data]));
   const privateByMonth = new Map<string, MonthlyTournamentPrivateData>();
 
-  if (months.length !== monthlyByMonth.size || monthlyFiles.some((data) => {
-    return !data.tournaments || !data["private-data"] || !data.month;
-  })) {
-    throw new Error("公開済みの月別大会データが欠落または破損しています。");
+  for (const entry of indexData.tournaments) {
+    const publicEntry = monthlyByMonth.get(entry.month)?.tournaments[entry["tournament-id"]];
+    if (!publicEntry) {
+      throw new Error(`大会 ${entry["tournament-id"]} の公開・非公開データが揃っていません。`);
+    }
+    if (!hasTournamentDetailContainers(publicEntry, entry["held-on"])) {
+      throw new Error(`大会 ${entry["tournament-id"]} の公開データに不整合があります。`);
+    }
   }
 
   // 大会がまだない場合は共通鍵を取得しません。

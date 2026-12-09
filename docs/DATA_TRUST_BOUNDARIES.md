@@ -9,6 +9,7 @@
 | お知らせJSON → 公開・管理画面 | 同じ検証関数で版・生成時刻と一覧の各項目を照合する。管理側は404だけを未公開のお知らせとして扱う | [共通の検証](../packages/shared/src/publishedNoticesValidation.ts) |
 | 大会一覧JSON → 公開・管理画面 | 大会ID・開催日・参加者一覧等の行の形式は共通で検証。管理ではv1/v2を読み、v2の公開資産パスは個別取得前に照合する | [一覧行の検証](../packages/shared/src/publishedTournamentIndexValidation.ts)、[管理側の復元](../apps/workspace-web/src/lib/publishedWorkspace.ts) |
 | 大会別v2 JSON → 管理画面 | 既存の公開側と同じ照合を使い、対象・開催日・版・公開行・暗号化容器の必須構造が不正なら復号へ進まない | [v2共通検証](../packages/shared/src/publishedTournamentAssetValidation.ts) |
+| 月別JSON → 公開・管理画面 | 要求月と文書中の月・ヘッダー・暗号化容器を一致させる。管理の旧月別復元も、参照された大会の公開行を復号前に確認する | [月別の共通検証](../packages/shared/src/publishedTournamentAssetValidation.ts) |
 | 端末キャッシュ → 公開画面 | 保存時刻と主要な配列・レコードを確認し、壊れた保存値は無視する。端末値はログインや公開リビジョンの根拠にしない | [公開データのキャッシュ](../apps/public-web/src/lib/publicData.ts) |
 | 管理画面 → Firestore | UIでの操作可否に加え、RulesのUID・権限と下書きの対象・版・トークンを照合。別端末で更新したものの上書きや破棄を前提にしない | [Rules](../firestore.rules)、[下書きのトランザクション](../apps/workspace-web/src/features/workspace-drafts/firestoreDrafts.ts) |
 | 管理・本人API → Worker | 認証済みトークンの本人性と、操作対象に対する権限は別に確認。エンドポイントごとに入力形式とサイズ、公開版／固定申請を検証する。画面のロールや申請IDだけを認可に使わない | [Worker入口](../cloudflare-data/static-worker.mjs)、[共通HTTP処理](../cloudflare-data/routes/worker-http.mjs) |

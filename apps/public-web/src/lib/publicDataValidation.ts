@@ -1,5 +1,4 @@
 import type {
-  MonthlyTournamentData,
   PartsData,
   PublicPlayersData,
   PublicStatisticsData,
@@ -8,7 +7,6 @@ import type {
 } from "@shared/types";
 
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
-import { hasEncryptedPayload } from "@shared/publishedTournamentAssetValidation";
 import { isPublicTournamentIndexEntry } from "@shared/publishedTournamentIndexValidation";
 import type { PublicDataBundle } from "./publicDataTypes";
 
@@ -153,13 +151,5 @@ export function isPublishedStatistics(value: unknown): value is PublicStatistics
     && (value.cumulative === null || isStatisticsPeriod(value.cumulative, "cumulative"));
 }
 
-export function parseMonthlyTournamentData(value: unknown, month: string): MonthlyTournamentData {
-  if (!isRecord(value) || value.month !== month || !hasDocumentHeader(value, "generated-at")
-    || !isRecord(value.tournaments) || !hasEncryptedPayload(value["private-data"])) {
-    throw new Error("公開月別大会データの形式を確認できませんでした。");
-  }
-  // 各大会の内容は利用するときに照合します。月内の全大会はここでは再検査しません。
-  return value as unknown as MonthlyTournamentData;
-}
 
 
