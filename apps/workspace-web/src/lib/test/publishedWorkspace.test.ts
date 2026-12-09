@@ -314,6 +314,30 @@ describe("公開済み大会の完全復元", () => {
     expect(decryptJson).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [{ results: { "match-1": ["4", 1] }, "bey-entries": {} }, "スコア形式が不正"],
+    [{ results: { "match-1": [4, 1] }, "bey-entries": [] }, "詳細データが不正"],
+    [{ results: { "match-1": [4, 1] }, "bey-entries": { p1: [{ parts: [9] }] } }, "詳細データが不正"],
+    [{ results: { "match-1": [4, 1] }, "bey-entries": {}, "rating-changes-by-match": { "match-1": { p1: "2" } } }, "詳細データが不正"],
+  ] as const)("復号後の不正な試合結果やベイ構成を復元しない (%#)", async (entry, message) => {
+    const files = await publishedFiles();
+    const monthly = files["/data/tournaments/2026-11.json"] as MonthlyTournamentData;
+    monthly["private-data"].ciphertext = JSON.stringify({ tournaments: { sample: entry } });
+    stubPublishedFiles(files);
+    await expect(loadPublishedWorkspaceData(keyDocument)).rejects.toThrow(message);
+  });
+
+  it("旧試合の未記録のスコア(null)を数値に置き換えない", async () => {
+    const files = await publishedFiles();
+    const monthly = files["/data/tournaments/2026-11.json"] as MonthlyTournamentData;
+    monthly["private-data"].ciphertext = JSON.stringify({ tournaments: {
+      sample: { results: { "match-1": [null, 0] }, "bey-entries": {} },
+    } });
+    stubPublishedFiles(files);
+    const restored = await loadPublishedWorkspaceData(keyDocument);
+    expect(restored.tournaments[0].matches[0]).toMatchObject({ "player-1-score": null, "player-2-score": 0 });
+  });
+
   it("暗号化された非公開大会が欠落した場合も失敗する", async () => {
     const files = await publishedFiles();
     const monthly = files["/data/tournaments/2026-11.json"] as MonthlyTournamentData;

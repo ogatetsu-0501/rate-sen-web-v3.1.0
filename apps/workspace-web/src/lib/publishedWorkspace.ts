@@ -8,7 +8,6 @@ import { loadStaticEditableTournaments, loadStaticPublicationStatus } from "@wor
 import type {
   MatchRecord,
   MonthlyTournamentData,
-  MonthlyTournamentPrivateData,
   NoticesData,
   PrivateDataKeyDocument,
   PublicTournamentIndexData,
@@ -16,6 +15,7 @@ import type {
   TournamentRecord,
 } from "@shared/types";
 import type { InitialPublishedWorkspaceResult, TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
+import { readPrivateTournamentEntry, readPrivateTournamentMonth } from "./publishedPrivateTournament";
 
 async function fetchJson<T>(path: string): Promise<T> {
   const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, path);
@@ -49,14 +49,14 @@ export async function loadPublishedRatingState(): Promise<RatingStateDocument> {
 function reconstructBundle(
   tournamentId: string,
   monthlyData: MonthlyTournamentData,
-  privateData: MonthlyTournamentPrivateData,
+  privateValue: unknown,
 ): TournamentBundle {
   const publicEntry = monthlyData.tournaments[tournamentId];
-  const privateEntry = privateData.tournaments[tournamentId];
-  if (!publicEntry || !privateEntry) {
+  if (!publicEntry || privateValue === undefined) {
     // 公開インデックスに存在する大会が欠けている場合は復元を止めます。
     throw new Error(`大会 ${tournamentId} の公開・非公開データが揃っていません。`);
   }
+  const privateEntry = readPrivateTournamentEntry(privateValue, tournamentId);
   const tournament: TournamentRecord = {
     "tournament-id": tournamentId,
     "tournament-name": publicEntry["tournament-name"],
@@ -95,6 +95,9 @@ function reconstructBundle(
     const score = privateEntry.results[match["match-id"]];
     if (!Array.isArray(score) || score.length !== 2) {
       throw new Error(`大会 ${tournamentId} の試合 ${match["match-id"]} の結果が見つかりません。`);
+    }
+    if (!score.every(value => value === null || Number.isFinite(value))) {
+      throw new Error(`大会 ${tournamentId} の試合 ${match["match-id"]} のスコア形式が不正です。`);
     }
     return {
       "match-id": match["match-id"],
@@ -192,13 +195,7 @@ async function reconstructPublishedData(
       if (!key) {
         throw new Error(`大会 ${tournamentId} の復号鍵がありません。`);
       }
-      const privateEntry = await decryptJson<MonthlyTournamentPrivateData["tournaments"][string]>(
-        asset["private-data"],
-        key,
-      );
-      if (!privateEntry?.results || !privateEntry["bey-entries"]) {
-        throw new Error(`大会 ${tournamentId} の詳細データが不正です。`);
-      }
+      const privateEntry = await decryptJson<unknown>(asset["private-data"], key);
       // v1復元処理と同じ構造に正規化し、復元ロジックを重複させません。
       const publicMonth = {
         version: 2,
@@ -207,8 +204,7 @@ async function reconstructPublishedData(
         tournaments: { [tournamentId]: asset["public-data"] },
         "private-data": asset["private-data"],
       } satisfies MonthlyTournamentData;
-      const privateMonth = { tournaments: { [tournamentId]: privateEntry } };
-      return reconstructBundle(tournamentId, publicMonth, privateMonth);
+      return reconstructBundle(tournamentId, publicMonth, privateEntry);
     }));
     bundles.sort((left, right) => {
       return right.tournament["held-on"].localeCompare(left.tournament["held-on"])
@@ -229,7 +225,7 @@ async function reconstructPublishedData(
     months.map(async (month) => parseMonthlyTournamentData(await fetchJson<unknown>(`/data/tournaments/${month}.json`), month)),
   );
   const monthlyByMonth = new Map(monthlyFiles.map((data) => [data.month, data]));
-  const privateByMonth = new Map<string, MonthlyTournamentPrivateData>();
+  const privateByMonth = new Map<string, Record<string, unknown>>();
 
   for (const entry of indexData.tournaments) {
     const publicEntry = monthlyByMonth.get(entry.month)?.tournaments[entry["tournament-id"]];
@@ -250,14 +246,8 @@ async function reconstructPublishedData(
       if (!key) {
         throw new Error(`${monthlyData.month} の復号鍵 ${keyId} が見つかりません。`);
       }
-      const decrypted = await decryptJson<MonthlyTournamentPrivateData>(
-        monthlyData["private-data"],
-        key,
-      );
-      if (!decrypted?.tournaments || typeof decrypted.tournaments !== "object") {
-        throw new Error(`${monthlyData.month} の非公開データの形式が不正です。`);
-      }
-      privateByMonth.set(monthlyData.month, decrypted);
+      const decrypted = await decryptJson<unknown>(monthlyData["private-data"], key);
+      privateByMonth.set(monthlyData.month, readPrivateTournamentMonth(decrypted, monthlyData.month));
     }
   }
 
@@ -268,7 +258,7 @@ async function reconstructPublishedData(
     if (!monthlyData || !privateData) {
       throw new Error(`大会 ${indexEntry["tournament-id"]} の月別データがありません。`);
     }
-    tournaments.push(reconstructBundle(indexEntry["tournament-id"], monthlyData, privateData));
+    tournaments.push(reconstructBundle(indexEntry["tournament-id"], monthlyData, privateData[indexEntry["tournament-id"]]));
   }
   tournaments.sort((left, right) => {
     return right.tournament["held-on"].localeCompare(left.tournament["held-on"])
