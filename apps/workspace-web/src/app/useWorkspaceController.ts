@@ -139,10 +139,9 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     setIsLoading(true);
     try {
       // IndexedDB下書きの有無を先に確認し、初回起動と復元を区別します。
-      const [legacyPlayers, localDraft, legacyPublishedRatingState, initialServerDraft] = await Promise.all([
+      const [legacyPlayers, localDraft, initialServerDraft] = await Promise.all([
         isStaticWorkspace ? Promise.resolve([]) : loadCommittedPlayers(),
         loadWorkspaceDraft(access.uid, canManageGlobalData(access)),
-        isStaticWorkspace ? Promise.resolve(null) : loadPublishedRatingState().catch(() => null),
         isStaticWorkspace ? loadActiveWorkspaceDraft(access.uid) : Promise.resolve(undefined),
       ]);
 
@@ -155,9 +154,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
       if (!isCurrentRefresh()) return;
       const snapshot = await loadWorkspaceRefreshSnapshot({
-        isStaticWorkspace, legacyPlayers, localDraft, legacyPublishedRatingState,
+        isStaticWorkspace, legacyPlayers, localDraft,
       }, {
         loadConfirmedWorkspace, restorePreviewRatingHistory, loadConfirmedPlayers, recalculateWorkspaceInWorker,
+        loadLegacyPublishedRatingState: loadPublishedRatingState,
       });
       if (!isCurrentRefresh()) return;
       const { committed, currentPublishedRatingState, resolvedLoadState, allowInitialParts } = snapshot;

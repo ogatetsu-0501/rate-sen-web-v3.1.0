@@ -7,11 +7,11 @@ interface WorkspaceRefreshInputs {
   isStaticWorkspace: boolean;
   legacyPlayers: PlayerRecord[];
   localDraft: WorkspaceData | null;
-  legacyPublishedRatingState: RatingStateDocument | null;
 }
 
 interface WorkspaceRefreshLoaders {
   loadConfirmedWorkspace: () => Promise<InitialPublishedWorkspaceResult>;
+  loadLegacyPublishedRatingState: () => Promise<RatingStateDocument>;
   restorePreviewRatingHistory: (published: Pick<WorkspaceData, "cloudflare-preview-revision">) => Promise<WorkspaceData["rating-replay-history"]>;
   loadConfirmedPlayers: (revision?: number) => Promise<PlayerRecord[]>;
   recalculateWorkspaceInWorker: (data: WorkspaceData) => Promise<WorkspaceData>;
@@ -19,16 +19,18 @@ interface WorkspaceRefreshLoaders {
 
 /** 接続モードに応じて、下書きを適用する前の大会と選手を読み込みます。 */
 export async function loadWorkspaceRefreshSnapshot(
-  { isStaticWorkspace, legacyPlayers, localDraft, legacyPublishedRatingState }: WorkspaceRefreshInputs,
-  { loadConfirmedWorkspace, restorePreviewRatingHistory, loadConfirmedPlayers, recalculateWorkspaceInWorker }: WorkspaceRefreshLoaders,
+  { isStaticWorkspace, legacyPlayers, localDraft }: WorkspaceRefreshInputs,
+  { loadConfirmedWorkspace, loadLegacyPublishedRatingState, restorePreviewRatingHistory, loadConfirmedPlayers, recalculateWorkspaceInWorker }: WorkspaceRefreshLoaders,
 ) {
   let committed = legacyPlayers;
-  let currentPublishedRatingState = legacyPublishedRatingState;
+  let currentPublishedRatingState: RatingStateDocument | null = null;
   let loadedData: WorkspaceData;
   let resolvedLoadState: WorkspaceLoadState = "ready";
   let allowInitialParts = false;
 
   if (localDraft && !isStaticWorkspace) {
+    // 端末下書き優先の場合は公開原本を読み込まないため、比較表示用レートだけを取得します。
+    currentPublishedRatingState = await loadLegacyPublishedRatingState().catch(() => null);
     loadedData = {
       ...localDraft,
       players: mergeCommittedAuthFields(localDraft.players, committed),
@@ -51,8 +53,8 @@ export async function loadWorkspaceRefreshSnapshot(
       ]);
       if (isStaticWorkspace) {
         committed = publishedPlayers;
-        currentPublishedRatingState = initial.data["rating-state"];
       }
+      currentPublishedRatingState = initial.data["rating-state"];
       loadedData = {
         players: committed,
         "rating-replay-history": replayHistory,
