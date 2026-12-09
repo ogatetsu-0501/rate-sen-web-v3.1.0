@@ -1,7 +1,16 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { ComponentProps } from "react";
 import type { PlayerRecord } from "@shared/types";
+import { WorkspaceScreens } from "@workspace/app/WorkspaceScreens";
+import { workspaceScreens } from "@workspace/features/workspace-navigation/navigation";
+import { buildParticipantRosterRows } from "../participantRoster";
 import { ExportView } from "../ExportView";
+
+vi.mock("../participantRoster", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../participantRoster")>();
+  return { ...original, buildParticipantRosterRows: vi.fn(original.buildParticipantRosterRows) };
+});
 
 const PLAYERS: PlayerRecord[] = [
   {
@@ -48,4 +57,34 @@ describe("ExportView", () => {
     expect(screen.getByText("ROSTER PREVIEW")).toBeInTheDocument();
     expect(screen.getByText("選択中: 1名")).toBeInTheDocument();
   });
+});
+
+it("管理画面の状態表示だけの変更では名簿を作り直さず、選手名の更新は反映する", async () => {
+  const onNavigate = () => {};
+  const partsData = { version: 1, "updated-at": "", categories: [], parts: [] };
+  function Screen({ players, status }: { players: PlayerRecord[]; status: string }) {
+    // 帳票ページはコントローラーから選手一覧しか参照しません。
+    const workspace = { data: { players } } as ComponentProps<typeof WorkspaceScreens>["workspace"];
+    return <>
+      <p role="status">{status}</p>
+      <WorkspaceScreens workspace={workspace} partsData={partsData}
+        screens={workspaceScreens("export", true, false, false)} currentUid="synthetic"
+        isStaticWorkspace isSuperAdmin={false} effectiveTournamentMode="create"
+        showTournamentPublication={false} openTournament={onNavigate} openTournamentEditing={onNavigate} />
+    </>;
+  }
+  const { rerender } = render(<Screen players={PLAYERS} status="初期" />);
+  fireEvent.click(await screen.findByLabelText("0001｜アルファ"));
+  expect(screen.getByText("ROSTER PREVIEW")).toBeInTheDocument();
+  const rowBuilds = vi.mocked(buildParticipantRosterRows).mock.calls.length;
+  rerender(<Screen players={PLAYERS} status="状態更新1" />);
+  rerender(<Screen players={PLAYERS} status="状態更新2" />);
+  expect(screen.getByRole("status")).toHaveTextContent("状態更新2");
+  expect(vi.mocked(buildParticipantRosterRows).mock.calls.length - rowBuilds).toBe(0);
+
+  const renamed = [{ ...PLAYERS[0], "player-name": "アルファ更新後" }, PLAYERS[1]];
+  rerender(<Screen players={renamed} status="選手更新" />);
+  expect(within(screen.getByRole("table")).getByText("アルファ更新後")).toBeInTheDocument();
+  expect(screen.getByLabelText("0001｜アルファ更新後")).toBeChecked();
+  expect(vi.mocked(buildParticipantRosterRows).mock.calls.length - rowBuilds).toBe(1);
 });

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import type { PlayerRecord } from "@shared/types";
 import { LeagueSheet } from "./LeagueSheet";
 import { ParticipantRosterSheet } from "./ParticipantRosterSheet";
@@ -58,7 +58,7 @@ function initialLeagueConfig(): StandaloneLeagueConfig {
  * 大会データの有無に関係なく、総当たり表・トーナメント表・参加者名簿を作成します。
  * 各帳票の設定とプレビューは独立させ、入力途中の値で大会データを変更しません。
  */
-export function ExportView({ players }: ExportViewProps) {
+export const ExportView = memo(function ExportView({ players }: ExportViewProps) {
   const nextLeagueConfigNumber = useRef(2);
   const [leagueConfigs, setLeagueConfigs] = useState<StandaloneLeagueConfig[]>([initialLeagueConfig()]);
   const [generatedLeagueSheets, setGeneratedLeagueSheets] = useState<StandaloneLeagueSheet[]>([]);
@@ -399,4 +399,4 @@ export function ExportView({ players }: ExportViewProps) {
       )}
     </section>
   );
-}
+});
