@@ -1,7 +1,7 @@
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
 import { isPublicTournamentIndexEntry } from "@shared/publishedTournamentIndexValidation";
 import { hasPublicTournamentAsset, hasTournamentDetailContainers, parseMonthlyTournamentData } from "@shared/publishedTournamentAssetValidation";
-import { fetchPublishedDataResponse, fetchRequiredPublishedJson } from "@shared/publishedDataFetch";
+import { fetchPublishedDataResponse, fetchRequiredPublishedJson, readPublishedJson } from "@shared/publishedDataFetch";
 import { decryptJson } from "@shared/crypto";
 import { parsePublishedRatingState } from "@workspace/features/rating/parsePublishedRatingState";
 import { loadStaticEditableTournaments, loadStaticPublicationStatus } from "@workspace/features/publish/staticPublicationClient";
@@ -23,19 +23,16 @@ function fetchJson(path: string): Promise<unknown> {
 }
 
 
-async function fetchOptionalJson<T>(path: string): Promise<T | null> {
+async function fetchOptionalJson(path: string): Promise<unknown> {
   const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, path);
   if (response.status === 404) {
     return null;
   }
-  if (!response.ok) {
-    throw new Error(`公開済みデータを取得できませんでした (${response.status})。`);
-  }
-  const parsed: unknown = await response.json();
+  const parsed = await readPublishedJson(response, status => `公開済みデータを取得できませんでした (${status})。`);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error(`公開データ ${path} の形式が不正です。`);
   }
-  return parsed as T;
+  return parsed;
 }
 
 /** 選手画面の確認用に、公開中のrating-state.jsonだけをキャッシュ無しで取得します。 */
@@ -140,9 +137,9 @@ async function readPublishedHeaders(): Promise<{
   notices: NoticesData | null;
 }> {
   const [index, ratingState, notices] = await Promise.all([
-    fetchOptionalJson<unknown>("/data/tournaments/index.json"),
-    fetchOptionalJson<unknown>("/data/rating-state.json"),
-    fetchOptionalJson<unknown>("/data/notices.json"),
+    fetchOptionalJson("/data/tournaments/index.json"),
+    fetchOptionalJson("/data/rating-state.json"),
+    fetchOptionalJson("/data/notices.json"),
   ]);
 
   if (!index && !ratingState) {

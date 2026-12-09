@@ -11,8 +11,16 @@ export async function fetchRequiredPublishedJson(
   label: string,
 ): Promise<unknown> {
   const response = await fetchPublishedDataResponse(baseUrl, path);
+  return readPublishedJson(response, status => `${label}を取得できませんでした (${status})。`);
+}
+
+/** 取得済みの必須応答を読み取ります。任意の404の分岐は呼び出し側に残します。 */
+export async function readPublishedJson(
+  response: Response,
+  statusError: (status: number) => string,
+): Promise<unknown> {
   if (!response.ok) {
-    throw new Error(`${label}を取得できませんでした (${response.status})。`);
+    throw new Error(statusError(response.status));
   }
   return response.json();
 }
