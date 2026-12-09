@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { User } from "firebase/auth";
 import { PlayerAuthSettings } from "../PlayerAuthSettings";
+import { requestPlayerAuth } from "../playerAuthClient";
 import type { PlayerAuthSettingsContext } from "../types";
 
 const context: PlayerAuthSettingsContext = {
@@ -42,5 +43,38 @@ describe("独立ログイン設定フォーム", () => {
     expect(screen.queryByRole("button", { name: "ログイン設定を保存" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "ログイン設定を取得" })).toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it("保存応答が壊れていれば結果を確定せず、自動再送せずに再取得を求める", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001", auth: null }))
+      .mockResolvedValueOnce(new Response("{"));
+    vi.stubGlobal("fetch", fetcher);
+    render(<PlayerAuthSettings context={context} playerId="0001" isBusy={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "ログイン設定を取得" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "ログインID" }), { target: { value: "fixture" } });
+    fireEvent.click(screen.getByRole("button", { name: "ログイン設定を保存" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("再読み込みしてください");
+    expect(screen.queryByRole("button", { name: "ログイン設定を保存" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "ログイン設定を取得" })).toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { revision: 8, "player-id": "0001", auth: null },
+    { revision: 7, "player-id": "0002", auth: null },
+    { revision: 7, "player-id": "0001", auth: null, changed: false },
+    { revision: 7, "player-id": "0001", auth: { "login-id": "fixture", "firebase-uid": "", "is-login-enabled": "invalid" } },
+  ])("対象、公開版、取得形式、認証行が違う成功応答を表示しない (%#)", async body => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json(body)));
+    await expect(requestPlayerAuth(context, "0001")).rejects.toThrow("応答が一致しません");
+  });
+
+  it("取得の成功応答から画面に必要な項目だけを返す", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+      revision: 7, "player-id": "0001", auth: null, unused: "fixture",
+    })));
+    await expect(requestPlayerAuth(context, "0001")).resolves.toStrictEqual({
+      revision: 7, "player-id": "0001", auth: null,
+    });
   });
 });

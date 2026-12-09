@@ -1,6 +1,16 @@
 import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
 import { validateConnection } from "@workspace/features/publish/cloudflarePublicationProtocol";
-import type { PlayerAuthChange, PlayerAuthResponse, PlayerAuthSettingsContext } from "./types";
+import type { PlayerAuthChange, PlayerAuthResponse, PlayerAuthSettingsContext, PlayerAuthState } from "./types";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function isPlayerAuthState(value: unknown): value is PlayerAuthState {
+  return isRecord(value) && Object.keys(value).length === 3
+    && typeof value["login-id"] === "string" && typeof value["firebase-uid"] === "string"
+    && typeof value["is-login-enabled"] === "boolean";
+}
 
 /** 認証専用APIだけを使用し、旧公開経路への再送は行いません。 */
 export async function requestPlayerAuth(
@@ -22,21 +32,27 @@ export async function requestPlayerAuth(
     cache: "no-store", redirect: "error",
   });
   if (!response.ok) {
-    const error = await response.json().catch(() => null) as { error?: unknown } | null;
-    const message = typeof error?.error === "string" && error.error.length <= 200
+    const error: unknown = await response.json().catch(() => null);
+    const message = isRecord(error) && typeof error.error === "string" && error.error.length <= 200
       ? error.error : "認証設定を確認できません。";
     throw new Error(message);
   }
 
   // 別選手・別リビジョンや入力と異なる確定応答は受け入れません。
-  const result = await response.json() as PlayerAuthResponse;
-  const auth = result?.auth;
-  const validAuth = auth === null || (!!auth && Object.keys(auth).length === 3
-    && typeof auth["login-id"] === "string" && typeof auth["firebase-uid"] === "string"
-    && typeof auth["is-login-enabled"] === "boolean");
-  const matches = result?.revision === context.revision && result["player-id"] === playerId && validAuth
-    && (change ? !!auth && typeof result.changed === "boolean" && auth["login-id"] === change["login-id"]
-      && auth["is-login-enabled"] === change["is-login-enabled"] : !Object.hasOwn(result, "changed"));
-  if (!matches) throw new Error("認証設定の応答が一致しません。再読み込みしてください。");
-  return result;
+  const body: unknown = await response.json().catch(() => null);
+  const mismatch = "認証設定の応答が一致しません。再読み込みしてください。";
+  if (!isRecord(body) || body.revision !== context.revision || body["player-id"] !== playerId
+    || (body.auth !== null && !isPlayerAuthState(body.auth))) {
+    throw new Error(mismatch);
+  }
+  const { auth } = body;
+  if (!change) {
+    if (Object.hasOwn(body, "changed")) throw new Error(mismatch);
+    return { revision: context.revision, "player-id": playerId, auth };
+  }
+  if (!auth || typeof body.changed !== "boolean" || auth["login-id"] !== change["login-id"]
+    || auth["is-login-enabled"] !== change["is-login-enabled"]) {
+    throw new Error(mismatch);
+  }
+  return { revision: context.revision, "player-id": playerId, auth, changed: body.changed };
 }
