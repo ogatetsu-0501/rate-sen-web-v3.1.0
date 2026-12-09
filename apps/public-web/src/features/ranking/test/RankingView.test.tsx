@@ -59,5 +59,5 @@ it("メニュー開閉で順位を作り直さず、レートや公開名を更�
   const rankingAfterUpdate = [{ ...ranking[0], rating: 2026 }, ...ranking.slice(1)];
   rerender(<Screen currentRanking={rankingAfterUpdate} currentNames={namesAfterUpdate} />);
   const firstRow = screen.getByRole("row", { name: /更新後の公開名/ });
-  expect(within(firstRow).getByText("2026")).toBeTruthy();
+  expect(within(firstRow).getByText("2026")).toBeInTheDocument();
 });

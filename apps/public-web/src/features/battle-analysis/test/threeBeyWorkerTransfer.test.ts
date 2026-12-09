@@ -78,6 +78,8 @@ it("転送後もWorkerに元の結果が残り、同じ均衡から上位mを再
   }
 });
 
+// 全11,664行を通す回帰は、並列のカバレッジ計測でも検算が終わるまで待つ。
+const FULL_ORDER_REGRESSION_TIMEOUT_MS = 45_000;
 it.each([0.8, 0.7])("4点先取で循環する勝率%fの均衡も元の検算基準を満たす", (edge) => {
   const matchups = Array.from({ length: 9 }, (_, index): import("../types").MatchupPointDistribution => {
     const own = Math.floor(index / 3);
@@ -96,4 +98,4 @@ it.each([0.8, 0.7])("4点先取で循環する勝率%fの均衡も元の検算�
   expect(comparison?.equilibrium["own-win-rate"]).toBeCloseTo(50, 8);
   expect(comparison?.equilibrium["exploitability-points"]).toBeLessThanOrEqual(1e-5);
   expect(comparison?.["own-best-response-vs-opponent-top"]["opponent-count"]).toBe(2);
-}, 15_000);
+}, FULL_ORDER_REGRESSION_TIMEOUT_MS);

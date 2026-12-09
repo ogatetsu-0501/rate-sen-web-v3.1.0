@@ -39,12 +39,12 @@ it("圧縮形式の対戦順を表示ページだけ復元し、101件目まで�
   const toggle = screen.getByRole("button", { name: "全101通りの対戦順を表示" });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(toggle);
-  expect(screen.getByText("1 / 2ページ")).toBeTruthy();
+  expect(screen.getByText("1 / 2ページ")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "次へ" }));
-  expect(screen.getByText("2 / 2ページ")).toBeTruthy();
+  expect(screen.getByText("2 / 2ページ")).toBeInTheDocument();
   const lastRow = screen.getByRole("row", { name: /^101\s/ });
-  expect(within(lastRow).getByText("0.0%")).toBeTruthy();
+  expect(within(lastRow).getByText("0.0%")).toBeInTheDocument();
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "次へ" }).disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "前へ" }));
-  expect(screen.queryByRole("row", { name: /^101\s/ })).toBeNull();
+  expect(screen.queryByRole("row", { name: /^101\s/ })).not.toBeInTheDocument();
 });
