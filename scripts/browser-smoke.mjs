@@ -40,6 +40,26 @@ const fixtures = {
   },
   "/data/notices.json": { version: 1, "generated-at": "", notices: [] },
 };
+const rankingDetailPath = "/data/tournaments/2026-01/fixture-ranking-detail.json";
+const rankingDetailIndex = {
+  "tournament-id": "fixture-ranking-detail", "tournament-name": "CI合成大会",
+  "held-on": "2026-01-03", month: "2026-01", "participant-ids": ["fixture-player"],
+  "top-four": [], "asset-path": rankingDetailPath,
+};
+const rankingOutageFixtures = {
+  ...fixtures,
+  "/data/tournaments/index.json": { version: 1, "generated-at": "", tournaments: [rankingDetailIndex] },
+  [rankingDetailPath]: {
+    version: 2, revision: 1, "tournament-id": rankingDetailIndex["tournament-id"],
+    "tournament-name": rankingDetailIndex["tournament-name"], "held-on": rankingDetailIndex["held-on"],
+    "public-data": {
+      "tournament-name": rankingDetailIndex["tournament-name"], "held-on": rankingDetailIndex["held-on"],
+      "participant-ids": ["fixture-player"], matches: [],
+      ratings: [{ "player-id": "fixture-player", rating: 1500, "rating-change": 20 }],
+    },
+    "private-data": { "key-id": "fixture", iv: "", ciphertext: "" },
+  },
+};
 const mime = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".json": "application/json",
@@ -47,21 +67,26 @@ const mime = {
 };
 const csp = "default-src 'self' data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:;";
 
-async function startSite(app) {
+async function startSite(app, { rankingDetailOutage = false } = {}) {
+  const documents = rankingDetailOutage ? rankingOutageFixtures : fixtures;
   const root = resolve("dist", app);
   const jsonRequests = new Map();
   let failNextStatistics = false;
   const server = createServer(async (request, response) => {
     const path = new URL(request.url, "http://127.0.0.1").pathname;
     if (request.method !== "GET") { response.writeHead(405).end(); return; }
-    if (app === "public" && Object.hasOwn(fixtures, path)) {
+    if (app === "public" && Object.hasOwn(documents, path)) {
       jsonRequests.set(path, (jsonRequests.get(path) ?? 0) + 1);
+      if (rankingDetailOutage && path === rankingDetailPath && jsonRequests.get(path) === 1) {
+        response.writeHead(503).end();
+        return;
+      }
       if (path === "/data/statistics.json" && failNextStatistics) {
         failNextStatistics = false;
         response.writeHead(503).end();
         return;
       }
-      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(fixtures[path]));
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(documents[path]));
       return;
     }
     const file = resolve(root, "." + (path === "/" || (app === "workspace" && path === entry) ? "/index.html" : path));
@@ -291,6 +316,33 @@ async function verifyPublicStatistics({ evaluate, send }) {
   "Navigating away must remove the statistics page and display the synthetic ranking.");
 }
 
+async function verifyRankingDetailRecovery({ evaluate, send }, jsonRequests) {
+  const readRanking = () => evaluate(`(() => {
+    const row = document.querySelector(".ranking-table tbody tr");
+    const cells = row && Array.from(row.cells, cell => cell.textContent.trim());
+    return { cells, hasUnavailable: !!document.querySelector("#ranking-title")
+      ?.closest("section")?.querySelector('[role="status"]')?.textContent.includes("前回比を取得できませんでした") };
+  })()`);
+  assert.deepEqual(await readRanking(), { cells: ["1", syntheticPlayer, "1500", "未取得"], hasUnavailable: true },
+    "A failed tournament detail must not hide the known rank or rating.");
+  assert.equal(jsonRequests.get(rankingDetailPath), 1, "The first tournament detail request must fail only once.");
+  assert.ok(await evaluate(`(() => {
+    const button = document.querySelector('button[aria-label="公開データを更新"]');
+    button?.focus();
+    return !!button && document.activeElement === button;
+  })()`), "Refreshing after an unavailable change must be keyboard-accessible.");
+  const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+  await send("Input.dispatchKeyEvent", { ...key, type: "keyDown", text: "\r", unmodifiedText: "\r" });
+  await send("Input.dispatchKeyEvent", { ...key, type: "keyUp" });
+  assert.ok(await until(async () => {
+    const ranking = await readRanking();
+    return ranking.cells?.[3] === "↑ +20" && !ranking.hasUnavailable;
+  }, 5000), "The next refresh must restore the published rating change and remove the unavailable message.");
+  assert.deepEqual((await readRanking()).cells, ["1", syntheticPlayer, "1500", "↑ +20"],
+    "Refreshing the rating change must preserve the rank and exact rating.");
+  assert.equal(jsonRequests.get(rankingDetailPath), 2, "The next refresh must make one detail request.");
+}
+
 async function verifyHomeRoundRobinColors({ evaluate }) {
   const colors = await evaluate(`(() => {
     const disabled = document.querySelector(".home-round-robin-preview td.home-round-robin-preview__disabled");
@@ -371,6 +423,12 @@ try {
       await verifyPublicStatistics(browser);
     },
   });
+  const rankingDetailSite = await startSite("public", { rankingDetailOutage: true });
+  sites.push(rankingDetailSite.server);
+  await readBrowserDom(rankingDetailSite.origin + "/#ranking", "最新大会の前回比を取得できませんでした。", {
+    viewport: mobileViewport,
+    verify: (browser) => verifyRankingDetailRecovery(browser, rankingDetailSite.jsonRequests),
+  });
   const workspace = await startSite("workspace");
   sites.push(workspace.server);
   const root = await readBrowserDom(workspace.origin + '/', 'class="not-found-shell"');
@@ -383,7 +441,7 @@ try {
   await readBrowserDom(workspace.origin + entry, 'name="username"', {
     viewport: mobileViewport, verify: verifyMobileViewport,
   });
-  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields, Tab order, mobile refresh, team builder keyboard controls, and mobile statistics retry, rendering and navigation.");
+  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, labeled login fields, Tab order, mobile refresh, team builder keyboard controls, and mobile statistics retry/rendering/navigation, and ranking detail failure recovery.");
 } finally {
   await Promise.all(sites.map(server => new Promise(resolveClose => server.close(resolveClose))));
 }
