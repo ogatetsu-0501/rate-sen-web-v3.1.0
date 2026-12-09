@@ -103,11 +103,21 @@ function executeWorkspaceWorker(
 export async function recalculateWorkspaceInWorker(
   data: WorkspaceData,
 ): Promise<WorkspaceData> {
-  const result = await executeWorkspaceWorker({ type: "recalculate-workspace", data });
+  const snapshot = { ...data };
+  // レート計算に使わない通知や既存レートを端末の別スレッドにコピーしません。
+  const result = await executeWorkspaceWorker({
+    type: "recalculate-workspace",
+    data: {
+      players: snapshot.players,
+      tournaments: snapshot.tournaments,
+      "rating-replay-prefix": snapshot["rating-replay-prefix"],
+      "rating-replay-history": snapshot["rating-replay-history"],
+    },
+  });
   if (result.type !== "workspace-recalculated") {
     throw new Error("レート計算の応答形式が不正です。");
   }
-  return result.data;
+  return { ...snapshot, ...result.data };
 }
 
 /** パーツ統計をバックグラウンドスレッドで構築します。 */

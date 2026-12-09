@@ -2,8 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlayerRecord, TournamentRecord, MatchRecord, RatingReplayPrefixTournament } from "@shared/types";
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import { calculateTournamentRatingPeriod, createInitialRatingState } from "@core/index";
-import { recalculateWorkspaceData } from "../ratingWorkspace";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
+import { recalculateWorkspaceRating } from "../ratingWorkspace";
+
+function recalculateWorkspaceData(source: WorkspaceData): WorkspaceData {
+  return { ...source, ...recalculateWorkspaceRating(source) };
+}
 
 // 実際の選手情報を使用しない合成大会です。
 const players: PlayerRecord[] = ["0001", "0002", "0003"].map(id => ({

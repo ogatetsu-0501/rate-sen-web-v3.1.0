@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { calculateRatingFallbackInWorker } from "../workspaceWorkerClient";
-import type { WorkspaceCalculationResponse } from "@workspace/workers/workspaceCalculationTypes";
+import { calculateRatingFallbackInWorker, recalculateWorkspaceInWorker } from "../workspaceWorkerClient";
+import { PRELIMINARY_ROUND } from "@shared/constants";
+import { calculateWorkspaceRequest } from "@workspace/workers/workspaceCalculations";
+import type { WorkspaceData } from "@workspace/types/workspaceType";
+import type { WorkspaceCalculationRequest, WorkspaceCalculationResponse } from "@workspace/workers/workspaceCalculationTypes";
 
 class WorkerFixture {
   static instances: WorkerFixture[] = [];
@@ -9,7 +12,7 @@ class WorkerFixture {
   onerror = null;
   onmessageerror = null;
   terminate = vi.fn();
-  postMessage = vi.fn(() => {
+  postMessage = vi.fn((_request: WorkspaceCalculationRequest) => {
     if (WorkerFixture.postError) throw WorkerFixture.postError;
   });
   constructor() { WorkerFixture.instances.push(this); }
@@ -25,6 +28,83 @@ describe("管理画面の端末計算Worker", () => {
   it("Worker非対応端末でも共通処理でレートを計算できる", async () => {
     vi.stubGlobal("Worker", undefined);
     await expect(calculateRatingFallbackInWorker([], [])).resolves.toEqual({});
+  });
+
+  it("レート計算に不要な項目を往復させず、Workerなしの結果と一致する", async () => {
+    vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", "");
+    vi.useFakeTimers({ now: new Date("2026-11-01T00:00:00Z"), toFake: ["Date"] });
+    const date = "2026-11-01T00:00:00.000Z";
+    const players: WorkspaceData["players"] = Array.from({ length: 42 }, (_, index) => ({
+      "management-id": `fixture-${index}`,
+      "player-name": `合成選手${index}`,
+      "is-active": true,
+      "is-anonymous": false,
+      "is-rating-participant": true,
+      "is-login-enabled": false,
+      "login-id": "",
+      "firebase-uid": "",
+      "created-at": date,
+      "updated-at": date,
+    }));
+    const source: WorkspaceData = {
+      players,
+      tournaments: [{
+        tournament: {
+          "tournament-id": "fixture-tournament", "tournament-name": "合成大会", "held-on": "2026-11-01",
+          "participant-ids": ["fixture-0", "fixture-1"], "preliminary-league-count": 1,
+          "preliminary-match-count": 1, "finals-advance-mode": "standard",
+          "preliminary-groups": { A: ["fixture-0", "fixture-1"] }, "group-janken-orders": {},
+          "confirmed-preliminary-rankings": {}, "preliminary-finalized-at": date,
+          "placement-player-ids": [], "bey-entries": {}, "finalized-at": date, "created-at": date,
+          "updated-at": date, revision: 1,
+        },
+        matches: [{
+          "match-id": "fixture-match", "player-1-management-id": "fixture-0", "player-2-management-id": "fixture-1",
+          "player-1-score": 4, "player-2-score": 2, "round-name": PRELIMINARY_ROUND, "group-name": "A",
+          "is-forfeit": false, "match-order": 1, status: "completed", "created-at": date, "updated-at": date,
+        }],
+      }],
+      notices: Array.from({ length: 12 }, (_, index) => ({
+        "notice-id": `fixture-notice-${index}`, "published-on": "2026-11-01", title: `合成のお知らせ${index}`,
+        url: "https://example.invalid/", "created-at": date, "updated-at": date,
+      })),
+      "rating-state": {
+        version: 1, "last-tournament-id": "fixture-old", "updated-at": date,
+        players: Object.fromEntries(players.map((player) => [player["management-id"], {
+          rating: 1510, deviation: 200, volatility: 0.06,
+        }])),
+      },
+      "cloudflare-preview-revision": 7,
+    };
+    try {
+      vi.stubGlobal("Worker", WorkerFixture);
+      const pending = recalculateWorkspaceInWorker(source);
+      const worker = WorkerFixture.instances[0];
+      const request = worker.postMessage.mock.calls[0][0];
+      expect(request.type).toBe("recalculate-workspace");
+      if (request.type !== "recalculate-workspace") throw new Error("unexpected fixture request");
+      expect(Object.keys(request.data).sort()).toEqual([
+        "players", "rating-replay-history", "rating-replay-prefix", "tournaments",
+      ]);
+      const response = await calculateWorkspaceRequest(structuredClone(request));
+      expect(response.type).toBe("workspace-recalculated");
+      if (response.type !== "workspace-recalculated") throw new Error("unexpected fixture response");
+      expect(Object.keys(response.data).sort()).toEqual(["rating-replay-history", "rating-state", "tournaments"]);
+      worker.onmessage?.(new MessageEvent("message", { data: structuredClone(response) }));
+      const worked = await pending;
+      vi.stubGlobal("Worker", undefined);
+      expect(worked).toEqual(await recalculateWorkspaceInWorker(source));
+      expect(worked.notices).toBe(source.notices);
+      expect(worked["cloudflare-preview-revision"]).toBe(7);
+      expect(source["rating-state"]?.["last-tournament-id"]).toBe("fixture-old");
+      expect(worked["rating-state"]?.["last-tournament-id"]).toBe("fixture-tournament");
+      expect(worked.tournaments[0].tournament["public-ratings"]).toHaveLength(42);
+      expect(worked.tournaments[0].matches).toEqual(source.tournaments[0].matches);
+      expect(Object.keys(worked["rating-state"]?.players ?? {})).toHaveLength(42);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("既に中止ならWorkerを作らない", async () => {
