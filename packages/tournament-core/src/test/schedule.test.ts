@@ -87,29 +87,28 @@ function maximumProgressMatchCountSpread(schedule: ScheduledMatch[]): number {
 }
 
 describe("buildPreliminarySchedule", () => {
-  it("2〜30人の全選択可能nで全員の試合数を完全に揃える", () => {
-    for (let playerCount = 2; playerCount <= 30; playerCount += 1) {
-      const matchCounts = availablePreliminaryMatchCounts(playerCount, 1);
-      for (const matchCount of matchCounts) {
-        const tournament = tournamentWithPlayers(playerCount, matchCount);
-        const schedule = buildPreliminarySchedule(tournament);
-        const expectedMatchCount = playerCount * matchCount / 2;
-        const counts = new Map<string, number>();
-        const pairKeys = new Set<string>();
+  // 人数別に検査を分け、カバレッジ計測中でもどの人数で詰まったか特定できるようにする。
+  it.each(Array.from({ length: 29 }, (_, index) => index + 2))("%i人の全選択可能nで全員の試合数を完全に揃える", (playerCount) => {
+    const matchCounts = availablePreliminaryMatchCounts(playerCount, 1);
+    for (const matchCount of matchCounts) {
+      const tournament = tournamentWithPlayers(playerCount, matchCount);
+      const schedule = buildPreliminarySchedule(tournament);
+      const expectedMatchCount = playerCount * matchCount / 2;
+      const counts = new Map<string, number>();
+      const pairKeys = new Set<string>();
 
-        for (const match of schedule) {
-          const player1Id = match["player-1-management-id"];
-          const player2Id = match["player-2-management-id"];
-          counts.set(player1Id, (counts.get(player1Id) ?? 0) + 1);
-          counts.set(player2Id, (counts.get(player2Id) ?? 0) + 1);
-          pairKeys.add(pairKey(player1Id, player2Id));
-        }
-
-        expect(schedule).toHaveLength(expectedMatchCount);
-        expect(pairKeys.size).toBe(expectedMatchCount);
-        expect([...counts.values()]).toHaveLength(playerCount);
-        expect([...counts.values()].every((count) => count === matchCount)).toBe(true);
+      for (const match of schedule) {
+        const player1Id = match["player-1-management-id"];
+        const player2Id = match["player-2-management-id"];
+        counts.set(player1Id, (counts.get(player1Id) ?? 0) + 1);
+        counts.set(player2Id, (counts.get(player2Id) ?? 0) + 1);
+        pairKeys.add(pairKey(player1Id, player2Id));
       }
+
+      expect(schedule).toHaveLength(expectedMatchCount);
+      expect(pairKeys.size).toBe(expectedMatchCount);
+      expect([...counts.values()]).toHaveLength(playerCount);
+      expect([...counts.values()].every((count) => count === matchCount)).toBe(true);
     }
   }, 20_000);
 
