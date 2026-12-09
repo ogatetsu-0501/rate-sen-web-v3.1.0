@@ -99,4 +99,6 @@ Knipで未使用と判定された旧ブラウザ直書きのcommitPlayerMasterD
 
 候補コミットの全追跡ファイルを検索し、`preliminaryMatchCountForLeagueSize` は定義以外に参照がないことを確認して削除した。現行の試合日程は `packages/tournament-core/src/schedule.ts` がリーグ人数別設定を優先し、なければ旧単一設定へ戻る。人数別設定を作る `preliminaryLeagueSizeKey`、日程の挙動、公開データ形式は維持する。
 
+自動大会構成の2関数・2型は同じファイル内でしか使わないため、実装は残して `export` だけ外した。呼び出し側が使う `automaticTournamentPlan` と参加上限は維持する。
+
 `audit:unused` は TypeScript の未使用ローカル・引数・import を見つける。Knip の export 候補はこれと別で、CLI・Worker の入口や宣言ファイルへの指摘を含むため、参照と運用の確認なしに削除しない。
