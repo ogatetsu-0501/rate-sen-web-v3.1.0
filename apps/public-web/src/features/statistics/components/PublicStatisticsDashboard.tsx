@@ -4,7 +4,7 @@ import type {
   PublicStatisticsPeriod,
   StatisticsCustomGroup,
 } from "@shared/types";
-import { ChartJsCanvas } from "@public/components/ChartJsCanvas";
+import { ChartJsCanvas } from "./ChartJsCanvas";
 import { buildAdoptionOverviewRows } from "../adoptionOverview";
 
 interface PublicStatisticsDashboardProps {

@@ -3,7 +3,7 @@ import type { User } from "firebase/auth";
 import type { ChartConfiguration } from "chart.js";
 import type { PartsData, PublicTournamentIndexEntry } from "@shared/types";
 import type { DerivedRankingEntry } from "@public/lib/publicData";
-import { ChartJsCanvas } from "@public/components/ChartJsCanvas";
+import { ChartJsCanvas } from "./ChartJsCanvas";
 import { PersonalAnalyticsDashboard } from "./PersonalAnalyticsDashboard";
 import { BEY_FEATURE_LABELS, type BeyFeatureType } from "@public/lib/beyFeatures";
 import {
