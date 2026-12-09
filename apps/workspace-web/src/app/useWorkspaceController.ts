@@ -31,6 +31,7 @@ import { collectWorkspaceUsage } from "./workspaceUsage";
 import { rebaseWorkspaceDraft } from "@workspace/features/workspace-drafts/rebaseWorkspaceDraft";
 import { useWorkspaceDraftAutosave } from "@workspace/features/workspace-drafts/useWorkspaceDraftAutosave";
 import { assertSelectedDraft } from "@workspace/features/workspace-drafts/selectedDraft";
+import { summarizeMasterDraft, summarizeTournamentDraft } from "@workspace/features/workspace-drafts/draftListPresentation";
 import { restoreSelectedMasterDraft } from "@workspace/features/workspace-drafts/restoreSelectedMasterDraft";
 import { applyWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad";
 import { recoverWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/recoverWorkspaceDraftOnLoad";
@@ -294,18 +295,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   async function handleLoadMasterDrafts(kind: MasterDraftCollection): Promise<TournamentDraftSummary[]> {
     if (!isStaticWorkspace) throw new Error("Cloudflare版専用の一時保存です。");
     if (kind !== "player-drafts") assertCanManageGlobal();
-    const drafts = await loadMasterDrafts(access.uid, kind);
-    return drafts.map(({ document, value }) => {
-      const id = document["record-id"];
-      let name = "パーツマスター";
-      let heldOn = "";
-      if (value.kind === "player") name = value.player?.["player-name"] ?? `削除予定：${id}`;
-      if (value.kind === "notice") {
-        name = value.notice?.title ?? `削除予定：${id}`;
-        heldOn = value.notice?.["published-on"] ?? "";
-      }
-      return { id, name, heldOn, savedAt: document["saved-at"], token: document["draft-token"] };
-    });
+    return (await loadMasterDrafts(access.uid, kind)).map(summarizeMasterDraft);
   }
 
   /** 選んだ1件だけを復元します。基準版や権限が変わっていれば上書きしません。 */
@@ -459,14 +449,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
   /** 本人の下書き一覧を取得し、復元する大会を選択できるようにします。 */
   async function handleLoadTournamentDrafts(): Promise<TournamentDraftSummary[]> {
-    const drafts = await loadTournamentDrafts(access.uid);
-    return drafts.map(item => ({
-      id: item.document["tournament-id"],
-      name: item.bundle.tournament["tournament-name"],
-      heldOn: item.bundle.tournament["held-on"],
-      savedAt: item.document["saved-at"],
-      token: item.document["draft-token"],
-    }));
+    return (await loadTournamentDrafts(access.uid)).map(summarizeTournamentDraft);
   }
 
   /** 選択した1大会だけを復元し、他の端末入力は変更しません。 */
