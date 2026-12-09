@@ -44,4 +44,32 @@ describe("Static Assets個人データの取得", () => {
     await expect(loadPersonalScope(user, tournaments, 7)).rejects.toThrow("再読み込み");
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
+  it.each([null, "super-admin"] as const)("全大会を見るロール %s は既存の表示順を保つ", async (role) => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+      ...result, role, "tournament-ids": ["other", "own"],
+    })));
+    await expect(loadStaticPersonalScope(base, user, tournaments, 7)).resolves.toEqual({
+      role, visiblePlayers: [player], managedTournaments: tournaments,
+    });
+  });
+
+  it.each([null, [], { ...result, players: [null] }, { ...result, "tournament-ids": ["own", 7] }])(
+    "正常なJSONでも応答の形が契約と違えば表示しない (%#)", async body => {
+      vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json(body)));
+      await expect(loadStaticPersonalScope(base, user, tournaments, 7)).rejects.toThrow("個人データと公開大会一覧が一致しません");
+    },
+  );
+
+  it("成功ステータスでも本文がJSONでなければ形式エラーにする", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response("{")));
+    await expect(loadStaticPersonalScope(base, user, tournaments, 7)).rejects.toThrow("個人データの形式を確認できませんでした");
+  });
+
+  it.each([401, 403, 503])("HTTP %s は成功応答として解釈しない", async status => {
+    const body = new Response("broken", { status });
+    const read = vi.spyOn(body, "json");
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(body));
+    await expect(loadStaticPersonalScope(base, user, tournaments, 7)).rejects.toThrow("公開情報を再読み込み");
+    expect(read).not.toHaveBeenCalled();
+  });
 });
