@@ -79,6 +79,18 @@ describe("管理画面の読込失敗ガード", () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
+  it("読込失敗画面でも復旧処理中は手動の再読込を開始できない", () => {
+    const refresh = vi.fn(async () => {});
+    mockedController.mockReturnValue({
+      isLoading: false, loadState: "failed", partsData: null, isBusy: true, refreshData: refresh,
+    } as unknown as ReturnType<typeof useWorkspaceController>);
+    render(<WorkspaceShell user={user} />);
+    const reload = screen.getByRole("button", { name: "再読み込み" });
+    expect(reload).toBeDisabled();
+    fireEvent.click(reload);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it("ロード中は編集画面に遷移できない", () => {
     mockedController.mockReturnValue({
       isLoading: true,
@@ -101,6 +113,7 @@ describe("Cloudflare大会の保存・公開", () => {
     const save = vi.fn(async () => {});
     const publish = vi.fn(async () => {});
     const recover = vi.fn(async () => {});
+    const refresh = vi.fn(async () => {});
     mockedController.mockReturnValue({
       isLoading: false, loadState: "ready", partsData: {}, isBusy,
       currentPage: "tournaments", selectedTournamentId: "t-1",
@@ -109,10 +122,10 @@ describe("Cloudflare大会の保存・公開", () => {
         "is-publishing": isRecovering, "commit-started": isRecovering },
       canEditTournament: () => true,
       handleSaveTournamentDraft: save, handleSaveCloudflarePreview: publish,
-      handleRecoverTournamentPublication: recover,
+      handleRecoverTournamentPublication: recover, refreshData: refresh,
     } as unknown as ReturnType<typeof useWorkspaceController>);
     render(<WorkspaceShell user={user} />);
-    return { save, publish, recover };
+    return { save, publish, recover, refresh };
   }
 
   it("大会の保存欄を2ボタンに絞り、統計生成を含む公開処理を呼ぶ", async () => {
@@ -130,10 +143,22 @@ describe("Cloudflare大会の保存・公開", () => {
     expect(publish).toHaveBeenCalledWith(expect.any(Function), true);
   });
 
-  it("処理中は一時保存・公開を無効化する", () => {
-    setup(true);
+  it("処理中は一時保存・公開と手動の再読込を無効化する", () => {
+    const { refresh } = setup(true);
     expect(screen.getByRole("button", { name: "一時保存" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "公開" })).toBeDisabled();
+    const reload = screen.getByRole("button", { name: "再読込" });
+    expect(reload).toBeDisabled();
+    fireEvent.click(reload);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("処理中でなければ既存の再読込を実行する", () => {
+    const { refresh } = setup();
+    const reload = screen.getByRole("button", { name: "再読込" });
+    expect(reload).toBeEnabled();
+    fireEvent.click(reload);
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it("確定開始後は新規公開を表示せず、固定申請の再試行だけを許可する", () => {

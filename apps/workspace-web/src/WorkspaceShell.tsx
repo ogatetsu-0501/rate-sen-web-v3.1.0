@@ -45,7 +45,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
           {canRecoverTournament && (
             <button type="button" className="primary-action" disabled={workspace.isBusy} onClick={() => void workspace.handleRecoverTournamentPublication()}>大会の公開を再試行</button>
           )}
-          <button className="secondary-action" type="button" onClick={() => void workspace.refreshData()}>
+          <button className="secondary-action" type="button" disabled={workspace.isBusy} onClick={() => void workspace.refreshData()}>
             再読み込み
           </button>
         </div>
@@ -86,7 +86,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
           {isSuperAdmin && !activeDraft && (
             <button type="button" disabled={workspace.isBusy} onClick={() => void workspace.handleRestoreTerminalDataFromCloud()}>クラウドから端末復元</button>
           )}
-          <button type="button" onClick={() => void workspace.refreshData()}>再読込</button>
+          <button type="button" disabled={workspace.isBusy} onClick={() => void workspace.refreshData()}>再読込</button>
           <button type="button" onClick={() => void signOutWorkspace()}>終了</button>
         </div>
       </header>
