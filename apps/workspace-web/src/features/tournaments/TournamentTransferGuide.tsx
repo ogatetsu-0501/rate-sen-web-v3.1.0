@@ -1,6 +1,6 @@
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import type { PlayerRecord, PreliminaryGroupName, TournamentRecord } from "@shared/types";
-import { tournamentFormatOf } from "@core/index";
+import { tournamentFormatOf } from "@core/bracket";
 import { hasCustomFinalsAdvanceCounts } from "@core/finalsSettings";
 import { buildTournamentBracketTemplate } from "@workspace/features/export/tournamentBracket";
 import { participantSlotLabel, preliminaryLeagueDisplayName } from "@shared/preliminary";

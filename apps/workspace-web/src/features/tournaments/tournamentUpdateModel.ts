@@ -1,4 +1,5 @@
-import { preliminaryAssignmentRatingStates, seedTournamentPlayers, validateTournament } from "@core/index";
+import { preliminaryAssignmentRatingStates, seedTournamentPlayers } from "@core/league";
+import { validateTournament } from "@core/validation";
 import { tournamentStructureChanged } from "./tournamentEditApplication";
 import { participantKey } from "./tournamentEditingModel";
 import type {

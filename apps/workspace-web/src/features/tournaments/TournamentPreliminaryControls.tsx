@@ -1,4 +1,4 @@
-import { availablePreliminaryMatchCountsForLeagueSize, preliminaryLeagueSizeKey } from "@core/index";
+import { availablePreliminaryMatchCountsForLeagueSize, preliminaryLeagueSizeKey } from "@core/league";
 import type { PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize } from "@shared/types";
 import { LEAGUE_COUNT_OPTIONS, matchCountForSize } from "./tournamentFormModel";
 

@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { TournamentRecord } from "@shared/types";
 import { buildTournamentUpdateSubmission, prepareTournamentUpdate } from "../tournamentUpdateModel";
 
-vi.mock("@core/index", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@core/index")>(),
+vi.mock("@core/validation", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@core/validation")>(),
   validateTournament: vi.fn(),
 }));
 

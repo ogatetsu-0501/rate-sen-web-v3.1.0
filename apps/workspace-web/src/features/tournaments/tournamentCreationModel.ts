@@ -1,8 +1,4 @@
-import {
-  assignPreliminaryGroups,
-  preliminaryAssignmentRatingStates,
-  seedTournamentPlayers,
-} from "@core/index";
+import { assignPreliminaryGroups, preliminaryAssignmentRatingStates, seedTournamentPlayers } from "@core/league";
 import type {
   FinalsAdvanceCounts, FinalsAdvanceMode, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize,
   RatingState, TournamentFormat, TournamentRecord,

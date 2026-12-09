@@ -1,4 +1,4 @@
-import { buildPreliminarySchedule } from "@core/index";
+import { buildPreliminarySchedule } from "@core/league";
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import type { MatchRecord, TournamentRecord } from "@shared/types";
 

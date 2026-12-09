@@ -1,5 +1,5 @@
 import { useMemo, type FormEvent } from "react";
-import { leagueCapacitiesFor, availablePreliminaryLeagueCounts } from "@core/index";
+import { leagueCapacitiesFor, availablePreliminaryLeagueCounts } from "@core/league";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import type { PlayerRecord, PreliminaryGroupName, PreliminaryLeagueCount, TournamentFormat } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";

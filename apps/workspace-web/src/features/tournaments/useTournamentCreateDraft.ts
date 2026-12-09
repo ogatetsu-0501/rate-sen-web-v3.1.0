@@ -2,10 +2,8 @@ import { useMemo, useState } from "react";
 import { MAX_TOURNAMENT_ONLY_PARTICIPANTS } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import type { FinalsAdvanceCounts, FinalsAdvanceMode, PreliminaryGroupName, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize, RatingState, TournamentFormat } from "@shared/types";
-import {
-  MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS, automaticTournamentPlan,
-  availablePreliminaryLeagueCounts, availablePreliminaryMatchCountsForLeagueSize, leagueCapacitiesFor,
-} from "@core/index";
+import { MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS, automaticTournamentPlan } from "@core/tournament-plan";
+import { availablePreliminaryLeagueCounts, availablePreliminaryMatchCountsForLeagueSize, leagueCapacitiesFor } from "@core/league";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { createEmptyGroupAssignments } from "./blankTournamentTemplate";
 import { useBlankLeagueSheets } from "./useBlankLeagueSheets";

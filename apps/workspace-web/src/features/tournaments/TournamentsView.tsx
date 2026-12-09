@@ -9,11 +9,8 @@ import type {
   TournamentFormat,
   TournamentRecord,
 } from "@shared/types";
-import {
-  MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS,
-  automaticTournamentPlan,
-  validateTournament,
-} from "@core/index";
+import { MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS, automaticTournamentPlan } from "@core/tournament-plan";
+import { validateTournament } from "@core/validation";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { BlankLeagueTemplatePanel } from "./BlankLeagueTemplatePanel";
 import { TournamentList } from "./TournamentList";

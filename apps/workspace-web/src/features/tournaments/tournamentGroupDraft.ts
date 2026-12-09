@@ -1,6 +1,6 @@
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import type { PreliminaryGroupName, PreliminaryLeagueCount, RatingState } from "@shared/types";
-import { assignPreliminaryGroups, preliminaryAssignmentRatingStates } from "@core/index";
+import { assignPreliminaryGroups, preliminaryAssignmentRatingStates } from "@core/league";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { createEmptyGroupAssignments } from "./blankTournamentTemplate";
 import { defaultMatchCountsByLeagueSize } from "./tournamentFormModel";

@@ -7,12 +7,7 @@ import type {
   TournamentFormat,
   TournamentRecord,
 } from "@shared/types";
-import {
-  availablePreliminaryLeagueCounts,
-  defaultPreliminaryMatchCountForLeagueSize,
-  leagueCapacitiesFor,
-  preliminaryLeagueSizeKey,
-} from "@core/index";
+import { availablePreliminaryLeagueCounts, defaultPreliminaryMatchCountForLeagueSize, leagueCapacitiesFor, preliminaryLeagueSizeKey } from "@core/league";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import { defaultFinalsAdvanceCounts, finalsAdvanceCounts } from "@core/finalsSettings";
 
