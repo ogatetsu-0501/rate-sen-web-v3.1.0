@@ -1,3 +1,4 @@
+import { formatDateWithSlashes } from "@shared/date";
 import { sortNotices } from "@shared/notices";
 import { useMemo, useState } from "react";
 import type { NoticeDraftInput, NoticesViewProps } from "./types";
@@ -129,7 +130,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
               key={notice["notice-id"]}
               onClick={() => selectNotice(notice["notice-id"])}
             >
-              <span>{notice["published-on"].replaceAll("-", "/")}</span>
+              <span>{formatDateWithSlashes(notice["published-on"])}</span>
               <strong className="notice-record-title">{notice.title}</strong>
               <small>{notice.url || "リンクなし"}</small>
             </button>

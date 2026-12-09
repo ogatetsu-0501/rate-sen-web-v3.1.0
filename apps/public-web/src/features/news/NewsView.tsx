@@ -1,9 +1,6 @@
+import { formatDateWithSlashes } from "@shared/date";
 import { sortNotices } from "@shared/notices";
 import type { NewsViewProps } from "./types";
-
-function displayDate(value: string): string {
-  return value.replaceAll("-", "/");
-}
 
 /** 管理画面から公開されたお知らせを新しい順にすべて表示します。 */
 export function NewsView({ notices }: NewsViewProps) {
@@ -21,7 +18,7 @@ export function NewsView({ notices }: NewsViewProps) {
         {!sortedNotices.length && <p className="empty-state">お知らせはまだありません。</p>}
         {sortedNotices.map((notice) => (
           <article className="news-item" key={notice["notice-id"]}>
-            <time dateTime={notice["published-on"]}>{displayDate(notice["published-on"])}</time>
+            <time dateTime={notice["published-on"]}>{formatDateWithSlashes(notice["published-on"])}</time>
             {notice.url ? (
               <a href={notice.url} target="_blank" rel="noreferrer">
                 <strong>{notice.title}</strong>

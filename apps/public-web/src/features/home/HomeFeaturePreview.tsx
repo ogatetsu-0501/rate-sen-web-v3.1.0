@@ -1,3 +1,4 @@
+import { formatDateWithSlashes } from "@shared/date";
 import type {
   PublicStatisticsData,
   PublicTournamentIndexEntry,
@@ -183,7 +184,7 @@ export function HomeFeaturePreview({
             <>
               <div className="home-feature-tournament-title">
                 <strong>{latestTournament["tournament-name"]}</strong>
-                <span>{latestTournament["held-on"].replaceAll("-", "/")}</span>
+                <span>{formatDateWithSlashes(latestTournament["held-on"])}</span>
               </div>
               <ol className="home-feature-placement-list">
                 {latestTournament["top-four"].slice(0, 4).map((playerId, index) => (

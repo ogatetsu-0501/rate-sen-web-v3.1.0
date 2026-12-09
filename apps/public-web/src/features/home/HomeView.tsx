@@ -1,3 +1,4 @@
+import { formatDateWithSlashes } from "@shared/date";
 import { BRAND_LOGO_PATH } from "@public/constants";
 import { sortNotices } from "@shared/notices";
 import { TopOpeningAnimation } from "./TopOpeningAnimation";
@@ -18,10 +19,6 @@ const LINK_ITEMS = [
     url: "https://twipla.jp/users/GatcheesT",
   },
 ] as const;
-
-function displayDate(value: string): string {
-  return value.replaceAll("-", "/");
-}
 
 /** TOPページは最新5件のお知らせと、公式導線として使う外部リンクを表示します。 */
 export function HomeView({
@@ -70,7 +67,7 @@ export function HomeView({
           {!latestNotices.length && <p className="empty-state">お知らせはまだありません。</p>}
           {latestNotices.map((notice) => (
             <article className="news-item" key={notice["notice-id"]}>
-              <time dateTime={notice["published-on"]}>{displayDate(notice["published-on"])}</time>
+              <time dateTime={notice["published-on"]}>{formatDateWithSlashes(notice["published-on"])}</time>
               {notice.url ? (
                 <a href={notice.url} target="_blank" rel="noreferrer">
                   <strong>{notice.title}</strong>

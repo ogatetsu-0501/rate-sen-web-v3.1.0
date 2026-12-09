@@ -1,3 +1,4 @@
+import { formatDateWithSlashes } from "@shared/date";
 import type { RatingState } from "@shared/types";
 
 interface PlayerPublishedRatingCardProps {
@@ -19,7 +20,7 @@ export function PlayerPublishedRatingCard({ publishedRating, publishedRank }: Pl
           <div><dt>レート</dt><dd>{publishedRating.rating.toFixed(1)}</dd></div>
           <div><dt>RD</dt><dd>{publishedRating.deviation.toFixed(1)}</dd></div>
           <div><dt>Volatility</dt><dd>{publishedRating.volatility.toFixed(4)}</dd></div>
-          <div><dt>最終参加日</dt><dd className="player-rating-date">{publishedRating["last-participated-on"]?.replaceAll("-", "/") || "—"}</dd></div>
+          <div><dt>最終参加日</dt><dd className="player-rating-date">{formatDateWithSlashes(publishedRating["last-participated-on"] ?? "") || "—"}</dd></div>
         </dl>
       ) : (
         <p className="field-note">この選手の公開レート情報はありません。</p>
