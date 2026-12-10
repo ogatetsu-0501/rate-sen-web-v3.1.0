@@ -189,8 +189,8 @@
   vertical-align: middle;
 }
 
-.participant-roster-table__blader-id {
-  padding: 3px !important;
+.participant-roster-table td.participant-roster-table__blader-id {
+  padding: 3px;
 }
 
 .participant-roster-table__id-write-space {

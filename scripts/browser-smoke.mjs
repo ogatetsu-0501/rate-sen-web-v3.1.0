@@ -494,6 +494,38 @@ async function verifyWorkspaceBeyCardStyles({ evaluate }) {
   ], "Bey card styles must preserve their final theme at desktop and mobile widths.");
 }
 
+async function verifyWorkspaceRosterPadding({ evaluate, send }) {
+  await evaluate(`(() => {
+    const sample = document.createElement("table");
+    sample.id = "ci-roster-padding";
+    sample.className = "participant-roster-table";
+    const row = sample.insertRow();
+    row.insertCell().textContent = "Fixture";
+    row.insertCell().className = "participant-roster-table__blader-id";
+    document.body.append(sample);
+  })()`);
+  const readPadding = () => evaluate(`Array.from(document.querySelectorAll("#ci-roster-padding td"), cell => {
+    const style = getComputedStyle(cell);
+    return [parseFloat(style.paddingTop), parseFloat(style.paddingLeft)];
+  })`);
+  try {
+    assert.deepEqual(await readPadding(), [[4, 5], [3, 3]], "The blader ID cell keeps its compact screen padding.");
+    await send("Emulation.setEmulatedMedia", { media: "print" });
+    await evaluate('document.body.classList.add("print-participant-roster")');
+    const [normal, compact] = await readPadding();
+    const millimetresAt96Dpi = 96 / 25.4;
+    for (const [actual, declared] of [[normal[0], 0.8], [normal[1], 1], [compact[0], 0.7], [compact[1], 0.7]]) {
+      assert.ok(Math.abs(actual - declared * millimetresAt96Dpi) < 0.02, "The print roster must keep its original cell padding.");
+    }
+  } finally {
+    await send("Emulation.setEmulatedMedia", { media: "" });
+    await evaluate(`(() => {
+      document.body.classList.remove("print-participant-roster");
+      document.querySelector("#ci-roster-padding")?.remove();
+    })()`);
+  }
+}
+
 async function verifyHomePreviewColors({ evaluate }) {
   const colors = await evaluate(`(() => {
     const disabled = document.querySelector(".home-round-robin-preview td.home-round-robin-preview__disabled");
@@ -648,6 +680,7 @@ try {
       await verifyLoginKeyboard(browser);
       await verifyWorkspaceFormLabelLayouts(browser);
       await verifyWorkspaceBeyCardStyles(browser);
+      await verifyWorkspaceRosterPadding(browser);
     },
   });
   assert.ok(signIn.includes('name="username"'), "The configured workspace entry must render a signed-out login.");
