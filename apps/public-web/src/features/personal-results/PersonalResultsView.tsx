@@ -1,3 +1,4 @@
+import { personalDeltaClass } from "@public/lib/personalDeltaDisplay";
 import { useMemo, useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
 import type { BeyDefinition } from "@shared/types";
@@ -334,7 +335,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
                       <th scope="row">{row.tournamentName}</th>
                       <td>{row.placement ? `${row.placement}位` : "—"}</td>
                       <td className="rating-number">{row.rating}</td>
-                      <td className={row.ratingChange > 0 ? "personal-value--up" : row.ratingChange < 0 ? "personal-value--down" : ""}>
+                      <td className={personalDeltaClass(row.ratingChange)}>
                         {ratingChangeText(row.ratingChange)}
                       </td>
                     </tr>
@@ -383,8 +384,8 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
                                 <td>{row.ownScore} - {row.opponentScore}</td>
                                 <td><span className={row.isWin ? "result-badge result-badge--win" : "result-badge result-badge--loss"}>{row.isWin ? "勝ち" : "負け"}</span></td>
                                 <td className="personal-match-rating-change">
-                                  <span className={row.ownRatingChange !== null && row.ownRatingChange > 0 ? "personal-value--up" : row.ownRatingChange !== null && row.ownRatingChange < 0 ? "personal-value--down" : ""}><small>自分</small><b>{ratingChangeText(row.ownRatingChange)}</b></span>
-                                  <span className={row.opponentRatingChange !== null && row.opponentRatingChange > 0 ? "personal-value--up" : row.opponentRatingChange !== null && row.opponentRatingChange < 0 ? "personal-value--down" : ""}><small>相手</small><b>{ratingChangeText(row.opponentRatingChange)}</b></span>
+                                  <span className={personalDeltaClass(row.ownRatingChange)}><small>自分</small><b>{ratingChangeText(row.ownRatingChange)}</b></span>
+                                  <span className={personalDeltaClass(row.opponentRatingChange)}><small>相手</small><b>{ratingChangeText(row.opponentRatingChange)}</b></span>
                                 </td>
                                 <td>{opponentBeys.length
                                   ? opponentBeys.map((bey, index) => <span className="bey-line" key={index}>#{index + 1} {beyText(bey, partNames)}</span>)

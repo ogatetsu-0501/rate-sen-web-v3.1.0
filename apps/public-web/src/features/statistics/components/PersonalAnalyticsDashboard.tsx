@@ -1,3 +1,4 @@
+import { personalDeltaClass } from "@public/lib/personalDeltaDisplay";
 import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
 import { useEffect, useMemo, useState } from "react";
 import type { PartsData } from "@shared/types";
@@ -97,7 +98,7 @@ function TrendTable({
                 <tr key={`${row.source}:${row.type}:${row.key}`}>
                   <th scope="row" data-label="登録構成の特徴">{row.name}</th>
                   <td data-label="勝率">{formatPercentValue(row.winRate)}</td>
-                  <td data-label="平均との差" className={row.delta > 0 ? "personal-value--up" : row.delta < 0 ? "personal-value--down" : ""}>
+                  <td data-label="平均との差" className={personalDeltaClass(row.delta)}>
                     {formatSignedPoints(row.delta)}
                   </td>
                   <td data-label="勝敗">{row.wins}-{row.losses}<small>{row.matches}試合</small></td>
