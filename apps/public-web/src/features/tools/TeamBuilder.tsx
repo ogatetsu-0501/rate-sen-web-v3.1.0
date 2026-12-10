@@ -87,9 +87,10 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
 
   function setPlayerChecked(id: string, checked: boolean) {
     setMessage("");
-    setSelectedIds((current) => checked
-      ? current.includes(id) ? current : [...current, id]
-      : current.filter((item) => item !== id));
+    setSelectedIds((current) => {
+      if (!checked) return current.filter((item) => item !== id);
+      return current.includes(id) ? current : [...current, id];
+    });
   }
 
   function generate() {

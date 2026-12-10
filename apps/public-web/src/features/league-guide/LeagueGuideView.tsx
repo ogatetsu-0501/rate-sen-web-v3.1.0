@@ -86,7 +86,9 @@ function formatRows(): FormatRow[] {
     const a = Math.ceil(participantCount / 3);
     const b = Math.ceil((participantCount - a) / 2);
     const c = participantCount - a - b;
-    const aAdvance = participantCount === 12 ? 4 : participantCount <= 15 ? 5 : 6;
+    let aAdvance = 6;
+    if (participantCount === 12) aAdvance = 4;
+    else if (participantCount <= 15) aAdvance = 5;
     rows.push({
       participantCount,
       leagueLabel: "3リーグ",

@@ -77,7 +77,9 @@ export function buildThreeBeyMatchups(
       );
       const counts: PointOutcomeProbabilities = [0, 0, 0, 0, 0, 0];
       for (const event of events) {
-        const points = event.finish === "spin" ? 1 : event.finish === "extreme" ? 3 : 2;
+        let points = 2;
+        if (event.finish === "spin") points = 1;
+        else if (event.finish === "extreme") points = 3;
         const offset = event.side === "left" ? 0 : 3;
         counts[offset + points - 1] += 1;
       }
