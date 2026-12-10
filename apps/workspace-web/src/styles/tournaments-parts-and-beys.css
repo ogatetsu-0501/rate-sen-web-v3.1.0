@@ -146,24 +146,18 @@ label.inline-check { display: inline-flex; }
 .bey-layout {
   display: grid;
   grid-template-columns: minmax(220px, 0.55fr) minmax(0, 1.45fr);
-  gap: 18px;
   align-items: start;
 }
 
 .bey-card-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
 }
 
 .bey-card {
   min-width: 0;
   display: grid;
-  gap: 12px;
-  padding: 14px;
   border: 1px solid #303845;
-  border-radius: 12px;
-  background: #10141a;
 }
 
 .bey-card h4 {
@@ -172,7 +166,6 @@ label.inline-check { display: inline-flex; }
 }
 
 .bey-parts {
-  min-height: 82px;
   display: flex;
   flex-wrap: wrap;
   align-content: flex-start;
@@ -184,10 +177,7 @@ label.inline-check { display: inline-flex; }
   align-items: center;
   max-width: 100%;
   border: 1px solid #465162;
-  border-radius: 999px;
-  background: #1a2028;
   color: #eef2f7;
-  padding: 6px 9px 6px 11px;
   text-align: left;
   cursor: pointer;
 }
@@ -215,7 +205,6 @@ label.inline-check { display: inline-flex; }
   min-width: 0;
   border: 1px solid #394150;
   border-radius: 9px;
-  background: #0f1217;
   color: #fff;
   padding: 9px;
 }

@@ -456,6 +456,35 @@ async function verifyWorkspaceFormLabelLayouts({ evaluate }) {
   ], "Ordinary editor labels must stay stacked, and checkbox labels must stay horizontal.");
 }
 
+async function verifyWorkspaceBeyCardStyles({ evaluate }) {
+  const styles = await evaluate(`(() => {
+    const sample = document.createElement("div");
+    sample.className = "bey-layout";
+    sample.innerHTML = '<div class="bey-card-grid"><article class="bey-card">' +
+      '<div class="bey-parts"><button type="button" class="part-chip">Fixture</button></div>' +
+      '<div class="part-picker"><input type="text"></div></article></div>';
+    document.body.append(sample);
+    try {
+      const grid = getComputedStyle(sample.querySelector(".bey-card-grid"));
+      const card = getComputedStyle(sample.querySelector(".bey-card"));
+      const parts = getComputedStyle(sample.querySelector(".bey-parts"));
+      const chip = getComputedStyle(sample.querySelector(".part-chip"));
+      const input = getComputedStyle(sample.querySelector(".part-picker input"));
+      return [
+        getComputedStyle(sample).gap, grid.gap,
+        card.gap, card.padding, card.borderRadius, card.backgroundColor,
+        parts.minHeight, chip.padding, chip.borderRadius, chip.backgroundColor, input.backgroundColor,
+      ];
+    } finally {
+      sample.remove();
+    }
+  })()`);
+  assert.deepEqual(styles, [
+    "22px", "14px", "14px", "16px", "14px", "rgb(15, 19, 25)",
+    "112px", "7px 10px 7px 12px", "10px", "rgb(23, 29, 37)", "rgb(12, 16, 21)",
+  ], "Bey card styles must preserve their final theme at desktop and mobile widths.");
+}
+
 async function verifyHomePreviewColors({ evaluate }) {
   const colors = await evaluate(`(() => {
     const disabled = document.querySelector(".home-round-robin-preview td.home-round-robin-preview__disabled");
@@ -609,6 +638,7 @@ try {
       await verifyWorkspaceCanvas(browser, ".gate-shell");
       await verifyLoginKeyboard(browser);
       await verifyWorkspaceFormLabelLayouts(browser);
+      await verifyWorkspaceBeyCardStyles(browser);
     },
   });
   assert.ok(signIn.includes('name="username"'), "The configured workspace entry must render a signed-out login.");
@@ -617,6 +647,7 @@ try {
     viewport: mobileViewport, verify: async (browser) => {
       await verifyMobileViewport(browser);
       await verifyWorkspaceFormLabelLayouts(browser);
+      await verifyWorkspaceBeyCardStyles(browser);
     },
   });
   console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, editor checkbox layouts, labeled login fields, Tab order, mobile refresh, league guide scroll and responsive boundary, team builder keyboard controls, and mobile statistics retry/rendering/navigation, ranking detail failure recovery, and news browser history without extra public data requests.");
