@@ -47,6 +47,16 @@ export function buildScopeContext(inputs: TournamentStatisticsInput[]): ScopeCon
   return { entries, participantEntryCount, matchCount };
 }
 
+function metricUsageFields(usageCount: number, denominator: number | undefined, label: string | undefined) {
+  if (denominator === undefined) return {};
+  return {
+    "usage-count": usageCount,
+    "usage-denominator": denominator,
+    "usage-share": percentage(usageCount, denominator),
+    ...(label ? { "usage-label": label } : {}),
+  };
+}
+
 export function metricEntry(
   key: string,
   name: string,
@@ -72,11 +82,6 @@ export function metricEntry(
     losses: accumulator.losses,
     "match-count": matchCount,
     "win-rate": winRate(accumulator.wins, accumulator.losses),
-    ...(usageDenominator !== undefined ? {
-      "usage-count": accumulator.usageCount,
-      "usage-denominator": usageDenominator,
-      "usage-share": percentage(accumulator.usageCount, usageDenominator),
-      ...(usageLabel ? { "usage-label": usageLabel } : {}),
-    } : {}),
+    ...metricUsageFields(accumulator.usageCount, usageDenominator, usageLabel),
   };
 }

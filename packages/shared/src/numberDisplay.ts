@@ -5,5 +5,7 @@ export function formatPercentValue(value: number | null): string {
 
 /** ポイント差はゼロと欠損を区別し、正のときだけ符号を付けます。 */
 export function formatSignedPoints(value: number | null): string {
-  return value === null ? "—" : `${value > 0 ? "+" : ""}${value.toFixed(1)}pt`;
+  if (value === null) return "—";
+  const sign = value > 0 ? "+" : "";
+  return `${sign}${value.toFixed(1)}pt`;
 }
