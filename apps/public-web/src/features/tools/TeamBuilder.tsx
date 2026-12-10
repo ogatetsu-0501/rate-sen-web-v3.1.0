@@ -107,7 +107,9 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
         teams: result.groups.map((team) => team.map((player) => player.id)),
       };
       setRounds((current) => [...current, round].slice(-MAX_SAVED_ROUNDS));
-      const sameDayCount = rounds.filter((item) => item.date === today).length;
+      const sameDayCount = date === today
+        ? dayRounds.length
+        : rounds.reduce((count, item) => count + (item.date === today ? 1 : 0), 0);
       setMessage(`第${sameDayCount + 1}回を記録しました。以前一緒だったペア：${result.repeatedPairs}組。`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "チーム分けに失敗しました。");

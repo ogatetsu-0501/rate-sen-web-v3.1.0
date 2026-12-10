@@ -79,7 +79,7 @@ export function WorkspaceScreens({
   effectiveTournamentMode, authSettings, showTournamentPublication, openTournament, openTournamentEditing,
 }: WorkspaceScreensProps) {
   const finalizedTournamentCount = screens.publish
-    ? workspace.data.tournaments.filter(bundle => !!bundle.tournament["finalized-at"]).length
+    ? workspace.data.tournaments.reduce((count, bundle) => count + (bundle.tournament["finalized-at"] ? 1 : 0), 0)
     : 0;
   return (
     <Suspense fallback={<div className="workspace-loading" role="status">画面を読み込んでいます…</div>}>

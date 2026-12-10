@@ -6,6 +6,9 @@ beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
 
 it("空の結果通知欄を維持し、チーム分けと取り消しの結果を同じ欄で伝える", () => {
+  window.localStorage.setItem("beyrate-team-builder-history-v1", JSON.stringify([
+    { id: "old", date: "2000-01-01", createdAt: "2000-01-01T00:00:00Z", teams: [["01"], ["02"]] },
+  ]));
   render(<TeamBuilder players={[
     { "player-id": "01", "public-name": "テスト選手A", "is-active": true },
     { "player-id": "02", "public-name": "テスト選手B", "is-active": true },
@@ -17,6 +20,8 @@ it("空の結果通知欄を維持し、チーム分けと取り消しの結果�
   fireEvent.click(screen.getByRole("button", { name: "ランダムにチーム分け" }));
   expect(screen.getByRole("status")).toBe(status);
   expect(status).toHaveTextContent("第1回を記録しました。");
+  fireEvent.click(screen.getByRole("button", { name: "もう一度チーム分け（第2回）" }));
+  expect(status).toHaveTextContent("第2回を記録しました。");
 
   fireEvent.click(screen.getByRole("button", { name: "直前の結果を取り消す" }));
   expect(screen.getByRole("status")).toBe(status);

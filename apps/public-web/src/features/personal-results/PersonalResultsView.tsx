@@ -12,6 +12,7 @@ import {
   buildOwnPartUsage,
   buildPersonalMatchRows,
   buildPersonalRatingHistory,
+  summarizePersonalMatchRecord,
 } from "./personalStats";
 import { setInitialPasswordForLoginId } from "./initialPassword";
 import { isParallelStaticPreview } from "@shared/staticPreview";
@@ -355,7 +356,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
                 {Array.from(rowsByTournament, ([tournamentId, rows]) => {
                   const tournament = tournamentById.get(tournamentId);
                   const ownBeys = tournament?.privateData["bey-entries"][personalData.playerId] ?? [];
-                  const wins = rows.filter((row) => row.isWin).length;
+                  const { matches, wins, losses } = summarizePersonalMatchRecord(rows);
                   const placementIndex = tournament?.publicData["placement-player-ids"].indexOf(personalData.playerId) ?? -1;
                   const placement = placementIndex >= 0 ? placementIndex + 1 : null;
 
@@ -364,7 +365,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
                       <header className="personal-tournament-header">
                         <p>{tournament ? formatHeldOn(tournament.index["held-on"]) : ""}</p>
                         <h2>{tournament?.index["tournament-name"] ?? tournamentId}</h2>
-                        <span>{rows.length}試合 / {wins}勝{rows.length - wins}敗{placement ? ` / ${placement}位` : ""}</span>
+                        <span>{matches}試合 / {wins}勝{losses}敗{placement ? ` / ${placement}位` : ""}</span>
                       </header>
                       <div className="registered-beys">
                         <strong>自分の登録ベイ</strong>

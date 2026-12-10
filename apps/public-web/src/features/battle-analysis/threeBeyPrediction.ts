@@ -167,7 +167,7 @@ export function analyzeThreeBeyOrders(
   if (!isSupportedThreeBeyTarget(targetPoints)) {
     return { "matchups": [...matchups], "all-rows": [], "own-rankings": [], "missing-pair-count": 9 };
   }
-  const missingPairCount = matchups.filter((entry) => !entry.probabilities).length;
+  const missingPairCount = matchups.reduce((count, entry) => count + (entry.probabilities ? 0 : 1), 0);
   if (matchups.length !== 9 || missingPairCount) {
     return { "matchups": [...matchups], "all-rows": [], "own-rankings": [], "missing-pair-count": missingPairCount };
   }
