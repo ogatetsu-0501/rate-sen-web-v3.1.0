@@ -31,4 +31,12 @@ describe("お知らせの保存・公開", () => {
     expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(onSave).not.toHaveBeenCalled();
   });
+
+  it("旧Hostingでは新規と編集で保存ボタンを区別する", () => {
+    const notices = [{ "notice-id": "fixture", "published-on": "2026-12-04", title: "合成のお知らせ", url: "", "created-at": "", "updated-at": "" }];
+    render(<NoticesView notices={notices} isBusy={false} onSave={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "お知らせを追加" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /合成のお知らせ/ }));
+    expect(screen.getByRole("button", { name: "変更を保存" })).toBeInTheDocument();
+  });
 });

@@ -187,9 +187,12 @@ export function PlayersView({
       return;
     }
 
-    const cloudMessage = integrated ? "削除予定をFirestoreに一時保存します。確定マスターは変更しません。" : committedPlayer
-      ? "次に「Firestoreに反映」を実行すると、Firestoreのplayersからも削除されます。公開JSONは次の「公開」で更新されます。"
-      : "まだFirestoreへ反映していない選手なので、端末内の下書きだけを削除します。";
+    let cloudMessage = "まだFirestoreへ反映していない選手なので、端末内の下書きだけを削除します。";
+    if (integrated) {
+      cloudMessage = "削除予定をFirestoreに一時保存します。確定マスターは変更しません。";
+    } else if (committedPlayer) {
+      cloudMessage = "次に「Firestoreに反映」を実行すると、Firestoreのplayersからも削除されます。公開JSONは次の「公開」で更新されます。";
+    }
     const confirmed = window.confirm(
       `${selectedPlayer["player-name"]}（${selectedPlayer["management-id"]}）を削除しますか？\n\n${cloudMessage}`,
     );
@@ -204,6 +207,10 @@ export function PlayersView({
       setError(caughtError instanceof Error ? caughtError.message : "選手を削除できませんでした。");
     }
   }
+
+  let saveLabel = "変更を端末内に保存";
+  if (integrated) saveLabel = "一時保存";
+  else if (isNewPlayer) saveLabel = "端末内に追加";
 
   return (
     <section className="workspace-section" aria-labelledby="players-title">
@@ -317,7 +324,7 @@ export function PlayersView({
           {!!error && <p className="form-error" role="alert">{error}</p>}
           <div className="player-editor-actions">
             <button className={integrated ? "secondary-action" : "primary-action"} type="submit" value="save" disabled={isBusy}>
-              {integrated ? "一時保存" : isNewPlayer ? "端末内に追加" : "変更を端末内に保存"}
+              {saveLabel}
             </button>
             {integrated && <button className="primary-action" type="submit" value="publish" disabled={isBusy}>公開</button>}
             {!integrated && !!selectedPlayer && (

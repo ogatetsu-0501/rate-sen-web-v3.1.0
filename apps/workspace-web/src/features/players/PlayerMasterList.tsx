@@ -9,6 +9,12 @@ interface PlayerMasterListProps {
   onSelect: (playerId: string) => void;
 }
 
+function loginStatusLabel(player: PlayerRecord): string {
+  if (player["firebase-uid"]) return player["is-login-enabled"] ? " / ログイン有効" : " / ログイン無効";
+  if (player["login-id"]) return " / 初回パスワード設定待ち";
+  return "";
+}
+
 export function PlayerMasterList({
   players, selectedPlayerId, dirtyIdSet, integrated, publishedRatingState, onSelect,
 }: PlayerMasterListProps) {
@@ -37,9 +43,7 @@ export function PlayerMasterList({
               {player["is-anonymous"] ? "匿名公開" : "通常公開"}
               {player["is-active"] ? " / 大会候補" : " / 大会対象外"}
               {player["is-rating-participant"] ? " / レート公開" : " / レート対象外"}
-              {!integrated && (player["firebase-uid"]
-                ? ` / ログイン${player["is-login-enabled"] ? "有効" : "無効"}`
-                : player["login-id"] ? " / 初回パスワード設定待ち" : "")}
+              {!integrated && loginStatusLabel(player)}
               {publishedRatingState?.players[player["management-id"]]
                 ? ` / R ${publishedRatingState.players[player["management-id"]].rating.toFixed(1)}`
                 : ""}
