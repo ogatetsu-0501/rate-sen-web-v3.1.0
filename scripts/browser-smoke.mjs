@@ -363,6 +363,51 @@ async function verifyMenuKeyboard({ evaluate, send }) {
   })()`), 3000), "Escape must close the menu and return focus to its trigger.");
 }
 
+async function verifySignedValueStyles({ evaluate }) {
+  const styles = await evaluate(`(() => {
+    const fixture = document.createElement("div");
+    const samples = Array.from(["personal-rating-history-table", "personal-analytics-table"], name => {
+      const table = document.createElement("table");
+      table.className = name;
+      const row = table.insertRow();
+      const values = ["personal-value--up", "personal-value--down", ""].map(name => {
+        const cell = row.insertCell();
+        cell.className = name;
+        return cell;
+      });
+      fixture.append(table);
+      return values;
+    });
+    const contribution = document.createElement("div");
+    contribution.className = "personal-match-rating-change";
+    contribution.innerHTML = '<span class="personal-value--up">+1</span><span class="personal-value--down">-1</span><span>0</span>';
+    samples.push([...contribution.children]);
+    const range = document.createElement("div");
+    range.className = "statistics-rating-range-control";
+    range.innerHTML = '<small>Fixture</small><small class="statistics-rating-range-error">Fixture error</small>';
+    fixture.append(contribution, range);
+    document.body.append(fixture);
+    try {
+      return [
+        samples.map(values => values.map(value => getComputedStyle(value).color)),
+        getComputedStyle(range.lastElementChild).color,
+        getComputedStyle(range.firstElementChild).color,
+      ];
+    } finally {
+      fixture.remove();
+    }
+  })()`);
+  const positive = "rgb(139, 230, 163)";
+  const negative = "rgb(255, 119, 104)";
+  for (const [up, down, zero] of styles[0]) {
+    assert.equal(up, positive);
+    assert.equal(down, negative);
+    assert.ok(zero !== positive && zero !== negative, "A neutral rating change must not acquire a sign color.");
+  }
+  assert.equal(styles[1], "rgb(255, 143, 143)");
+  assert.notEqual(styles[2], styles[1], "The valid comparison range must keep its neutral hint.");
+}
+
 async function verifyPublicStatistics({ evaluate, send }) {
   await verifyMobileViewport({ evaluate });
   const chartSelector = '.statistics-page canvas[role="img"][aria-label="採用率上位パーツ"]';
@@ -659,6 +704,7 @@ try {
         const expected = (beforeStatisticsPage.get(path) ?? 0) + (path === "/data/statistics.json" ? 2 : 1);
         assert.equal(publicSite.jsonRequests.get(path), expected, `Unexpected request count after a statistics-only retry: ${path}.`);
       }
+      await verifySignedValueStyles(browser);
       await verifyPublicStatistics(browser);
     },
   });

@@ -775,8 +775,8 @@
   grid-column: auto;
 }
 
-.statistics-rating-range-error {
-  color: #ff8f8f !important;
+.statistics-rating-range-control small.statistics-rating-range-error {
+  color: #ff8f8f;
 }
 
 .statistics-comparison-chart-grid {

@@ -293,6 +293,19 @@
   clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
 }
 
+/* 戦績と統計をどちらから開いても、増減を同じ配色で表示します。 */
+:is(.personal-rating-history-table, .personal-analytics-table) td.personal-value--up,
+.personal-match-rating-change > span.personal-value--up {
+  color: var(--positive);
+  font-weight: 900;
+}
+
+:is(.personal-rating-history-table, .personal-analytics-table) td.personal-value--down,
+.personal-match-rating-change > span.personal-value--down {
+  color: var(--negative);
+  font-weight: 900;
+}
+
 .rating-number {
   color: var(--orange);
   font-family: "Arial Black", sans-serif;
