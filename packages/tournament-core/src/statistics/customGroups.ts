@@ -126,7 +126,7 @@ export function buildCustomGroup(
     }
   }
 
-  const baseEntries = [...accumulators.entries()].map(([key, accumulator]) => {
+  const baseEntries = Array.from(accumulators, ([key, accumulator]) => {
     return {
       key,
       name: accumulator.parts.join(" / "),
@@ -153,7 +153,7 @@ export function buildCustomGroup(
       ? null
       : roundRate(entry["win-rate"] - overallWinRate),
   }));
-  const sorted = [...entries].sort((left, right) => {
+  const sorted = entries.sort((left, right) => {
     return right["adoption-rate"] - left["adoption-rate"]
       || (right["win-rate"] ?? -1) - (left["win-rate"] ?? -1)
       || left.name.localeCompare(right.name, "ja");

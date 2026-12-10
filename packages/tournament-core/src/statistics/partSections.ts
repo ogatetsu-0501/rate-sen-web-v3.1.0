@@ -101,12 +101,12 @@ function buildLockSection(
     ));
   }
 
-  const plasticParts = sortParts(
-    partsData,
-    [...plasticPartIds]
-      .map((partId) => partsById.get(partId))
-      .filter((part): part is PartEntry => !!part),
-  );
+  const catalogPlasticParts: PartEntry[] = [];
+  for (const partId of plasticPartIds) {
+    const part = partsById.get(partId);
+    if (part) catalogPlasticParts.push(part);
+  }
+  const plasticParts = sortParts(partsData, catalogPlasticParts);
   const subRows = plasticParts
     .map((part) => metricEntry(
       part["part-id"],

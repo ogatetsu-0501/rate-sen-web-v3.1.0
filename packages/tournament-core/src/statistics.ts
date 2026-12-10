@@ -111,7 +111,11 @@ export function buildStatisticsFromInputs(request: BuildStatisticsFromInputsRequ
     current.push(input);
     inputsByMonth.set(month, current);
   }
-  const monthPeriods = [...inputsByMonth.entries()].filter(([month]) => !selectedMonths || selectedMonths.has(month))
+  const monthEntries: [string, TournamentStatisticsInput[]][] = [];
+  for (const [month, monthInputs] of inputsByMonth) {
+    if (!selectedMonths || selectedMonths.has(month)) monthEntries.push([month, monthInputs]);
+  }
+  const monthPeriods = monthEntries
     .sort(([left], [right]) => right.localeCompare(left))
     .map(([month, monthInputs]) => buildPeriod("month", month, monthLabel(month), monthInputs, partsData, settings));
 
