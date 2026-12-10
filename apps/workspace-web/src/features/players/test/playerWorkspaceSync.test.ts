@@ -28,4 +28,18 @@ describe("端末の選手下書きと確定情報の照合", () => {
     });
     expect(draft["created-by-uid"]).toBe("local");
   });
+
+  it("旧端末下書きの未指定フラグと明示的な無効化を区別する", () => {
+    const legacyNew = player("01");
+    const legacyExisting = player("02");
+    for (const draft of [legacyNew, legacyExisting]) {
+      Reflect.deleteProperty(draft, "is-rating-participant");
+      Reflect.deleteProperty(draft, "is-login-enabled");
+    }
+    const disabled = player("03", { "is-rating-participant": false, "is-login-enabled": false });
+    const committed = player("02", { "is-login-enabled": false });
+    const merged = mergeCommittedAuthFields([legacyNew, legacyExisting, disabled], [committed]);
+    expect(merged.map(item => [item["management-id"], item["is-rating-participant"], item["is-login-enabled"]]))
+      .toEqual([["01", true, true], ["02", true, false], ["03", false, false]]);
+  });
 });
