@@ -30,3 +30,18 @@ test("未許可のOriginにはCORSを付けず、業務エラーの応答形式�
   assert.equal(response.headers.get("access-control-allow-origin"), null);
   assert.deepEqual(await response.json(), { error: "合成の確認項目" });
 });
+
+test("形式エラー・既知の入力エラー・その他のエラーで従来の応答を返す", async () => {
+  const request = new Request("https://local.example.test/api/synthetic", { headers: { origin: allowedOrigin } });
+  const cases = [
+    [new SyntaxError("合成の形式詳細"), 400, "JSONの形式が不正です。"],
+    [new Error("合成の入力が不足しています。"), 400, "合成の入力が不足しています。"],
+    [new Error("合成のお知らせ"), 401, "合成のお知らせ"],
+    ["合成の例外値", 401, "処理に失敗しました。"],
+  ];
+  for (const [error, status, message] of cases) {
+    const response = respondWorkerError(request, env, error);
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), { error: message });
+  }
+});
