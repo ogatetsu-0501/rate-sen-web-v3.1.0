@@ -515,13 +515,6 @@
   .league-guide-scroll-hint {
     display: block;
   }
-
-  /* 文字サイズは維持。表そのものを縮めず横スクロールにする。 */
-  .league-guide-table {
-    width: max-content;
-    min-width: 940px;
-    max-width: none;
-  }
 }
 
 /* v6.1.1 unified league guide responsive layout */
