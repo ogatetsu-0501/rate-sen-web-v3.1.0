@@ -6,27 +6,28 @@ import "./print/tournament-bracket-bilateral.css";
 import "./tournament-bracket-three-league-standard.css";
 import "./print/tournament-bracket-three-league-standard.css";
 
+const BRACKET_LAYOUTS = {
+  "eight-player-manual": { Bracket: EightPlayerManualBracket, showsHeader: false },
+  "three-league-standard": { Bracket: ThreeLeagueStandardBracket, showsHeader: false },
+  bilateral: { Bracket: BilateralBracket, showsHeader: true },
+  standard: { Bracket: StandardBracket, showsHeader: true },
+} as const;
+
+function bracketLayout(template: TournamentBracketSheetProps["template"]): keyof typeof BRACKET_LAYOUTS {
+  if (template["layout-kind"] === "eight-player-manual") return "eight-player-manual";
+  if (isThreeLeagueStandardBracket(template)) return "three-league-standard";
+  const { rounds } = template;
+  const semifinalRound = rounds.at(-2);
+  const finalRound = rounds.at(-1);
+  if (rounds.length >= 2 && rounds.length <= 4
+    && semifinalRound?.matches.length === 2 && finalRound?.matches.length === 1) return "bilateral";
+  return "standard";
+}
+
 export function TournamentBracketSheet({ template }: TournamentBracketSheetProps) {
   const maxMatchCount = Math.max(...template.rounds.map((round) => round.matches.length));
-  const semifinalRound = template.rounds.at(-2);
-  const finalRound = template.rounds.at(-1);
-  const useEightPlayerManualLayout = template["layout-kind"] === "eight-player-manual";
-  const useThreeLeagueStandardLayout = isThreeLeagueStandardBracket(template);
-  const useBilateralLayout = (
-    !useEightPlayerManualLayout
-    && !useThreeLeagueStandardLayout
-    && template.rounds.length >= 2
-    && template.rounds.length <= 4
-    && semifinalRound?.matches.length === 2
-    && finalRound?.matches.length === 1
-  );
-  const layout = useEightPlayerManualLayout
-    ? "eight-player-manual"
-    : useThreeLeagueStandardLayout
-      ? "three-league-standard"
-      : useBilateralLayout
-        ? "bilateral"
-        : "standard";
+  const layout = bracketLayout(template);
+  const { Bracket, showsHeader } = BRACKET_LAYOUTS[layout];
 
   return (
     <article
@@ -35,7 +36,7 @@ export function TournamentBracketSheet({ template }: TournamentBracketSheetProps
       data-round-count={template.rounds.length}
       data-max-match-count={maxMatchCount}
     >
-      {!useEightPlayerManualLayout && !useThreeLeagueStandardLayout && (
+      {showsHeader && (
         <header className="tournament-bracket-sheet__header">
           <h3>BeyRate</h3>
           <div>
@@ -44,15 +45,7 @@ export function TournamentBracketSheet({ template }: TournamentBracketSheetProps
           </div>
         </header>
       )}
-      {useEightPlayerManualLayout ? (
-        <EightPlayerManualBracket template={template} />
-      ) : useThreeLeagueStandardLayout ? (
-        <ThreeLeagueStandardBracket template={template} />
-      ) : useBilateralLayout ? (
-        <BilateralBracket template={template} />
-      ) : (
-        <StandardBracket template={template} />
-      )}
+      <Bracket template={template} />
     </article>
   );
 }
