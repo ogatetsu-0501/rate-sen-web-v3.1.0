@@ -105,8 +105,7 @@ async function gzipBytes(content: string): Promise<Uint8Array> {
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", toArrayBuffer(bytes));
-  return [...new Uint8Array(digest)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0"))
     .join("");
 }
 

@@ -124,7 +124,7 @@ export async function downloadOfficialPublic(directory, fetcher = fetch) {
     && index.tournaments.every(entry => typeof entry.month === "string" && /^\d{4}-\d{2}$/.test(entry.month));
   if (!valid) throw new Error("正式版の大会一覧が不正です。");
   const months = new Set(index.tournaments.map(entry => entry.month));
-  const paths = MASTER_PATHS.concat([...months].map(month => "tournaments/" + month + ".json"));
+  const paths = MASTER_PATHS.concat(Array.from(months, month => "tournaments/" + month + ".json"));
   const output = await createOutput(directory);
   await writeNew(output, INDEX_PATH, JSON.stringify(index));
   for (const path of paths) await writeNew(output, path, JSON.stringify(await readOfficialPublicJson(path, fetcher)));
