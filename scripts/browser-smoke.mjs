@@ -255,32 +255,41 @@ async function verifyLeagueGuideSelection({ evaluate }, width) {
   }
 }
 
-async function verifyLeagueGuideLayout({ evaluate, send }) {
-  await verifyMobileViewport({ evaluate });
-  const mobile = await evaluate(`(() => {
+async function verifyLeagueGuideTableScroll({ evaluate }, width, mustScroll = false) {
+  const layout = await evaluate(`(() => {
     const scroller = document.querySelector(".league-guide-table-panel > .table-scroll");
-    const table = scroller?.querySelector("table.league-guide-table");
+    const table = scroller?.querySelector(":scope > table.league-guide-table");
     const lastHeading = table?.querySelector("thead th:last-child");
-    const hint = document.querySelector(".league-guide-scroll-hint");
-    if (!scroller || !table?.tBodies[0]?.rows.length || !lastHeading || !hint) return null;
-    const scrollerRight = scroller.getBoundingClientRect().right;
-    const headingRight = lastHeading.getBoundingClientRect().right;
+    if (!table?.tBodies[0]?.rows.length || !lastHeading) return null;
+    const tableStyle = getComputedStyle(table);
+    const right = scroller.getBoundingClientRect().right;
+    scroller.scrollLeft = 0;
+    const shouldScroll = lastHeading.getBoundingClientRect().right > right + 1;
     scroller.scrollLeft = scroller.scrollWidth;
     const scrolled = scroller.scrollLeft;
-    const lastColumnRevealed = lastHeading.getBoundingClientRect().right <= scrollerRight + 1;
+    const lastColumnRevealed = lastHeading.getBoundingClientRect().right <= right + 1;
     scroller.scrollLeft = 0;
     return {
-      scrolled, lastColumnRevealed, overflowX: getComputedStyle(scroller).overflowX,
-      tableLayout: getComputedStyle(table).tableLayout,
+      scrolled, shouldScroll, lastColumnRevealed,
+      overflowX: getComputedStyle(scroller).overflowX,
+      tableLayout: tableStyle.tableLayout,
+      minWidth: tableStyle.minWidth, maxWidth: tableStyle.maxWidth,
       cellWordBreak: getComputedStyle(lastHeading).wordBreak,
-      shouldScroll: headingRight > scrollerRight + 1,
-      hintVisible: hint.getClientRects().length > 0,
     };
   })()`);
-  assert.ok(mobile?.shouldScroll && mobile.hintVisible, "The phone layout must show the scroll hint and keep columns wider than the table frame.");
-  assert.equal(mobile.overflowX, "auto", "The league table itself must allow horizontal scrolling.");
-  assert.deepEqual([mobile.tableLayout, mobile.cellWordBreak], ["auto", "normal"], "The phone guide must retain its intrinsic table and cell layout.");
-  assert.ok(mobile.scrolled > 0 && mobile.lastColumnRevealed, "Scrolling the table must reveal the last column.");
+  assert.ok(layout, `The league table must use the common scroll wrapper at ${width}px.`);
+  assert.deepEqual([layout.overflowX, layout.tableLayout, layout.minWidth, layout.maxWidth, layout.cellWordBreak],
+    ["auto", "auto", "100%", "none", "normal"], `Intrinsic table styles must stay the same at ${width}px.`);
+  if (mustScroll) assert.ok(layout.shouldScroll, "A narrow phone must show only part of the wide table at first.");
+  if (layout.shouldScroll) assert.ok(layout.scrolled > 0, `The wide table must scroll at ${width}px.`);
+  assert.ok(layout.lastColumnRevealed, `The last column must be reachable at ${width}px.`);
+}
+
+async function verifyLeagueGuideLayout({ evaluate, send }) {
+  await verifyMobileViewport({ evaluate });
+  await verifyLeagueGuideTableScroll({ evaluate }, mobileViewport.width, true);
+  assert.ok(await evaluate('!!document.querySelector(".league-guide-scroll-hint")?.getClientRects().length'),
+    "The phone layout must show the scroll hint.");
   await verifyMobileViewport({ evaluate });
 
   await verifyLeagueGuideSelection({ evaluate }, mobileViewport.width);
@@ -302,6 +311,7 @@ async function verifyLeagueGuideLayout({ evaluate, send }) {
     })()`);
     assert.deepEqual(layout, { headerPage: width > 680, swipeHint: width <= 680, table: true, menu: true },
       `Header and league guide must agree on the compact layout at ${width}px.`);
+    await verifyLeagueGuideTableScroll({ evaluate }, width);
     await verifyLeagueGuideSelection({ evaluate }, width);
   }
 
@@ -321,6 +331,7 @@ async function verifyLeagueGuideLayout({ evaluate, send }) {
   assert.equal(desktop.tableLayout, "auto");
   assert.equal(desktop.podiumGold, "#d8b34b");
   assert.match(desktop.lightning, /lightning-accent\.png/);
+  await verifyLeagueGuideTableScroll({ evaluate }, 1280);
   await verifyLeagueGuideSelection({ evaluate }, 1280);
 }
 

@@ -526,13 +526,6 @@
   overflow-y: hidden;
 }
 
-.league-guide-table {
-  width: max-content !important;
-  min-width: 100% !important;
-  max-width: none !important;
-  table-layout: auto !important;
-}
-
 .league-guide-table th,
 .league-guide-table td {
   width: auto;
