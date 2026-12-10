@@ -5,11 +5,18 @@ import { performance } from "node:perf_hooks";
 const permutations = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
 const orders = permutations.flatMap(a => permutations.flatMap(b => [0,1,2].map(end => [...a,...b,end])));
 assert.equal(orders.length, 108);
+function syntheticWinRate(ownIndex, opponentIndex) {
+  if (ownIndex === 0 && opponentIndex === 0) return 0;
+  if (ownIndex === 0 && opponentIndex === 1) return 100;
+  return (ownIndex + 1) / (ownIndex + opponentIndex + 2) * 100;
+}
 const rows = orders.flatMap((own, i) => orders.map((opponent, j) => ({
   "own-order": own,
   "opponent-order": opponent,
-  "own-win-rate": i === 0 && j === 0 ? 0 : i === 0 && j === 1 ? 100 : (i + 1) / (i + j + 2) * 100,
+  "own-win-rate": syntheticWinRate(i, j),
 }))).sort((a,b) => b["own-win-rate"] - a["own-win-rate"]);
+assert.equal(rows[0]["own-win-rate"], 100);
+assert.equal(rows.at(-1)["own-win-rate"], 0);
 function encode(order) {
   return order.reduce((key, digit) => key * 3 + digit, 0);
 }

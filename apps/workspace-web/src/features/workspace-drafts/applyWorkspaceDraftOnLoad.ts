@@ -4,11 +4,17 @@ import type { PartsData, PlayerRecord, WorkspaceAccess } from "@shared/types";
 import { parseTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 import { draftPlayerRecord, parseMasterDraft, playerDraftBaseKey } from "./draftModel";
-import type { ActiveWorkspaceDraft } from "./types";
+import type { ActiveWorkspaceDraft, MasterDraftValue } from "./types";
 
 type DraftNavigation =
   | { page: "matches"; id: string; token: string }
   | { page: "players" | "parts" | "notices"; key: string; token: string };
+
+const MASTER_DRAFT_PAGES = {
+  player: "players",
+  parts: "parts",
+  notice: "notices",
+} as const satisfies Record<MasterDraftValue["kind"], Exclude<DraftNavigation["page"], "matches">>;
 
 interface RestoredDraft {
   data: WorkspaceData;
@@ -70,7 +76,7 @@ export async function applyWorkspaceDraftOnLoad({
     loadedData = { ...loadedData, notices: applyWorkspaceNoticeDraft(loadedData.notices, id, value.notice) };
   }
   return { data: loadedData, parts: loadedParts, navigation: {
-    page: value.kind === "player" ? "players" : value.kind === "parts" ? "parts" : "notices",
+    page: MASTER_DRAFT_PAGES[value.kind],
     key: `${kind}:${id}`, token: document["draft-token"],
   } };
 }

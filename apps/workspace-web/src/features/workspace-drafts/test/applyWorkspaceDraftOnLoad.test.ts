@@ -36,6 +36,26 @@ describe("再読込で権限・公開版を照合してから一時保存を表�
     expect(options.recalculateWorkspaceInWorker).not.toHaveBeenCalled();
   });
 
+  it("お知らせの下書きは元のパーツを維持し、お知らせ画面へ戻す", async () => {
+    const options = inputs(8);
+    const notice = {
+      "notice-id": "fixture-notice", title: "合成のお知らせ", "published-on": "2026-12-01",
+      url: "", "created-at": "", "updated-at": "",
+    };
+    const document: MasterDraftDocument = {
+      version: 1, "record-id": "fixture-notice", "base-revision": 8, "draft-token": "notice-token",
+      "saved-at": "2026-12-08T00:00:00Z", payload: JSON.stringify({ kind: "notice", notice }),
+    };
+    const result = await applyWorkspaceDraftOnLoad({
+      ...options,
+      serverDraft: { "draft-kind": "notice-drafts", "target-id": "fixture-notice", document },
+    });
+    expect(result.data.notices).toEqual([notice]);
+    expect(result.parts).toBe(baseParts);
+    expect(result.navigation).toEqual({ page: "notices", key: "notice-drafts:fixture-notice", token: "notice-token" });
+    expect(options.recalculateWorkspaceInWorker).not.toHaveBeenCalled();
+  });
+
   it("別の公開版では下書きを適用しない", async () => {
     const options = inputs(7);
     await expect(applyWorkspaceDraftOnLoad(options)).rejects.toThrow("一時保存の公開基準が変更");
