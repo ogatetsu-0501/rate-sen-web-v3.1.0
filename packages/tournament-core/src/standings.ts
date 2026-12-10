@@ -149,6 +149,14 @@ export function unresolvedJankenGroups(
   return unresolved;
 }
 
+function countUnmatchedKeys(keys: ReadonlySet<string>, comparison: ReadonlySet<string>): number {
+  let count = 0;
+  for (const key of keys) {
+    if (!comparison.has(key)) count++;
+  }
+  return count;
+}
+
 /** 自動作成した全予選カードが1回ずつ入力済みか検証します。 */
 export function validatePreliminaryResultsComplete(
   tournament: TournamentRecord,
@@ -178,11 +186,11 @@ export function validatePreliminaryResultsComplete(
   if (actualKeys.length !== actualKeySet.size) {
     throw new Error("同じ予選カードが複数登録されています。");
   }
-  const unexpectedCount = [...actualKeySet].filter((key) => !expectedKeys.has(key)).length;
+  const unexpectedCount = countUnmatchedKeys(actualKeySet, expectedKeys);
   if (unexpectedCount) {
     throw new Error(`予選の組み合わせに含まれない結果が${unexpectedCount}件あります。`);
   }
-  const missingCount = [...expectedKeys].filter((key) => !actualKeySet.has(key)).length;
+  const missingCount = countUnmatchedKeys(expectedKeys, actualKeySet);
   if (missingCount) {
     throw new Error(`未入力の予選結果が${missingCount}試合あります。`);
   }
