@@ -50,15 +50,25 @@ export function swapAnalysisSides(draft: BattleAnalysisDraft): BattleAnalysisDra
 
 /** 左右4種類ずつの決まり手件数を、全記録数に対する割合で返します。 */
 export function calculateFinishDistribution(events: readonly BattleEvent[]): FinishDistributionRow[] {
-  const validEvents = events.filter(isValidBattleEvent);
-  return (["left", "right"] as const).flatMap((side) =>
-    FINISH_TYPES.map((finish) => {
-      const count = validEvents.filter((event) => event.side === side && event.finish === finish).length;
+  const counts: Record<BattleSide, Record<FinishType, number>> = {
+    left: { spin: 0, over: 0, burst: 0, extreme: 0 },
+    right: { spin: 0, over: 0, burst: 0, extreme: 0 },
+  };
+  let validCount = 0;
+  // 正常な記録だけを1回で数え、分母にも同じ記録を使います。
+  events.forEach(event => {
+    if (!isValidBattleEvent(event)) return;
+    counts[event.side][event.finish] += 1;
+    validCount += 1;
+  });
+  return (["left", "right"] as const).flatMap(side =>
+    FINISH_TYPES.map(finish => {
+      const count = counts[side][finish];
       return {
         side,
         finish,
         count,
-        "percent-of-all": validEvents.length ? count / validEvents.length * 100 : 0,
+        "percent-of-all": validCount ? count / validCount * 100 : 0,
       };
     }),
   );

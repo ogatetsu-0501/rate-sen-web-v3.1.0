@@ -68,6 +68,31 @@ test("大会一覧から月別JSONを収集し、暗号化領域を含めてSHA-
   assert.ok(comparison.every((item) => item.status === "matched"));
 });
 
+test("一覧の並びに関係なく月別JSONを月順で1回ずつ取得する", async () => {
+  const root = await mkdtemp(join(tmpdir(), "beyrate-static-audit-"));
+  const { files, fetcher } = fixtures();
+  files["/data/tournaments/index.json"].tournaments.push(
+    { "tournament-id": "test-2", month: "2026-09" },
+    { "tournament-id": "test-3", month: "2026-11" },
+  );
+  files["/data/tournaments/2026-09.json"] = {
+    month: "2026-09", tournaments: { "test-2": { ratings: [] } }, "private-data": { "key-id": "fixture" },
+  };
+  files["/data/tournaments/2026-11.json"].tournaments["test-3"] = { ratings: [] };
+  const monthRequests = [];
+  const manifest = await snapshotPublicStaticData({
+    outputDir: join(root, "snapshot"),
+    fetcher: async url => {
+      const { pathname } = new URL(url);
+      if (/\/2026-\d{2}\.json$/.test(pathname)) monthRequests.push(pathname);
+      return fetcher(url);
+    },
+  });
+
+  assert.equal(manifest["tournament-count"], 3);
+  assert.deepEqual(monthRequests, ["/data/tournaments/2026-09.json", "/data/tournaments/2026-11.json"]);
+});
+
 test("同じバックアップ先への再実行を拒否する", async () => {
   const root = await mkdtemp(join(tmpdir(), "beyrate-static-audit-"));
   const dir = join(root, "snapshot");

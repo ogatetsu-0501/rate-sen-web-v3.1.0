@@ -75,10 +75,8 @@ export async function snapshotPublicStaticData({
   }
 
   // 固定ファイルと開催月ごとのファイルを取得します。
-  const paths = STATIC_PATHS.filter((path) => path !== indexPath);
-  for (const month of months) {
-    paths.push("/data/tournaments/" + month + ".json");
-  }
+  const paths = STATIC_PATHS.filter(path => path !== indexPath)
+    .concat(months.map(month => "/data/tournaments/" + month + ".json"));
   for (const path of paths) {
     await downloadJson(path);
   }
