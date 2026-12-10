@@ -72,6 +72,37 @@ function pendingMatch(): MatchRecord {
 }
 
 describe("MatchEntryView", () => {
+  it("予選と全試合の入力済み件数を分け、不戦試合も完了として数える", () => {
+    const pending = pendingMatch();
+    const bundle: TournamentBundle = {
+      tournament: tournamentRecord(),
+      matches: [
+        pending,
+        { ...pending, "match-id": "preliminary-completed", "match-order": 2,
+          status: "completed", "is-forfeit": true, "player-1-score": 4, "player-2-score": 0 },
+        { ...pending, "match-id": "semifinal-completed", "round-name": "準決勝", "group-name": "",
+          "match-order": 3, status: "completed", "player-1-score": 4, "player-2-score": 1 },
+        { ...pending, "match-id": "final-pending", "round-name": "決勝", "group-name": "", "match-order": 4 },
+      ],
+    };
+
+    render(
+      <MatchEntryView
+        players={players}
+        tournaments={[bundle]}
+        selectedTournamentId="tournament-1"
+        isBusy={false}
+        onSelectTournament={vi.fn()}
+        onSaveMatch={vi.fn(async () => {})}
+        onFinalizePreliminary={vi.fn(async () => {})}
+        onFinalizeTournament={vi.fn(async () => {})}
+      />,
+    );
+
+    expect(screen.getByText("2/4入力済み")).toBeInTheDocument();
+    expect(screen.getByText("1/2試合")).toBeInTheDocument();
+  });
+
   it("ベイ登録が0件でも試合結果を入力できる", async () => {
     const bundle: TournamentBundle = {
       tournament: tournamentRecord(),

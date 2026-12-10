@@ -33,6 +33,23 @@ describe("authenticatedStatistics", () => {
     expect(p1Summary.averagePointDifference).toBe(2);
   });
 
+  it("勝敗が混ざる比較でも0点を含め、空の比較ではすべて0を返す", () => {
+    const [base] = buildStatisticsPerspectiveMatches([tournament]);
+    const matches = Object.freeze([
+      { ...base, isWin: true, pointsFor: 4, pointsAgainst: 1 },
+      { ...base, isWin: false, pointsFor: 0, pointsAgainst: 3 },
+      { ...base, isWin: true, pointsFor: 3, pointsAgainst: 2 },
+    ]);
+    expect(summarizeComparisonMatches(matches)).toEqual({
+      matches: 3, wins: 2, losses: 1, winRate: 66.7,
+      averagePointsFor: 2.3, averagePointsAgainst: 2, averagePointDifference: 0.3,
+    });
+    expect(summarizeComparisonMatches([])).toEqual({
+      matches: 0, wins: 0, losses: 0, winRate: 0,
+      averagePointsFor: 0, averagePointsAgainst: 0, averagePointDifference: 0,
+    });
+  });
+
   it("登録デッキに含む完成カスタムを同じキーで比較できる", () => {
     const matches = buildStatisticsPerspectiveMatches([tournament]);
     const ownMatches = matches.filter((row) => row.actorId === "p1");

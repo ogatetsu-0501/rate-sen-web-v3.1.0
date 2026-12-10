@@ -270,13 +270,17 @@ export function MatchEntryView({
   const tournamentFormat = tournamentFormatOf(bundle.tournament);
   const hasPreliminary = tournamentHasPreliminary(bundle.tournament);
 
-  const preliminaryMatches = inputOrderedMatches.filter((match) => {
-    return match["round-name"] === PRELIMINARY_ROUND;
-  });
-  const completedPreliminaryCount = preliminaryMatches.filter((match) => {
-    return match.status === "completed";
-  }).length;
-  const completedCount = inputOrderedMatches.filter((match) => match.status === "completed").length;
+  let preliminaryCount = 0;
+  let completedPreliminaryCount = 0;
+  let completedCount = 0;
+  for (const match of inputOrderedMatches) {
+    const isCompleted = match.status === "completed";
+    if (isCompleted) completedCount += 1;
+    if (match["round-name"] === PRELIMINARY_ROUND) {
+      preliminaryCount += 1;
+      if (isCompleted) completedPreliminaryCount += 1;
+    }
+  }
   const placements = derivePlacements(bundle.tournament, inputOrderedMatches);
   const expectedPlacementCount = Math.min(4, bundle.tournament["participant-ids"].length);
   const canFinalizeTournament = placements.length === expectedPlacementCount
@@ -417,7 +421,7 @@ export function MatchEntryView({
         <div className="workflow-panel">
           <div>
             <strong>{tournamentFormat === "league-only" ? "総当たり" : "予選"}</strong>
-            <span>{completedPreliminaryCount}/{preliminaryMatches.length}試合</span>
+            <span>{completedPreliminaryCount}/{preliminaryCount}試合</span>
           </div>
           {!bundle.tournament["preliminary-finalized-at"] ? (
             <button className="secondary-action" type="button" disabled={isBusy || !isEditable} onClick={openPreliminaryFinalization}>

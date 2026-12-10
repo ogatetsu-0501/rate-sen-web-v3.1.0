@@ -81,15 +81,19 @@ export function buildStatisticsPerspectiveMatches(
 }
 
 export function summarizeComparisonMatches(
-  matches: StatisticsPerspectiveMatch[],
+  matches: readonly StatisticsPerspectiveMatch[],
 ): StatisticsComparisonSummary {
-  const wins = matches.filter((match) => match.isWin).length;
-  const totalPointsFor = matches.reduce((sum, match) => sum + match.pointsFor, 0);
-  const totalPointsAgainst = matches.reduce((sum, match) => sum + match.pointsAgainst, 0);
-  const totalPointDifference = matches.reduce(
-    (sum, match) => sum + match.pointsFor - match.pointsAgainst,
-    0,
-  );
+  let wins = 0;
+  let totalPointsFor = 0;
+  let totalPointsAgainst = 0;
+  let totalPointDifference = 0;
+  matches.forEach(match => {
+    const { isWin, pointsFor, pointsAgainst } = match;
+    if (isWin) wins += 1;
+    totalPointsFor += pointsFor;
+    totalPointsAgainst += pointsAgainst;
+    totalPointDifference = totalPointDifference + pointsFor - pointsAgainst;
+  });
 
   return {
     matches: matches.length,
