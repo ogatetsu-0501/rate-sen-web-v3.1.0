@@ -571,6 +571,38 @@ async function verifyWorkspaceRosterPadding({ evaluate, send }) {
   }
 }
 
+async function verifyWorkspaceLeaguePadding({ evaluate, send }) {
+  await evaluate(`(() => {
+    const table = document.createElement("table");
+    table.id = "ci-league-padding";
+    table.className = "league-sheet__table";
+    const row = table.insertRow();
+    row.insertCell().className = "league-sheet__match-cell";
+    row.insertCell().className = "league-sheet__match-cell league-sheet__match-cell--disabled";
+    row.insertCell().textContent = "Fixture";
+    document.body.append(table);
+  })()`);
+  const readPadding = () => evaluate(`Array.from(document.querySelectorAll("#ci-league-padding td"), cell => {
+    const style = getComputedStyle(cell);
+    return [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(parseFloat);
+  })`);
+  const zero = [0, 0, 0, 0];
+  try {
+    assert.deepEqual(await readPadding(), [zero, zero, [4, 4, 4, 4]], "Only match cells use zero padding on screen.");
+    await send("Emulation.setEmulatedMedia", { media: "print" });
+    await evaluate('document.body.classList.add("print-blank-league-template")');
+    const [match, disabled, normal] = await readPadding();
+    assert.deepEqual([match, disabled], [zero, zero], "Both match cell variants keep zero print padding.");
+    assert.ok(normal.every(value => Math.abs(value - 0.7 * 96 / 25.4) < 0.02), "Ordinary cells retain their 0.7 mm print padding.");
+  } finally {
+    await send("Emulation.setEmulatedMedia", { media: "" });
+    await evaluate(`(() => {
+      document.body.classList.remove("print-blank-league-template");
+      document.querySelector("#ci-league-padding")?.remove();
+    })()`);
+  }
+}
+
 async function verifyHomePreviewColors({ evaluate }) {
   const colors = await evaluate(`(() => {
     const disabled = document.querySelector(".home-round-robin-preview td.home-round-robin-preview__disabled");
@@ -727,6 +759,7 @@ try {
       await verifyWorkspaceFormLabelLayouts(browser);
       await verifyWorkspaceBeyCardStyles(browser);
       await verifyWorkspaceRosterPadding(browser);
+      await verifyWorkspaceLeaguePadding(browser);
     },
   });
   assert.ok(signIn.includes('name="username"'), "The configured workspace entry must render a signed-out login.");

@@ -363,9 +363,9 @@ label:is(.check-field, .participant-option, .tournament-setting-option) { displa
 .league-sheet__match-cell {
   position: relative;
   height: 76px;
-  padding: 0 !important;
   background: #10141a;
 }
+.league-sheet__table td.league-sheet__match-cell { padding: 0; }
 .league-sheet__order-number {
   position: absolute;
   top: 3px;
