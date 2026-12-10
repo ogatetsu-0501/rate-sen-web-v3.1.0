@@ -22,7 +22,7 @@ const scenarios = [
 
 async function styleLinks(root) {
   const html = await readFile(join(root, "index.html"), "utf8");
-  const css = [...html.matchAll(/<link[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+\.css)"[^>]*>/g)].map(match => match[1]);
+  const css = Array.from(html.matchAll(/<link[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+\.css)"[^>]*>/g), match => match[1]);
   assert.ok(css.length, "No compiled workspace CSS links");
   return css.map(path => {
     assert.match(path, /^\/?assets\/[a-zA-Z0-9_.-]+\.css$/);
@@ -58,7 +58,10 @@ async function buildFixtureMarkup() {
         blankLeagueTemplates: sheets, hasValidMatchCounts: true,
         createBlankLeagueSheets() {}, printBlankLeagueSheets() {},
       }));
-      const pairs = [...panel.matchAll(/class="league-sheet__schedule-order"/g)].length;
+      const pairMarker = /class="league-sheet__schedule-order"/g;
+      let pairs = 0;
+      // A global regex advances on each match; count without keeping the matched strings.
+      while (pairMarker.test(panel)) pairs++;
       assert.equal(pairs, scenario.leagues * scenario.pairs);
       return { ...scenario, panel };
     });
