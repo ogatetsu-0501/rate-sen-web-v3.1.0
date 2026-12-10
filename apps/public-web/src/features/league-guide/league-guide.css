@@ -153,15 +153,19 @@
 
 .league-guide-table__group {
   width: 98px;
-  min-width: 98px !important;
   color: var(--orange);
-  font-size: 0.92rem !important;
   letter-spacing: 0.03em;
 }
 
-.league-guide-table__current > * {
+.league-guide-table tbody th.league-guide-table__group {
+  min-width: 98px;
+  font-size: 0.92rem;
+}
+
+/* 現在行は通常の縞より後に置き、同じ詳細度で優先します。 */
+.league-guide-table tbody tr.league-guide-table__current > * {
   box-shadow: inset 0 0 0 2px var(--orange);
-  background: rgb(255 157 0 / 10%) !important;
+  background: rgb(255 157 0 / 10%);
 }
 
 .league-guide-exception {

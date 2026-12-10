@@ -217,6 +217,44 @@ async function verifyMobileViewport({ evaluate }, expectedWidth = mobileViewport
   assert.equal(viewportWidth, expectedWidth, "The browser must use the intended mobile layout width.");
   assert.ok(pageWidth <= viewportWidth + 1, `Mobile document overflow: ${pageWidth}px in ${viewportWidth}px.`);
 }
+async function verifyLeagueGuideSelection({ evaluate }, width) {
+  const selectRow = index => evaluate(`(() => {
+    const select = document.querySelector(".league-guide-selector select");
+    if (!select) return null;
+    select.selectedIndex = ${index};
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    return select.value;
+  })()`);
+  const selection = `document.querySelector(".league-guide-table__current > th:nth-child(2)")?.textContent`;
+  const panel = "rgb(16, 16, 16)", raised = "rgb(21, 21, 21)", tint = "rgba(255, 157, 0, 0.1)";
+  try {
+    for (const index of [1, 2]) {
+      const count = await selectRow(index);
+      assert.ok(count && await until(() => evaluate(`${selection} === "${count}人"`), 3000),
+        `The league guide must highlight the selected participant count at ${width}px.`);
+      const cells = await evaluate(`(() => {
+        const rows = document.querySelector(".league-guide-table tbody").rows;
+        const group = getComputedStyle(rows[0].cells[0]);
+        const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        return {
+          backgrounds: Array.from(rows).slice(0, 3).map(row =>
+            Array.from(row.cells, cell => getComputedStyle(cell).backgroundColor)),
+          minWidth: group.minWidth,
+          fontMatches: Math.abs(parseFloat(group.fontSize) - 0.92 * rootSize) < 0.02,
+        };
+      })()`);
+      const stripe = colors => colors.map(color => Array(5).fill(color));
+      assert.deepEqual(cells, {
+        backgrounds: stripe(index === 1 ? [tint, raised, panel] : [panel, tint, panel]),
+        minWidth: "98px",
+        fontMatches: true,
+      }, `Selected rows, normal stripes and group heading styles must be preserved at ${width}px.`);
+    }
+  } finally {
+    await selectRow(0);
+  }
+}
+
 async function verifyLeagueGuideLayout({ evaluate, send }) {
   await verifyMobileViewport({ evaluate });
   const mobile = await evaluate(`(() => {
@@ -245,6 +283,8 @@ async function verifyLeagueGuideLayout({ evaluate, send }) {
   assert.ok(mobile.scrolled > 0 && mobile.lastColumnRevealed, "Scrolling the table must reveal the last column.");
   await verifyMobileViewport({ evaluate });
 
+  await verifyLeagueGuideSelection({ evaluate }, mobileViewport.width);
+
   // The compact site header and the league guide hint use the same phone breakpoint.
   for (const width of [679, 680, 681]) {
     await send("Emulation.setDeviceMetricsOverride", { ...mobileViewport, width, deviceScaleFactor: 1, mobile: true });
@@ -262,6 +302,7 @@ async function verifyLeagueGuideLayout({ evaluate, send }) {
     })()`);
     assert.deepEqual(layout, { headerPage: width > 680, swipeHint: width <= 680, table: true, menu: true },
       `Header and league guide must agree on the compact layout at ${width}px.`);
+    await verifyLeagueGuideSelection({ evaluate }, width);
   }
 
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -280,6 +321,7 @@ async function verifyLeagueGuideLayout({ evaluate, send }) {
   assert.equal(desktop.tableLayout, "auto");
   assert.equal(desktop.podiumGold, "#d8b34b");
   assert.match(desktop.lightning, /lightning-accent\.png/);
+  await verifyLeagueGuideSelection({ evaluate }, 1280);
 }
 
 async function verifyMobilePublicRefresh({ evaluate, send }, jsonRequests) {
