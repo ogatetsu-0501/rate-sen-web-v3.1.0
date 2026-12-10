@@ -254,6 +254,21 @@ describe("result entry ordering", () => {
       nextMatch?.["player-2-management-id"] ?? "",
     )).toBe("0001:0003");
   });
+
+  it("後ろに未入力がなければ先頭へ戻り、不明な保存IDは先頭から探す", () => {
+    const tournament = tournamentWithPlayers(4, 3);
+    const scheduled = buildPreliminarySchedule(tournament).map(asMatchRecord);
+    const ordered = sortMatchesForResultEntry(tournament, scheduled);
+    const firstId = ordered[0]["match-id"];
+    const lastId = ordered.at(-1)!["match-id"];
+    const mostlyCompleted = scheduled.map((match): MatchRecord =>
+      match["match-id"] === firstId ? match : { ...match, status: "completed" });
+
+    expect(nextPendingResultMatch(tournament, mostlyCompleted, lastId)?.["match-id"]).toBe(firstId);
+    expect(nextPendingResultMatch(tournament, mostlyCompleted, "unknown")?.["match-id"]).toBe(firstId);
+    const completed = mostlyCompleted.map((match): MatchRecord => ({ ...match, status: "completed" }));
+    expect(nextPendingResultMatch(tournament, completed, lastId)).toBeNull();
+  });
 });
 
 it("リーグ人数ごとに異なる試合数で予選カードを生成する", () => {

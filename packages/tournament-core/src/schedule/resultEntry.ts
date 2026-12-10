@@ -55,6 +55,23 @@ export function sortMatchesForResultEntry(
   return [...preliminaryMatches, ...finalsMatches];
 }
 
+/** 表示順のまま保存位置の次から探し、末尾に着いたら先頭へ戻ります。 */
+export function nextPendingInResultOrder(
+  orderedMatches: readonly MatchRecord[],
+  afterMatchIndex: number,
+): MatchRecord | null {
+  const start = afterMatchIndex >= 0 && afterMatchIndex < orderedMatches.length ? afterMatchIndex + 1 : 0;
+  for (let index = start; index < orderedMatches.length; index += 1) {
+    const match = orderedMatches[index];
+    if (match.status === "pending") return match;
+  }
+  for (let index = 0; index < start; index += 1) {
+    const match = orderedMatches[index];
+    if (match.status === "pending") return match;
+  }
+  return null;
+}
+
 /** 保存済み試合の次に入力する未入力試合を返します。 */
 export function nextPendingResultMatch(
   tournament: TournamentRecord,
@@ -65,11 +82,5 @@ export function nextPendingResultMatch(
   const afterMatchIndex = orderedMatches.findIndex((match) => {
     return match["match-id"] === afterMatchId;
   });
-  const hasAfterMatch = afterMatchIndex >= 0;
-  const nextMatches = hasAfterMatch
-    ? orderedMatches.slice(afterMatchIndex + 1)
-    : orderedMatches;
-  return nextMatches.find((match) => match.status === "pending")
-    ?? orderedMatches.find((match) => match.status === "pending")
-    ?? null;
+  return nextPendingInResultOrder(orderedMatches, afterMatchIndex);
 }

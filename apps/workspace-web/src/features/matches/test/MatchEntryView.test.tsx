@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import type { MatchRecord, PlayerRecord, TournamentRecord } from "@shared/types";
@@ -101,6 +101,34 @@ describe("MatchEntryView", () => {
 
     expect(screen.getByText("2/4入力済み")).toBeInTheDocument();
     expect(screen.getByText("1/2試合")).toBeInTheDocument();
+  });
+
+  it("最後の試合の保存が反映されたら、先頭の未入力試合へ戻る", async () => {
+    const first: MatchRecord = { ...pendingMatch(), "round-name": "準決勝", "group-name": "" };
+    const last: MatchRecord = { ...first, "match-id": "match-2", "round-name": "決勝", "match-order": 2 };
+    const tournament = tournamentRecord();
+    const onSaveMatch = vi.fn(async (_id: string, _updatedMatch: MatchRecord) => {});
+    const renderView = (matches: MatchRecord[]) => (
+      <MatchEntryView
+        players={players}
+        tournaments={[{ tournament, matches }]}
+        selectedTournamentId="tournament-1"
+        isBusy={false}
+        onSelectTournament={vi.fn()}
+        onSaveMatch={onSaveMatch}
+        onFinalizePreliminary={vi.fn(async () => {})}
+        onFinalizeTournament={vi.fn(async () => {})}
+      />
+    );
+    const { rerender } = render(renderView([last, first]));
+    fireEvent.click(screen.getByRole("button", { name: /^2\s*決勝/ }));
+    expect(screen.getByText("入力 2/2")).toBeInTheDocument();
+    fireEvent.click(within(screen.getByLabelText("対戦者1のスコア")).getByRole("button", { name: "4" }));
+    fireEvent.click(within(screen.getByLabelText("対戦者2のスコア")).getByRole("button", { name: "1" }));
+    fireEvent.click(screen.getByRole("button", { name: "結果を保存して次へ" }));
+    await waitFor(() => expect(onSaveMatch).toHaveBeenCalledTimes(1));
+    rerender(renderView([onSaveMatch.mock.calls[0][1], first]));
+    expect(await screen.findByText("入力 1/2")).toBeInTheDocument();
   });
 
   it("ベイ登録が0件でも試合結果を入力できる", async () => {
