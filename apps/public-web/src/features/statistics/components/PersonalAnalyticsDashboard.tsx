@@ -228,7 +228,7 @@ export function PersonalAnalyticsDashboard({
   ), [featureType, filteredMatches, minimumSample, parts, summary.winRate]);
 
   const easyOpponentTrends = useMemo(
-    () => [...opponentTrends]
+    () => opponentTrends
       .filter((row) => row.delta > 0)
       .sort((left, right) => right.delta - left.delta || right.matches - left.matches)
       .slice(0, 8),
@@ -241,7 +241,7 @@ export function PersonalAnalyticsDashboard({
     [opponentTrends],
   );
   const ownHighPerformingTrends = useMemo(
-    () => [...ownTrends]
+    () => ownTrends
       .filter((row) => row.delta > 0)
       .sort((left, right) => right.delta - left.delta || right.matches - left.matches)
       .slice(0, 8),

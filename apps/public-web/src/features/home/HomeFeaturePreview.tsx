@@ -38,7 +38,7 @@ function topBladeBitWinRates(statistics: PublicStatisticsData) {
   if (!group) {
     return [];
   }
-  return [...group.ranking]
+  return group.ranking
     .filter((entry) => entry["win-rate"] !== null)
     .sort((left, right) => {
       return (right["win-rate"] ?? -1) - (left["win-rate"] ?? -1)

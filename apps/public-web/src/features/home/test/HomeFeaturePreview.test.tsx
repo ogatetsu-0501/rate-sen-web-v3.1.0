@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { PublicStatisticsData } from "@shared/types";
 import { HomeFeaturePreview } from "../HomeFeaturePreview";
@@ -99,5 +99,23 @@ describe("HomeFeaturePreview", () => {
     expect(onNavigate).toHaveBeenNthCalledWith(1, "ranking");
     expect(onNavigate).toHaveBeenNthCalledWith(2, "tools");
     expect(onNavigate).toHaveBeenNthCalledWith(3, "personal-results");
+  });
+
+  it("勝率未集計の行を除いて表示順を整え、元のランキングは並べ替えない", () => {
+    const data = structuredClone(statistics);
+    const custom = data.cumulative!.customs[0];
+    const [first, second, third] = custom.ranking;
+    const unplayed = { ...first, key: "unplayed", name: "未集計", "win-rate": null, "match-count": 0 };
+    const source = [third, unplayed, second, first];
+    Object.freeze(source);
+    custom.ranking = source;
+
+    render(<HomeFeaturePreview ranking={[]} tournaments={[]} statistics={data} playerNames={new Map()} onNavigate={vi.fn()} />);
+
+    const high = screen.getByText("A × X");
+    const low = screen.getByText("C × Z");
+    expect(high.compareDocumentPosition(low) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(high.closest("section") ?? document.body).queryByText("未集計")).not.toBeInTheDocument();
+    expect(custom.ranking.map(row => row.key)).toEqual(["c3", "unplayed", "c2", "c1"]);
   });
 });
