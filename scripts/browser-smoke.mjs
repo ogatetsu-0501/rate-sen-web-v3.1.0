@@ -242,6 +242,25 @@ async function verifyLeagueGuideLayout({ evaluate, send }) {
   assert.ok(mobile.scrolled > 0 && mobile.lastColumnRevealed, "Scrolling the table must reveal the last column.");
   await verifyMobileViewport({ evaluate });
 
+  // The compact site header and the league guide hint use the same phone breakpoint.
+  for (const width of [679, 680, 681]) {
+    await send("Emulation.setDeviceMetricsOverride", { ...mobileViewport, width, deviceScaleFactor: 1, mobile: true });
+    assert.ok(await until(() => evaluate(`document.documentElement.clientWidth === ${width}`), 4000),
+      `The league guide must resize to ${width}px.`);
+    await verifyMobileViewport({ evaluate }, width);
+    const layout = await evaluate(`(() => {
+      const visible = selector => !!document.querySelector(selector)?.getClientRects().length;
+      return {
+        headerPage: visible(".site-header__page"),
+        swipeHint: visible(".league-guide-scroll-hint"),
+        table: visible(".league-guide-table tbody tr"),
+        menu: visible(".menu-trigger"),
+      };
+    })()`);
+    assert.deepEqual(layout, { headerPage: width > 680, swipeHint: width <= 680, table: true, menu: true },
+      `Header and league guide must agree on the compact layout at ${width}px.`);
+  }
+
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   assert.ok(await until(() => evaluate("window.innerWidth === 1280"), 4000), "The league guide must be resized to the desktop width.");
   const desktop = await evaluate(`({
@@ -600,7 +619,7 @@ try {
       await verifyWorkspaceFormLabelLayouts(browser);
     },
   });
-  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, editor checkbox layouts, labeled login fields, Tab order, mobile refresh, league guide scroll and desktop layout, team builder keyboard controls, and mobile statistics retry/rendering/navigation, ranking detail failure recovery, and news browser history without extra public data requests.");
+  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, editor checkbox layouts, labeled login fields, Tab order, mobile refresh, league guide scroll and responsive boundary, team builder keyboard controls, and mobile statistics retry/rendering/navigation, ranking detail failure recovery, and news browser history without extra public data requests.");
 } finally {
   await Promise.all(sites.map(server => new Promise(resolveClose => server.close(resolveClose))));
 }
