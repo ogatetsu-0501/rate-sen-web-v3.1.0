@@ -201,6 +201,27 @@ export default function App() {
     return <RankingView ranking={publicData.ranking} playerNames={playerNames} />;
   }
 
+  function renderMainContent() {
+    if (usesPublishedData && !hasPublicData && dataError) {
+      return (
+        <div className="data-panel">
+          <p className="global-error" role="alert">{dataError}</p>
+          <button className="secondary-button" type="button" onClick={() => void updatePublicData(true)}>
+            読み込みを再試行
+          </button>
+        </div>
+      );
+    }
+    return (
+      <>
+        {usesPublishedData && !!dataError && <p className="global-error" role="alert">{dataError}</p>}
+        {usesPublishedData && isLoadingData
+          ? <div className="data-panel loading-state" role="status">公開データを読み込んでいます…</div>
+          : renderCurrentPage()}
+      </>
+    );
+  }
+
   return (
     <div className="app-shell">
       <header className="site-header">
@@ -262,21 +283,7 @@ export default function App() {
       />
 
       <main className="main-content">
-        {usesPublishedData && !hasPublicData && dataError ? (
-          <div className="data-panel">
-            <p className="global-error" role="alert">{dataError}</p>
-            <button className="secondary-button" type="button" onClick={() => void updatePublicData(true)}>
-              読み込みを再試行
-            </button>
-          </div>
-        ) : (
-          <>
-            {usesPublishedData && !!dataError && <p className="global-error" role="alert">{dataError}</p>}
-            {usesPublishedData && isLoadingData
-              ? <div className="data-panel loading-state" role="status">公開データを読み込んでいます…</div>
-              : renderCurrentPage()}
-          </>
-        )}
+        {renderMainContent()}
       </main>
 
       {currentPage !== "home" && (

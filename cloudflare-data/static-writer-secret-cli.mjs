@@ -12,6 +12,18 @@ import { validBase, sameBase, requestVersionUpdate, assertReceipt, readVersionRe
 const CONFIRMATION = "INSTALL_VERIFIED_PLAYER_AUTH_SECRETS";
 const USAGE = "plan|apply <plan-json> <encrypted-credentials> <encryption-key-file> [INSTALL_VERIFIED_PLAYER_AUTH_SECRETS] | receipt|verify|reconcile <plan-json>";
 
+/** 照合用の表示に必要な項目だけを取り出し、計画の出力形式は変えません。 */
+export function writerSecretCliOutput(action, result) {
+  if (action === "plan") return result;
+  return {
+    status: result.status,
+    revision: result.revision,
+    active: { versionId: result.active.versionId, deploymentId: result.active.deploymentId },
+    "catalog-digest": result["catalog-digest"],
+    ...(action === "verify" ? { "file-count": result["file-count"] } : {}),
+  };
+}
+
 /** 固定順の照合値だけを保存し、資格情報本体は計画JSONへ保存しません。 */
 function credentialDigest(value) {
   validateWriterCredentials(value);
@@ -72,10 +84,7 @@ async function main(argv) {
   else if (action === "receipt") result = await readVersionReceipt(token, plan);
   else if (action === "verify") result = await verifyVersionUpdate(token, plan);
   else result = await reconcileVersionUpdate(token, plan);
-  // 計画/確定記録は既知のフィールドだけを出力します。
-  printCliJson(action === "plan" ? result : { status: result.status, revision: result.revision,
-    active: { versionId: result.active.versionId, deploymentId: result.active.deploymentId },
-    "catalog-digest": result["catalog-digest"], ...(action === "verify" ? { "file-count": result["file-count"] } : {}) });
+  printCliJson(writerSecretCliOutput(action, result));
 }
 
 void runCliMain(import.meta.url, main, () => {
