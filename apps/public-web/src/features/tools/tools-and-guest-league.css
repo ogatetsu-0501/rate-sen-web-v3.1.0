@@ -232,8 +232,11 @@
 .guest-league-sheet__match-cell {
   position: relative;
   height: 70px;
-  padding: 0 !important;
   background: #10141a;
+}
+
+.guest-league-sheet__table td.guest-league-sheet__match-cell {
+  padding: 0;
 }
 
 .guest-league-sheet__order-number {

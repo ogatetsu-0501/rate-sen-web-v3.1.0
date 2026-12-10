@@ -152,6 +152,10 @@
     font-size: 6.3pt !important;
   }
 
+  body.print-guest-league-tool .guest-league-sheet__table td.guest-league-sheet__match-cell {
+    padding: 0;
+  }
+
   body.print-guest-league-tool .guest-league-sheet__match-cell {
     height: auto;
     color: #000;

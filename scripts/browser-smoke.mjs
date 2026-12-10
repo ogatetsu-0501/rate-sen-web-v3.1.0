@@ -689,6 +689,53 @@ async function verifyTeamBuilderKeyboard({ evaluate, send }) {
     "Undo must announce its result.");
 }
 
+async function verifyGuestLeaguePadding({ evaluate, send }) {
+  const readPadding = () => evaluate(`(() => {
+    const match = ".guest-league-sheet__match-cell";
+    const disabled = ".guest-league-sheet__match-cell--disabled";
+    return [match + ":not(" + disabled + ")", disabled, ".guest-league-sheet__summary-cell"].map(selector => {
+      const cell = document.querySelector(selector);
+      if (!cell) return null;
+      const style = getComputedStyle(cell);
+      return [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(parseFloat);
+    });
+  })()`);
+  const zero = [0, 0, 0, 0];
+  for (const count of [4, 12]) {
+    assert.ok(await evaluate(`(() => {
+      const field = document.querySelector('.guest-tool-form select:has(option[value="12"])');
+      if (!field) return false;
+      field.value = "${count}";
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    })()`), "The public blank league tool must expose its participant selector.");
+    assert.ok(await until(() => evaluate(`document.querySelector(".guest-league-sheet")?.dataset.playerCount === "${count}"`), 3000),
+      `The public preview must render ${count} participants.`);
+    assert.deepEqual(await readPadding(), [zero, zero, [4, 4, 4, 4]], `${count}-player screen cell padding changed.`);
+    try {
+      assert.deepEqual(await evaluate(`(() => {
+        const print = window.print;
+        let invoked = false;
+        window.print = () => { invoked = true; };
+        try {
+          document.querySelector(".guest-tool-actions button")?.click();
+          return [invoked, document.body.classList.contains("print-guest-league-tool")];
+        } finally {
+          window.print = print;
+        }
+      })()`), [true, true], "The public print button must activate its own print layout.");
+      await send("Emulation.setEmulatedMedia", { media: "print" });
+      const [match, disabled, normal] = await readPadding();
+      assert.deepEqual([match, disabled], [zero, zero], `${count}-player match cells must keep zero print padding.`);
+      assert.ok(normal.every(value => Math.abs(value - 0.7 * 96 / 25.4) < 0.02), "Public summary cells must keep 0.7 mm of print padding.");
+    } finally {
+      await send("Emulation.setEmulatedMedia", { media: "" });
+      await evaluate('window.dispatchEvent(new Event("afterprint"))');
+    }
+    assert.equal(await evaluate('document.body.classList.contains("print-guest-league-tool")'), false, "The public tool must leave print mode after printing.");
+  }
+}
+
 const sites = [];
 try {
   const publicSite = await startSite("public");
@@ -715,7 +762,10 @@ try {
     viewport: mobileViewport, verify: verifyLeagueGuideLayout,
   });
   await readBrowserDom(publicSite.origin + "/#tools", 'id="team-builder-title"', {
-    viewport: mobileViewport, verify: verifyTeamBuilderKeyboard,
+    viewport: mobileViewport, verify: async (browser) => {
+      await verifyTeamBuilderKeyboard(browser);
+      await verifyGuestLeaguePadding(browser);
+    },
   });
   publicSite.failStatisticsOnce();
   const beforeStatisticsPage = new Map(publicSite.jsonRequests);
