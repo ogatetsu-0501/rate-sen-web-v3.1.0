@@ -46,6 +46,12 @@ function automaticMatchCountForLeagueSize(leagueSize: number): number {
   return Math.min(6, leagueSize - 1);
 }
 
+function automaticFinalsLayout(participantCount: number): AutomaticFinalsLayout {
+  if (!(participantCount >= 5)) return "none";
+  if (participantCount <= 11) return "eight-player-manual";
+  return "three-league-standard";
+}
+
 /** 参加チェック数だけを正として通常大会の構成を返します。 */
 export function automaticTournamentPlan(participantCount: number): AutomaticTournamentPlan {
   const normalizedCount = Math.max(0, Math.floor(participantCount));
@@ -61,15 +67,10 @@ export function automaticTournamentPlan(participantCount: number): AutomaticTour
       : automaticMatchCountForLeagueSize(capacity);
   }
 
-  const hasFinals = normalizedCount >= 5;
-  const tournamentFormat: TournamentFormat = hasFinals
-    ? "league-and-tournament"
-    : "league-only";
-  const finalsLayout: AutomaticFinalsLayout = !hasFinals
-    ? "none"
-    : normalizedCount <= 11
-      ? "eight-player-manual"
-      : "three-league-standard";
+  const finalsLayout = automaticFinalsLayout(normalizedCount);
+  const tournamentFormat: TournamentFormat = finalsLayout === "none"
+    ? "league-only"
+    : "league-and-tournament";
 
   return {
     "participant-count": normalizedCount,
