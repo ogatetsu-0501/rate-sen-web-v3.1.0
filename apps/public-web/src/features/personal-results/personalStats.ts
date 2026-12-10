@@ -191,12 +191,11 @@ export function buildOwnPartUsage(
     }
   }
 
-  return [...countByPart.entries()]
-    .map(([partId, count]) => ({
-      partId,
-      count,
-      rate: totalBeys ? Math.round((count / totalBeys) * 1000) / 10 : 0,
-    }))
+  return Array.from(countByPart, ([partId, count]) => ({
+    partId,
+    count,
+    rate: totalBeys ? Math.round((count / totalBeys) * 1000) / 10 : 0,
+  }))
     .sort((left, right) => right.count - left.count || left.partId.localeCompare(right.partId));
 }
 

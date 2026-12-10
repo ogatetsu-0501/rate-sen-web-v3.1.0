@@ -206,4 +206,23 @@ describe("personal analytics", () => {
     expect(opponents.find((row) => row.opponentId === "0002")?.wins).toBe(1);
     expect(opponents.find((row) => row.opponentId === "0003")?.losses).toBe(1);
   });
+
+  it("最低試合数を厳密に適用し、NaNで未評価の行も追加しない", () => {
+    const matches = buildPersonalAnalyticsMatches(personalData());
+    for (const threshold of [matches.length + 1, Number.NaN]) {
+      expect(buildPersonalFeatureTrends(matches, parts, "own", "blade", threshold, 50)).toEqual([]);
+    }
+  });
+
+  it("同じ相手との試合は新しい日付順、同じ日の試合は元の順で返す", () => {
+    const sample = buildPersonalAnalyticsMatches(personalData())[0];
+    const fixtures = [
+      { ...sample, matchId: "old", heldOn: "2026-09-30" },
+      { ...sample, matchId: "same-1", heldOn: "2026-10-01" },
+      { ...sample, matchId: "same-2", heldOn: "2026-10-01" },
+    ];
+    const [opponent] = buildPersonalOpponentSummaries(fixtures);
+    expect(opponent.meetings.map(match => match.matchId)).toEqual(["same-1", "same-2", "old"]);
+    expect(fixtures.map(match => match.matchId)).toEqual(["old", "same-1", "same-2"]);
+  });
 });

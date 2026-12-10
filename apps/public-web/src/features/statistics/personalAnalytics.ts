@@ -194,28 +194,28 @@ export function buildPersonalFeatureTrends(
     }
   }
 
-  return [...accumulators.entries()]
-    .map(([key, value]) => {
-      const matchCount = value.wins + value.losses;
-      const winRate = percentage(value.wins, matchCount);
-      return {
-        key,
-        name: value.name,
-        type,
-        source,
-        matches: matchCount,
-        wins: value.wins,
-        losses: value.losses,
-        winRate,
-        delta: roundOne(winRate - baselineWinRate),
-      };
-    })
-    .filter((row) => row.matches >= minimumSample)
-    .sort((left, right) => {
-      return left.delta - right.delta
-        || right.matches - left.matches
-        || left.name.localeCompare(right.name, "ja");
+  const rows: PersonalFeatureTrend[] = [];
+  for (const [key, value] of accumulators) {
+    const matchCount = value.wins + value.losses;
+    if (!(matchCount >= minimumSample)) continue;
+    const winRate = percentage(value.wins, matchCount);
+    rows.push({
+      key,
+      name: value.name,
+      type,
+      source,
+      matches: matchCount,
+      wins: value.wins,
+      losses: value.losses,
+      winRate,
+      delta: roundOne(winRate - baselineWinRate),
     });
+  }
+  return rows.sort((left, right) => {
+    return left.delta - right.delta
+      || right.matches - left.matches
+      || left.name.localeCompare(right.name, "ja");
+  });
 }
 
 export function buildPersonalOpponentSummaries(
@@ -259,25 +259,23 @@ export function buildPersonalOpponentSummaries(
     byOpponent.set(match.opponentId, current);
   }
 
-  return [...byOpponent.entries()]
-    .map(([opponentId, value]) => {
-      const matchCount = value.wins + value.losses;
-      return {
-        opponentId,
-        matches: matchCount,
-        wins: value.wins,
-        losses: value.losses,
-        winRate: percentage(value.wins, matchCount),
-        pointsFor: value.pointsFor,
-        pointsAgainst: value.pointsAgainst,
-        meetings: [...value.meetings].sort((left, right) => {
-          return right.heldOn.localeCompare(left.heldOn);
-        }),
-      };
-    })
-    .sort((left, right) => {
-      return right.matches - left.matches
-        || left.winRate - right.winRate
-        || left.opponentId.localeCompare(right.opponentId);
-    });
+  return Array.from(byOpponent, ([opponentId, value]) => {
+    const matchCount = value.wins + value.losses;
+    return {
+      opponentId,
+      matches: matchCount,
+      wins: value.wins,
+      losses: value.losses,
+      winRate: percentage(value.wins, matchCount),
+      pointsFor: value.pointsFor,
+      pointsAgainst: value.pointsAgainst,
+      meetings: value.meetings.sort((left, right) => {
+        return right.heldOn.localeCompare(left.heldOn);
+      }),
+    };
+  }).sort((left, right) => {
+    return right.matches - left.matches
+      || left.winRate - right.winRate
+      || left.opponentId.localeCompare(right.opponentId);
+  });
 }
