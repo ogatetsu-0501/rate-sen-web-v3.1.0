@@ -18,6 +18,9 @@ export function StatisticsAdminView({
 }: StatisticsAdminViewProps) {
   const [settings, setSettings] = useState<StatisticsTopNSettings>(draft?.data.settings ?? DEFAULT_STATISTICS_SETTINGS);
   const isCurrent = !!draft && draft["source-key"] === currentSourceKey;
+  let draftStatus = "未生成";
+  if (isCurrent) draftStatus = "現在の大会・パーツに一致";
+  else if (draft) draftStatus = "大会・ベイ・結果・パーツ更新あり";
 
   useEffect(() => {
     if (draft) {
@@ -82,7 +85,7 @@ export function StatisticsAdminView({
         </div>
 
         <dl className="publish-summary">
-          <div><dt>状態</dt><dd>{isCurrent ? "現在の大会・パーツに一致" : draft ? "大会・ベイ・結果・パーツ更新あり" : "未生成"}</dd></div>
+          <div><dt>状態</dt><dd>{draftStatus}</dd></div>
           <div><dt>生成日時</dt><dd>{draft?.data["generated-at"] || "—"}</dd></div>
           <div><dt>大会別</dt><dd>{draft?.data.tournaments.length ?? 0}件</dd></div>
           <div><dt>月別</dt><dd>{draft?.data.months.length ?? 0}件</dd></div>

@@ -44,6 +44,10 @@ export function HostingPublishView({
   const isLegacyHosting = readWorkspaceConnection().mode === "legacy-hosting";
   if (!isLegacyHosting) return null;
 
+  let statisticsStatus = "未生成";
+  if (statisticsIsCurrent) statisticsStatus = `生成済み ${statisticsGeneratedAt}`;
+  else if (statisticsGeneratedAt) statisticsStatus = "再生成が必要";
+
   return (
     <section className="workspace-section" aria-labelledby="publish-title">
       <header className="section-heading">
@@ -62,7 +66,7 @@ export function HostingPublishView({
         </p>
         <dl className="publish-summary">
           <div><dt>確定済み大会</dt><dd>{finalizedTournamentCount}大会</dd></div>
-          <div><dt>統計</dt><dd>{statisticsIsCurrent ? `生成済み ${statisticsGeneratedAt}` : statisticsGeneratedAt ? "再生成が必要" : "未生成"}</dd></div>
+          <div><dt>統計</dt><dd>{statisticsStatus}</dd></div>
           <div><dt>データHosting</dt><dd>{import.meta.env.VITE_DATA_HOSTING_SITE_ID || "未設定"}</dd></div>
           <div><dt>Google OAuth</dt><dd>{import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID ? "設定済み" : "未設定"}</dd></div>
         </dl>

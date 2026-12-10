@@ -34,14 +34,16 @@ export function usePublicPageData() {
   const [isRetryingStatistics, setIsRetryingStatistics] = useState(false);
   const [state, setState] = useState<PublicPageState>(() => {
     const cache = readPublicDataCache();
+    let startupLoad: PublicPageState["startupLoad"] = "none";
+    if (!cache || !isPublicDataCacheFresh(cache)) startupLoad = "all";
+    else if (cache.data.statisticsUnavailable === true) startupLoad = "statistics";
     return {
       publicData: cache?.data ?? EMPTY_PUBLIC_DATA,
       hasPublicData: !!cache,
       isLoadingData: !cache,
       isRefreshing: false,
       dataError: "",
-      startupLoad: !cache || !isPublicDataCacheFresh(cache)
-        ? "all" : cache.data.statisticsUnavailable === true ? "statistics" : "none",
+      startupLoad,
     };
   });
 

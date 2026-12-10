@@ -14,6 +14,7 @@ import "./statistics.css";
 
 const PUBLIC_SCOPES = ["tournament", "month", "cumulative"] as const;
 type PublicScope = (typeof PUBLIC_SCOPES)[number];
+const PUBLIC_SCOPE_LABELS = { tournament: "大会別", month: "月別", cumulative: "累計" } satisfies Record<PublicScope, string>;
 const CUSTOM_TYPES: StatisticsCustomType[] = [
   "blade-bit",
   "blade-ratchet",
@@ -112,7 +113,7 @@ export const StatisticsView = memo(function StatisticsView({ statistics, viewer 
               disabled={!periodOptions(candidate, statistics).length}
               onClick={() => setScope(candidate)}
             >
-              {candidate === "tournament" ? "大会別" : candidate === "month" ? "月別" : "累計"}
+              {PUBLIC_SCOPE_LABELS[candidate]}
             </button>
           ))}
         </div>
