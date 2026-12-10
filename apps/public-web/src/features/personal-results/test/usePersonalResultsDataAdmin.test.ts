@@ -68,6 +68,24 @@ describe("usePersonalResultsData player scope", () => {
     }));
   });
 
+  it.each([
+    { role: "admin", message: "担当する公開大会の参加選手がまだ登録されていません。" },
+    { role: "super-admin", message: "管理対象のプレイヤーが登録されていません。" },
+    { role: null, message: "このアカウントに表示できるブレーダーが登録されていません。" },
+  ])("選手がいない場合はロール $role の案内を表示する", async ({ role, message }) => {
+    mocks.loadPublicWorkspaceRole.mockResolvedValue(role);
+    mocks.loadAllPlayersForAdmin.mockResolvedValue([]);
+    mocks.loadPersonalAccount.mockResolvedValue(null);
+    mocks.loadLinkedPlayers.mockResolvedValue([]);
+
+    const { result } = renderHook(() => usePersonalResultsData(user, tournaments));
+
+    await waitFor(() => expect(result.current.loadError).toBe(message));
+    expect(result.current.linkedPlayers).toEqual([]);
+    expect(result.current.isLoading).toBe(false);
+    expect(mocks.loadPersonalTournamentData).not.toHaveBeenCalled();
+  });
+
   it("管理者は全プレイヤーを選択して個人戦績を閲覧できる", async () => {
     const players = [player("001", "A"), player("002", "B")];
     mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");

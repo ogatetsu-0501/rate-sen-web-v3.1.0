@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import type { PublicTournamentIndexEntry } from "@shared/types";
 import { loadPersonalScope } from "@public/lib/personalScope";
+import { noVisiblePlayersMessage } from "@public/lib/personalScopeDisplay";
 import type { PersonalScopePlayer } from "@public/lib/personalScopeTypes";
 import { loadPrivateDataKeys } from "@public/lib/firebase";
 import {
@@ -42,11 +43,7 @@ export function useAuthenticatedStatisticsData(
     void Promise.all([loadPersonalScope(user, tournamentIndex, revision), loadPrivateDataKeys()])
       .then(async ([{ role, visiblePlayers, managedTournaments }, keyDocument]) => {
       if (!visiblePlayers.length) {
-        throw new Error(role === "admin"
-          ? "担当する公開大会の参加選手がまだ登録されていません。"
-          : role === "super-admin"
-            ? "管理対象のプレイヤーが登録されていません。"
-            : "このアカウントに表示できるブレーダーが登録されていません。");
+        throw new Error(noVisiblePlayersMessage(role));
       }
       const loadedTournaments = await loadDecryptedTournamentData(managedTournaments, keyDocument);
       if (cancelled) {
