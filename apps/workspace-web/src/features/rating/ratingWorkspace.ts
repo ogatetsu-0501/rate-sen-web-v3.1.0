@@ -31,7 +31,7 @@ export function recalculateWorkspaceRating(source: WorkspaceRatingInput): Worksp
     ? ratingReplayEvents(source.tournaments, replayHistory.resets).filter(event => "bundle" in event).at(-1)
     : undefined;
   const lastTournamentId = replayHistory
-    ? (lastEvent && "bundle" in lastEvent ? lastEvent.bundle.tournament["tournament-id"] : "")
+    ? lastEvent?.bundle.tournament["tournament-id"] ?? ""
     : Object.keys(calculation["tournament-results"]).at(-1) ?? "";
   const states = calculation["current-states"];
   // 未参加の登録済み選手にも初期状態を用意します。

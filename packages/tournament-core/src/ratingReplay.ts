@@ -17,6 +17,12 @@ export function ratingReplayEvents(bundles: TournamentWithMatches[], resets: Rat
   return events.sort(compareRatingEvents);
 }
 
+function replayEventTournament(event: ReplayEvent) {
+  if ("bundle" in event) return event.bundle.tournament;
+  if ("prefix" in event) return event.prefix;
+  return undefined;
+}
+
 /** 一致する先頭の確定結果を保持し、最初の差分から新RD方式で計算します。 */
 export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMatches[], history: RatingReplayHistory,
   prefix: RatingReplayPrefixTournament[] = []): RatingReplayResult {
@@ -40,7 +46,7 @@ export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMa
     canReuse = canReuse && checkpoint?.["event-key"] === event.key;
     if (canReuse) {
       // 共通形式の確定済み状態をそのまま使います。不足した日付を推測で補完しません。
-      const tournament = "bundle" in event ? event.bundle.tournament : "prefix" in event ? event.prefix : undefined;
+      const tournament = replayEventTournament(event);
       if (tournament) {
         const hasMissingDate = tournament["participant-ids"].some(id =>
           checkpoint.players[id]?.["last-participated-on"] !== event.date);
