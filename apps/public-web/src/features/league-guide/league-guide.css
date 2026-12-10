@@ -536,15 +536,9 @@
   overflow-wrap: normal;
 }
 
-/*
- * This section is not a <table>; it is a grid of cards.
- * Let the grid choose 1/2/3 columns from the actual available width.
- */
+/* 対応ブラウザーでは利用可能な幅で1〜3列を選ぶ。非対応時は先行指定を使う。 */
 .league-guide-lottery__steps {
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(100%, 300px), 1fr)
-  ) !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
 }
 
 .league-guide-lottery__steps article,
@@ -571,19 +565,5 @@
   .league-guide-exception p {
     word-break: auto-phrase;
     overflow-wrap: normal;
-  }
-}
-
-/* Auto-fit owns the column count; old fixed-column breakpoint overrides are neutralized. */
-@media (max-width: 1100px) {
-  .league-guide-lottery__steps {
-    grid-template-columns: repeat(
-      auto-fit,
-      minmax(min(100%, 300px), 1fr)
-    ) !important;
-  }
-
-  .league-guide-lottery__steps article {
-    grid-column: auto !important;
   }
 }

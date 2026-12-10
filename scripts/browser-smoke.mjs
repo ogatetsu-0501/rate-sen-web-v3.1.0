@@ -285,6 +285,40 @@ async function verifyLeagueGuideTableScroll({ evaluate }, width, mustScroll = fa
   assert.ok(layout.lastColumnRevealed, `The last column must be reachable at ${width}px.`);
 }
 
+async function verifyLeagueDrawGrid({ evaluate, send }) {
+  const widths = [390, 819, 820, 821, 1099, 1100, 1101, 1280];
+  const seenColumnCounts = new Set();
+  for (const width of widths) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width === 390 });
+    assert.ok(await until(() => evaluate(`window.innerWidth === ${width}`), 4000),
+      `The league draw grid must resize to ${width}px.`);
+    const layout = await evaluate(`(() => {
+      const grid = document.querySelector(".league-guide-lottery__steps");
+      const cards = Array.from(grid.querySelectorAll(":scope > article"));
+      const boxes = cards.map(card => card.getBoundingClientRect());
+      const first = boxes[0], bounds = grid.getBoundingClientRect();
+      return {
+        columns: boxes.filter(box => Math.abs(box.top - first.top) < 1).length,
+        capacity: Math.min(cards.length, Math.max(1, Math.floor(bounds.width / 300))),
+        sameRow: boxes.map(box => Math.abs(box.top - first.top) < 1),
+        leftToRight: boxes.every((box, index) =>
+          index === 0 || box.top > boxes[index - 1].top + 1 || box.left >= boxes[index - 1].right - 1),
+        inside: boxes.every(box => box.left >= bounds.left - 1 && box.right <= bounds.right + 1),
+        columnStarts: cards.map(card => getComputedStyle(card).gridColumnStart),
+        labels: cards.map(card => card.querySelector("b")?.textContent),
+      };
+    })()`);
+    seenColumnCounts.add(layout.columns);
+    assert.equal(layout.columns, layout.capacity, `Grid columns must follow the available card width at ${width}px.`);
+    assert.deepEqual(layout.sameRow, [true, layout.capacity >= 2, layout.capacity === 3],
+      `Cards must wrap in their existing order at ${width}px.`);
+    assert.deepEqual(layout.columnStarts, ["auto", "auto", "auto"]);
+    assert.deepEqual(layout.labels, ["01", "02", "03"]);
+    assert.ok(layout.leftToRight && layout.inside, `League draw cards must stay within the grid in reading order at ${width}px.`);
+  }
+  assert.deepEqual([...seenColumnCounts].sort(), [1, 2, 3], "Exercise all three draw-grid layouts.");
+}
+
 async function verifyLeagueGuideLayout({ evaluate, send }) {
   await verifyMobileViewport({ evaluate });
   await verifyLeagueGuideTableScroll({ evaluate }, mobileViewport.width, true);
@@ -333,6 +367,7 @@ async function verifyLeagueGuideLayout({ evaluate, send }) {
   assert.match(desktop.lightning, /lightning-accent\.png/);
   await verifyLeagueGuideTableScroll({ evaluate }, 1280);
   await verifyLeagueGuideSelection({ evaluate }, 1280);
+  await verifyLeagueDrawGrid({ evaluate, send });
 }
 
 async function verifyMobilePublicRefresh({ evaluate, send }, jsonRequests) {
