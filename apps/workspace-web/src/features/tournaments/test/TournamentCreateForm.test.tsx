@@ -16,12 +16,16 @@ const players: PlayerRecord[] = ["01", "02"].map((id) => ({
 it("作成フォームは参加者が揃うまで作成できず、入力を親へ返す", () => {
   const onSubmit = vi.fn((event: FormEvent<HTMLFormElement>) => { event.preventDefault(); });
   const setError = vi.fn();
-  function Harness() {
+  function Harness({ isBusy = false }: { isBusy?: boolean }) {
     const draft = useTournamentCreateDraft({ tournaments: [], ratingStates: {}, setError });
     return <TournamentCreateForm draft={draft} players={players} activePlayers={players}
-      error="" isBusy={false} onSubmit={onSubmit} />;
+      error="" isBusy={isBusy} onSubmit={onSubmit} />;
   }
-  render(<Harness />);
+  const { rerender } = render(<Harness />);
+  expect(screen.getByRole("button", { name: "配置を確定して大会を作成" })).toBeDisabled();
+  rerender(<Harness isBusy />);
+  expect(screen.getByRole("button", { name: "作成中…" })).toBeDisabled();
+  rerender(<Harness />);
   fireEvent.change(screen.getByRole("combobox", { name: "大会形式" }), { target: { value: "tournament-only" } });
   const submit = screen.getByRole("button", { name: "シードを確定して大会を作成" }) as HTMLButtonElement;
   expect(submit.disabled).toBe(true);

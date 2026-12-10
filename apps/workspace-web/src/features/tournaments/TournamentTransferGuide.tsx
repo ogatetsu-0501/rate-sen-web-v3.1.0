@@ -146,13 +146,10 @@ export function TournamentTransferGuide({ tournament, players }: TournamentTrans
             <ol>
               {finalsSlots.map((slot) => {
                 const playerId = qualifierPlayerId(tournament, slot.qualifier);
-                const resolvedName = slot.qualifier === "BYE"
-                  ? "BYE"
-                  : playerId
-                    ? playerLabel(playersById, playerId)
-                    : isPreliminaryFinalized
-                      ? "BYE"
-                      : "予選順位確定後";
+                let resolvedName = "予選順位確定後";
+                if (slot.qualifier === "BYE") resolvedName = "BYE";
+                else if (playerId) resolvedName = playerLabel(playersById, playerId);
+                else if (isPreliminaryFinalized) resolvedName = "BYE";
                 return (
                   <li key={`${slot.position}-${slot.qualifier}`}>
                     <strong>{slot.position}</strong>

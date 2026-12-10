@@ -59,6 +59,9 @@ export function TournamentCreateForm({
     changeLeagueCount,
   } = draft;
   const createDefaultFinalsCounts = defaultFinalsAdvanceCounts(leagueCount, finalsMode, participantCount);
+  let submitLabel = "シードを確定して大会を作成";
+  if (isBusy) submitLabel = "作成中…";
+  else if (hasPreliminary) submitLabel = "配置を確定して大会を作成";
   return (
     <form className="editor-card" onSubmit={onSubmit}>
       <h3>新しい大会</h3>
@@ -205,7 +208,7 @@ export function TournamentCreateForm({
           || (hasPreliminary && !hasValidMatchCounts)
         }
       >
-        {isBusy ? "作成中…" : hasPreliminary ? "配置を確定して大会を作成" : "シードを確定して大会を作成"}
+        {submitLabel}
       </button>
     </form>
   );

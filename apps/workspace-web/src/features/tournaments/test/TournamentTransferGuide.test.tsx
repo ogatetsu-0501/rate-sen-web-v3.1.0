@@ -60,4 +60,25 @@ describe("TournamentTransferGuide", () => {
     expect(screen.getByText(/B3 → b3｜B3選手/)).toBeInTheDocument();
     expect(screen.getByText(/A5 → a5｜A5選手/)).toBeInTheDocument();
   });
+
+  it("固定BYE・未確定・確定済みの欠員を区別する", () => {
+    const pending: TournamentRecord = {
+      ...tournament(),
+      "preliminary-league-count": 1,
+      "preliminary-finalized-at": "",
+      "confirmed-preliminary-rankings": {},
+    };
+    const { rerender } = render(<TournamentTransferGuide tournament={pending} players={[]} />);
+    expect(screen.getAllByText(/BYE → BYE/)).toHaveLength(4);
+    expect(screen.getByText(/A1 → 予選順位確定後/)).toBeInTheDocument();
+
+    rerender(<TournamentTransferGuide tournament={{
+      ...pending,
+      "preliminary-finalized-at": "2026-10-13T01:00:00Z",
+      "confirmed-preliminary-rankings": { A: ["a1"] },
+    }} players={[player("a1", "合成選手A1")]} />);
+    expect(screen.getByText(/A1 → a1｜合成選手A1/)).toBeInTheDocument();
+    expect(screen.getByText(/A4 → BYE/)).toBeInTheDocument();
+    expect(screen.getAllByText(/BYE → BYE/)).toHaveLength(4);
+  });
 });
