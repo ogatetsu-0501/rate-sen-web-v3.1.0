@@ -7,6 +7,7 @@
   --podium-gold: #d8b34b;
   --podium-silver: #c8ccd1;
   --podium-bronze: #b8753d;
+  --lightning-accent-image: url("/brand/lightning-accent.png");
 }
 
 /* ページ見出しはYではなくBEYRateロゴを薄いキービジュアルとして1回だけ使います。 */
@@ -279,10 +280,6 @@
    右側に稲妻アクセントを追加し、ロゴとの統一感を強めます。
    はみ出し量は控えめにして、稲妻の形が分かる範囲でダイナミックさを出します。
    -------------------------------------------------------------------------- */
-:root {
-  --lightning-accent-image: url("/brand/lightning-accent.png");
-}
-
 /* 選択中メニューの右端へ稲妻を差し込みます。 */
 .navigation-link {
   overflow: visible;

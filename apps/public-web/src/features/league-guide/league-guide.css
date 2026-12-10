@@ -123,19 +123,15 @@
 
 .league-guide-table {
   width: 100%;
-  min-width: 940px;
   border-collapse: collapse;
-  table-layout: auto;
 }
 
 .league-guide-table th,
 .league-guide-table td {
-  min-width: max-content;
   padding: 10px 14px;
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   text-align: center;
-  word-break: keep-all;
 }
 
 .league-guide-table thead th {

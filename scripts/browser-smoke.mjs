@@ -233,12 +233,15 @@ async function verifyLeagueGuideLayout({ evaluate, send }) {
     scroller.scrollLeft = 0;
     return {
       scrolled, lastColumnRevealed, overflowX: getComputedStyle(scroller).overflowX,
+      tableLayout: getComputedStyle(table).tableLayout,
+      cellWordBreak: getComputedStyle(lastHeading).wordBreak,
       shouldScroll: headingRight > scrollerRight + 1,
       hintVisible: hint.getClientRects().length > 0,
     };
   })()`);
   assert.ok(mobile?.shouldScroll && mobile.hintVisible, "The phone layout must show the scroll hint and keep columns wider than the table frame.");
   assert.equal(mobile.overflowX, "auto", "The league table itself must allow horizontal scrolling.");
+  assert.deepEqual([mobile.tableLayout, mobile.cellWordBreak], ["auto", "normal"], "The phone guide must retain its intrinsic table and cell layout.");
   assert.ok(mobile.scrolled > 0 && mobile.lastColumnRevealed, "Scrolling the table must reveal the last column.");
   await verifyMobileViewport({ evaluate });
 
@@ -267,10 +270,16 @@ async function verifyLeagueGuideLayout({ evaluate, send }) {
     width: document.documentElement.clientWidth,
     scrollWidth: document.documentElement.scrollWidth,
     hasLeagueTable: !!document.querySelector(".league-guide-table tbody tr")?.getClientRects().length,
+    tableLayout: getComputedStyle(document.querySelector(".league-guide-table")).tableLayout,
+    podiumGold: getComputedStyle(document.documentElement).getPropertyValue("--podium-gold").trim(),
+    lightning: getComputedStyle(document.documentElement).getPropertyValue("--lightning-accent-image").trim(),
     hasPhoneHint: !!document.querySelector(".league-guide-scroll-hint")?.getClientRects().length,
   })`);
   assert.ok(desktop.hasLeagueTable && !desktop.hasPhoneHint, "The desktop guide must still show the table without the phone swipe hint.");
   assert.ok(desktop.scrollWidth <= desktop.width + 1, "The desktop league guide must not overflow the document horizontally.");
+  assert.equal(desktop.tableLayout, "auto");
+  assert.equal(desktop.podiumGold, "#d8b34b");
+  assert.match(desktop.lightning, /lightning-accent\.png/);
 }
 
 async function verifyMobilePublicRefresh({ evaluate, send }, jsonRequests) {
