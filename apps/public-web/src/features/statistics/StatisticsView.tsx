@@ -34,7 +34,7 @@ export const StatisticsView = memo(function StatisticsView({ statistics, viewer 
   const [preferredScope, setScope] = useState<PublicScope>("tournament");
   const scope = periodOptions(preferredScope, statistics).length
     ? preferredScope
-    : (PUBLIC_SCOPES.find((candidate) => periodOptions(candidate, statistics).length > 0) ?? preferredScope);
+    : (PUBLIC_SCOPES.find((candidate) => !!periodOptions(candidate, statistics).length) ?? preferredScope);
   const [selectedPeriodKey, setSelectedPeriodKey] = useState("");
   const [customType, setCustomType] = useState<StatisticsCustomType>("blade-bit");
   const options = useMemo(() => periodOptions(scope, statistics), [scope, statistics]);
@@ -109,7 +109,7 @@ export const StatisticsView = memo(function StatisticsView({ statistics, viewer 
 
               aria-pressed={scope === candidate}
               key={candidate}
-              disabled={periodOptions(candidate, statistics).length === 0}
+              disabled={!periodOptions(candidate, statistics).length}
               onClick={() => setScope(candidate)}
             >
               {candidate === "tournament" ? "大会別" : candidate === "month" ? "月別" : "累計"}
