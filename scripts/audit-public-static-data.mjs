@@ -179,6 +179,13 @@ export async function compareStaticDirectories({ snapshotDir, targetDir }) {
   return results;
 }
 
+function hasUnexpectedFlag(flags, allowedFlags) {
+  for (const key of flags.keys()) {
+    if (!allowedFlags.includes(key)) return true;
+  }
+  return false;
+}
+
 // 誤操作を防止するため、読み取り用途の2コマンドのみを提供します。
 async function main(args) {
   const [command, ...options] = args;
@@ -192,7 +199,7 @@ async function main(args) {
     flags.set(key, value);
   }
   if (command === "snapshot") {
-    if ([...flags.keys()].some((key) => !["--output", "--source"].includes(key))) {
+    if (hasUnexpectedFlag(flags, ["--output", "--source"])) {
       throw new Error("snapshot は --output と --source だけ指定できます。");
     }
     const result = await snapshotPublicStaticData({
@@ -205,7 +212,7 @@ async function main(args) {
     return;
   }
   if (command === "compare") {
-    if ([...flags.keys()].some((key) => !["--snapshot", "--target"].includes(key))) {
+    if (hasUnexpectedFlag(flags, ["--snapshot", "--target"])) {
       throw new Error("compare は --snapshot と --target だけ指定できます。");
     }
     const snapshotDir = flags.get("--snapshot");

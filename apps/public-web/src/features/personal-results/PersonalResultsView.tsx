@@ -352,7 +352,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
               <div className="data-panel empty-state"><p>戦績はまだありません。</p></div>
             ) : (
               <div className="personal-tournament-list">
-                {[...rowsByTournament.entries()].map(([tournamentId, rows]) => {
+                {Array.from(rowsByTournament, ([tournamentId, rows]) => {
                   const tournament = tournamentById.get(tournamentId);
                   const ownBeys = tournament?.privateData["bey-entries"][personalData.playerId] ?? [];
                   const wins = rows.filter((row) => row.isWin).length;

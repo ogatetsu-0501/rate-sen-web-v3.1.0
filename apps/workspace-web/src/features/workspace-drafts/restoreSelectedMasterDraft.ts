@@ -60,8 +60,9 @@ export async function restoreSelectedMasterDraft({
     return { kind: "player", data: await recalculateWorkspaceInWorker({ ...data, players }) };
   } else if (value.kind === "parts") {
     const restoredIds = new Set(value.parts.parts.map(part => part["part-id"]));
-    const hasMissingUsedPart = [...usedPartIds].some(id => !restoredIds.has(id));
-    if (hasMissingUsedPart) throw new Error("使用済みパーツが不足しています。現在のマスターを確認してください。");
+    for (const id of usedPartIds) {
+      if (!restoredIds.has(id)) throw new Error("使用済みパーツが不足しています。現在のマスターを確認してください。");
+    }
     return value;
   }
   return value;
