@@ -66,6 +66,21 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
     });
   }, [players, userList]);
 
+  // 一覧表示用の紐付けだけを、元の選手順を保って一度まとめます。
+  const playersByUid = useMemo(() => {
+    const byUid = new Map<string, typeof players>();
+    for (const player of players) {
+      const uid = player["firebase-uid"];
+      const linked = byUid.get(uid);
+      if (linked) {
+        linked.push(player);
+      } else {
+        byUid.set(uid, [player]);
+      }
+    }
+    return byUid;
+  }, [players]);
+
   const selectedPlayer = eligiblePlayers.find((player) => player["management-id"] === draft["player-id"]);
 
   /** 認証アカウントを新規作成せず、選手に紐づくFirebase UIDへ権限を付与します。 */
@@ -137,7 +152,7 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
           )}
           {userList.status === "ready" && (userList.users.length ? userList.users.map((user) => {
             const isSelf = user.uid === currentUid;
-            const linkedPlayers = players.filter((player) => player["firebase-uid"] === user.uid);
+            const linkedPlayers = playersByUid.get(user.uid) ?? [];
             const linkedNames = linkedPlayers.map((player) => player["player-name"]).join("・");
             const displayName = linkedNames || user["login-id"] || user.uid;
             return (
