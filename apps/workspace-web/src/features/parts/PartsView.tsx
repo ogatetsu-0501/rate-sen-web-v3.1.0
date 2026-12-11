@@ -36,6 +36,18 @@ export function PartsView({
   const sortedCategories = useMemo(() => {
     return [...draft.categories].sort((left, right) => left["sort-order"] - right["sort-order"]);
   }, [draft.categories]);
+  const sortedPartsByType = useMemo(() => {
+    const partsByType = new Map<string, PartEntry[]>(
+      sortedCategories.map((category) => [category["type-id"], []]),
+    );
+    for (const part of draft.parts) {
+      partsByType.get(part["type-id"])?.push(part);
+    }
+    for (const parts of partsByType.values()) {
+      parts.sort((left, right) => left["part-name-id"].localeCompare(right["part-name-id"]));
+    }
+    return partsByType;
+  }, [draft.parts, sortedCategories]);
   const suggestedParts = useMemo(() => {
     if (selectedTypeId === NEW_CATEGORY_VALUE) {
       return [];
@@ -255,9 +267,7 @@ export function PartsView({
               <tr><th>種類</th><th>ID</th><th>パーツ名</th><th>状態</th><th>操作</th></tr>
             </thead>
             <tbody>
-              {sortedCategories.flatMap((category) => draft.parts
-                .filter((part) => part["type-id"] === category["type-id"])
-                .sort((left, right) => left["part-name-id"].localeCompare(right["part-name-id"]))
+              {sortedCategories.flatMap((category) => (sortedPartsByType.get(category["type-id"]) ?? [])
                 .map((part) => (
                   <tr key={part["part-id"]}>
                     <td>{category.name}</td>
