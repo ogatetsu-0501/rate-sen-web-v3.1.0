@@ -16,6 +16,14 @@ export function appendParts(previous, additions) {
   const parts = previous.parts.slice();
   const ids = new Set(parts.map(part => part["part-id"]));
   const names = new Set(parts.map(part => JSON.stringify([part["type-id"], part.name])));
+  const partsByType = new Map();
+  parts.forEach(part => {
+    const typeId = part["type-id"];
+    const existing = partsByType.get(typeId);
+    if (existing) existing.push(part);
+    else partsByType.set(typeId, [part]);
+  });
+  const largestByType = new Map();
   const newIds = new Set();
   for (const addition of additions) {
     const typeId = addition?.["type-id"];
@@ -29,13 +37,18 @@ export function appendParts(previous, additions) {
     if (!isValid) throw new PublicationRequestError("既存種類または新規パーツ名を確認してください。");
 
     // 削除済みIDを再利用しないよう、採番カウンターと既存最大値の両方を使用します。
-    const largest = parts.filter(part => part["type-id"] === typeId).reduce((max, part) => {
-      const number = Number(part["part-name-id"]);
-      if (!NAME_ID.test(part["part-name-id"]) || !Number.isSafeInteger(number)) {
-        throw new PublicationRequestError("確定パーツIDが不正です。", 503);
+    let largest = largestByType.get(typeId);
+    if (largest === undefined) {
+      largest = 0;
+      // 追加対象の種類だけを検証し、他の種類の旧データには触れません。
+      for (const part of partsByType.get(typeId) ?? []) {
+        const number = Number(part["part-name-id"]);
+        if (!NAME_ID.test(part["part-name-id"]) || !Number.isSafeInteger(number)) {
+          throw new PublicationRequestError("確定パーツIDが不正です。", 503);
+        }
+        largest = Math.max(largest, number);
       }
-      return Math.max(max, number);
-    }, 0);
+    }
     const counter = category["next-part-number"] ?? 1;
     const next = Math.max(counter, largest + 1);
     if (!Number.isSafeInteger(counter) || counter < 1 || !Number.isSafeInteger(next) || next >= 10 ** 10) {
@@ -45,6 +58,7 @@ export function appendParts(previous, additions) {
     const partId = typeId + "-" + nameId;
     if (ids.has(partId)) throw new PublicationRequestError("パーツIDが重複しています。", 409);
     category["next-part-number"] = next + 1;
+    largestByType.set(typeId, next);
     parts.push({ "part-id": partId, "type-id": typeId, "part-name-id": nameId, name, enabled: true });
     ids.add(partId);
     names.add(nameKey);
