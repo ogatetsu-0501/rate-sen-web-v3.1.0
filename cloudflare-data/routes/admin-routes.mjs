@@ -11,6 +11,16 @@ import { loadStaticTournamentCalculation, commitStaticTournament } from "../tour
 import { assertStaticPlayerAuthEnabled, readStaticPlayerAuth, changeReservedStaticPlayerAuth } from "../auth/static-player-auth-api.mjs";
 import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "../publication/static-publication-status.mjs";
 
+/** 管理APIでは、公開版を10進数の正の安全な整数として扱います。 */
+function readPublishedRevision(url) {
+  const raw = url.searchParams.get("revision");
+  const revision = Number(raw);
+  if (!raw || !/^\d+$/.test(raw) || !Number.isSafeInteger(revision) || revision < 1) {
+    throw new PublicationRequestError("基準公開リビジョンが不正です。");
+  }
+  return revision;
+}
+
 /** 認証済み管理者の選手認証・大会/マスター公開・データ照会を担当します。 */
 export async function handleAdminRoutes(request, env, url, admin, token) {
   // 認証管理は確定済み選手だけを対象とし、旧公開経路へフォールバックしません。
@@ -19,10 +29,7 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
     : null;
   if (playerAuth && ["GET", "POST"].includes(request.method)) {
     assertStaticPlayerAuthEnabled(env);
-    const rawRevision = url.searchParams.get("revision");
-    const revision = Number(rawRevision);
-    const validRevision = !!rawRevision && /^\d+$/.test(rawRevision) && Number.isSafeInteger(revision) && revision >= 1;
-    if (!validRevision) throw new PublicationRequestError("基準公開リビジョンが不正です。");
+    const revision = readPublishedRevision(url);
     const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
     const keys = loadAdminKeyDocument(env, publicKeys);
     const id = playerAuth[1];
@@ -82,10 +89,7 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
   const isStaticHistory = url.pathname === PATHS.ratingHistory;
   const isStaticEditable = url.pathname === PATHS.editableTournaments;
   if ((staticTournament || isStaticPlayers || isStaticHistory || isStaticEditable) && request.method === "GET") {
-    const rawRevision = url.searchParams.get("revision");
-    const revision = Number(rawRevision);
-    const valid = !!rawRevision && /^\d+$/.test(rawRevision) && Number.isSafeInteger(revision) && revision >= 1;
-    if (!valid) throw new PublicationRequestError("基準公開リビジョンが不正です。");
+    const revision = readPublishedRevision(url);
     const catalog = await loadConfirmedStaticCatalog(env, revision);
     const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
     const keys = loadAdminKeyDocument(env, publicKeys);
