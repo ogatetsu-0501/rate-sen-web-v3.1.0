@@ -1,8 +1,13 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PartsData, WorkspaceAccess } from "@shared/types";
+import type { ActiveWorkspaceDraft } from "@workspace/features/workspace-drafts/types";
+import type { TournamentDraftDocument } from "@workspace/features/tournament-drafts/types";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 import { useWorkspaceController } from "../useWorkspaceController";
+import App from "../../App";
+import type { User } from "firebase/auth";
+import { loadWorkspaceAccess, observeWorkspaceUser, signInWorkspace, signOutWorkspace } from "@workspace/lib/firebase";
 
 const service = vi.hoisted(() => ({
   readSnapshot: vi.fn(),
@@ -11,14 +16,22 @@ const service = vi.hoisted(() => ({
   loadActiveDraft: vi.fn(),
   replaceParts: vi.fn(),
   readParts: vi.fn(),
+  writeDraft: vi.fn(),
 }));
 
+vi.mock("@workspace/lib/firebase", () => ({
+  observeWorkspaceUser: vi.fn(),
+  loadWorkspaceAccess: vi.fn(),
+  signInWorkspace: vi.fn(),
+  signOutWorkspace: vi.fn(),
+}));
 vi.mock("@workspace/lib/workspaceConnection", () => ({
   readWorkspaceConnection: () => ({ mode: "static-active", apiBaseUrl: "https://fixture.invalid" }),
 }));
 vi.mock("@workspace/lib/workspaceStore", () => ({ loadWorkspaceDraft: async () => null }));
 vi.mock("@workspace/features/workspace-drafts/firestoreDrafts", () => ({
   loadActiveWorkspaceDraft: service.loadActiveDraft,
+  writeWorkspaceDraft: service.writeDraft,
 }));
 vi.mock("@workspace/features/workspace-drafts/recoverWorkspaceDraftOnLoad", () => ({
   recoverWorkspaceDraftOnLoad: async ({ initialServerDraft }: { initialServerDraft: unknown }) => initialServerDraft,
@@ -31,6 +44,9 @@ vi.mock("@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad", () => 
   applyWorkspaceDraftOnLoad: service.restoreDraft,
 }));
 vi.mock("@workspace/features/workspace-drafts/useWorkspaceDraftAutosave", () => ({ useWorkspaceDraftAutosave: () => {} }));
+vi.mock("@workspace/lib/workspaceWorkerClient", () => ({
+  recalculateWorkspaceInWorker: async (draft: WorkspaceData) => draft,
+}));
 vi.mock("@workspace/features/rating/useWorkspaceRatingFallback", () => ({ useWorkspaceRatingFallback: () => [] }));
 vi.mock("@workspace/features/parts/partsStore", () => ({
   loadPublishedPartsData: service.readParts,
@@ -59,12 +75,13 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+beforeEach(() => {
+  vi.resetAllMocks();
+  service.readParts.mockResolvedValue(parts("fixture-default"));
+  service.confirmRevision.mockResolvedValue(undefined);
+});
+
 describe("管理画面の再読み込み", () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-    service.readParts.mockResolvedValue(parts("fixture-default"));
-    service.confirmRevision.mockResolvedValue(undefined);
-  });
 
   it.each(["success", "failure"] as const)("古い下書き復元が後から終了しても新しい画面を維持する (%s)", async (oldResult) => {
     const first = deferred<{ data: WorkspaceData; parts: PartsData; navigation: { page: "matches"; id: string; token: string } }>();
@@ -230,4 +247,150 @@ describe("管理画面の再読み込み", () => {
     expect(service.replaceParts).not.toHaveBeenCalled();
     expect(service.restoreDraft).not.toHaveBeenCalled();
   });
+});
+
+describe("管理画面の入口から下書きの読み込みを再試行する", () => {
+  it("合成ログイン後の読込エラーを表示し、再試行後に大会下書きを開く", async () => {
+    const originalPath = window.location.pathname;
+    const entry = "/fixture-workspace-flow";
+    vi.stubEnv("VITE_WORKSPACE_ENTRY_PATH", entry);
+    window.history.replaceState(null, "", entry);
+
+    const user = { uid: access.uid } as User;
+    let emitUser: (user: User | null) => void = () => {};
+    vi.mocked(observeWorkspaceUser).mockImplementation(listener => {
+      emitUser = listener;
+      listener(null);
+      return vi.fn();
+    });
+    vi.mocked(loadWorkspaceAccess).mockResolvedValue(access);
+    vi.mocked(signInWorkspace).mockImplementation(async () => { emitUser(user); });
+    vi.mocked(signOutWorkspace).mockImplementation(async () => { emitUser(null); });
+
+    const tournamentId = "fixture-workspace-ui-cup";
+    const tournamentName = "復元された合成大会";
+    const recovered: WorkspaceData = { ...data(7), tournaments: [{
+      tournament: {
+        "tournament-id": tournamentId, "tournament-name": tournamentName, "held-on": "2026-12-01",
+        "participant-ids": [], "preliminary-league-count": 1, "preliminary-match-count": 1,
+        "finals-advance-mode": "standard", "preliminary-groups": {}, "group-janken-orders": {},
+        "confirmed-preliminary-rankings": {}, "preliminary-finalized-at": "",
+        "placement-player-ids": [], "bey-entries": {}, "finalized-at": "", "created-at": "", "updated-at": "", revision: 1,
+      },
+      matches: [],
+    }] };
+    const draftParts = parts("fixture-ui-parts");
+    service.readSnapshot.mockResolvedValue(snapshot(7));
+    service.readParts.mockResolvedValue(draftParts);
+    service.loadActiveDraft.mockResolvedValue({
+      "draft-kind": "tournament-drafts", "target-id": tournamentId, document: { "base-revision": 7 },
+    });
+    service.restoreDraft.mockRejectedValueOnce(new Error("合成下書きの読み込みエラー")).mockResolvedValueOnce({
+      data: recovered, parts: draftParts, navigation: { page: "matches", id: tournamentId, token: "fixture-ui-draft-token" },
+    });
+    try {
+      render(<App />);
+      const username = await screen.findByLabelText("ユーザーID");
+      expect(screen.queryByRole("navigation", { name: "操作メニュー" })).not.toBeInTheDocument();
+      expect(service.readSnapshot).not.toHaveBeenCalled();
+      fireEvent.change(username, { target: { value: "fixture-manager" } });
+      fireEvent.change(screen.getByLabelText("パスワード"), { target: { value: "synthetic-password" } });
+      fireEvent.click(screen.getByRole("button", { name: "続行" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("合成下書きの読み込みエラー");
+      expect(signInWorkspace).toHaveBeenCalledExactlyOnceWith("fixture-manager", "synthetic-password");
+      expect(loadWorkspaceAccess).toHaveBeenCalledExactlyOnceWith(access.uid);
+      expect(screen.queryByRole("navigation", { name: "操作メニュー" })).not.toBeInTheDocument();
+      expect(service.replaceParts).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("button", { name: "再読み込み" }));
+      expect(await screen.findByRole("navigation", { name: "操作メニュー" })).toBeInTheDocument();
+      expect(screen.queryByText("合成下書きの読み込みエラー")).not.toBeInTheDocument();
+      const selected = await screen.findAllByRole("option", { name: new RegExp(tournamentName), selected: true });
+      expect(selected.every(option => option.getAttribute("value") === tournamentId)).toBe(true);
+      expect(screen.queryByText("この大会は閲覧専用です。結果の変更はできません。")).not.toBeInTheDocument();
+      expect(service.restoreDraft).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getByRole("button", { name: "終了" }));
+      expect(await screen.findByRole("heading", { name: "認証が必要です" })).toBeInTheDocument();
+      expect(screen.queryByRole("navigation", { name: "操作メニュー" })).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllEnvs();
+      window.history.replaceState(null, "", originalPath);
+    }
+  });
+});
+
+it("一時保存した大会を再ログイン後に読み込み、公開時の原本を変えない", async () => {
+  const originalPath = window.location.pathname;
+  const entry = "/fixture-workspace-roundtrip";
+  vi.stubEnv("VITE_WORKSPACE_ENTRY_PATH", entry);
+  window.history.replaceState(null, "", entry);
+
+  const user = { uid: access.uid } as User;
+  let emitUser: (user: User | null) => void = () => {};
+  vi.mocked(observeWorkspaceUser).mockImplementation(listener => {
+    emitUser = listener;
+    listener(null);
+    return vi.fn();
+  });
+  vi.mocked(loadWorkspaceAccess).mockResolvedValue(access);
+  vi.mocked(signInWorkspace).mockImplementation(async () => { emitUser(user); });
+  vi.mocked(signOutWorkspace).mockImplementation(async () => { emitUser(null); });
+
+  const id = "fixture-roundtrip-tournament";
+  const draftName = "保存した合成大会";
+  const publishedName = "公開時の合成大会";
+  const original: WorkspaceData = { ...data(7), tournaments: [{
+    tournament: {
+      "tournament-id": id, "tournament-name": publishedName, "held-on": "2026-12-01",
+      "participant-ids": [], "preliminary-league-count": 1, "preliminary-match-count": 1,
+      "finals-advance-mode": "standard", "preliminary-groups": {}, "group-janken-orders": {},
+      "confirmed-preliminary-rankings": {}, "preliminary-finalized-at": "",
+      "placement-player-ids": [], "bey-entries": {}, "finalized-at": "", "created-at": "", "updated-at": "", revision: 1,
+    },
+    matches: [],
+  }] };
+  const working = structuredClone(original);
+  working.tournaments[0].tournament["tournament-name"] = draftName;
+  service.readSnapshot.mockResolvedValueOnce({ ...snapshot(7), loadedData: working })
+    .mockImplementation(async () => ({ ...snapshot(7), loadedData: structuredClone(original) }));
+
+  let serverRecord: ActiveWorkspaceDraft | undefined;
+  service.loadActiveDraft.mockImplementation(async () => serverRecord && structuredClone(serverRecord));
+  service.writeDraft.mockImplementation(async (uid: string, collection: string, target: string, doc: TournamentDraftDocument) => {
+    expect([uid, collection, target]).toEqual([access.uid, "tournament-drafts", id]);
+    serverRecord = { "draft-kind": "tournament-drafts", "target-id": target, document: structuredClone(doc) };
+    return doc;
+  });
+  const restore = await vi.importActual<typeof import("@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad")>(
+    "@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad",
+  );
+  service.restoreDraft.mockImplementation(restore.applyWorkspaceDraftOnLoad);
+
+  async function logIn() {
+    fireEvent.change(await screen.findByLabelText("ユーザーID"), { target: { value: "fixture-manager" } });
+    fireEvent.change(screen.getByLabelText("パスワード"), { target: { value: "synthetic-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "続行" }));
+  }
+  try {
+    render(<App />);
+    await logIn();
+    fireEvent.click(await screen.findByRole("button", { name: "大会" }));
+    fireEvent.click(await screen.findByRole("button", { name: "修正・復元" }));
+    fireEvent.click(await screen.findByRole("button", { name: "一時保存" }));
+    expect(await screen.findByText("大会情報をFirestoreへ一時保存しました。公開は行っていません。")).toBeInTheDocument();
+    expect(service.writeDraft).toHaveBeenCalledTimes(1);
+    expect(serverRecord?.document["base-revision"]).toBe(7);
+
+    fireEvent.click(screen.getByRole("button", { name: "終了" }));
+    expect(await screen.findByRole("heading", { name: "認証が必要です" })).toBeInTheDocument();
+    await logIn();
+    const selected = await screen.findAllByRole("option", { name: new RegExp(draftName), selected: true });
+    expect(selected.every(option => option.getAttribute("value") === id)).toBe(true);
+    expect(service.restoreDraft).toHaveBeenCalledTimes(1);
+    expect(service.writeDraft).toHaveBeenCalledTimes(1);
+    expect(original.tournaments[0].tournament["tournament-name"]).toBe(publishedName);
+  } finally {
+    vi.unstubAllEnvs();
+    window.history.replaceState(null, "", originalPath);
+  }
 });
