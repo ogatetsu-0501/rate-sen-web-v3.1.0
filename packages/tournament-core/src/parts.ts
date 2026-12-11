@@ -48,12 +48,14 @@ export function nextPartNameId(
   parts: PartEntry[],
   typeId: string,
 ): string {
-  const largestExistingNumber = parts
-    .filter((part) => part["type-id"] === typeId)
-    .reduce((largest, part) => {
-      const numericId = Number.parseInt(part["part-name-id"], 10);
-      return Number.isNaN(numericId) ? largest : Math.max(largest, numericId);
-    }, 0);
+  let largestExistingNumber = 0;
+  parts.forEach((part) => {
+    if (part["type-id"] !== typeId) return;
+    const numericId = Number.parseInt(part["part-name-id"], 10);
+    if (!Number.isNaN(numericId)) {
+      largestExistingNumber = Math.max(largestExistingNumber, numericId);
+    }
+  });
   const category = categories.find((candidate) => candidate["type-id"] === typeId);
   const nextNumber = Math.max(
     category?.["next-part-number"] ?? largestExistingNumber + 1,
