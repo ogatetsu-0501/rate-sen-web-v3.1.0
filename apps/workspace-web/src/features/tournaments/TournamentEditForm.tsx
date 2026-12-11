@@ -68,6 +68,8 @@ export function TournamentEditForm({
     setEditPlacements,
     selectEditTournament,
   } = draft;
+  const selectedParticipantIds = new Set(editParticipantIds);
+  const isAtParticipantLimit = editParticipantIds.length >= editParticipantSelectionLimit;
   const playerNameById = useMemo(() => {
     const names = new Map<string, string>();
     for (const player of players) {
@@ -207,17 +209,21 @@ export function TournamentEditForm({
       <fieldset className="participant-fieldset">
         <legend>参加者（{editParticipantIds.length}名）</legend>
         <div className="participant-grid">
-          {players.map((player) => (
-            <label className="participant-option" key={player["management-id"]}>
-              <input
-                type="checkbox"
-                checked={editParticipantIds.includes(player["management-id"])}
-                disabled={!editParticipantIds.includes(player["management-id"]) && editParticipantIds.length >= editParticipantSelectionLimit}
-                onChange={() => toggleEditParticipant(player["management-id"])}
-              />
-              <span>{player["management-id"]}｜{player["player-name"]}{player["is-active"] ? "" : "（無効）"}</span>
-            </label>
-          ))}
+          {players.map((player) => {
+            const playerId = player["management-id"];
+            const isSelected = selectedParticipantIds.has(playerId);
+            return (
+              <label className="participant-option" key={playerId}>
+                <input
+                  type="checkbox"
+                  checked={isSelected}
+                  disabled={!isSelected && isAtParticipantLimit}
+                  onChange={() => toggleEditParticipant(playerId)}
+                />
+                <span>{playerId}｜{player["player-name"]}{player["is-active"] ? "" : "（無効）"}</span>
+              </label>
+            );
+          })}
         </div>
       </fieldset>
       {editHasPreliminary && (
