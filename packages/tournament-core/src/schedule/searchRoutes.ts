@@ -138,35 +138,23 @@ export function findIdealBalancedZeroRoute(matches: CandidateMatch[]): number[] 
 
     const previousIndex = route.at(-1);
     const progressState = currentProgressState(counts, playerIds);
-    const candidates = allIndexes
-      .filter((index) => {
-        if (used[index]) {
-          return false;
-        }
-        return previousIndex === undefined
-          || areDisjoint(matches[previousIndex], matches[index]);
-      })
-      .map((index) => {
-        const metrics = progressMetricsAfterMatch(
-          counts,
-          matches[index],
-          playerIds,
-          progressState,
-        );
-        return {
-          index,
-          spread: metrics.spread,
-          balancePenalty: metrics.balancePenalty,
-        };
-      })
-      .filter((candidate) => candidate.spread <= 1)
-      .sort((left, right) => {
-        const balanceDifference = left.balancePenalty - right.balancePenalty;
-        if (balanceDifference) {
-          return balanceDifference;
-        }
-        return left.index - right.index;
-      });
+    const candidates: Array<{ index: number; balancePenalty: number }> = [];
+    allIndexes.forEach((index) => {
+      if (used[index] || (previousIndex !== undefined && !areDisjoint(matches[previousIndex], matches[index]))) {
+        return;
+      }
+      const metrics = progressMetricsAfterMatch(counts, matches[index], playerIds, progressState);
+      if (metrics.spread <= 1) {
+        candidates.push({ index, balancePenalty: metrics.balancePenalty });
+      }
+    });
+    candidates.sort((left, right) => {
+      const balanceDifference = left.balancePenalty - right.balancePenalty;
+      if (balanceDifference) {
+        return balanceDifference;
+      }
+      return left.index - right.index;
+    });
 
     for (const candidate of candidates) {
       used[candidate.index] = true;
@@ -203,37 +191,25 @@ export function findZeroCostRoute(matches: CandidateMatch[]): number[] | null {
 
     const previousIndex = route.at(-1);
     const progressState = currentProgressState(counts, playerIds);
-    const candidates = allIndexes
-      .filter((index) => {
-        if (used[index]) {
-          return false;
-        }
-        return previousIndex === undefined || areDisjoint(matches[previousIndex], matches[index]);
-      })
-      .map((index) => {
-        const metrics = progressMetricsAfterMatch(
-          counts,
-          matches[index],
-          playerIds,
-          progressState,
-        );
-        return {
-          index,
-          nextSpread: metrics.spread,
-          nextBalancePenalty: metrics.balancePenalty,
-        };
-      })
-      .sort((left, right) => {
-        const spreadDifference = left.nextSpread - right.nextSpread;
-        if (spreadDifference) {
-          return spreadDifference;
-        }
-        const balanceDifference = left.nextBalancePenalty - right.nextBalancePenalty;
-        if (balanceDifference) {
-          return balanceDifference;
-        }
-        return left.index - right.index;
-      });
+    const candidates: Array<{ index: number; nextSpread: number; nextBalancePenalty: number }> = [];
+    allIndexes.forEach((index) => {
+      if (used[index] || (previousIndex !== undefined && !areDisjoint(matches[previousIndex], matches[index]))) {
+        return;
+      }
+      const metrics = progressMetricsAfterMatch(counts, matches[index], playerIds, progressState);
+      candidates.push({ index, nextSpread: metrics.spread, nextBalancePenalty: metrics.balancePenalty });
+    });
+    candidates.sort((left, right) => {
+      const spreadDifference = left.nextSpread - right.nextSpread;
+      if (spreadDifference) {
+        return spreadDifference;
+      }
+      const balanceDifference = left.nextBalancePenalty - right.nextBalancePenalty;
+      if (balanceDifference) {
+        return balanceDifference;
+      }
+      return left.index - right.index;
+    });
 
     for (const candidate of candidates) {
       used[candidate.index] = true;
