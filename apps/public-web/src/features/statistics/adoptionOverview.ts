@@ -46,22 +46,19 @@ function overallAdoptionRate(
  * パーツ種類ごとの条件付き採用率ではなく、全参加枠に対する採用率で比較します。
  */
 export function buildAdoptionOverviewRows(period: PublicStatisticsPeriod): AdoptionOverviewRow[] {
-  return period.parts
-    .flatMap((section) => comparableRows(section).map((row) => ({
-      row,
-      adoptionRate: overallAdoptionRate(period, section, row),
-    })))
-    .filter((entry): entry is { row: StatisticsMetricEntry; adoptionRate: number } => {
-      return entry.adoptionRate !== null;
-    })
-    .map(({ row, adoptionRate }) => ({
-      key: row.key,
-      name: row.name,
-      adoptionRate,
-    }))
-    .sort((left, right) => {
-      return right.adoptionRate - left.adoptionRate
-        || left.name.localeCompare(right.name, "ja");
-    })
-    .slice(0, 8);
+  const rows: AdoptionOverviewRow[] = [];
+  period.parts.forEach((section) => {
+    comparableRows(section).forEach((row) => {
+      const adoptionRate = overallAdoptionRate(period, section, row);
+      if (adoptionRate !== null) {
+        rows.push({ key: row.key, name: row.name, adoptionRate });
+      }
+    });
+  });
+  rows.sort((left, right) => {
+    return right.adoptionRate - left.adoptionRate
+      || left.name.localeCompare(right.name, "ja");
+  });
+  rows.length = Math.min(rows.length, 8);
+  return rows;
 }
