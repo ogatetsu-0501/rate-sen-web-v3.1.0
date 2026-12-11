@@ -119,11 +119,11 @@ export function calculateTournamentRatingPeriod(
   matches: MatchRecord[],
   previousStates: Record<string, RatingState>,
 ): TournamentRatingPeriodResult {
-  const playersById = new Map(players.map((player) => [player["management-id"], player]));
-  const participantIds = tournament["participant-ids"].filter((playerId) => playersById.has(playerId));
+  // 名簿にある選手だけを照会するため、未登録IDを先に除く必要はありません。
+  const participantIds = new Set(tournament["participant-ids"]);
   const eligiblePlayers = players.filter((player) => {
     return isPlayerRegisteredByTournament(player, tournament)
-      || participantIds.includes(player["management-id"]);
+      || participantIds.has(player["management-id"]);
   });
 
   const periodStates: Record<string, RatingState> = {};
@@ -139,7 +139,7 @@ export function calculateTournamentRatingPeriod(
   for (const player of eligiblePlayers) {
     const playerId = player["management-id"];
     const beforeState = periodStates[playerId];
-    const isParticipant = participantIds.includes(playerId);
+    const isParticipant = participantIds.has(playerId);
     const opponentResults = isParticipant
       ? buildResultsForPlayer(playerId, matches, periodStates)
       : [];
