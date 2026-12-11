@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { PlayerRecord, RatingStateDocument } from "@shared/types";
 
 interface PlayerMasterListProps {
@@ -15,7 +16,8 @@ function loginStatusLabel(player: PlayerRecord): string {
   return "";
 }
 
-export function PlayerMasterList({
+// 選手フォームだけの入力では、同じ一覧を作り直しません。
+export const PlayerMasterList = memo(function PlayerMasterList({
   players, selectedPlayerId, dirtyIdSet, integrated, publishedRatingState, onSelect,
 }: PlayerMasterListProps) {
   return (
@@ -53,4 +55,4 @@ export function PlayerMasterList({
       )}
     </div>
   );
-}
+});
