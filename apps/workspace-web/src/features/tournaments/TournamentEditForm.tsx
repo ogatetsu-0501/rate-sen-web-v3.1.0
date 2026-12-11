@@ -104,7 +104,7 @@ export function TournamentEditForm({
           <p className="section-kicker">EDIT TOURNAMENT</p>
           <h3>大会情報を修正</h3>
         </div>
-        <select value={editTournamentId} onChange={(event) => selectEditTournament(event.target.value)}>
+        <select aria-label="修正する大会" value={editTournamentId} onChange={(event) => selectEditTournament(event.target.value)}>
           {tournaments.map((bundle) => (
             <option key={bundle.tournament["tournament-id"]} value={bundle.tournament["tournament-id"]}>
               {bundle.tournament["held-on"]}｜{bundle.tournament["tournament-name"]}
