@@ -129,6 +129,50 @@ test("同じ確定版に対するお知らせと詳細対戦の競合では一�
   await assert.rejects(() => publishStaticNotice(env, { uid: "normal", role: "admin" }, { ...notice, "expected-revision": 9 }, operations), { status: 403 });
 });
 
+test("お知らせを追加・修正・削除しても、別のお知らせと公開済みデータを保持する", async () => {
+  const untouched = {
+    "notice-id": "fixture-existing", "published-on": "2026-11-20", title: "別のお知らせ", url: "",
+    "created-at": "2026-11-19T00:00:00.000Z", "updated-at": "2026-11-19T00:00:00.000Z",
+  };
+  const { env, operations, files, call, creates } = await setup({
+    [NOTICE]: JSON.stringify({ version: 1, notices: [untouched] }),
+  });
+  const rating = files().get(RATING);
+  const analysis = files().get(BATTLE_INDEX);
+  const id = "fixture-notice-lifecycle";
+  const readNotices = () => JSON.parse(files().get(NOTICE)).notices;
+  const publish = (revision, token, notice) => publishStaticNotice(env, admin, {
+    "expected-revision": revision, "notice-id": id, "draft-token": uuid(token), notice,
+  }, operations);
+
+  const first = await publish(7, 801, { "published-on": "2026-11-26", title: " 合成のお知らせ ", url: "" });
+  assert.equal(first.revision, 8);
+  const [created, original] = readNotices();
+  assert.equal(created["notice-id"], id);
+  assert.equal(created.title, "合成のお知らせ");
+  assert.deepEqual(original, untouched);
+
+  const second = await publish(8, 802, {
+    "published-on": "2026-11-24", title: "合成のお知らせ（更新）", url: " https://example.invalid/notice ",
+  });
+  assert.equal(second.revision, 9);
+  const [edited, preserved] = readNotices();
+  assert.equal(edited["notice-id"], id);
+  assert.equal(edited["published-on"], "2026-11-24");
+  assert.equal(edited.title, "合成のお知らせ（更新）");
+  assert.equal(edited.url, "https://example.invalid/notice");
+  assert.equal(edited["created-at"], created["created-at"]);
+  assert.deepEqual(preserved, untouched);
+
+  const last = await publish(9, 803, null);
+  assert.equal(last.revision, 10);
+  assert.deepEqual(readNotices(), [untouched]);
+  assert.equal(files().get(RATING), rating);
+  assert.equal(files().get(BATTLE_INDEX), analysis);
+  assert.equal((await call("status")).revision, 10);
+  assert.equal(creates(), 3);
+});
+
 test("配信結果不明の間は次の投稿を止め、本人の照合後に再送できる", async () => {
   const { env, operations, call, creates } = await setup();
   const failing = { ...operations, async activate(...args) {
