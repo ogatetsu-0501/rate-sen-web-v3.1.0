@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   PRELIMINARY_GROUPS,
   PRELIMINARY_ROUND,
@@ -76,6 +76,11 @@ function TournamentMatchEntry({
   const [error, setError] = useState("");
   const [jankenDrafts, setJankenDrafts] = useState<Partial<Record<PreliminaryGroupName, string[]>>>({});
   const [isJankenOpen, setIsJankenOpen] = useState(false);
+  const entryTitleRef = useRef<HTMLHeadingElement>(null);
+  const jankenTitleRef = useRef<HTMLHeadingElement>(null);
+  const jankenTriggerRef = useRef<HTMLButtonElement>(null);
+  const jankenFinalizedRef = useRef(false);
+  const movedJankenButtonRef = useRef<HTMLButtonElement | null>(null);
   const [advanceAfterMatchId, setAdvanceAfterMatchId] = useState("");
   const [shouldSelectFirstPending, setShouldSelectFirstPending] = useState(false);
 
@@ -185,6 +190,7 @@ function TournamentMatchEntry({
       validatePreliminaryResultsComplete(bundle.tournament, bundle.matches);
       const unresolved = unresolvedJankenGroups(bundle.tournament, bundle.matches);
       if (Object.keys(unresolved).length) {
+        jankenFinalizedRef.current = false;
         setJankenDrafts(unresolved);
         setIsJankenOpen(true);
         return;
@@ -221,6 +227,7 @@ function TournamentMatchEntry({
         revision: tournamentWithJanken.revision + 1,
       };
       await onFinalizePreliminary(finalizedTournament, bundle.matches);
+      if (isJankenOpen) jankenFinalizedRef.current = true;
       setShouldSelectFirstPending(true);
       setIsJankenOpen(false);
       setJankenDrafts({});
@@ -230,10 +237,56 @@ function TournamentMatchEntry({
     }
   }
 
+  useLayoutEffect(() => {
+    if (!isJankenOpen) return;
+
+    const trigger = jankenTriggerRef.current;
+    const entryTitle = entryTitleRef.current;
+    jankenTitleRef.current?.focus();
+    return () => {
+      if (!jankenFinalizedRef.current && trigger?.isConnected && !trigger.disabled) {
+        trigger.focus();
+      } else if (entryTitle?.isConnected) {
+        entryTitle.focus();
+      }
+    };
+  }, [isJankenOpen]);
+
+  useLayoutEffect(() => {
+    const movedButton = movedJankenButtonRef.current;
+    movedJankenButtonRef.current = null;
+    if (!movedButton?.isConnected) return;
+
+    const nextButton = movedButton.disabled
+      ? movedButton.parentElement?.querySelector<HTMLButtonElement>("button:enabled")
+      : movedButton;
+    nextButton?.focus();
+  }, [jankenDrafts]);
+
+  function handleJankenKeys(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setIsJankenOpen(false);
+      return;
+    }
+    if (event.key !== "Tab") return;
+
+    // 操作できない並べ替えボタンは、移動先に含めない。
+    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"));
+    const current = buttons.findIndex(button => button === document.activeElement);
+    const next = event.shiftKey
+      ? buttons[(current <= 0 ? buttons.length : current) - 1]
+      : buttons[(current + 1) % buttons.length];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  }
+
   function moveJankenPlayer(
     groupName: PreliminaryGroupName,
     playerIndex: number,
     direction: -1 | 1,
+    control: HTMLButtonElement,
   ) {
     const values = [...(jankenDrafts[groupName] ?? [])];
     const targetIndex = playerIndex + direction;
@@ -241,6 +294,7 @@ function TournamentMatchEntry({
     if (isOutside) {
       return;
     }
+    if (document.activeElement === control) movedJankenButtonRef.current = control;
     const currentValue = values[playerIndex];
     values[playerIndex] = values[targetIndex];
     values[targetIndex] = currentValue;
@@ -295,7 +349,7 @@ function TournamentMatchEntry({
       <header className="section-heading">
         <div>
           <p className="section-kicker">RESULTS</p>
-          <h2 id="matches-title">結果入力</h2>
+          <h2 id="matches-title" ref={entryTitleRef} tabIndex={-1}>結果入力</h2>
         </div>
         <span className="status-chip">
           {completedCount}/{inputOrderedMatches.length}入力済み
@@ -425,7 +479,7 @@ function TournamentMatchEntry({
             <span>{completedPreliminaryCount}/{preliminaryCount}試合</span>
           </div>
           {!bundle.tournament["preliminary-finalized-at"] ? (
-            <button className="secondary-action" type="button" disabled={isBusy || !isEditable} onClick={openPreliminaryFinalization}>
+            <button className="secondary-action" type="button" disabled={isBusy || !isEditable} ref={jankenTriggerRef} onClick={openPreliminaryFinalization}>
               {tournamentFormat === "league-only" ? "総当たり順位を確認・確定" : "予選順位を確認・確定"}
             </button>
           ) : (
@@ -477,9 +531,9 @@ function TournamentMatchEntry({
       )}
 
       {isJankenOpen && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="janken-title">
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="janken-title" onKeyDown={handleJankenKeys}>
           <div className="modal-card">
-            <h2 id="janken-title">じゃんけん後の順</h2>
+            <h2 id="janken-title" ref={jankenTitleRef} tabIndex={-1}>じゃんけん後の順</h2>
             <p>同率になった選手を、紙で決めた上位順へ並べてください。</p>
             {PRELIMINARY_GROUPS.map((groupName) => {
               const playerIds = jankenDrafts[groupName] ?? [];
@@ -493,8 +547,12 @@ function TournamentMatchEntry({
                     <div className="janken-row" key={playerId}>
                       <span>{index + 1}</span>
                       <strong>{playerName(playersById, playerId)}</strong>
-                      <button type="button" disabled={!index} onClick={() => moveJankenPlayer(groupName, index, -1)}>↑</button>
-                      <button type="button" disabled={index === playerIds.length - 1} onClick={() => moveJankenPlayer(groupName, index, 1)}>↓</button>
+                      <button type="button" disabled={!index}
+                        aria-label={`${playerName(playersById, playerId)}を上へ`}
+                        onClick={(event) => moveJankenPlayer(groupName, index, -1, event.currentTarget)}>↑</button>
+                      <button type="button" disabled={index === playerIds.length - 1}
+                        aria-label={`${playerName(playersById, playerId)}を下へ`}
+                        onClick={(event) => moveJankenPlayer(groupName, index, 1, event.currentTarget)}>↓</button>
                     </div>
                   ))}
                 </div>
