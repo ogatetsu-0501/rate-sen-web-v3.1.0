@@ -10,6 +10,20 @@ export function sortPreliminaryMatchesForEntry(
     PRELIMINARY_GROUPS.map((groupName, index) => [groupName, index]),
   );
 
+  const playerIndexesByGroup = new Map<PreliminaryGroupName, Map<string, number>>();
+  function indexesFor(groupName: PreliminaryGroupName): Map<string, number> {
+    const existing = playerIndexesByGroup.get(groupName);
+    if (existing) return existing;
+    const indexes = new Map<string, number>();
+    const playerIds = tournament["preliminary-groups"][groupName] ?? [];
+    playerIds.forEach((id, index) => {
+      // 旧データで重複していても、indexOfと同じく最初の枠を優先します。
+      if (!indexes.has(id)) indexes.set(id, index);
+    });
+    playerIndexesByGroup.set(groupName, indexes);
+    return indexes;
+  }
+
   return matches
     .filter((match) => match["round-name"] === PRELIMINARY_ROUND)
     .sort((left, right) => {
@@ -21,14 +35,14 @@ export function sortPreliminaryMatchesForEntry(
       }
 
       const groupName = left["group-name"] as PreliminaryGroupName;
-      const playerIds = tournament["preliminary-groups"][groupName] ?? [];
+      const indexes = indexesFor(groupName);
       const leftIndexes = [
-        playerIds.indexOf(left["player-1-management-id"]),
-        playerIds.indexOf(left["player-2-management-id"]),
+        indexes.get(left["player-1-management-id"]) ?? -1,
+        indexes.get(left["player-2-management-id"]) ?? -1,
       ].sort((first, second) => first - second);
       const rightIndexes = [
-        playerIds.indexOf(right["player-1-management-id"]),
-        playerIds.indexOf(right["player-2-management-id"]),
+        indexes.get(right["player-1-management-id"]) ?? -1,
+        indexes.get(right["player-2-management-id"]) ?? -1,
       ].sort((first, second) => first - second);
 
       const firstPlayerDifference = leftIndexes[0] - rightIndexes[0];
