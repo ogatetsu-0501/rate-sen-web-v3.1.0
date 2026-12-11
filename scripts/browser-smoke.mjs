@@ -6,6 +6,10 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import ts from "typescript";
+
+const workspaceStorageFixture = "/__test__/workspace-storage";
+const workspaceStorageModule = workspaceStorageFixture + ".js";
 const entry = "/fixture-workspace";
 const syntheticPlayer = "CI合成選手X1";
 const noticeTitles = Array.from({ length: 6 }, (_, index) => `CI合成お知らせ${6 - index}`);
@@ -74,16 +78,35 @@ const mime = {
 const csp = "default-src 'self' data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:;";
 
 async function startSite(app, { rankingDetailOutage = false } = {}) {
+  const storageModule = app === "workspace"
+    ? ts.transpileModule(await readFile("apps/workspace-web/src/lib/workspaceStore.ts", "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+    }).outputText
+    : null;
   const documents = rankingDetailOutage ? rankingOutageFixtures : fixtures;
   const root = resolve("dist", app);
   const jsonRequests = new Map();
   let failNextStatistics = false;
+  let failNextPlayers = false;
   const server = createServer(async (request, response) => {
     const path = new URL(request.url, "http://127.0.0.1").pathname;
     if (request.method !== "GET") { response.writeHead(405).end(); return; }
+    if (storageModule && (path === workspaceStorageFixture || path === workspaceStorageModule)) {
+      const isModule = path === workspaceStorageModule;
+      response.writeHead(200, {
+        "content-type": isModule ? mime[".js"] : mime[".html"],
+        "content-security-policy": csp,
+      }).end(isModule ? storageModule : '<!doctype html><title>Local draft storage fixture</title>');
+      return;
+    }
     if (app === "public" && Object.hasOwn(documents, path)) {
       jsonRequests.set(path, (jsonRequests.get(path) ?? 0) + 1);
       if (rankingDetailOutage && path === rankingDetailPath && jsonRequests.get(path) === 1) {
+        response.writeHead(503).end();
+        return;
+      }
+      if (path === "/data/players.json" && failNextPlayers) {
+        failNextPlayers = false;
         response.writeHead(503).end();
         return;
       }
@@ -114,7 +137,8 @@ async function startSite(app, { rankingDetailOutage = false } = {}) {
     server.listen(0, "127.0.0.1", ready);
   });
   return { server, jsonRequests, origin: `http://127.0.0.1:${server.address().port}`,
-    failStatisticsOnce: () => { failNextStatistics = true; } };
+    failStatisticsOnce: () => { failNextStatistics = true; },
+    failPlayersOnce: () => { failNextPlayers = true; } };
 }
 
 async function until(check, timeoutMs) {
@@ -127,6 +151,41 @@ async function until(check, timeoutMs) {
     await delay(100);
   } while (Date.now() < untilMs);
   return undefined;
+}
+
+async function verifyWorkspaceStorage({ evaluate, send }, origin) {
+  const storeModule = JSON.stringify(workspaceStorageModule);
+  const initial = await evaluate(`(async () => {
+    const { saveWorkspaceDraft, loadWorkspaceDraft } = await import(${storeModule});
+    const empty = { players: [], tournaments: [], notices: [], "rating-state": null };
+    const draft = {
+      ...empty, tournaments: [{ "tournament-name": "CI storage fixture A" }],
+      "cloudflare-preview-revision": 4,
+    };
+    await saveWorkspaceDraft("fixture-storage-a", draft);
+    const absentBeforeSave = await loadWorkspaceDraft("fixture-storage-b");
+    await saveWorkspaceDraft("fixture-storage-b", {
+      ...empty, tournaments: [{ "tournament-name": "CI storage fixture B" }],
+      "cloudflare-preview-revision": 9,
+    });
+    return { absentBeforeSave };
+  })()`, true);
+  assert.deepEqual(initial, { absentBeforeSave: null }, "A fresh account must start without a device draft.");
+  const reopenUrl = origin + workspaceStorageFixture + "?reopened=1";
+  await send("Page.navigate", { url: reopenUrl });
+  assert.ok(await until(() => evaluate(
+    'location.search === "?reopened=1" && document.title === "Local draft storage fixture"',
+  ), 5000), "The fixture page must reload before reading device data.");
+  const actual = await evaluate(`(async () => {
+    const { loadWorkspaceDraft } = await import(${storeModule});
+    const read = async (uid) => {
+      const saved = await loadWorkspaceDraft(uid);
+      return [saved.tournaments[0]["tournament-name"], saved["cloudflare-preview-revision"]];
+    };
+    return [await read("fixture-storage-a"), await read("fixture-storage-b")];
+  })()`, true);
+  assert.deepEqual(actual, [["CI storage fixture A", 4], ["CI storage fixture B", 9]],
+    "After page reload the two device drafts must retain their own data and revisions.");
 }
 
 /** Inspect only our isolated browser's localhost test page. Wait in real time for IndexedDB/Auth startup. */
@@ -186,8 +245,8 @@ async function readBrowserDom(url, expectedMarker, { viewport, reducedMotion, ve
     if (reducedMotion) {
       await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     }
-    function evaluate(expression) {
-      return send("Runtime.evaluate", { expression, returnByValue: true }).then(({ result, exceptionDetails }) => {
+    function evaluate(expression, awaitPromise = false) {
+      return send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise }).then(({ result, exceptionDetails }) => {
         assert.ok(!exceptionDetails, "Failed to read browser fixture state.");
         return result.value;
       });
@@ -370,7 +429,7 @@ async function verifyLeagueGuideLayout({ evaluate, send }) {
   await verifyLeagueDrawGrid({ evaluate, send });
 }
 
-async function verifyMobilePublicRefresh({ evaluate, send }, jsonRequests) {
+async function verifyMobilePublicRefresh({ evaluate, send }, { jsonRequests, failPlayersOnce }) {
   await verifyMobileViewport({ evaluate }, 320);
   const hasVisibleButton = await evaluate(`(() => {
     const button = document.querySelector("button.refresh-button");
@@ -394,6 +453,32 @@ async function verifyMobilePublicRefresh({ evaluate, send }, jsonRequests) {
   for (const path of Object.keys(fixtures)) {
     assert.equal(jsonRequests.get(path), previous.get(path) + 1, `Expected one refresh request for ${path}.`);
   }
+
+  const alertText = 'document.querySelector(".global-error[role=alert]")?.innerText ?? ""';
+  const keepsRanking = `document.querySelector("#ranking-title") && document.body.innerText.includes(${JSON.stringify(syntheticPlayer)})`;
+  const retryFromKeyboard = async () => {
+    assert.ok(await evaluate(`(() => {
+      const button = document.querySelector(".refresh-button");
+      if (!button || button.disabled) return false;
+      button.focus();
+      return document.activeElement === button;
+    })()`), "The mobile refresh control must be available for the next attempt.");
+    await send("Input.dispatchKeyEvent", { ...key, type: "keyDown", text: "\r", unmodifiedText: "\r" });
+    await send("Input.dispatchKeyEvent", { ...key, type: "keyUp" });
+  };
+  failPlayersOnce();
+  await retryFromKeyboard();
+  assert.ok(await until(() => evaluate(`(${alertText}).includes("503")`), 4000),
+    "A failed required request must expose the error in the ranking page.");
+  assert.equal(await evaluate(keepsRanking), true, "The previous ranking must remain visible during the error.");
+  await retryFromKeyboard();
+  assert.ok(await until(() => evaluate(`!(${alertText}) && !document.querySelector(".refresh-button")?.disabled`), 4000),
+    "A successful retry must remove the alert and leave refresh available.");
+  assert.equal(await evaluate(keepsRanking), true, "The ranking must remain visible after recovery.");
+  for (const path of Object.keys(fixtures)) {
+    assert.equal(jsonRequests.get(path), previous.get(path) + 3, `Expected one request per refresh attempt for ${path}.`);
+  }
+
 }
 
 async function verifyWorkspaceCanvas({ evaluate }, selector) {
@@ -844,7 +929,7 @@ try {
   });
   await readBrowserDom(publicSite.origin + "/#ranking", syntheticPlayer, {
     viewport: { width: 320, height: 700 },
-    verify: (browser) => verifyMobilePublicRefresh(browser, publicSite.jsonRequests),
+    verify: (browser) => verifyMobilePublicRefresh(browser, publicSite),
   });
   await readBrowserDom(publicSite.origin + "/#league-guide", 'id="league-guide-title"', {
     viewport: mobileViewport, verify: verifyLeagueGuideLayout,
@@ -890,6 +975,9 @@ try {
     verify: (browser) => verifyWorkspaceCanvas(browser, ".not-found-shell"),
   });
   assert.ok(root.includes('class="not-found-shell"'), "The workspace root must be hidden.");
+  await readBrowserDom(workspace.origin + workspaceStorageFixture, "Local draft storage fixture", {
+    verify: (browser) => verifyWorkspaceStorage(browser, workspace.origin),
+  });
   const signIn = await readBrowserDom(workspace.origin + entry, 'name="username"', {
     verify: async (browser) => {
       await verifyWorkspaceCanvas(browser, ".gate-shell");
@@ -909,7 +997,7 @@ try {
       await verifyWorkspaceBeyCardStyles(browser);
     },
   });
-  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, editor checkbox layouts, labeled login fields, Tab order, mobile refresh, league guide scroll and responsive boundary, team builder keyboard controls, and mobile statistics retry/rendering/navigation, ranking detail failure recovery, and news browser history without extra public data requests.");
+  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, editor checkbox layouts, labeled login fields, Tab order, mobile refresh and outage recovery, league guide scroll and responsive boundary, team builder keyboard controls, and mobile statistics retry/rendering/navigation, ranking detail failure recovery, and news browser history without extra public data requests.");
 } finally {
   await Promise.all(sites.map(server => new Promise(resolveClose => server.close(resolveClose))));
 }

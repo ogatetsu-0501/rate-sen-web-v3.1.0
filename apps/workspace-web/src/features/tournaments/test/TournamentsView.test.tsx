@@ -1,22 +1,11 @@
 ﻿import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { PlayerRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { TournamentsView } from "../TournamentsView";
+import { tournamentPlayer } from "./fixtures/tournamentPlayer";
 
-function players(count: number): PlayerRecord[] {
-  return Array.from({ length: count }, (_, index) => ({
-    "management-id": `p${index + 1}`,
-    "player-name": `選手${index + 1}`,
-    "is-anonymous": false,
-    "login-id": "",
-    "firebase-uid": "",
-    "is-active": true,
-    "is-rating-participant": true,
-    "is-login-enabled": false,
-    "created-at": "",
-    "updated-at": "",
-  }));
+function players(count: number) {
+  return Array.from({ length: count }, (_, index) => tournamentPlayer(`p${index + 1}`, `選手${index + 1}`));
 }
 
 function selectParticipants(count: number) {
@@ -153,6 +142,7 @@ describe("TournamentsView", () => {
     const { rerender } = render(<TournamentsView {...props} mode="create" tournaments={[]} />);
     expect(screen.queryByRole("heading", { name: "大会情報を修正" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "元の大会名" } });
+    fireEvent.change(screen.getByLabelText("開催日"), { target: { value: "2026-04-05" } });
     fireEvent.change(screen.getByLabelText("大会形式"), { target: { value: "tournament-only" } });
     selectParticipants(2);
     fireEvent.click(screen.getByRole("button", { name: "シードを確定して大会を作成" }));
@@ -164,6 +154,8 @@ describe("TournamentsView", () => {
         selectedTournamentId={created.tournament["tournament-id"]} />);
       expect(screen.queryByRole("heading", { name: "新しい大会" })).not.toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "大会の管理者設定" })).not.toBeInTheDocument();
+      expect(screen.getByLabelText("開催日")).toHaveValue("2026-04-05");
+      expect(screen.getByLabelText("大会形式")).toHaveValue("tournament-only");
       fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "変更後の大会名" } });
       fireEvent.click(screen.getByRole("button", { name: "大会設定の変更を反映" }));
       await waitFor(() => expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({

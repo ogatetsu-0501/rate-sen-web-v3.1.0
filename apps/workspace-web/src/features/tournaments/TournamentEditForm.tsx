@@ -5,10 +5,11 @@ import type { PlayerRecord, PreliminaryGroupName, PreliminaryLeagueCount, Tourna
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
 import { TournamentFinalsControls } from "./TournamentFinalsControls";
+import { TournamentIdentityFields } from "./TournamentIdentityFields";
 import { TournamentManagersPanel } from "./TournamentManagersPanel";
 import { TournamentPreliminaryControls } from "./TournamentPreliminaryControls";
 import { TournamentTransferGuide } from "./TournamentTransferGuide";
-import { TOURNAMENT_FORMAT_LABELS, formatCapacityPreview, uniqueLeagueSizes } from "./tournamentFormModel";
+import { formatCapacityPreview, uniqueLeagueSizes } from "./tournamentFormModel";
 import type { TournamentEditorMode } from "./types";
 import type { useTournamentEditDraft } from "./useTournamentEditDraft";
 import type { useTournamentManagers } from "./useTournamentManagers";
@@ -123,19 +124,14 @@ export function TournamentEditForm({
         />
       )}
       <div className="form-grid">
-        <label><span>大会名</span><input value={editName} onChange={(event) => setEditName(event.target.value)} /></label>
-        <label><span>開催日</span><input type="date" value={editHeldOn} onChange={(event) => setEditHeldOn(event.target.value)} /></label>
-        <label>
-          <span>大会形式</span>
-          <select
-            value={editTournamentFormat}
-            onChange={(event) => changeEditTournamentFormat(event.target.value as TournamentFormat)}
-          >
-            {Object.entries(TOURNAMENT_FORMAT_LABELS).map(([value, label]) => (
-              <option value={value} key={value}>{label}</option>
-            ))}
-          </select>
-        </label>
+        <TournamentIdentityFields
+          name={editName}
+          heldOn={editHeldOn}
+          format={editTournamentFormat}
+          onNameChange={setEditName}
+          onHeldOnChange={setEditHeldOn}
+          onFormatChange={changeEditTournamentFormat}
+        />
         {editHasPreliminary && (
           <TournamentPreliminaryControls
             leagueCount={editLeagueCount}

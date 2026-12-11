@@ -7,7 +7,7 @@ import { loadConfirmedStaticCatalog } from "../admin/static-admin-read.mjs";
 import { publishStaticBattleBatch } from "../battle-analysis/static-battle-analysis.mjs";
 import { loadLinkedPlayerIds, readStaticPersonalScope } from "../players/static-personal-scope.mjs";
 import { reconcileStaticUpdate } from "../publication/static-update.mjs";
-import { respond, authenticateUser } from "./worker-http.mjs";
+import { readRequestTextWithLimit, respond, authenticateUser } from "./worker-http.mjs";
 
 /** 一般利用者の投稿・本人スコープ・認可済み復旧を担当します。該当しなければ管理者認証へ進みます。 */
 export async function handlePublicRoutes(request, env, url) {
@@ -25,8 +25,7 @@ export async function handlePublicRoutes(request, env, url) {
       return respond(request, env, await reconcileStaticUpdate(env, actor));
     }
     await assertEnabledAccount(token, env.FIREBASE_PROJECT_ID, uid);
-    const source = await request.text();
-    if (new TextEncoder().encode(source).byteLength > 64 * 1024) return respond(request, env, { error: "詳細対戦投稿が大きすぎます。" }, 413);
+    const source = await readRequestTextWithLimit(request, 64 * 1024, "詳細対戦投稿が大きすぎます。");
     const keys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
     const result = await publishStaticBattleBatch(env, uid, JSON.parse(source), keys);
     return respond(request, env, result.value, result.reused ? 200 : 201);

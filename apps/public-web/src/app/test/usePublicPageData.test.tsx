@@ -26,6 +26,12 @@ const documents = new Map<string, unknown>([
   [statisticsPath, newest],
 ]);
 
+function pendingResponse() {
+  let resolve: (value: Response) => void = () => { throw new Error("Response not initialized"); };
+  const promise = new Promise<Response>((finish) => { resolve = finish; });
+  return { promise, resolve };
+}
+
 function save(cachedAt: number, data = cached): void {
   localStorage.setItem(cacheKey, JSON.stringify({ "cached-at": cachedAt, data }));
 }
@@ -40,6 +46,52 @@ describe("公開画面の起動時読み込み", () => {
     localStorage.clear();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+  });
+
+  it.each(["success", "failure"] as const)("統計の再試行中に全体更新が始まっても取得済み統計を保持する (%s)", async outcome => {
+    const timestamp = Date.now() - 1_000;
+    save(timestamp, { ...cached, statisticsUnavailable: undefined });
+    const playersPath = "/data/players.json";
+    const statistics = pendingResponse();
+    const players = pendingResponse();
+    const fetchMock = vi.fn((url: string) => {
+      if (url === statisticsPath) return statistics.promise;
+      if (url === playersPath) return players.promise;
+      return Promise.resolve(Response.json(documents.get(url)));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(usePublicPageData, { wrapper: StrictMode });
+    const refreshedPlayers = { ...result.current.publicData.players, "generated-at": "2026-12-09T00:00:00Z" };
+
+    let statisticsAttempt: Promise<void> | undefined;
+    let refreshAttempt: Promise<void> | undefined;
+    act(() => {
+      statisticsAttempt = result.current.updateStatistics();
+      refreshAttempt = result.current.updatePublicData(true);
+    });
+    await act(async () => { statistics.resolve(Response.json(newest)); await statisticsAttempt; });
+    expect(result.current.publicData.statistics).toEqual(newest);
+    expect(result.current.isRefreshing).toBe(true);
+    expect(readPublicDataCache()?.data.statistics).toEqual(cached.statistics);
+
+    await act(async () => {
+      players.resolve(outcome === "success" ? Response.json(refreshedPlayers) : new Response(null, { status: 503 }));
+      await refreshAttempt;
+    });
+    expect(fetchMock.mock.calls.map(([url]) => url).sort()).toEqual([...documents.keys()].sort());
+    expect(result.current.publicData.statistics).toEqual(newest);
+    expect(result.current.isRefreshing).toBe(false);
+    const stored = readPublicDataCache();
+    expect(stored?.data.statistics).toEqual(newest);
+    if (outcome === "success") {
+      expect(stored?.["cached-at"]).toBeGreaterThan(timestamp);
+      expect(stored?.data.players).toEqual(refreshedPlayers);
+      expect(result.current.dataError).toBe("");
+    } else {
+      expect(stored?.["cached-at"]).toBe(timestamp);
+      expect(stored?.data.players).toEqual(cached.players);
+      expect(result.current.dataError).toContain("503");
+    }
   });
 
   it("新しい必須キャッシュがあれば統計だけを取得し、時刻は延長しない", async () => {
@@ -81,6 +133,38 @@ describe("公開画面の起動時読み込み", () => {
 
     await waitFor(() => expect(result.current.publicData.statistics).toEqual(newest));
     expect(fetchMock.mock.calls.map(([url]) => url).sort()).toEqual([...documents.keys()].sort());
+  });
+
+  it("必須データの取得に失敗したら古い表示と保存内容を維持し、手動更新で復旧する", async () => {
+    const timestamp = Date.now() - 900_000;
+    save(timestamp);
+    const storedBefore = localStorage.getItem(cacheKey);
+    const requiredPath = "/data/players.json";
+    let fail = true;
+    const fetchMock = vi.fn(async (url: string) => {
+      if (fail && url === requiredPath) return new Response(null, { status: 503 });
+      return Response.json(documents.get(url));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { result, rerender } = renderHook(usePublicPageData, { wrapper: StrictMode });
+
+    await waitFor(() => expect(result.current.dataError).toContain("503"));
+    expect(result.current.hasPublicData).toBe(true);
+    expect(result.current.isLoadingData).toBe(false);
+    expect(result.current.publicData.statistics).toEqual(cached.statistics);
+    expect(localStorage.getItem(cacheKey)).toBe(storedBefore);
+    rerender();
+    expect(fetchMock.mock.calls.map(([url]) => url).sort()).toEqual([...documents.keys()].sort());
+
+    fail = false;
+    await act(async () => { await result.current.updatePublicData(true); });
+    expect(result.current.dataError).toBe("");
+    expect(result.current.isRefreshing).toBe(false);
+    expect(result.current.publicData.statistics).toEqual(newest);
+    expect(readPublicDataCache()?.data.statistics).toEqual(newest);
+    expect(readPublicDataCache()?.["cached-at"]).toBeGreaterThan(timestamp);
+    const paths = fetchMock.mock.calls.map(([url]) => url);
+    expect(paths.slice(documents.size).sort()).toEqual([...documents.keys()].sort());
   });
 
   it("新しい正常キャッシュは通信なしで開き、手動全体更新は維持する", async () => {

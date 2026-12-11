@@ -125,6 +125,35 @@ describe("管理画面の端末計算Worker", () => {
     expect(WorkerFixture.instances[0].onmessage).toBeNull();
   });
 
+  it("中止した計算の遅い応答を破棄し、後続の計算だけを完了できる", async () => {
+    vi.stubGlobal("Worker", WorkerFixture);
+    const controller = new AbortController();
+    const oldResult = calculateRatingFallbackInWorker([], [], controller.signal);
+    const first = WorkerFixture.instances[0];
+    const queuedMessage = first.onmessage;
+    expect(queuedMessage).toBeTypeOf("function");
+
+    const newResult = calculateRatingFallbackInWorker([], []);
+    const second = WorkerFixture.instances[1];
+    const rejected = expect(oldResult).rejects.toThrow("計算が中断");
+    controller.abort();
+    queuedMessage?.(new MessageEvent("message", {
+      data: { type: "rating-fallback-calculated", "current-states": {} },
+    }));
+    await rejected;
+    expect(first.onmessage).toBeNull();
+    expect(first.terminate).toHaveBeenCalledTimes(1);
+    expect(second.terminate).not.toHaveBeenCalled();
+
+    const expected = { "synthetic-player": { rating: 1500, deviation: 350, volatility: 0.06 } };
+    second.onmessage?.(new MessageEvent("message", {
+      data: { type: "rating-fallback-calculated", "current-states": expected },
+    }));
+    await expect(newResult).resolves.toEqual(expected);
+    expect(second.onmessage).toBeNull();
+    expect(second.terminate).toHaveBeenCalledTimes(1);
+  });
+
   it("計算完了後に中止されてもWorkerを二重終了しない", async () => {
     vi.stubGlobal("Worker", WorkerFixture);
     const controller = new AbortController();

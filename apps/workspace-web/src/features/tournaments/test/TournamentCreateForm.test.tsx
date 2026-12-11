@@ -1,17 +1,13 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { FormEvent } from "react";
-import type { PlayerRecord } from "@shared/types";
 import { TournamentCreateForm } from "../TournamentCreateForm";
 import { useTournamentCreateDraft } from "../useTournamentCreateDraft";
+import { tournamentPlayer } from "./fixtures/tournamentPlayer";
 
 afterEach(cleanup);
 
-const players: PlayerRecord[] = ["01", "02"].map((id) => ({
-  "management-id": id, "player-name": "選手" + id, "is-anonymous": false,
-  "login-id": "", "firebase-uid": "", "is-active": true, "is-rating-participant": true,
-  "is-login-enabled": true, "created-at": "", "updated-at": "",
-}));
+const players = ["01", "02"].map((id) => tournamentPlayer(id, "選手" + id, true));
 
 it("作成フォームは参加者が揃うまで作成できず、入力を親へ返す", () => {
   const onSubmit = vi.fn((event: FormEvent<HTMLFormElement>) => { event.preventDefault(); });

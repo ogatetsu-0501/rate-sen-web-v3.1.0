@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
-import { PRELIMINARY_GROUPS } from "@shared/constants";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FinalsAdvanceMode, FinalsAdvanceCounts, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize, TournamentFormat, TournamentRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { createEmptyGroupAssignments } from "./blankTournamentTemplate";
-import { legacyMatchCountsByLeagueSize } from "./tournamentFormModel";
+import { tournamentEditFormValues } from "./tournamentFormModel";
 import type { TournamentEditorMode } from "./types";
 
 interface TournamentEditDraftOptions {
@@ -39,6 +38,7 @@ export function useTournamentEditDraft({
   const [editGrantsNextPlacementRatingProtection, setEditGrantsNextPlacementRatingProtection] = useState(false);
   const [editPlacements, setEditPlacements] = useState<string[]>(["", "", "", ""]);
 
+  const appliedTournament = useRef<TournamentRecord | null>(null);
   const editBundle = tournaments.find((bundle) => {
     return bundle.tournament["tournament-id"] === editTournamentId;
   }) ?? null;
@@ -46,44 +46,26 @@ export function useTournamentEditDraft({
   const applyEditBundle = useCallback((target: TournamentBundle) => {
     setEditTournamentId(target.tournament["tournament-id"]);
     resetManagers(target.tournament);
-    setEditName(target.tournament["tournament-name"]);
-    setEditHeldOn(target.tournament["held-on"]);
-    setEditParticipantIds([...target.tournament["participant-ids"]]);
-    setEditTournamentFormat(target.tournament["tournament-format"] ?? "league-and-tournament");
-    setEditTournamentSeedPlayerIds([...(target.tournament["tournament-seed-player-ids"] ?? [])]);
-    setEditGroupAssignments(Object.fromEntries(
-      PRELIMINARY_GROUPS.map((groupName) => [
-        groupName,
-        [...(target.tournament["preliminary-groups"][groupName] ?? [])],
-      ]),
-    ));
-    setEditLeagueCount(target.tournament["preliminary-league-count"]);
-    setEditMatchCount(target.tournament["preliminary-match-count"]);
-    setEditMatchCountsByLeagueSize(
-      target.tournament["preliminary-match-counts-by-league-size"]
-        ?? legacyMatchCountsByLeagueSize(
-          target.tournament["participant-ids"].length,
-          target.tournament["preliminary-league-count"],
-          target.tournament["preliminary-match-count"],
-        ),
-    );
-    setEditFinalsMode(target.tournament["finals-advance-mode"]);
-    setEditFinalsCounts(target.tournament["finals-advance-counts"] ?? {});
-    setEditFinalsThirdPlaceMatch(target.tournament["finals-third-place-match"] !== false);
-    setEditCollectBeyData(target.tournament["collect-bey-data"] !== false);
-    setEditGrantsNextPlacementRatingProtection(
-      !!target.tournament["grants-next-placement-rating-protection"],
-    );
-    setEditPlacements(Array.from({ length: 4 }, (_, index) => {
-      return target.tournament["placement-player-ids"][index] ?? "";
-    }));
+    const form = tournamentEditFormValues(target.tournament);
+    setEditName(form.name);
+    setEditHeldOn(form.heldOn);
+    setEditParticipantIds(form.participantIds);
+    setEditTournamentFormat(form.tournamentFormat);
+    setEditTournamentSeedPlayerIds(form.tournamentSeedPlayerIds);
+    setEditGroupAssignments(form.groupAssignments);
+    setEditLeagueCount(form.leagueCount);
+    setEditMatchCount(form.matchCount);
+    setEditMatchCountsByLeagueSize(form.matchCountsByLeagueSize);
+    setEditFinalsMode(form.finalsMode);
+    setEditFinalsCounts(form.finalsCounts);
+    setEditFinalsThirdPlaceMatch(form.finalsThirdPlaceMatch);
+    setEditCollectBeyData(form.collectBeyData);
+    setEditGrantsNextPlacementRatingProtection(form.grantsNextPlacementRatingProtection);
+    setEditPlacements(form.placements);
+    appliedTournament.current = target.tournament;
   }, [resetManagers]);
 
   useEffect(() => {
-    if (!tournaments.length) {
-      setEditTournamentId("");
-      return;
-    }
     // 統合画面では結果・ベイと同じ大会だけを修正します。
     const targetId = mode === "edit" ? selectedTournamentId : editTournamentId;
     const selected = tournaments.find((bundle) => {
@@ -93,10 +75,14 @@ export function useTournamentEditDraft({
     const target = mode === "all"
       ? selected ?? tournaments.find(bundle => !canEditTournament || canEditTournament(bundle.tournament))
       : selected;
-    if (target) {
-      applyEditBundle(target);
-    } else {
+    if (!target) {
+      appliedTournament.current = null;
       setEditTournamentId("");
+      return;
+    }
+    // 一覧や試合だけが更新されても、同じ大会の編集中の入力は初期化しません。
+    if (editTournamentId !== target.tournament["tournament-id"] || appliedTournament.current !== target.tournament) {
+      applyEditBundle(target);
     }
   }, [tournaments, editTournamentId, canEditTournament, mode, selectedTournamentId, applyEditBundle]);
 

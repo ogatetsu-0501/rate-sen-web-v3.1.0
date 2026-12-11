@@ -3,15 +3,15 @@ import { readWorkspaceConnection } from "../workspaceConnection";
 
 afterEach(() => vi.unstubAllEnvs());
 
-it("接続先なしは旧Hosting互換モード", () => {
-  vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", "");
+it.each([undefined, ""])("接続先なし（%s）は旧Hosting互換モード", (configuredApi) => {
+  vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", configuredApi);
   vi.stubEnv("VITE_STATIC_PLAYER_AUTH_ENABLED", "true");
   expect(readWorkspaceConnection()).toEqual({ mode: "legacy-hosting", apiBaseUrl: "" });
 });
 
-it("接続先ありでも認証切替前は閲覧専用", () => {
+it.each([undefined, "", "false", "TRUE", " true "])("接続先ありでも認証フラグ（%s）が厳密なtrueでなければ閲覧専用", (flag) => {
   vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", " https://example.workers.dev ");
-  vi.stubEnv("VITE_STATIC_PLAYER_AUTH_ENABLED", "false");
+  vi.stubEnv("VITE_STATIC_PLAYER_AUTH_ENABLED", flag);
   expect(readWorkspaceConnection()).toEqual({ mode: "static-read-only", apiBaseUrl: "https://example.workers.dev" });
 });
 

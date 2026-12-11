@@ -147,3 +147,28 @@ export function tournamentStructureLabel(tournament: TournamentRecord): string {
 
   return `${tournament["preliminary-league-count"]}リーグ / ${tournamentMatchCountSummary(tournament)} / 決勝${qualifiers}・${mode}・${thirdPlace} / ${beyCollection}`;
 }
+
+/** 保存形式から編集フォームの値へ変換します。未指定の旧データは従来の初期値で表示します。 */
+export function tournamentEditFormValues(tournament: TournamentRecord) {
+  return {
+    name: tournament["tournament-name"],
+    heldOn: tournament["held-on"],
+    participantIds: [...tournament["participant-ids"]],
+    tournamentFormat: tournament["tournament-format"] ?? "league-and-tournament",
+    tournamentSeedPlayerIds: [...(tournament["tournament-seed-player-ids"] ?? [])],
+    groupAssignments: Object.fromEntries(PRELIMINARY_GROUPS.map(groupName => [
+      groupName, [...(tournament["preliminary-groups"][groupName] ?? [])],
+    ])),
+    leagueCount: tournament["preliminary-league-count"],
+    matchCount: tournament["preliminary-match-count"],
+    matchCountsByLeagueSize: tournament["preliminary-match-counts-by-league-size"] ?? legacyMatchCountsByLeagueSize(
+      tournament["participant-ids"].length, tournament["preliminary-league-count"], tournament["preliminary-match-count"],
+    ),
+    finalsMode: tournament["finals-advance-mode"],
+    finalsCounts: tournament["finals-advance-counts"] ?? {},
+    finalsThirdPlaceMatch: tournament["finals-third-place-match"] !== false,
+    collectBeyData: tournament["collect-bey-data"] !== false,
+    grantsNextPlacementRatingProtection: !!tournament["grants-next-placement-rating-protection"],
+    placements: Array.from({ length: 4 }, (_, index) => tournament["placement-player-ids"][index] ?? ""),
+  };
+}

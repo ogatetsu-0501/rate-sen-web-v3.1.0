@@ -98,8 +98,7 @@ table td {
 .page-section,
 .page-heading,
 .page-heading > *,
-.data-panel,
-.table-scroll {
+.data-panel {
   min-width: 0;
   max-width: 100%;
 }
@@ -122,10 +121,6 @@ table td {
     white-space: normal;
     word-break: normal;
     overflow-wrap: anywhere;
-  }
-
-  .table-scroll > table {
-    max-width: none;
   }
 }
 

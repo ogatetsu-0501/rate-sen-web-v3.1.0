@@ -6,7 +6,7 @@ import { inspectOfficialBootstrap, registerOfficialBootstrap } from "../operatio
 import { publishOfficialResync, readOfficialResyncReceipt, reconcileOfficialResync } from "../operations/official-resync.mjs";
 import { MAX_RESYNC_REQUEST_BYTES } from "../operations/official-resync-package.mjs";
 import { CoordinatorError } from "../publication/static-publication-coordinator.mjs";
-import { respond } from "./worker-http.mjs";
+import { readRequestTextWithLimit, respond } from "./worker-http.mjs";
 import { loadAdminKeyDocument } from "../admin/static-admin-crypto.mjs";
 import { readStaticCodeBase, publishStaticCode, readStaticCodeReceipt, reconcileStaticCode } from "../operations/static-code-publication.mjs";
 import { publishStaticWriterSecrets } from "../operations/static-writer-secret-publication.mjs";
@@ -20,8 +20,7 @@ export async function handleOperationsRoutes(request, env, url, admin, token) {
     assertGlobalPublisher(admin);
     const keys = loadAdminKeyDocument(env, await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID));
     if (request.method === "GET") return respond(request, env, await inspectOfficialBootstrap(env, admin, keys));
-    const source = await request.text();
-    if (new TextEncoder().encode(source).byteLength > 4096) throw new PublicationRequestError("初回登録の入力が大きすぎます。", 413);
+    const source = await readRequestTextWithLimit(request, 4096, "初回登録の入力が大きすぎます。");
     return respond(request, env, await registerOfficialBootstrap(env, admin, JSON.parse(source), keys));
   }
   // R2切離し後も全静的ファイルの照合APIは維持します。
@@ -35,8 +34,7 @@ export async function handleOperationsRoutes(request, env, url, admin, token) {
   // 正式版の再同期は署名済み運用者のみ。通常の投稿・公開は引き続き停止します。
   if (url.pathname === OP_PATHS.officialResync && request.method === "POST") {
     assertGlobalPublisher(admin);
-    const source = await request.text();
-    if (new TextEncoder().encode(source).byteLength > MAX_RESYNC_REQUEST_BYTES) throw new PublicationRequestError("同期候補が上限を超えています。", 413);
+    const source = await readRequestTextWithLimit(request, MAX_RESYNC_REQUEST_BYTES, "同期候補が上限を超えています。");
     return respond(request, env, await publishOfficialResync(env, admin, JSON.parse(source)));
   }
   if (url.pathname === OP_PATHS.officialResyncReceipt && request.method === "GET") {
@@ -61,8 +59,7 @@ export async function handleOperationsRoutes(request, env, url, admin, token) {
   }
   if (url.pathname === OP_PATHS.authActivation && request.method === "POST") {
     assertGlobalPublisher(admin);
-    const source = await request.text();
-    if (new TextEncoder().encode(source).byteLength > 4096) throw new PublicationRequestError("認証有効化の入力が大きすぎます。", 413);
+    const source = await readRequestTextWithLimit(request, 4096, "認証有効化の入力が大きすぎます。");
     try { return respond(request, env, await enableStaticAuth(env, admin, JSON.parse(source))); }
     catch (error) {
       if (error instanceof PublicationRequestError || error instanceof CoordinatorError) throw error;
@@ -71,8 +68,7 @@ export async function handleOperationsRoutes(request, env, url, admin, token) {
   }
   if (url.pathname === OP_PATHS.writerSecretUpdate && request.method === "POST") {
     assertGlobalPublisher(admin);
-    const source = await request.text();
-    if (new TextEncoder().encode(source).byteLength > 4096) throw new PublicationRequestError("認証Secret更新の入力が大きすぎます。", 413);
+    const source = await readRequestTextWithLimit(request, 4096, "認証Secret更新の入力が大きすぎます。");
     try { return respond(request, env, await publishStaticWriterSecrets(env, admin, JSON.parse(source))); }
     catch (error) {
       if (error instanceof PublicationRequestError || error instanceof CoordinatorError) throw error;
@@ -84,8 +80,7 @@ export async function handleOperationsRoutes(request, env, url, admin, token) {
   }
   if (url.pathname === OP_PATHS.r2Retirement && request.method === "POST") {
     assertGlobalPublisher(admin);
-    const source = await request.text();
-    if (new TextEncoder().encode(source).byteLength > 2 * 1024 * 1024 + 4096) throw new PublicationRequestError("R2切離しの入力が大きすぎます。", 413);
+    const source = await readRequestTextWithLimit(request, 2 * 1024 * 1024 + 4096, "R2切離しの入力が大きすぎます。");
     try { return respond(request, env, await retireStaticR2(env, admin, JSON.parse(source))); }
     catch (error) {
       if (error instanceof PublicationRequestError || error instanceof CoordinatorError) throw error;
@@ -94,8 +89,7 @@ export async function handleOperationsRoutes(request, env, url, admin, token) {
   }
   if (url.pathname === OP_PATHS.codeUpdate && request.method === "POST") {
     assertGlobalPublisher(admin);
-    const source = await request.text();
-    if (new TextEncoder().encode(source).byteLength > 2 * 1024 * 1024 + 4096) return respond(request, env, { error: "コード更新の入力が大きすぎます。" }, 413);
+    const source = await readRequestTextWithLimit(request, 2 * 1024 * 1024 + 4096, "コード更新の入力が大きすぎます。");
     return respond(request, env, await publishStaticCode(env, admin, JSON.parse(source)));
   }
   return null;

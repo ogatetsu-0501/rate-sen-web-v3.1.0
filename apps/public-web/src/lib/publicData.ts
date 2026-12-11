@@ -101,10 +101,19 @@ export function retryPublicStatistics(): Promise<PublicStatisticsData | undefine
     return refreshRequest.then(data => data.statisticsUnavailable ? undefined : data.statistics, () => undefined);
   }
   statisticsRetryRequest = loadPublishedStatistics().catch(() => undefined).then(statistics => {
-    // 全体更新が始まっていれば、同じ統計を含む全体キャッシュを書き込むのはそちらに任せます。
-    if (statistics && !refreshRequest) {
+    if (!statistics) return undefined;
+    const saveStatistics = () => {
       const cache = readPublicDataCache();
       if (cache) writePublicDataCache({ ...cache, data: withPublicStatistics(cache.data, statistics) });
+    };
+    if (refreshRequest) {
+      // 全体更新の成功時はそちらが保存する。失敗した場合だけ統計を既存キャッシュに反映する。
+      // 全体更新もこの統計Promiseを待つため、ここでは全体更新を待たない。
+      void refreshRequest.catch(() => {
+        if (!refreshRequest) saveStatistics();
+      });
+    } else {
+      saveStatistics();
     }
     return statistics;
   }).finally(() => { statisticsRetryRequest = undefined; });

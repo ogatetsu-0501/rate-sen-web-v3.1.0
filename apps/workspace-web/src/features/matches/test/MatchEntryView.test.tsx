@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import type { MatchRecord, PlayerRecord, TournamentRecord } from "@shared/types";
@@ -129,6 +129,35 @@ describe("MatchEntryView", () => {
     await waitFor(() => expect(onSaveMatch).toHaveBeenCalledTimes(1));
     rerender(renderView([onSaveMatch.mock.calls[0][1], first]));
     expect(await screen.findByText("入力 1/2")).toBeInTheDocument();
+  });
+
+  it.each([false, true])("保存失敗は保存した大会を表示中の場合だけ通知する (大会切替=%s)", async (switchTournament) => {
+    const first = { tournament: tournamentRecord(), matches: [pendingMatch()] };
+    const second = {
+      tournament: { ...tournamentRecord(), "tournament-id": "tournament-2", "tournament-name": "切替先の大会" },
+      matches: [{ ...pendingMatch(), "match-id": "match-other" }],
+    };
+    let rejectSave!: (reason: Error) => void;
+    const onSaveMatch = vi.fn(() => new Promise<void>((_resolve, reject) => { rejectSave = reject; }));
+    const view = (id: string) => (
+      <MatchEntryView players={players} tournaments={[first, second]} selectedTournamentId={id}
+        isBusy={false} onSelectTournament={vi.fn()} onSaveMatch={onSaveMatch}
+        onFinalizePreliminary={vi.fn(async () => {})} onFinalizeTournament={vi.fn(async () => {})} />
+    );
+    const { rerender } = render(view("tournament-1"));
+    fireEvent.click(within(screen.getByLabelText("対戦者1のスコア")).getByRole("button", { name: "4" }));
+    fireEvent.click(within(screen.getByLabelText("対戦者2のスコア")).getByRole("button", { name: "1" }));
+    fireEvent.click(screen.getByRole("button", { name: "結果を保存して次へ" }));
+    expect(onSaveMatch).toHaveBeenCalledExactlyOnceWith("tournament-1", expect.objectContaining({ "match-id": "match-1" }));
+
+    const visibleTournamentId = switchTournament ? "tournament-2" : "tournament-1";
+    rerender(view(visibleTournamentId));
+    expect(screen.getByRole("combobox", { name: "大会" })).toHaveValue(visibleTournamentId);
+    await act(async () => { rejectSave(new Error("前の大会の保存エラー")); });
+    const message = screen.queryByText("前の大会の保存エラー");
+    if (switchTournament) expect(message).not.toBeInTheDocument();
+    else expect(message).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "結果を保存して次へ" })).toBeEnabled();
   });
 
   it("ベイ登録が0件でも試合結果を入力できる", async () => {

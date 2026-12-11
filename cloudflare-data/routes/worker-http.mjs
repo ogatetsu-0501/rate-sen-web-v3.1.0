@@ -17,6 +17,15 @@ export function corsHeaders(request, env) {
   };
 }
 
+/** 本文をUTF-8バイトで照合し、ルートごとの上限とエラー文言を維持します。 */
+export async function readRequestTextWithLimit(request, maxBytes, tooLargeMessage) {
+  const source = await request.text();
+  if (new TextEncoder().encode(source).byteLength > maxBytes) {
+    throw new PublicationRequestError(tooLargeMessage, 413);
+  }
+  return source;
+}
+
 export function respond(request, env, value, status = 200) {
   return new Response(JSON.stringify(value), {
     status,

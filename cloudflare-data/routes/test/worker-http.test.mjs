@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { respond, respondWorkerError } from "../worker-http.mjs";
+import { readRequestTextWithLimit, respond, respondWorkerError } from "../worker-http.mjs";
 import { PublicationConflictError, PublicationRequestError } from "../../publication/publication-errors.mjs";
 
 const allowedOrigin = "https://workspace.example.test";
@@ -44,4 +44,23 @@ test("形式エラー・既知の入力エラー・その他のエラーで従�
     assert.equal(response.status, status);
     assert.deepEqual(await response.json(), { error: message });
   }
+});
+
+test("入力上限は文字数ではなくUTF-8バイトで照合し、境界に収まる通常のJSONを返す", async () => {
+  const body = JSON.stringify({ name: "合成大会" });
+  const exactBytes = new TextEncoder().encode(body).byteLength;
+  assert.ok(exactBytes > body.length);
+  const request = () => new Request("https://local.example.test/api/synthetic", { method: "POST", body });
+  const message = "合成のサイズ上限です。";
+  assert.equal(await readRequestTextWithLimit(request(), exactBytes, message), body);
+  let response;
+  try {
+    await readRequestTextWithLimit(request(), exactBytes - 1, message);
+    assert.fail("容量上限の照合が必要");
+  } catch (error) {
+    assert.ok(error instanceof PublicationRequestError);
+    response = respondWorkerError(request(), env, error);
+  }
+  assert.equal(response.status, 413);
+  assert.deepEqual(await response.json(), { error: message });
 });

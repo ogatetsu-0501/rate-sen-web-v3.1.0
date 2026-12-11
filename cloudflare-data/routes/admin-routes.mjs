@@ -2,7 +2,7 @@ import { STATIC_PUBLICATION_PATHS as PATHS } from "../../packages/shared/src/sta
 import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { loadAnalysisKeys } from "../battle-analysis/battle-analysis-codec.mjs";
 import { readStaticAdminPlayers, loadStaticPlayerDraft } from "../players/static-player-master.mjs";
-import { respond } from "./worker-http.mjs";
+import { readRequestTextWithLimit, respond } from "./worker-http.mjs";
 import { loadAdminKeyDocument } from "../admin/static-admin-crypto.mjs";
 import { loadConfirmedStaticCatalog, readStaticAdminTournament, readStaticRatingHistory, readEditableStaticTournamentIds } from "../admin/static-admin-read.mjs";
 import { publishStaticNotice } from "../notices/static-notice-publication.mjs";
@@ -32,8 +32,7 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
       await loadConfirmedStaticCatalog(env, revision);
       return respond(request, env, result);
     }
-    const source = await request.text();
-    if (new TextEncoder().encode(source).byteLength > 4096) throw new PublicationRequestError("認証設定の入力が大きすぎます。", 413);
+    const source = await readRequestTextWithLimit(request, 4096, "認証設定の入力が大きすぎます。");
     const input = JSON.parse(source);
     return respond(request, env, await changeReservedStaticPlayerAuth(env, revision, admin, keys, id, input));
   }

@@ -1,10 +1,11 @@
 import type { FormEvent } from "react";
-import type { PlayerRecord, TournamentFormat } from "@shared/types";
+import type { PlayerRecord } from "@shared/types";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
 import { TournamentFinalsControls } from "./TournamentFinalsControls";
+import { TournamentIdentityFields } from "./TournamentIdentityFields";
 import { TournamentPreliminaryControls } from "./TournamentPreliminaryControls";
-import { TOURNAMENT_FORMAT_LABELS, formatCapacityPreview } from "./tournamentFormModel";
+import { formatCapacityPreview } from "./tournamentFormModel";
 import type { useTournamentCreateDraft } from "./useTournamentCreateDraft";
 
 interface TournamentCreateFormProps {
@@ -66,25 +67,14 @@ export function TournamentCreateForm({
     <form className="editor-card" onSubmit={onSubmit}>
       <h3>新しい大会</h3>
       <div className="form-grid">
-        <label>
-          <span>大会名</span>
-          <input value={name} onChange={(event) => setName(event.target.value)} />
-        </label>
-        <label>
-          <span>開催日</span>
-          <input type="date" value={heldOn} onChange={(event) => setHeldOn(event.target.value)} />
-        </label>
-        <label>
-          <span>大会形式</span>
-          <select
-            value={tournamentFormat}
-            onChange={(event) => changeTournamentFormat(event.target.value as TournamentFormat)}
-          >
-            {Object.entries(TOURNAMENT_FORMAT_LABELS).map(([value, label]) => (
-              <option value={value} key={value}>{label}</option>
-            ))}
-          </select>
-        </label>
+        <TournamentIdentityFields
+          name={name}
+          heldOn={heldOn}
+          format={tournamentFormat}
+          onNameChange={setName}
+          onHeldOnChange={setHeldOn}
+          onFormatChange={changeTournamentFormat}
+        />
         {hasPreliminary && (
           <TournamentPreliminaryControls
             leagueCount={leagueCount}

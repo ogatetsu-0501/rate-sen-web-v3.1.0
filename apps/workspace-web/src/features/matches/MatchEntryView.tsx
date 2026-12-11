@@ -46,7 +46,12 @@ function shortPlayerName(
 }
 
 /** 1試合ずつ大きく表示し、予選順位確定から大会確定まで操作します。 */
-export function MatchEntryView({
+export function MatchEntryView(props: MatchEntryViewProps) {
+  // 大会が変われば、保存中の結果に紐づく選択やエラーを次の大会へ引き継ぎません。
+  return <TournamentMatchEntry key={props.selectedTournamentId} {...props} />;
+}
+
+function TournamentMatchEntry({
   players,
   tournaments,
   selectedTournamentId,
