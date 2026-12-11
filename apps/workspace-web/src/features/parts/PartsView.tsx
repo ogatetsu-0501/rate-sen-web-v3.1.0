@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { memo, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import type { PartCategory, PartEntry, PartsData } from "@shared/types";
 import { nextPartNameId, validatePartRegistration } from "@core/parts";
 
@@ -111,14 +111,14 @@ export function PartsView({
     }
   }
 
-  function updatePart(partId: string, values: Partial<PartEntry>) {
+  const updatePart = useCallback((partId: string, values: Partial<PartEntry>) => {
     setDraft((current) => ({
       ...current,
       parts: current.parts.map((part) => part["part-id"] === partId ? { ...part, ...values } : part),
     }));
-  }
+  }, []);
 
-  function deletePart(part: PartEntry) {
+  const deletePart = useCallback((part: PartEntry) => {
     if (usedPartIds.has(part["part-id"])) {
       setError("大会で使用済みのパーツは物理削除できません。無効化してください。");
       return;
@@ -127,7 +127,7 @@ export function PartsView({
       ...current,
       parts: current.parts.filter((candidate) => candidate["part-id"] !== part["part-id"]),
     }));
-  }
+  }, [usedPartIds]);
 
   function moveCategory(typeId: string, direction: -1 | 1) {
     const categories = [...sortedCategories];
@@ -266,29 +266,8 @@ export function PartsView({
             <thead>
               <tr><th>種類</th><th>ID</th><th>パーツ名</th><th>状態</th><th>操作</th></tr>
             </thead>
-            <tbody>
-              {sortedCategories.flatMap((category) => (sortedPartsByType.get(category["type-id"]) ?? [])
-                .map((part) => (
-                  <tr key={part["part-id"]}>
-                    <td>{category.name}</td>
-                    <td><code>{part["part-id"]}</code></td>
-                    <td>
-                      <input value={part.name} onChange={(event) => updatePart(part["part-id"], { name: event.target.value })} />
-                    </td>
-                    <td>
-                      <label className="inline-check">
-                        <input type="checkbox" checked={part.enabled} onChange={(event) => updatePart(part["part-id"], { enabled: event.target.checked })} />
-                        {part.enabled ? "有効" : "無効"}
-                      </label>
-                    </td>
-                    <td>
-                      <button className="danger-button" type="button" disabled={usedPartIds.has(part["part-id"])} onClick={() => deletePart(part)}>
-                        {usedPartIds.has(part["part-id"]) ? "使用済み" : "削除"}
-                      </button>
-                    </td>
-                  </tr>
-                ))) }
-            </tbody>
+            <PartsTableRows categories={sortedCategories} partsByType={sortedPartsByType}
+              usedPartIds={usedPartIds} onUpdate={updatePart} onDelete={deletePart} />
           </table>
         </div>
         <p className="field-note">使用済みパーツは削除できません。名前変更はIDを維持するため、過去大会にも新しい名前が表示されます。</p>
@@ -296,3 +275,42 @@ export function PartsView({
     </section>
   );
 }
+
+interface PartsTableRowsProps {
+  categories: readonly PartCategory[];
+  partsByType: ReadonlyMap<string, PartEntry[]>;
+  usedPartIds: ReadonlySet<string>;
+  onUpdate: (partId: string, values: Partial<PartEntry>) => void;
+  onDelete: (part: PartEntry) => void;
+}
+
+// 一覧のデータが変わらない間は、追加欄の入力などで各行を評価し直しません。
+const PartsTableRows = memo(function PartsTableRows({
+  categories, partsByType, usedPartIds, onUpdate, onDelete,
+}: PartsTableRowsProps) {
+  return (
+    <tbody>
+      {categories.flatMap((category) => (partsByType.get(category["type-id"]) ?? [])
+        .map((part) => (
+          <tr key={part["part-id"]}>
+            <td>{category.name}</td>
+            <td><code>{part["part-id"]}</code></td>
+            <td>
+              <input value={part.name} onChange={(event) => onUpdate(part["part-id"], { name: event.target.value })} />
+            </td>
+            <td>
+              <label className="inline-check">
+                <input type="checkbox" checked={part.enabled} onChange={(event) => onUpdate(part["part-id"], { enabled: event.target.checked })} />
+                {part.enabled ? "有効" : "無効"}
+              </label>
+            </td>
+            <td>
+              <button className="danger-button" type="button" disabled={usedPartIds.has(part["part-id"])} onClick={() => onDelete(part)}>
+                {usedPartIds.has(part["part-id"]) ? "使用済み" : "削除"}
+              </button>
+            </td>
+          </tr>
+        )))}
+    </tbody>
+  );
+});
