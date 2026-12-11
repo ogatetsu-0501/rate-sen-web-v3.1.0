@@ -201,8 +201,8 @@ export function PartsView({
                 <span>{index + 1}</span>
                 <strong>{category.name}</strong>
                 <code>{category["type-id"]}</code>
-                <button type="button" disabled={!index} onClick={() => moveCategory(category["type-id"], -1)}>↑</button>
-                <button type="button" disabled={index === sortedCategories.length - 1} onClick={() => moveCategory(category["type-id"], 1)}>↓</button>
+                <button type="button" aria-label={`${category.name}を上へ移動`} disabled={!index} onClick={() => moveCategory(category["type-id"], -1)}>↑</button>
+                <button type="button" aria-label={`${category.name}を下へ移動`} disabled={index === sortedCategories.length - 1} onClick={() => moveCategory(category["type-id"], 1)}>↓</button>
               </div>
             ))}
           </div>
@@ -296,16 +296,16 @@ const PartsTableRows = memo(function PartsTableRows({
             <td>{category.name}</td>
             <td><code>{part["part-id"]}</code></td>
             <td>
-              <input value={part.name} onChange={(event) => onUpdate(part["part-id"], { name: event.target.value })} />
+              <input aria-label={`パーツ名 ${part["part-id"]}`} value={part.name} onChange={(event) => onUpdate(part["part-id"], { name: event.target.value })} />
             </td>
             <td>
               <label className="inline-check">
-                <input type="checkbox" checked={part.enabled} onChange={(event) => onUpdate(part["part-id"], { enabled: event.target.checked })} />
+                <input type="checkbox" aria-label={`${part.enabled ? "有効" : "無効"} ${part["part-id"]}`} checked={part.enabled} onChange={(event) => onUpdate(part["part-id"], { enabled: event.target.checked })} />
                 {part.enabled ? "有効" : "無効"}
               </label>
             </td>
             <td>
-              <button className="danger-button" type="button" disabled={usedPartIds.has(part["part-id"])} onClick={() => onDelete(part)}>
+              <button className="danger-button" type="button" aria-label={`${usedPartIds.has(part["part-id"]) ? "使用済み" : "削除"} ${part["part-id"]}`} disabled={usedPartIds.has(part["part-id"])} onClick={() => onDelete(part)}>
                 {usedPartIds.has(part["part-id"]) ? "使用済み" : "削除"}
               </button>
             </td>
