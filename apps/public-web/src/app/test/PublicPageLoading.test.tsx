@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as notices from "@shared/notices";
 import App from "../../App";
@@ -156,4 +156,76 @@ it("もっと見るとハッシュによるページ移動を維持し、トッ�
   fireEvent.click(screen.getByRole("button", { name: "BEYRate トップへ" }));
   expect(screen.getByRole("heading", { name: "BEYRate" })).toBeInTheDocument();
   expect(openingChecks()).toBe(3);
+});
+
+it("最新大会の詳細だけが失敗しても順位を表示し、画面更新で前回比を復元する", async () => {
+  window.history.replaceState(null, "", "/#ranking");
+  const id = "fixture-ranking-recovery";
+  const month = "2026-04";
+  const heldOn = "2026-04-11";
+  const assetPath = `/data/tournaments/${month}/${id}.json`;
+  const participants = ["9001", "9002"];
+  const tournament = {
+    "tournament-id": id, "tournament-name": "合成大会", "held-on": heldOn, month,
+    "participant-ids": participants, "top-four": [], "asset-path": assetPath,
+  };
+  fixtures["/data/tournaments/index.json"].tournaments = [tournament];
+  fixtures["/data/rating-state.json"]["last-tournament-id"] = id;
+  fixtures["/data/rating-state.json"].players = {
+    "9001": { rating: 1520, deviation: 200, volatility: 0.06 },
+    "9002": { rating: 1500, deviation: 200, volatility: 0.06 },
+  };
+  const detail = {
+    version: 2, revision: 1, "tournament-id": id, "tournament-name": tournament["tournament-name"], "held-on": heldOn,
+    "public-data": {
+      "tournament-name": tournament["tournament-name"], "held-on": heldOn, "participant-ids": participants, matches: [],
+      ratings: [
+        { "player-id": "9001", rating: 1520, "rating-change": 20 },
+        { "player-id": "9002", rating: 1500, "rating-change": 0 },
+      ],
+    },
+    "private-data": { "key-id": "fixture", iv: "", ciphertext: "" },
+  };
+  const recovery = whenResponse();
+  let recovering = false;
+  const fetcher = vi.fn(async (path: string) => {
+    if (path === assetPath) return recovering ? recovery.pending : new Response(null, { status: 503 });
+    return fixtures[path] ? Response.json(fixtures[path]) : new Response(null, { status: 404 });
+  });
+  vi.stubGlobal("fetch", fetcher);
+
+  render(<App />);
+  try {
+    const table = await screen.findByRole("table");
+    const rows = () => within(table).getAllByRole("row").slice(1);
+    const standing = () => rows().map(row => [
+      within(row).getByRole("rowheader").textContent,
+      ...within(row).getAllByRole("cell").slice(0, 2).map(cell => cell.textContent),
+    ]);
+    const expectedStanding = [["9001", "1", "1520"], ["9002", "2", "1500"]];
+    expect(standing()).toEqual(expectedStanding);
+    expect(rows().map(row => within(row).getByText("未取得").textContent)).toEqual(["未取得", "未取得"]);
+    expect(screen.getByRole("status")).toHaveTextContent("最新大会の前回比を取得できませんでした");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    recovering = true;
+    fireEvent.click(screen.getByRole("button", { name: "公開データを更新" }));
+    expect(screen.getByRole("button", { name: "公開データを更新中" })).toBeDisabled();
+    expect(standing()).toEqual(expectedStanding);
+    expect(screen.getByRole("status")).toHaveTextContent("最新大会の前回比を取得できませんでした");
+
+    await act(async () => { recovery.finish(Response.json(detail)); });
+    expect(standing()).toEqual(expectedStanding);
+    expect(within(rows()[0]).getByText("↑ +20")).toBeInTheDocument();
+    expect(within(rows()[1]).getByText("—")).toBeInTheDocument();
+    expect(within(table).queryByText("未取得")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "公開データを更新" })).toBeEnabled();
+
+    const requestedPaths = fetcher.mock.calls.map(([path]) => path);
+    const expectedBatch = [...Object.keys(fixtures), "/data/statistics.json", assetPath];
+    expect(requestedPaths.toSorted()).toEqual([...expectedBatch, ...expectedBatch].sort());
+  } finally {
+    await act(async () => { recovery.finish(new Response(null, { status: 503 })); });
+  }
 });
