@@ -59,6 +59,8 @@ export function TournamentCreateForm({
     drawGroupAssignments,
     changeLeagueCount,
   } = draft;
+  const selectedParticipantIds = new Set(participantIds);
+  const isAtParticipantLimit = participantIds.length >= participantSelectionLimit;
   const createDefaultFinalsCounts = defaultFinalsAdvanceCounts(leagueCount, finalsMode, participantCount);
   let submitLabel = "シードを確定して大会を作成";
   if (isBusy) submitLabel = "作成中…";
@@ -159,17 +161,21 @@ export function TournamentCreateForm({
       <fieldset className="participant-fieldset">
         <legend>参加者（{participantCount}名）</legend>
         <div className="participant-grid">
-          {activePlayers.map((player) => (
-            <label className="participant-option" key={player["management-id"]}>
-              <input
-                type="checkbox"
-                checked={participantIds.includes(player["management-id"])}
-                disabled={!participantIds.includes(player["management-id"]) && participantIds.length >= participantSelectionLimit}
-                onChange={() => toggleParticipant(player["management-id"])}
-              />
-              <span>{player["management-id"]}｜{player["player-name"]}</span>
-            </label>
-          ))}
+          {activePlayers.map((player) => {
+            const playerId = player["management-id"];
+            const isSelected = selectedParticipantIds.has(playerId);
+            return (
+              <label className="participant-option" key={playerId}>
+                <input
+                  type="checkbox"
+                  checked={isSelected}
+                  disabled={!isSelected && isAtParticipantLimit}
+                  onChange={() => toggleParticipant(playerId)}
+                />
+                <span>{playerId}｜{player["player-name"]}</span>
+              </label>
+            );
+          })}
         </div>
       </fieldset>
 
