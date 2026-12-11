@@ -90,12 +90,8 @@ export function validatePartRegistration(
     throw new Error(`種類ID「${trimmedTypeId}」は「${sameIdCategory.name}」で使用済みです。`);
   }
 
-  const hasExactDuplicate = parts.some((part) => {
-    const category = categories.find((candidate) => candidate["type-id"] === part["type-id"]);
-    return category?.name === trimmedCategoryName
-      && part["type-id"] === trimmedTypeId
-      && part.name === trimmedPartName;
-  });
+  const hasExactDuplicate = !!sameIdCategory
+    && parts.some((part) => part["type-id"] === trimmedTypeId && part.name === trimmedPartName);
   if (hasExactDuplicate) {
     throw new Error("同じ種類・種類ID・パーツ名のパーツがすでに登録されています。");
   }
