@@ -19,10 +19,10 @@ export async function loadTerminalRestoreSnapshot(isStaticWorkspace: boolean, so
     ensurePrivateDataKeyDocument, loadConfirmedWorkspace, loadPublishedWorkspaceData, restorePreviewRatingHistory,
     loadConfirmedPlayers, loadPublishedPartsData, assertConfirmedRevision,
   } = sources;
-  const keyDocument = await ensurePrivateDataKeyDocument();
   const confirmed = isStaticWorkspace ? await loadConfirmedWorkspace() : undefined;
   if (confirmed?.state === "empty") throw new Error("確定公開版がありません。");
-  const published = confirmed?.data ?? await loadPublishedWorkspaceData(keyDocument);
+  // 現行版は復元に鍵が必要になったときだけ、確定版の読込側で取得します。
+  const published = confirmed?.data ?? await loadPublishedWorkspaceData(await ensurePrivateDataKeyDocument());
   const replayHistory = await restorePreviewRatingHistory(published);
   const [committed, publishedParts] = await Promise.all([
     loadConfirmedPlayers(published["cloudflare-preview-revision"]),
