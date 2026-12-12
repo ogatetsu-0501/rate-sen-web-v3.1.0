@@ -252,3 +252,31 @@ it("同率の並べ替え操作が無効になったら同じ選手のもう一�
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "結果入力" })).toHaveFocus();
 });
+
+it("じゃんけん順位の保存エラーをダイアログ内に表示し、同じ順で再試行できる", async () => {
+  const bundle = makeTiedGroup();
+  const finalize = vi.fn(async (_tournament: TournamentRecord) => {})
+    .mockRejectedValueOnce(new Error("合成の確定エラー"));
+  render(
+    <MatchEntryView players={players} tournaments={[bundle]} selectedTournamentId="tournament-1"
+      isBusy={false} onSelectTournament={vi.fn()} onSaveMatch={vi.fn()} onFinalizePreliminary={finalize}
+      onFinalizeTournament={vi.fn()} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /順位を確認・確定/ }));
+  const modal = screen.getByRole("dialog", { name: "じゃんけん後の順" });
+  const upward = within(modal).getByRole("button", { name: "player-b｜ベータを上へ" });
+  fireEvent.click(upward);
+  const confirm = within(modal).getByRole("button", { name: "この順で確定" });
+  fireEvent.click(confirm);
+  expect(await within(modal).findByRole("alert")).toHaveTextContent("合成の確定エラー");
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(finalize).toHaveBeenCalledTimes(1);
+  expect(modal).toBeInTheDocument();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(modal).not.toBeInTheDocument());
+  expect(finalize).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(finalize.mock.calls.map(([tournament]) => tournament["group-janken-orders"].A)).toEqual([
+    ["player-b", "player-a", "player-c"], ["player-b", "player-a", "player-c"],
+  ]);
+});
