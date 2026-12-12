@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { TOURNAMENT_BEY_COUNT } from "@shared/constants";
 import { beyEntryGroups } from "./beyEntryOrder";
 import type { BeyDefinition, PartsData, PlayerRecord, TournamentRecord } from "@shared/types";
@@ -67,19 +67,23 @@ export function BeyRegistrationView({
     setSelectedPlayerId(nextPlayerId);
   }, [bundle, orderedPlayerIds, selectedPlayerId]);
 
+  const sourceTournamentId = bundle?.tournament["tournament-id"] ?? "";
+  const registeredBeys = selectedPlayerId ? bundle?.tournament["bey-entries"][selectedPlayerId] : undefined;
+  const loadedBeySource = useRef<{ tournamentId: string; playerId: string; contents: string } | null>(null);
+
   useEffect(() => {
-    // 選手を切り替えたら、その選手の登録内容を読み込み、パーツ検索は「すべて」から始めます。
-    if (!bundle || !selectedPlayerId) {
-      setBeys(blankBeys());
-      setCategoryByBey({});
-      setPartSearchByBey({});
+    // 大会全体が更新されても、同じ選手のベイ構成が変わらなければ入力途中の内容は維持します。
+    const contents = JSON.stringify(registeredBeys?.map((bey) => bey.parts) ?? null);
+    const previous = loadedBeySource.current;
+    if (previous?.tournamentId === sourceTournamentId && previous.playerId === selectedPlayerId
+      && previous.contents === contents) {
       return;
     }
-    const registered = bundle.tournament["bey-entries"][selectedPlayerId];
-    setBeys(registered ? registered.map((bey) => ({ parts: [...bey.parts] })) : blankBeys());
+    loadedBeySource.current = { tournamentId: sourceTournamentId, playerId: selectedPlayerId, contents };
+    setBeys(registeredBeys ? registeredBeys.map((bey) => ({ parts: [...bey.parts] })) : blankBeys());
     setCategoryByBey({});
     setPartSearchByBey({});
-  }, [bundle, selectedPlayerId]);
+  }, [sourceTournamentId, selectedPlayerId, registeredBeys]);
 
   if (!tournaments.length) {
     return <section className="workspace-section"><div className="editor-card"><p className="empty-message">先に大会を作成してください。</p></div></section>;

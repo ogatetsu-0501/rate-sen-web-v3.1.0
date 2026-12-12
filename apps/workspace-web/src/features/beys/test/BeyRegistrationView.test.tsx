@@ -162,4 +162,79 @@ describe("BeyRegistrationView", () => {
     });
     expect(await screen.findByRole("heading", { name: "ベータ" })).toBeInTheDocument();
   });
+
+  it.each(["他の選手の登録", "大会名"] as const)("%sだけが変わっても編集中のベイと検索を保持する", async (change) => {
+    const tournament = tournamentRecord();
+    const onSaveTournament = vi.fn(async () => {});
+    const makeView = (record: TournamentRecord) => (
+      <BeyRegistrationView players={players} tournaments={[{ tournament: record, matches: [] }]}
+        selectedTournamentId={record["tournament-id"]} partsData={partsData} isBusy={false}
+        onSelectTournament={vi.fn()} onSaveTournament={onSaveTournament} onOpenResults={vi.fn()} />
+    );
+    const { rerender } = render(makeView(tournament));
+    await screen.findByRole("heading", { name: "アルファ" });
+    const search = screen.getByLabelText("ベイ1のパーツ名");
+    const type = screen.getByLabelText("ベイ1のパーツ種類");
+    fireEvent.click(screen.getByRole("button", { name: /ブレードA.*Bl-a/ }));
+    fireEvent.change(search, { target: { value: "ブレードB" } });
+    expect(type).toHaveValue("Bl");
+    expect(screen.queryByRole("button", { name: /ブレードA.*Bl-a/ })).not.toBeInTheDocument();
+
+    // 同じ内容の選手データも取得し直すので、配列の参照だけで判定できない。
+    const refreshed = structuredClone(tournament);
+    if (change === "他の選手の登録") {
+      refreshed["bey-entries"]["player-b"] = [{ parts: ["Bl-b"] }];
+    } else {
+      refreshed["tournament-name"] = "更新した大会名";
+    }
+    rerender(makeView(refreshed));
+
+    expect(search).toHaveValue("ブレードB");
+    expect(type).toHaveValue("Bl");
+    expect(screen.queryByRole("button", { name: /ブレードA.*Bl-a/ })).not.toBeInTheDocument();
+    expect(onSaveTournament).not.toHaveBeenCalled();
+
+    const changedSelectionData = structuredClone(refreshed);
+    changedSelectionData["bey-entries"]["player-a"] = [{ parts: ["Bl-a"] }];
+    rerender(makeView(changedSelectionData));
+    expect(screen.getByLabelText("ベイ1のパーツ名")).toHaveValue("");
+    expect(screen.getByLabelText("ベイ1のパーツ種類")).toHaveValue("all-parts");
+    expect(screen.getByRole("button", { name: /ブレードA.*Bl-a/ })).toBeInTheDocument();
+    expect(onSaveTournament).not.toHaveBeenCalled();
+  });
+
+  it("選手や大会を切り替えると編集中のベイと検索を引き継がない", async () => {
+    const tournament = tournamentRecord();
+    const makeView = (record: TournamentRecord) => (
+      <BeyRegistrationView players={players} tournaments={[{ tournament: record, matches: [] }]}
+        selectedTournamentId={record["tournament-id"]} partsData={partsData} isBusy={false}
+        onSelectTournament={vi.fn()} onSaveTournament={vi.fn(async () => {})} onOpenResults={vi.fn()} />
+    );
+    const { rerender } = render(makeView(tournament));
+    await screen.findByRole("heading", { name: "アルファ" });
+    const editFirstBey = () => {
+      fireEvent.click(screen.getByRole("button", { name: /ブレードA.*Bl-a/ }));
+      fireEvent.change(screen.getByLabelText("ベイ1のパーツ名"), { target: { value: "ブレードB" } });
+      expect(screen.getByLabelText("ベイ1のパーツ種類")).toHaveValue("Bl");
+      expect(screen.queryByRole("button", { name: /ブレードA.*Bl-a/ })).not.toBeInTheDocument();
+    };
+    const expectFreshEditor = () => {
+      expect(screen.getByLabelText("ベイ1のパーツ名")).toHaveValue("");
+      expect(screen.getByLabelText("ベイ1のパーツ種類")).toHaveValue("all-parts");
+      expect(screen.getByRole("button", { name: /ブレードA.*Bl-a/ })).toBeInTheDocument();
+    };
+
+    editFirstBey();
+    fireEvent.click(screen.getByRole("button", { name: /ベータ/ }));
+    expect(await screen.findByRole("heading", { name: "ベータ" })).toBeInTheDocument();
+    expectFreshEditor();
+
+    editFirstBey();
+    const nextTournament = { ...structuredClone(tournament), "tournament-id": "tournament-2" };
+    rerender(makeView(nextTournament));
+    expect(screen.getByLabelText("大会")).toHaveValue("tournament-2");
+    // 同じ選手の同じ保存済み構成でも、大会が変われば前の入力を残さない。
+    expect(screen.getByRole("heading", { name: "ベータ" })).toBeInTheDocument();
+    expectFreshEditor();
+  });
 });
