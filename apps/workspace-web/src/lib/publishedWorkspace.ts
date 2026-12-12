@@ -131,11 +131,12 @@ function isWorkspacePublishedTournamentIndex(value: unknown): value is Workspace
     && Array.isArray(index.tournaments) && index.tournaments.every(isPublicTournamentIndexEntry);
 }
 
-async function readPublishedHeaders(): Promise<{
-  index: WorkspacePublishedTournamentIndex | null;
-  ratingState: RatingStateDocument | null;
-  notices: NoticesData | null;
-}> {
+// 一覧とレートは一緒に確定します。片方だけ欠けた状態は返しません。
+type PublishedHeaders =
+  | { index: null; ratingState: null; notices: null }
+  | { index: WorkspacePublishedTournamentIndex; ratingState: RatingStateDocument; notices: NoticesData | null };
+
+async function readPublishedHeaders(): Promise<PublishedHeaders> {
   const [index, ratingState, notices] = await Promise.all([
     fetchOptionalJson("/data/tournaments/index.json"),
     fetchOptionalJson("/data/rating-state.json"),
@@ -275,7 +276,7 @@ export async function loadInitialPublishedWorkspaceData(
   loadKeys: () => Promise<PrivateDataKeyDocument>,
 ): Promise<InitialPublishedWorkspaceResult> {
   const headers = await readPublishedHeaders();
-  if (!headers.index || !headers.ratingState) {
+  if (headers.index === null) {
     return { state: "empty" };
   }
   return {
@@ -294,7 +295,7 @@ export async function loadPublishedWorkspaceData(
   keyDocument: PrivateDataKeyDocument,
 ): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">> {
   const headers = await readPublishedHeaders();
-  if (!headers.index || !headers.ratingState) {
+  if (headers.index === null) {
     throw new Error("復元できる公開大会データがありません。");
   }
   return reconstructPublishedData(
@@ -305,19 +306,27 @@ export async function loadPublishedWorkspaceData(
   );
 }
 
+type ConfirmedStaticWorkspaceResult = {
+  state: "ready";
+  data: Pick<WorkspaceData, "tournaments" | "notices"> & {
+    "rating-state": RatingStateDocument;
+    "cloudflare-preview-revision": number;
+  };
+};
+
 /** Cloudflare確定版の大会を取得し、認可済み原本と公開リビジョンを照合します。 */
 export async function loadConfirmedStaticWorkspace(
   baseUrl: string,
   token: string,
   loadKeys: () => Promise<PrivateDataKeyDocument>,
-): Promise<Extract<InitialPublishedWorkspaceResult, { state: "ready" }>> {
+): Promise<ConfirmedStaticWorkspaceResult> {
   const before = await loadStaticPublicationStatus(baseUrl, token);
   if (before.status !== "published" || before["published-revision"] !== before.revision) {
     throw new Error("公開状態を照合してください。");
   }
   const headers = await readPublishedHeaders();
   // 一覧の版が違う場合は大会別JSON・復号鍵を読む前に止めます。
-  if (!headers.index || !headers.ratingState || headers.index.version !== 2
+  if (headers.index === null || headers.index.version !== 2
     || before.revision < 1 || headers.index["publish-revision"] !== before.revision) {
     throw new Error("確定公開版が一致しません。");
   }
@@ -327,5 +336,8 @@ export async function loadConfirmedStaticWorkspace(
   const isSameRevision = after.status === "published" && after.revision === before.revision
     && after["published-revision"] === before.revision;
   if (!isSameRevision) throw new Error("公開版が変更されました。再読み込みしてください。");
-  return { state: "ready", data: { ...data, tournaments } };
+  return {
+    state: "ready",
+    data: { ...data, tournaments, "rating-state": headers.ratingState, "cloudflare-preview-revision": before.revision },
+  };
 }
