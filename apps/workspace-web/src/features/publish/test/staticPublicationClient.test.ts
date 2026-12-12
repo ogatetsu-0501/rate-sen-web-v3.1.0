@@ -166,3 +166,33 @@ describe("編集用の大会原本の読み取り", () => {
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("公開状態の応答境界", () => {
+  const receipt = { revision: 7, "draft-token": draftToken, "draft-target-id": "tournament-demo" };
+  const read = (value: object) => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json(value)));
+    return loadStaticPublicationStatus(base, "token");
+  };
+  afterEach(() => vi.unstubAllGlobals());
+  it("補助項目のない旧応答と確定記録つきの正常な応答を保持する", async () => {
+    await expect(read(state)).resolves.toEqual(state);
+    const current = { ...state, "publication-reserved": false, "published-draft-receipt": receipt };
+    await expect(read(current)).resolves.toEqual(current);
+    const pending = { ...current, status: "activation-uncertain", "publication-reserved": true };
+    await expect(read(pending)).resolves.toEqual(pending);
+  });
+  it.each([
+    { "publication-reserved": "false" },
+    { "publication-reserved": null },
+    { "draft-token": 1 },
+    { "draft-target-id": [] },
+    { "published-draft-receipt": null },
+    { "published-draft-receipt": { ...receipt, revision: "7" } },
+    { "published-draft-receipt": { ...receipt, revision: 9 } },
+    { "published-draft-receipt": { ...receipt, revision: 0 } },
+    { "published-draft-receipt": { ...receipt, "draft-token": "" } },
+    { "published-draft-receipt": { ...receipt, "draft-target-id": null } },
+  ])("不正な補助項目を読み込み時に拒否する %#", async invalid => {
+    await expect(read({ ...state, ...invalid })).rejects.toThrow("公開状態の応答が不正です。");
+  });
+});
