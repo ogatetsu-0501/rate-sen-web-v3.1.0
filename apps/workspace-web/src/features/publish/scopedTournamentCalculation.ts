@@ -28,6 +28,16 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
     && start <= history.checkpoints.length && Array.isArray(keys) && !!keys.length
     && Array.isArray(ids) && ids.includes(input.tournamentId);
   if (!hasValidScope) throw new Error("確定済み計算履歴または更新範囲が不正です。");
+  // レート値の走査はWorkerに任せ、端末で再利用する履歴とイベントの形だけを確認します。
+  const hasHistoryRows = history.checkpoints.every((row: unknown) => isRecord(row)
+    && typeof row["event-key"] === "string" && !!row["event-key"].trim() && isRecord(row.players))
+    && history.resets.every((row: unknown) => isRecord(row)
+      && typeof row["reset-id"] === "string" && !!row["reset-id"].trim()
+      && typeof row["held-on"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row["held-on"])
+      && Number.isFinite(Date.parse(row["held-on"]))
+      && typeof row["created-at"] === "string" && Number.isFinite(Date.parse(row["created-at"])))
+    && keys.every((key: unknown) => typeof key === "string" && !!key.trim());
+  if (!hasHistoryRows) throw new Error("確定済みレート履歴の形式が不正です。");
 
   // 軽量形式は全大会が統計入力または実原本に対応する場合だけ使用します。
   const prefix = input["rating-prefix"];
