@@ -12,12 +12,20 @@ function isPlayerAuthState(value: unknown): value is PlayerAuthState {
     && typeof value["is-login-enabled"] === "boolean";
 }
 
+type PlayerAuthReadResponse = Omit<PlayerAuthResponse, "changed">;
+type PlayerAuthWriteResponse = Omit<PlayerAuthReadResponse, "auth"> & {
+  auth: PlayerAuthState;
+  changed: boolean;
+};
+
 /** 認証専用APIだけを使用し、旧公開経路への再送は行いません。 */
+export function requestPlayerAuth(context: PlayerAuthSettingsContext, playerId: string): Promise<PlayerAuthReadResponse>;
+export function requestPlayerAuth(context: PlayerAuthSettingsContext, playerId: string, change: PlayerAuthChange): Promise<PlayerAuthWriteResponse>;
 export async function requestPlayerAuth(
   context: PlayerAuthSettingsContext,
   playerId: string,
   change?: PlayerAuthChange,
-): Promise<PlayerAuthResponse> {
+): Promise<PlayerAuthReadResponse | PlayerAuthWriteResponse> {
   const valid = /^[a-zA-Z0-9_-]{1,128}$/.test(playerId)
     && Number.isSafeInteger(context.revision) && context.revision >= 1
     && (!change || change["player-id"] === playerId);
@@ -48,11 +56,11 @@ export async function requestPlayerAuth(
   const { auth } = body;
   if (!change) {
     if (Object.hasOwn(body, "changed")) throw new Error(mismatch);
-    return { revision: context.revision, "player-id": playerId, auth };
+    return { revision: context.revision, "player-id": playerId, auth } satisfies PlayerAuthReadResponse;
   }
   if (!auth || typeof body.changed !== "boolean" || auth["login-id"] !== change["login-id"]
     || auth["is-login-enabled"] !== change["is-login-enabled"]) {
     throw new Error(mismatch);
   }
-  return { revision: context.revision, "player-id": playerId, auth, changed: body.changed };
+  return { revision: context.revision, "player-id": playerId, auth, changed: body.changed } satisfies PlayerAuthWriteResponse;
 }
