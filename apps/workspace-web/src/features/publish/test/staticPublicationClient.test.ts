@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
   reconcileStaticPublication, releaseStaticReservation, loadStaticPlayers, loadStaticRatingHistory, loadStaticEditableTournaments } from "@workspace/features/publish/staticPublicationClient";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
@@ -194,5 +194,36 @@ describe("公開状態の応答境界", () => {
     { "published-draft-receipt": { ...receipt, "draft-target-id": null } },
   ])("不正な補助項目を読み込み時に拒否する %#", async invalid => {
     await expect(read({ ...state, ...invalid })).rejects.toThrow("公開状態の応答が不正です。");
+  });
+});
+
+describe("公開確定と状態照会の役割分離", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("大会とマスターの正常な確定結果には要照合を含めない", () => {
+    type TournamentCommit = Awaited<ReturnType<typeof commitStaticTournament>>;
+    type MasterCommit = Awaited<ReturnType<typeof publishStaticMaster>>;
+    type StatusRead = Awaited<ReturnType<typeof loadStaticPublicationStatus>>;
+    expectTypeOf<TournamentCommit["status"]>().toEqualTypeOf<"published">();
+    expectTypeOf<MasterCommit["status"]>().toEqualTypeOf<"published">();
+    expectTypeOf<"activation-uncertain">().toExtend<StatusRead["status"]>();
+  });
+
+  it("HTTP成功でも配信要照合の確定結果は完了とせず、再送もしない", async () => {
+    const unresolved = { ...state, status: "activation-uncertain", "published-revision": 7 };
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(unresolved));
+    vi.stubGlobal("fetch", fetcher);
+
+    await expect(commitStaticTournament(base, "token", { proposal, commit }))
+      .rejects.toThrow("公開完了を確認できません");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    await expect(publishStaticMaster(base, "token", {
+      kind: "part-add", "expected-revision": 7, "draft-token": draftToken, additions: [],
+    })).rejects.toThrow("公開完了を確認できません");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    await expect(loadStaticPublicationStatus(base, "token")).resolves.toEqual(unresolved);
+    expect(fetcher.mock.calls.map(([, options]) => options?.method)).toEqual(["POST", "POST", "GET"]);
   });
 });
