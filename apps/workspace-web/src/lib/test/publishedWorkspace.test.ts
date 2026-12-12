@@ -534,3 +534,52 @@ it("確定版の空大会一覧は公開3ファイルと編集一覧を各1回�
     "/data/tournaments/index.json", "/data/rating-state.json", "/data/notices.json",
   ].sort());
 });
+
+it.each([[2, 6, 25], [1, undefined, 1]])(
+  "確定版と一致しない一覧は詳細・復号鍵を読まずに停止する (一覧版 %s, 公開番号 %s)",
+  async (version, indexRevision, count) => {
+    const revision = 7;
+    const tournaments = Array.from({ length: count }, (_, i) => ({
+      ...index.tournaments[0],
+      "tournament-id": "demo-" + i,
+      ...(version === 2 ? { "asset-path": "/data/tournaments/2026-11/demo-" + i + ".json" } : {}),
+    }));
+    const fetchMock = stubPublishedFiles({
+      [PATHS.status]: { revision, "published-revision": revision, status: "published", "updated-at": "", "error-code": "" },
+      "/data/tournaments/index.json": { ...index, version, "publish-revision": indexRevision, tournaments },
+      "/data/rating-state.json": ratings,
+      "/data/notices.json": { version: 1, "generated-at": "", notices: [] },
+    });
+    const getKeys = vi.fn(async () => keyDocument);
+    vi.mocked(decryptJson).mockClear();
+    await expect(loadConfirmedStaticWorkspace("https://fixture.invalid", "fixture-token", getKeys))
+      .rejects.toThrow("確定公開版が一致しません。");
+    expect(getKeys).not.toHaveBeenCalled();
+    expect(decryptJson).not.toHaveBeenCalled();
+    const requests = fetchMock.mock.calls.map(([url]) => new URL(String(url), "https://fixture.invalid").pathname);
+    expect(requests.sort()).toEqual([
+      PATHS.status, "/data/tournaments/index.json", "/data/rating-state.json", "/data/notices.json",
+    ].sort());
+  },
+);
+
+it("一覧と原本を読み取った後に公開版が変わった場合は復元結果を返さない", async () => {
+  const revision = 7;
+  const status = { revision, "published-revision": revision, status: "published", "updated-at": "", "error-code": "" };
+  const fetchMock = stubPublishedFiles({
+    [PATHS.status]: { ...status, revision: revision + 1, "published-revision": revision + 1 },
+    [PATHS.editableTournaments]: { revision, "tournament-ids": [] },
+    "/data/tournaments/index.json": { version: 2, "publish-revision": revision, tournaments: [] },
+    "/data/rating-state.json": ratings,
+    "/data/notices.json": { version: 1, "generated-at": "", notices: [] },
+  });
+  fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => status });
+  const getKeys = vi.fn(async () => keyDocument);
+  await expect(loadConfirmedStaticWorkspace("https://fixture.invalid", "fixture-token", getKeys))
+    .rejects.toThrow("公開版が変更されました。再読み込みしてください。");
+  expect(getKeys).not.toHaveBeenCalled();
+  const requests = fetchMock.mock.calls.map(([url]) => new URL(String(url), "https://fixture.invalid").pathname);
+  expect(requests).toHaveLength(6);
+  expect(requests[0]).toBe(PATHS.status);
+  expect(requests.slice(-2)).toEqual([PATHS.editableTournaments, PATHS.status]);
+});
