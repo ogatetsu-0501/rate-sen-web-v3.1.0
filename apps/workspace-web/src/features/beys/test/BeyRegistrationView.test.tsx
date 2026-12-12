@@ -1,34 +1,13 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { PartsData, PlayerRecord, TournamentRecord } from "@shared/types";
+import type { PartsData, TournamentRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
+import { tournamentPlayer } from "../../tournaments/test/fixtures/tournamentPlayer";
 import { BeyRegistrationView } from "../BeyRegistrationView";
 
-const players: PlayerRecord[] = [
-  {
-    "management-id": "player-a",
-    "player-name": "アルファ",
-    "is-anonymous": false,
-    "login-id": "",
-    "firebase-uid": "",
-    "is-active": true,
-    "is-rating-participant": true,
-    "is-login-enabled": false,
-    "created-at": "",
-    "updated-at": "",
-  },
-  {
-    "management-id": "player-b",
-    "player-name": "ベータ",
-    "is-anonymous": false,
-    "login-id": "",
-    "firebase-uid": "",
-    "is-active": true,
-    "is-rating-participant": true,
-    "is-login-enabled": false,
-    "created-at": "",
-    "updated-at": "",
-  },
+const players = [
+  tournamentPlayer("player-a", "アルファ"),
+  tournamentPlayer("player-b", "ベータ"),
 ];
 
 const partsData: PartsData = {
