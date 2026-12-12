@@ -27,6 +27,18 @@ export function parseDeploymentStatus(value: unknown): CloudflarePreviewDeployme
   if (state.status === "published" && published !== revision) {
     throw new Error("公開済みリビジョンが一致しません。");
   }
+  const receipt = state["published-draft-receipt"];
+  // 旧応答では各補助項目は任意。存在する場合は下書きの復旧で使う前に検証します。
+  if ((state["publication-reserved"] !== undefined && typeof state["publication-reserved"] !== "boolean")
+    || (state["draft-token"] !== undefined && typeof state["draft-token"] !== "string")
+    || (state["draft-target-id"] !== undefined && typeof state["draft-target-id"] !== "string")
+    || (receipt !== undefined && (!isRecord(receipt)
+      || typeof receipt.revision !== "number" || !Number.isSafeInteger(receipt.revision)
+      || receipt.revision < 1 || receipt.revision > published
+      || typeof receipt["draft-token"] !== "string" || !receipt["draft-token"].trim()
+      || typeof receipt["draft-target-id"] !== "string" || !receipt["draft-target-id"].trim()))) {
+    throw new Error("公開状態の応答が不正です。");
+  }
   return state as CloudflarePreviewDeploymentStatus;
 }
 
