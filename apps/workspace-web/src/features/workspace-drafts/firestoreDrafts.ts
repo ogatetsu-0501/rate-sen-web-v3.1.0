@@ -5,6 +5,16 @@ import type { ActiveWorkspaceDraft, DraftCleanupInput, DraftCleanupResult, Draft
 
 const ROOT = "workspace-drafts";
 
+// 新規書込だけを絞り、旧形式の読み取りは ActiveWorkspaceDraft のままにします。
+type NewDraftRecord = Pick<ActiveWorkspaceDraft, "draft-kind" | "target-id" | "document"> & (
+  | { "is-publishing": false; "commit-started"?: never; "proposal-id"?: never }
+  | { "is-publishing": true; "commit-started": false; "proposal-id"?: never }
+);
+
+type PublicationLockPatch =
+  | { "is-publishing": false; "commit-started"?: never; "proposal-id"?: never }
+  | { "is-publishing"?: never; "commit-started": true; "proposal-id": string };
+
 /** 固定ドキュメントを使用し、種類をまたぐ同時保存を防ぎます。 */
 function activeDraftReference(uid: string) {
   const { auth, database } = getWorkspaceFirebaseClients();
@@ -39,10 +49,16 @@ export async function writeWorkspaceDraft<T extends DraftMetadata>(
     if (isPublishing) {
       if (existing && existing["draft-token"] !== expectedToken) throw new Error("一時保存が更新されています。再読み込みしてください。");
       // 内容が同じ場合も新しいトークンを発行し、以前の処理によるロック操作を防ぎます。
-      transaction.set(reference, { "draft-kind": kind, "target-id": id, document: next, "is-publishing": true, "commit-started": false });
+      transaction.set(reference, {
+        "draft-kind": kind, "target-id": id, document: next, "is-publishing": true, "commit-started": false,
+      } satisfies NewDraftRecord);
       return next;
     }
-    if (result === next) transaction.set(reference, { "draft-kind": kind, "target-id": id, document: next, "is-publishing": false });
+    if (result === next) {
+      transaction.set(reference, {
+        "draft-kind": kind, "target-id": id, document: next, "is-publishing": false,
+      } satisfies NewDraftRecord);
+    }
     return result;
   });
 }
@@ -101,9 +117,9 @@ export async function transitionPublicationLock(input: DraftCleanupInput, ...[ac
     // 確定開始とロック解除は排他的です。解除が先なら確定要求を送信できません。
     if (action === "commit") {
       if (!proposalId) throw new Error("公開申請IDがありません。");
-      transaction.update(reference, { "commit-started": true, "proposal-id": proposalId });
+      transaction.update(reference, { "commit-started": true, "proposal-id": proposalId } satisfies PublicationLockPatch);
     }
-    else transaction.update(reference, { "is-publishing": false });
+    else transaction.update(reference, { "is-publishing": false } satisfies PublicationLockPatch);
     return true;
   });
 }
