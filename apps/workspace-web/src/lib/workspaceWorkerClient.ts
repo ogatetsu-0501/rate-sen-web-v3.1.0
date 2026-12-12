@@ -4,7 +4,6 @@ import type {
   PublicStatisticsData,
   RatingState,
   StatisticsTopNSettings,
-  BuildStatisticsFromInputsRequest,
   BuildBrowserStatisticsRequest,
   BrowserStatisticsResult,
 } from "@shared/types";
@@ -163,15 +162,6 @@ export async function buildPublicationAssetsInWorker(data: PublicationAssetsInpu
   if (result.type !== "publication-assets-built") throw new Error("公開ファイル生成の応答形式が不正です。");
   return result.data;
 }
-
-
-/** 保存済み大会別入力から、従来と同じ統計をバックグラウンドで構築します。 */
-export async function generateStatisticsFromInputsInWorker(data: BuildStatisticsFromInputsRequest): Promise<PublicStatisticsData> {
-  const result = await executeWorkspaceWorker({ type: "generate-statistics-from-inputs", data });
-  if (result.type !== "statistics-generated") throw new Error("統計計算の応答形式が不正です。");
-  return result.data;
-}
-
 
 /** 大会別入力の抽出・公開統計の生成を同じ端末Workerで行います。 */
 export async function buildBrowserStatisticsInWorker(data: BuildBrowserStatisticsRequest): Promise<BrowserStatisticsResult> {
