@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import { memo, type FormEvent } from "react";
 import type { PlayerRecord } from "@shared/types";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
@@ -16,6 +16,43 @@ interface TournamentCreateFormProps {
   isBusy: boolean;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }
+
+interface CreateParticipantPickerProps {
+  players: PlayerRecord[];
+  participantIds: string[];
+  limit: number;
+  onToggle: (playerId: string) => void;
+}
+
+// 大会名や開催日の変更だけでは、参加者一覧を作り直しません。
+const CreateParticipantPicker = memo(function CreateParticipantPicker({
+  players, participantIds, limit, onToggle,
+}: CreateParticipantPickerProps) {
+  const selectedParticipantIds = new Set(participantIds);
+  const isAtParticipantLimit = participantIds.length >= limit;
+  return (
+  <fieldset className="participant-fieldset">
+    <legend>参加者（{participantIds.length}名）</legend>
+    <div className="participant-grid">
+      {players.map((player) => {
+        const playerId = player["management-id"];
+        const isSelected = selectedParticipantIds.has(playerId);
+        return (
+          <label className="participant-option" key={playerId}>
+            <input
+              type="checkbox"
+              checked={isSelected}
+              disabled={!isSelected && isAtParticipantLimit}
+              onChange={() => onToggle(playerId)}
+            />
+            <span>{playerId}｜{player["player-name"]}</span>
+          </label>
+        );
+      })}
+    </div>
+  </fieldset>
+  );
+});
 
 export function TournamentCreateForm({
   draft, players, activePlayers, error, isBusy, onSubmit,
@@ -59,8 +96,6 @@ export function TournamentCreateForm({
     drawGroupAssignments,
     changeLeagueCount,
   } = draft;
-  const selectedParticipantIds = new Set(participantIds);
-  const isAtParticipantLimit = participantIds.length >= participantSelectionLimit;
   const createDefaultFinalsCounts = defaultFinalsAdvanceCounts(leagueCount, finalsMode, participantCount);
   let submitLabel = "シードを確定して大会を作成";
   if (isBusy) submitLabel = "作成中…";
@@ -158,26 +193,12 @@ export function TournamentCreateForm({
         </p>
       )}
 
-      <fieldset className="participant-fieldset">
-        <legend>参加者（{participantCount}名）</legend>
-        <div className="participant-grid">
-          {activePlayers.map((player) => {
-            const playerId = player["management-id"];
-            const isSelected = selectedParticipantIds.has(playerId);
-            return (
-              <label className="participant-option" key={playerId}>
-                <input
-                  type="checkbox"
-                  checked={isSelected}
-                  disabled={!isSelected && isAtParticipantLimit}
-                  onChange={() => toggleParticipant(playerId)}
-                />
-                <span>{playerId}｜{player["player-name"]}</span>
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
+      <CreateParticipantPicker
+        players={activePlayers}
+        participantIds={participantIds}
+        limit={participantSelectionLimit}
+        onToggle={toggleParticipant}
+      />
 
       {hasPreliminary && participantCount >= 2 && (
         <GroupAssignmentEditor
