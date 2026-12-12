@@ -125,7 +125,8 @@ describe("編集用の大会原本の読み取り", () => {
   afterEach(() => vi.unstubAllGlobals());
   const original = (id: string) => ({
     version: 2,
-    tournament: { "tournament-id": id, "tournament-name": "合成原本", revision: 2, "participant-ids": ["p1", "p2"] },
+    tournament: { "tournament-id": id, "tournament-name": "合成原本", "held-on": "2026-09-12",
+      "finalized-at": "2026-09-12T09:00:00Z", revision: 2, "participant-ids": ["p1", "p2"] },
     matches: [{ "match-id": id + "-1", "player-1-management-id": "p1", "player-2-management-id": "p2",
       "player-1-score": 0, "player-2-score": null }],
   });
