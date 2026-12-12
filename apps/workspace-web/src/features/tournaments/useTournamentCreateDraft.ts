@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { MAX_TOURNAMENT_ONLY_PARTICIPANTS } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import type { FinalsAdvanceCounts, FinalsAdvanceMode, PreliminaryGroupName, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize, RatingState, TournamentFormat } from "@shared/types";
@@ -71,10 +71,7 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
     });
 
   const assignedPlayerIds = useMemo(() => assignedTournamentPlayers(groupAssignments), [groupAssignments]);
-  function updateCreateFormat(
-    nextParticipantCount: number,
-    requestedFormat = tournamentFormat,
-  ) {
+  const updateCreateFormat = useCallback((nextParticipantCount: number, requestedFormat: TournamentFormat) => {
     setBlankLeagueTemplates([]);
     if (requestedFormat === "tournament-only") {
       setLeagueCount(1);
@@ -102,7 +99,7 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
     setFinalsMode("standard");
     setFinalsCounts({});
     setGroupAssignments(createEmptyGroupAssignments(nextParticipantCount, selectedLeagueCount));
-  }
+  }, [setBlankLeagueTemplates]);
 
   function changeTournamentFormat(nextFormat: TournamentFormat) {
     if (nextFormat === "league-and-tournament") {
@@ -117,7 +114,7 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
     setError("");
   }
 
-  function toggleParticipant(playerId: string) {
+  const toggleParticipant = useCallback((playerId: string) => {
     const nextParticipantIds = nextTournamentParticipants(participantIds, playerId, participantSelectionLimit);
     if (!nextParticipantIds) {
       setError(`参加者は${participantSelectionLimit}名までです。`);
@@ -138,7 +135,7 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
       plan["tournament-format"],
     );
     setError("");
-  }
+  }, [participantIds, participantSelectionLimit, tournamentFormat, updateCreateFormat, setError]);
 
   function assignPlayerToGroupSlot(
     groupName: PreliminaryGroupName,
