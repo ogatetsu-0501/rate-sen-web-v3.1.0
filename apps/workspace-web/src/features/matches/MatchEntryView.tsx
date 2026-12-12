@@ -462,7 +462,7 @@ function TournamentMatchEntry({
               <input type="checkbox" checked={isForfeit} disabled={!isEditable} onChange={(event) => setIsForfeit(event.target.checked)} />
               <span>不戦試合（予選順位には含め、レート計算から除外）</span>
             </label>
-            {!!error && <p className="form-error" role="alert">{error}</p>}
+            {!isJankenOpen && !!error && <p className="form-error" role="alert">{error}</p>}
             <button className="primary-action" type="button" disabled={isBusy || !isEditable} onClick={() => void handleSaveMatch()}>
               {isBusy ? "保存中…" : "結果を保存して次へ"}
             </button>
@@ -558,6 +558,7 @@ function TournamentMatchEntry({
                 </div>
               );
             })}
+            {!!error && <p className="form-error" role="alert">{error}</p>}
             <div className="modal-actions">
               <button className="secondary-action" type="button" onClick={() => setIsJankenOpen(false)}>戻る</button>
               <button className="primary-action" type="button" disabled={isBusy || !isEditable} onClick={() => void finalizePreliminary(bundle.tournament)}>この順で確定</button>
