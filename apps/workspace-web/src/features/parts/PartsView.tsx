@@ -153,15 +153,15 @@ export function PartsView({
   // 一時保存と公開で同じ入力検証を使用します。
   async function saveDraft(shouldPublish = false) {
     setError("");
-    const hasBlankPartName = draft.parts.some((part) => !part.name.trim());
+    const normalizedParts = draft.parts.map((part) => ({ ...part, name: part.name.trim() }));
+    const hasBlankPartName = normalizedParts.some((part) => !part.name);
     if (hasBlankPartName) {
       setError("パーツ名を空欄にはできません。");
       return;
     }
     const duplicateKeys = new Set<string>();
-    const hasDuplicatePart = draft.parts.some((part) => {
-      const normalizedName = part.name.trim();
-      const key = `${part["type-id"]}::${normalizedName}`;
+    const hasDuplicatePart = normalizedParts.some((part) => {
+      const key = `${part["type-id"]}::${part.name}`;
       if (duplicateKeys.has(key)) {
         return true;
       }
@@ -175,7 +175,7 @@ export function PartsView({
     try {
       await onSaveDraft({
         ...draft,
-        parts: draft.parts.map((part) => ({ ...part, name: part.name.trim() })),
+        parts: normalizedParts,
       }, shouldPublish);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "パーツ情報を保存できませんでした。");
