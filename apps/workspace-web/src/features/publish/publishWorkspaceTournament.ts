@@ -114,7 +114,9 @@ export async function publishWorkspaceTournament({
     await releaseUncommittedPublicationDraft({
       lock: publicationLock, hasCommitStarted, onActiveDraft, onStatus,
     });
-    onError(caughtError instanceof Error ? caughtError.message : "大会の確定に失敗しました。");
+    onError(hasCommitStarted
+      ? "公開結果を確認できません。一時保存を保持しました。「大会の公開を再試行」で公開状態を確認してください。"
+      : caughtError instanceof Error ? caughtError.message : "大会の確定に失敗しました。");
     throw caughtError;
   } finally {
     await releasePublicationReservation(apiBaseUrl, reservationAuthToken, reservationToken);
