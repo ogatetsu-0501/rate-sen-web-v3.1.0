@@ -62,6 +62,22 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
     });
   if (!isValid) throw new Error("軽量計算入力の大会一覧が一致しません。");
 
+  const selection = input["statistics-delta-plan"];
+  // 差分では期間と設定が確定済み統計に結び付くため、欠けた値を既定値で補完しません。
+  // 計画がない旧形式の全体再計算では、既存の設定の補完を維持します。
+  if (selection !== undefined) {
+    const monthPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/;
+    const validSelection = isRecord(selection)
+      && Array.isArray(selection["tournament-ids"]) && selection["tournament-ids"].length === 1
+      && selection["tournament-ids"][0] === input.tournamentId && Array.isArray(selection.months)
+      && selection.months.every(month => typeof month === "string" && monthPattern.test(month))
+      && new Set(selection.months).size === selection.months.length;
+    const settings = input.settings;
+    const validSettings = isRecord(settings) && ([settings.tournament, settings.month, settings.cumulative])
+      .every(limit => typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit <= 100);
+    if (!validSelection || !validSettings) throw new Error("統計の差分計画または集計設定が不正です。");
+  }
+
   // レート計算に必要な選手属性だけを使用し、ログイン情報や端末下書きは参照しません。
   const players: PlayerRecord[] = input["calculation-players"].map(player => ({
     "management-id": player["management-id"], "created-at": player["created-at"],
@@ -89,7 +105,6 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
     // 新形式だけを送信します。旧大会の保存済み変動は更新対象外です。
     return { "tournament-id": id, "public-ratings": ratings, "match-rating-basis": basis };
   });
-  const selection = input["statistics-delta-plan"];
   // 通常運用では変更大会の統計入力だけを生成します。
   const browserStatistics = await buildBrowserStatisticsInWorker({
     cached: statisticsInputs,
