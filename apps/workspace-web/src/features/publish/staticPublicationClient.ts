@@ -26,7 +26,11 @@ async function request(base: string, token: string, path: string, body?: object)
       : "Static Assetsの公開操作に失敗しました (HTTP " + response.status + ")。";
     throw new Error(message);
   }
-  return response.json();
+  try {
+    return await response.json();
+  } catch {
+    throw new Error("公開APIの応答を読み取れません。最新の公開状態を確認してください。");
+  }
 }
 
 export async function loadStaticPublicationStatus(base: string, token: string): Promise<CloudflarePreviewDeploymentStatus> {
@@ -44,22 +48,25 @@ export async function loadStaticTournamentCalculation(base: string, token: strin
   return result;
 }
 
-function parseCommit(value: unknown, revision: number): ScopedTournamentCommitResult {
+function parseCommit(value: unknown, revision: number, format: "tournament" | "master"): ScopedTournamentCommitResult {
   const result = value as Partial<ScopedTournamentCommitResult>;
-  if (result?.revision !== revision + 1 || result.status !== "published"
-    || result["published-revision"] !== result.revision) throw new Error("公開完了を確認できません。");
+  // マスターの確定応答はrevisionのみ、大会の確定応答はpublished-revisionも返します。
+  if (result?.revision !== revision + 1 || !Number.isSafeInteger(result.revision) || result.status !== "published"
+    || (format === "tournament" && result["published-revision"] !== result.revision)) {
+    throw new Error("公開完了を確認できません。最新の公開状態を確認してください。");
+  }
   return { revision: result.revision, status: "published", "published-revision": result.revision };
 }
 
 /** 新APIは保存と配信を一度で確定するので、旧deploy APIを呼ばない。 */
 export async function commitStaticTournament(base: string, token: string, input: StaticTournamentCommitRequest): Promise<ScopedTournamentCommitResult> {
-  return parseCommit(await request(base, token, PATHS.tournamentCommit, input), input.proposal["expected-revision"]);
+  return parseCommit(await request(base, token, PATHS.tournamentCommit, input), input.proposal["expected-revision"], "tournament");
 }
 
 export async function publishStaticMaster(base: string, token: string, input: ScopedMasterPublicationRequest): Promise<ScopedTournamentCommitResult> {
-  const { kind, "reservation-token": reservation, ...payload } = input;
-  const result = await request(base, token, MASTER_PATHS[kind], payload) as { revision: number; status: string };
-  return parseCommit({ ...result, "published-revision": result.revision }, input["expected-revision"]);
+  const { kind, ...payload } = input;
+  delete payload["reservation-token"];
+  return parseCommit(await request(base, token, MASTER_PATHS[kind], payload), input["expected-revision"], "master");
 }
 
 /** 結果不明時は配信APIへの再POSTではなく、実配信版の照合だけを依頼する。 */
