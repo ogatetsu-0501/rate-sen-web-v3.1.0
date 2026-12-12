@@ -72,3 +72,37 @@ it("登録ベイ比較は切替先の選択だけを使い、分析対象が消�
   rerender(view());
   expect(featureSelect).toHaveValue(selectedBlade);
 });
+
+it("個人統計の領域は読込・取得失敗・復旧で同じ見出しを保つ", () => {
+  const hook = vi.mocked(useAuthenticatedStatisticsData);
+  const user = { uid: "fixture-stat-region" } as User;
+  const data = {
+    linkedPlayers: [{ "management-id": "p1", "player-name": "合成選手" }],
+    selectedPlayerId: "p1", setSelectedPlayerId: vi.fn(), tournaments: [tournament],
+    isAdmin: false, isLoading: true, loadError: "最初は表示しない合成エラー",
+  };
+  const view = (revision: number) => (
+    <AuthenticatedStatisticsDashboard user={user} parts={parts} ranking={[]} revision={revision}
+      tournaments={[tournament.index]} playerNames={new Map([["p1", "合成選手"]])} />
+  );
+  hook.mockReturnValue(data);
+  const { rerender } = render(view(1));
+  const region = screen.getByRole("region", { name: "あなたの分析" });
+  const heading = within(region).getByRole("heading", { name: "あなたの分析" });
+  expect(within(region).getByRole("status")).toHaveTextContent("統計を復号しています");
+  expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
+
+  hook.mockReturnValue({ ...data, isLoading: false, loadError: "合成の通信エラー" });
+  rerender(view(2));
+  expect(screen.getByRole("region", { name: "あなたの分析" })).toBe(region);
+  expect(within(region).getByRole("heading", { name: "あなたの分析" })).toBe(heading);
+  expect(within(region).getByRole("alert")).toHaveTextContent("合成の通信エラー");
+  expect(within(region).queryByRole("status")).not.toBeInTheDocument();
+
+  hook.mockReturnValue({ ...data, isLoading: false, loadError: "" });
+  rerender(view(3));
+  expect(screen.getByRole("region", { name: "あなたの分析" })).toBe(region);
+  expect(within(region).getByRole("heading", { name: "あなたの分析" })).toBe(heading);
+  expect(within(region).getByRole("combobox", { name: "ブレーダー" })).toHaveValue("p1");
+  expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
+});
