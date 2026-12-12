@@ -184,3 +184,71 @@ describe("MatchEntryView", () => {
     expect(screen.queryByText("結果入力の前に、参加者全員の3ベイを登録してください。")).not.toBeInTheDocument();
   });
 });
+
+function makeTiedGroup(): TournamentBundle {
+  const ids = ["player-a", "player-b", "player-c"];
+  return {
+    tournament: {
+      ...tournamentRecord(), "participant-ids": ids, "preliminary-groups": { A: ids },
+      "preliminary-match-count": 2,
+    },
+    matches: ids.map((id, index) => ({
+      ...pendingMatch(), "match-id": "tie-" + index,
+      "player-1-management-id": id, "player-2-management-id": ids[(index + 1) % ids.length],
+      "player-1-score": 4, "player-2-score": 0, "match-order": index + 1, status: "completed",
+    })),
+  };
+}
+
+it("同率ダイアログの中だけでTab移動し、Escで確定せず元のボタンへ戻る", () => {
+  const bundle = makeTiedGroup();
+  const finalize = vi.fn(async () => {});
+  render(
+    <MatchEntryView players={players} tournaments={[bundle]} selectedTournamentId="tournament-1"
+      isBusy={false} onSelectTournament={vi.fn()} onSaveMatch={vi.fn()} onFinalizePreliminary={finalize}
+      onFinalizeTournament={vi.fn()} />,
+  );
+  const trigger = screen.getByRole("button", { name: /順位を確認・確定/ });
+  trigger.focus();
+  fireEvent.click(trigger);
+  const modal = screen.getByRole("dialog", { name: "じゃんけん後の順" });
+  const title = within(modal).getByRole("heading", { name: "じゃんけん後の順" });
+  const first = within(modal).getAllByRole("button", { name: /を下へ/ })[0];
+  const last = within(modal).getByRole("button", { name: "この順で確定" });
+  expect(title).toHaveFocus();
+  fireEvent.keyDown(title, { key: "Tab", shiftKey: true });
+  expect(last).toHaveFocus();
+  fireEvent.keyDown(last, { key: "Tab" });
+  expect(first).toHaveFocus();
+  fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
+  expect(last).toHaveFocus();
+  fireEvent.keyDown(last, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+  expect(finalize).not.toHaveBeenCalled();
+});
+
+it("同率の並べ替え操作が無効になったら同じ選手のもう一方へフォーカスし、表示順で確定する", async () => {
+  const bundle = makeTiedGroup();
+  const finalize = vi.fn(async (_tournament: TournamentRecord) => {});
+  const view = (current: TournamentBundle) => (
+    <MatchEntryView players={players} tournaments={[current]} selectedTournamentId="tournament-1"
+      isBusy={false} onSelectTournament={vi.fn()} onSaveMatch={vi.fn()} onFinalizePreliminary={finalize}
+      onFinalizeTournament={vi.fn()} />
+  );
+  const { rerender } = render(view(bundle));
+  fireEvent.click(screen.getByRole("button", { name: /順位を確認・確定/ }));
+  const modal = screen.getByRole("dialog");
+  const entry = within(modal).getByRole("button", { name: "player-b｜ベータを上へ" });
+  const opposite = within(modal).getByRole("button", { name: "player-b｜ベータを下へ" });
+  entry.focus();
+  fireEvent.click(entry);
+  expect(entry).toBeDisabled();
+  expect(opposite).toHaveFocus();
+  fireEvent.click(within(modal).getByRole("button", { name: "この順で確定" }));
+  await waitFor(() => expect(finalize).toHaveBeenCalledTimes(1));
+  expect(finalize.mock.calls[0][0]["group-janken-orders"].A).toEqual(["player-b", "player-a", "player-c"]);
+  rerender(view({ ...bundle, tournament: finalize.mock.calls[0][0] }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "結果入力" })).toHaveFocus();
+});
