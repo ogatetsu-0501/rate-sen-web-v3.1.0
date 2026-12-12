@@ -42,34 +42,37 @@ export function useAuthenticatedStatisticsData(
     setSelectedPlayerId("");
     void Promise.all([loadPersonalScope(user, tournamentIndex, revision), loadPrivateDataKeys()])
       .then(async ([{ role, visiblePlayers, managedTournaments }, keyDocument]) => {
-      if (!visiblePlayers.length) {
-        throw new Error(noVisiblePlayersMessage(role));
-      }
-      const loadedTournaments = await loadDecryptedTournamentData(managedTournaments, keyDocument);
-      if (cancelled) {
-        return;
-      }
-      setIsAdmin(!!role);
-      setLinkedPlayers(visiblePlayers);
-      setSelectedPlayerId((currentPlayerId) => {
-        return visiblePlayers.some((player) => player["management-id"] === currentPlayerId)
-          ? currentPlayerId
-          : visiblePlayers[0]["management-id"];
+        if (cancelled) {
+          return;
+        }
+        if (!visiblePlayers.length) {
+          throw new Error(noVisiblePlayersMessage(role));
+        }
+        const loadedTournaments = await loadDecryptedTournamentData(managedTournaments, keyDocument);
+        if (cancelled) {
+          return;
+        }
+        setIsAdmin(!!role);
+        setLinkedPlayers(visiblePlayers);
+        setSelectedPlayerId((currentPlayerId) => {
+          return visiblePlayers.some((player) => player["management-id"] === currentPlayerId)
+            ? currentPlayerId
+            : visiblePlayers[0]["management-id"];
+        });
+        setTournaments(loadedTournaments);
+      }).catch((caughtError: unknown) => {
+        if (!cancelled) {
+          setLoadError(
+            caughtError instanceof Error
+              ? caughtError.message
+              : "ログインユーザー向け統計を読み込めませんでした。",
+          );
+        }
+      }).finally(() => {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
       });
-      setTournaments(loadedTournaments);
-    }).catch((caughtError: unknown) => {
-      if (!cancelled) {
-        setLoadError(
-          caughtError instanceof Error
-            ? caughtError.message
-            : "ログインユーザー向け統計を読み込めませんでした。",
-        );
-      }
-    }).finally(() => {
-      if (!cancelled) {
-        setIsLoading(false);
-      }
-    });
 
     return () => {
       cancelled = true;
