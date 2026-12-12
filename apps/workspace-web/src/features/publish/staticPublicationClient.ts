@@ -89,21 +89,35 @@ export async function loadStaticRatingHistory(base: string, token: string, revis
   return parseRatingHistory(await request(base, token, PATHS.ratingHistory + "?revision=" + revision), revision);
 }
 
+function isResponseRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** 同じ公開版と確認できた一覧だけを、個別の行検証へ渡します。 */
+function readRevisionList(value: unknown, revision: number, key: "tournament-ids" | "players", error: string): unknown[] {
+  const rows = isResponseRecord(value) && value.revision === revision ? value[key] : undefined;
+  if (!Array.isArray(rows)) throw new Error(error);
+  return rows;
+}
+
 /** マスターのFirestore確定前に、固定下書きトークンで予約します。 */
 export async function reserveStaticDraft(base: string, token: string, revision: number, draftToken: string): Promise<void> {
-  const result = await request(base, token, PATHS.reserve, { "expected-revision": revision, token: draftToken }) as { token: string; "expires-at": number };
-  if (result?.token !== draftToken || !Number.isFinite(result["expires-at"])) throw new Error("公開予約の応答が不正です。");
+  const result = await request(base, token, PATHS.reserve, { "expected-revision": revision, token: draftToken });
+  if (!isResponseRecord(result) || result.token !== draftToken || !Number.isFinite(result["expires-at"])) {
+    throw new Error("公開予約の応答が不正です。");
+  }
 }
 
 /** 編集権のある大会だけ管理用原本へ置換し、他大会の運営情報は取得しません。 */
 export async function loadStaticEditableTournaments(base: string, token: string, revision: number, bundles: TournamentBundle[]): Promise<TournamentBundle[]> {
   assertPublishedRevision(revision);
-  const result = await request(base, token, PATHS.editableTournaments + "?revision=" + revision) as { revision: number; "tournament-ids": string[] };
-  const ids = result?.["tournament-ids"];
+  const error = "編集可能大会の一覧が不正です。";
+  const ids = readRevisionList(await request(base, token, PATHS.editableTournaments + "?revision=" + revision),
+    revision, "tournament-ids", error);
   const published = new Map(bundles.map(bundle => [bundle.tournament["tournament-id"], bundle]));
-  const valid = result?.revision === revision && Array.isArray(ids) && new Set(ids).size === ids.length
-    && ids.every(id => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && published.has(id));
-  if (!valid) throw new Error("編集可能大会の一覧が不正です。");
+  const valid = new Set(ids).size === ids.length
+    && ids.every((id): id is string => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && published.has(id));
+  if (!valid) throw new Error(error);
   const originals = new Map<string, TournamentBundle>();
   // 同時通信数を抑え、確定原本の大会ID・revisionを照合します。
   for (let start = 0; start < ids.length; start += 8) {
@@ -120,23 +134,22 @@ export async function loadStaticEditableTournaments(base: string, token: string,
 /** 確定済み選手を取得する。他管理者のログイン属性は取得せず、既存画面の型に合わせて空欄にする。 */
 export async function loadStaticPlayers(base: string, token: string, revision: number, access: WorkspaceAccess): Promise<PlayerRecord[]> {
   assertPublishedRevision(revision);
-  const result = await request(base, token, PATHS.players + "?revision=" + revision) as { revision: number; players: Partial<PlayerRecord>[] };
-  if (result?.revision !== revision || !Array.isArray(result.players)) throw new Error("確定選手一覧が一致しません。");
+  const rows = readRevisionList(await request(base, token, PATHS.players + "?revision=" + revision),
+    revision, "players", "確定選手一覧が一致しません。");
   const ids = new Set<string>();
   const players: PlayerRecord[] = [];
-  for (const player of result.players) {
-    const id = player?.["management-id"];
-    const name = player?.["player-name"];
-    const owner = player?.["created-by-uid"];
-    const createdAt = player?.["created-at"];
-    const updatedAt = player?.["updated-at"];
+  for (const player of rows) {
+    if (!isResponseRecord(player)) throw new Error("確定選手の形式が不正です。");
+    const { "management-id": id, "player-name": name, "created-by-uid": owner,
+      "created-at": createdAt, "updated-at": updatedAt, "is-active": isActive, "is-anonymous": isAnonymous,
+      "is-rating-participant": isRatingParticipant, "is-login-enabled": isLoginEnabled } = player;
     const valid = typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && !ids.has(id)
       && typeof name === "string" && !!name.trim()
       && (owner === undefined || typeof owner === "string")
       && typeof createdAt === "string" && Number.isFinite(Date.parse(createdAt))
       && typeof updatedAt === "string" && Number.isFinite(Date.parse(updatedAt))
-      && typeof player["is-active"] === "boolean" && typeof player["is-anonymous"] === "boolean"
-      && typeof player["is-rating-participant"] === "boolean" && typeof player["is-login-enabled"] === "boolean";
+      && typeof isActive === "boolean" && typeof isAnonymous === "boolean"
+      && typeof isRatingParticipant === "boolean" && typeof isLoginEnabled === "boolean";
     if (!valid) throw new Error("確定選手の形式が不正です。");
     const canEdit = access.role === "super-admin" || owner === access.uid;
     const loginId = player["login-id"];
@@ -147,9 +160,10 @@ export async function loadStaticPlayers(base: string, token: string, revision: n
     ids.add(id);
     players.push({
       "management-id": id, "player-name": name,
-      "is-active": player["is-active"] as boolean, "is-anonymous": player["is-anonymous"] as boolean,
-      "is-rating-participant": player["is-rating-participant"] as boolean, "is-login-enabled": player["is-login-enabled"] as boolean,
-      "created-at": createdAt, "updated-at": updatedAt, "login-id": loginId ?? "", "firebase-uid": firebaseUid ?? "",
+      "is-active": isActive, "is-anonymous": isAnonymous,
+      "is-rating-participant": isRatingParticipant, "is-login-enabled": isLoginEnabled,
+      "created-at": createdAt, "updated-at": updatedAt,
+      "login-id": typeof loginId === "string" ? loginId : "", "firebase-uid": typeof firebaseUid === "string" ? firebaseUid : "",
       ...(owner ? { "created-by-uid": owner } : {}),
     });
   }
