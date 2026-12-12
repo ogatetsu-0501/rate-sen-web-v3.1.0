@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { decryptJson } from "@shared/crypto";
 import type {
   MatchRecord,
@@ -523,7 +523,10 @@ it("確定版の空大会一覧は公開3ファイルと編集一覧を各1回�
   });
   const getKeys = vi.fn(async () => keyDocument);
   const result = await loadConfirmedStaticWorkspace("https://fixture.invalid", "fixture-token", getKeys);
-  expect(result).toMatchObject({ state: "ready", data: { "cloudflare-preview-revision": revision, tournaments: [] } });
+  expect(result).toMatchObject({
+    state: "ready",
+    data: { "cloudflare-preview-revision": revision, "rating-state": ratings, tournaments: [] },
+  });
   expect(getKeys).not.toHaveBeenCalled();
   const routes = fetchMock.mock.calls.map(([url]) => new URL(String(url), "https://fixture.invalid"));
   expect(routes[0].pathname).toBe(PATHS.status);
@@ -582,4 +585,14 @@ it("一覧と原本を読み取った後に公開版が変わった場合は復�
   expect(requests).toHaveLength(6);
   expect(requests[0]).toBe(PATHS.status);
   expect(requests.slice(-2)).toEqual([PATHS.editableTournaments, PATHS.status]);
+});
+
+it("確定静的版だけは型でも公開番号・レートが必須になる", () => {
+  type Confirmed = Awaited<ReturnType<typeof loadConfirmedStaticWorkspace>>;
+  type Initial = Awaited<ReturnType<typeof loadInitialPublishedWorkspaceData>>;
+  type LegacyReady = Extract<Initial, { state: "ready" }>;
+  expectTypeOf<Confirmed["data"]["cloudflare-preview-revision"]>().toEqualTypeOf<number>();
+  expectTypeOf<Confirmed["data"]["rating-state"]>().toEqualTypeOf<RatingStateDocument>();
+  expectTypeOf<LegacyReady["data"]["cloudflare-preview-revision"]>().toEqualTypeOf<number | undefined>();
+  expectTypeOf<Extract<Initial, { state: "empty" }>>().toEqualTypeOf<{ state: "empty" }>();
 });
