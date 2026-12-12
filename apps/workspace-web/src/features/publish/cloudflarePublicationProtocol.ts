@@ -86,6 +86,9 @@ export function parseEditableTournament(value: unknown, id: string, revision: nu
   const invalid = () => new Error("管理用大会原本が一致しません。");
   if (!isRecord(value) || value.version !== 2 || !isRecord(tournament)
     || tournament["tournament-id"] !== id || revision === undefined || tournament.revision !== revision
+    || typeof tournament["tournament-name"] !== "string" || !tournament["tournament-name"].trim()
+    || typeof tournament["held-on"] !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(tournament["held-on"])
+    || typeof tournament["finalized-at"] !== "string" || !tournament["finalized-at"].trim()
     || !Array.isArray(tournament["participant-ids"])
     || !tournament["participant-ids"].every((player: unknown) => typeof player === "string")
     || !Array.isArray(value.matches)) throw invalid();
