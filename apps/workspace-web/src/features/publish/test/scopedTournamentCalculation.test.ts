@@ -16,7 +16,7 @@ const bundle = { tournament: { "tournament-id": "demo-tournament" }, matches: [
 const settings = { tournament: 3, month: 4, cumulative: 5 };
 const input = {
   revision: 8, proposalId: "demo-proposal", tournamentId: "demo-tournament",
-  bundles: [bundle], "calculation-players": [player], masters: { parts: { parts: [] } }, settings,
+  bundles: [bundle], "calculation-players": [player], masters: { parts: { version: 1, "updated-at": "2026-01-02T00:00:00Z", categories: [], parts: [] } }, settings,
   "recalculation-start-index": 0, "recalculated-tournament-ids": ["demo-tournament"],
   "checkpoint-event-keys": ["event"], "rating-replay-history": { version: 1, checkpoints: [], resets: [] },
   "rating-prefix": [], "statistics-inputs": [], "statistics-input-mode": "browser-v1",
