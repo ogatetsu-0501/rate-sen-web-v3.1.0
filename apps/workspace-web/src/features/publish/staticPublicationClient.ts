@@ -49,13 +49,14 @@ export async function loadStaticTournamentCalculation(base: string, token: strin
 }
 
 function parseCommit(value: unknown, revision: number, format: "tournament" | "master"): ScopedTournamentCommitResult {
-  const result = value as Partial<ScopedTournamentCommitResult>;
   // マスターの確定応答はrevisionのみ、大会の確定応答はpublished-revisionも返します。
-  if (result?.revision !== revision + 1 || !Number.isSafeInteger(result.revision) || result.status !== "published"
-    || (format === "tournament" && result["published-revision"] !== result.revision)) {
+  const publishedRevision = revision + 1;
+  if (!isResponseRecord(value) || value.revision !== publishedRevision
+    || !Number.isSafeInteger(publishedRevision) || value.status !== "published"
+    || (format === "tournament" && value["published-revision"] !== publishedRevision)) {
     throw new Error("公開完了を確認できません。最新の公開状態を確認してください。");
   }
-  return { revision: result.revision, status: "published", "published-revision": result.revision };
+  return { revision: publishedRevision, status: "published", "published-revision": publishedRevision };
 }
 
 /** 新APIは保存と配信を一度で確定するので、旧deploy APIを呼ばない。 */
