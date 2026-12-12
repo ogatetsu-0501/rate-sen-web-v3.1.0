@@ -2,6 +2,21 @@ import type { PlayerRecord, PrivateDataKeyDocument } from "@shared/types";
 import type { ScopedTournamentCalculationInput, ScopedTournamentCommitInput } from "./types";
 import { recalculateWorkspaceInWorker, buildBrowserStatisticsInWorker, buildPublicationAssetsInWorker } from "@workspace/lib/workspaceWorkerClient";
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasTournamentId(value: unknown): boolean {
+  return isRecord(value) && typeof value["tournament-id"] === "string" && !!value["tournament-id"].trim();
+}
+
+function isCalculationPlayer(value: unknown): boolean {
+  return isRecord(value)
+    && typeof value["management-id"] === "string" && !!value["management-id"].trim()
+    && typeof value["created-at"] === "string" && Number.isFinite(Date.parse(value["created-at"]))
+    && typeof value["is-rating-participant"] === "boolean";
+}
+
 /** R2から受け取った確定原本だけで計算し、後続大会の派生値だけを返します。 */
 export async function calculateScopedTournament(input: ScopedTournamentCalculationInput, keyDocument: PrivateDataKeyDocument): Promise<ScopedTournamentCommitInput> {
   const history = input["rating-replay-history"];
@@ -20,6 +35,16 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
   const hasNewInput = input["statistics-input-mode"] === "browser-v1"
     && Array.isArray(prefix) && Array.isArray(statisticsInputs);
   if (!hasNewInput) throw new Error("新形式の計算入力が不足しています。");
+  // 計算を開始する前に必須の原本行を確認します。未入力スコアなど旧大会の任意項目は保持します。
+  const validBundles = Array.isArray(input.bundles) && input.bundles.every((bundle: unknown) =>
+    isRecord(bundle) && hasTournamentId(bundle.tournament)
+    && Array.isArray(bundle.matches) && bundle.matches.every(isRecord));
+  if (!validBundles || !prefix.every(hasTournamentId) || !statisticsInputs.every(hasTournamentId)) {
+    throw new Error("確定済み計算入力の大会・試合データが不正です。");
+  }
+  if (!Array.isArray(input["calculation-players"]) || !input["calculation-players"].every(isCalculationPlayer)) {
+    throw new Error("確定済み計算入力の選手データが不正です。");
+  }
   const tournamentIds = new Set(input.bundles.map(bundle => bundle.tournament["tournament-id"]));
   const updatedIds = new Set(ids);
   const allTournaments = [...input.bundles.map(bundle => bundle.tournament), ...prefix];
