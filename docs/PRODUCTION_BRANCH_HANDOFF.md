@@ -48,6 +48,18 @@ default branchはmain。27ブランチを確認し、mainとCloudflare運用候�
 
 判定の順は **本番の配信元と復旧証拠 → 統合先とCI → 切替判断 → 旧経路の停止判断**。証拠が取れない行は「未確認」と残す。GitHubのDeployments、Environments、Actionsの有効状態一覧は今回の読み取り経路から取得できなかったため、未設定・停止とは判断しない。記録には設定の区分や確認結果だけを残し、認証情報・実データ・内部設定値は添付しない。
 
+## 配備と検証の境界（2026-12-12 JST）
+
+確認対象はDraft #38の `d1d48087f137c7e285785775c3da311112e82a51`。リポジトリのdefaultは `main`（`87e975c`）、Cloudflare運用候補 `355f983` はそこから328先行・0遅れ。Draft #38は運用候補から351先行・0遅れ。PRの向き先は #37 のブランチで、ブランチの**実参照** `6687130` に対して #38 は298先行・1遅れ（共通祖先 `3d7f2a8`）。確認時の #38 APIの `base.sha` は共通祖先を指しており、`base.sha` のみで #37 の現在の先端や統合結果を判定しない。
+
+| 証拠 | 確認した内容 | 証明しないこと |
+| --- | --- | --- |
+| GitHubの品質ワークフロー | 検証した版では4本がPRを対象とする。Validateは `main` pushにも反応する。他は `main` pushの定義なし。Browser smokeとPrint smokeの定義は確認時の #38 のみに存在し、#37・運用候補・mainのツリーにはない。 | ブランチ統合後のCIの成功、必須チェック、Cloudflare側の配備を保証しない。 |
+| #38の同一SHAのチェック | 4本の品質CIとCloudflare Pagesの公開・管理チェックが成功した。 | そのSHAがProductionに配信されたことや、Previewの接続先・認証状態を証明しない。 |
+| Workerと旧Hostingの設定 | 静的Worker定義は運用候補・#37・#38で同一。データWorker定義は運用候補と #38 で同じblobではない。旧Firebase定義と詳細対戦の同期／削除ワークフローは4参照で同一。 | 稼働中のWorker版・配備値、旧経路の停止、R2定期ジョブの有効化を証明しない。 |
+
+Cloudflareの配備詳細はサインイン画面まで確認した。この確認では各Productionのブランチ・直近の成功コミット、稼働Worker版、およびPreviewとProductionの設定区分は取得できていない。最初に公開・管理PagesそれぞれのProductionブランチと直近成功コミット、Workerの現在の版と元コミット（表示される場合のみ）を記録する。続いて設定を [Preview／Productionの表](CLOUDFLARE_CUTOVER_RUNBOOK.md) で照合する。認証情報や実際の設定値は共有しない。3項目（No.137 / No.04 / No.139）の完了扱いにはせず、本番へのマージ・配備・設定変更は行わない。
+
 ## 最後に確認済みの配信記録
 
 2026-12-04の管理者の実行記録では、レート移行専用APIの整理後にrevision 4、43ファイルの照合成功。deploymentId 4dee5a59-2b23-4485-82d9-9fe68c48d884、versionId 2ca8313a-5e33-4eb2-8206-7afbfb7d40cb、catalog-digest c48ad5fac9f508f0ef6f09f25caae4b0408fa9c9e14986d9441b0323d7c0c377。これは過去の証拠であり、現在の配信版やGit SHAとの一致を保証しない。最後の計画JSON・実際のバンドルと照合が必要。
