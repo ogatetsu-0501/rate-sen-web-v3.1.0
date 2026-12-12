@@ -25,6 +25,7 @@ describe("端末復元の反映前に公開版を揃える", () => {
     expect(deps.loadConfirmedPlayers).toHaveBeenCalledWith(7);
     expect(deps.assertConfirmedRevision).toHaveBeenCalledWith(7);
     expect(deps.loadPublishedWorkspaceData).not.toHaveBeenCalled();
+    expect(deps.ensurePrivateDataKeyDocument).not.toHaveBeenCalled();
   });
 
   it("現行の公開版が空なら旧方式へ切り替えない", async () => {
@@ -32,6 +33,7 @@ describe("端末復元の反映前に公開版を揃える", () => {
     deps.loadConfirmedWorkspace.mockResolvedValue({ state: "empty" });
     await expect(loadTerminalRestoreSnapshot(true, deps)).rejects.toThrow("確定公開版がありません");
     expect(deps.loadPublishedWorkspaceData).not.toHaveBeenCalled();
+    expect(deps.ensurePrivateDataKeyDocument).not.toHaveBeenCalled();
     expect(deps.loadConfirmedPlayers).not.toHaveBeenCalled();
   });
 
@@ -41,4 +43,22 @@ describe("端末復元の反映前に公開版を揃える", () => {
     await expect(loadTerminalRestoreSnapshot(true, deps)).rejects.toThrow("公開版が変更");
     expect(deps.loadPublishedPartsData).toHaveBeenCalledOnce();
   });
+});
+
+it("旧方式だけは先に復号鍵を用意し、そのまま復元に渡す", async () => {
+  const deps = sources();
+  const result = await loadTerminalRestoreSnapshot(false, deps);
+  expect(deps.loadConfirmedWorkspace).not.toHaveBeenCalled();
+  expect(deps.ensurePrivateDataKeyDocument).toHaveBeenCalledOnce();
+  expect(deps.loadPublishedWorkspaceData).toHaveBeenCalledWith(await deps.ensurePrivateDataKeyDocument.mock.results[0].value);
+  expect(result.restoredData["cloudflare-preview-revision"]).toBeUndefined();
+});
+
+it("現行版の取得に失敗したときは鍵の用意と後続処理に進まない", async () => {
+  const deps = sources();
+  deps.loadConfirmedWorkspace.mockRejectedValue(new Error("確定公開版が一致しません"));
+  await expect(loadTerminalRestoreSnapshot(true, deps)).rejects.toThrow("確定公開版が一致しません");
+  expect(deps.ensurePrivateDataKeyDocument).not.toHaveBeenCalled();
+  expect(deps.loadPublishedWorkspaceData).not.toHaveBeenCalled();
+  expect(deps.loadPublishedPartsData).not.toHaveBeenCalled();
 });
