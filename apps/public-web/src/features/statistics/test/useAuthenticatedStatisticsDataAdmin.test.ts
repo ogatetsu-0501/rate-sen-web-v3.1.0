@@ -196,4 +196,47 @@ describe("useAuthenticatedStatisticsData player scope", () => {
       expect(result.current.tournaments).toEqual(nextData);
     },
   );
+
+  it.each(["scope", "key"] as const)(
+    "旧版が %s で待っている間に新版になれば、旧版の大会データ取得を始めない",
+    async (delayed) => {
+      const oldIndex = [{ ...tournament.index, "tournament-id": "asset-old", "asset-path": "/data/tournaments/old.json" }];
+      const nextIndex = [{ ...tournament.index, "tournament-id": "asset-new", "asset-path": "/data/tournaments/new.json" }];
+      const oldPlayers = [player("001", "A")];
+      const nextPlayers = [player("002", "B")];
+      const nextData = [{ ...tournament, index: nextIndex[0] }];
+      const oldRoster = deferred<PlayerRecord[]>();
+      const key = { "active-key-id": "private-v1", keys: { "private-v1": "test-key" } };
+      const oldKey = deferred<typeof key>();
+      mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
+      mocks.loadAllPlayersForAdmin
+        .mockReturnValueOnce(delayed === "scope" ? oldRoster.promise : Promise.resolve(oldPlayers))
+        .mockResolvedValueOnce(nextPlayers);
+      mocks.loadPrivateDataKeys.mockReturnValueOnce(delayed === "key" ? oldKey.promise : Promise.resolve(key));
+      mocks.loadDecryptedTournamentData.mockImplementation(
+        async (input: PublicTournamentIndexEntry[]) => input[0]?.["tournament-id"] === "asset-new"
+          ? nextData
+          : [{ ...tournament, index: oldIndex[0] }],
+      );
+
+      const { result, rerender } = renderHook(
+        ({ index, revision }) => useAuthenticatedStatisticsData(user, index, revision),
+        { initialProps: { index: oldIndex, revision: 1 } },
+      );
+      await waitFor(() => expect(mocks.loadAllPlayersForAdmin).toHaveBeenCalledTimes(1));
+      expect(mocks.loadDecryptedTournamentData).not.toHaveBeenCalled();
+      rerender({ index: nextIndex, revision: 2 });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(result.current.tournaments).toEqual(nextData);
+      expect(result.current.selectedPlayerId).toBe("002");
+
+      await act(async () => {
+        if (delayed === "scope") oldRoster.resolve(oldPlayers);
+        else oldKey.resolve(key);
+      });
+      expect(mocks.loadDecryptedTournamentData).toHaveBeenCalledExactlyOnceWith(nextIndex, key);
+      expect(result.current.tournaments).toEqual(nextData);
+      expect(result.current.loadError).toBe("");
+    },
+  );
 });
