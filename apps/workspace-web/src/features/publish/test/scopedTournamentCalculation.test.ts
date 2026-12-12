@@ -78,6 +78,15 @@ describe("大会計算に渡す原本の検証", () => {
     await expect(simulate({ ...input, ...patch })).rejects.toThrow("統計の差分計画または集計設定が不正です。");
     expect(mocks.recalculate).not.toHaveBeenCalled();
   });
+  it.each([
+    undefined, null, {}, { parts: null }, { parts: { parts: [] } },
+    { parts: { categories: [] } }, { parts: { categories: [], parts: {} } },
+  ])("パーツのカテゴリ・項目一覧が不正ならレート計算も始めない %#", async masters => {
+    await expect(simulate({ ...input, masters })).rejects.toThrow("確定済み計算入力のパーツマスターが不正です。");
+    expect(mocks.recalculate).not.toHaveBeenCalled();
+    expect(mocks.statistics).not.toHaveBeenCalled();
+    expect(mocks.assets).not.toHaveBeenCalled();
+  });
   const savedHistory = {
     version: 1,
     checkpoints: [{ "event-key": "saved-event", players: { demo: { rating: 1500, deviation: 60, volatility: 0.06 } } }],
