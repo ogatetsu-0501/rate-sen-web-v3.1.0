@@ -152,6 +152,10 @@ describe("編集用の大会原本の読み取り", () => {
   const second = original("b");
   it.each([
     ["原本の版不一致", { ...second, tournament: { ...second.tournament, revision: 3 } }],
+    ["空の大会名", { ...second, tournament: { ...second.tournament, "tournament-name": " " } }],
+    ["文字列でない開催日", { ...second, tournament: { ...second.tournament, "held-on": ["2026-09-12"] } }],
+    ["日付形式でない開催日", { ...second, tournament: { ...second.tournament, "held-on": "2026/09/12" } }],
+    ["確定日時の欠損", { ...second, tournament: { ...second.tournament, "finalized-at": undefined } }],
     ["文字列の得点", { ...second, matches: [{ ...second.matches[0], "player-1-score": "3" }] }],
     ["参加者一覧の欠損", { ...second, tournament: { ...second.tournament, "participant-ids": undefined } }],
   ])("%sのときは成功した原本も部分反映しない", async (_label, invalid) => {
