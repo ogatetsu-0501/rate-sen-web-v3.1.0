@@ -1,0 +1,61 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PrivateDataKeyDocument } from "@shared/types";
+import type { ScopedTournamentCalculationInput } from "../types";
+import { calculateScopedTournament } from "../scopedTournamentCalculation";
+
+const mocks = vi.hoisted(() => ({ recalculate: vi.fn(), statistics: vi.fn(), assets: vi.fn() }));
+vi.mock("@workspace/lib/workspaceWorkerClient", () => ({
+  recalculateWorkspaceInWorker: mocks.recalculate,
+  buildBrowserStatisticsInWorker: mocks.statistics,
+  buildPublicationAssetsInWorker: mocks.assets,
+}));
+const player = { "management-id": "demo", "created-at": "2026-01-02T00:00:00Z", "is-rating-participant": false };
+const bundle = { tournament: { "tournament-id": "demo-tournament" }, matches: [
+  { "match-id": "old-match", "player-1-score": 0, "player-2-score": null },
+] };
+const settings = { tournament: 3, month: 4, cumulative: 5 };
+const input = {
+  revision: 8, proposalId: "demo-proposal", tournamentId: "demo-tournament",
+  bundles: [bundle], "calculation-players": [player], masters: { parts: { parts: [] } }, settings,
+  "recalculation-start-index": 0, "recalculated-tournament-ids": ["demo-tournament"],
+  "checkpoint-event-keys": ["event"], "rating-replay-history": { version: 1, checkpoints: [], resets: [] },
+  "rating-prefix": [], "statistics-inputs": [], "statistics-input-mode": "browser-v1",
+};
+const simulate = (value: Record<string, unknown>) =>
+  calculateScopedTournament(value as unknown as ScopedTournamentCalculationInput, {} as PrivateDataKeyDocument);
+
+describe("大会計算に渡す原本の検証", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.recalculate.mockRejectedValue(new Error("計算開始"));
+  });
+  it("旧試合の0点と未入力、非レート選手を変換せずに計算へ渡す", async () => {
+    await expect(simulate(input)).rejects.toThrow("計算開始");
+    expect(mocks.recalculate).toHaveBeenCalledOnce();
+    expect(mocks.recalculate.mock.calls[0][0]).toMatchObject({
+      players: [{ "management-id": "demo", "is-rating-participant": false }],
+      tournaments: [bundle],
+    });
+  });
+  it.each([
+    { "calculation-players": undefined },
+    { "calculation-players": [null] },
+    { "calculation-players": [{ ...player, "management-id": "" }] },
+    { "calculation-players": [{ ...player, "created-at": "未設定" }] },
+    { "calculation-players": [{ ...player, "is-rating-participant": "false" }] },
+  ])("選手データが欠けていたら計算を始めない %#", async patch => {
+    await expect(simulate({ ...input, ...patch })).rejects.toThrow("確定済み計算入力の選手データが不正です。");
+    expect(mocks.recalculate).not.toHaveBeenCalled();
+  });
+  it.each([
+    { bundles: [null] },
+    { bundles: [{ ...bundle, tournament: null }] },
+    { bundles: [{ ...bundle, matches: null }] },
+    { bundles: [{ ...bundle, matches: [null] }] },
+    { "rating-prefix": [null] },
+    { "statistics-inputs": [null] },
+  ])("大会・試合の原本が欠けていたら計算を始めない %#", async patch => {
+    await expect(simulate({ ...input, ...patch })).rejects.toThrow("確定済み計算入力の大会・試合データが不正です。");
+    expect(mocks.recalculate).not.toHaveBeenCalled();
+  });
+});
