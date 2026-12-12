@@ -179,3 +179,38 @@ describe("公開画面の起動時読み込み", () => {
     expect(result.current.publicData.statistics).toEqual(newest);
   });
 });
+
+it.each(["fresh", "statistics", "expires-while-waiting"] as const)(
+  "必要な画面を開いた時点のキャッシュで取得を選ぶ (%s)",
+  async (scenario) => {
+    const timestamp = 1_000;
+    const ttl = 600_000;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(timestamp + 1);
+    vi.stubEnv("VITE_DATA_SITE_BASE_URL", "");
+    vi.stubEnv("VITE_PUBLIC_DATA_CACHE_TTL_MS", String(ttl));
+    save(timestamp, scenario === "statistics" ? cached : { ...cached, statisticsUnavailable: undefined });
+    const fetcher = vi.fn(async (path: string) => Response.json(documents.get(path)));
+    vi.stubGlobal("fetch", fetcher);
+    const page = renderHook(shouldLoad => usePublicPageData(shouldLoad), {
+      initialProps: false,
+      wrapper: StrictMode,
+    });
+    try {
+      expect(fetcher).not.toHaveBeenCalled();
+      if (scenario === "expires-while-waiting") clock.mockReturnValue(timestamp + ttl);
+      await act(async () => { page.rerender(true); });
+
+      const expected = scenario === "fresh" ? []
+        : scenario === "statistics" ? [statisticsPath] : [...documents.keys()].sort();
+      expect(fetcher.mock.calls.map(([path]) => path).sort()).toEqual(expected);
+      expect(page.result.current.publicData.statistics).toEqual(scenario === "fresh" ? cached.statistics : newest);
+      expect(readPublicDataCache()?.["cached-at"]).toBe(scenario === "expires-while-waiting" ? timestamp + ttl : timestamp);
+    } finally {
+      page.unmount();
+      localStorage.clear();
+      clock.mockRestore();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  },
+);

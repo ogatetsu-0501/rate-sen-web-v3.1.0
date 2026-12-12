@@ -48,7 +48,10 @@ function initialPage(): PageKey {
 export default function App() {
   const [currentPage, setCurrentPage] = useState<PageKey>(initialPage);
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
-  const { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics } = usePublicPageData();
+  const isLegalPage = currentPage === "terms" || currentPage === "privacy" || currentPage === "about" || currentPage === "contact";
+  const shouldLoadPublicData = currentPage !== "league-guide" && !isLegalPage;
+  const { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics } =
+    usePublicPageData(shouldLoadPublicData);
   const usesPublishedData = currentPage === "ranking" || currentPage === "tournament-history"
     || currentPage === "news" || currentPage === "statistics";
   const [authUser, setAuthUser] = useState<User | null>(null);
@@ -195,7 +198,7 @@ export default function App() {
         </Suspense>
       );
     }
-    if (currentPage === "terms" || currentPage === "privacy" || currentPage === "about" || currentPage === "contact") {
+    if (isLegalPage) {
       return <LegalView page={currentPage} />;
     }
     return <RankingView ranking={publicData.ranking} playerNames={playerNames} />;

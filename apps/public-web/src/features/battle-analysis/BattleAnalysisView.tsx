@@ -122,7 +122,11 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
       })
       .catch((caughtError: unknown) => {
         if (active) {
-          setBatchLoadError(caughtError instanceof Error ? caughtError.message : "サーバー記録を取得できませんでした。");
+          setBatchLoadError(
+            caughtError instanceof Error && caughtError.message.trim()
+              ? caughtError.message
+              : "サーバー記録を取得できませんでした。",
+          );
         }
       })
       .finally(() => {
@@ -443,7 +447,9 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
         leftBey={draft["left-bey"]} rightBey={draft["right-bey"]} parts={parts}
         targetPointsInput={targetPointsInput} setTargetPointsInput={setTargetPointsInput}
         hasValidTarget={hasValidTarget} ownWinRate={ownWinRate}
-        serverFinishDistribution={serverFinishDistribution} comparisons={comparisons} isLoading={isLoading}
+        serverFinishDistribution={serverFinishDistribution} comparisons={comparisons}
+        serverStatus={isLoading ? "loading" : batchLoadError ? "unavailable" : "ready"}
+        hasServerRecords={batches.length > 0}
       />
 
       <section className="data-panel battle-analysis__three-bey-option">

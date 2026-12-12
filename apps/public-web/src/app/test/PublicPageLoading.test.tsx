@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as notices from "@shared/notices";
@@ -229,3 +230,47 @@ it("最新大会の詳細だけが失敗しても順位を表示し、画面更�
     await act(async () => { recovery.finish(new Response(null, { status: 503 })); });
   }
 });
+
+it.each(["league-guide", "terms", "privacy", "about", "contact"])(
+  "静的ページ #%s では公開JSONを取らず、ランキングへ移動したときだけ読み込む",
+  async (page) => {
+    window.history.replaceState(null, "", "/#" + page);
+    vi.stubGlobal("scrollTo", vi.fn());
+    const response = whenResponse();
+    const fetcher = vi.fn(async (path: string) => {
+      if (path === "/data/players.json") return response.pending;
+      return fixtures[path] ? Response.json(fixtures[path]) : new Response(null, { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetcher);
+
+    const navigate = (hash: string) => act(() => {
+      window.history.replaceState(null, "", "/" + hash);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+
+    render(<StrictMode><App /></StrictMode>);
+    try {
+      await act(async () => {});
+      expect(fetcher).not.toHaveBeenCalled();
+
+      navigate("#ranking");
+      expect(screen.getByRole("status")).toHaveTextContent("公開データを読み込んでいます");
+      expect(screen.queryByText("ランキングデータはまだありません。")).not.toBeInTheDocument();
+      const requested = [...Object.keys(fixtures), "/data/statistics.json"].sort();
+      expect(fetcher.mock.calls.map(([path]) => path).sort()).toEqual(requested);
+
+      navigate("#" + page);
+      navigate("#ranking");
+      expect(screen.getByRole("status")).toHaveTextContent("公開データを読み込んでいます");
+      await act(async () => { response.finish(Response.json(fixtures["/data/players.json"])); });
+      expect(screen.getByText("ランキングデータはまだありません。")).toBeInTheDocument();
+
+      navigate("#" + page);
+      navigate("#ranking");
+      expect(screen.getByText("ランキングデータはまだありません。")).toBeInTheDocument();
+      expect(fetcher.mock.calls.map(([path]) => path).sort()).toEqual(requested);
+    } finally {
+      await act(async () => { response.finish(new Response(null, { status: 503 })); });
+    }
+  },
+);

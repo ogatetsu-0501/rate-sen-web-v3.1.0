@@ -13,18 +13,23 @@ interface BattlePredictionPanelProps {
   ownWinRate: number | null;
   serverFinishDistribution: ReturnType<typeof calculateFinishDistribution>;
   comparisons: ReturnType<typeof compareBattleFeatures>;
-  isLoading: boolean;
+  serverStatus: "loading" | "unavailable" | "ready";
+  hasServerRecords: boolean;
 }
 
 export function BattlePredictionPanel({
   leftBey, rightBey, parts, targetPointsInput, setTargetPointsInput, hasValidTarget, ownWinRate,
-  serverFinishDistribution, comparisons, isLoading,
+  serverFinishDistribution, comparisons, serverStatus, hasServerRecords,
 }: BattlePredictionPanelProps) {
   const serverFinishCount = serverFinishDistribution.reduce((sum, row) => sum + row.count, 0);
+  const showServerCounts = serverStatus === "ready" || hasServerRecords;
+  const serverCountLabel = serverStatus === "ready"
+    ? `サーバー全${serverFinishCount}件`
+    : hasServerRecords ? `取得済みの記録のみ ${serverFinishCount}件` : "サーバー件数未取得";
   return (
-    <section className="data-panel battle-analysis__comparison">
+    <section className="data-panel battle-analysis__comparison" aria-labelledby="battle-prediction-title">
       <div className="battle-analysis__section-head">
-        <h2>Nポイント先取 勝率予測</h2>
+        <h2 id="battle-prediction-title">Nポイント先取 勝率予測</h2>
         <label>先取ポイント
           <input
             type="number"
@@ -41,10 +46,13 @@ export function BattlePredictionPanel({
         <div><small>{SIDE_LABELS.right}の予測勝率</small><strong>{percentage(ownWinRate === null ? null : 100 - ownWinRate)}</strong></div>
       </div>
       <p>各シュートが独立に同じ確率で起こると仮定し、決まり手の得点差を考慮して計算します。標本数が少ない場合は参考値です。</p>
-      <h3>同じカスタム同士のフィニッシュ内訳（サーバー全{serverFinishCount}件）</h3>
-      <BattleFinishDistributionTable rows={serverFinishDistribution} percentLabel="割合" />
+      {serverStatus === "loading" && <p>サーバー記録を取得しています…</p>}
+      {serverStatus === "unavailable" && (
+        <p>サーバー記録を取得できませんでした。「登録データ一覧」から再読み込みできます。</p>
+      )}
+      <h3>同じカスタム同士のフィニッシュ内訳（{serverCountLabel}）</h3>
+      {showServerCounts && <BattleFinishDistributionTable rows={serverFinishDistribution} percentLabel="割合" />}
       <h3>サーバー記録との比較（左ベイ視点）</h3>
-      {isLoading && <p role="status">サーバー記録を取得しています…</p>}
       <div className="table-scroll">
         <table className="ranking-table">
           <thead><tr><th>比較条件（左右とも一致）</th><th>今回</th><th>サーバー</th><th>差</th><th>サーバー件数</th></tr></thead>
@@ -55,7 +63,7 @@ export function BattlePredictionPanel({
                 <td>{percentage(comparison["local-win-rate"])}</td>
                 <td>{percentage(comparison["server-win-rate"])}</td>
                 <td>{signedDifference(comparison["difference-points"])}</td>
-                <td>{comparison["sample-count"]}</td>
+                <td>{showServerCounts ? comparison["sample-count"] : "未取得"}</td>
               </tr>
             ))}
           </tbody>

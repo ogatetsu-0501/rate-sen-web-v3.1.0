@@ -33,16 +33,33 @@ describe("BattleAnalysisView", () => {
   it("登録一覧の通信失敗は未送信の入力欄に出さず、一覧で再試行できる", async () => {
     const user = { uid: "fixture-battle-retry" } as User;
     vi.mocked(loadBattleAnalysisBatches).mockRejectedValueOnce(new Error("合成の取得エラー"));
+    localStorage.setItem("beyrate-battle-analysis-draft-v1:" + user.uid, JSON.stringify({
+      "left-bey": { parts: ["Bl-A", "Ra-A", "Bi-A"] },
+      "right-bey": { parts: ["RaBl-A", "Bi-LR"] },
+      events: [{ side: "left", finish: "spin" }],
+    }));
     render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
     const saved = within(screen.getByRole("region", { name: "登録データ一覧" }));
     const unsent = within(screen.getByRole("region", { name: "未送信の対戦履歴" }));
+    const prediction = within(screen.getByRole("region", { name: "Nポイント先取 勝率予測" }));
+    expect(prediction.getByText("サーバー記録を取得しています…")).toBeInTheDocument();
+    expect(prediction.getByRole("heading", { name: /サーバー件数未取得/ })).toBeInTheDocument();
+    expect(prediction.queryByRole("heading", { name: /サーバー全0件/ })).not.toBeInTheDocument();
+    expect(prediction.getByText("左ベイの予測勝率").parentElement).toHaveTextContent("100.0%");
     expect(saved.getByRole("status")).toHaveTextContent("登録データを読み込んでいます");
     expect(await saved.findByRole("alert")).toHaveTextContent("合成の取得エラー");
     expect(unsent.queryByRole("alert")).not.toBeInTheDocument();
+    expect(prediction.getByText(/登録データ一覧.*から再読み込み/)).toBeInTheDocument();
+    expect(prediction.getAllByRole("cell", { name: "未取得" }).length).toBeGreaterThan(0);
+    expect(prediction.queryByRole("heading", { name: /サーバー全0件/ })).not.toBeInTheDocument();
     expect(saved.queryByText("登録済みの対戦記録はありません。")).not.toBeInTheDocument();
     fireEvent.click(saved.getByRole("button", { name: "登録データを再読み込み" }));
     expect(await saved.findByText("登録済みの対戦記録はありません。")).toBeInTheDocument();
     expect(saved.queryByRole("alert")).not.toBeInTheDocument();
+    expect(prediction.getByRole("heading", { name: /サーバー全0件/ })).toBeInTheDocument();
+    expect(prediction.queryByRole("cell", { name: "未取得" })).not.toBeInTheDocument();
+    expect(prediction.queryByText(/登録データ一覧.*から再読み込み/)).not.toBeInTheDocument();
+    expect(prediction.getByText("左ベイの予測勝率").parentElement).toHaveTextContent("100.0%");
   });
 
   it("記録済みの左右を入れ替えると履歴とフィニッシュ率も反転する", () => {
@@ -234,6 +251,43 @@ describe("BattleAnalysisView", () => {
       expect(saved.getAllByText(/登録日：2026-12-12/)).toHaveLength(1);
       expect(saved.getAllByText(/登録日：2026-12-11/)).toHaveLength(1);
       expect(saved.queryByRole("status")).not.toBeInTheDocument();
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it("一覧取得が失敗しても、送信済みの記録は比較に残して全件とは扱わない", async () => {
+    const user = { uid: "battle-prediction-partial" } as User;
+    const draft = {
+      "left-bey": { parts: ["Bl-A", "Ra-A", "Bi-A"] },
+      "right-bey": { parts: ["RaBl-A", "Bi-LR"] },
+      events: Array.from({ length: 50 }, () => ({ side: "left" as const, finish: "spin" as const })),
+    };
+    const stored = { ...draft, version: 1 as const, "created-at": "2026-12-12T10:00:00Z",
+      "owner-id": user.uid, "batch-id": "partial-confirmed" };
+    localStorage.setItem("beyrate-battle-analysis-draft-v1:" + user.uid, JSON.stringify(draft));
+    let failList!: (error: Error) => void;
+    vi.mocked(loadBattleAnalysisBatches).mockReturnValueOnce(new Promise((_resolve, reject) => { failList = reject; }));
+    vi.mocked(loadBattleAnalysisBatches).mockResolvedValueOnce([stored]);
+    vi.mocked(submitBattleAnalysisBatch).mockResolvedValueOnce(stored);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
+      const prediction = within(screen.getByRole("region", { name: "Nポイント先取 勝率予測" }));
+      const saved = within(screen.getByRole("region", { name: "登録データ一覧" }));
+      fireEvent.click(screen.getByRole("button", { name: "50件をサーバーへ送信" }));
+      expect(await prediction.findByRole("heading", { name: /取得済みの記録のみ 50件/ })).toBeInTheDocument();
+      await act(async () => failList(new Error("")));
+      expect(await saved.findByRole("alert")).toHaveTextContent("サーバー記録を取得できませんでした。");
+      expect(prediction.getByText(/登録データ一覧.*から再読み込み/)).toBeInTheDocument();
+      expect(prediction.getByRole("heading", { name: /取得済みの記録のみ 50件/ })).toBeInTheDocument();
+      expect(prediction.queryByRole("heading", { name: /サーバー全50件/ })).not.toBeInTheDocument();
+      expect(saved.getAllByRole("button", { name: /^対戦カード：/ })).toHaveLength(1);
+
+      fireEvent.click(saved.getByRole("button", { name: "登録データを再読み込み" }));
+      expect(await prediction.findByRole("heading", { name: /サーバー全50件/ })).toBeInTheDocument();
+      expect(saved.getAllByRole("button", { name: /^対戦カード：/ })).toHaveLength(1);
+      expect(prediction.queryByText(/登録データ一覧.*から再読み込み/)).not.toBeInTheDocument();
     } finally {
       confirm.mockRestore();
     }
