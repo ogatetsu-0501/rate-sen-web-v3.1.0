@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { canAddPartToBey } from "@core/beyAssembly";
 import type { BattleAnalysisDraft, BattleAnalysisViewProps, BattleSide, FinishType, BattleAnalysisBatch } from "./types";
 import {
@@ -72,6 +72,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     && parsedTarget <= MAX_TARGET_POINTS;
   const targetPoints = hasValidTarget ? parsedTarget : null;
   const [batches, setBatches] = useState<BattleAnalysisBatch[]>([]);
+  const confirmedDuringLoad = useRef<Map<string, BattleAnalysisBatch> | null>(null);
   const [isLoading, setIsLoading] = useState(!!user);
   const [batchLoadError, setBatchLoadError] = useState("");
   const [batchLoadAttempt, setBatchLoadAttempt] = useState(0);
@@ -99,12 +100,24 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
       return;
     }
     let active = true;
+    const confirmed = new Map<string, BattleAnalysisBatch>();
+    confirmedDuringLoad.current = confirmed;
     setIsLoading(true);
     setBatchLoadError("");
     void loadBattleAnalysisBatches()
       .then((items) => {
         if (active) {
-          setBatches(items);
+          // 読み込み開始後に成功した投稿は、遅れて届いた一覧で消さない。
+          if (!confirmed.size) {
+            setBatches(items);
+            return;
+          }
+          const loadedIds = new Set(items.map(item => item["batch-id"]));
+          const merged = [...items];
+          for (const [id, item] of confirmed) {
+            if (!loadedIds.has(id)) merged.push(item);
+          }
+          setBatches(merged);
         }
       })
       .catch((caughtError: unknown) => {
@@ -114,10 +127,14 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
       })
       .finally(() => {
         if (active) {
+          confirmedDuringLoad.current = null;
           setIsLoading(false);
         }
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+      confirmedDuringLoad.current = null;
+    };
   }, [user?.uid, batchLoadAttempt]);
 
   const categories = useMemo(
@@ -279,6 +296,8 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     };
     try {
       const saved = await submitBattleAnalysisBatch(batch);
+      const savedId = saved["batch-id"];
+      if (savedId) confirmedDuringLoad.current?.set(savedId, saved);
       setBatches((current) => current.filter(item => item["batch-id"] !== saved["batch-id"]).concat(saved));
       setDraft((current) => ({ ...current, events: [] }));
       setMessage(`${batch.events.length}件を送信しました。大会データには反映されません。`);
