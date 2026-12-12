@@ -1,35 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PRELIMINARY_ROUND } from "@shared/constants";
-import type { MatchRecord, PlayerRecord, TournamentRecord } from "@shared/types";
+import type { MatchRecord, TournamentRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
+import { tournamentPlayer } from "../../tournaments/test/fixtures/tournamentPlayer";
 import { MatchEntryView } from "../MatchEntryView";
 
-const players: PlayerRecord[] = [
-  {
-    "management-id": "player-a",
-    "player-name": "アルファ",
-    "is-anonymous": false,
-    "login-id": "",
-    "firebase-uid": "",
-    "is-active": true,
-    "is-rating-participant": true,
-    "is-login-enabled": false,
-    "created-at": "",
-    "updated-at": "",
-  },
-  {
-    "management-id": "player-b",
-    "player-name": "ベータ",
-    "is-anonymous": false,
-    "login-id": "",
-    "firebase-uid": "",
-    "is-active": true,
-    "is-rating-participant": true,
-    "is-login-enabled": false,
-    "created-at": "",
-    "updated-at": "",
-  },
+const players = [
+  tournamentPlayer("player-a", "アルファ"),
+  tournamentPlayer("player-b", "ベータ"),
 ];
 
 function tournamentRecord(): TournamentRecord {
