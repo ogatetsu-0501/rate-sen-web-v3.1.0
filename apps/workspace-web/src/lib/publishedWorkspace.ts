@@ -315,14 +315,17 @@ export async function loadConfirmedStaticWorkspace(
   if (before.status !== "published" || before["published-revision"] !== before.revision) {
     throw new Error("公開状態を照合してください。");
   }
-  const initial = await loadInitialPublishedWorkspaceData(loadKeys);
-  if (initial.state !== "ready" || initial.data["cloudflare-preview-revision"] !== before.revision) {
+  const headers = await readPublishedHeaders();
+  // 一覧の版が違う場合は大会別JSON・復号鍵を読む前に止めます。
+  if (!headers.index || !headers.ratingState || headers.index.version !== 2
+    || before.revision < 1 || headers.index["publish-revision"] !== before.revision) {
     throw new Error("確定公開版が一致しません。");
   }
-  const tournaments = await loadStaticEditableTournaments(baseUrl, token, before.revision, initial.data.tournaments);
+  const data = await reconstructPublishedData(headers.index, headers.ratingState, headers.notices, loadKeys);
+  const tournaments = await loadStaticEditableTournaments(baseUrl, token, before.revision, data.tournaments);
   const after = await loadStaticPublicationStatus(baseUrl, token);
   const isSameRevision = after.status === "published" && after.revision === before.revision
     && after["published-revision"] === before.revision;
   if (!isSameRevision) throw new Error("公開版が変更されました。再読み込みしてください。");
-  return { state: "ready", data: { ...initial.data, tournaments } };
+  return { state: "ready", data: { ...data, tournaments } };
 }
