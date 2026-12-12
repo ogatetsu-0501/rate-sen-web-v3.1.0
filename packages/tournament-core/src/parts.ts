@@ -48,12 +48,14 @@ export function nextPartNameId(
   parts: PartEntry[],
   typeId: string,
 ): string {
-  const largestExistingNumber = parts
-    .filter((part) => part["type-id"] === typeId)
-    .reduce((largest, part) => {
-      const numericId = Number.parseInt(part["part-name-id"], 10);
-      return Number.isNaN(numericId) ? largest : Math.max(largest, numericId);
-    }, 0);
+  let largestExistingNumber = 0;
+  parts.forEach((part) => {
+    if (part["type-id"] !== typeId) return;
+    const numericId = Number.parseInt(part["part-name-id"], 10);
+    if (!Number.isNaN(numericId)) {
+      largestExistingNumber = Math.max(largestExistingNumber, numericId);
+    }
+  });
   const category = categories.find((candidate) => candidate["type-id"] === typeId);
   const nextNumber = Math.max(
     category?.["next-part-number"] ?? largestExistingNumber + 1,
@@ -90,12 +92,8 @@ export function validatePartRegistration(
     throw new Error(`種類ID「${trimmedTypeId}」は「${sameIdCategory.name}」で使用済みです。`);
   }
 
-  const hasExactDuplicate = parts.some((part) => {
-    const category = categories.find((candidate) => candidate["type-id"] === part["type-id"]);
-    return category?.name === trimmedCategoryName
-      && part["type-id"] === trimmedTypeId
-      && part.name === trimmedPartName;
-  });
+  const hasExactDuplicate = !!sameIdCategory
+    && parts.some((part) => part["type-id"] === trimmedTypeId && part.name === trimmedPartName);
   if (hasExactDuplicate) {
     throw new Error("同じ種類・種類ID・パーツ名のパーツがすでに登録されています。");
   }

@@ -83,7 +83,7 @@ async function buildScope(env, catalog, admin, proposal, keys) {
   const originals = new Map(entries.map(entry => [entry.tournament["tournament-id"], {
     id: entry.path, summary: entry, snapshot: { tournament: entry.tournament, matches: [] },
   }]));
-  validateRatingHistory(history, [...originals.values()].map(entry => entry.snapshot));
+  validateRatingHistory(history, Array.from(originals.values(), entry => entry.snapshot));
   const merged = mergeProposal(originals, proposal, admin);
   const range = calculationRange(merged.bundles, history);
   const updateIds = new Set(range["recalculated-tournament-ids"]);
@@ -104,7 +104,7 @@ async function buildScope(env, catalog, admin, proposal, keys) {
   }
   const plan = planStatisticsUpdate({ files: { [STATISTICS]: JSON.stringify(statistics) },
     "statistics-reuse-version": storage["statistics-reuse-version"] },
-    [...originals.values()].map(entry => entry.snapshot.tournament), full.bundles.map(bundle => bundle.tournament), full.tournamentId);
+    Array.from(originals.values(), entry => entry.snapshot.tournament), full.bundles.map(bundle => bundle.tournament), full.tournamentId);
   return {
     ...range, revision: catalog.revision, proposalId: proposal["draft-token"], tournamentId: full.tournamentId,
     bundles: full.bundles, masters, settings: statistics.settings,

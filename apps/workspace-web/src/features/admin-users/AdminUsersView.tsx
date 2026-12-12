@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { WorkspaceRole } from "@shared/types";
 import {
   grantAdminRoleToPlayer,
@@ -8,6 +8,11 @@ import {
 } from "@workspace/lib/firebase/adminUsers";
 import type { AdminUserCreateDraft, AdminUsersViewProps } from "./types";
 
+type AdminUserList =
+  | { status: "loading" }
+  | { status: "ready"; users: AdminUserSummary[] }
+  | { status: "failed"; message: string };
+
 const EMPTY_DRAFT: AdminUserCreateDraft = {
   "player-id": "",
   role: "admin",
@@ -15,29 +20,37 @@ const EMPTY_DRAFT: AdminUserCreateDraft = {
 
 /** スーパー管理者が既存選手へ管理者権限を付与する画面です。 */
 export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
-  const [users, setUsers] = useState<AdminUserSummary[]>([]);
+  const [userList, setUserList] = useState<AdminUserList>({ status: "loading" });
+  const listGeneration = useRef(0);
   const [draft, setDraft] = useState<AdminUserCreateDraft>(EMPTY_DRAFT);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
 
   /** 既存管理者の一覧を読み直し、権限付与済みアカウントを候補から除外します。 */
-  async function refreshUsers(): Promise<void> {
-    setError("");
+  const refreshUsers = useCallback(async (): Promise<void> => {
+    const generation = ++listGeneration.current;
+    setUserList({ status: "loading" });
     try {
-      setUsers(await listAdminUsers());
+      const users = await listAdminUsers();
+      if (generation === listGeneration.current) setUserList({ status: "ready", users });
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "管理者一覧を取得できませんでした。");
+      if (generation === listGeneration.current) setUserList({
+        status: "failed",
+        message: caughtError instanceof Error ? caughtError.message : "管理者一覧を取得できませんでした。",
+      });
     }
-  }
+  }, []);
 
   useEffect(() => {
     void refreshUsers();
-  }, []);
+    return () => { listGeneration.current += 1; };
+  }, [refreshUsers]);
 
   /** 共有ログインIDはUIDが同一なので、管理者候補も1アカウントにつき1件表示します。 */
   const eligiblePlayers = useMemo(() => {
-    const assignedUids = new Set(users.map((user) => user.uid));
+    if (userList.status !== "ready") return [];
+    const assignedUids = new Set(userList.users.map((user) => user.uid));
     const seenUids = new Set<string>();
     return players.filter((player) => {
       const uid = player["firebase-uid"];
@@ -51,13 +64,29 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
       }
       return isEligible;
     });
-  }, [players, users]);
+  }, [players, userList]);
+
+  // 一覧表示用の紐付けだけを、元の選手順を保って一度まとめます。
+  const playersByUid = useMemo(() => {
+    const byUid = new Map<string, typeof players>();
+    for (const player of players) {
+      const uid = player["firebase-uid"];
+      const linked = byUid.get(uid);
+      if (linked) {
+        linked.push(player);
+      } else {
+        byUid.set(uid, [player]);
+      }
+    }
+    return byUid;
+  }, [players]);
 
   const selectedPlayer = eligiblePlayers.find((player) => player["management-id"] === draft["player-id"]);
 
   /** 認証アカウントを新規作成せず、選手に紐づくFirebase UIDへ権限を付与します。 */
   async function handleCreate(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (isBusy || userList.status !== "ready") return;
     if (!selectedPlayer) {
       setError("ログインアカウント発行済みの選手を選択してください。");
       return;
@@ -84,6 +113,7 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
     role: WorkspaceRole,
     enabled: boolean,
   ): Promise<void> {
+    if (isBusy || userList.status !== "ready") return;
     if (user.uid === currentUid) {
       setError("ログイン中のスーパー管理者自身の権限は変更できません。");
       return;
@@ -112,9 +142,17 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
       </header>
       <div className="split-layout">
         <div className="list-panel">
-          {users.length ? users.map((user) => {
+          {userList.status === "loading" && <p role="status">管理者一覧を読み込み中…</p>}
+          {userList.status === "failed" && (
+            <>
+              <p className="form-error" role="alert">{userList.message}</p>
+              <button type="button" className="secondary-action" disabled={isBusy}
+                onClick={() => void refreshUsers()}>管理者一覧を再読み込み</button>
+            </>
+          )}
+          {userList.status === "ready" && (userList.users.length ? userList.users.map((user) => {
             const isSelf = user.uid === currentUid;
-            const linkedPlayers = players.filter((player) => player["firebase-uid"] === user.uid);
+            const linkedPlayers = playersByUid.get(user.uid) ?? [];
             const linkedNames = linkedPlayers.map((player) => player["player-name"]).join("・");
             const displayName = linkedNames || user["login-id"] || user.uid;
             return (
@@ -154,7 +192,7 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
                 )}
               </article>
             );
-          }) : <p className="empty-message">管理者アカウントがありません。</p>}
+          }) : <p className="empty-message">管理者アカウントがありません。</p>)}
         </div>
         <form className="editor-card" onSubmit={(event) => void handleCreate(event)}>
           <h3>選手に管理者権限を付与</h3>
@@ -168,7 +206,7 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
               <select
                 aria-label="管理者権限を付与する選手"
                 value={draft["player-id"]}
-                disabled={isBusy}
+                disabled={isBusy || userList.status !== "ready"}
                 onChange={(event) => setDraft((current) => ({ ...current, "player-id": event.target.value }))}
               >
                 <option value="">選手を選択してください</option>
@@ -184,7 +222,7 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
               <select
                 aria-label="付与する権限"
                 value={draft.role}
-                disabled={isBusy}
+                disabled={isBusy || userList.status !== "ready"}
                 onChange={(event) => setDraft((current) => ({ ...current, role: event.target.value as WorkspaceRole }))}
               >
                 <option value="admin">管理者</option>
@@ -198,12 +236,12 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
               {" / "}このIDを共有する選手全員に同じ管理者権限が適用されます。
             </p>
           )}
-          {!eligiblePlayers.length && (
+          {userList.status === "ready" && !eligiblePlayers.length && (
             <p className="field-note">
               追加可能な選手がいません。選手画面でログインIDを発行し、本人の初回パスワード設定を完了してください。
             </p>
           )}
-          <button type="submit" className="primary-action" disabled={isBusy || !selectedPlayer}>
+          <button type="submit" className="primary-action" disabled={isBusy || userList.status !== "ready" || !selectedPlayer}>
             選手に管理者権限を付与
           </button>
           {!!error && <p className="form-error" role="alert">{error}</p>}

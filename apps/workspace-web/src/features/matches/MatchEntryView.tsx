@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   PRELIMINARY_GROUPS,
   PRELIMINARY_ROUND,
@@ -11,20 +11,12 @@ import type {
   PreliminaryGroupName,
   TournamentRecord,
 } from "@shared/types";
-import {
-  buildConfirmedPreliminaryRankings,
-  calculateGroupStandings,
-  derivePlacements,
-  nextPendingResultMatch,
-  sortMatchesForResultEntry,
-  tournamentFormatOf,
-  tournamentHasPreliminary,
-  unresolvedJankenGroups,
-  validateCompletedMatch,
-  validatePreliminaryResultsComplete,
-} from "@core/index";
+import { buildConfirmedPreliminaryRankings, calculateGroupStandings, unresolvedJankenGroups, validatePreliminaryResultsComplete } from "@core/standings";
+import { derivePlacements, tournamentFormatOf, tournamentHasPreliminary } from "@core/bracket";
+import { nextPendingInResultOrder, sortMatchesForResultEntry } from "@core/schedule/resultEntry";
+import { validateCompletedMatch } from "@core/validation";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
-import { preliminaryLeagueDisplayName } from "@workspace/features/tournaments/preliminaryDisplay";
+import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 
 interface MatchEntryViewProps {
   players: PlayerRecord[];
@@ -54,7 +46,12 @@ function shortPlayerName(
 }
 
 /** 1試合ずつ大きく表示し、予選順位確定から大会確定まで操作します。 */
-export function MatchEntryView({
+export function MatchEntryView(props: MatchEntryViewProps) {
+  // 大会が変われば、保存中の結果に紐づく選択やエラーを次の大会へ引き継ぎません。
+  return <TournamentMatchEntry key={props.selectedTournamentId} {...props} />;
+}
+
+function TournamentMatchEntry({
   players,
   tournaments,
   selectedTournamentId,
@@ -79,6 +76,11 @@ export function MatchEntryView({
   const [error, setError] = useState("");
   const [jankenDrafts, setJankenDrafts] = useState<Partial<Record<PreliminaryGroupName, string[]>>>({});
   const [isJankenOpen, setIsJankenOpen] = useState(false);
+  const entryTitleRef = useRef<HTMLHeadingElement>(null);
+  const jankenTitleRef = useRef<HTMLHeadingElement>(null);
+  const jankenTriggerRef = useRef<HTMLButtonElement>(null);
+  const jankenFinalizedRef = useRef(false);
+  const movedJankenButtonRef = useRef<HTMLButtonElement | null>(null);
   const [advanceAfterMatchId, setAdvanceAfterMatchId] = useState("");
   const [shouldSelectFirstPending, setShouldSelectFirstPending] = useState(false);
 
@@ -114,11 +116,7 @@ export function MatchEntryView({
       const savedMatch = inputOrderedMatches[savedMatchIndex] ?? null;
       const isSavedResultReflected = savedMatch?.status === "completed";
       if (isSavedResultReflected) {
-        const nextPendingMatch = nextPendingResultMatch(
-          bundle.tournament,
-          bundle.matches,
-          advanceAfterMatchId,
-        );
+        const nextPendingMatch = nextPendingInResultOrder(inputOrderedMatches, savedMatchIndex);
         if (nextPendingMatch) {
           setCurrentMatchId(nextPendingMatch["match-id"]);
         }
@@ -192,6 +190,7 @@ export function MatchEntryView({
       validatePreliminaryResultsComplete(bundle.tournament, bundle.matches);
       const unresolved = unresolvedJankenGroups(bundle.tournament, bundle.matches);
       if (Object.keys(unresolved).length) {
+        jankenFinalizedRef.current = false;
         setJankenDrafts(unresolved);
         setIsJankenOpen(true);
         return;
@@ -228,6 +227,7 @@ export function MatchEntryView({
         revision: tournamentWithJanken.revision + 1,
       };
       await onFinalizePreliminary(finalizedTournament, bundle.matches);
+      if (isJankenOpen) jankenFinalizedRef.current = true;
       setShouldSelectFirstPending(true);
       setIsJankenOpen(false);
       setJankenDrafts({});
@@ -237,10 +237,56 @@ export function MatchEntryView({
     }
   }
 
+  useLayoutEffect(() => {
+    if (!isJankenOpen) return;
+
+    const trigger = jankenTriggerRef.current;
+    const entryTitle = entryTitleRef.current;
+    jankenTitleRef.current?.focus();
+    return () => {
+      if (!jankenFinalizedRef.current && trigger?.isConnected && !trigger.disabled) {
+        trigger.focus();
+      } else if (entryTitle?.isConnected) {
+        entryTitle.focus();
+      }
+    };
+  }, [isJankenOpen]);
+
+  useLayoutEffect(() => {
+    const movedButton = movedJankenButtonRef.current;
+    movedJankenButtonRef.current = null;
+    if (!movedButton?.isConnected) return;
+
+    const nextButton = movedButton.disabled
+      ? movedButton.parentElement?.querySelector<HTMLButtonElement>("button:enabled")
+      : movedButton;
+    nextButton?.focus();
+  }, [jankenDrafts]);
+
+  function handleJankenKeys(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setIsJankenOpen(false);
+      return;
+    }
+    if (event.key !== "Tab") return;
+
+    // 操作できない並べ替えボタンは、移動先に含めない。
+    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"));
+    const current = buttons.findIndex(button => button === document.activeElement);
+    const next = event.shiftKey
+      ? buttons[(current <= 0 ? buttons.length : current) - 1]
+      : buttons[(current + 1) % buttons.length];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  }
+
   function moveJankenPlayer(
     groupName: PreliminaryGroupName,
     playerIndex: number,
     direction: -1 | 1,
+    control: HTMLButtonElement,
   ) {
     const values = [...(jankenDrafts[groupName] ?? [])];
     const targetIndex = playerIndex + direction;
@@ -248,6 +294,7 @@ export function MatchEntryView({
     if (isOutside) {
       return;
     }
+    if (document.activeElement === control) movedJankenButtonRef.current = control;
     const currentValue = values[playerIndex];
     values[playerIndex] = values[targetIndex];
     values[targetIndex] = currentValue;
@@ -278,13 +325,17 @@ export function MatchEntryView({
   const tournamentFormat = tournamentFormatOf(bundle.tournament);
   const hasPreliminary = tournamentHasPreliminary(bundle.tournament);
 
-  const preliminaryMatches = inputOrderedMatches.filter((match) => {
-    return match["round-name"] === PRELIMINARY_ROUND;
-  });
-  const completedPreliminaryCount = preliminaryMatches.filter((match) => {
-    return match.status === "completed";
-  }).length;
-  const completedCount = inputOrderedMatches.filter((match) => match.status === "completed").length;
+  let preliminaryCount = 0;
+  let completedPreliminaryCount = 0;
+  let completedCount = 0;
+  for (const match of inputOrderedMatches) {
+    const isCompleted = match.status === "completed";
+    if (isCompleted) completedCount += 1;
+    if (match["round-name"] === PRELIMINARY_ROUND) {
+      preliminaryCount += 1;
+      if (isCompleted) completedPreliminaryCount += 1;
+    }
+  }
   const placements = derivePlacements(bundle.tournament, inputOrderedMatches);
   const expectedPlacementCount = Math.min(4, bundle.tournament["participant-ids"].length);
   const canFinalizeTournament = placements.length === expectedPlacementCount
@@ -298,7 +349,7 @@ export function MatchEntryView({
       <header className="section-heading">
         <div>
           <p className="section-kicker">RESULTS</p>
-          <h2 id="matches-title">結果入力</h2>
+          <h2 id="matches-title" ref={entryTitleRef} tabIndex={-1}>結果入力</h2>
         </div>
         <span className="status-chip">
           {completedCount}/{inputOrderedMatches.length}入力済み
@@ -411,7 +462,7 @@ export function MatchEntryView({
               <input type="checkbox" checked={isForfeit} disabled={!isEditable} onChange={(event) => setIsForfeit(event.target.checked)} />
               <span>不戦試合（予選順位には含め、レート計算から除外）</span>
             </label>
-            {!!error && <p className="form-error" role="alert">{error}</p>}
+            {!isJankenOpen && !!error && <p className="form-error" role="alert">{error}</p>}
             <button className="primary-action" type="button" disabled={isBusy || !isEditable} onClick={() => void handleSaveMatch()}>
               {isBusy ? "保存中…" : "結果を保存して次へ"}
             </button>
@@ -425,10 +476,10 @@ export function MatchEntryView({
         <div className="workflow-panel">
           <div>
             <strong>{tournamentFormat === "league-only" ? "総当たり" : "予選"}</strong>
-            <span>{completedPreliminaryCount}/{preliminaryMatches.length}試合</span>
+            <span>{completedPreliminaryCount}/{preliminaryCount}試合</span>
           </div>
           {!bundle.tournament["preliminary-finalized-at"] ? (
-            <button className="secondary-action" type="button" disabled={isBusy || !isEditable} onClick={openPreliminaryFinalization}>
+            <button className="secondary-action" type="button" disabled={isBusy || !isEditable} ref={jankenTriggerRef} onClick={openPreliminaryFinalization}>
               {tournamentFormat === "league-only" ? "総当たり順位を確認・確定" : "予選順位を確認・確定"}
             </button>
           ) : (
@@ -480,9 +531,9 @@ export function MatchEntryView({
       )}
 
       {isJankenOpen && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="janken-title">
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="janken-title" onKeyDown={handleJankenKeys}>
           <div className="modal-card">
-            <h2 id="janken-title">じゃんけん後の順</h2>
+            <h2 id="janken-title" ref={jankenTitleRef} tabIndex={-1}>じゃんけん後の順</h2>
             <p>同率になった選手を、紙で決めた上位順へ並べてください。</p>
             {PRELIMINARY_GROUPS.map((groupName) => {
               const playerIds = jankenDrafts[groupName] ?? [];
@@ -496,13 +547,18 @@ export function MatchEntryView({
                     <div className="janken-row" key={playerId}>
                       <span>{index + 1}</span>
                       <strong>{playerName(playersById, playerId)}</strong>
-                      <button type="button" disabled={!index} onClick={() => moveJankenPlayer(groupName, index, -1)}>↑</button>
-                      <button type="button" disabled={index === playerIds.length - 1} onClick={() => moveJankenPlayer(groupName, index, 1)}>↓</button>
+                      <button type="button" disabled={!index}
+                        aria-label={`${playerName(playersById, playerId)}を上へ`}
+                        onClick={(event) => moveJankenPlayer(groupName, index, -1, event.currentTarget)}>↑</button>
+                      <button type="button" disabled={index === playerIds.length - 1}
+                        aria-label={`${playerName(playersById, playerId)}を下へ`}
+                        onClick={(event) => moveJankenPlayer(groupName, index, 1, event.currentTarget)}>↓</button>
                     </div>
                   ))}
                 </div>
               );
             })}
+            {!!error && <p className="form-error" role="alert">{error}</p>}
             <div className="modal-actions">
               <button className="secondary-action" type="button" onClick={() => setIsJankenOpen(false)}>戻る</button>
               <button className="primary-action" type="button" disabled={isBusy || !isEditable} onClick={() => void finalizePreliminary(bundle.tournament)}>この順で確定</button>

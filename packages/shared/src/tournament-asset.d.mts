@@ -1,4 +1,4 @@
-import type { MatchRecord, MatchRatingBasis, PrivateDataKeyDocument, PublicTournamentAssetV2, PublicTournamentIndexEntry, TournamentRecord } from "./types";
+import type { MatchRecord, MatchRatingBasis, PrivateDataKeyDocument, PublicTournamentAssetV2, StaticPublicTournamentAssetV2, StaticPublicTournamentIndexEntry, TournamentRecord } from "./types";
 
 /** 公開大会JSONを作るために必要な項目だけを受け取ります。 */
 export interface TournamentAssetInput {
@@ -12,5 +12,6 @@ export interface TournamentAssetResult {
   data: PublicTournamentAssetV2;
 }
 export function buildTournamentAsset(snapshot: TournamentAssetInput, keyDocument: PrivateDataKeyDocument): Promise<TournamentAssetResult>;
-export function buildStaticTournamentAsset(snapshot: TournamentAssetInput, keyDocument: PrivateDataKeyDocument): Promise<TournamentAssetResult>;
-export function buildTournamentIndexEntry(tournament: TournamentRecord, path: string): PublicTournamentIndexEntry;
+export function buildStaticTournamentAsset(snapshot: TournamentAssetInput, keyDocument: PrivateDataKeyDocument):
+  Promise<{ path: string; data: StaticPublicTournamentAssetV2 }>;
+export function buildTournamentIndexEntry(tournament: TournamentRecord, path: string): StaticPublicTournamentIndexEntry;

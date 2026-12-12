@@ -1,3 +1,4 @@
+import { personalDeltaClass } from "@public/lib/personalDeltaDisplay";
 import { useMemo, useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
 import type { BeyDefinition } from "@shared/types";
@@ -11,6 +12,7 @@ import {
   buildOwnPartUsage,
   buildPersonalMatchRows,
   buildPersonalRatingHistory,
+  summarizePersonalMatchRecord,
 } from "./personalStats";
 import { setInitialPasswordForLoginId } from "./initialPassword";
 import { isParallelStaticPreview } from "@shared/staticPreview";
@@ -315,7 +317,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
         <button className="secondary-button" type="button" onClick={() => void signOutCurrentUser()}>ログアウト</button>
       </header>
 
-      {isLoading && <div className="data-panel loading-state">月別戦績データを読み込んでいます…</div>}
+      {isLoading && <div className="data-panel loading-state" role="status">月別戦績データを読み込んでいます…</div>}
       {!!loadError && <p className="form-error" role="alert">{loadError}</p>}
 
       {personalData && !isLoading && (
@@ -334,7 +336,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
                       <th scope="row">{row.tournamentName}</th>
                       <td>{row.placement ? `${row.placement}位` : "—"}</td>
                       <td className="rating-number">{row.rating}</td>
-                      <td className={row.ratingChange > 0 ? "personal-value--up" : row.ratingChange < 0 ? "personal-value--down" : ""}>
+                      <td className={personalDeltaClass(row.ratingChange)}>
                         {ratingChangeText(row.ratingChange)}
                       </td>
                     </tr>
@@ -351,10 +353,10 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
               <div className="data-panel empty-state"><p>戦績はまだありません。</p></div>
             ) : (
               <div className="personal-tournament-list">
-                {[...rowsByTournament.entries()].map(([tournamentId, rows]) => {
+                {Array.from(rowsByTournament, ([tournamentId, rows]) => {
                   const tournament = tournamentById.get(tournamentId);
                   const ownBeys = tournament?.privateData["bey-entries"][personalData.playerId] ?? [];
-                  const wins = rows.filter((row) => row.isWin).length;
+                  const { matches, wins, losses } = summarizePersonalMatchRecord(rows);
                   const placementIndex = tournament?.publicData["placement-player-ids"].indexOf(personalData.playerId) ?? -1;
                   const placement = placementIndex >= 0 ? placementIndex + 1 : null;
 
@@ -363,7 +365,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
                       <header className="personal-tournament-header">
                         <p>{tournament ? formatHeldOn(tournament.index["held-on"]) : ""}</p>
                         <h2>{tournament?.index["tournament-name"] ?? tournamentId}</h2>
-                        <span>{rows.length}試合 / {wins}勝{rows.length - wins}敗{placement ? ` / ${placement}位` : ""}</span>
+                        <span>{matches}試合 / {wins}勝{losses}敗{placement ? ` / ${placement}位` : ""}</span>
                       </header>
                       <div className="registered-beys">
                         <strong>自分の登録ベイ</strong>
@@ -383,8 +385,8 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
                                 <td>{row.ownScore} - {row.opponentScore}</td>
                                 <td><span className={row.isWin ? "result-badge result-badge--win" : "result-badge result-badge--loss"}>{row.isWin ? "勝ち" : "負け"}</span></td>
                                 <td className="personal-match-rating-change">
-                                  <span className={row.ownRatingChange !== null && row.ownRatingChange > 0 ? "personal-value--up" : row.ownRatingChange !== null && row.ownRatingChange < 0 ? "personal-value--down" : ""}><small>自分</small><b>{ratingChangeText(row.ownRatingChange)}</b></span>
-                                  <span className={row.opponentRatingChange !== null && row.opponentRatingChange > 0 ? "personal-value--up" : row.opponentRatingChange !== null && row.opponentRatingChange < 0 ? "personal-value--down" : ""}><small>相手</small><b>{ratingChangeText(row.opponentRatingChange)}</b></span>
+                                  <span className={personalDeltaClass(row.ownRatingChange)}><small>自分</small><b>{ratingChangeText(row.ownRatingChange)}</b></span>
+                                  <span className={personalDeltaClass(row.opponentRatingChange)}><small>相手</small><b>{ratingChangeText(row.opponentRatingChange)}</b></span>
                                 </td>
                                 <td>{opponentBeys.length
                                   ? opponentBeys.map((bey, index) => <span className="bey-line" key={index}>#{index + 1} {beyText(bey, partNames)}</span>)

@@ -1,0 +1,188 @@
+@media print {
+  /* 通常のA4横印刷では参加者名簿を混ぜません。 */
+  .participant-roster-sheets {
+    display: none !important;
+  }
+
+  /* 名簿印刷時は、帳票出力画面の名簿だけをA4縦へ出します。 */
+  body.print-participant-roster .workspace-section > * {
+    display: none !important;
+  }
+
+  body.print-participant-roster .workspace-section > .participant-roster-sheets {
+    display: block !important;
+  }
+
+  body.print-participant-roster .participant-roster-sheets {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.print-participant-roster .participant-roster-sheet {
+    box-sizing: border-box;
+    width: 198mm;
+    height: 285mm;
+    margin: 0;
+    padding: 4mm;
+    overflow: hidden;
+    border: 0;
+    border-radius: 0;
+    background: #fff;
+    color: #000;
+    break-inside: avoid-page;
+    page-break-inside: avoid;
+  }
+
+  body.print-participant-roster .participant-roster-sheet + .participant-roster-sheet {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  body.print-participant-roster .participant-roster-sheet__header {
+    box-sizing: border-box;
+    min-height: 22mm;
+    height: 22mm;
+    padding: 0 0 2mm;
+  }
+
+  body.print-participant-roster .participant-roster-sheet__kicker {
+    margin-bottom: 1mm;
+    font-size: 8pt;
+  }
+
+  body.print-participant-roster .participant-roster-sheet__header h3 {
+    font-size: 13pt;
+  }
+
+  body.print-participant-roster .participant-roster-sheet__header > div:first-child > span,
+  body.print-participant-roster .participant-roster-sheet__page-info span {
+    font-size: 8pt;
+  }
+
+  body.print-participant-roster .participant-roster-sheet__page-info strong {
+    font-size: 10pt;
+  }
+
+  body.print-participant-roster .participant-roster-table {
+    height: auto;
+    max-height: 250mm;
+  }
+
+  body.print-participant-roster .participant-roster-table th,
+  body.print-participant-roster .participant-roster-table td {
+    border: 0.3mm solid #000;
+    color: #000;
+    padding: 0.8mm 1mm;
+  }
+
+  body.print-participant-roster .participant-roster-table th {
+    height: 10mm;
+    background: #fff;
+    font-size: 7.2pt;
+  }
+
+  body.print-participant-roster .participant-roster-table td {
+    font-size: 8pt;
+  }
+
+  body.print-participant-roster .participant-roster-table__checkbox {
+    width: 4.2mm;
+    height: 4.2mm;
+    border: 0.35mm solid #000;
+  }
+
+  body.print-participant-roster .participant-roster-table__blader-id {
+    padding: 0.7mm !important;
+  }
+
+  body.print-participant-roster .participant-roster-table__id-write-space {
+    width: 100%;
+    min-width: 48mm;
+    min-height: 4.8mm;
+    border-bottom: 0.25mm solid #777;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   v5.5.8: A4横帳票の安全余白と1ページ収まり
+   Chrome系の印刷ダイアログが持つ余白と帳票の固定205mm高が重なると、
+   最下段だけ次ページへ送られるため、四辺に安全余白を確保して高さを抑えます。
+   -------------------------------------------------------------------------- */
+@page {
+  size: A4 landscape;
+  margin: 6mm;
+}
+
+@media print {
+  .league-sheet {
+    box-sizing: border-box;
+    width: calc(100% - 4mm);
+    height: 186mm;
+    max-height: 186mm;
+    grid-template-rows: 12mm minmax(0, 1fr);
+    margin: 0 auto;
+    padding: 4mm;
+    overflow: hidden;
+  }
+
+  .league-sheet__header {
+    padding-bottom: 1.5mm;
+  }
+
+  .league-sheet__body,
+  .league-sheet__table-wrap,
+  .league-sheet__schedule {
+    min-height: 0;
+    max-height: 100%;
+  }
+
+  .league-sheet__table-wrap {
+    height: 100%;
+  }
+
+  .league-sheet__table {
+    height: 100%;
+  }
+
+  /* 対戦数が増えても右欄自身の高さでページを押し広げないようにします。 */
+  .league-sheet__schedule {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .league-sheet__schedule-heading {
+    flex: 0 0 auto;
+  }
+
+  .league-sheet__schedule ol {
+    min-height: 0;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+  }
+
+  .league-sheet__schedule li {
+    min-height: 0;
+    flex: 1 1 0;
+    font-size: 6.2pt;
+    line-height: 1;
+  }
+}
+
+
+
+@media print {
+  body.print-participant-roster .participant-roster-sheet[data-row-count] {
+    break-after: avoid-page;
+    page-break-after: avoid;
+  }
+
+  body.print-participant-roster .participant-roster-sheet[data-row-count="30"] .participant-roster-table td,
+  body.print-participant-roster .participant-roster-sheet[data-row-count="31"] .participant-roster-table td,
+  body.print-participant-roster .participant-roster-sheet[data-row-count="32"] .participant-roster-table td,
+  body.print-participant-roster .participant-roster-sheet[data-row-count="33"] .participant-roster-table td,
+  body.print-participant-roster .participant-roster-sheet[data-row-count="34"] .participant-roster-table td,
+  body.print-participant-roster .participant-roster-sheet[data-row-count="35"] .participant-roster-table td {
+    font-size: 7pt;
+  }
+}

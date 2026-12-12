@@ -1,0 +1,449 @@
+:root {
+  --workspace-canvas: #0c0e12;
+  font-family: Inter, "Noto Sans JP", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #eef2f7;
+  background: var(--workspace-canvas);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--workspace-canvas); }
+button, input, select { font: inherit; }
+button { touch-action: manipulation; }
+
+.not-found-shell,
+.gate-shell,
+.workspace-loading {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--workspace-canvas);
+}
+
+.not-found-shell { align-content: center; text-align: center; color: #9ca6b5; }
+.not-found-shell h1 { margin: 0; color: #fff; font-size: 4rem; }
+
+.gate-card {
+  width: min(100%, 380px);
+  display: grid;
+  gap: 18px;
+  padding: 28px;
+  border: 1px solid #2a303b;
+  border-radius: 18px;
+  background: #14171d;
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.45);
+}
+.gate-card h1 { margin: 0 0 4px; font-size: 1.3rem; }
+.gate-card label,
+.editor-card label,
+.wide-select { display: grid; gap: 7px; color: #bdc6d4; font-size: 0.88rem; }
+/* 汎用ラベルの段組みは通常の入力欄用。チェック欄は横並びにする。 */
+label:is(.check-field, .participant-option, .tournament-setting-option) { display: flex; }
+.gate-card input,
+.editor-card input,
+.editor-card select,
+.wide-select select {
+  width: 100%;
+  border: 1px solid #394150;
+  border-radius: 10px;
+  background: #0f1217;
+  color: #fff;
+  padding: 12px;
+}
+.gate-card button,
+.primary-action {
+  min-height: 46px;
+  border: 0;
+  border-radius: 10px;
+  background: #f2c94c;
+  color: #131313;
+  font-weight: 800;
+  padding: 0 18px;
+  cursor: pointer;
+}
+.gate-card button:disabled,
+.primary-action:disabled,
+.secondary-action:disabled { opacity: 0.5; cursor: wait; }
+.gate-error,
+.form-error,
+.workspace-error { color: #ff9a9a; }
+
+.workspace-shell { min-height: 100vh; display: flex; flex-direction: column; }
+.workspace-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 18px;
+  border-bottom: 1px solid #272d37;
+  background: rgba(12, 14, 18, 0.94);
+  backdrop-filter: blur(12px);
+}
+.workspace-header > div { display: flex; align-items: center; gap: 10px; }
+.workspace-mark {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f2c94c;
+  color: #111;
+  font-weight: 900;
+}
+.header-actions button {
+  border: 1px solid #3a4250;
+  border-radius: 8px;
+  background: #171b22;
+  color: #dfe5ee;
+  padding: 8px 11px;
+  cursor: pointer;
+}
+
+.workspace-nav {
+  position: sticky;
+  top: 60px;
+  z-index: 19;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-bottom: 1px solid #272d37;
+  background: #11141a;
+}
+.workspace-nav button {
+  min-height: 48px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: #9da7b6;
+  font-weight: 700;
+  cursor: pointer;
+}
+.workspace-nav button.active { color: #fff; border-bottom-color: #f2c94c; }
+.workspace-main { width: min(100%, 1280px); margin: 0 auto; padding: 22px; flex: 1; }
+.workspace-footer { display: flex; justify-content: space-between; padding: 14px 22px; color: #657082; font-size: 0.75rem; }
+.workspace-status,
+.workspace-error {
+  margin: 0 0 14px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: #171c24;
+}
+.workspace-status { color: #a9efbf; }
+
+.workspace-section { display: grid; gap: 18px; }
+.section-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; }
+.section-heading h2 { margin: 3px 0 0; font-size: clamp(1.6rem, 4vw, 2.2rem); }
+.section-kicker { margin: 0; color: #f2c94c; font-size: 0.72rem; font-weight: 900; letter-spacing: 0.15em; }
+.status-chip,
+.complete-label {
+  border: 1px solid #394150;
+  border-radius: 999px;
+  padding: 7px 11px;
+  color: #c9d1dc;
+  font-size: 0.78rem;
+}
+
+.split-layout { display: grid; grid-template-columns: minmax(260px, 0.9fr) minmax(360px, 1.4fr); gap: 18px; align-items: start; }
+.list-panel,
+.editor-card,
+.score-card,
+.workflow-panel,
+.publish-panel,
+.standings-card {
+  border: 1px solid #282f3a;
+  border-radius: 16px;
+  background: #14181f;
+}
+.list-panel { display: grid; gap: 8px; padding: 10px; max-height: 68vh; overflow: auto; }
+.editor-card { display: grid; gap: 16px; padding: 18px; }
+.editor-card h3 { margin: 0; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.check-field { align-items: center; gap: 10px; color: #c6cfda; }
+.check-field input { width: 18px; height: 18px; }
+.secondary-action {
+  min-height: 42px;
+  border: 1px solid #465062;
+  border-radius: 10px;
+  background: #1a1f27;
+  color: #fff;
+  padding: 0 15px;
+  cursor: pointer;
+}
+.record-button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: #10141a;
+  color: #e9edf4;
+  padding: 12px;
+  cursor: pointer;
+}
+.record-button span { grid-row: 1 / 3; align-self: center; color: #f2c94c; font-family: ui-monospace, monospace; }
+.record-button strong { overflow: hidden; text-overflow: ellipsis; }
+.record-button small { color: #8994a4; }
+.record-button--selected { border-color: #f2c94c; background: #1e1c13; }
+.empty-message { color: #8994a4; }
+.tournament-record { position: relative; }
+.tournament-record .record-button { padding-right: 58px; }
+.danger-link { position: absolute; right: 10px; top: 12px; border: 0; background: transparent; color: #ff8f8f; cursor: pointer; }
+
+.participant-fieldset { border: 1px solid #303744; border-radius: 12px; padding: 12px; }
+.participant-fieldset legend { padding: 0 6px; color: #cbd3df; }
+.participant-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 330px; overflow: auto; }
+.participant-option { align-items: center; gap: 8px; padding: 9px; border-radius: 8px; background: #10141a; }
+.participant-option input { width: 18px; height: 18px; }
+
+.tournament-setting-option {
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  padding: 9px 11px;
+  border: 1px solid #303744;
+  border-radius: 9px;
+  background: #10141a;
+  color: #e9edf4;
+  font-weight: 800;
+}
+
+.tournament-setting-option input {
+  width: 18px;
+  height: 18px;
+}
+
+.wide-select { max-width: 680px; }
+.result-layout { display: grid; grid-template-columns: minmax(180px, 0.65fr) minmax(360px, 1.35fr); gap: 18px; align-items: start; }
+.match-list-panel { display: grid; gap: 6px; max-height: 68vh; overflow: auto; }
+.match-row {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #282f3a;
+  border-radius: 9px;
+  background: #13171d;
+  color: #dbe1e9;
+  padding: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.match-row__index { color: #f2c94c; font-weight: 900; }
+.match-row__content { min-width: 0; display: grid; gap: 4px; }
+.match-row__content > strong { color: #e8edf5; }
+.match-row__players {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #b9c2cf;
+  font-size: 0.82rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.match-row__players b { color: #687486; font-size: 0.72rem; text-transform: uppercase; }
+.match-row__state { display: grid; justify-items: end; gap: 3px; }
+.match-row__state small { color: #8994a4; white-space: nowrap; }
+.match-row--selected { border-color: #f2c94c; background: #201d12; }
+.score-card { display: grid; gap: 18px; padding: 20px; }
+.score-card__meta { display: flex; justify-content: space-between; gap: 12px; color: #9ba6b5; }
+.score-matchup-label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 1px solid #323a47;
+  border-radius: 12px;
+  background: #10141a;
+  text-align: center;
+}
+.score-matchup-label strong { font-size: clamp(1rem, 3vw, 1.35rem); }
+.score-matchup-label span { color: #697587; font-weight: 900; }
+.score-player { display: grid; gap: 12px; }
+.score-player h3 { margin: 0; font-size: clamp(1.05rem, 3vw, 1.45rem); }
+.score-buttons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.score-button {
+  min-height: 50px;
+  border: 1px solid #3b4452;
+  border-radius: 10px;
+  background: #0f1217;
+  color: #fff;
+  font-size: 1.1rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.score-button--selected { background: #f2c94c; color: #111; border-color: #f2c94c; }
+.versus-mark { text-align: center; color: #657082; font-weight: 900; }
+.workflow-panel,
+.publish-panel { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 16px; }
+.workflow-panel div { display: grid; gap: 4px; }
+.workflow-panel span { color: #919cac; }
+.publish-panel p { margin: 6px 0 0; color: #a8b2c0; }
+.published-message { color: #a9efbf; }
+
+.standings-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.standings-card { padding: 14px; }
+.standings-card h3 { margin: 0 0 10px; }
+.standings-card ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.standings-card li { display: grid; grid-template-columns: 28px 1fr; gap: 2px 8px; padding: 8px; border-radius: 8px; background: #10141a; }
+.standings-card li > span { grid-row: 1 / 3; align-self: center; color: #f2c94c; font-weight: 900; }
+.standings-card small { color: #8f9aaa; }
+
+.modal-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 18px; background: rgba(0, 0, 0, 0.72); }
+.modal-card { width: min(100%, 620px); max-height: 88vh; overflow: auto; padding: 22px; border: 1px solid #394150; border-radius: 18px; background: #151920; }
+.modal-card h2 { margin-top: 0; }
+.janken-group { margin: 18px 0; }
+.janken-row { display: grid; grid-template-columns: 34px 1fr 42px 42px; gap: 7px; align-items: center; padding: 7px 0; }
+.janken-row button { min-height: 38px; border: 1px solid #404958; border-radius: 8px; background: #10141a; color: #fff; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+
+.export-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.action-message { color: #a9efbf; }
+.print-note { margin: 0; color: #9da8b7; font-size: 0.86rem; }
+.league-sheets { display: grid; gap: 18px; }
+.league-sheet {
+  overflow: auto;
+  border: 1px solid #303744;
+  border-radius: 16px;
+  background: #14181f;
+  color: #eef2f7;
+}
+.league-sheet__header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid #303744;
+}
+.league-sheet__header h3 { margin: 0; font-size: 1.15rem; }
+.league-sheet__header p { margin: 3px 0 0; color: #929dad; font-size: 0.8rem; }
+.league-sheet__header > strong { color: #f2c94c; font-size: 1.05rem; }
+.league-sheet__body {
+  display: grid;
+  /* 対戦順は中身に必要な幅だけ使い、残りを総当たり表へ渡します。 */
+  grid-template-columns: minmax(720px, 1fr) max-content;
+  align-items: stretch;
+  min-width: 1000px;
+}
+.league-sheet__table-wrap { overflow: auto; padding: 12px; }
+.league-sheet__table { width: 100%; min-width: 700px; table-layout: fixed; border-collapse: collapse; }
+.league-sheet__table th,
+.league-sheet__table td {
+  border: 1px solid #46505f;
+  padding: 4px;
+  text-align: center;
+  vertical-align: middle;
+}
+.league-sheet__table thead th {
+  height: 48px;
+  background: #1b2028;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.league-sheet__name-col { width: 14%; }
+.league-sheet__summary-col { width: 6%; }
+.league-sheet__row-name {
+  background: #1b2028;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+.league-sheet__opponent-name { overflow-wrap: anywhere; }
+.league-sheet__summary-heading { writing-mode: vertical-rl; letter-spacing: 0.04em; }
+.league-sheet__match-cell {
+  position: relative;
+  height: 76px;
+  background: #10141a;
+}
+.league-sheet__table td.league-sheet__match-cell { padding: 0; }
+.league-sheet__order-number {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  color: #f2c94c;
+  font-size: 0.66rem;
+  font-weight: 900;
+}
+.league-sheet__mark-space { display: block; height: 100%; }
+.league-sheet__score-space {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  left: 0;
+  color: #cbd3df;
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+.league-sheet__match-cell--disabled {
+  background: #242a33;
+  color: #727e8e;
+}
+.league-sheet__disabled-mark { font-size: 1rem; }
+.league-sheet__summary-cell { background: #10141a; }
+.league-sheet__schedule {
+  width: max-content;
+  min-width: 0;
+  border-left: 1px solid #303744;
+  padding: 12px;
+  background: #10141a;
+}
+.league-sheet__schedule-heading {
+  /* 見出しを縦に積み、横幅を対戦行より不必要に広げないようにします。 */
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+.league-sheet__schedule-heading h4 { margin: 0; font-size: 1rem; }
+.league-sheet__schedule-heading span { color: #8793a4; font-size: 0.72rem; }
+.league-sheet__schedule ol {
+  width: max-content;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 3px;
+}
+.league-sheet__schedule li {
+  display: grid;
+  /* 試合番号だけ最低限の桁幅を取り、A vs B は内容幅のまま表示します。 */
+  grid-template-columns: 2.5ch max-content max-content max-content;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  border-bottom: 1px solid #27303b;
+  font-size: 0.72rem;
+}
+.league-sheet__schedule-order {
+  color: #f2c94c;
+  font-weight: 900;
+  text-align: right;
+}
+.league-sheet__schedule-player { white-space: nowrap; }
+.league-sheet__schedule li b { color: #697587; font-size: 0.62rem; }
+
+@media (max-width: 820px) {
+  .workspace-main { padding: 14px; }
+  .split-layout,
+  .result-layout { grid-template-columns: 1fr; }
+  .list-panel { max-height: 280px; }
+  .match-list-panel { max-height: 240px; }
+  .form-grid,
+  .participant-grid { grid-template-columns: 1fr; }
+  .standings-grid { grid-template-columns: 1fr; }
+  .section-heading { align-items: center; }
+  .workflow-panel,
+  .publish-panel { align-items: stretch; flex-direction: column; }
+  .workspace-footer { display: none; }
+}

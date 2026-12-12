@@ -1,0 +1,223 @@
+/* v5.2.0: スマホのランキング見出しを意図した2行に固定します。 */
+.ranking-title {
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+
+.ranking-title__mobile-break {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .ranking-title {
+    font-size: clamp(3rem, 12vw, 4.8rem);
+    line-height: 0.94;
+    letter-spacing: 0.01em;
+  }
+
+  .ranking-title__mobile-break {
+    display: block;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   v5.5.4: モバイルナビゲーションの縦スクロール対応
+   本文は固定したまま、画面高に収まらないメニューだけをスクロール可能にします。
+   CLOSEボタンはヘッダー側にあるため、従来どおり画面上部に残ります。
+   -------------------------------------------------------------------------- */
+@media (max-width: 960px) {
+  .navigation-overlay {
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .navigation-overlay__inner {
+    height: 100dvh;
+    max-height: 100dvh;
+    box-sizing: border-box;
+    overflow-x: clip;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* 画面高が低い端末では、デザインを崩さない範囲で項目を少し詰めます。 */
+@media (max-width: 680px) and (max-height: 760px) {
+  .navigation-overlay__inner {
+    gap: 14px;
+    padding-top: 84px;
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+
+  .navigation-overlay__heading {
+    gap: 4px;
+    padding-bottom: 12px;
+  }
+
+  .navigation-link {
+    min-height: 76px;
+  }
+
+  .navigation-link__label {
+    gap: 3px;
+  }
+
+  .navigation-link__label strong {
+    font-size: clamp(1.85rem, 10vw, 2.75rem);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Statistics
+   -------------------------------------------------------------------------- */
+/* v6.0.4: 表・小見出しの日本語を途中で不自然に分割しない */
+table th,
+table td {
+  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+
+.eyebrow,
+.page-heading h1,
+.page-heading h2,
+.home-section__heading h2,
+.data-panel h2,
+.data-panel h3,
+.personal-subsection h2,
+.stat-card dt,
+.stat-card small {
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+
+/* v6.1.0 responsive overflow layout */
+.main-content,
+.page-section,
+.page-heading,
+.page-heading > *,
+.data-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 680px) {
+  .page-heading > div,
+  .page-heading > p {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .page-heading h1,
+  .page-heading h2,
+  .page-lead,
+  .data-panel h2,
+  .data-panel h3,
+  .personal-subsection h2,
+  .home-section__heading h2 {
+    max-width: 100%;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* v6.1.1 unified intrinsic table layout */
+.table-scroll {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+
+.table-scroll > table {
+  width: max-content !important;
+  min-width: 100% !important;
+  max-width: none !important;
+  table-layout: auto !important;
+}
+
+.table-scroll > table th,
+.table-scroll > table td {
+  width: auto;
+  max-width: none;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+/*
+ * Earlier 6.1.1 candidates converted some tables to cards on phones.
+ * Reset those rules so every actual table uses the same intrinsic-width rule.
+ */
+@media (max-width: 680px) {
+  .table-scroll > table {
+    display: table !important;
+  }
+
+  .table-scroll > table thead {
+    display: table-header-group !important;
+  }
+
+  .table-scroll > table tbody {
+    display: table-row-group !important;
+  }
+
+  .table-scroll > table tr {
+    display: table-row !important;
+  }
+
+  .table-scroll > table th,
+  .table-scroll > table td {
+    display: table-cell !important;
+    padding: 14px 15px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .table-scroll > table td::before {
+    display: none !important;
+    content: none !important;
+  }
+}
+
+/* v6.1.1 unified content containment */
+.page-section,
+.page-section > *,
+.data-panel,
+.personal-subsection,
+.personal-subsection > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.page-heading h1,
+.page-heading h2,
+.page-lead,
+.data-panel h2,
+.data-panel h3,
+.personal-subsection h2,
+.personal-subsection h3 {
+  max-width: 100%;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+@supports (word-break: auto-phrase) {
+  .page-heading h1,
+  .page-heading h2,
+  .page-lead,
+  .data-panel h2,
+  .data-panel h3,
+  .personal-subsection h2,
+  .personal-subsection h3 {
+    word-break: auto-phrase;
+    overflow-wrap: normal;
+  }
+}

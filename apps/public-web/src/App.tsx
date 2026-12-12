@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   ALL_PAGE_KEYS,
@@ -10,29 +10,14 @@ import {
 import { HomeView } from "./features/home/HomeView";
 import { LegalView } from "./features/legal/LegalView";
 import { LeagueGuideView } from "./features/league-guide/LeagueGuideView";
-import { Navigation } from "./features/navigation/Navigation";
+import { Navigation, PUBLIC_NAVIGATION_ID } from "./features/navigation/Navigation";
 import { NewsView } from "./features/news/NewsView";
 import type { PageKey } from "./features/navigation/types";
 import { RankingView } from "./features/ranking/RankingView";
+import type { StatisticsViewerContext } from "./features/statistics/types";
 import { TournamentHistoryView } from "./features/tournament-history/TournamentHistoryView";
 import { observePublicUser } from "./lib/firebase";
-import {
-  isPublicDataCacheFresh,
-  readPublicDataCache,
-  emptyStatisticsData,
-  refreshPublicData,
-  type PublicDataBundle,
-} from "./lib/publicData";
-
-const EMPTY_PUBLIC_DATA: PublicDataBundle = {
-  players: { version: 1, "generated-at": "", players: [] },
-  ranking: [],
-  "rating-state": { version: 1, "last-tournament-id": "", "updated-at": "", players: {} },
-  parts: { version: 1, "updated-at": "", categories: [], parts: [] },
-  tournaments: { version: 1, "generated-at": "", tournaments: [] },
-  notices: { version: 1, "generated-at": "", notices: [] },
-  statistics: emptyStatisticsData(),
-};
+import { usePublicPageData } from "./app/usePublicPageData";
 
 const PersonalResultsView = lazy(async () => {
   const module = await import("./features/personal-results/PersonalResultsView");
@@ -61,45 +46,33 @@ function initialPage(): PageKey {
 }
 
 export default function App() {
-  const initialCache = readPublicDataCache();
   const [currentPage, setCurrentPage] = useState<PageKey>(initialPage);
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
-  const [publicData, setPublicData] = useState<PublicDataBundle>(initialCache?.data ?? EMPTY_PUBLIC_DATA);
-  const [isLoadingData, setIsLoadingData] = useState(!initialCache);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [dataError, setDataError] = useState("");
+  const { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics } = usePublicPageData();
+  const usesPublishedData = currentPage === "ranking" || currentPage === "tournament-history"
+    || currentPage === "news" || currentPage === "statistics";
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [firebaseError, setFirebaseError] = useState("");
   const [homeAnimationKey, setHomeAnimationKey] = useState(0);
   const previousPageRef = useRef<PageKey>(currentPage);
+  const navigationTriggerRef = useRef<HTMLButtonElement>(null);
+  const closeNavigation = useCallback(() => {
+    setIsNavigationOpen(false);
+    navigationTriggerRef.current?.focus();
+  }, []);
 
   const playerNames = useMemo(() => new Map(
     publicData.players.players.map((player) => [player["player-id"], player["public-name"]]),
   ), [publicData.players.players]);
-
-  async function updatePublicData(isManualRefresh: boolean): Promise<void> {
-    setDataError("");
-    if (isManualRefresh) {
-      setIsRefreshing(true);
-    }
-    try {
-      setPublicData(await refreshPublicData());
-    } catch (caughtError) {
-      setDataError(caughtError instanceof Error ? caughtError.message : "公開データを取得できませんでした。");
-    } finally {
-      setIsLoadingData(false);
-      setIsRefreshing(false);
-    }
-  }
-
-  useEffect(() => {
-    const cache = readPublicDataCache();
-    if (!cache || !isPublicDataCacheFresh(cache)) {
-      void updatePublicData(false);
-    } else {
-      setIsLoadingData(false);
-    }
-  }, []);
+  const { parts, ranking, tournaments } = publicData;
+  const statisticsViewer = useMemo<StatisticsViewerContext | null>(() => authUser ? {
+    user: authUser,
+    parts,
+    ranking,
+    tournaments: tournaments.tournaments,
+    revision: tournaments["publish-revision"],
+    playerNames,
+  } : null, [authUser, parts, ranking, tournaments, playerNames]);
 
   useEffect(() => {
     try {
@@ -110,7 +83,7 @@ export default function App() {
     }
   }, []);
 
-  function changePage(nextPage: PageKey) {
+  const changePage = useCallback((nextPage: PageKey) => {
     const previousPage = previousPageRef.current;
     const hasEnteredHome = previousPage !== "home" && nextPage === "home";
     if (hasEnteredHome) {
@@ -118,7 +91,7 @@ export default function App() {
     }
     previousPageRef.current = nextPage;
     setCurrentPage(nextPage);
-  }
+  }, []);
 
   useEffect(() => {
     // ブラウザの戻る・進むでも画面表示とURLを同期します。
@@ -130,13 +103,14 @@ export default function App() {
 
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
-  }, []);
+  }, [changePage]);
 
-  function handleNavigate(page: PageKey) {
+  const handleNavigate = useCallback((page: PageKey) => {
     changePage(page);
     window.location.hash = page === "home" ? "" : page;
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  }, [changePage]);
+  const openNews = useCallback(() => handleNavigate("news"), [handleNavigate]);
 
   function renderCurrentPage() {
     if (currentPage === "home") {
@@ -148,7 +122,7 @@ export default function App() {
           tournaments={publicData.tournaments.tournaments}
           statistics={publicData.statistics}
           playerNames={playerNames}
-          onOpenNews={() => handleNavigate("news")}
+          onOpenNews={openNews}
           onNavigate={handleNavigate}
         />
       );
@@ -160,23 +134,39 @@ export default function App() {
       return <NewsView notices={publicData.notices.notices} />;
     }
     if (currentPage === "tournament-history") {
-      return <TournamentHistoryView tournaments={publicData.tournaments.tournaments} playerNames={playerNames} />;
+      return (
+        <TournamentHistoryView
+          tournaments={publicData.tournaments.tournaments}
+          catalogVersion={publicData.tournaments["publish-revision"] ?? publicData.tournaments["generated-at"]}
+          playerNames={playerNames}
+        />
+      );
     }
     if (currentPage === "statistics") {
+      const isStatisticsUnavailable = publicData.statisticsUnavailable === true;
+      const hasPreviousStatistics = !!publicData.statistics["generated-at"];
       return (
-        <Suspense fallback={<div className="data-panel loading-state" role="status">統計を準備しています…</div>}>
-          <StatisticsView
-            statistics={publicData.statistics}
-            viewer={authUser ? {
-              user: authUser,
-              parts: publicData.parts,
-              ranking: publicData.ranking,
-              tournaments: publicData.tournaments.tournaments,
-              revision: publicData.tournaments["publish-revision"],
-              playerNames,
-            } : null}
-          />
-        </Suspense>
+        <>
+          {isStatisticsUnavailable && (
+            <div className="data-panel">
+              <p className="global-error" role="alert">
+                {hasPreviousStatistics
+                  ? "公開統計を更新できませんでした。前回取得した統計を表示しています。"
+                  : "公開統計を読み込めませんでした。"}
+              </p>
+              <button className="secondary-button" type="button" disabled={isRefreshing || isRetryingStatistics}
+                onClick={() => void updateStatistics()}>
+                {isRetryingStatistics ? "統計を読み込んでいます…" : "統計の読み込みを再試行"}
+              </button>
+            </div>
+          )}
+          {(!isStatisticsUnavailable || hasPreviousStatistics) && <Suspense fallback={<div className="data-panel loading-state" role="status">統計を準備しています…</div>}>
+            <StatisticsView
+              statistics={publicData.statistics}
+              viewer={statisticsViewer}
+            />
+          </Suspense>}
+        </>
       );
     }
     if (currentPage === "battle-analysis") {
@@ -211,6 +201,27 @@ export default function App() {
     return <RankingView ranking={publicData.ranking} playerNames={playerNames} />;
   }
 
+  function renderMainContent() {
+    if (usesPublishedData && !hasPublicData && dataError) {
+      return (
+        <div className="data-panel">
+          <p className="global-error" role="alert">{dataError}</p>
+          <button className="secondary-button" type="button" onClick={() => void updatePublicData(true)}>
+            読み込みを再試行
+          </button>
+        </div>
+      );
+    }
+    return (
+      <>
+        {usesPublishedData && !!dataError && <p className="global-error" role="alert">{dataError}</p>}
+        {usesPublishedData && isLoadingData
+          ? <div className="data-panel loading-state" role="status">公開データを読み込んでいます…</div>
+          : renderCurrentPage()}
+      </>
+    );
+  }
+
   return (
     <div className="app-shell">
       <header className="site-header">
@@ -233,7 +244,14 @@ export default function App() {
           </div>
 
           {!isNavigationOpen && (currentPage === "news" || currentPage === "ranking" || currentPage === "tournament-history" || currentPage === "statistics") && (
-            <button className="refresh-button" type="button" disabled={isRefreshing} onClick={() => void updatePublicData(true)}>
+            <button
+              className="refresh-button"
+              type="button"
+              aria-label={isRefreshing ? "公開データを更新中" : "公開データを更新"}
+              title="公開データを更新"
+              disabled={isRefreshing}
+              onClick={() => void updatePublicData(true)}
+            >
               <span aria-hidden="true">↻</span>
               <span className="refresh-button__label">{isRefreshing ? "SYNCING" : "SYNC"}</span>
             </button>
@@ -243,7 +261,9 @@ export default function App() {
             className={`menu-trigger${isNavigationOpen ? " menu-trigger--open" : ""}`}
             type="button"
             aria-label={isNavigationOpen ? "メニューを閉じる" : "メニューを開く"}
+            ref={navigationTriggerRef}
             aria-expanded={isNavigationOpen}
+            aria-controls={PUBLIC_NAVIGATION_ID}
             onClick={() => setIsNavigationOpen((isOpen) => !isOpen)}
           >
             <span className="menu-trigger__label">{isNavigationOpen ? "CLOSE" : "MENU"}</span>
@@ -258,17 +278,12 @@ export default function App() {
         currentPage={currentPage}
         isOpen={isNavigationOpen}
         isSignedIn={!!authUser}
-        onClose={() => setIsNavigationOpen(false)}
+        onClose={closeNavigation}
         onNavigate={handleNavigate}
       />
 
       <main className="main-content">
-        {!!dataError && (currentPage === "ranking" || currentPage === "tournament-history" || currentPage === "news" || currentPage === "statistics") && (
-          <p className="global-error" role="alert">{dataError}</p>
-        )}
-        {isLoadingData && (currentPage === "ranking" || currentPage === "tournament-history" || currentPage === "statistics")
-          ? <div className="data-panel loading-state" role="status">公開データを読み込んでいます…</div>
-          : renderCurrentPage()}
+        {renderMainContent()}
       </main>
 
       {currentPage !== "home" && (

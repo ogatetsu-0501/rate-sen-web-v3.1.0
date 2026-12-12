@@ -27,6 +27,16 @@ describe("LeagueSheet", () => {
     expect(container.querySelector('[data-score-guide="( B - A )"]')).toBeInTheDocument();
   });
 
+  it("表示する枠を入れ替えると対戦順の参加者記号も変わる", () => {
+    const matches = [matchForGroup("A")];
+    const { container, rerender } = render(<LeagueSheet playerIds={["player-a", "player-b"]} matches={matches} />);
+    const labels = () => [...container.querySelectorAll(".league-sheet__schedule-player")]
+      .map(node => node.textContent?.trim());
+    expect(labels()).toEqual(["A", "B"]);
+    rerender(<LeagueSheet playerIds={["player-b", "player-a"]} matches={matches} />);
+    expect(labels()).toEqual(["B", "A"]);
+  });
+
   it("既存の大会画面では指定グループの対戦順だけを表示する", () => {
     const { container } = render(
       <LeagueSheet

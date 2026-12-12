@@ -1,3 +1,4 @@
+import { formatDateWithSlashes } from "@shared/date";
 import { sortNotices } from "@shared/notices";
 import { useMemo, useState } from "react";
 import type { NoticeDraftInput, NoticesViewProps } from "./types";
@@ -98,6 +99,10 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
     }
   }
 
+  let saveLabel = "お知らせを追加";
+  if (integrated) saveLabel = "一時保存";
+  else if (draft["notice-id"]) saveLabel = "変更を保存";
+
   return (
     <section className="workspace-section" aria-labelledby="notices-title">
       <header className="section-heading">
@@ -129,7 +134,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
               key={notice["notice-id"]}
               onClick={() => selectNotice(notice["notice-id"])}
             >
-              <span>{notice["published-on"].replaceAll("-", "/")}</span>
+              <span>{formatDateWithSlashes(notice["published-on"])}</span>
               <strong className="notice-record-title">{notice.title}</strong>
               <small>{notice.url || "リンクなし"}</small>
             </button>
@@ -169,7 +174,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
           {!!formError && <p className="form-error" role="alert">{formError}</p>}
           <div className="notice-editor-actions">
             <button className={integrated ? "secondary-action" : "primary-action"} type="button" disabled={isBusy} onClick={() => void saveNotice()}>
-              {integrated ? "一時保存" : draft["notice-id"] ? "変更を保存" : "お知らせを追加"}
+              {saveLabel}
             </button>
             {integrated && <button className="primary-action" type="button" disabled={isBusy} onClick={() => void saveNotice(true)}>公開</button>}
             {!!draft["notice-id"] && (

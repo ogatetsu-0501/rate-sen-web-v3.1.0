@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import type { MonthlyTournamentEntry, PublicTournamentIndexEntry } from "@shared/types";
@@ -60,8 +60,15 @@ function TournamentCard({
           <strong>参加者</strong>
           <p>{tournament["participant-ids"].map((playerId) => playerNames.get(playerId) ?? playerId).join(" / ")}</p>
         </div>
-        {isLoading && <p className="loading-state">大会詳細を読み込み中…</p>}
-        {!!error && <p className="global-error" role="alert">{error}</p>}
+        {isLoading && <p className="loading-state" role="status">大会詳細を読み込み中…</p>}
+        {!!error && (
+          <>
+            <p className="global-error" role="alert">{error}</p>
+            <button type="button" className="secondary-button" onClick={() => void loadDetail()}>
+              大会詳細を再読み込み
+            </button>
+          </>
+        )}
         {detail && (
           <>
             {PRELIMINARY_GROUPS.some((groupName) => {
@@ -117,7 +124,7 @@ function TournamentCard({
 }
 
 /** 大会一覧はindex.json、詳細データは大会を開いた時だけ該当月JSONから取得します。 */
-export function TournamentHistoryView({ tournaments, playerNames }: TournamentHistoryViewProps) {
+export const TournamentHistoryView = memo(function TournamentHistoryView({ tournaments, catalogVersion, playerNames }: TournamentHistoryViewProps) {
   return (
     <section className="page-section" aria-labelledby="history-title">
       <header className="page-heading">
@@ -126,7 +133,20 @@ export function TournamentHistoryView({ tournaments, playerNames }: TournamentHi
       </header>
       {!tournaments.length
         ? <div className="data-panel empty-state"><p>確定済みの大会はまだありません。</p></div>
-        : <div className="tournament-list">{tournaments.map((tournament) => <TournamentCard key={tournament["tournament-id"]} tournament={tournament} playerNames={playerNames} />)}</div>}
+        : (
+          <div className="tournament-list">
+            {tournaments.map((tournament) => (
+              <TournamentCard
+                // 公開版をまたいで、開いた詳細や通信中の旧結果を引き継がない。
+                key={JSON.stringify([
+                  catalogVersion, tournament["tournament-id"], tournament["held-on"], tournament["asset-path"],
+                ])}
+                tournament={tournament}
+                playerNames={playerNames}
+              />
+            ))}
+          </div>
+        )}
     </section>
   );
-}
+});

@@ -1,44 +1,66 @@
 import { decryptJson } from "@shared/crypto";
+import { readPrivateTournamentEntry, readPrivateTournamentMonth } from "@shared/privateTournamentValidation";
 import type {
   MonthlyTournamentData,
-  MonthlyTournamentPrivateData,
   MonthlyTournamentPrivateEntry,
   PrivateDataKeyDocument,
   PublicTournamentIndexEntry,
 } from "@shared/types";
 import { loadMonthlyTournamentData, loadTournamentAssetV2 } from "./publicData";
 
-const privateMonthCache = new Map<string, Promise<MonthlyTournamentPrivateData>>();
+type MonthlyDecrypt = Promise<Record<string, unknown>>;
+// 公開データの再読込で月別JSONが差し替わったら、復号結果も使い回さない。
+const privateMonthCache = new WeakMap<MonthlyTournamentData, WeakMap<PrivateDataKeyDocument, MonthlyDecrypt>>();
 
 export interface DecryptedTournamentData {
   index: PublicTournamentIndexEntry;
   publicData: MonthlyTournamentData["tournaments"][string];
-  privateData: MonthlyTournamentPrivateData["tournaments"][string];
+  privateData: MonthlyTournamentPrivateEntry;
 }
 
 function decryptMonthlyData(
   monthlyData: MonthlyTournamentData,
   keyDocument: PrivateDataKeyDocument,
-): Promise<MonthlyTournamentPrivateData> {
+): Promise<Record<string, unknown>> {
   const keyId = monthlyData["private-data"]["key-id"];
   const key = keyDocument.keys[keyId];
   if (!key) {
     return Promise.reject(new Error(`${monthlyData.month} の復号鍵 ${keyId} が見つかりません。`));
   }
 
-  const cacheKey = `${monthlyData.month}:${keyId}`;
-  const cached = privateMonthCache.get(cacheKey);
+  let monthCache = privateMonthCache.get(monthlyData);
+  if (!monthCache) {
+    monthCache = new WeakMap();
+    privateMonthCache.set(monthlyData, monthCache);
+  }
+  const cached = monthCache.get(keyDocument);
   if (cached) {
     return cached;
   }
 
-  const request = decryptJson<MonthlyTournamentPrivateData>(monthlyData["private-data"], key)
+  const request = decryptJson<unknown>(monthlyData["private-data"], key)
+    .then(value => readPrivateTournamentMonth(value, monthlyData.month))
     .catch((error: unknown) => {
-      privateMonthCache.delete(cacheKey);
+      if (monthCache.get(keyDocument) === request) monthCache.delete(keyDocument);
       throw error;
     });
-  privateMonthCache.set(cacheKey, request);
+  monthCache.set(keyDocument, request);
   return request;
+}
+
+/** 未記録のスコアは勝敗・統計に含めず、0点とは区別します。 */
+function readViewerEntry(value: unknown, tournamentId: string): MonthlyTournamentPrivateEntry {
+  const entry = readPrivateTournamentEntry(value, tournamentId);
+  const scored: [string, [number, number]][] = [];
+  for (const [matchId, score] of Object.entries(entry.results)) {
+    if (!Array.isArray(score) || score.length !== 2
+      || !score.every(value => value === null || Number.isFinite(value))) {
+      throw new Error(`大会 ${tournamentId} のスコア形式が不正です。`);
+    }
+    const [left, right] = score;
+    if (typeof left === "number" && typeof right === "number") scored.push([matchId, [left, right]]);
+  }
+  return { ...entry, results: Object.fromEntries(scored) };
 }
 
 /**
@@ -56,12 +78,7 @@ async function decryptTournamentAsset(
     throw new Error(`大会 ${index["tournament-id"]} の復号鍵が見つかりません。`);
   }
 
-  const privateData = await decryptJson<MonthlyTournamentPrivateEntry>(encrypted, key);
-  const hasResults = !!privateData?.results && typeof privateData.results === "object";
-  const hasBeyEntries = !!privateData?.["bey-entries"] && typeof privateData["bey-entries"] === "object";
-  if (!hasResults || !hasBeyEntries) {
-    throw new Error(`大会 ${index["tournament-id"]} の詳細データが不正です。`);
-  }
+  const privateData = readViewerEntry(await decryptJson<unknown>(encrypted, key), index["tournament-id"]);
   return { index, publicData: asset["public-data"], privateData };
 }
 
@@ -92,10 +109,10 @@ export async function loadDecryptedTournamentData(
     const monthly = monthlyByMonth.get(index.month);
     const privateMonth = privateByMonth.get(index.month);
     const publicData = monthly?.tournaments[index["tournament-id"]];
-    const privateData = privateMonth?.tournaments[index["tournament-id"]];
-    if (!publicData || !privateData) {
+    const privateValue = privateMonth?.[index["tournament-id"]];
+    if (!publicData || privateValue === undefined) {
       throw new Error(`大会 ${index["tournament-id"]} の詳細データがありません。`);
     }
-    return { index, publicData, privateData };
+    return { index, publicData, privateData: readViewerEntry(privateValue, index["tournament-id"]) };
   }));
 }

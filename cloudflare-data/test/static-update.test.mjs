@@ -129,6 +129,50 @@ test("同じ確定版に対するお知らせと詳細対戦の競合では一�
   await assert.rejects(() => publishStaticNotice(env, { uid: "normal", role: "admin" }, { ...notice, "expected-revision": 9 }, operations), { status: 403 });
 });
 
+test("お知らせを追加・修正・削除しても、別のお知らせと公開済みデータを保持する", async () => {
+  const untouched = {
+    "notice-id": "fixture-existing", "published-on": "2026-11-20", title: "別のお知らせ", url: "",
+    "created-at": "2026-11-19T00:00:00.000Z", "updated-at": "2026-11-19T00:00:00.000Z",
+  };
+  const { env, operations, files, call, creates } = await setup({
+    [NOTICE]: JSON.stringify({ version: 1, notices: [untouched] }),
+  });
+  const rating = files().get(RATING);
+  const analysis = files().get(BATTLE_INDEX);
+  const id = "fixture-notice-lifecycle";
+  const readNotices = () => JSON.parse(files().get(NOTICE)).notices;
+  const publish = (revision, token, notice) => publishStaticNotice(env, admin, {
+    "expected-revision": revision, "notice-id": id, "draft-token": uuid(token), notice,
+  }, operations);
+
+  const first = await publish(7, 801, { "published-on": "2026-11-26", title: " 合成のお知らせ ", url: "" });
+  assert.equal(first.revision, 8);
+  const [created, original] = readNotices();
+  assert.equal(created["notice-id"], id);
+  assert.equal(created.title, "合成のお知らせ");
+  assert.deepEqual(original, untouched);
+
+  const second = await publish(8, 802, {
+    "published-on": "2026-11-24", title: "合成のお知らせ（更新）", url: " https://example.invalid/notice ",
+  });
+  assert.equal(second.revision, 9);
+  const [edited, preserved] = readNotices();
+  assert.equal(edited["notice-id"], id);
+  assert.equal(edited["published-on"], "2026-11-24");
+  assert.equal(edited.title, "合成のお知らせ（更新）");
+  assert.equal(edited.url, "https://example.invalid/notice");
+  assert.equal(edited["created-at"], created["created-at"]);
+  assert.deepEqual(preserved, untouched);
+
+  const last = await publish(9, 803, null);
+  assert.equal(last.revision, 10);
+  assert.deepEqual(readNotices(), [untouched]);
+  assert.equal(files().get(RATING), rating);
+  assert.equal(files().get(BATTLE_INDEX), analysis);
+  assert.equal((await call("status")).revision, 10);
+  assert.equal(creates(), 3);
+});
+
 test("配信結果不明の間は次の投稿を止め、本人の照合後に再送できる", async () => {
   const { env, operations, call, creates } = await setup();
   const failing = { ...operations, async activate(...args) {
@@ -266,7 +310,7 @@ const fixture = JSON.parse(await readFile(new URL("../fixtures/sample-snapshot.j
 const generalKeys = { "active-key-id": "general", keys: { general: Buffer.alloc(32, 7).toString("base64") } };
 const STATS = "/data/statistics.json";
 
-async function tournamentSetup() {
+async function tournamentSetup(extra = {}) {
   const old = { version: 2, tournament: { ...fixture.tournament, "tournament-id": "old", "held-on": "2026-10-20",
     "created-at": "2026-10-01T00:00:00Z", "owner-uid": "other", "created-by-uid": "other", "manager-uids": [] },
     matches: fixture.matches };
@@ -285,7 +329,7 @@ async function tournamentSetup() {
     [PLAYERS]: JSON.stringify({ players: ["0001", "0002"].map(id => ({ "player-id": id, "public-name": id, "is-active": true })) }),
     [PARTS]: '{"parts":[]}', [STATS]: JSON.stringify(fixture.statistics),
     [STATE]: await sealAdminAsset(STATE, state, keys), [HISTORY]: await sealAdminAsset(HISTORY, history, keys),
-    [path]: await sealAdminAsset(path, old, keys), [asset.path]: JSON.stringify(asset.data),
+    [path]: await sealAdminAsset(path, old, keys), [asset.path]: JSON.stringify(asset.data), ...extra,
   });
   const proposal = { "expected-revision": 7, "expected-tournament-revision": 0, "draft-token": uuid(400),
     tournament: { ...fixture.tournament, "tournament-id": "new", "owner-uid": "forged" }, matches: fixture.matches };
@@ -343,6 +387,75 @@ test("新大会を計算・公開し、先行大会と履歴を維持する。�
   assert.equal(original.tournament["owner-uid"], playerAdmin.uid);
   assert.equal(JSON.parse(files().get(INDEX)).tournaments.length, 2);
   assert.equal((await openAdminAsset(HISTORY, files().get(HISTORY), keys)).checkpoints.length, 2);
+});
+
+test("選手・大会・お知らせの確定後、公開JSONに匿名者の本名と運営用情報が含まれない", async () => {
+  const owner = { uid: "synthetic-owner-private", role: "admin" };
+  const anonymous = { ...existingPlayer, "created-by-uid": owner.uid,
+    "player-name": "synthetic-original-private-name", "created-at": "2026-09-01T00:00:00Z" };
+  const other = { ...anonymous, "management-id": "0002", "player-name": "公開選手B", "is-anonymous": false };
+  const display = { version: 1, players: [
+    { "player-id": "0001", "public-name": "ユーザー001", "is-active": true },
+    { "player-id": "0002", "public-name": "公開選手B", "is-active": true },
+  ] };
+  const originals = [anonymous, other];
+  const attributes = originals.map(player => ({
+    "management-id": player["management-id"], "created-at": player["created-at"], "is-rating-participant": true,
+  }));
+  const { env, operations, proposal, files } = await tournamentSetup({
+    [PLAYERS]: JSON.stringify(display),
+    [ADMIN_PLAYERS_PATH]: await buildStaticPlayerMaster(display, attributes, originals, keys),
+  });
+  const changed = { ...anonymous, "player-name": "synthetic-updated-private-name" };
+  const playerInput = { "expected-revision": 7, "draft-token": uuid(610), "player-id": "0001" };
+  const playerResult = await publishStaticPlayer(env, owner, playerInput, keys, async () => ({
+    player: changed, token: playerInput["draft-token"], "base-player-key": JSON.stringify(anonymous),
+  }), false, operations);
+  assert.equal(playerResult.revision, 8);
+  const nextProposal = { ...proposal, "expected-revision": 8, "draft-token": uuid(611) };
+  const scope = await loadStaticTournamentCalculation(env, owner, nextProposal, keys, operations);
+  const tournament = await commitStaticTournament(env, owner, nextProposal, await commitInput(scope), keys, generalKeys, operations);
+  assert.equal(tournament.revision, 9);
+  const noticeTitle = "合成公開お知らせ";
+  const notice = await publishStaticNotice(env, admin, {
+    "expected-revision": 9, "notice-id": "notice-privacy-test", "draft-token": uuid(612),
+    notice: { "published-on": "2026-11-26", title: noticeTitle, url: "" },
+  }, operations);
+  assert.equal(notice.revision, 10);
+
+  const final = files();
+  const index = JSON.parse(final.get(INDEX));
+  assert.deepEqual(index.tournaments.map(entry => entry["tournament-id"]).sort(), ["new", "old"]);
+  assert.equal(index["publish-revision"], 10);
+  const publicPaths = [PLAYERS, INDEX, STATS, RATING, NOTICE, PARTS, ...index.tournaments.map(entry => entry["asset-path"])];
+  const privateMarkers = [anonymous["player-name"], changed["player-name"], owner.uid, uuid(610), uuid(611), uuid(612)];
+  const privateFields = new Set(["owner-uid", "created-by-uid", "manager-uids", "login-id", "firebase-uid", "draft-token"]);
+  for (const publicPath of publicPaths) {
+    const text = final.get(publicPath);
+    assert.equal(typeof text, "string", `Missing public file: ${publicPath}`);
+    for (const marker of privateMarkers) {
+      assert.equal(text.includes(marker), false, `Unexpected private value in ${publicPath}`);
+    }
+    JSON.parse(text, (field, value) => {
+      assert.equal(privateFields.has(field), false, `Unexpected private field in ${publicPath}: ${field}`);
+      return value;
+    });
+  }
+  const publishedPlayers = JSON.parse(final.get(PLAYERS));
+  assert.equal(publishedPlayers.version, display.version);
+  assert.deepEqual(publishedPlayers.players, display.players);
+  assert.equal(JSON.parse(final.get(NOTICE)).notices[0].title, noticeTitle);
+  assert.deepEqual(Object.keys(JSON.parse(final.get(RATING)).players).sort(), ["0001", "0002"]);
+  assert.equal(JSON.parse(final.get(STATS)).tournaments.length, 2);
+  for (const row of index.tournaments) {
+    const asset = JSON.parse(final.get(row["asset-path"]));
+    assert.deepEqual(asset["public-data"]["participant-ids"], ["0001", "0002"]);
+    assert.deepEqual(Object.keys(asset["private-data"]).sort(), ["ciphertext", "iv", "key-id"]);
+  }
+  const publishedOriginals = await openAdminAsset(ADMIN_PLAYERS_PATH, final.get(ADMIN_PLAYERS_PATH), keys);
+  assert.equal(publishedOriginals.players.find(player => player["management-id"] === "0001")["player-name"], changed["player-name"]);
+  const publishedTournament = await openAdminAsset("/data/admin/tournaments/new.json", final.get("/data/admin/tournaments/new.json"), keys);
+  assert.equal(publishedTournament.tournament["owner-uid"], owner.uid);
 });
 
 test("他管理者の大会修正は予約を取る前に拒否する", async () => {

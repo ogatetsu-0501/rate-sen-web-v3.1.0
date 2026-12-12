@@ -1,0 +1,361 @@
+/* --------------------------------------------------------------------------
+   Tournament archive
+   -------------------------------------------------------------------------- */
+.tournament-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.tournament-card {
+  position: relative;
+  overflow: hidden;
+  color: var(--white);
+  background:
+    linear-gradient(145deg, rgb(255 255 255 / 2.5%), transparent 48%),
+    var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-heavy);
+  clip-path: polygon(18px 0, calc(100% - 42px) 0, 100% 36px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 18px);
+  transition: transform 240ms var(--ease-out), border-color 240ms ease;
+}
+
+.tournament-card::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 76px;
+  height: 5px;
+  content: "";
+  background: var(--orange);
+  clip-path: polygon(18px 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.tournament-card:hover {
+  transform: translateY(-4px);
+  border-color: rgb(255 157 0 / 64%);
+}
+
+.tournament-card__header {
+  position: relative;
+  min-height: 118px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 24px 26px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+}
+
+.tournament-card__header::before,
+.tournament-card__header::after {
+  position: absolute;
+  content: "";
+  pointer-events: none;
+}
+
+.tournament-card__header::before {
+  right: -54px;
+  top: -34px;
+  width: 178px;
+  height: 178px;
+  background: var(--orange);
+  opacity: 0.12;
+  clip-path: polygon(48% 0, 100% 0, 65% 44%, 100% 44%, 22% 100%, 44% 55%, 10% 55%);
+}
+
+.tournament-card__header::after {
+  left: 0;
+  bottom: -1px;
+  width: 112px;
+  height: 4px;
+  background: var(--orange);
+  clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%);
+}
+
+.tournament-card__header h2 {
+  position: relative;
+  z-index: 1;
+  margin: 4px 0 0;
+  color: var(--white);
+  font-size: 1.2rem;
+  line-height: 1.45;
+}
+
+.tournament-date {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  color: var(--orange);
+  font-family: "Arial Black", sans-serif;
+  font-size: 0.7rem;
+  letter-spacing: 0.11em;
+}
+
+.tournament-mark {
+  position: relative;
+  z-index: 1;
+  width: 56px;
+  height: 56px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--black);
+  background: var(--orange);
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: 1.5rem;
+  clip-path: polygon(13px 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%, 0 13px);
+}
+
+.placement-list {
+  display: grid;
+  gap: 0;
+  padding: 10px 24px 16px;
+  margin: 0;
+  list-style: none;
+}
+
+.placement-list li {
+  position: relative;
+  min-height: 48px;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.placement-list li:first-child::before {
+  position: absolute;
+  left: -24px;
+  top: 11px;
+  bottom: 11px;
+  width: 3px;
+  content: "";
+  background: var(--orange);
+}
+
+.placement-list li:last-child {
+  border-bottom: 0;
+}
+
+.placement-medal {
+  width: 30px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  color: var(--gray);
+  border: 1px solid var(--line-bright);
+  font-family: "Arial Black", sans-serif;
+  font-size: 0.7rem;
+  transform: skewX(-8deg);
+}
+
+.placement-medal--1 {
+  color: var(--black);
+  background: var(--orange);
+  border-color: var(--orange);
+}
+
+.placement-medal--2 {
+  color: var(--black);
+  background: var(--white-soft);
+  border-color: var(--white-soft);
+}
+
+.placement-medal--3 {
+  color: var(--white);
+  background: #6e4a29;
+  border-color: #8a6037;
+}
+
+.placement-name {
+  overflow: hidden;
+  color: var(--white);
+  font-weight: 850;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rating-change-details {
+  border-top: 1px solid var(--line);
+}
+
+.rating-change-details summary {
+  position: relative;
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 24px;
+  overflow: hidden;
+  color: var(--white);
+  background: #0b0b0b;
+  font-size: 0.82rem;
+  font-weight: 850;
+  cursor: pointer;
+  list-style: none;
+}
+
+.rating-change-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.rating-change-details summary::before {
+  position: absolute;
+  inset: 0 auto 0 -72px;
+  width: 62px;
+  content: "";
+  background: rgb(255 157 0 / 12%);
+  transform: skewX(-26deg);
+  transition: transform 260ms var(--ease-out);
+}
+
+.rating-change-details summary:hover::before {
+  transform: translateX(52px) skewX(-26deg);
+}
+
+.rating-change-details summary::after {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  content: "+";
+  color: var(--black);
+  background: var(--orange);
+  font-family: "Arial Black", sans-serif;
+  transition: transform 220ms var(--ease-out);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+
+.rating-change-details[open] summary::after {
+  transform: rotate(45deg);
+}
+
+.rating-change-details summary span {
+  margin-left: auto;
+  color: var(--gray);
+  font-size: 0.7rem;
+}
+
+.tournament-participants {
+  padding: 18px 24px;
+  background: rgb(255 255 255 / 1.5%);
+  border-bottom: 1px solid var(--line);
+}
+
+.tournament-participants strong {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--orange);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+}
+
+.tournament-participants p {
+  margin: 0;
+  color: var(--gray);
+  font-size: 0.8rem;
+  line-height: 1.75;
+}
+
+.preliminary-rankings {
+  padding: 18px 24px 20px;
+  background: rgb(255 255 255 / 1%);
+  border-bottom: 1px solid var(--line);
+}
+
+.preliminary-rankings > h3 {
+  margin: 0 0 12px;
+  color: var(--orange);
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+}
+
+.preliminary-ranking-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.preliminary-ranking-group {
+  min-width: 0;
+  padding: 12px;
+  background: rgb(0 0 0 / 24%);
+  border: 1px solid var(--line);
+}
+
+.preliminary-ranking-group h4 {
+  margin: 0 0 8px;
+  color: var(--white);
+  font-size: 0.76rem;
+}
+
+.preliminary-ranking-group ol {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preliminary-ranking-group li {
+  display: grid;
+  grid-template-columns: 3.4em minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  color: var(--gray);
+  font-size: 0.78rem;
+}
+
+.preliminary-ranking-group li > span:last-child {
+  overflow: hidden;
+  color: var(--white);
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preliminary-rank-number {
+  color: var(--orange);
+  font-weight: 900;
+}
+
+.rating-change-table {
+  min-width: 480px;
+}
+
+.rating-change-table th,
+.rating-change-table td {
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rating-change-table th:first-child {
+  text-align: left;
+}
+
+.rating-change-table thead th {
+  color: var(--gray);
+  background: #090909;
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+}
+
+.rating-change-value {
+  font-weight: 900;
+}
+
+.rating-change-value--up {
+  color: var(--positive);
+}
+
+.rating-change-value--down {
+  color: var(--negative);
+}
+

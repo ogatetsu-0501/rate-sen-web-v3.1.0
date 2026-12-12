@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PartsData } from "@shared/types";
 import type {
   ThreeBeyDecks,
-  ThreeBeyOrderAnalysis,
   ThreeBeyStrategyComparison,
 } from "../types";
+import { packThreeBeyRows, type ThreeBeyDisplayAnalysis } from "../threeBeyRowTransfer";
 import { useThreeBeyAnalysisWorker } from "../useThreeBeyAnalysisWorker";
 
 /** テスト用のWorkerは計算せず、送受信と終了処理だけを模擬します。 */
@@ -44,11 +44,11 @@ const decks: ThreeBeyDecks = {
   own: Array.from({ length: 3 }, () => ({ parts: [] })),
   opponent: Array.from({ length: 3 }, () => ({ parts: [] })),
 };
-const analysis: ThreeBeyOrderAnalysis = {
+const analysis: ThreeBeyDisplayAnalysis = {
   matchups: [],
   "missing-pair-count": 0,
   "own-rankings": [],
-  "all-rows": [],
+  "all-rows": packThreeBeyRows([]),
 };
 const comparison: ThreeBeyStrategyComparison = {
   equilibrium: {
@@ -141,6 +141,41 @@ describe("useThreeBeyAnalysisWorker", () => {
     expect(result.current.comparison).toEqual(comparison);
   });
 
+  it("構成変更直後は新しい計算結果が届くまで上位mを要求しない", () => {
+    const { rerender } = renderHook(
+      ({ currentDecks, count }) => useThreeBeyAnalysisWorker(currentDecks, parts, batches, 4, true, count),
+      { initialProps: { currentDecks: decks, count: 1 } },
+    );
+    act(() => FakeWorker.instances[0].respond({ type: "calculated", analysis, comparison }));
+    rerender({ currentDecks: { ...decks }, count: 2 });
+    const next = FakeWorker.instances[1];
+    expect(next.messages).toMatchObject([{ type: "calculate" }]);
+    act(() => next.respond({ type: "calculated", analysis, comparison }));
+    expect(next.messages).toMatchObject([
+      { type: "calculate" },
+      { type: "change-top-count", count: 2 },
+    ]);
+  });
+
+  it("整数でないmに変えたら直前の未着結果を採用しない", () => {
+    const { result, rerender } = renderHook(
+      ({ count }) => useThreeBeyAnalysisWorker(decks, parts, batches, 4, true, count),
+      { initialProps: { count: 2 } },
+    );
+    const worker = FakeWorker.instances[0];
+    act(() => worker.respond({ type: "calculated", analysis, comparison }));
+    const message = worker.messages.at(-1) as { "request-id": number; type: string };
+    expect(message.type).toBe("change-top-count");
+    rerender({ count: 1.5 });
+    act(() => worker.respond({
+      type: "top-count-changed",
+      "request-id": message["request-id"],
+      comparison,
+    }));
+    expect(result.current.comparison).toBeNull();
+    expect(worker.messages).toHaveLength(2);
+  });
+
   it("Worker例外はユーザーへ通知する", () => {
     const { result } = renderHook(() => {
       return useThreeBeyAnalysisWorker(decks, parts, batches, 4, true, 1);
@@ -153,3 +188,5 @@ describe("useThreeBeyAnalysisWorker", () => {
     expect(result.current["is-calculating"]).toBe(false);
   });
 });
+
+

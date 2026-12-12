@@ -1,4 +1,4 @@
-import { readWorkspaceConnection } from "@workspace/app/workspaceConnection";
+import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import { loadPrivateDataKeyDocument } from "@workspace/lib/firebase/privateData";
 import { loadPublishedPartsData } from "@workspace/features/parts/partsStore";
 import { loadConfirmedStaticWorkspace } from "@workspace/lib/publishedWorkspace";

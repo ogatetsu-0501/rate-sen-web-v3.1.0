@@ -1,9 +1,9 @@
 import { STATIC_DATA_PATHS } from "@shared/constants";
 import { buildNoticesData } from "@shared/notices";
-import { buildStaticDataFiles } from "@core/index";
+import { buildStaticDataFiles } from "@core/static-data";
 import { ensurePrivateDataKeyDocument } from "@workspace/lib/firebase";
 import { recalculateWorkspaceInWorker } from "@workspace/lib/workspaceWorkerClient";
-import { readWorkspaceConnection } from "@workspace/app/workspaceConnection";
+import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import { deployStaticDataToHosting } from "./hostingPublisher";
 import { prepareTournamentStaticRepublishFiles } from "./tournamentStaticRepublish";
 import type { HostingWorkspacePublicationInput, HostingWorkspacePublicationResult } from "./types";

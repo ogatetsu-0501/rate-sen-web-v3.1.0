@@ -1,0 +1,51 @@
+@media print {
+  body.print-tournament-bracket .tournament-bracket-sheet[data-layout="three-league-standard"],
+  body.print-tournament-bracket .tournament-bracket-sheet[data-layout="eight-player-manual"] {
+    width: 274.36mm;
+    max-width: 274.36mm;
+    height: 194mm;
+    max-height: 194mm;
+    margin: 0 auto;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-three-league {
+    width: 274.36mm;
+    max-width: 274.36mm;
+    height: 194mm;
+    margin: 0 auto;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-three-league__brand {
+    font-size: 15pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-three-league__entry,
+  body.print-tournament-bracket .tournament-bracket-three-league__score,
+  body.print-tournament-bracket .tournament-bracket-three-league__third-name,
+  body.print-tournament-bracket .tournament-bracket-three-league > .tournament-bracket-placements .tournament-bracket-placement {
+    border-width: 0.3mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-three-league__entry--left strong,
+  body.print-tournament-bracket .tournament-bracket-three-league__entry--right strong,
+  body.print-tournament-bracket .tournament-bracket-three-league > .tournament-bracket-placements .tournament-bracket-placement strong {
+    border-width: 0.3mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-three-league__entry strong {
+    font-size: 8pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-three-league__entry-name,
+  body.print-tournament-bracket .tournament-bracket-three-league__score,
+  body.print-tournament-bracket .tournament-bracket-three-league__third-name {
+    font-size: 6.5pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-three-league__third-label {
+    font-size: 9pt;
+  }
+}

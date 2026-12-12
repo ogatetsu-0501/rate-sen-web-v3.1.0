@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { PublicDataBundle } from "../../lib/publicData";
+import type { PublicPlayerEntry } from "@shared/types";
 import { makeTeamGrouping } from "./teamGrouping";
 import type { TeamParticipant, TeamRound } from "./types";
 import "./team-builder.css";
@@ -37,7 +37,7 @@ function teamName(index: number): string {
 }
 
 /** 公開名簿に載っている選手だけを使います。レートの取得・計算・表示はしません。 */
-export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
+export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
   const [date, setDate] = useState(localDate);
   const [teamCount, setTeamCount] = useState(2);
   const [query, setQuery] = useState("");
@@ -47,23 +47,25 @@ export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
   const [message, setMessage] = useState("");
   const [showHistory, setShowHistory] = useState(false);
 
-  const roster = useMemo(() => publicData.players.players
+  const roster = useMemo(() => players
     .map((player) => ({
       id: player["player-id"],
       name: player["public-name"],
       active: player["is-active"],
     }))
     .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "ja")),
-  [publicData.players.players]);
+  [players]);
 
   const byId = useMemo(() => new Map(roster.map((p) => [p.id, p])), [roster]);
   const selected = useMemo<TeamParticipant[]>(() => selectedIds
     .map((id) => byId.get(id))
     .filter((item): item is NonNullable<typeof item> => !!item), [byId, selectedIds]);
-  const available = useMemo(() => roster.filter((player) =>
-    (showInactive || player.active)
-    && player.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),
-  [roster, query, showInactive]);
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const available = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    return roster.filter(player => (showInactive || player.active)
+      && (!normalizedQuery || player.name.toLocaleLowerCase().includes(normalizedQuery)));
+  }, [roster, query, showInactive]);
 
   const dayRounds = useMemo(() => rounds.filter((round) => round.date === date), [date, rounds]);
   const latest = dayRounds.at(-1) ?? null;
@@ -85,9 +87,10 @@ export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
 
   function setPlayerChecked(id: string, checked: boolean) {
     setMessage("");
-    setSelectedIds((current) => checked
-      ? current.includes(id) ? current : [...current, id]
-      : current.filter((item) => item !== id));
+    setSelectedIds((current) => {
+      if (!checked) return current.filter((item) => item !== id);
+      return current.includes(id) ? current : [...current, id];
+    });
   }
 
   function generate() {
@@ -104,7 +107,9 @@ export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
         teams: result.groups.map((team) => team.map((player) => player.id)),
       };
       setRounds((current) => [...current, round].slice(-MAX_SAVED_ROUNDS));
-      const sameDayCount = rounds.filter((item) => item.date === today).length;
+      const sameDayCount = date === today
+        ? dayRounds.length
+        : rounds.reduce((count, item) => count + (item.date === today ? 1 : 0), 0);
       setMessage(`第${sameDayCount + 1}回を記録しました。以前一緒だったペア：${result.repeatedPairs}組。`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "チーム分けに失敗しました。");
@@ -174,8 +179,8 @@ export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
       </div>
       <div className="team-builder__players" role="group" aria-label="参加者一覧">
         {available.length ? available.map((player) => (
-          <label key={player.id} className={selectedIds.includes(player.id) ? "team-builder__player team-builder__player--checked" : "team-builder__player"}>
-            <input type="checkbox" checked={selectedIds.includes(player.id)} onChange={(event) => setPlayerChecked(player.id, event.target.checked)} />
+          <label key={player.id} className={selectedIdSet.has(player.id) ? "team-builder__player team-builder__player--checked" : "team-builder__player"}>
+            <input type="checkbox" checked={selectedIdSet.has(player.id)} onChange={(event) => setPlayerChecked(player.id, event.target.checked)} />
             <strong>{player.name}</strong>
           </label>
         )) : <p className="team-builder__empty">該当する選手はいません。</p>}
@@ -187,7 +192,7 @@ export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
         </button>
         <span>{teamCountError || "本日の履歴を考慮してランダムに組み分けます。"}</span>
       </div>
-      {message && <p className="team-builder__message" role="status">{message}</p>}
+      <p className="team-builder__message" role="status" aria-atomic="true">{message}</p>
 
       {latest && (
         <section className="team-builder__output" aria-label="最新の組み分け結果">

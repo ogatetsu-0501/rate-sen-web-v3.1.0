@@ -1,10 +1,19 @@
 import { currentTimestamp } from "@shared/date";
-import type { RatingStateDocument } from "@shared/types";
-import { ratingReplayEvents, replayRatings, recalculateRatings, createInitialRatingState, privateRatingChangesByMatch, buildMatchRatingBasis } from "@core/index";
+import type { RatingStateDocument } from "@shared/types/rating";
+import { createInitialRatingState } from "@core/glicko2";
+import { buildMatchRatingBasis, privateRatingChangesByMatch, recalculateRatings } from "@core/rating";
+import { ratingReplayEvents, replayRatings } from "@core/ratingReplay";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 
+export type WorkspaceRatingInput = Pick<WorkspaceData,
+  "players" | "tournaments" | "rating-replay-prefix" | "rating-replay-history">;
+
+export type WorkspaceRatingResult = Pick<WorkspaceData, "tournaments" | "rating-replay-history"> & {
+  "rating-state": RatingStateDocument;
+};
+
 /** Cloudflare版は確定済み履歴を再利用し、変更位置からだけ計算します。 */
-export function recalculateWorkspaceData(source: WorkspaceData): WorkspaceData {
+export function recalculateWorkspaceRating(source: WorkspaceRatingInput): WorkspaceRatingResult {
   const hasPreview = !!import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL;
   const history = source["rating-replay-history"];
   const hasFinalized = source.tournaments.some(bundle => !!bundle.tournament["finalized-at"]);
@@ -22,7 +31,7 @@ export function recalculateWorkspaceData(source: WorkspaceData): WorkspaceData {
     ? ratingReplayEvents(source.tournaments, replayHistory.resets).filter(event => "bundle" in event).at(-1)
     : undefined;
   const lastTournamentId = replayHistory
-    ? (lastEvent && "bundle" in lastEvent ? lastEvent.bundle.tournament["tournament-id"] : "")
+    ? lastEvent?.bundle.tournament["tournament-id"] ?? ""
     : Object.keys(calculation["tournament-results"]).at(-1) ?? "";
   const states = calculation["current-states"];
   // 未参加の登録済み選手にも初期状態を用意します。
@@ -50,5 +59,5 @@ export function recalculateWorkspaceData(source: WorkspaceData): WorkspaceData {
       "rating-changes-by-match": privateRatingChangesByMatch(calculation["tournament-results"][id]),
     };
   });
-  return { ...source, tournaments, "rating-state": ratingState, "rating-replay-history": replay?.history };
+  return { tournaments, "rating-state": ratingState, "rating-replay-history": replay?.history };
 }

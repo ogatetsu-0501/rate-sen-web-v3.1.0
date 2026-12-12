@@ -3,6 +3,14 @@ import { describe, expect, it } from "vitest";
 import { LeagueGuideView } from "../LeagueGuideView";
 
 describe("LeagueGuideView", () => {
+  it("大会形式の表を共通の横スクロール領域の直下に置く", () => {
+    render(<LeagueGuideView />);
+
+    const table = screen.getByRole("table");
+    expect(table.parentElement).toHaveClass("table-scroll");
+    expect(screen.getByRole("columnheader", { name: "使用トーナメント表" })).toBeInTheDocument();
+  });
+
   it("人数表記・BYE・抽選ルール・実トーナメント表サンプルを表示する", () => {
     render(<LeagueGuideView />);
 

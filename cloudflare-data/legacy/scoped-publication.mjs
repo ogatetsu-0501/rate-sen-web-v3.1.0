@@ -66,7 +66,7 @@ async function loadTrustedCatalog(bucket, head, scopedContext) {
       originals.set(entry.tournament["tournament-id"], { id: entry.id, summary: entry,
         snapshot: { tournament: entry.tournament, matches: [] } });
     }
-    validateRatingHistory(history, [...originals.values()].map(entry => entry.snapshot));
+    validateRatingHistory(history, Array.from(originals.values(), entry => entry.snapshot));
     const { proposal, admin } = scopedContext;
     const merged = mergeProposal(originals, proposal, admin);
     const range = calculationRange(merged.bundles, history);
@@ -125,7 +125,7 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
   if (requireCalculationBase) {
     // 旧大会の計算結果を推測で補完しないよう、履歴と確定選手属性が揃うまで停止します。
     try {
-      validateRatingHistory(history, [...originals.values()].map(entry => entry.snapshot));
+      validateRatingHistory(history, Array.from(originals.values(), entry => entry.snapshot));
     } catch {
       throw new PublicationRequestError("確定済みレート履歴が不足または不一致です。", 503);
     }
@@ -150,7 +150,7 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
   // 対応ブラウザだけに、更新対象の実原本と再利用する先頭大会の要約を分離して返します。
   const useCompactResponse = isCompact && compact && !includeStorageBase;
   const statisticsPlan = requireCalculationBase && (includeStorageBase || useCompactResponse)
-    ? planStatisticsUpdate(candidate, [...originals.values()].map(entry => entry.snapshot.tournament),
+    ? planStatisticsUpdate(candidate, Array.from(originals.values(), entry => entry.snapshot.tournament),
       merged.bundles.map(bundle => bundle.tournament), merged.tournamentId) : undefined;
   const updateIds = new Set(recalculation?.["recalculated-tournament-ids"] ?? []);
   const compactResponse = useCompactResponse ? {
@@ -183,7 +183,7 @@ export async function loadScopedPublicationInput(bucket, admin, proposalId, { re
     "calculation-players": calculationPlayers,
     "rating-replay-history": history,
     "snapshot-ids-by-tournament": Object.fromEntries(
-      [...originals].map(([id, entry]) => [id, entry.id]),
+      Array.from(originals, ([id, entry]) => [id, entry.id]),
     ),
   };
 }

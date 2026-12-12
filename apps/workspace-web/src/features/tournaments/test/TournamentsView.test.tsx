@@ -1,22 +1,11 @@
-﻿import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+﻿import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { PlayerRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { TournamentsView } from "../TournamentsView";
+import { tournamentPlayer } from "./fixtures/tournamentPlayer";
 
-function players(count: number): PlayerRecord[] {
-  return Array.from({ length: count }, (_, index) => ({
-    "management-id": `p${index + 1}`,
-    "player-name": `選手${index + 1}`,
-    "is-anonymous": false,
-    "login-id": "",
-    "firebase-uid": "",
-    "is-active": true,
-    "is-rating-participant": true,
-    "is-login-enabled": false,
-    "created-at": "",
-    "updated-at": "",
-  }));
+function players(count: number) {
+  return Array.from({ length: count }, (_, index) => tournamentPlayer(`p${index + 1}`, `選手${index + 1}`));
 }
 
 function selectParticipants(count: number) {
@@ -140,6 +129,69 @@ describe("TournamentsView", () => {
     expect(created["finals-advance-counts"]).toBeUndefined();
     expect(created["finals-third-place-match"]).toBe(true);
     expect(created["collect-bey-data"]).toBe(true);
+  });
+
+
+  it("作成と編集を別表示し、大会名だけの更新は構成変更確認を行わない", async () => {
+    const onCreate = vi.fn(async (_bundle: TournamentBundle) => {});
+    const onUpdate = vi.fn(async () => {});
+    const props = {
+      players: players(2), ratingStates: {}, isBusy: false,
+      onCreate, onUpdate, onOpen: vi.fn(), onDelete: vi.fn(async () => {}),
+    };
+    const { rerender } = render(<TournamentsView {...props} mode="create" tournaments={[]} />);
+    expect(screen.queryByRole("heading", { name: "大会情報を修正" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "元の大会名" } });
+    fireEvent.change(screen.getByLabelText("開催日"), { target: { value: "2026-04-05" } });
+    fireEvent.change(screen.getByLabelText("大会形式"), { target: { value: "tournament-only" } });
+    selectParticipants(2);
+    fireEvent.click(screen.getByRole("button", { name: "シードを確定して大会を作成" }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
+    const [created] = onCreate.mock.calls[0]!;
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      rerender(<TournamentsView {...props} mode="edit" tournaments={[created]}
+        selectedTournamentId={created.tournament["tournament-id"]} />);
+      expect(screen.queryByRole("heading", { name: "新しい大会" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "大会の管理者設定" })).not.toBeInTheDocument();
+      expect(screen.getByLabelText("開催日")).toHaveValue("2026-04-05");
+      expect(screen.getByLabelText("大会形式")).toHaveValue("tournament-only");
+      fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "変更後の大会名" } });
+      fireEvent.click(screen.getByRole("button", { name: "大会設定の変更を反映" }));
+      await waitFor(() => expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        "tournament-id": created.tournament["tournament-id"], "tournament-name": "変更後の大会名",
+      })));
+      expect(confirm).not.toHaveBeenCalled();
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+  it("編集時はシードとベスト4に同じ選手名を使い、名簿にないIDはそのまま表示する", async () => {
+    const onCreate = vi.fn(async (_bundle: TournamentBundle) => {});
+    const roster = players(2);
+    const props = {
+      ratingStates: {}, isBusy: false, onCreate, onUpdate: vi.fn(async () => {}),
+      onOpen: vi.fn(), onDelete: vi.fn(async () => {}),
+    };
+    const { rerender } = render(<TournamentsView {...props} players={roster} mode="create" tournaments={[]} />);
+    fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "合成シード大会" } });
+    fireEvent.change(screen.getByLabelText("大会形式"), { target: { value: "tournament-only" } });
+    selectParticipants(2);
+    fireEvent.click(screen.getByRole("button", { name: "シードを確定して大会を作成" }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
+    const [created] = onCreate.mock.calls[0];
+    const edited = { ...props, mode: "edit" as const, tournaments: [created], selectedTournamentId: created.tournament["tournament-id"] };
+    const updatedRoster = [{ ...roster[0], "player-name": "選手一" }];
+    rerender(<TournamentsView {...edited} players={updatedRoster} />);
+
+    const seeds = within(screen.getByRole("group", { name: "トーナメントシード" }));
+    expect(seeds.getAllByRole("listitem").map((item) => item.textContent?.split("｜")[1]).sort()).toEqual(["p2", "選手一"]);
+    const firstPlace = within(screen.getByRole("combobox", { name: "1位" }));
+    expect(firstPlace.getAllByRole("option").map((option) => option.textContent)).toEqual(["未設定", "選手一", "p2"]);
+
+    rerender(<TournamentsView {...edited} players={[{ ...updatedRoster[0], "player-name": "" }]} />);
+    expect(seeds.getAllByRole("listitem").map((item) => item.textContent?.split("｜")[1]).sort()).toEqual(["", "p2"]);
+    expect(firstPlace.getAllByRole("option").map((option) => option.textContent)).toEqual(["未設定", "", "p2"]);
   });
 
 });

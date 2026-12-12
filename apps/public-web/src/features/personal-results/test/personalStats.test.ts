@@ -193,6 +193,8 @@ describe("personalStats", () => {
     const overview = buildPersonalOverview(publicData, personalData, history);
 
     expect(standing).toEqual({ rank: 2, rating: 1540, "rating-change": 20 });
+    expect(findPersonalStanding(publicData.ranking, "unlisted")).toBeNull();
+    expect(findPersonalStanding([], "player-a")).toBeNull();
     expect(history.map((row) => row.placement)).toEqual([1, 2]);
     expect(overview["peak-rating"]).toBe(1540);
     expect(overview["tournament-count"]).toBe(2);

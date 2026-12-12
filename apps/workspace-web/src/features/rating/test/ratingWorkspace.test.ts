@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlayerRecord, TournamentRecord, MatchRecord, RatingReplayPrefixTournament } from "@shared/types";
 import { PRELIMINARY_ROUND } from "@shared/constants";
-import { calculateTournamentRatingPeriod, createInitialRatingState } from "@core/index";
-import { recalculateWorkspaceData } from "../ratingWorkspace";
+import { calculateTournamentRatingPeriod, createInitialRatingState, privateRatingChangesByMatch as indexChanges } from "@core/index";
+import { privateRatingChangesByMatch as ratingChanges } from "@core/rating";
+import { privateRatingChangesByMatch as staticChanges } from "@core/static-data";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
+import { recalculateWorkspaceRating } from "../ratingWorkspace";
+
+function recalculateWorkspaceData(source: WorkspaceData): WorkspaceData {
+  return { ...source, ...recalculateWorkspaceRating(source) };
+}
 
 // 実際の選手情報を使用しない合成大会です。
 const players: PlayerRecord[] = ["0001", "0002", "0003"].map(id => ({
@@ -57,6 +63,12 @@ describe("管理画面の共通レート計算", () => {
     const fresh = recalculateWorkspaceData(workspace([next]));
     expect(result["rating-state"]?.players).toEqual(fresh["rating-state"]?.players);
     expect(result["rating-state"]?.players["0003"]).toEqual(createInitialRatingState());
+  });
+
+  it("既存の試合別変動の入口を維持する", () => {
+    expect(indexChanges).toBe(ratingChanges);
+    expect(staticChanges).toBe(ratingChanges);
+    expect(ratingChanges(undefined)).toEqual({});
   });
 
   it("試合別変動を大会レートと同じ計算から生成する", () => {
@@ -122,6 +134,23 @@ describe("Cloudflare差分計算", () => {
     expect(next["rating-state"]?.players).toEqual(before["rating-state"]?.players);
   });
 
+  it("最後のイベントがリセットでも、最後の確定大会IDと確定済み履歴を維持する", () => {
+    const source = initial([bundle("last", "2026-09-01")]);
+    source["rating-replay-history"]!.resets = [{ "reset-id": "after", "held-on": "2026-10-01", "created-at": "2026-10-01T00:00:00Z" }];
+    const before = calculate(source);
+    const again = calculate(before);
+    expect(again["rating-state"]?.["last-tournament-id"]).toBe("last");
+    expect(again["rating-replay-history"]).toEqual(before["rating-replay-history"]);
+  });
+
+  it("リセットのみの履歴は最後の大会IDを空欄にする", () => {
+    const source = initial([]);
+    source["rating-replay-history"]!.resets = [{ "reset-id": "only", "held-on": "2026-10-01", "created-at": "2026-10-01T00:00:00Z" }];
+    const result = calculate(calculate(source));
+    expect(result["rating-state"]?.["last-tournament-id"]).toBe("");
+    expect(result["rating-replay-history"]?.checkpoints).toHaveLength(1);
+  });
+
   it("最終参加日を大会チェックポイントに保持し、別主催者の大会を挟んでも引き継ぐ", () => {
     // 選手0001が参加しない大会を挟み、過去大会のチェックポイントから日付を復元します。
     const first = bundle("first", "2026-09-01");
@@ -168,6 +197,11 @@ describe("軽量公開計算", () => {
     expect(compact["rating-state"]?.["last-tournament-id"]).toBe("c");
     expect(compact["rating-replay-history"]).toEqual(full["rating-replay-history"]);
     expect(compact.tournaments).toEqual([full.tournaments[2]]);
+    const missingDate = structuredClone(before["rating-replay-history"]!);
+    delete missingDate.checkpoints[0].players["0001"]["last-participated-on"];
+    expect(() => recalculateWorkspaceData({
+      ...before, tournaments: [changed], "rating-replay-prefix": prefix, "rating-replay-history": missingDate,
+    })).toThrow("最終参加日");
     const invalid = prefix.map(item => ({ ...item, revision: 99 }));
     expect(() => recalculateWorkspaceData({ ...before, tournaments: [changed], "rating-replay-prefix": invalid })).toThrow("要約");
   });

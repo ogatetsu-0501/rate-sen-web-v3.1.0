@@ -1,0 +1,76 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { parseMasterDraft } from "@workspace/features/workspace-drafts/draftModel";
+import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
+import type { ActiveWorkspaceDraft, MasterDraftDocument } from "@workspace/features/workspace-drafts/types";
+import { publishWorkspaceMaster } from "../publishWorkspaceMaster";
+import { loadStaticPublicationStatus, publishStaticMaster, reserveStaticDraft } from "../staticPublicationClient";
+
+vi.mock("@workspace/features/parts/partsStore", () => ({ loadPublishedPartsData: vi.fn() }));
+vi.mock("@workspace/features/workspace-drafts/draftModel", () => ({
+  draftTargetKey: vi.fn(), parseMasterDraft: vi.fn(),
+}));
+vi.mock("@workspace/features/workspace-drafts/firestoreDrafts", () => ({
+  deleteMatchingWorkspaceDraft: vi.fn(), loadActiveWorkspaceDraft: vi.fn(),
+  saveMasterDraft: vi.fn(), transitionPublicationLock: vi.fn(),
+}));
+vi.mock("../masterPublication", () => ({
+  buildMasterPublicationRequest: vi.fn(), resolveMasterPublicationRevision: vi.fn(),
+}));
+vi.mock("../staticPublicationClient", () => ({
+  loadStaticPublicationStatus: vi.fn(), publishStaticMaster: vi.fn(), reconcileStaticPublication: vi.fn(),
+  releaseStaticReservation: vi.fn(), reserveStaticDraft: vi.fn(),
+}));
+
+const document: MasterDraftDocument = {
+  version: 1, "record-id": "n1", "base-revision": 4, "draft-token": "current", payload: "{}", "saved-at": "",
+};
+const active: ActiveWorkspaceDraft = {
+  "draft-kind": "notice-drafts", "target-id": "n1", document,
+};
+function setup() {
+  return {
+    apiBaseUrl: "https://fixture.invalid", uid: "admin", expectedDraftToken: "current",
+    getIdToken: vi.fn(async () => "fixture"), assertCanManageGlobal: vi.fn(),
+    loadConfirmedWorkspace: vi.fn(async () => ({ state: "empty" as const })),
+    refreshData: vi.fn(async () => {}), onActiveDraft: vi.fn(), onDraftToken: vi.fn(),
+    onStatus: vi.fn(), onError: vi.fn(),
+  };
+}
+
+describe("編集対象と公開基準を照合してからマスターを公開", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(loadActiveWorkspaceDraft).mockResolvedValue(active);
+  });
+
+  it("別端末で更新されたトークンの下書きを公開しない", async () => {
+    const config = setup();
+    await publishWorkspaceMaster({ ...config, expectedDraftToken: "old" });
+    expect(config.onError).toHaveBeenCalledWith(expect.stringContaining("別端末で一時保存が更新"));
+    expect(config.getIdToken).not.toHaveBeenCalled();
+    expect(saveMasterDraft).not.toHaveBeenCalled();
+    expect(deleteMatchingWorkspaceDraft).not.toHaveBeenCalled();
+  });
+
+  it("全体管理権限を確認してからお知らせの公開を開始する", async () => {
+    const config = setup();
+    config.assertCanManageGlobal.mockImplementation(() => { throw new Error("管理権限が必要"); });
+    await publishWorkspaceMaster(config);
+    expect(config.onError).toHaveBeenCalledWith("管理権限が必要");
+    expect(config.getIdToken).not.toHaveBeenCalled();
+    expect(reserveStaticDraft).not.toHaveBeenCalled();
+  });
+
+  it("公開基準が進んでいたら更新後に再確認を求め、自動公開しない", async () => {
+    const config = setup();
+    vi.mocked(parseMasterDraft).mockReturnValue({ document, value: { kind: "notice", notice: null } });
+    vi.mocked(loadStaticPublicationStatus).mockResolvedValue({
+      status: "published", revision: 5, "published-revision": 5, "updated-at": "", "error-code": "",
+    });
+    await publishWorkspaceMaster(config);
+    expect(config.refreshData).toHaveBeenCalledOnce();
+    expect(config.onStatus).toHaveBeenCalledWith(expect.stringContaining("もう一度公開"));
+    expect(reserveStaticDraft).not.toHaveBeenCalled();
+    expect(publishStaticMaster).not.toHaveBeenCalled();
+  });
+});

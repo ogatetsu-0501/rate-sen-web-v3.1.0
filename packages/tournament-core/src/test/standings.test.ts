@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MatchRecord, TournamentRecord } from "@shared/types";
-import { calculateGroupStandings } from "@core/standings";
+import { calculateGroupStandings, validatePreliminaryResultsComplete } from "@core/standings";
 
 const tournament: TournamentRecord = {
   "tournament-id": "t1",
@@ -88,5 +88,37 @@ describe("予選順位の改修前回帰基準", () => {
     expect(confirmed.map((item) => item["management-id"])).toEqual(["0003", "0001", "0002"]);
     expect(confirmed.map((item) => item.rank)).toEqual([1, 2, 3]);
     expect(confirmed.map((item) => item["needs-janken"])).toEqual([false, false, false]);
+  });
+});
+
+describe("validatePreliminaryResultsComplete", () => {
+  const valid = [
+    match("1", "0002", "0001", 4, 0),
+    match("2", "0002", "0003", 4, 3),
+    match("3", "0001", "0003", 4, 2),
+  ];
+  const unexpected = [
+    { ...match("4", "0001", "0002", 4, 0), "group-name": "B" as const },
+    { ...match("5", "0002", "0003", 4, 3), "group-name": "B" as const },
+  ];
+
+  it("対戦者の入力順が違っても、揃った予選結果を受け付ける", () => {
+    expect(() => validatePreliminaryResultsComplete(tournament, valid)).not.toThrow();
+  });
+
+  it("不足より先に予選外のカード数を報告する", () => {
+    expect(() => validatePreliminaryResultsComplete(tournament, [valid[0], ...unexpected]))
+      .toThrow("予選の組み合わせに含まれない結果が2件あります。");
+  });
+
+  it("予選外のカードより先に重複を報告する", () => {
+    expect(() => validatePreliminaryResultsComplete(tournament, [
+      valid[0], match("6", "0001", "0002", 4, 0), ...unexpected,
+    ])).toThrow("同じ予選カードが複数登録されています。");
+  });
+
+  it("予選外と重複がなければ、未入力の試合数を報告する", () => {
+    expect(() => validatePreliminaryResultsComplete(tournament, [valid[0]]))
+      .toThrow("未入力の予選結果が2試合あります。");
   });
 });

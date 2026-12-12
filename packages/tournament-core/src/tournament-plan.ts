@@ -7,12 +7,12 @@ import { leagueCapacitiesFor, preliminaryLeagueSizeKey } from "./league";
 
 export const MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS = 24;
 
-export type AutomaticFinalsLayout =
+type AutomaticFinalsLayout =
   | "none"
   | "eight-player-manual"
   | "three-league-standard";
 
-export interface AutomaticTournamentPlan {
+interface AutomaticTournamentPlan {
   "participant-count": number;
   "tournament-format": TournamentFormat;
   "league-count": PreliminaryLeagueCount;
@@ -25,7 +25,7 @@ export interface AutomaticTournamentPlan {
  * 通常大会の参加人数から使用リーグ数を決めます。
  * 2〜8人=1リーグ、9〜11人=2リーグ、12〜24人=3リーグです。
  */
-export function automaticLeagueCount(participantCount: number): PreliminaryLeagueCount {
+function automaticLeagueCount(participantCount: number): PreliminaryLeagueCount {
   if (participantCount <= 8) {
     return 1;
   }
@@ -39,11 +39,17 @@ export function automaticLeagueCount(participantCount: number): PreliminaryLeagu
  * 通常のリーグ枠は最大6試合とします。単独8人リーグの例外は大会構成側で扱います。
  * 0〜1人は大会作成前の入力途中なので0試合を返します。
  */
-export function automaticMatchCountForLeagueSize(leagueSize: number): number {
+function automaticMatchCountForLeagueSize(leagueSize: number): number {
   if (leagueSize < 2) {
     return 0;
   }
   return Math.min(6, leagueSize - 1);
+}
+
+function automaticFinalsLayout(participantCount: number): AutomaticFinalsLayout {
+  if (!(participantCount >= 5)) return "none";
+  if (participantCount <= 11) return "eight-player-manual";
+  return "three-league-standard";
 }
 
 /** 参加チェック数だけを正として通常大会の構成を返します。 */
@@ -61,15 +67,10 @@ export function automaticTournamentPlan(participantCount: number): AutomaticTour
       : automaticMatchCountForLeagueSize(capacity);
   }
 
-  const hasFinals = normalizedCount >= 5;
-  const tournamentFormat: TournamentFormat = hasFinals
-    ? "league-and-tournament"
-    : "league-only";
-  const finalsLayout: AutomaticFinalsLayout = !hasFinals
-    ? "none"
-    : normalizedCount <= 11
-      ? "eight-player-manual"
-      : "three-league-standard";
+  const finalsLayout = automaticFinalsLayout(normalizedCount);
+  const tournamentFormat: TournamentFormat = finalsLayout === "none"
+    ? "league-only"
+    : "league-and-tournament";
 
   return {
     "participant-count": normalizedCount,

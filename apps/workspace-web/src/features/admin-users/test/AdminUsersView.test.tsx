@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { StrictMode } from "react";
 import type { PlayerRecord } from "@shared/types";
 import { AdminUsersView } from "../AdminUsersView";
 
@@ -78,5 +79,41 @@ describe("AdminUsersView", () => {
 
     expect(screen.getByRole("option", { name: /選手A/ })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /選手B/ })).not.toBeInTheDocument();
+  });
+
+  it("一覧を確認できるまで候補を出さず、失敗時は再読み込みできる", async () => {
+    let failInitialLoad!: (error: Error) => void;
+    mocks.listAdminUsers.mockImplementationOnce(() => new Promise((_, reject) => {
+      failInitialLoad = reject;
+    }));
+    const eligible = player("p1", "選手A", "uid-a", "login-a");
+    render(<AdminUsersView currentUid="super" players={[eligible]} />);
+    expect(screen.getByLabelText("管理者権限を付与する選手")).toBeDisabled();
+    expect(screen.queryByRole("option", { name: /選手A/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("管理者アカウントがありません。")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("管理者一覧を読み込み中");
+
+    failInitialLoad(new Error("一覧の取得に失敗"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("一覧の取得に失敗");
+    expect(screen.getByLabelText("管理者権限を付与する選手")).toBeDisabled();
+    expect(screen.queryByRole("option", { name: /選手A/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "管理者一覧を再読み込み" }));
+    expect(await screen.findByRole("option", { name: /選手A/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("管理者権限を付与する選手")).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(mocks.grantAdminRoleToPlayer).not.toHaveBeenCalled();
+  });
+  it("後から到着した古い一覧の取得エラーを表示しない", async () => {
+    let failOldLoad!: (error: Error) => void;
+    mocks.listAdminUsers.mockImplementationOnce(() => new Promise((_, reject) => {
+      failOldLoad = reject;
+    }));
+    render(<StrictMode><AdminUsersView currentUid="super" players={[player("p1", "選手A", "uid-a", "login-a")]} /></StrictMode>);
+    expect(await screen.findByRole("option", { name: /選手A/ })).toBeInTheDocument();
+
+    await act(async () => { failOldLoad(new Error("古い一覧のエラー")); });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /選手A/ })).toBeInTheDocument();
   });
 });

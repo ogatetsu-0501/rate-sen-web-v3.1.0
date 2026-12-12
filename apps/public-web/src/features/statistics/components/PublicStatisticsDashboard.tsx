@@ -1,10 +1,11 @@
+import { formatPercentValue } from "@shared/numberDisplay";
 import { useMemo } from "react";
 import type { ChartConfiguration } from "chart.js";
 import type {
   PublicStatisticsPeriod,
   StatisticsCustomGroup,
 } from "@shared/types";
-import { ChartJsCanvas } from "@public/components/ChartJsCanvas";
+import { ChartJsCanvas } from "./ChartJsCanvas";
 import { buildAdoptionOverviewRows } from "../adoptionOverview";
 
 interface PublicStatisticsDashboardProps {
@@ -41,7 +42,7 @@ function adoptionChart(
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: (context: { raw: unknown }) => `採用率 ${Number(context.raw).toFixed(1)}%`,
+            label: (context: { raw: unknown }) => `採用率 ${formatPercentValue(Number(context.raw))}`,
           },
         },
       },
@@ -84,7 +85,7 @@ function customWinRateChart(customGroup: StatisticsCustomGroup): ChartConfigurat
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: (context: { raw: unknown }) => `勝率 ${Number(context.raw).toFixed(1)}%`,
+            label: (context: { raw: unknown }) => `勝率 ${formatPercentValue(Number(context.raw))}`,
           },
         },
       },

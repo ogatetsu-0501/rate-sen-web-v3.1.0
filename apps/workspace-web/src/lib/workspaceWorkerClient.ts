@@ -22,39 +22,8 @@ import type {
 async function calculateWithoutWorker(
   request: WorkspaceCalculationRequest,
 ): Promise<WorkspaceCalculationResponse> {
-  if (request.type === "build-publication-assets") {
-    const { buildPublicationAssets } = await import("@shared/publication-assets");
-    return { type: "publication-assets-built", data: await buildPublicationAssets(request.data) };
-  }
-  if (request.type === "recalculate-workspace") {
-    const { recalculateWorkspaceData } = await import("@workspace/features/rating/ratingWorkspace");
-    return { type: "workspace-recalculated", data: recalculateWorkspaceData(request.data) };
-  }
-  if (request.type === "build-browser-statistics") {
-    const { buildBrowserStatistics } = await import("@core/statistics");
-    return { type: "browser-statistics-built", data: buildBrowserStatistics(request.data) };
-  }
-  if (request.type === "generate-statistics-from-inputs") {
-    const { buildStatisticsFromInputs } = await import("@core/statistics");
-    return { type: "statistics-generated", data: buildStatisticsFromInputs(request.data) };
-  }
-  if (request.type === "generate-statistics") {
-    const { buildPublicStatisticsData } = await import("@core/statistics");
-    return {
-      type: "statistics-generated",
-      data: buildPublicStatisticsData(
-        request.tournaments,
-        request.parts,
-        request.settings,
-        request["generated-at"],
-      ),
-    };
-  }
-  const { recalculateRatings } = await import("@core/rating");
-  return {
-    type: "rating-fallback-calculated",
-    "current-states": recalculateRatings(request.players, request.tournaments)["current-states"],
-  };
+  const { calculateWorkspaceRequest } = await import("@workspace/workers/workspaceCalculations");
+  return calculateWorkspaceRequest(request);
 }
 
 /**
@@ -85,10 +54,16 @@ function executeWorkspaceWorker(
       return;
     }
 
+    let isFinished = false;
     const onAbort = () => finish(new Error("計算が中断されました。"));
 
     function finish(error?: Error, result?: WorkspaceCalculationResponse): void {
+      if (isFinished) return;
+      isFinished = true;
       signal?.removeEventListener("abort", onAbort);
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.onmessageerror = null;
       worker.terminate();
       if (error) {
         reject(error);
@@ -112,7 +87,15 @@ function executeWorkspaceWorker(
       finish(new Error("Workerの計算結果を受信できませんでした。"));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
-    worker.postMessage(request);
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    try {
+      worker.postMessage(request);
+    } catch (error) {
+      finish(error instanceof Error ? error : new Error("計算Workerに入力を送信できませんでした。"));
+    }
   });
 }
 
@@ -120,11 +103,21 @@ function executeWorkspaceWorker(
 export async function recalculateWorkspaceInWorker(
   data: WorkspaceData,
 ): Promise<WorkspaceData> {
-  const result = await executeWorkspaceWorker({ type: "recalculate-workspace", data });
+  const snapshot = { ...data };
+  // レート計算に使わない通知や既存レートを端末の別スレッドにコピーしません。
+  const result = await executeWorkspaceWorker({
+    type: "recalculate-workspace",
+    data: {
+      players: snapshot.players,
+      tournaments: snapshot.tournaments,
+      "rating-replay-prefix": snapshot["rating-replay-prefix"],
+      "rating-replay-history": snapshot["rating-replay-history"],
+    },
+  });
   if (result.type !== "workspace-recalculated") {
     throw new Error("レート計算の応答形式が不正です。");
   }
-  return result.data;
+  return { ...snapshot, ...result.data };
 }
 
 /** パーツ統計をバックグラウンドスレッドで構築します。 */

@@ -2,9 +2,10 @@ import type { PartsData } from "@shared/types";
 import type {
   BattleAnalysisBatch,
   ThreeBeyDecks,
-  ThreeBeyOrderAnalysis,
   ThreeBeyStrategyComparison,
 } from "./types";
+
+import type { ThreeBeyDisplayAnalysis } from "./threeBeyRowTransfer";
 
 /**
  * UIと計算ワーカーの通信形式です。
@@ -27,7 +28,7 @@ export type ThreeBeyWorkerRequest =
 export type ThreeBeyWorkerResponse =
   | {
     type: "calculated";
-    analysis: ThreeBeyOrderAnalysis;
+    analysis: ThreeBeyDisplayAnalysis;
     comparison: ThreeBeyStrategyComparison | null;
   }
   | {
@@ -39,3 +40,4 @@ export type ThreeBeyWorkerResponse =
     type: "calculation-error";
     message: string;
   };
+

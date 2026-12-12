@@ -1,86 +1,10 @@
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
-import { dirname, join, resolve, relative, isAbsolute } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { collectBootstrapAssets, verifyBootstrapDeployment } from "./migration/bootstrap-worker-assets.mjs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { runBootstrapWorkerCli } from "./migration/bootstrap-worker-command.mjs";
 
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CONFIRMATION = "LEGACY_WRITES_STOPPED";
-
-/** 退避先はGit作業ツリーの外に限定し、既存のディレクトリを上書きしません。 */
-function backupPath(input) {
-  if (!input) throw new Error("退避フォルダを指定してください。");
-  const output = resolve(input);
-  const rel = relative(REPO, output);
-  if (!rel || (!isAbsolute(rel) && !rel.startsWith(".." + (process.platform === "win32" ? "\\" : "/")) && rel !== "..")) {
-    throw new Error("Git作業ツリーの外に退避してください。");
-  }
-  return output;
-}
-
-export async function writeBootstrapBackup(output, snapshot) {
-  await mkdir(output, { recursive: false, mode: 0o700 });
-  const assets = join(output, "assets");
-  await mkdir(assets, { mode: 0o700 });
-  for (const [path, text] of Object.entries(snapshot.files)) {
-    // パスの検証は収集処理で済んでいますが、ローカル書き込み前にも確認します。
-    if (!/^\/data\/[a-zA-Z0-9_/-]+\.json$/.test(path) || path.includes("//")) throw new Error("退避パスが不正です。");
-    const target = join(assets, path.slice(1));
-    await mkdir(dirname(target), { recursive: true, mode: 0o700 });
-    await writeFile(target, text, { flag: "wx", mode: 0o600 });
-  }
-  await writeFile(join(assets, "_headers"), snapshot.headers, { flag: "wx", mode: 0o600 });
-  await writeFile(join(output, "report.json"), JSON.stringify(snapshot.report, null, 2) + "\n", { flag: "wx", mode: 0o600 });
-}
-
-/** 余分なファイルやリンクもアップロードしないよう、完全なツリー一致を確認します。 */
-async function listFiles(root, prefix = "") {
-  const results = [];
-  for (const entry of await readdir(root, { withFileTypes: true })) {
-    const path = prefix + "/" + entry.name;
-    const full = join(root, entry.name);
-    if (entry.isDirectory()) results.push(...await listFiles(full, path));
-    else if (entry.isFile()) results.push(path);
-    else throw new Error("退避フォルダに通常ファイル以外が存在します。");
-  }
-  return results.sort();
-}
-
-export async function assertBootstrapBackup(output, snapshot) {
-  const report = JSON.parse(await readFile(join(output, "report.json"), "utf8"));
-  if (report["backup-digest"] !== snapshot.report["backup-digest"]) throw new Error("退避後に基準公開版が変更されました。");
-  const expected = { ...snapshot.files, "/_headers": snapshot.headers };
-  const assets = join(output, "assets");
-  const paths = await listFiles(assets);
-  const valid = paths.length === Object.keys(expected).length && paths.every(path => Object.hasOwn(expected, path));
-  if (!valid) throw new Error("退避フォルダのファイル一覧が一致しません。");
-  for (const path of paths) {
-    if (await readFile(join(assets, path.slice(1)), "utf8") !== expected[path]) throw new Error("退避したファイルが変更されています。");
-  }
-}
-
-/** このCLIは検証・退避だけ。Cloudflareへの書き込みは実行しません。 */
-async function main() {
-  const [command, directory, rawRevision, confirmation] = process.argv.slice(2);
-  if (!["prepare", "check", "verify"].includes(command)) throw new Error("使用方法: node cloudflare-data/bootstrap-worker-cli.mjs prepare|check|verify <退避先> <旧revision> [LEGACY_WRITES_STOPPED]");
-  const output = backupPath(directory);
-  const revision = Number(rawRevision);
-  if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("旧公開リビジョンを指定してください。");
-  const config = { accountId: process.env.CLOUDFLARE_ACCOUNT_ID, apiToken: process.env.CLOUDFLARE_API_TOKEN };
-  if (command === "verify") {
-    const report = JSON.parse(await readFile(join(output, "report.json"), "utf8"));
-    if (report.revision !== revision) throw new Error("退避レポートと指定リビジョンが一致しません。");
-    console.log(JSON.stringify(await verifyBootstrapDeployment(config, report), null, 2));
-    return;
-  }
-  if (command === "check" && confirmation !== CONFIRMATION) throw new Error("旧書き込みを停止してから確認文字列を指定してください。");
-  const snapshot = await collectBootstrapAssets(config, revision);
-  if (command === "prepare") await writeBootstrapBackup(output, snapshot);
-  else await assertBootstrapBackup(output, snapshot);
-  console.log(JSON.stringify({ status: command === "prepare" ? "prepared" : "checked", revision, active: snapshot.report.active,
-    "file-count": Object.keys(snapshot.files).length, "backup-digest": snapshot.report["backup-digest"] }, null, 2));
-}
+export { writeBootstrapBackup, assertBootstrapBackup } from "./migration/bootstrap-worker-command.mjs";
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  try { await main(); }
+  try { await runBootstrapWorkerCli(); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }

@@ -1,6 +1,6 @@
 # BEYRate Cloudflare切替手順（実行前レビュー用）
 
-> **移行時の履歴・初回導入用手順です。** 現行運用のコード更新には [Data Workerの通常運用手順](../cloudflare-data/README.md) と [品質・データ保全基準](PRODUCT_QUALITY_BASELINE.md) を使用してください。以下の初回配備・旧経路停止・認証移行を再実行しないこと。再実行が必要な障害時は確定状態を照合して別途承認を得ます。
+> **移行時の履歴・初回導入用手順です。** 現行運用のコード更新には [Data Workerの通常運用手順](../cloudflare-data/README.md) と [品質・データ保全基準](PRODUCT_QUALITY_BASELINE.md) を使用してください。障害の切り分けは [障害時の確認](WORKER_RECOVERY.md) から始めます。以下の初回配備・旧経路停止・認証移行を再実行しないこと。再実行が必要な障害時は確定状態を照合して別途承認を得ます。
 
 ## 最新方針：正式Firebase版から直接移行
 
@@ -146,6 +146,21 @@ Cloudflare Pagesのビルド環境にのみ設定する。旧Firebase Hostingの
 | VITE_STATIC_PERSONAL_API_BASE_URL | 同じWorkerオリジン（個人戦績・統計） |
 | VITE_STATIC_PLAYER_AUTH_ENABLED | 並行稼働中はfalseまたは未設定、正式切替完了後にtrue（公開・管理両方） |
 
+### PagesのPreviewとProductionを別々に照合する（#27 / No.04）
+
+Pagesの「Preview」という配備区分と、アプリの「閲覧専用」は別です。管理アプリの編集可否はビルド時の接続先とフラグで決まり、配備区分の名前だけで決まりません。
+
+| 管理アプリのビルド入力 | 候補コードの画面モード |
+|---|---|
+| Cloudflare API URLあり、認証フラグが未設定・空欄・`false`、または `true` 以外 | Cloudflare閲覧専用 |
+| Cloudflare API URLあり、認証フラグが厳密に `true` | Cloudflare編集画面を選択。実際の書込み可否はWorker・Firebase側でも検証する |
+| Cloudflare API URLが未設定または空文字 | 旧Hosting互換モード。Cloudflare閲覧専用の代わりにはならない |
+| Cloudflare API URLが空白だけ | Cloudflare閲覧専用と判定するが、接続先がなく運用不可 |
+
+ダッシュボードで公開・管理の各プロジェクトについて、PreviewとProductionの計4区分を個別に読み取りで確認する。各区分の配備ブランチ・コミット、接続先が意図した環境か、認証フラグの状態を確認し、照合結果だけを記録する。特に、閲覧専用にするためにAPI URLを消さないこと。Previewの接続先に本番の公式データや管理用資格情報を流用しない。Workerの許可オリジンは実際の配備先と照合し、本番への書込み試験では確認しない。
+
+候補コードのモード判定を合成設定で確認しても、配備済みの設定や自動配備条件は確認したことにならない。実値・秘密情報をGitや報告へ転記しない。
+
 既存FirebaseのWeb設定は維持。VITE_に管理鍵/専用Auth資格情報/Cloudflare APIトークン/サービスアカウントを入れない。npm run buildと配信先のビルドを確認し、旧フロント・サービスワーカー・キャッシュが旧APIを使わないことを確認。
 受入項目: 匿名名・大会一覧・全順位/レート・レート履歴・統計の全件比較、通常管理者の担当内外の権限、スーパー管理者、共有ID・本人戦績・初回設定・無効化、下書き復元、同時公開、応答喪失、詳細対戦再送。実データを書き換える試験は合成データの隔離環境か明示的に承認された試験対象だけで実施する。負荷・Firestore読み書き・Worker CPU/メモリも測定。
 全受入成功までは旧R2保持。切離し前の現時点の全静的JSONを再度退避する。
@@ -162,6 +177,24 @@ node cloudflare-data/static-r2-retirement-cli.mjs verify <retirement-plan.json>
 
 dry-runの出力名を実際に確認して、static-entryの単一ESMバンドル（外部モジュールなし）を使用する。直接deployは禁止。R2接続なし・公開revision/hash・実配信コードSHA256・認証状態・全機能を確認してから通常運用へ移行。バケット/オブジェクトは削除しない。旧R2 APIは410になる。
 コード更新は以後 static-code-cli.mjs の plan/apply/verify を使用し、同じ通常運用用バンドルを生成する。
+
+## 公開処理の合成負荷確認（No.136・本番計測前）
+
+モックR2と合成大会だけを使用する。配備・本番接続・実データは不要。
+
+```sh
+BEYRATE_PUBLICATION_BENCHMARK=1 node --test --test-name-pattern='公開処理の負荷計測' cloudflare-data/test/scoped-tournament-publication.test.mjs
+```
+
+100大会でのサンプル（`2cd0091`、[専用CIのログ](https://github.com/ogatetsu-0501/rate-sen-web-v3.1.0/actions/runs/48291468711/job/148259749928)と同じ版のローカル再現）:
+
+| 更新 | 計算入力の原本GET | 確定の原本GET / PUT | 確定のNode CPU（CI / ローカル） |
+| --- | ---: | ---: | ---: |
+| 1大会 | 1 | 1 / 1 | 17.57 / 16.34 ms |
+| 10大会 | 10 | 10 / 10 | 17.68 / 17.68 ms |
+| 100大会 | 100 | 100 / 100 | 86.43 / 67.48 ms |
+
+原本操作数は両環境で一致。カタログなどを含む全読取り量が一定という意味ではない。最終行の最大RSSはCI 95,928 KiB・ローカル 83,696 KiBで、複数ケースを実行したNodeプロセス全体の累積ピーク。CPU・RSSはマシンとランタイムに左右され、Workerの実CPU・isolateのメモリや利用枠を示さない。実Workerの代表ケースを承認された検証環境で計測するまで、No.136は未完扱い。
 
 ## 停止・照合ルール
 

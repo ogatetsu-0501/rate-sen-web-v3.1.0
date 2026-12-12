@@ -1,3 +1,4 @@
+import { competitionRanking } from "@public/lib/competitionRanking";
 import { restoreMatchRatingContributions } from "@core/glicko2";
 import type { PublicDataBundle } from "../../lib/publicData";
 import type {
@@ -16,8 +17,9 @@ function percentage(wins: number, matches: number): number {
   return matches ? Math.round((wins / matches) * 1000) / 10 : 0;
 }
 
-function recordSummary(rows: PersonalMatchRow[]): PersonalRecordSummary {
-  const wins = rows.filter((row) => row.isWin).length;
+/** 大会別表示と通算集計で同じ勝敗の数え方を使います。 */
+export function summarizePersonalMatchRecord(rows: readonly PersonalMatchRow[]): PersonalRecordSummary {
+  const wins = rows.reduce((count, row) => count + (row.isWin ? 1 : 0), 0);
   return {
     matches: rows.length,
     wins,
@@ -111,15 +113,15 @@ export function summarizePersonalMatches(rows: PersonalMatchRow[]): PersonalMatc
     })
     .slice(0, 10);
 
-  const total = recordSummary(rows);
+  const total = summarizePersonalMatchRecord(rows);
   const pointsFor = rows.reduce((sum, row) => sum + row.ownScore, 0);
   const pointsAgainst = rows.reduce((sum, row) => sum + row.opponentScore, 0);
 
   return {
     ...total,
-    qualifying: recordSummary(qualifyingRows),
-    final: recordSummary(finalRows),
-    recent: recordSummary(recentRows),
+    qualifying: summarizePersonalMatchRecord(qualifyingRows),
+    final: summarizePersonalMatchRecord(finalRows),
+    recent: summarizePersonalMatchRecord(recentRows),
     "points-for": pointsFor,
     "points-against": pointsAgainst,
     "point-difference": pointsFor - pointsAgainst,
@@ -131,14 +133,7 @@ export function findPersonalStanding(
   ranking: PublicDataBundle["ranking"],
   playerId: string,
 ): PersonalStanding | null {
-  let previousRating: number | null = null;
-  let previousRank = 0;
-
-  for (const [index, entry] of ranking.entries()) {
-    const rank = previousRating === entry.rating ? previousRank : index + 1;
-    previousRating = entry.rating;
-    previousRank = rank;
-
+  for (const [entry, rank] of competitionRanking(ranking)) {
     if (entry["player-id"] === playerId) {
       return {
         rank,
@@ -197,12 +192,11 @@ export function buildOwnPartUsage(
     }
   }
 
-  return [...countByPart.entries()]
-    .map(([partId, count]) => ({
-      partId,
-      count,
-      rate: totalBeys ? Math.round((count / totalBeys) * 1000) / 10 : 0,
-    }))
+  return Array.from(countByPart, ([partId, count]) => ({
+    partId,
+    count,
+    rate: totalBeys ? Math.round((count / totalBeys) * 1000) / 10 : 0,
+  }))
     .sort((left, right) => right.count - left.count || left.partId.localeCompare(right.partId));
 }
 

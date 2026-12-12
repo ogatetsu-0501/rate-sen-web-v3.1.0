@@ -87,16 +87,6 @@
   font-size: clamp(1.8rem, 3.5vw, 2.35rem);
 }
 
-.personal-value--up {
-  color: var(--positive) !important;
-  font-weight: 900;
-}
-
-.personal-value--down {
-  color: var(--negative) !important;
-  font-weight: 900;
-}
-
 .personal-rating-history-table {
   min-width: 680px;
 }

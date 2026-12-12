@@ -1,10 +1,6 @@
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import type { TournamentRecord } from "@shared/types";
-import {
-  availablePreliminaryMatchCounts,
-  buildPreliminarySchedule,
-  defaultPreliminaryMatchCount,
-} from "@core/index";
+import { availablePreliminaryMatchCounts, buildPreliminarySchedule, defaultPreliminaryMatchCount } from "@core/league";
 import type { GuestLeagueTemplate } from "./types";
 
 export const MIN_GUEST_PARTICIPANTS = 2;

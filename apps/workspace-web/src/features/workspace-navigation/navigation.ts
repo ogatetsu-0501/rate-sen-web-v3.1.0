@@ -24,3 +24,27 @@ export function workspaceActivePage(page: WorkspacePageKey, isCloudflare: boolea
   const isTournamentPage = ["beys", "matches", "statistics", "publish"].includes(page);
   return isTournamentPage ? "tournaments" : page;
 }
+
+/** タブと接続モードから表示する画面を決めます。更新権限は各操作でも検証します。 */
+export function workspaceScreens(
+  page: WorkspacePageKey,
+  isCloudflare: boolean,
+  isSuperAdmin: boolean,
+  showTournamentWorkflow: boolean,
+) {
+  const canShowAdminPage = isSuperAdmin && SUPER_ADMIN_PAGES.has(page);
+  const tournaments = workspaceActivePage(page, isCloudflare) === "tournaments";
+  const integratedWorkflow = isCloudflare && tournaments && showTournamentWorkflow;
+  return {
+    players: page === "players",
+    parts: canShowAdminPage && page === "parts",
+    tournaments,
+    matches: integratedWorkflow || (!isCloudflare && page === "matches"),
+    beys: integratedWorkflow || (!isCloudflare && page === "beys"),
+    export: page === "export",
+    notices: canShowAdminPage && page === "notices",
+    statistics: canShowAdminPage && !isCloudflare && page === "statistics",
+    adminUsers: canShowAdminPage && page === "admin-users",
+    publish: canShowAdminPage && !isCloudflare && page === "publish",
+  };
+}

@@ -1,7 +1,9 @@
+import { Profiler } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { PublicStatisticsData } from "@shared/types";
 import { StatisticsView } from "../StatisticsView";
+import * as displayFormat from "../statisticsDisplayFormat";
 
 const statistics: PublicStatisticsData = {
   version: 1,
@@ -134,8 +136,120 @@ describe("StatisticsView", () => {
     expect(screen.getByRole("button", { name: "プラロックチップ / ブレードA / Rを選択" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("採用率平均との差")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "ブレード × ラチェット" }));
+    const customFilters = within(screen.getByRole("group", { name: "カスタム集計種類" }));
+    const bladeRatchet = customFilters.getByRole("button", { name: "ブレード × ラチェット" });
+    expect(bladeRatchet).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(bladeRatchet);
+    expect(bladeRatchet).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("対象カスタムがありません。")).toBeInTheDocument();
+  });
+
+  it("カスタム種類だけを替えてもパーツ表を描き直さず、新しい期間と公開値は表示する", () => {
+    const percent = vi.spyOn(displayFormat, "percent");
+    const tournament = statistics.tournaments[0];
+    const month = structuredClone(tournament);
+    month["scope-type"] = "month";
+    month["scope-key"] = "2026-10";
+    month.label = "2026-10";
+    month.parts[0].rows[0]["usage-share"] = 73.4;
+    const data = { ...statistics, months: [month] };
+
+    try {
+      const { rerender } = render(<StatisticsView statistics={data} viewer={null} />);
+      const row = screen.getByRole("row", { name: /プラロックチップ/ });
+      expect(within(row).getByText("66.7%")).toBeInTheDocument();
+      const table = row.closest("table")!;
+      fireEvent.click(within(table).getByRole("button", { name: "勝率" }));
+      expect(within(table).getByRole("columnheader", { name: "勝率" })).toHaveAttribute("aria-sort", "descending");
+      percent.mockClear();
+
+      const customFilters = within(screen.getByRole("group", { name: "カスタム集計種類" }));
+      fireEvent.click(customFilters.getByRole("button", { name: "ブレード × ラチェット" }));
+      expect(screen.getByText("対象カスタムがありません。")).toBeInTheDocument();
+      expect(percent).not.toHaveBeenCalledWith(66.7);
+      expect(within(table).getByRole("columnheader", { name: "勝率" })).toHaveAttribute("aria-sort", "descending");
+
+      fireEvent.click(screen.getByRole("button", { name: "月別" }));
+      expect(within(row).getByText("73.4%")).toBeInTheDocument();
+      const refreshed = structuredClone(data);
+      refreshed.months[0].parts[0].rows[0]["usage-share"] = 81.2;
+      rerender(<StatisticsView statistics={refreshed} viewer={null} />);
+      expect(within(row).getByText("81.2%")).toBeInTheDocument();
+      expect(within(row).queryByText("73.4%")).not.toBeInTheDocument();
+    } finally {
+      percent.mockRestore();
+    }
+  });
+
+  it("集計期間の選択を伝え、データのない期間には切り替えない", () => {
+    const tournament = statistics.tournaments.at(0);
+    if (!tournament) throw new Error("大会サンプルがありません");
+    const withMonth: PublicStatisticsData = {
+      ...statistics,
+      months: [{ ...tournament, "scope-type": "month", "scope-key": "2026-10", label: "2026-10" }],
+    };
+    render(<StatisticsView statistics={withMonth} viewer={null} />);
+    const filters = within(screen.getByRole("group", { name: "集計期間" }));
+    const tournamentButton = filters.getByRole("button", { name: "大会別", pressed: true });
+    const monthly = filters.getByRole("button", { name: "月別", pressed: false });
+    expect(filters.getByRole("button", { name: "累計" })).toBeDisabled();
+    fireEvent.click(monthly);
+    expect(monthly).toHaveAttribute("aria-pressed", "true");
+    expect(tournamentButton).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("集計期間を一度の画面更新で選び、選択が消えたら候補の先頭へ戻る", () => {
+    const base = { ...statistics.tournaments[0], parts: [], customs: [] };
+    const first = { ...base, "scope-key": "first", label: "合成大会A" };
+    const second = { ...base, "scope-key": "second", label: "合成大会B" };
+    const month = { ...base, "scope-type": "month" as const, "scope-key": "month", label: "合成月" };
+    const data = { ...statistics, tournaments: [first, second], months: [month] };
+    const commits = vi.fn();
+    const view = (value: PublicStatisticsData) => (
+      <Profiler id="statistics" onRender={commits}>
+        <StatisticsView statistics={value} viewer={null} />
+      </Profiler>
+    );
+    const { rerender } = render(view(data));
+    expect(screen.getByRole("combobox", { name: "大会" })).toHaveValue("first");
+    expect.soft(commits).toHaveBeenCalledTimes(1);
+
+    const filters = within(screen.getByRole("group", { name: "集計期間" }));
+    commits.mockClear();
+    fireEvent.click(filters.getByRole("button", { name: "月別" }));
+    expect(screen.getByRole("combobox", { name: "月" })).toHaveValue("month");
+    expect.soft(commits).toHaveBeenCalledTimes(1);
+    fireEvent.click(filters.getByRole("button", { name: "大会別" }));
+    const tournamentSelect = screen.getByRole("combobox", { name: "大会" });
+    expect(tournamentSelect).toHaveValue("first");
+    fireEvent.change(tournamentSelect, { target: { value: "second" } });
+
+    const revisedSecond = { ...second, label: "合成大会B・更新後" };
+    rerender(view({ ...data, tournaments: [first, revisedSecond] }));
+    expect(tournamentSelect).toHaveValue("second");
+    expect(screen.getByRole("option", { name: "合成大会B・更新後", selected: true })).toBeInTheDocument();
+
+    commits.mockClear();
+    rerender(view({ ...data, tournaments: [first] }));
+    expect(tournamentSelect).toHaveValue("first");
+    expect.soft(commits).toHaveBeenCalledTimes(1);
+    rerender(view({ ...data, tournaments: [revisedSecond, first] }));
+    expect(tournamentSelect).toHaveValue("first");
+  });
+
+  it("大会別データがない場合も利用できる月別の統計を表示する", () => {
+    const tournament = statistics.tournaments.at(0);
+    if (!tournament) throw new Error("大会サンプルがありません");
+    const data: PublicStatisticsData = {
+      ...statistics,
+      tournaments: [],
+      months: [{ ...tournament, "scope-type": "month", "scope-key": "2026-10", label: "2026-10" }],
+    };
+    render(<StatisticsView statistics={data} viewer={null} />);
+    const filters = within(screen.getByRole("group", { name: "集計期間" }));
+    expect(filters.getByRole("button", { name: "月別", pressed: true })).toBeInTheDocument();
+    expect(filters.getByRole("button", { name: "大会別" })).toBeDisabled();
+    expect(screen.getByRole("option", { name: "2026-10" })).toBeInTheDocument();
   });
 
   it("パーツ表を採用率優先で並べ、勝率順への切替と上位10件の折りたたみができる", () => {

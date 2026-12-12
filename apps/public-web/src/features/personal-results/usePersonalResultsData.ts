@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import type { PublicTournamentIndexEntry } from "@shared/types";
 import { loadPersonalScope } from "@public/lib/personalScope";
+import { noVisiblePlayersMessage } from "@public/lib/personalScopeDisplay";
 import type { PersonalScopePlayer } from "@public/lib/personalScopeTypes";
 import { loadPrivateDataKeys } from "@public/lib/firebase";
 import { loadPersonalTournamentData } from "./personalDataLoader";
@@ -38,6 +39,7 @@ export function usePersonalResultsData(
       setPersonalData(null);
       setVisibleTournaments([]);
       setIsAdmin(false);
+      setIsLoadingAccount(false);
       setLoadError("");
       return;
     }
@@ -51,11 +53,7 @@ export function usePersonalResultsData(
 
     void loadPersonalScope(user, tournaments, revision).then(({ role, managedTournaments, visiblePlayers }) => {
       if (!visiblePlayers.length) {
-        throw new Error(role === "admin"
-          ? "担当する公開大会の参加選手がまだ登録されていません。"
-          : role === "super-admin"
-            ? "管理対象のプレイヤーが登録されていません。"
-            : "このアカウントに表示できるブレーダーが登録されていません。");
+        throw new Error(noVisiblePlayersMessage(role));
       }
       if (cancelled) {
         return;
@@ -89,6 +87,7 @@ export function usePersonalResultsData(
 
   useEffect(() => {
     if (!user || !selectedPlayerId) {
+      setIsLoadingTournaments(false);
       return;
     }
 

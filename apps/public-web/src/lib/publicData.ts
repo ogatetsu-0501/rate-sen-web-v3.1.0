@@ -1,41 +1,27 @@
+import { isPublishedParts } from "@shared/publishedPartsValidation";
+import { hasPublicTournamentAsset, hasTournamentDetailContainers, parseMonthlyTournamentData } from "@shared/publishedTournamentAssetValidation";
+import { isPublishedNotices } from "@shared/publishedNoticesValidation";
+import { fetchPublishedDataResponse, fetchRequiredPublishedJson } from "@shared/publishedDataFetch";
 import type {
-  MonthlyTournamentData,
-  MonthlyTournamentEntry,
-  PublicTournamentAssetV2,
-  PublicTournamentIndexEntry,
-  NoticesData,
-  PartsData,
-  PublicPlayersData,
-  PublicStatisticsData,
-  PublicTournamentIndexData,
-  RatingStateDocument,
+  MonthlyTournamentData, MonthlyTournamentEntry, PublicStatisticsData, PublicTournamentAssetV2,
+  PublicTournamentIndexData, PublicTournamentIndexEntry,
 } from "@shared/types";
+import type { DerivedRankingEntry, PublicDataBundle, PublicDataCache } from "./publicDataTypes";
+import {
+  hasPublicCacheContainers, isRecord,
+  isPublicPlayersData, isPublishedRatingState, isPublishedStatistics,
+  parsePublicTournamentIndex,
+} from "./publicDataValidation";
+
+export type { DerivedRankingEntry, PublicDataBundle } from "./publicDataTypes";
+
+let refreshRequest: Promise<PublicDataBundle> | undefined;
+let statisticsRetryRequest: Promise<PublicStatisticsData | undefined> | undefined;
 
 const CACHE_KEY = "rate-sen-static-public-data-v6";
 const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000;
 const monthlyCache = new Map<string, Promise<MonthlyTournamentData>>();
 const tournamentAssetCache = new Map<string, Promise<PublicTournamentAssetV2>>();
-
-export interface DerivedRankingEntry {
-  "player-id": string;
-  rating: number;
-  "rating-change": number;
-}
-
-export interface PublicDataBundle {
-  players: PublicPlayersData;
-  ranking: DerivedRankingEntry[];
-  "rating-state": RatingStateDocument;
-  parts: PartsData;
-  tournaments: PublicTournamentIndexData;
-  notices: NoticesData;
-  statistics: PublicStatisticsData;
-}
-
-interface PublicDataCache {
-  "cached-at": number;
-  data: PublicDataBundle;
-}
 
 export function emptyStatisticsData(): PublicStatisticsData {
   return {
@@ -48,10 +34,6 @@ export function emptyStatisticsData(): PublicStatisticsData {
   };
 }
 
-function dataSiteBaseUrl(): string {
-  return (import.meta.env.VITE_DATA_SITE_BASE_URL ?? "").replace(/\/$/, "");
-}
-
 function cacheTtlMs(): number {
   const configuredValue = Number(import.meta.env.VITE_PUBLIC_DATA_CACHE_TTL_MS);
   return Number.isFinite(configuredValue) && configuredValue > 0
@@ -59,14 +41,26 @@ function cacheTtlMs(): number {
     : DEFAULT_CACHE_TTL_MS;
 }
 
-async function fetchJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${dataSiteBaseUrl()}${path}`, { cache: "no-store" });
-  if (!response.ok) {
-    throw new Error(`公開データを取得できませんでした (${response.status})。`);
-  }
-  return response.json() as Promise<T>;
+function fetchJson(path: string): Promise<unknown> {
+  return fetchRequiredPublishedJson(import.meta.env.VITE_DATA_SITE_BASE_URL, path, "公開データ");
 }
 
+
+function fetchPublicDocument<T>(path: string, label: string, isValid: (value: unknown) => value is T): Promise<T> {
+  return fetchJson(path).then(value => {
+    if (!isValid(value)) throw new Error(`${label}の形式を確認できませんでした。`);
+    return value;
+  });
+}
+
+async function loadPublishedStatistics(): Promise<PublicStatisticsData | undefined> {
+  const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, "/data/statistics.json");
+  // 統計を配信していない旧サイトの404は従来どおり未公開として扱います。
+  if (response.status === 404) return emptyStatisticsData();
+  if (!response.ok) return undefined;
+  const value: unknown = await response.json();
+  return isPublishedStatistics(value) ? value : undefined;
+}
 
 export function readPublicDataCache(): PublicDataCache | null {
   try {
@@ -74,20 +68,61 @@ export function readPublicDataCache(): PublicDataCache | null {
     if (!serialized) {
       return null;
     }
-    const parsed = JSON.parse(serialized) as Partial<PublicDataCache>;
-    if (typeof parsed["cached-at"] !== "number" || !parsed.data) {
+    const parsed: unknown = JSON.parse(serialized);
+    if (!isRecord(parsed)) return null;
+    const cachedAt = parsed["cached-at"];
+    if (typeof cachedAt !== "number" || !Number.isFinite(cachedAt) || cachedAt < 0 || !hasPublicCacheContainers(parsed.data)) {
       return null;
     }
-    const data = parsed.data as PublicDataBundle;
-    data.statistics ??= emptyStatisticsData();
-    return { "cached-at": parsed["cached-at"], data };
+    const data = { ...parsed.data, statistics: parsed.data.statistics ?? emptyStatisticsData() };
+    return { "cached-at": cachedAt, data };
   } catch {
     return null;
   }
 }
 
+function writePublicDataCache(cache: PublicDataCache): void {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // 端末側で保存できなくても、確認済みの公開データはそのまま表示します。
+  }
+}
+
+export function withPublicStatistics(data: PublicDataBundle, statistics: PublicStatisticsData): PublicDataBundle {
+  const { statisticsUnavailable: _unavailable, ...availableData } = data;
+  return { ...availableData, statistics };
+}
+
+/** 統計だけ再試行し、全体更新と重なった場合は進行中の取得を使います。 */
+export function retryPublicStatistics(): Promise<PublicStatisticsData | undefined> {
+  if (statisticsRetryRequest) return statisticsRetryRequest;
+  if (refreshRequest) {
+    return refreshRequest.then(data => data.statisticsUnavailable ? undefined : data.statistics, () => undefined);
+  }
+  statisticsRetryRequest = loadPublishedStatistics().catch(() => undefined).then(statistics => {
+    if (!statistics) return undefined;
+    const saveStatistics = () => {
+      const cache = readPublicDataCache();
+      if (cache) writePublicDataCache({ ...cache, data: withPublicStatistics(cache.data, statistics) });
+    };
+    if (refreshRequest) {
+      // 全体更新の成功時はそちらが保存する。失敗した場合だけ統計を既存キャッシュに反映する。
+      // 全体更新もこの統計Promiseを待つため、ここでは全体更新を待たない。
+      void refreshRequest.catch(() => {
+        if (!refreshRequest) saveStatistics();
+      });
+    } else {
+      saveStatistics();
+    }
+    return statistics;
+  }).finally(() => { statisticsRetryRequest = undefined; });
+  return statisticsRetryRequest;
+}
+
 export function isPublicDataCacheFresh(cache: PublicDataCache): boolean {
-  return Date.now() - cache["cached-at"] < cacheTtlMs();
+  const ageMs = Date.now() - cache["cached-at"];
+  return ageMs >= 0 && ageMs < cacheTtlMs();
 }
 
 /** 月別大会JSONは同じ画面内で重複取得せず、失敗したPromiseは再試行できるよう破棄します。 */
@@ -96,10 +131,10 @@ export function loadMonthlyTournamentData(month: string): Promise<MonthlyTournam
   if (existing) {
     return existing;
   }
-  const request = fetchJson<MonthlyTournamentData>(
+  const request = fetchJson(
     `/data/tournaments/${encodeURIComponent(month)}.json`,
-  ).catch((error: unknown) => {
-    monthlyCache.delete(month);
+  ).then(data => parseMonthlyTournamentData(data, month)).catch((error: unknown) => {
+    if (monthlyCache.get(month) === request) monthlyCache.delete(month);
     throw error;
   });
   monthlyCache.set(month, request);
@@ -118,25 +153,22 @@ export function loadTournamentAssetV2(index: PublicTournamentIndexEntry): Promis
     return Promise.reject(new Error("公開大会JSONのパスが不正です。"));
   }
 
-  const cached = tournamentAssetCache.get(path);
+  // 同一月内で日付を修正してもURLは変わらないため、一覧で照合した開催日も区別します。
+  const cacheKey = JSON.stringify([path, index["held-on"]]);
+  const cached = tournamentAssetCache.get(cacheKey);
   if (cached) {
     return cached;
   }
-  const request = fetchJson<PublicTournamentAssetV2>(path).then((asset) => {
-    const isValidAsset = asset.version === 2
-      && asset["tournament-id"] === index["tournament-id"]
-      && asset["held-on"] === index["held-on"]
-      && !!asset["public-data"]
-      && !!asset["private-data"];
-    if (!isValidAsset) {
+  const request = fetchJson(path).then((asset) => {
+    if (!hasPublicTournamentAsset(asset, index)) {
       throw new Error("公開大会JSONと一覧の内容が一致しません。");
     }
     return asset;
   }).catch((error: unknown) => {
-    tournamentAssetCache.delete(path);
+    if (tournamentAssetCache.get(cacheKey) === request) tournamentAssetCache.delete(cacheKey);
     throw error;
   });
-  tournamentAssetCache.set(path, request);
+  tournamentAssetCache.set(cacheKey, request);
   return request;
 }
 
@@ -157,18 +189,25 @@ async function latestRatingChanges(
  * ranking.jsonは持たず、rating-state.jsonを正本として画面用ランキングを組み立てます。
  * 前回比だけは最新大会の月別JSONから参照します。
  */
-export async function refreshPublicData(): Promise<PublicDataBundle> {
+export function refreshPublicData(): Promise<PublicDataBundle> {
+  if (refreshRequest) return refreshRequest;
+  refreshRequest = fetchAndCachePublicData().finally(() => { refreshRequest = undefined; });
+  return refreshRequest;
+}
+
+async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
   monthlyCache.clear();
   tournamentAssetCache.clear();
   const [players, ratingState, parts, tournaments, noticesData, statistics] = await Promise.all([
-    fetchJson<PublicPlayersData>("/data/players.json"),
-    fetchJson<RatingStateDocument>("/data/rating-state.json"),
-    fetchJson<PartsData>("/data/parts.json"),
-    fetchJson<PublicTournamentIndexData>("/data/tournaments/index.json"),
-    fetchJson<NoticesData>("/data/notices.json"),
-    fetchJson<PublicStatisticsData>("/data/statistics.json").catch(() => emptyStatisticsData()),
+    fetchPublicDocument("/data/players.json", "公開選手一覧", isPublicPlayersData),
+    fetchPublicDocument("/data/rating-state.json", "公開レート", isPublishedRatingState),
+    fetchPublicDocument("/data/parts.json", "公開パーツ一覧", isPublishedParts),
+    fetchJson("/data/tournaments/index.json").then(parsePublicTournamentIndex),
+    fetchPublicDocument("/data/notices.json", "公開お知らせ", isPublishedNotices),
+    statisticsRetryRequest ?? loadPublishedStatistics().catch(() => undefined),
   ]);
-  const changes = await latestRatingChanges(tournaments);
+  // 前回比は補助情報。大会詳細が一時的に取れなくても、確定レートと順位は表示します。
+  const changes = await latestRatingChanges(tournaments).catch(() => null);
   const ranking: DerivedRankingEntry[] = Object.entries(ratingState.players)
     .sort(([leftId, left], [rightId, right]) => {
       return right.rating - left.rating || leftId.localeCompare(rightId);
@@ -176,7 +215,7 @@ export async function refreshPublicData(): Promise<PublicDataBundle> {
     .map(([playerId, state]) => ({
       "player-id": playerId,
       rating: Math.round(state.rating * 10) / 10,
-      "rating-change": changes.get(playerId) ?? 0,
+      "rating-change": changes === null ? null : changes.get(playerId) ?? 0,
     }));
 
   const data: PublicDataBundle = {
@@ -186,12 +225,10 @@ export async function refreshPublicData(): Promise<PublicDataBundle> {
     parts,
     tournaments,
     notices: noticesData,
-    statistics,
+    statistics: statistics ?? readPublicDataCache()?.data.statistics ?? emptyStatisticsData(),
+    ...(statistics ? {} : { statisticsUnavailable: true }),
   };
-  localStorage.setItem(
-    CACHE_KEY,
-    JSON.stringify({ "cached-at": Date.now(), data } satisfies PublicDataCache),
-  );
+  writePublicDataCache({ "cached-at": Date.now(), data });
   return data;
 }
 
@@ -209,6 +246,9 @@ export async function loadTournamentDetail(index: PublicTournamentIndexEntry): P
   const tournament = monthlyData.tournaments[index["tournament-id"]];
   if (!tournament) {
     throw new Error("大会詳細が月別データに見つかりませんでした。");
+  }
+  if (!hasTournamentDetailContainers(tournament, index["held-on"])) {
+    throw new Error("月別データの大会詳細が一覧と一致しません。");
   }
   return tournament;
 }

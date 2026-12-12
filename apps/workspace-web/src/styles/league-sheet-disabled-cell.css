@@ -1,0 +1,20 @@
+/* --------------------------------------------------------------------------
+   v5.4.1: A4横帳票の1ページ収まりと入力不要セルの斜線
+   Android Chromeなど印刷サービス側の丸め差でも2ページ目へはみ出さないよう、
+   印刷領域に数mmの安全余白を持たせます。
+   -------------------------------------------------------------------------- */
+.league-sheet__match-cell--disabled {
+  background:
+    linear-gradient(
+      to top right,
+      transparent calc(50% - 0.6px),
+      #727e8e calc(50% - 0.6px),
+      #727e8e calc(50% + 0.6px),
+      transparent calc(50% + 0.6px)
+    ),
+    #242a33;
+}
+
+.league-sheet__disabled-mark {
+  display: none;
+}

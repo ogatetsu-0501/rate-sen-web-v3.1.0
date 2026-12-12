@@ -1,9 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import type { User } from "firebase/auth";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublicDataBundle } from "@public/lib/publicData";
 import { PersonalResultsView } from "../PersonalResultsView";
 
-// テスト対象は未ログイン時のフォームなので、個人データの読み込みを行いません。
+// Firebaseへ接続せず、フォームと合成の読込表示を確認します。
+const dataState = vi.hoisted(() => ({ isLoading: false, loadError: "" }));
+beforeEach(() => { dataState.isLoading = false; dataState.loadError = ""; });
 vi.mock("../usePersonalResultsData", () => ({
   usePersonalResultsData: () => ({
     linkedPlayers: [],
@@ -11,8 +14,7 @@ vi.mock("../usePersonalResultsData", () => ({
     setSelectedPlayerId: vi.fn(),
     personalData: null,
     isAdmin: false,
-    isLoading: false,
-    loadError: "",
+    ...dataState,
   }),
 }));
 
@@ -57,4 +59,17 @@ describe("一般サイトのパスワード自動入力", () => {
     expect(inputs[1]).toHaveAttribute("name", "confirm-new-password");
     expect(inputs[1]).toHaveAttribute("autocomplete", "new-password");
   });
+});
+
+it("戦績の確認中と読込失敗を別の表示として伝える", () => {
+  const user = { uid: "fixture-viewer", email: "fixture@fixture.invalid" } as User;
+  dataState.isLoading = true;
+  const { rerender } = render(<PersonalResultsView firebaseError="" publicData={publicData} user={user} />);
+  expect(screen.getByRole("status")).toHaveTextContent("月別戦績データを読み込んでいます");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  dataState.isLoading = false;
+  dataState.loadError = "合成通信エラー";
+  rerender(<PersonalResultsView firebaseError="" publicData={publicData} user={user} />);
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("合成通信エラー");
 });

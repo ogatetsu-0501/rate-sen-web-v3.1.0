@@ -8,7 +8,7 @@ import { loadParallelPreview } from "../loadParallelPreview";
 const user = { uid: "manager" } as User;
 const access: WorkspaceAccess = { uid: "manager", role: "super-admin" };
 vi.mock("@workspace/features/auth/AuthGate", () => ({ AuthGate: ({ children }: { children: (user: User, access: WorkspaceAccess) => React.ReactNode }) => children(user, access) }));
-vi.mock("@workspace/lib/path", () => ({ isWorkspaceEntryPath: () => true }));
+vi.mock("@workspace/app/workspaceEntryPath", () => ({ isWorkspaceEntryPath: () => true }));
 vi.mock("../../../WorkspaceShell", () => ({ WorkspaceShell: () => <p>通常編集画面</p> }));
 vi.mock("@workspace/lib/firebase", () => ({ signOutWorkspace: vi.fn() }));
 vi.mock("../loadParallelPreview", () => ({ loadParallelPreview: vi.fn() }));

@@ -5,7 +5,7 @@ import {
   trackPageView,
   trackStatisticsScope,
   type StatisticsAnalyticsScope,
-} from "../../lib/analytics";
+} from "./analytics";
 
 const STATISTICS_SCOPE_BY_LABEL: Record<string, StatisticsAnalyticsScope> = {
   大会別: "tournament",

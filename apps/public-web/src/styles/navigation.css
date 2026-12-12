@@ -1,0 +1,321 @@
+/* --------------------------------------------------------------------------
+   Full-screen navigation
+   参考サイトの全画面メニュー構成を参考にしつつ、BEYRate独自の稲妻形状へ置換します。
+   -------------------------------------------------------------------------- */
+.navigation-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  visibility: hidden;
+  color: var(--white);
+  background:
+    linear-gradient(116deg, transparent 0 61%, rgb(255 157 0 / 5%) 61% 61.4%, transparent 61.4%),
+    var(--black);
+  pointer-events: none;
+  clip-path: inset(0 0 0 100%);
+  transition: clip-path 620ms var(--ease-out), visibility 0s linear 620ms;
+}
+
+.navigation-overlay::before,
+.navigation-overlay::after {
+  position: absolute;
+  content: "";
+  pointer-events: none;
+}
+
+.navigation-overlay::before {
+  top: 14%;
+  right: 4%;
+  width: min(180px, 14vw);
+  height: 56%;
+  background: var(--orange);
+  opacity: 0.11;
+  clip-path: polygon(48% 0, 100% 0, 65% 42%, 95% 42%, 17% 100%, 40% 54%, 4% 54%);
+  transform: translateY(-28px);
+  transition: opacity 280ms ease 260ms, transform 600ms var(--ease-out) 240ms;
+}
+
+.navigation-overlay::after {
+  left: 3vw;
+  bottom: 4vh;
+  width: 34vw;
+  height: 84px;
+  border-left: 8px solid rgb(255 157 0 / 20%);
+  border-bottom: 8px solid rgb(255 157 0 / 20%);
+  transform: skewX(-35deg);
+}
+
+.navigation-overlay--open {
+  visibility: visible;
+  pointer-events: auto;
+  clip-path: inset(0 0 0 0);
+  transition: clip-path 620ms var(--ease-out), visibility 0s linear 0s;
+}
+
+.navigation-overlay--open::before {
+  opacity: 0.2;
+  transform: translateY(0);
+}
+
+.navigation-overlay__accent {
+  position: absolute;
+  inset: 0 68% 0 0;
+  background: var(--orange);
+  transform: translateX(-108%) skewX(-9deg);
+  transform-origin: left;
+  transition: transform 470ms var(--ease-out) 20ms;
+}
+
+.navigation-overlay__accent::after {
+  position: absolute;
+  top: 0;
+  right: -34px;
+  width: 54px;
+  height: 100%;
+  content: "";
+  background: var(--orange);
+  clip-path: polygon(0 0, 100% 12%, 46% 50%, 100% 88%, 0 100%);
+}
+
+.navigation-overlay--open .navigation-overlay__accent {
+  transform: translateX(-64%) skewX(-9deg);
+  transition-delay: 140ms;
+}
+
+.navigation-overlay__inner {
+  position: relative;
+  width: min(1280px, calc(100% - 80px));
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(220px, 0.72fr) minmax(480px, 1.28fr);
+  grid-template-rows: auto 1fr auto;
+  gap: 32px 64px;
+  margin: 0 auto;
+  padding: 116px 0 42px;
+}
+
+.navigation-overlay__brand {
+  position: relative;
+  grid-row: 1 / 4;
+  align-self: center;
+  padding: 38px 34px 44px 12px;
+  opacity: 0;
+  transform: translateX(-24px);
+  transition: opacity 300ms ease, transform 500ms var(--ease-out);
+}
+
+.navigation-overlay__brand::before,
+.navigation-overlay__brand::after {
+  position: absolute;
+  content: "";
+  pointer-events: none;
+}
+
+.navigation-overlay__brand::before {
+  inset: 0 10% 0 0;
+  border-top: 6px solid rgb(255 157 0 / 44%);
+  border-left: 6px solid rgb(255 157 0 / 44%);
+  clip-path: polygon(0 0, 83% 0, 100% 18%, 100% 26%, 80% 9%, 8% 9%, 8% 79%, 23% 100%, 14% 100%, 0 83%);
+}
+
+.navigation-overlay__brand::after {
+  right: 11%;
+  bottom: 9%;
+  width: 48%;
+  height: 6px;
+  background: var(--orange);
+  transform: skewX(-36deg);
+  opacity: 0.7;
+}
+
+.navigation-overlay--open .navigation-overlay__brand {
+  opacity: 1;
+  transform: translateX(0);
+  transition-delay: 300ms;
+}
+
+.navigation-overlay__brand img {
+  width: min(430px, 100%);
+  filter: saturate(0.96) contrast(1.06);
+}
+
+.navigation-overlay__heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--line);
+  opacity: 0;
+  transform: translateY(-12px);
+  transition: opacity 280ms ease, transform 420ms var(--ease-out);
+}
+
+.navigation-overlay--open .navigation-overlay__heading {
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: 280ms;
+}
+
+.navigation-overlay__heading p,
+.navigation-overlay__heading span,
+.navigation-overlay__footer p {
+  margin: 0;
+}
+
+.navigation-overlay__heading p {
+  color: var(--orange);
+  font-family: "Arial Black", sans-serif;
+  font-size: 0.7rem;
+  letter-spacing: 0.16em;
+}
+
+.navigation-overlay__heading span,
+.navigation-overlay__footer {
+  color: var(--gray-dark);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.navigation-menu {
+  align-self: center;
+  display: grid;
+}
+
+.navigation-link {
+  --navigation-order: 0;
+  position: relative;
+  width: 100%;
+  min-height: 108px;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 46px;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 14px 10px 0;
+  overflow: hidden;
+  color: var(--white);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateX(48px);
+  transition:
+    color 180ms ease,
+    padding 260ms var(--ease-out),
+    opacity 250ms ease,
+    transform 460ms var(--ease-out),
+    background 220ms ease;
+}
+
+.navigation-link::before,
+.navigation-link::after {
+  position: absolute;
+  content: "";
+  pointer-events: none;
+  transition: transform 320ms var(--ease-out), opacity 220ms ease;
+}
+
+.navigation-link::before {
+  inset: 0 auto 0 -120px;
+  width: 112px;
+  background: var(--orange);
+  clip-path: polygon(0 0, 68% 0, 100% 50%, 68% 100%, 0 100%, 28% 50%);
+}
+
+.navigation-link::after {
+  right: 56px;
+  bottom: 0;
+  width: 88px;
+  height: 3px;
+  background: var(--orange);
+  opacity: 0;
+  transform: skewX(-40deg) scaleX(0.2);
+  transform-origin: right;
+}
+
+.navigation-overlay--open .navigation-link {
+  opacity: 1;
+  transform: translateX(0);
+  transition-delay: calc(330ms + (var(--navigation-order) * 80ms));
+}
+
+.navigation-link:hover,
+.navigation-link--active {
+  color: var(--orange);
+  padding-left: 18px;
+  background: linear-gradient(90deg, rgb(255 157 0 / 7%), transparent 62%);
+}
+
+.navigation-link:hover::before,
+.navigation-link--active::before {
+  transform: translateX(86px);
+}
+
+.navigation-link:hover::after,
+.navigation-link--active::after {
+  opacity: 1;
+  transform: skewX(-40deg) scaleX(1);
+}
+
+.navigation-link__index {
+  position: relative;
+  z-index: 1;
+  color: var(--gray-dark);
+  font-family: "Arial Black", sans-serif;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+}
+
+.navigation-link__label {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 5px;
+}
+
+.navigation-link__label strong {
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: clamp(2rem, 4vw, 4rem);
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: 0.035em;
+}
+
+.navigation-link__label small {
+  color: var(--gray);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.navigation-link__arrow {
+  position: relative;
+  z-index: 1;
+  justify-self: end;
+  font-size: 1.6rem;
+  transform: rotate(0deg);
+  transition: transform 260ms var(--ease-out);
+}
+
+.navigation-link:hover .navigation-link__arrow,
+.navigation-link--active .navigation-link__arrow {
+  transform: rotate(45deg);
+}
+
+.navigation-overlay__footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding-top: 12px;
+  opacity: 0;
+  transition: opacity 250ms ease;
+}
+
+.navigation-overlay--open .navigation-overlay__footer {
+  opacity: 1;
+  transition-delay: 580ms;
+}
+

@@ -41,7 +41,7 @@ export function BeyRegistrationView({
   const bundle = tournaments.find((item) => item.tournament["tournament-id"] === selectedTournamentId) ?? null;
   const isEditable = !bundle || !canEditTournament || canEditTournament(bundle.tournament);
   const playersById = useMemo(() => new Map(players.map((player) => [player["management-id"], player])), [players]);
-  const categories = useMemo(() => [...partsData.categories]
+  const categories = useMemo(() => partsData.categories
     .filter((category) => category.enabled)
     .sort((left, right) => left["sort-order"] - right["sort-order"]), [partsData]);
   // Cloudflare版は結果入力の帳票順（上位リーグ・参加者枠順）を使用します。

@@ -15,7 +15,7 @@
   gap: 16px;
   padding: clamp(18px, 3vw, 28px);
   border: 1px solid var(--line-bright, #343434);
-  background: #101010;
+  background: var(--panel);
   clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
 }
 
@@ -150,7 +150,7 @@
   gap: 8px;
   padding: 14px;
   border: 1px solid #292929;
-  background: #0a0a0a;
+  background: var(--black-soft);
 }
 
 .home-feature-statistics-grid h4 {
@@ -236,9 +236,9 @@
   background: #0b0b0b;
 }
 
-.home-round-robin-preview__disabled {
+.home-round-robin-preview td.home-round-robin-preview__disabled {
   color: #777;
-  background: #171717 !important;
+  background: #171717;
 }
 
 .home-round-robin-preview__disabled svg {

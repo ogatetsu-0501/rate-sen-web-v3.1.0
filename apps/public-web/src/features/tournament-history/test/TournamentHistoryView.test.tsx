@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MonthlyTournamentEntry, PublicTournamentIndexEntry } from "@shared/types";
 import { loadTournamentDetail } from "../../../lib/publicData";
 import { TournamentHistoryView } from "../TournamentHistoryView";
@@ -58,6 +59,7 @@ const PLAYER_NAMES = new Map([
 ]);
 
 describe("TournamentHistoryView", () => {
+  afterEach(() => vi.mocked(loadTournamentDetail).mockReset());
   it("大会詳細は参加者だけのレートと各リーグ全員の予選順位を表示する", async () => {
     vi.mocked(loadTournamentDetail).mockResolvedValue(DETAIL);
 
@@ -99,4 +101,95 @@ describe("TournamentHistoryView", () => {
       expect(within(openGroup as HTMLElement).getByText("参加者4")).toBeInTheDocument();
     }
   });
+});
+
+
+it("同じ大会IDの公開版が変わると旧版の遅い応答を使わず、開き直した時に最新版を取る", async () => {
+  let finishOld!: (value: MonthlyTournamentEntry) => void;
+  const old = new Promise<MonthlyTournamentEntry>((resolve) => { finishOld = resolve; });
+  const fresh = {
+    ...DETAIL,
+    ratings: [{ "player-id": "p-1", rating: 1530, "rating-change": 30 }],
+  };
+  vi.mocked(loadTournamentDetail).mockReset().mockReturnValueOnce(old).mockResolvedValueOnce(fresh);
+  const { container, rerender } = render(
+    <TournamentHistoryView tournaments={[TOURNAMENT]} playerNames={PLAYER_NAMES} catalogVersion={1} />,
+  );
+  const open = () => {
+    const details = container.querySelector("details");
+    if (!details) throw new Error("fixture detail is not available");
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+  };
+  open();
+  expect(loadTournamentDetail).toHaveBeenCalledTimes(1);
+  rerender(<TournamentHistoryView tournaments={[TOURNAMENT]} playerNames={PLAYER_NAMES} catalogVersion={2} />);
+  expect(container.querySelector("details")?.open).toBe(false);
+  open();
+  expect(await within(container).findByText("1530")).toBeInTheDocument();
+  await act(async () => finishOld(DETAIL));
+  expect(within(container).queryByText("1510")).not.toBeInTheDocument();
+  expect(within(container).getByText("1530")).toBeInTheDocument();
+  expect(loadTournamentDetail).toHaveBeenCalledTimes(2);
+});
+
+it("大会詳細が失敗しても開いたまま再試行でき、成功後は同じ公開版を再取得しない", async () => {
+  vi.mocked(loadTournamentDetail).mockReset()
+    .mockRejectedValueOnce(new Error("取得に失敗しました"))
+    .mockResolvedValueOnce(DETAIL);
+  const { container } = render(
+    <TournamentHistoryView tournaments={[TOURNAMENT]} playerNames={PLAYER_NAMES} catalogVersion={1} />,
+  );
+  const view = within(container);
+  const details = container.querySelector("details");
+  if (!details) throw new Error("fixture detail is not available");
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  expect(await view.findByRole("alert")).toHaveTextContent("取得に失敗しました");
+
+  fireEvent.click(view.getByRole("button", { name: "大会詳細を再読み込み" }));
+  expect(await view.findByRole("table")).toBeInTheDocument();
+  expect(view.queryByRole("alert")).not.toBeInTheDocument();
+  expect(details.open).toBe(true);
+  details.open = false;
+  fireEvent(details, new Event("toggle"));
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  expect(loadTournamentDetail).toHaveBeenCalledTimes(2);
+});
+
+it("メニューの開閉では大会カードを作り直さず、選手名の更新は開いた詳細にも反映する", async () => {
+  const tournaments = [TOURNAMENT];
+  const buildCards = vi.spyOn(tournaments, "map");
+  vi.mocked(loadTournamentDetail).mockReset().mockResolvedValue(DETAIL);
+
+  function Screen({ names = PLAYER_NAMES }: { names?: Map<string, string> }) {
+    const [menuOpen, setMenuOpen] = useState(false);
+    return (
+      <>
+        <button type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>メニュー</button>
+        <TournamentHistoryView tournaments={tournaments} catalogVersion={1} playerNames={names} />
+      </>
+    );
+  }
+  const { container, rerender } = render(<Screen />);
+  const details = container.querySelector("details");
+  if (!details) throw Error("合成大会の詳細がありません");
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  const table = await screen.findByRole("table");
+  expect(buildCards).toHaveBeenCalledTimes(1);
+  expect(loadTournamentDetail).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+  expect(screen.getByRole("button", { name: "メニュー" })).toHaveAttribute("aria-expanded", "true");
+  expect(buildCards).toHaveBeenCalledTimes(1);
+  expect(details.open).toBe(true);
+
+  const renamed = new Map(PLAYER_NAMES);
+  renamed.set("p-1", "更新後の選手名");
+  rerender(<Screen names={renamed} />);
+  expect(buildCards).toHaveBeenCalledTimes(2);
+  expect(within(table).getByRole("rowheader", { name: "更新後の選手名" })).toBeInTheDocument();
+  expect(details.open).toBe(true);
+  expect(loadTournamentDetail).toHaveBeenCalledTimes(1);
 });

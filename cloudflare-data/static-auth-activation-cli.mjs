@@ -1,23 +1,22 @@
+import { printCliJson, runCliMain } from "./operations/cli-runtime.mjs";
+import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operation-paths.mjs";
+import { hasOperationUuid, hasOperationDigest } from "./operations/operation-plan-values.mjs";
 import { createHmac, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
 import { readBackupKey } from "./migration/player-auth-migration-backup.mjs";
 import { authActivationMessage } from "./operations/static-auth-activation-signature.mjs";
 import { validBase, sameBase, requestVersionUpdate, assertReceipt, readVersionReceipt, reconcileVersionUpdate, verifyVersionUpdate } from "./static-code-cli.mjs";
 
-const PATH = "/static/auth-activation";
+const PATH = OP_PATHS.authActivation;
 const CONFIRMATION = "ENABLE_VERIFIED_PLAYER_AUTH";
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const DIGEST = /^[a-f0-9]{64}$/;
 const UID = /^[a-zA-Z0-9_-]{1,128}$/;
 const MODE_KEYS = ["writer-uid", "source-digest", "target-digest"];
 
 function validMode(mode) {
   return !!mode && ["migration-pending", "active"].includes(mode.phase) && UID.test(mode["writer-uid"] ?? "")
     && Number.isSafeInteger(mode.revision) && mode.revision >= 1
-    && ["catalog-digest", "source-digest", "target-digest"].every(key => typeof mode[key] === "string" && DIGEST.test(mode[key]));
+    && ["catalog-digest", "source-digest", "target-digest"].every(key => typeof mode[key] === "string" && hasOperationDigest(mode[key]));
 }
 
 export async function inspectLiveAuthActivation(token, fetcher = fetch) {
@@ -39,8 +38,8 @@ export async function assertLivePendingAuth(token, expectedMode, fetcher = fetch
 
 function assertPlan(plan) {
   if (plan?.version !== 1 || plan.kind !== "auth-enable" || !validBase(plan)
-    || !UUID.test(plan["update-token"] ?? "") || !UID.test(plan["writer-uid"] ?? "")
-    || !["source-digest", "target-digest"].every(key => typeof plan[key] === "string" && DIGEST.test(plan[key]))) {
+    || !hasOperationUuid(plan["update-token"] ?? "") || !UID.test(plan["writer-uid"] ?? "")
+    || !["source-digest", "target-digest"].every(key => typeof plan[key] === "string" && hasOperationDigest(plan[key]))) {
     throw new Error("認証有効化計画が不正です。");
   }
 }
@@ -71,8 +70,8 @@ export async function applyAuthActivation(token, plan, encodedKey, confirmation,
   } catch { throw new Error("認証有効化の結果を確認できません。再送せず確定記録を照合してください。"); }
 }
 
-async function main() {
-  const args = process.argv.slice(2);
+async function main(argv) {
+  const args = argv;
   const [action, planPath, confirmation] = args;
   const valid = action === "status" && args.length === 1
     || ["plan", "receipt", "verify", "reconcile"].includes(action) && args.length === 2 && !!planPath
@@ -101,13 +100,11 @@ async function main() {
       result = { ...receipt, "worker-enabled": true, phase: checked.mode.phase };
     }
   }
-  console.log(JSON.stringify(result, null, 2));
+  printCliJson(result);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(() => {
-    console.error("認証機能の操作を確認できません。再送せずstatus/receipt/reconcileで照合してください。");
-    console.error("status | plan|receipt|verify|reconcile <plan-json> | apply <plan-json> ENABLE_VERIFIED_PLAYER_AUTH");
-    process.exitCode = 1;
-  });
-}
+void runCliMain(import.meta.url, main, () => {
+  console.error("認証機能の操作を確認できません。再送せずstatus/receipt/reconcileで照合してください。");
+  console.error("status | plan|receipt|verify|reconcile <plan-json> | apply <plan-json> ENABLE_VERIFIED_PLAYER_AUTH");
+  process.exitCode = 1;
+});

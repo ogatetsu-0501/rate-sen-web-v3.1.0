@@ -1,0 +1,141 @@
+import type {
+  PublicPlayersData,
+  PublicStatisticsData,
+  PublicTournamentIndexData,
+  RatingStateDocument,
+} from "@shared/types";
+
+import { isPublishedNotices } from "@shared/publishedNoticesValidation";
+import { isPublishedParts } from "@shared/publishedPartsValidation";
+import { isPublicTournamentIndexEntry } from "@shared/publishedTournamentIndexValidation";
+import type { PublicDataBundle } from "./publicDataTypes";
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function isCachedRankingEntry(value: unknown): boolean {
+  return isRecord(value) && typeof value["player-id"] === "string"
+    && typeof value.rating === "number" && Number.isFinite(value.rating)
+    && (value["rating-change"] === null
+      || (typeof value["rating-change"] === "number" && Number.isFinite(value["rating-change"])));
+}
+
+/** 保存結果の必須データは、通信で受け取った場合と同じ行検証を行います。 */
+export function hasPublicCacheContainers(value: unknown): value is Omit<PublicDataBundle, "statistics"> & {
+  statistics?: PublicStatisticsData | null;
+} {
+  if (!isRecord(value)) return false;
+  const statistics = value.statistics;
+  return isPublicPlayersData(value.players)
+    && Array.isArray(value.ranking) && value.ranking.every(isCachedRankingEntry)
+    && isPublishedRatingState(value["rating-state"])
+    && isPublishedParts(value.parts)
+    && isPublicTournamentIndex(value.tournaments)
+    && isPublishedNotices(value.notices)
+    && (statistics == null || isPublishedStatistics(statistics));
+}
+
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(item => typeof item === "string");
+}
+
+function isPublicTournamentIndex(value: unknown): value is PublicTournamentIndexData {
+  return isRecord(value)
+    && typeof value.version === "number" && Number.isSafeInteger(value.version)
+    && typeof value["generated-at"] === "string"
+    && (value["publish-revision"] === undefined
+      || (typeof value["publish-revision"] === "number" && Number.isSafeInteger(value["publish-revision"])))
+    && Array.isArray(value.tournaments) && value.tournaments.every(isPublicTournamentIndexEntry);
+}
+
+export function parsePublicTournamentIndex(value: unknown): PublicTournamentIndexData {
+  if (!isPublicTournamentIndex(value)) throw new Error("公開大会一覧の形式を確認できませんでした。");
+  return value;
+}
+
+function hasDocumentHeader(value: Record<string, unknown>, timestamp: string): boolean {
+  return typeof value.version === "number" && Number.isSafeInteger(value.version)
+    && typeof value[timestamp] === "string";
+}
+
+export function isPublicPlayersData(value: unknown): value is PublicPlayersData {
+  return isRecord(value) && hasDocumentHeader(value, "generated-at")
+    && Array.isArray(value.players) && value.players.every(player => isRecord(player)
+      && typeof player["player-id"] === "string"
+      && typeof player["public-name"] === "string"
+      && typeof player["is-active"] === "boolean");
+}
+
+export function isPublishedRatingState(value: unknown): value is RatingStateDocument {
+  return isRecord(value) && hasDocumentHeader(value, "updated-at")
+    && typeof value["last-tournament-id"] === "string" && isRecord(value.players)
+    && Object.values(value.players).every(player => isRecord(player)
+      && typeof player.rating === "number" && Number.isFinite(player.rating)
+      && typeof player.deviation === "number" && Number.isFinite(player.deviation)
+      && typeof player.volatility === "number" && Number.isFinite(player.volatility)
+      && (player["last-participated-on"] === undefined || typeof player["last-participated-on"] === "string"));
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function hasFiniteFields(row: Record<string, unknown>, keys: string[]): boolean {
+  return keys.every(key => isFiniteNumber(row[key]));
+}
+
+function isStatisticsMetricRow(value: unknown): value is Record<string, unknown> {
+  return isRecord(value) && typeof value.key === "string" && typeof value.name === "string"
+    && hasFiniteFields(value, ["adoption-count", "adoption-denominator", "adoption-rate", "wins", "losses", "match-count"])
+    && (value["win-rate"] === null || isFiniteNumber(value["win-rate"]))
+    && ["overall-adoption-count", "overall-adoption-denominator", "overall-adoption-rate",
+      "usage-count", "usage-denominator", "usage-share"].every(key => value[key] === undefined || isFiniteNumber(value[key]))
+    && (value["usage-label"] === undefined || typeof value["usage-label"] === "string");
+}
+
+function isStatisticsCustomRow(value: unknown): boolean {
+  return isStatisticsMetricRow(value) && isStringList(value.parts)
+    && isFiniteNumber(value["adoption-delta"])
+    && (value["win-rate-delta"] === null || isFiniteNumber(value["win-rate-delta"]));
+}
+
+function isStatisticsPart(value: unknown): boolean {
+  return isRecord(value)
+    && typeof value.key === "string" && ["lock-chip", "blade", "assist-blade", "over-blade", "ratchet", "bit"].includes(value.key)
+    && typeof value.label === "string" && typeof value["denominator-label"] === "string"
+    && isFiniteNumber(value["sort-order"])
+    && Array.isArray(value.rows) && value.rows.every(isStatisticsMetricRow)
+    && (value["sub-rows"] === undefined
+      || (Array.isArray(value["sub-rows"]) && value["sub-rows"].every(isStatisticsMetricRow)));
+}
+
+function isStatisticsCustom(value: unknown): boolean {
+  return isRecord(value) && typeof value.type === "string" && ["blade-bit", "blade-ratchet", "blade-ratchet-bit"].includes(value.type)
+    && typeof value.label === "string"
+    && hasFiniteFields(value, ["top-limit", "average-adoption-rate"])
+    && (value["overall-win-rate"] === null || isFiniteNumber(value["overall-win-rate"]))
+    && Array.isArray(value.ranking) && value.ranking.every(isStatisticsCustomRow)
+    && Array.isArray(value.scatter) && value.scatter.every(isStatisticsCustomRow);
+}
+
+function isStatisticsPeriod(period: unknown, scope: string): boolean {
+  return isRecord(period) && period["scope-type"] === scope
+    && typeof period["scope-key"] === "string" && typeof period.label === "string"
+    && hasFiniteFields(period, ["participant-entry-count", "registered-entry-count", "registered-bey-count",
+      "coverage-rate", "match-count"])
+    && Array.isArray(period.parts) && period.parts.every(isStatisticsPart)
+    && Array.isArray(period.customs) && period.customs.every(isStatisticsCustom);
+}
+
+export function isPublishedStatistics(value: unknown): value is PublicStatisticsData {
+  if (!isRecord(value) || !isRecord(value.settings)) return false;
+  return hasDocumentHeader(value, "generated-at")
+    && hasFiniteFields(value.settings, ["tournament", "month", "cumulative"])
+    && Array.isArray(value.tournaments) && value.tournaments.every(period => isStatisticsPeriod(period, "tournament"))
+    && Array.isArray(value.months) && value.months.every(period => isStatisticsPeriod(period, "month"))
+    && (value.cumulative === null || isStatisticsPeriod(value.cumulative, "cumulative"));
+}
+
+
+

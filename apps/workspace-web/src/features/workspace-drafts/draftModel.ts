@@ -3,6 +3,16 @@ import type { DraftCleanupResult, DraftMetadata, MasterDraftCollection, MasterDr
 
 const MAX_PAYLOAD_BYTES = 700_000;
 const ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
+const MASTER_DRAFT_COLLECTION_BY_KIND = {
+  player: "player-drafts", notice: "notice-drafts", parts: "parts-drafts",
+} as const satisfies {
+  [Kind in MasterDraftValue["kind"]]: Extract<MasterDraftCollection, `${Kind}-drafts`>;
+};
+
+/** 一時保存の区分は内容から決まり、呼び出し側では別に指定しません。 */
+export function masterDraftCollectionFor(value: MasterDraftValue): MasterDraftCollection {
+  return MASTER_DRAFT_COLLECTION_BY_KIND[value.kind];
+}
 
 /** Firestoreの1ドキュメント上限に余裕を持たせます。 */
 export function serializeDraft(value: unknown): string {

@@ -1,0 +1,218 @@
+@media print {
+  body.print-league-sheets .participant-roster-sheets,
+  body.print-league-sheets .tournament-bracket-sheet,
+  body.print-tournament-bracket .participant-roster-sheets,
+  body.print-tournament-bracket .league-sheets {
+    display: none !important;
+  }
+
+  body.print-league-sheets .workspace-section > * {
+    display: none !important;
+  }
+
+  body.print-league-sheets .workspace-section > .league-sheets {
+    display: block !important;
+  }
+
+  body.print-tournament-bracket .workspace-section > * {
+    display: none !important;
+  }
+
+  body.print-tournament-bracket .workspace-section > .tournament-bracket-sheet {
+    display: grid !important;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet {
+    box-sizing: border-box;
+    width: calc(100% - 4mm);
+    max-width: calc(100% - 4mm);
+    height: 182mm;
+    max-height: 182mm;
+    margin: 0 auto;
+    padding: 3mm;
+    overflow: hidden;
+    grid-template-rows: 9mm minmax(0, 1fr);
+    border: 0;
+    border-radius: 0;
+    break-inside: avoid-page;
+    page-break-inside: avoid;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet__header {
+    margin: 0;
+    padding: 0 0 1mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet__header h3 {
+    font-size: 11pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet__header strong {
+    font-size: 8pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet__header small {
+    color: #555;
+    font-size: 5pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet__rounds {
+    min-height: 0;
+    height: 100%;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 7mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-round h4,
+  body.print-tournament-bracket .tournament-bracket-third-place h4,
+  body.print-tournament-bracket .tournament-bracket-sixteen h4 {
+    margin-bottom: 1mm;
+    color: #000;
+    font-size: 6pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-round__matches {
+    gap: 1mm;
+    height: 100%;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-slot {
+    min-height: 0;
+    height: 7mm;
+    grid-template-columns: minmax(0, 1fr) 7mm 7mm;
+    border: 0.3mm solid #000;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-slot__hint {
+    top: 0.45mm;
+    left: 0.7mm;
+    max-width: calc(100% - 15mm);
+    color: #777;
+    font-size: 4.2pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-slot__name,
+  body.print-tournament-bracket .tournament-bracket-slot__result {
+    border-right: 0.3mm solid #000;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-slot__result small,
+  body.print-tournament-bracket .tournament-bracket-slot__score small {
+    color: #777;
+    font-size: 3.7pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-match--connect-right .tournament-bracket-slot::after,
+  body.print-tournament-bracket .tournament-bracket-match--connect-left .tournament-bracket-slot::before,
+  body.print-tournament-bracket .tournament-bracket-match--connect-right::after,
+  body.print-tournament-bracket .tournament-bracket-match--connect-left::after {
+    width: 3.5mm;
+    border-top: 0.45mm solid #888;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-match--connect-right .tournament-bracket-slot::after,
+  body.print-tournament-bracket .tournament-bracket-match--connect-right::before {
+    right: -3.7mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-match--connect-left .tournament-bracket-slot::before,
+  body.print-tournament-bracket .tournament-bracket-match--connect-left::before {
+    left: -3.7mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-match--connect-right::before,
+  body.print-tournament-bracket .tournament-bracket-match--connect-left::before {
+    border-width: 0.45mm;
+    border-color: #888;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-match--connect-right::after {
+    right: -7.2mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-match--connect-left::after {
+    left: -7.2mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-third-place {
+    width: 58mm;
+    margin: 2mm auto 0;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet[data-max-match-count="16"] .tournament-bracket-slot {
+    height: 4mm;
+    grid-template-columns: minmax(0, 1fr) 5mm 5mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sheet[data-max-match-count="16"] .tournament-bracket-slot__hint {
+    font-size: 3.2pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sixteen {
+    grid-template-columns: minmax(0, 1fr) 43mm minmax(0, 1fr);
+    gap: 7mm;
+    min-height: 0;
+    height: 100%;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sixteen__side {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7mm;
+    min-height: 0;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sixteen__column,
+  body.print-tournament-bracket .tournament-bracket-sixteen__matches {
+    min-height: 0;
+    height: 100%;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sixteen__matches {
+    gap: 1mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sixteen .tournament-bracket-slot {
+    height: 6mm;
+    grid-template-columns: minmax(0, 1fr) 5.8mm 5.8mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sixteen .tournament-bracket-slot__hint {
+    max-width: calc(100% - 12mm);
+    font-size: 3.8pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-sixteen__center {
+    gap: 2mm;
+    padding-top: 20%;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-winner {
+    gap: 0.8mm;
+    margin-top: 1mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-winner span {
+    font-size: 5pt;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-winner strong {
+    height: 9mm;
+    border: 0.5mm solid #000;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-placements {
+    gap: 1mm;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-placement {
+    grid-template-columns: 7mm minmax(0, 1fr);
+    min-height: 6mm;
+    border: 0.3mm solid #000;
+  }
+
+  body.print-tournament-bracket .tournament-bracket-placement strong {
+    border-right: 0.3mm solid #000;
+    background: #fff;
+    font-size: 4.5pt;
+  }
+}

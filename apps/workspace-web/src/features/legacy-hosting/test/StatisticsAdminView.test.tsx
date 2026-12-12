@@ -21,4 +21,37 @@ describe("StatisticsAdminView", () => {
 
     expect(onGenerate).toHaveBeenCalledWith({ tournament: 5, month: 12, cumulative: 30 });
   });
+
+  it("集計中の再生成を受け付けず、計算元が変わった下書きは再生成が必要と表示する", () => {
+    const onGenerate = vi.fn();
+    const draft = {
+      "source-key": "fixture-old",
+      data: {
+        version: 1 as const,
+        "generated-at": "2026-12-08T00:00:00Z",
+        settings: { tournament: 6, month: 12, cumulative: 18 },
+        tournaments: [],
+        months: [],
+        cumulative: null,
+      },
+    };
+    const view = (currentSourceKey: string, isBusy: boolean) => (
+      <StatisticsAdminView draft={draft} currentSourceKey={currentSourceKey} isBusy={isBusy} onGenerate={onGenerate} />
+    );
+    const { rerender } = render(view("fixture-old", false));
+    expect(screen.getByText("生成済み")).toBeInTheDocument();
+    expect(screen.getByLabelText("大会別 カスタム表示件数")).toHaveValue(6);
+
+    rerender(view("fixture-new", true));
+    const generate = screen.getByRole("button", { name: "統計データを生成" });
+    expect(screen.getByText("再生成が必要")).toBeInTheDocument();
+    expect(screen.getByText("2026-12-08T00:00:00Z")).toBeInTheDocument();
+    expect(generate).toBeDisabled();
+    fireEvent.click(generate);
+    expect(onGenerate).not.toHaveBeenCalled();
+
+    rerender(view("fixture-new", false));
+    fireEvent.click(generate);
+    expect(onGenerate).toHaveBeenCalledExactlyOnceWith(draft.data.settings);
+  });
 });

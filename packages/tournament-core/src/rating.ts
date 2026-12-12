@@ -119,11 +119,11 @@ export function calculateTournamentRatingPeriod(
   matches: MatchRecord[],
   previousStates: Record<string, RatingState>,
 ): TournamentRatingPeriodResult {
-  const playersById = new Map(players.map((player) => [player["management-id"], player]));
-  const participantIds = tournament["participant-ids"].filter((playerId) => playersById.has(playerId));
+  // 名簿にある選手だけを照会するため、未登録IDを先に除く必要はありません。
+  const participantIds = new Set(tournament["participant-ids"]);
   const eligiblePlayers = players.filter((player) => {
     return isPlayerRegisteredByTournament(player, tournament)
-      || participantIds.includes(player["management-id"]);
+      || participantIds.has(player["management-id"]);
   });
 
   const periodStates: Record<string, RatingState> = {};
@@ -139,7 +139,7 @@ export function calculateTournamentRatingPeriod(
   for (const player of eligiblePlayers) {
     const playerId = player["management-id"];
     const beforeState = periodStates[playerId];
-    const isParticipant = participantIds.includes(playerId);
+    const isParticipant = participantIds.has(playerId);
     const opponentResults = isParticipant
       ? buildResultsForPlayer(playerId, matches, periodStates)
       : [];
@@ -279,4 +279,23 @@ export function buildMatchRatingBasis(result: TournamentRatingResult): Record<st
       "contribution-deviation": deviation,
     }];
   }));
+}
+
+/** 大会別の計算結果から、試合ごとの変動を公開用の精度へ変換します。 */
+export function privateRatingChangesByMatch(
+  ratingResult: TournamentRatingResult | undefined,
+): Record<string, Record<string, number>> {
+  const byMatch: Record<string, Record<string, number>> = {};
+  if (!ratingResult) {
+    return byMatch;
+  }
+
+  for (const playerRating of Object.values(ratingResult.players)) {
+    for (const [matchId, change] of Object.entries(playerRating["match-rating-changes"] ?? {})) {
+      const matchChanges = byMatch[matchId] ?? {};
+      matchChanges[playerRating["management-id"]] = Math.round(change * 10) / 10;
+      byMatch[matchId] = matchChanges;
+    }
+  }
+  return byMatch;
 }

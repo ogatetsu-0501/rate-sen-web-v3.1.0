@@ -1,3 +1,6 @@
+import { competitionRanking } from "@public/lib/competitionRanking";
+import { formatPercentValue } from "@shared/numberDisplay";
+import { formatDateWithSlashes } from "@shared/date";
 import type {
   PublicStatisticsData,
   PublicTournamentIndexEntry,
@@ -22,21 +25,6 @@ function pairKey(left: string, right: string): string {
   return [left, right].sort().join(":");
 }
 
-function rate(value: number | null): string {
-  return value === null ? "—" : `${value.toFixed(1)}%`;
-}
-
-function competitionRanks(entries: DerivedRankingEntry[]) {
-  let previousRating: number | null = null;
-  let previousRank = 0;
-  return entries.map((entry, index) => {
-    const rank = previousRating === entry.rating ? previousRank : index + 1;
-    previousRating = entry.rating;
-    previousRank = rank;
-    return { ...entry, rank };
-  });
-}
-
 function topAdoptedParts(statistics: PublicStatisticsData) {
   const cumulative = statistics.cumulative;
   if (!cumulative) {
@@ -50,7 +38,7 @@ function topBladeBitWinRates(statistics: PublicStatisticsData) {
   if (!group) {
     return [];
   }
-  return [...group.ranking]
+  return group.ranking
     .filter((entry) => entry["win-rate"] !== null)
     .sort((left, right) => {
       return (right["win-rate"] ?? -1) - (left["win-rate"] ?? -1)
@@ -144,7 +132,11 @@ export function HomeFeaturePreview({
   playerNames,
   onNavigate,
 }: HomeFeaturePreviewProps) {
-  const podium = competitionRanks(ranking).slice(0, 3);
+  const podium: Array<DerivedRankingEntry & { rank: number }> = [];
+  for (const [entry, rank] of competitionRanking(ranking)) {
+    podium.push({ ...entry, rank });
+    if (podium.length === 3) break;
+  }
   const latestTournament = tournaments.at(0) ?? null;
   const adoptedParts = topAdoptedParts(statistics);
   const bladeBitWinRates = topBladeBitWinRates(statistics);
@@ -183,7 +175,7 @@ export function HomeFeaturePreview({
             <>
               <div className="home-feature-tournament-title">
                 <strong>{latestTournament["tournament-name"]}</strong>
-                <span>{latestTournament["held-on"].replaceAll("-", "/")}</span>
+                <span>{formatDateWithSlashes(latestTournament["held-on"])}</span>
               </div>
               <ol className="home-feature-placement-list">
                 {latestTournament["top-four"].slice(0, 4).map((playerId, index) => (
@@ -207,7 +199,7 @@ export function HomeFeaturePreview({
                 rows={adoptedParts.map((row) => ({
                   key: row.key,
                   name: row.name,
-                  value: rate(row.adoptionRate),
+                  value: formatPercentValue(row.adoptionRate),
                 }))}
               />
             </section>
@@ -217,7 +209,7 @@ export function HomeFeaturePreview({
                 rows={bladeBitWinRates.map((row) => ({
                   key: row.key,
                   name: row.name,
-                  value: rate(row["win-rate"]),
+                  value: formatPercentValue(row["win-rate"]),
                 }))}
               />
             </section>

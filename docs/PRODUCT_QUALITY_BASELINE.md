@@ -26,11 +26,11 @@ npm run test:rules
 | コマンド | 対象 |
 | --- | --- |
 | npm run test:unit | apps / packagesのVitestテスト |
-| npm run test:cloudflare | cloudflare-data/test配下の全.test.mjs |
+| npm run test:cloudflare | cloudflare-data/**/test配下の全.test.mjs |
 | npm run test:scripts | scripts/test配下の全.test.mjs |
 | npm run test:rules | demo-beyrate-rules-testのローカルEmulator |
 | npm run test:coverage:node | Nodeテストのカバレッジ（標準出力） |
-| npm run audit:unused | TSの未使用ローカル変数・引数（初回は監査用） |
+| npm run audit:unused | TSの未使用ローカル変数・引数（候補のbuild/lintでも検証） |
 
 Nodeのテストglobは引用符付きとし、OSのシェルによる展開に依存しない。新しい.test.mjsも配下なら自動で対象になる。テストの実行には本番資格情報を使用しない。新規テストは合成データまたはモックを利用する。
 
@@ -81,6 +81,7 @@ npm run format:check
 npm run audit:unused
 npm run audit:exports
 npm run audit:dependencies
+npm run audit:layout
 npm run test:coverage:unit
 npm run test:coverage:node
 ```
@@ -131,3 +132,7 @@ Nodeの集計範囲とVitestの集計範囲は異なるため単純に平均し�
 ## No.137の具体的な照合手順
 
 [PRODUCTION_BRANCH_HANDOFF.md](PRODUCTION_BRANCH_HANDOFF.md) にGitHub上のブランチ棚卸し、12月4日の照合実績、既存作業ツリーを変更しない実配信・再現バンドル照合手順を追加。scripts/verify-production-baseline.mjsで記録の一致をオフライン検証できる。実配信の照合結果が揃うまではNo.137を完了扱いにしない。
+
+## TypeScriptの未使用チェックを再発防止に使用
+
+`npm run build` と `npm run lint` の型チェックは `npm run audit:unused` を実行し、未使用のローカル変数・引数・importで失敗する。公開exportや運用CLIの入口を未使用と断定するものではなく、判断が必要なKnipの候補は従来通り監査に残す。

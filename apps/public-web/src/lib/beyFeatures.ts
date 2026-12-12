@@ -179,21 +179,30 @@ function definitionFor(type: BeyFeatureType, components: Components): BeyFeature
   } : null;
 }
 
+/** 同じパーツ表に対して、何度も索引を作らずにデッキを分類する。 */
+export function createDeckFeatureReader(
+  type: BeyFeatureType,
+  partsData: PartsData,
+): (beys: BeyDefinition[]) => Map<string, string> {
+  const partsById = new Map(partsData.parts.map((part) => [part["part-id"], part]));
+  const order = categoryOrder(partsData);
+
+  return (beys) => {
+    const features = new Map<string, string>();
+    for (const bey of beys) {
+      const definition = definitionFor(type, componentsFor(bey, partsById, order));
+      if (definition) {
+        features.set(definition.key, definition.name);
+      }
+    }
+    return features;
+  };
+}
+
 export function buildDeckFeatures(
   beys: BeyDefinition[],
   type: BeyFeatureType,
   partsData: PartsData,
 ): Map<string, string> {
-  const partsById = new Map(partsData.parts.map((part) => [part["part-id"], part]));
-  const order = categoryOrder(partsData);
-  const features = new Map<string, string>();
-
-  for (const bey of beys) {
-    const definition = definitionFor(type, componentsFor(bey, partsById, order));
-    if (definition) {
-      features.set(definition.key, definition.name);
-    }
-  }
-
-  return features;
+  return createDeckFeatureReader(type, partsData)(beys);
 }

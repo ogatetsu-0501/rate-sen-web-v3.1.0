@@ -200,6 +200,7 @@ it("差分統計は変更大会と対象月だけを生成し、累計は全体�
   const inputs = bundles.map(bundle => collectTournamentStatisticsInput(bundle, TOURNAMENT_BEY_COUNT));
   const full = buildStatisticsFromInputs({ inputs, parts: partsData });
   const delta = buildStatisticsFromInputs({ inputs, parts: partsData, selection: { "tournament-ids": ["t-2"], months: ["2026-11"] } });
+  expect(full.months.map(period => period["scope-key"])).toEqual(["2026-11", "2026-10"]);
   expect(delta.tournaments).toEqual(full.tournaments.filter(period => period["scope-key"] === "t-2"));
   expect(delta.months).toEqual(full.months.filter(period => period["scope-key"] === "2026-11"));
   expect(delta.cumulative).toEqual(full.cumulative);

@@ -1,0 +1,367 @@
+/* --------------------------------------------------------------------------
+   Guest tools / round-robin sheet
+   公開側だけで完結し、管理画面のCSSやデータへ依存しない印刷ツールです。
+   -------------------------------------------------------------------------- */
+.tools-page {
+  display: grid;
+  gap: 28px;
+}
+
+.tools-page__hero {
+  margin-bottom: 0;
+}
+
+.guest-tool-card {
+  display: grid;
+  gap: 22px;
+  padding: clamp(22px, 4vw, 36px);
+}
+
+.guest-tool-card__heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.guest-tool-card__heading h2,
+.guest-tool-preview__heading h2 {
+  margin: 0;
+  font-size: clamp(1.35rem, 3vw, 2rem);
+}
+
+.guest-tool-card__heading p:not(.eyebrow) {
+  max-width: 650px;
+  margin: 10px 0 0;
+  color: var(--gray);
+  line-height: 1.75;
+}
+
+.guest-tool-card__badge {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  color: var(--orange);
+  border: 1px solid rgb(255 157 0 / 45%);
+  font-family: "Arial Black", sans-serif;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+.guest-tool-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.guest-tool-form label {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+.guest-tool-form label > span {
+  color: var(--white-soft);
+  font-size: 0.76rem;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+}
+
+.guest-tool-form input,
+.guest-tool-form select {
+  width: 100%;
+  height: 50px;
+  padding: 0 14px;
+  color: var(--white);
+  background: #090909;
+  border: 1px solid var(--line-bright);
+  border-radius: 0;
+  font: inherit;
+  clip-path: polygon(var(--cut-small) 0, 100% 0, 100% calc(100% - var(--cut-small)), calc(100% - var(--cut-small)) 100%, 0 100%, 0 var(--cut-small));
+}
+
+.guest-tool-form input:focus,
+.guest-tool-form select:focus {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+  border-color: var(--orange);
+}
+
+.guest-tool-form small {
+  color: var(--gray);
+  font-size: 0.72rem;
+  line-height: 1.55;
+}
+
+.guest-tool-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.guest-tool-actions p {
+  margin: 0;
+  color: var(--gray);
+  font-size: 0.76rem;
+}
+
+.guest-tool-preview {
+  display: grid;
+  gap: 14px;
+}
+
+.guest-tool-preview__heading .eyebrow {
+  margin-bottom: 6px;
+}
+
+.guest-league-sheet-shell {
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+
+.guest-league-sheet {
+  min-width: 1000px;
+  overflow: hidden;
+  color: #eef2f7;
+  background: #14181f;
+  border: 1px solid #303744;
+  border-radius: 16px;
+}
+
+.guest-league-sheet__header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid #303744;
+}
+
+.guest-league-sheet__header h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.guest-league-sheet__header p {
+  margin: 3px 0 0;
+  color: #929dad;
+  font-size: 0.8rem;
+}
+
+.guest-league-sheet__header > strong {
+  color: var(--orange);
+  font-size: 1.05rem;
+}
+
+.guest-league-sheet__body {
+  display: grid;
+  /* 対戦順は中身に必要な幅だけ使い、残りを総当たり表へ渡します。 */
+  grid-template-columns: minmax(720px, 1fr) max-content;
+  align-items: stretch;
+}
+
+.guest-league-sheet__table-wrap {
+  overflow: auto;
+  padding: 12px;
+}
+
+.guest-league-sheet__table {
+  width: 100%;
+  min-width: 700px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.guest-league-sheet__table th,
+.guest-league-sheet__table td {
+  border: 1px solid #46505f;
+  padding: 4px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.guest-league-sheet__table thead th {
+  position: relative;
+  height: 48px;
+  background: #1b2028;
+  font-size: 0.72rem;
+  line-height: 1.2;
+}
+
+.guest-league-sheet__name-col {
+  width: 12%;
+}
+
+.guest-league-sheet__summary-col {
+  width: 5.7%;
+}
+
+.guest-league-sheet__opponent-name,
+.guest-league-sheet__row-name {
+  position: relative;
+}
+
+.guest-league-sheet__row-name {
+  background: #1b2028;
+}
+
+.guest-league-sheet__slot-label {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 1;
+  font-size: 0.75rem;
+  font-weight: 900;
+}
+
+.guest-league-sheet__name-write-space {
+  position: absolute;
+  right: 4px;
+  bottom: 5px;
+  left: 4px;
+  height: 0;
+  border-bottom: 1px solid #697587;
+}
+
+.guest-league-sheet__summary-heading {
+  writing-mode: vertical-rl;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+}
+
+.guest-league-sheet__match-cell {
+  position: relative;
+  height: 70px;
+  background: #10141a;
+}
+
+.guest-league-sheet__table td.guest-league-sheet__match-cell {
+  padding: 0;
+}
+
+.guest-league-sheet__order-number {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  z-index: 2;
+  color: var(--orange);
+  font-size: 0.66rem;
+  font-weight: 900;
+}
+
+.guest-league-sheet__mark-space {
+  display: block;
+  height: 100%;
+}
+
+.guest-league-sheet__score-area {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.guest-league-sheet__score-space {
+  display: block;
+  width: 100%;
+  height: 50%;
+  object-fit: contain;
+  object-position: center;
+  filter: invert(1);
+}
+
+.guest-league-sheet__match-cell--disabled {
+  color: #727e8e;
+  background: #242a33;
+}
+
+.guest-league-sheet__disabled-mark {
+  display: inline-block;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.guest-league-sheet__summary-cell {
+  background: #10141a;
+}
+
+.guest-league-sheet__schedule {
+  width: max-content;
+  min-width: 0;
+  padding: 12px;
+  background: #10141a;
+  border-left: 1px solid #303744;
+}
+
+.guest-league-sheet__schedule-heading {
+  /* 見出しを縦に積み、横幅を対戦行より不必要に広げないようにします。 */
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.guest-league-sheet__schedule-heading h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.guest-league-sheet__schedule-heading span {
+  color: #8793a4;
+  font-size: 0.72rem;
+}
+
+.guest-league-sheet__schedule ol {
+  width: max-content;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  list-style: none;
+}
+
+.guest-league-sheet__schedule li {
+  display: grid;
+  /* 試合番号だけ最低限の桁幅を取り、A vs B は内容幅のまま表示します。 */
+  grid-template-columns: 2.5ch max-content max-content max-content;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  border-bottom: 1px solid #27303b;
+  font-size: 0.72rem;
+}
+
+.guest-league-sheet__schedule-order {
+  color: var(--orange);
+  font-weight: 900;
+  text-align: right;
+}
+
+.guest-league-sheet__schedule-player {
+  white-space: nowrap;
+}
+
+.guest-league-sheet__schedule li b {
+  color: #697587;
+  font-size: 0.62rem;
+}
+
+@media (max-width: 760px) {
+  .guest-tool-card__heading,
+  .guest-tool-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .guest-tool-card__badge {
+    align-self: start;
+  }
+
+  .guest-tool-form {
+    grid-template-columns: 1fr;
+  }
+}

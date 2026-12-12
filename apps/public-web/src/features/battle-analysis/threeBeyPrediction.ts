@@ -77,7 +77,9 @@ export function buildThreeBeyMatchups(
       );
       const counts: PointOutcomeProbabilities = [0, 0, 0, 0, 0, 0];
       for (const event of events) {
-        const points = event.finish === "spin" ? 1 : event.finish === "extreme" ? 3 : 2;
+        let points = 2;
+        if (event.finish === "spin") points = 1;
+        else if (event.finish === "extreme") points = 3;
         const offset = event.side === "left" ? 0 : 3;
         counts[offset + points - 1] += 1;
       }
@@ -165,7 +167,7 @@ export function analyzeThreeBeyOrders(
   if (!isSupportedThreeBeyTarget(targetPoints)) {
     return { "matchups": [...matchups], "all-rows": [], "own-rankings": [], "missing-pair-count": 9 };
   }
-  const missingPairCount = matchups.filter((entry) => !entry.probabilities).length;
+  const missingPairCount = matchups.reduce((count, entry) => count + (entry.probabilities ? 0 : 1), 0);
   if (matchups.length !== 9 || missingPairCount) {
     return { "matchups": [...matchups], "all-rows": [], "own-rankings": [], "missing-pair-count": missingPairCount };
   }

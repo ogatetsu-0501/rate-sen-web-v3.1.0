@@ -9,6 +9,8 @@ import {
 } from "../../constants";
 import type { NavigationProps, PageKey } from "./types";
 
+export const PUBLIC_NAVIGATION_ID = "public-site-navigation";
+
 /**
  * 画面全体を使うメニューを管理します。
  * 開閉中は本文スクロールを止め、Escキーでも閉じられるようにします。
@@ -49,6 +51,7 @@ export function Navigation({
 
   return (
     <aside
+      id={PUBLIC_NAVIGATION_ID}
       className={`navigation-overlay${isOpen ? " navigation-overlay--open" : ""}`}
       aria-hidden={!isOpen}
       aria-label="メインメニュー"

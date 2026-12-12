@@ -1,5 +1,5 @@
 import type { RatingReplayHistory } from "@shared/types";
-import type { CloudflarePreviewDeploymentStatus, CloudflarePreviewPublicationInput, CloudflarePreviewPublicationResult, CloudflarePreviewSaveResult, CloudflarePreviewSnapshot } from "@workspace/features/publish/types";
+import type { CloudflarePreviewDeploymentStatus, CloudflarePreviewPublicationInput, CloudflarePreviewPublicationResult, CloudflarePreviewSaveResult, CloudflarePreviewSnapshot, ScopedTournamentCommitResult } from "@workspace/features/publish/types";
 
 // 旧R2移行用クライアント。現行画面からは参照しません。
 import { validateConnection, parseDeploymentStatus } from "@workspace/features/publish/cloudflarePublicationProtocol";
@@ -258,7 +258,7 @@ const MASTER_PUBLICATION_PATHS = {
 export async function stageScopedMasterPublication(
   apiBaseUrl: string, idToken: string,
   input: import("@workspace/features/publish/types").ScopedMasterPublicationRequest,
-): Promise<import("@workspace/features/publish/types").ScopedMasterPublicationResult> {
+): Promise<ScopedTournamentCommitResult> {
   const base = validateConnection(apiBaseUrl, idToken);
   const { kind, ...payload } = input;
   const revision = input["expected-revision"];

@@ -5,10 +5,14 @@ import { AUTH_REGISTRY_PATH, validatePlayerAuthRegistry, assertRegistryRecords, 
 const AUTH_FIELDS = ["management-id", "created-by-uid", "login-id", "firebase-uid", "is-login-enabled", "updated-at", "publication-draft-token"];
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
+function encodeFieldValue(value) {
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(item => ({ stringValue: item })) } };
+  if (typeof value === "boolean") return { booleanValue: value };
+  return { stringValue: value };
+}
+
 function encodeFields(record) {
-  return Object.fromEntries(Object.entries(record).map(([field, value]) =>
-    [field, Array.isArray(value) ? { arrayValue: { values: value.map(item => ({ stringValue: item })) } }
-      : typeof value === "boolean" ? { booleanValue: value } : { stringValue: value }]));
+  return Object.fromEntries(Object.entries(record).map(([field, value]) => [field, encodeFieldValue(value)]));
 }
 
 /** 認証項目だけを復元し、旧表示マスターの値で欠損を補完しません。 */

@@ -1,7 +1,8 @@
+import { printCliJson, runCliMain } from "./operations/cli-runtime.mjs";
+import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operation-paths.mjs";
+import { hasOperationUuid, hasOperationDigest } from "./operations/operation-plan-values.mjs";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
 import { decryptMigrationBackup, readBackupKey } from "./migration/player-auth-migration-backup.mjs";
 import { validateWriterCredentials, WRITER_CREDENTIAL_CONTEXT } from "./auth/player-auth-writer-credentials.mjs";
@@ -9,9 +10,19 @@ import { writerSecretUpdateMessage } from "./operations/static-writer-secret-sig
 import { validBase, sameBase, requestVersionUpdate, assertReceipt, readVersionReceipt, verifyVersionUpdate, reconcileVersionUpdate } from "./static-code-cli.mjs";
 
 const CONFIRMATION = "INSTALL_VERIFIED_PLAYER_AUTH_SECRETS";
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const DIGEST = /^[a-f0-9]{64}$/;
 const USAGE = "plan|apply <plan-json> <encrypted-credentials> <encryption-key-file> [INSTALL_VERIFIED_PLAYER_AUTH_SECRETS] | receipt|verify|reconcile <plan-json>";
+
+/** 照合用の表示に必要な項目だけを取り出し、計画の出力形式は変えません。 */
+export function writerSecretCliOutput(action, result) {
+  if (action === "plan") return result;
+  return {
+    status: result.status,
+    revision: result.revision,
+    active: { versionId: result.active.versionId, deploymentId: result.active.deploymentId },
+    "catalog-digest": result["catalog-digest"],
+    ...(action === "verify" ? { "file-count": result["file-count"] } : {}),
+  };
+}
 
 /** 固定順の照合値だけを保存し、資格情報本体は計画JSONへ保存しません。 */
 function credentialDigest(value) {
@@ -21,13 +32,13 @@ function credentialDigest(value) {
 
 function assertPlan(plan) {
   if (plan?.version !== 1 || plan.kind !== "writer-secret" || !validBase(plan)
-    || typeof plan["update-token"] !== "string" || !UUID.test(plan["update-token"])
-    || typeof plan["credential-digest"] !== "string" || !DIGEST.test(plan["credential-digest"])) throw new Error("認証Secret更新計画が不正です。");
+    || typeof plan["update-token"] !== "string" || !hasOperationUuid(plan["update-token"])
+    || typeof plan["credential-digest"] !== "string" || !hasOperationDigest(plan["credential-digest"])) throw new Error("認証Secret更新計画が不正です。");
 }
 
 export async function planWriterSecretUpdate(token, credentials, fetcher = fetch) {
   const digest = credentialDigest(credentials);
-  const base = await requestVersionUpdate(token, "/static/code-update/base", undefined, fetcher);
+  const base = await requestVersionUpdate(token, OP_PATHS.codeUpdateBase, undefined, fetcher);
   if (!validBase(base)) throw new Error("基準配信版の応答が不正です。");
   return { version: 1, kind: "writer-secret", "expected-revision": base["expected-revision"],
     "expected-active": base["expected-active"], "catalog-digest": base["catalog-digest"],
@@ -38,20 +49,20 @@ export async function applyWriterSecretUpdate(token, credentials, plan, encodedK
   assertPlan(plan);
   if (confirmation !== CONFIRMATION || credentialDigest(credentials) !== plan["credential-digest"]) throw new Error("確認文字列または資格情報の照合値が不正です。");
   const key = readBackupKey(encodedKey);
-  const base = await requestVersionUpdate(token, "/static/code-update/base", undefined, fetcher);
+  const base = await requestVersionUpdate(token, OP_PATHS.codeUpdateBase, undefined, fetcher);
   if (!sameBase(plan, base)) throw new Error("計画作成後に配信版が変更されています。");
   const input = { "expected-revision": plan["expected-revision"], "expected-active": plan["expected-active"],
     "catalog-digest": plan["catalog-digest"], "update-token": plan["update-token"], credentials };
   input.signature = createHmac("sha256", key).update(writerSecretUpdateMessage(input)).digest("hex");
   try {
-    const result = await requestVersionUpdate(token, "/static/writer-secret-update", input, fetcher);
+    const result = await requestVersionUpdate(token, OP_PATHS.writerSecretUpdate, input, fetcher);
     assertReceipt(plan, result);
     return result;
   } catch { throw new Error("認証Secret更新結果を確認できません。再送せず確定記録を照合してください。"); }
 }
 
-async function main() {
-  const args = process.argv.slice(2);
+async function main(argv) {
+  const args = argv;
   const [action, planPath, credentialPath, keyPath, confirmation] = args;
   const usesCredentials = ["plan", "apply"].includes(action);
   const valid = args.every(Boolean) && (action === "plan" && args.length === 4
@@ -73,16 +84,11 @@ async function main() {
   else if (action === "receipt") result = await readVersionReceipt(token, plan);
   else if (action === "verify") result = await verifyVersionUpdate(token, plan);
   else result = await reconcileVersionUpdate(token, plan);
-  // 計画/確定記録は既知のフィールドだけを出力します。
-  console.log(JSON.stringify(action === "plan" ? result : { status: result.status, revision: result.revision,
-    active: { versionId: result.active.versionId, deploymentId: result.active.deploymentId },
-    "catalog-digest": result["catalog-digest"], ...(action === "verify" ? { "file-count": result["file-count"] } : {}) }, null, 2));
+  printCliJson(writerSecretCliOutput(action, result));
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(() => {
-    console.error("認証Secret操作を完了できません。配信結果が不明な場合は再送せずreceipt/reconcileで照合してください。");
-    console.error(USAGE);
-    process.exitCode = 1;
-  });
-}
+void runCliMain(import.meta.url, main, () => {
+  console.error("認証Secret操作を完了できません。配信結果が不明な場合は再送せずreceipt/reconcileで照合してください。");
+  console.error(USAGE);
+  process.exitCode = 1;
+});

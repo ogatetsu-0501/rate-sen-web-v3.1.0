@@ -22,7 +22,6 @@ export type MasterDraftValue =
   | { kind: "parts"; parts: PartsData };
 export interface MasterDraftInput {
   uid: string;
-  collection: MasterDraftCollection;
   id: string;
   baseRevision: number;
   baseTargetKey?: string;
@@ -44,6 +43,9 @@ export interface DraftCleanupInput {
   allowPublishing?: boolean;
 }
 export type DraftCleanupResult = "deleted" | "missing" | "changed";
+
+/** 確定には申請IDが必要ですが、解除には渡しません。 */
+export type PublicationLockTransition = [action: "commit", proposalId: string] | [action: "release"];
 
 /** 管理者ごとに唯一の編集中レコードです。 */
 export interface ActiveWorkspaceDraft {

@@ -7,6 +7,7 @@ Cloudflare Worker Static Assetsから確定済みJSONを配信し、管理者の
 - 通常Worker入口: `static-entry.mjs`
 - 通常Worker設定: `wrangler.static.jsonc`（ビルド検証専用）
 - 旧R2互換入口: `entry.mjs` / `wrangler.jsonc`（実装は `legacy/worker.mjs`。移行・履歴用。通常運用では使用しない）
+- 開発環境と設定: [DEVELOPMENT_SETUP.md](../docs/DEVELOPMENT_SETUP.md)
 - 品質基準: [PRODUCT_QUALITY_BASELINE.md](../docs/PRODUCT_QUALITY_BASELINE.md)
 - 旧経路の整理: [LEGACY_CODE_RETIREMENT.md](../docs/LEGACY_CODE_RETIREMENT.md)
 - 切替・照合の手順: [CLOUDFLARE_CUTOVER_RUNBOOK.md](../docs/CLOUDFLARE_CUTOVER_RUNBOOK.md)（移行段階の手順を含む。現在の状態を確認してから使用）
@@ -21,6 +22,10 @@ npm run test:scripts
 ```
 
 認証付き通信やR2はテスト内のモックで検証し、本番資格情報は使用しません。Cloudflareへのデプロイや本番データの変更は実行しません。
+
+## 障害が起きた場合
+
+[障害時の確認](../docs/WORKER_RECOVERY.md)で現在の配信と下書きを確認してから、復旧手段を選びます。
 
 ## 通常運用のコード更新
 

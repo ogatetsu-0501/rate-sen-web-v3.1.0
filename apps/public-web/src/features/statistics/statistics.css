@@ -58,6 +58,12 @@
   cursor: pointer;
 }
 
+.statistics-scope-tabs button:disabled {
+  border-style: dashed;
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .statistics-scope-tabs button.active,
 .statistics-custom-tabs button.active {
   border-color: var(--orange);
@@ -769,8 +775,8 @@
   grid-column: auto;
 }
 
-.statistics-rating-range-error {
-  color: #ff8f8f !important;
+.statistics-rating-range-control small.statistics-rating-range-error {
+  color: #ff8f8f;
 }
 
 .statistics-comparison-chart-grid {

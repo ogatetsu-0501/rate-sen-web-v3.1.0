@@ -65,7 +65,7 @@ export function ToolsView({ publicData }: { publicData: PublicDataBundle }) {
         <p>ログインなしで使える、大会・交流会向けの補助ツールです。</p>
       </header>
 
-      <TeamBuilder publicData={publicData} />
+      <TeamBuilder players={publicData.players.players} />
 
       <section className="data-panel guest-tool-card no-guest-tool-print" aria-labelledby="round-robin-tool-title">
         <div className="guest-tool-card__heading">

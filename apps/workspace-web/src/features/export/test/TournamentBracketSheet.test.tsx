@@ -18,6 +18,15 @@ describe("TournamentBracketSheet", () => {
     expect(screen.queryByText("準決勝2敗者")).not.toBeInTheDocument();
   });
 
+  it("1試合だけのシード式は通常レイアウトと用紙の見出しを表示する", () => {
+    const template = buildTournamentBracketTemplateForSpec("seeded", 2);
+    const { container } = render(<TournamentBracketSheet template={template} />);
+
+    expect(container.querySelector('[data-layout="standard"]')).toHaveAttribute("data-round-count", "1");
+    expect(screen.getByText("名前・勝敗・得点を記入")).toBeInTheDocument();
+    expect(screen.getByText("決勝")).toBeInTheDocument();
+  });
+
   it("3リーグ通常方式は配置エディタ確定版レイアウトを表示する", () => {
     const template = buildTournamentBracketTemplateForSpec("three-league-standard", 16);
     const { container } = render(<TournamentBracketSheet template={template} />);

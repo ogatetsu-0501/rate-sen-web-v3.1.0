@@ -1,0 +1,425 @@
+/* --------------------------------------------------------------------------
+   v3.6.3 refinement
+   Yシンボルはfavicon専用に戻し、画面上のブランド表現はBEYRateロゴへ集約します。
+   上位カードのメカニカル配線だけ順位ごとに金・銀・銅へ分けます。
+   -------------------------------------------------------------------------- */
+:root {
+  --podium-gold: #d8b34b;
+  --podium-silver: #c8ccd1;
+  --podium-bronze: #b8753d;
+  --lightning-accent-image: url("/brand/lightning-accent.png");
+}
+
+/* ページ見出しはYではなくBEYRateロゴを薄いキービジュアルとして1回だけ使います。 */
+.page-heading::before {
+  right: 24px;
+  bottom: 18px;
+  width: clamp(180px, 24vw, 310px);
+  height: 112px;
+  background: url("/brand/beyrate-brand.png") center / contain no-repeat;
+  opacity: 0.075;
+}
+
+/* MENUはブランドロゴを主役にして、シンボルの反復をやめます。 */
+.navigation-overlay__brand {
+  align-self: center;
+  min-height: 420px;
+  display: flex;
+  align-items: center;
+  padding: 36px 28px 56px 0;
+}
+
+.navigation-overlay__brand-logo {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  width: min(460px, 100%);
+  margin: 0;
+  filter: drop-shadow(0 0 24px rgb(255 157 0 / 0.12));
+}
+
+
+.navigation-overlay__brand::before {
+  inset: 12% 8% 4% 0;
+  width: auto;
+  height: auto;
+  border-top: 3px solid rgb(255 157 0 / 0.28);
+  border-left: 3px solid rgb(255 157 0 / 0.28);
+  border-bottom: 0;
+  border-right: 0;
+  clip-path: polygon(0 0, 78% 0, 82% 7%, 100% 7%, 100% 74%, 87% 74%, 82% 81%, 0 81%);
+}
+
+.navigation-overlay__brand::after {
+  right: 9%;
+  bottom: 17%;
+  width: 46%;
+  height: 4px;
+  background: linear-gradient(90deg, transparent, var(--orange));
+}
+
+/* ランキング上位はカード背景をブランド色で染めず、配線だけ順位色にします。 */
+.podium-card {
+  --podium-metal: var(--orange);
+  position: relative;
+  isolation: isolate;
+  background:
+    linear-gradient(90deg, rgb(255 255 255 / 0.018), transparent 48%),
+    linear-gradient(transparent 0 82%, rgb(255 255 255 / 0.024) 82% 82.4%, transparent 82.4%),
+    #0c0c0c;
+}
+
+.podium-card--1 {
+  --podium-metal: var(--podium-gold);
+  background:
+    linear-gradient(90deg, rgb(216 179 75 / 0.055), transparent 48%),
+    linear-gradient(transparent 0 82%, rgb(255 255 255 / 0.024) 82% 82.4%, transparent 82.4%),
+    #0e0e0d;
+}
+
+.podium-card--2 {
+  --podium-metal: var(--podium-silver);
+}
+
+.podium-card--3 {
+  --podium-metal: var(--podium-bronze);
+}
+
+/* 右側の回路パターン。ロゴやYを使わず、配線と端子だけで順位差を表現します。 */
+.podium-card::before,
+.podium-card--1::before {
+  top: 22px;
+  right: 18px;
+  bottom: auto;
+  width: 112px;
+  height: 82px;
+  opacity: 0.92;
+  background:
+    linear-gradient(var(--podium-metal), var(--podium-metal)) 0 8px / 58px 2px no-repeat,
+    linear-gradient(var(--podium-metal), var(--podium-metal)) 56px 8px / 2px 24px no-repeat,
+    linear-gradient(var(--podium-metal), var(--podium-metal)) 56px 30px / 34px 2px no-repeat,
+    linear-gradient(var(--podium-metal), var(--podium-metal)) 88px 30px / 2px 22px no-repeat,
+    linear-gradient(var(--podium-metal), var(--podium-metal)) 26px 60px / 64px 2px no-repeat,
+    radial-gradient(circle, var(--podium-metal) 0 3px, transparent 3.5px) 0 2px / 12px 12px no-repeat,
+    radial-gradient(circle, var(--podium-metal) 0 3px, transparent 3.5px) 84px 46px / 12px 12px no-repeat,
+    radial-gradient(circle, var(--podium-metal) 0 3px, transparent 3.5px) 20px 54px / 12px 12px no-repeat;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--podium-metal) 26%, transparent));
+}
+
+/* 下端の稲妻切り欠きへつながる配線も順位色にします。 */
+.podium-card::after,
+.podium-card--1::after {
+  left: auto;
+  right: 0;
+  bottom: 0;
+  width: 150px;
+  height: 5px;
+  background: linear-gradient(90deg, transparent, var(--podium-metal) 38%, var(--podium-metal));
+  clip-path: polygon(22px 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
+  opacity: 1;
+}
+
+/* 順位バッジはブランドUIとしてオレンジを維持し、メタル色は配線だけに限定します。 */
+.podium-card--1 .podium-rank,
+.podium-card--2 .podium-rank,
+.podium-card--3 .podium-rank {
+  color: var(--black);
+  background: var(--orange);
+  box-shadow: 8px 8px 0 rgb(255 157 0 / 0.08);
+}
+
+/* 1位レートもブランドカラーに戻し、金色との役割を混ぜません。 */
+.podium-card--1 .podium-rating {
+  color: var(--orange);
+}
+
+/* 大会カードはロゴやYを貼らず、日付・大会名・結果が主役になる構成へ寄せます。 */
+.tournament-card__header {
+  min-height: 126px;
+  align-items: end;
+  padding: 24px 26px 22px;
+  background:
+    linear-gradient(90deg, rgb(255 157 0 / 0.05), transparent 42%),
+    #0c0c0c;
+}
+
+.tournament-card__header::before {
+  top: 0;
+  left: 24px;
+  width: 110px;
+  height: 3px;
+  background: var(--orange);
+}
+
+.tournament-card__header::after {
+  right: 24px;
+  bottom: 20px;
+  width: 76px;
+  height: 38px;
+  opacity: 0.65;
+  background:
+    linear-gradient(var(--orange), var(--orange)) 0 0 / 46px 2px no-repeat,
+    linear-gradient(var(--orange), var(--orange)) 44px 0 / 2px 20px no-repeat,
+    linear-gradient(var(--orange), var(--orange)) 44px 18px / 30px 2px no-repeat,
+    radial-gradient(circle, var(--orange) 0 3px, transparent 3.5px) 68px 12px / 8px 8px no-repeat;
+  transform: none;
+}
+
+.tournament-card__header h2 {
+  max-width: calc(100% - 118px);
+  font-size: clamp(1.25rem, 2.2vw, 1.8rem);
+  line-height: 1.25;
+}
+
+.tournament-date {
+  margin-bottom: 9px;
+  letter-spacing: 0.16em;
+}
+
+.tournament-mark {
+  width: auto;
+  height: auto;
+  align-self: start;
+  padding: 7px 10px;
+  color: var(--orange);
+  background: transparent;
+  border: 1px solid rgb(255 157 0 / 0.38);
+  font-family: "Arial Black", sans-serif;
+  font-size: 0.58rem;
+  letter-spacing: 0.16em;
+  filter: none;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 12px) 100%, 0 100%, 0 7px);
+}
+
+.placement-list {
+  padding-top: 18px;
+  padding-bottom: 18px;
+}
+
+.rating-change-details summary {
+  min-height: 64px;
+  background:
+    linear-gradient(90deg, rgb(255 157 0 / 0.04), transparent 40%),
+    #090909;
+}
+
+/* マイページ大会枠もY透かしをやめ、基板配線だけにします。 */
+.personal-tournament-header::after {
+  right: 20px;
+  top: 18px;
+  width: 90px;
+  height: 54px;
+  opacity: 0.55;
+  background:
+    linear-gradient(var(--orange), var(--orange)) 0 4px / 50px 2px no-repeat,
+    linear-gradient(var(--orange), var(--orange)) 48px 4px / 2px 26px no-repeat,
+    linear-gradient(var(--orange), var(--orange)) 48px 28px / 34px 2px no-repeat,
+    radial-gradient(circle, var(--orange) 0 3px, transparent 3.5px) 76px 22px / 10px 10px no-repeat;
+  transform: none;
+}
+
+/* フッターもYアイコンを使わず、ブランド名だけで締めます。 */
+.site-footer__brand {
+  display: grid;
+  gap: 4px;
+}
+
+
+
+@media (max-width: 960px) {
+  .navigation-overlay__brand {
+    position: absolute;
+    right: -76px;
+    bottom: -12px;
+    width: 430px;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .navigation-overlay__brand-logo {
+    width: 100%;
+    opacity: 0.9;
+  }
+
+  .navigation-overlay--open .navigation-overlay__brand {
+    opacity: 0.1;
+  }
+}
+
+@media (max-width: 680px) {
+  .page-heading::before {
+    right: 10px;
+    bottom: 12px;
+    width: 150px;
+    height: 78px;
+    opacity: 0.055;
+  }
+
+  .podium-card::before,
+  .podium-card--1::before {
+    right: 10px;
+    top: 18px;
+    width: 84px;
+    transform: scale(0.8);
+    transform-origin: top right;
+  }
+
+  .tournament-card__header h2 {
+    max-width: calc(100% - 72px);
+  }
+
+  .tournament-mark {
+    padding: 6px 8px;
+    font-size: 0.52rem;
+  }
+}
+
+
+/* --------------------------------------------------------------------------
+   v3.6.4 lightning accents
+   右側に稲妻アクセントを追加し、ロゴとの統一感を強めます。
+   はみ出し量は控えめにして、稲妻の形が分かる範囲でダイナミックさを出します。
+   -------------------------------------------------------------------------- */
+/* 選択中メニューの右端へ稲妻を差し込みます。 */
+.navigation-link {
+  overflow: visible;
+}
+
+.navigation-link::after {
+  top: 50%;
+  right: -6px;
+  bottom: auto;
+  width: 58px;
+  height: 104px;
+  background:
+    linear-gradient(90deg, transparent, rgb(255 157 0 / 0.85)) left 0 bottom 10px / 28px 3px no-repeat,
+    var(--lightning-accent-image) right center / 28px 84px no-repeat;
+  opacity: 0;
+  transform: translate(10px, -50%);
+  transform-origin: center;
+  filter: drop-shadow(0 0 10px rgb(255 157 0 / 0.25));
+  transition:
+    opacity 220ms ease,
+    transform 280ms ease,
+    filter 280ms ease;
+}
+
+.navigation-link:hover::after,
+.navigation-link--active::after {
+  opacity: 0.96;
+  transform: translate(4px, -50%);
+  filter: drop-shadow(0 0 16px rgb(255 157 0 / 0.32));
+}
+
+.navigation-link__arrow {
+  position: relative;
+  z-index: 1;
+}
+
+/* 各種カードの右側にも、控えめにはみ出す稲妻アクセントを追加します。 */
+.podium-card,
+.podium-card--1,
+.tournament-card,
+.stat-card,
+.login-panel,
+.personal-results-panel,
+.personal-tournament-card,
+.rating-change-details summary {
+  background-repeat: no-repeat;
+  background-position: calc(100% + 4px) center;
+}
+
+.podium-card,
+.podium-card--1 {
+  background-image:
+    var(--lightning-accent-image),
+    linear-gradient(90deg, rgb(255 255 255 / 0.018), transparent 48%),
+    linear-gradient(transparent 0 82%, rgb(255 255 255 / 0.024) 82% 82.4%, transparent 82.4%);
+  background-size:
+    24px 74px,
+    auto,
+    auto;
+}
+
+.podium-card--1 {
+  background-image:
+    var(--lightning-accent-image),
+    linear-gradient(90deg, rgb(216 179 75 / 0.055), transparent 48%),
+    linear-gradient(transparent 0 82%, rgb(255 255 255 / 0.024) 82% 82.4%, transparent 82.4%);
+}
+
+.tournament-card {
+  background-image:
+    var(--lightning-accent-image),
+    linear-gradient(90deg, rgb(255 157 0 / 0.06), transparent 36%),
+    linear-gradient(transparent 0 86%, rgb(255 255 255 / 0.02) 86% 86.4%, transparent 86.4%);
+  background-size:
+    24px 82px,
+    auto,
+    auto;
+  background-position:
+    calc(100% + 4px) 50%,
+    0 0,
+    0 0;
+}
+
+.stat-card,
+.login-panel,
+.personal-results-panel,
+.personal-tournament-card {
+  background-image: var(--lightning-accent-image);
+  background-size: 20px 64px;
+  background-position: calc(100% + 2px) 50%;
+}
+
+.rating-change-details summary {
+  background-image: var(--lightning-accent-image);
+  background-size: 18px 56px;
+  background-position: calc(100% + 2px) 50%;
+}
+
+/* カード上で少しだけ前へ出るように見せ、右端の存在感を上げます。 */
+.podium-card:hover,
+.podium-card--1:hover,
+.tournament-card:hover,
+.stat-card:hover {
+  background-position:
+    calc(100% + 7px) 50%,
+    0 0,
+    0 0;
+}
+
+@media (max-width: 680px) {
+  .navigation-link::after {
+    right: -2px;
+    width: 42px;
+    height: 82px;
+    background:
+      linear-gradient(90deg, transparent, rgb(255 157 0 / 0.78)) left 0 bottom 8px / 18px 2px no-repeat,
+      var(--lightning-accent-image) right center / 22px 66px no-repeat;
+  }
+
+  .podium-card,
+  .podium-card--1,
+  .tournament-card {
+    background-size:
+      18px 62px,
+      auto,
+      auto;
+    background-position:
+      calc(100% + 3px) 50%,
+      0 0,
+      0 0;
+  }
+
+  .stat-card,
+  .login-panel,
+  .personal-results-panel,
+  .personal-tournament-card,
+  .rating-change-details summary {
+    background-size: 16px 50px;
+    background-position: calc(100% + 1px) 50%;
+  }
+}
+
+

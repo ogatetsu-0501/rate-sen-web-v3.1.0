@@ -17,12 +17,22 @@ export function corsHeaders(request, env) {
   };
 }
 
+/** 本文をUTF-8バイトで照合し、ルートごとの上限とエラー文言を維持します。 */
+export async function readRequestTextWithLimit(request, maxBytes, tooLargeMessage) {
+  const source = await request.text();
+  if (new TextEncoder().encode(source).byteLength > maxBytes) {
+    throw new PublicationRequestError(tooLargeMessage, 413);
+  }
+  return source;
+}
+
 export function respond(request, env, value, status = 200) {
   return new Response(JSON.stringify(value), {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
       ...corsHeaders(request, env),
     },
   });
@@ -46,6 +56,12 @@ export async function authenticate(request, env) {
   return { admin, token };
 }
 
+function workerErrorMessage(error, isSyntaxError) {
+  if (isSyntaxError) return "JSONの形式が不正です。";
+  if (error instanceof Error) return error.message;
+  return "処理に失敗しました。";
+}
+
 export function respondWorkerError(request, env, error) {
   if (error instanceof PublicationConflictError) return respond(request, env, { error: error.message }, 409);
   if (error instanceof PublicationRequestError || error instanceof CoordinatorError) {
@@ -57,6 +73,6 @@ export function respondWorkerError(request, env, error) {
   );
   const status = isSyntaxError || isValidationError ? 400 : 401;
   return respond(request, env, {
-    error: isSyntaxError ? "JSONの形式が不正です。" : (error instanceof Error ? error.message : "処理に失敗しました。"),
+    error: workerErrorMessage(error, isSyntaxError),
   }, status);
 }

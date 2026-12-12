@@ -1,26 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PRELIMINARY_GROUPS, PRELIMINARY_ROUND } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import { canEditPlayer, canEditTournament, canManageGlobalData } from "@shared/access";
-import { sortNotices } from "@shared/notices";
 import type {
   MatchRecord,
-  NoticeEntry,
   PartsData,
   PendingLoginCredential,
   PlayerRecord,
-  RatingState,
   RatingStateDocument,
   StatisticsTopNSettings,
-  TournamentBeyEntries,
   TournamentRecord,
   WorkspaceAccess,
 } from "@shared/types";
-import {
-  buildPublicRatingStateData,
-  derivePlacements,
-  nextFinalsMatch,
-} from "@core/index";
+import { buildPublicRatingStateData } from "@core/static-data";
+import { applyWorkspaceNoticeDraft, buildWorkspaceNotice, removeWorkspaceNotice } from "@workspace/features/notices/noticeDraftChanges";
 import type { NoticeDraftInput } from "@workspace/features/notices/types";
 import type { TournamentManagersUpdateInput, TournamentUpdateInput } from "@workspace/features/tournaments/types";
 import {
@@ -28,12 +20,25 @@ import {
   ensurePrivateDataKeyDocument,
   loadCommittedPlayers,
 } from "@workspace/lib/firebase";
-import { readWorkspaceConnection } from "./workspaceConnection";
-import { loadStaticPublicationStatus, loadStaticRatingHistory, loadStaticTournamentCalculation,
-  commitStaticTournament, publishStaticMaster, reconcileStaticPublication, reserveStaticDraft,
-  releaseStaticReservation, loadStaticPlayers } from "@workspace/features/publish/staticPublicationClient";
-import type { StaticTournamentRequest } from "@workspace/features/publish/types";
-import { getWorkspaceFirebaseClients } from "@workspace/lib/firebase";
+import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
+import { loadWorkspaceRefreshSnapshot } from "./loadWorkspaceRefreshSnapshot";
+import { createWorkspaceRefreshGate } from "./workspaceRefreshGate";
+import { loadTerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
+import { createWorkspacePublicationReads } from "./workspacePublicationReads";
+import { collectWorkspaceUsage } from "./workspaceUsage";
+import { rebaseWorkspaceDraft } from "@workspace/features/workspace-drafts/rebaseWorkspaceDraft";
+import { useWorkspaceDraftAutosave } from "@workspace/features/workspace-drafts/useWorkspaceDraftAutosave";
+import { summarizeMasterDraft, summarizeTournamentDraft } from "@workspace/features/workspace-drafts/draftListPresentation";
+import { restoreSelectedMasterDraft } from "@workspace/features/workspace-drafts/restoreSelectedMasterDraft";
+import { applyWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad";
+import { recoverWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/recoverWorkspaceDraftOnLoad";
+import { assertTournamentManagerSelection, buildOwnedTournamentDraft, buildTournamentBeyEdit, buildTournamentManagersEdit } from "@workspace/features/tournaments/workspaceTournamentChanges";
+import { applyWorkspaceMatchResult, finalizeWorkspacePreliminary, finalizeWorkspaceTournament } from "@workspace/features/matches/workspaceMatchChanges";
+import { useWorkspaceRatingFallback } from "@workspace/features/rating/useWorkspaceRatingFallback";
+import { loadStaticPublicationStatus } from "@workspace/features/publish/staticPublicationClient";
+import { readWorkspacePublicationSession } from "@workspace/features/publish/workspacePublicationSession";
+import { publishWorkspaceTournament } from "@workspace/features/publish/publishWorkspaceTournament";
+import { recoverTournamentPublication } from "@workspace/features/publish/recoverTournamentPublication";
 
 import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
 
@@ -46,30 +51,25 @@ import {
   savePartsDraft,
 } from "@workspace/features/parts/partsStore";
 import {
-  loadInitialPublishedWorkspaceData,
-  loadConfirmedStaticWorkspace,
   loadPublishedRatingState,
   loadPublishedWorkspaceData,
 } from "@workspace/lib/publishedWorkspace";
 import {
-  calculateRatingFallbackInWorker,
-  generateStatisticsInWorker,
   recalculateWorkspaceInWorker,
 } from "@workspace/lib/workspaceWorkerClient";
+import { generateWorkspaceStatisticsDraft } from "@workspace/features/statistics/generateWorkspaceStatisticsDraft";
 import {
   loadStatisticsDraft,
-  saveStatisticsDraft,
   statisticsSourceKey,
 } from "@workspace/features/statistics/statisticsStore";
-import { loadWorkspaceDraft, saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
-import { loadTournamentDraft, loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
-import { parseTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
-import { calculateScopedTournament } from "@workspace/features/publish/scopedTournamentCalculation";
-import { buildMasterPublicationRequest, resolveMasterPublicationRevision } from "@workspace/features/publish/masterPublication";
+import { loadWorkspaceDraft } from "@workspace/lib/workspaceStore";
+import { loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
+import { restoreSelectedTournamentDraft } from "@workspace/features/tournament-drafts/restoreSelectedTournamentDraft";
+import { publishWorkspaceMaster } from "@workspace/features/publish/publishWorkspaceMaster";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
-import { loadActiveWorkspaceDraft, deleteMatchingWorkspaceDraft, transitionPublicationLock, loadMasterDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
-import { assertDraftRebase, draftTargetKey, draftPlayerRecord, playerDraftBaseKey, parseMasterDraft } from "@workspace/features/workspace-drafts/draftModel";
-import type { ActiveWorkspaceDraft, DraftCleanupInput, MasterDraftCollection, MasterDraftValue, PublishedDraftBase, DraftCollection } from "@workspace/features/workspace-drafts/types";
+import { loadActiveWorkspaceDraft, deleteMatchingWorkspaceDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
+import { draftTargetKey, draftPlayerRecord, masterDraftCollectionFor, playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
+import type { ActiveWorkspaceDraft, MasterDraftCollection, MasterDraftValue, PublishedDraftBase, DraftCollection } from "@workspace/features/workspace-drafts/types";
 import type {
   TournamentBundle,
   WorkspaceData,
@@ -79,15 +79,11 @@ import type {
 
 import {
   EMPTY_DATA,
-  createPendingFinalMatch,
-  createPreliminaryMatches,
-  dirtyPlayerIds,
-  finalMatchKey,
-  mergeCommittedAuthFields,
-  participantKey,
-  placementIdsForParticipants,
   replaceTournamentBundle,
 } from "./workspaceModel";
+import { buildEditedTournamentBundle, tournamentStructureChanged } from "@workspace/features/tournaments/tournamentEditApplication";
+import { applyPlayerDraftEdit, assertCanApplyPlayerChanges, prepareOwnedPlayerDraft, preparePlayerDraftDeletion } from "@workspace/features/players/playerDraftChanges";
+import { dirtyPlayerIds } from "@workspace/features/players/playerWorkspaceSync";
 
 /** 管理画面の編集・一時保存・公開を接続モードに応じて制御します。 */
 export function useWorkspaceController(access: WorkspaceAccess) {
@@ -105,6 +101,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   );
   const [selectedTournamentId, setSelectedTournamentId] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [refreshGate] = useState(createWorkspaceRefreshGate);
   const [loadState, setLoadState] = useState<WorkspaceLoadState>("loading");
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
@@ -121,33 +118,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     [access.uid, access.role, isStaticWorkspace, activeDraft],
   );
 
-  /** 公開大会と同じリビジョンの計算履歴だけを復元し、異なる版の混在を防ぎます。 */
-  async function restorePreviewRatingHistory(published: Pick<WorkspaceData, "cloudflare-preview-revision">) {
-    if (!apiBaseUrl) return undefined;
-
-    const revision = published["cloudflare-preview-revision"];
-    if (!revision) {
-      throw new Error("Cloudflare版の公開レート履歴がありません。旧データの移行を完了してください。");
-    }
-    const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!user) throw new Error("計算履歴の復元には管理者ログインが必要です。");
-    const token = await user.getIdToken();
-    return loadStaticRatingHistory(apiBaseUrl, token, revision);
-  }
-
-  /** Cloudflare版は確定済みの管理用原本も復元し、旧R2へフォールバックしません。 */
-  async function loadConfirmedWorkspace() {
-    if (!isStaticWorkspace) return loadInitialPublishedWorkspaceData(ensurePrivateDataKeyDocument);
-    const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!apiBaseUrl || !user || user.uid !== access.uid) throw new Error("管理者ログインを確認してください。");
-    return loadConfirmedStaticWorkspace(apiBaseUrl, await user.getIdToken(), ensurePrivateDataKeyDocument);
-  }
-
-  /** 固定済み大会下書きの内容と対象revisionを使い、計算・確定へ同一申請を送ります。 */
-  function staticTournamentProposal(bundle: TournamentBundle, revision: number, tournamentRevision: number, draftToken: string): StaticTournamentRequest {
-    return { "expected-revision": revision, "expected-tournament-revision": tournamentRevision, "draft-token": draftToken,
-      tournament: { ...bundle.tournament, revision: tournamentRevision + 1 }, matches: bundle.matches };
-  }
+  const { restorePreviewRatingHistory, loadConfirmedWorkspace, loadConfirmedPlayers, assertConfirmedRevision } =
+    createWorkspacePublicationReads({
+      access, apiBaseUrl, isStaticWorkspace, loadPublicationStatus: () => handleLoadCloudflarePreviewStatus(),
+    });
 
   /** 編集したデータでなく、読み込んだ公開済み原本から比較値を取得します。 */
   async function currentDraftTargetKey(kind: DraftCollection, id: string, revision: number): Promise<string | undefined> {
@@ -157,200 +131,76 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     return draftTargetKey({ kind, id, base });
   }
 
-  /** Cloudflare版は公開済み選手だけを復元する。認証連携のための旧Firestore原本は通常読取に使わない。 */
-  async function loadConfirmedPlayers(revision?: number): Promise<PlayerRecord[]> {
-    if (!isStaticWorkspace) return loadCommittedPlayers();
-    const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!apiBaseUrl || !user || user.uid !== access.uid || !revision) throw new Error("確定選手の公開基準を確認してください。");
-    return loadStaticPlayers(apiBaseUrl, await user.getIdToken(), revision, access);
-  }
-
-  /** 読取途中の公開切替を検出し、異なる版の選手・大会・パーツを基準として保存しない。 */
-  async function assertConfirmedRevision(revision: number): Promise<void> {
-    if (!isStaticWorkspace) return;
-    const state = await handleLoadCloudflarePreviewStatus();
-    if (state.status !== "published" || state.revision !== revision || state["published-revision"] !== revision) {
-      throw new Error("読み込み中に公開版が変更されました。再読み込みしてください。");
-    }
-  }
-
   async function refreshData() {
+    const isCurrentRefresh = refreshGate.begin();
     setError("");
     setStatus("");
     setLoadState("loading");
     setIsLoading(true);
     try {
       // IndexedDB下書きの有無を先に確認し、初回起動と復元を区別します。
-      const [legacyPlayers, localDraft, legacyPublishedRatingState, initialServerDraft] = await Promise.all([
+      const [legacyPlayers, localDraft, initialServerDraft] = await Promise.all([
         isStaticWorkspace ? Promise.resolve([]) : loadCommittedPlayers(),
         loadWorkspaceDraft(access.uid, canManageGlobalData(access)),
-        isStaticWorkspace ? Promise.resolve(null) : loadPublishedRatingState().catch(() => null),
         isStaticWorkspace ? loadActiveWorkspaceDraft(access.uid) : Promise.resolve(undefined),
       ]);
 
-      // 公開済みの候補と一致する下書きだけを復旧時に削除します。
-      let serverDraft = initialServerDraft;
-      setActiveDraft(serverDraft);
-      // 先行するブラウザの予約中は再読込でも下書きロックを解除しません。
-      if (isStaticWorkspace && serverDraft?.["is-publishing"] && serverDraft["commit-started"] === false) {
-        const state = await handleLoadCloudflarePreviewStatus();
-        if (state["publication-reserved"]) throw new Error("別の公開処理が進行中です。時間をおいて再読み込みしてください。");
-        await transitionPublicationLock({ uid: access.uid, collection: serverDraft["draft-kind"],
-          id: serverDraft["target-id"], expected: serverDraft.document }, "release");
-        serverDraft = await loadActiveWorkspaceDraft(access.uid);
-        setActiveDraft(serverDraft);
-      }
-      if (isStaticWorkspace && serverDraft) {
-        const state = await handleLoadCloudflarePreviewStatus();
-        // 最新候補が別管理者のものでも、本人の配信成功記録で復旧できます。
-        const receipt = state["published-draft-receipt"];
-        const confirmed = receipt ?? (state.status === "published" && state["published-revision"] === state.revision ? state : undefined);
-        const isMatchingMaster = serverDraft["draft-kind"] !== "tournament-drafts"
-          && !!resolveMasterPublicationRevision(serverDraft, state)?.isPublished;
-        const isPublishedTournament = serverDraft["draft-kind"] === "tournament-drafts" && !!confirmed
-          && confirmed.revision <= state["published-revision"]
-          && confirmed.revision > serverDraft.document["base-revision"]
-          && confirmed["draft-target-id"] === serverDraft["target-id"]
-          && confirmed["draft-token"] === serverDraft.document["draft-token"];
-        if (isPublishedTournament || isMatchingMaster) {
-          const result = await deleteMatchingWorkspaceDraft({
-            uid: access.uid, collection: serverDraft["draft-kind"],
-            id: serverDraft["target-id"], expected: serverDraft.document, allowPublishing: true,
-          });
-          // 削除と並行して別端末が保存した場合も、最新の下書きを取得します。
-          serverDraft = await loadActiveWorkspaceDraft(access.uid);
-          setActiveDraft(serverDraft);
-          if (result === "changed" && !serverDraft) throw new Error("一時保存が変更されました。再読み込みしてください。");
-        }
-      }
+      if (!isCurrentRefresh()) return;
+      let serverDraft = await recoverWorkspaceDraftOnLoad({
+        isStaticWorkspace, initialServerDraft, uid: access.uid,
+        loadPublicationStatus: handleLoadCloudflarePreviewStatus,
+        onActiveDraft: draft => { if (isCurrentRefresh()) setActiveDraft(draft); },
+      });
 
-      let committed = legacyPlayers;
-      let currentPublishedRatingState = legacyPublishedRatingState;
-      let loadedData: WorkspaceData;
-      let resolvedLoadState: WorkspaceLoadState = "ready";
-      let allowInitialParts = false;
-
-      if (localDraft && !isStaticWorkspace) {
-        loadedData = {
-          ...localDraft,
-          players: mergeCommittedAuthFields(localDraft.players, committed),
-        };
-      } else {
-        const initial = await loadConfirmedWorkspace();
-        if (initial.state === "empty") {
-          // 大会一覧とレートの両方が404だった場合のみ、正常な初期状態です。
-          resolvedLoadState = "empty";
-          allowInitialParts = true;
-          loadedData = await recalculateWorkspaceInWorker({
-            ...EMPTY_DATA,
-            players: committed,
-          });
-        } else {
-          const replayHistory = await restorePreviewRatingHistory(initial.data);
-          if (isStaticWorkspace) {
-            committed = await loadConfirmedPlayers(initial.data["cloudflare-preview-revision"]);
-            currentPublishedRatingState = initial.data["rating-state"];
-          }
-          loadedData = {
-            players: committed,
-            "rating-replay-history": replayHistory,
-            tournaments: initial.data.tournaments,
-            notices: initial.data.notices,
-            "rating-state": initial.data["rating-state"],
-            "cloudflare-preview-revision": initial.data["cloudflare-preview-revision"],
-          };
-        }
-      }
+      if (!isCurrentRefresh()) return;
+      const snapshot = await loadWorkspaceRefreshSnapshot({
+        isStaticWorkspace, legacyPlayers, localDraft,
+      }, {
+        loadConfirmedWorkspace, restorePreviewRatingHistory, loadConfirmedPlayers, recalculateWorkspaceInWorker,
+        loadLegacyPublishedRatingState: loadPublishedRatingState,
+      });
+      if (!isCurrentRefresh()) return;
+      const { committed, currentPublishedRatingState, resolvedLoadState, allowInitialParts } = snapshot;
+      let loadedData = snapshot.loadedData;
 
       // パーツも正常に読み込めてから管理画面と自動保存を解放します。
       let loadedParts = isStaticWorkspace && !allowInitialParts ? await loadPublishedPartsData() : await loadPartsDraft(allowInitialParts);
+      if (!isCurrentRefresh()) return;
       // 公開済み原本は下書き適用前に保持し、再保存しても比較元を上書きしません。
       const revision = loadedData["cloudflare-preview-revision"] ?? 0;
       await assertConfirmedRevision(revision);
+      if (!isCurrentRefresh()) return;
       const nextBase: PublishedDraftBase = { revision, data: loadedData, parts: loadedParts };
-      let didRebase = false;
-      if (isStaticWorkspace && serverDraft && serverDraft.document["base-revision"] !== revision) {
-        const kind = serverDraft["draft-kind"];
-        const id = serverDraft["target-id"];
-        // 配信中に異なる版の静的JSONが混ざった場合は基準を書き換えません。
-        const state = await handleLoadCloudflarePreviewStatus();
-        if (state.status !== "published" || state.revision !== revision || state["published-revision"] !== revision || state["publication-reserved"]) {
-          throw new Error("別の公開処理が進行中です。時間をおいて再読み込みしてください。");
-        }
-        const targetKey = kind === "player-drafts" ? undefined : await draftTargetKey({ kind, id, base: nextBase });
-        const playerDraft = kind === "player-drafts" ? parseMasterDraft(serverDraft.document, id, kind).value : undefined;
-        const currentPlayer = committed.find(player => player["management-id"] === id);
-        const isPlayerBaseMatching = playerDraft?.kind === "player"
-          && playerDraftBaseKey(currentPlayer) === playerDraft["base-player-key"]
-          && [currentPlayer, playerDraft.player].every(player => !player || canEditPlayer(access, player));
-        assertDraftRebase({ draft: serverDraft, revision, targetKey, isPlayerBaseMatching });
-        let saved;
-        if (kind === "tournament-drafts") {
-          const { bundle } = parseTournamentDraft(serverDraft.document, id);
-          const current = loadedData.tournaments.find(item => item.tournament["tournament-id"] === id);
-          if (!canEditTournament(access, bundle.tournament) || (current && !canEditTournament(access, current.tournament))) {
-            throw new Error("一時保存した大会の編集権限がありません。");
-          }
-          saved = await saveTournamentDraft({ uid: access.uid, bundle, baseRevision: revision,
-            baseTargetKey: targetKey, expectedToken: serverDraft.document["draft-token"] });
-        } else {
-          if (kind !== "player-drafts") assertCanManageGlobal();
-          const { value } = parseMasterDraft(serverDraft.document, id, kind);
-          saved = await saveMasterDraft({ uid: access.uid, collection: kind, id, value, baseRevision: revision,
-            baseTargetKey: targetKey, expectedToken: serverDraft.document["draft-token"] });
-        }
-        serverDraft = { "draft-kind": kind, "target-id": id, document: saved };
-        didRebase = true;
+      const didRebase = isStaticWorkspace && !!serverDraft && serverDraft.document["base-revision"] !== revision;
+      if (didRebase && serverDraft) {
+        serverDraft = await rebaseWorkspaceDraft({
+          access, draft: serverDraft, nextBase, committed,
+          loadPublicationStatus: handleLoadCloudflarePreviewStatus, assertCanManageGlobal,
+        });
       }
+      if (!isCurrentRefresh()) return;
       // Cloudflare版では端末の古い大会編集よりFirestoreの一時保存を優先します。
       setActiveDraft(serverDraft);
       setDraftTokens({});
       setMasterDraftTokens({});
-      if (serverDraft?.["draft-kind"] === "tournament-drafts") {
-        const id = serverDraft["target-id"];
-        const item = parseTournamentDraft(serverDraft.document, id);
-        const existing = loadedData.tournaments.find(bundle => bundle.tournament["tournament-id"] === id);
-        const canRestore = canEditTournament(access, item.bundle.tournament)
-          && (!existing || canEditTournament(access, existing.tournament));
-        if (!canRestore) throw new Error("一時保存した大会の編集権限がありません。");
-        if (item.document["base-revision"] !== (loadedData["cloudflare-preview-revision"] ?? 0)) {
-          throw new Error("一時保存の公開基準が変更されています。下書きは保持しています。");
+      if (serverDraft) {
+        const restored = await applyWorkspaceDraftOnLoad({
+          access, serverDraft, committed, loadedData, loadedParts,
+          replaceTournamentBundle, recalculateWorkspaceInWorker,
+        });
+        if (!isCurrentRefresh()) return;
+        loadedData = restored.data;
+        loadedParts = restored.parts;
+        const navigation = restored.navigation;
+        if (navigation) {
+          if (navigation.page === "matches") {
+            setDraftTokens({ [navigation.id]: navigation.token });
+            setSelectedTournamentId(navigation.id);
+          } else {
+            setMasterDraftTokens({ [navigation.key]: navigation.token });
+          }
+          setCurrentPage(navigation.page);
         }
-        loadedData = await recalculateWorkspaceInWorker(existing
-          ? replaceTournamentBundle(loadedData, item.bundle)
-          : { ...loadedData, tournaments: [item.bundle, ...loadedData.tournaments] });
-        setDraftTokens({ [id]: item.document["draft-token"] });
-        setSelectedTournamentId(id);
-        setCurrentPage("matches");
-      }
-      if (serverDraft && serverDraft["draft-kind"] !== "tournament-drafts") {
-        const kind = serverDraft["draft-kind"];
-        const id = serverDraft["target-id"];
-        const { document, value } = parseMasterDraft(serverDraft.document, id, kind);
-        if (document["base-revision"] !== (loadedData["cloudflare-preview-revision"] ?? 0)) {
-          throw new Error("一時保存の公開基準が変更されています。下書きは保持しています。");
-        }
-        if (kind !== "player-drafts" && !canManageGlobalData(access)) throw new Error("編集権限がありません。");
-        if (value.kind === "player") {
-          const original = committed.find(player => player["management-id"] === id);
-          const isCommittedDraft = !!serverDraft["commit-started"] && !!value.player
-            && playerDraftBaseKey(original) === playerDraftBaseKey(value.player);
-          if (!isCommittedDraft && playerDraftBaseKey(original) !== value["base-player-key"]) throw new Error("確定選手情報が変更されています。");
-          if ([original, value.player].some(player => !!player && !canEditPlayer(access, player))) throw new Error("選手の編集権限がありません。");
-          const players = loadedData.players.filter(player => player["management-id"] !== id);
-          if (value.player) players.push(draftPlayerRecord(value.player));
-          else if (original?.["firebase-uid"] || loadedData.tournaments.some(bundle => bundle.matches.some(match => Object.values(match).includes(id)))) throw new Error("使用済み選手は削除できません。");
-          players.sort((left, right) => left["management-id"].localeCompare(right["management-id"]));
-          loadedData = await recalculateWorkspaceInWorker({ ...loadedData, players });
-        } else if (value.kind === "parts") {
-          loadedParts = value.parts;
-        } else {
-          const notices = loadedData.notices.filter(notice => notice["notice-id"] !== id);
-          if (value.notice) notices.push(value.notice);
-          loadedData = { ...loadedData, notices: sortNotices(notices) };
-        }
-        setMasterDraftTokens({ [`${kind}:${id}`]: document["draft-token"] });
-        setCurrentPage(value.kind === "player" ? "players" : value.kind === "parts" ? "parts" : "notices");
       }
       if (isStaticWorkspace) {
         if (serverDraft?.["draft-kind"] === "parts-drafts") savePartsDraft(loadedParts, loadedParts["updated-at"]);
@@ -374,82 +224,32 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       setLoadState(resolvedLoadState);
       if (didRebase) setStatus("編集対象が変更されていないため、一時保存を最新の公開基準へ更新しました。「公開情報を更新」から再実行できます。");
     } catch (caughtError) {
+      if (!isCurrentRefresh()) return;
       // 以前のデータや空の初期値を勝手に上書きせず、画面操作を停止します。
       setLoadState("failed");
       setError(caughtError instanceof Error ? caughtError.message : "データを取得できませんでした。");
     } finally {
-      setIsLoading(false);
+      if (isCurrentRefresh()) setIsLoading(false);
     }
   }
 
   useEffect(() => {
     void refreshData();
-  }, []);
+    return refreshGate.invalidate;
+  }, [refreshGate]);
 
-  useEffect(() => {
-    const canSaveDraft = !isLoading
-      && (loadState === "ready" || loadState === "empty");
-    if (!canSaveDraft) {
-      return;
-    }
-    void saveWorkspaceDraft(access.uid, data).catch((caughtError) => {
-      setError(caughtError instanceof Error ? caughtError.message : "端末内へ自動保存できませんでした。");
-    });
-  }, [data, isLoading, loadState, access.uid]);
+  useWorkspaceDraftAutosave({ accountUid: access.uid, data, isLoading, loadState, setError });
 
-  // 読み込み直後にレート状態が未作成の場合だけ、Workerで暫定値を計算します。
-  // 入力が切り替わったら古い計算を中断して結果の混入を防ぎます。
-  const [fallbackRatingStates, setFallbackRatingStates] = useState<Record<string, RatingState>>({});
-  useEffect(() => {
-    const isDataReady = loadState === "ready" || loadState === "empty";
-    if (!isDataReady || data["rating-state"]) {
-      setFallbackRatingStates({});
-      return;
-    }
-    const controller = new AbortController();
-    void calculateRatingFallbackInWorker(
-      data.players, data.tournaments, controller.signal,
-    ).then((states) => {
-      if (!controller.signal.aborted) {
-        setFallbackRatingStates(states);
-      }
-    }).catch((caughtError) => {
-      if (!controller.signal.aborted) {
-        setError(caughtError instanceof Error ? caughtError.message : "暫定レートを計算できませんでした。");
-      }
-    });
-    return () => controller.abort();
-  }, [data.players, data.tournaments, data["rating-state"], loadState]);
-  const currentRatingStates: Record<string, RatingState> =
-    data["rating-state"]?.players ?? fallbackRatingStates;
+  const currentRatingStates = useWorkspaceRatingFallback(data, loadState, setError);
 
-  const usedPartIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const bundle of data.tournaments) {
-      for (const beys of Object.values(bundle.tournament["bey-entries"] ?? {})) {
-        for (const bey of beys) {
-          for (const partId of bey.parts) {
-            ids.add(partId);
-          }
-        }
-      }
-    }
-    return ids;
-  }, [data.tournaments]);
+  const { usedPartIds, protectedPlayerIds } = useMemo(
+    () => collectWorkspaceUsage(data.tournaments),
+    [data.tournaments],
+  );
 
   const unsyncedPlayerIds = useMemo(() => {
     return dirtyPlayerIds(data.players, committedPlayers);
   }, [data.players, committedPlayers]);
-
-  const protectedPlayerIds = useMemo(() => {
-    const playerIds = new Set<string>();
-    for (const bundle of data.tournaments) {
-      for (const playerId of bundle.tournament["participant-ids"]) {
-        playerIds.add(playerId);
-      }
-    }
-    return playerIds;
-  }, [data.tournaments]);
 
   const currentStatisticsSourceKey = useMemo(() => {
     return partsData ? statisticsSourceKey(data.tournaments, partsData) : "";
@@ -471,13 +271,14 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   }
 
   /** Cloudflare版の本人専用下書きへ保存し、確定マスターは変更しません。 */
-  async function persistMasterDraft(kind: MasterDraftCollection, id: string, value: MasterDraftValue) {
+  async function persistMasterDraft(id: string, value: MasterDraftValue) {
+    const kind = masterDraftCollectionFor(value);
     if (!isStaticWorkspace) throw new Error("Cloudflare版専用の一時保存です。");
     if (kind !== "player-drafts") assertCanManageGlobal();
     if (activeDraft && (activeDraft["draft-kind"] !== kind || activeDraft["target-id"] !== id)) throw new Error("別の一時保存を確定または破棄してください。");
     const key = `${kind}:${id}`;
     const saved = await saveMasterDraft({
-      uid: access.uid, collection: kind, id, value,
+      uid: access.uid, id, value,
       baseRevision: data["cloudflare-preview-revision"] ?? 0,
       baseTargetKey: await currentDraftTargetKey(kind, id, data["cloudflare-preview-revision"] ?? 0),
       expectedToken: masterDraftTokens[key],
@@ -492,18 +293,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   async function handleLoadMasterDrafts(kind: MasterDraftCollection): Promise<TournamentDraftSummary[]> {
     if (!isStaticWorkspace) throw new Error("Cloudflare版専用の一時保存です。");
     if (kind !== "player-drafts") assertCanManageGlobal();
-    const drafts = await loadMasterDrafts(access.uid, kind);
-    return drafts.map(({ document, value }) => {
-      const id = document["record-id"];
-      let name = "パーツマスター";
-      let heldOn = "";
-      if (value.kind === "player") name = value.player?.["player-name"] ?? `削除予定：${id}`;
-      if (value.kind === "notice") {
-        name = value.notice?.title ?? `削除予定：${id}`;
-        heldOn = value.notice?.["published-on"] ?? "";
-      }
-      return { id, name, heldOn, savedAt: document["saved-at"], token: document["draft-token"] };
-    });
+    return (await loadMasterDrafts(access.uid, kind)).map(summarizeMasterDraft);
   }
 
   /** 選んだ1件だけを復元します。基準版や権限が変わっていれば上書きしません。 */
@@ -511,53 +301,20 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     if (!isStaticWorkspace) throw new Error("Cloudflare版専用の一時保存です。");
     if (kind !== "player-drafts") assertCanManageGlobal();
     await runBusy(async () => {
-      const { document, value } = await loadMasterDraft(access.uid, kind, summary.id);
-      const isCurrent = document["draft-token"] === summary.token;
-      if (!isCurrent) throw new Error("別端末で一時保存が更新されました。一覧を再取得してください。");
-      const isMatchingBase = document["base-revision"] === (data["cloudflare-preview-revision"] ?? 0);
-      if (!isMatchingBase) throw new Error("公開リビジョンの異なる一時保存です。最新公開情報との照合が必要です。");
-      if (value.kind === "player") {
-        const latestPlayers = await loadConfirmedPlayers(document["base-revision"]);
-        await assertConfirmedRevision(document["base-revision"]);
-        const committed = latestPlayers.find(player => player["management-id"] === summary.id);
-        const local = data.players.find(player => player["management-id"] === summary.id);
-        const localCommitted = committedPlayers.find(player => player["management-id"] === summary.id);
-        const baseKey = value["base-player-key"];
-        const isMatchingPlayer = playerDraftBaseKey(committed) === baseKey && playerDraftBaseKey(localCommitted) === baseKey;
-        if (!isMatchingPlayer) throw new Error("確定選手情報が変更されています。再読込して最新情報を確認してください。");
-        const targets = [committed, local, value.player];
-        const hasForbiddenPlayer = targets.some(player => !!player && !canEditPlayer(access, player));
-        if (hasForbiddenPlayer) throw new Error("この選手の編集権限がありません。");
-        const hasProtectedDeletion = !value.player && (protectedPlayerIds.has(summary.id) || !!committed?.["firebase-uid"] || !!local?.["firebase-uid"]);
-        if (hasProtectedDeletion) throw new Error("参加履歴またはログイン登録がある選手は削除できません。");
-        const players = data.players.filter(player => player["management-id"] !== summary.id);
-        if (value.player) {
-          const restored = draftPlayerRecord(value.player);
-          // 認証UIDと所有者は確定マスターを信頼します。
-          restored["firebase-uid"] = committed?.["firebase-uid"] ?? "";
-          if (committed) {
-            if (committed["created-by-uid"]) restored["created-by-uid"] = committed["created-by-uid"];
-            else delete restored["created-by-uid"];
-          } else {
-            restored["created-by-uid"] = access.uid;
-          }
-          players.push(restored);
-        }
-        players.sort((left, right) => left["management-id"].localeCompare(right["management-id"]));
-        setData(await recalculateWorkspaceInWorker({ ...data, players }));
+      const restored = await restoreSelectedMasterDraft({
+        access, kind, summary, data, committedPlayers, protectedPlayerIds, usedPartIds,
+        loadConfirmedPlayers, assertConfirmedRevision,
+      });
+      if (restored.kind === "player") {
+        setData(restored.data);
         // 復元した選手には以前のセッションのパスワードを引き継ぎません。
         setPendingCredentials(current => current.filter(credential => credential["player-id"] !== summary.id));
-      } else if (value.kind === "parts") {
-        const restoredIds = new Set(value.parts.parts.map(part => part["part-id"]));
-        const hasMissingUsedPart = [...usedPartIds].some(id => !restoredIds.has(id));
-        if (hasMissingUsedPart) throw new Error("使用済みパーツが不足しています。現在のマスターを確認してください。");
-        setPartsData(savePartsDraft(value.parts, value.parts["updated-at"]));
+      } else if (restored.kind === "parts") {
+        setPartsData(savePartsDraft(restored.parts, restored.parts["updated-at"]));
         setPartsDirty(true);
       } else {
         setData(current => {
-          const notices = current.notices.filter(notice => notice["notice-id"] !== summary.id);
-          if (value.notice) notices.push(value.notice);
-          return { ...current, notices: sortNotices(notices) };
+          return { ...current, notices: applyWorkspaceNoticeDraft(current.notices, summary.id, restored.notice) };
         });
       }
       setMasterDraftTokens(current => ({ ...current, [`${kind}:${summary.id}`]: summary.token }));
@@ -569,40 +326,16 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     credential: PendingLoginCredential | null,
     shouldPublish = false,
   ): Promise<void> {
-    const existing = data.players.find((candidate) => {
-      return candidate["management-id"] === player["management-id"];
-    });
-    if (existing && !canEditPlayer(access, existing)) {
-      throw new Error("この選手の編集権限がありません。");
-    }
-    const ownedPlayer: PlayerRecord = { ...player };
-    if (existing) {
-      // 旧選手は所有者未設定のまま保持し、勝手に作成者を付け替えません。
-      if (!existing["created-by-uid"]) {
-        delete ownedPlayer["created-by-uid"];
-      } else {
-        ownedPlayer["created-by-uid"] = existing["created-by-uid"];
-      }
-    } else {
-      ownedPlayer["created-by-uid"] = access.uid;
-    }
+    const { existing, ownedPlayer } = prepareOwnedPlayerDraft(access, data.players, player);
     let savedToken = "";
     await runBusy(async () => {
-      const hasExistingPlayer = !!existing;
-      const players = hasExistingPlayer
-        ? data.players.map((candidate) => {
-            return candidate["management-id"] === player["management-id"]
-              ? ownedPlayer
-              : candidate;
-          })
-        : [...data.players, ownedPlayer];
-      players.sort((left, right) => left["management-id"].localeCompare(right["management-id"]));
+      const players = applyPlayerDraftEdit(data.players, ownedPlayer, !!existing);
 
       // 先にWorkerで計算し、成功した下書きだけを端末へ反映します。
       const updatedData = await recalculateWorkspaceInWorker({ ...data, players });
       if (isStaticWorkspace) {
         const committed = committedPlayers.find(item => item["management-id"] === player["management-id"]);
-        savedToken = await persistMasterDraft("player-drafts", player["management-id"], {
+        savedToken = await persistMasterDraft(player["management-id"], {
           kind: "player", "base-player-key": playerDraftBaseKey(committed), player: draftPlayerRecord(ownedPlayer),
         });
       }
@@ -616,28 +349,14 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   }
 
   async function handleDeletePlayerDraft(playerId: string): Promise<void> {
-    if (protectedPlayerIds.has(playerId)) {
-      setError("過去大会への参加履歴がある選手は削除できません。大会参加候補から外す設定で対応してください。");
-      return;
-    }
-    const target = data.players.find((player) => player["management-id"] === playerId);
-    if (!target) {
-      return;
-    }
-    if (!canEditPlayer(access, target)) {
-      throw new Error("この選手を削除する権限がありません。");
-    }
-    if (!!target["firebase-uid"]) {
-      setError("ログインアカウント発行済みの選手は削除できません。ログイン無効化で対応してください。");
-      return;
-    }
-
-    const wasCommitted = committedPlayers.some((player) => {
-      return player["management-id"] === playerId;
+    const deletion = preparePlayerDraftDeletion({
+      access, playerId, players: data.players, committedPlayers, protectedPlayerIds,
     });
-    const message = wasCommitted
-      ? `${target["player-name"]} を削除予定にしました。「Firestoreに反映」でクラウド側も削除されます。公開JSONは次の「公開」で更新されます。`
-      : `${target["player-name"]} を端末内の下書きから削除しました。`;
+    if (!deletion) return;
+    if ("error" in deletion) {
+      setError(deletion.error);
+      return;
+    }
     await runBusy(async () => {
       const updatedData = await recalculateWorkspaceInWorker({
         ...data,
@@ -645,7 +364,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       });
       if (isStaticWorkspace) {
         const committed = committedPlayers.find(item => item["management-id"] === playerId);
-        await persistMasterDraft("player-drafts", playerId, {
+        await persistMasterDraft(playerId, {
           kind: "player", "base-player-key": playerDraftBaseKey(committed), player: null,
         });
       }
@@ -653,7 +372,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       setPendingCredentials((current) => {
         return current.filter((credential) => credential["player-id"] !== playerId);
       });
-    }, isStaticWorkspace ? "選手の削除予定をFirestoreへ一時保存しました。" : message);
+    }, isStaticWorkspace ? "選手の削除予定をFirestoreへ一時保存しました。" : deletion.message);
   }
 
   async function handleApplyPlayers(): Promise<void> {
@@ -665,14 +384,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       setStatus("Firestoreへ反映する選手変更はありません。");
       return;
     }
-    // 権限チェック後にだけ認証アカウントの発行やFirestore書込みを開始します。
-    for (const playerId of unsyncedPlayerIds) {
-      const player = data.players.find((candidate) => candidate["management-id"] === playerId)
-        ?? committedPlayers.find((candidate) => candidate["management-id"] === playerId);
-      if (player && !canEditPlayer(access, player)) {
-        throw new Error(`選手 ${playerId} の編集権限がありません。`);
-      }
-    }
+    assertCanApplyPlayerChanges(access, data.players, committedPlayers, unsyncedPlayerIds);
     await runBusy(async () => {
       const updatedPlayers = await applyPlayersToFirebase(
         data.players,
@@ -735,34 +447,15 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
   /** 本人の下書き一覧を取得し、復元する大会を選択できるようにします。 */
   async function handleLoadTournamentDrafts(): Promise<TournamentDraftSummary[]> {
-    const drafts = await loadTournamentDrafts(access.uid);
-    return drafts.map(item => ({
-      id: item.document["tournament-id"],
-      name: item.bundle.tournament["tournament-name"],
-      heldOn: item.bundle.tournament["held-on"],
-      savedAt: item.document["saved-at"],
-      token: item.document["draft-token"],
-    }));
+    return (await loadTournamentDrafts(access.uid)).map(summarizeTournamentDraft);
   }
 
   /** 選択した1大会だけを復元し、他の端末入力は変更しません。 */
   async function handleRestoreTournamentDraft(summary: TournamentDraftSummary) {
     await runBusy(async () => {
-      const item = await loadTournamentDraft(access.uid, summary.id);
-      const baseRevision = data["cloudflare-preview-revision"] ?? 0;
-      const isCurrentDraft = item.document["draft-token"] === summary.token;
-      if (!isCurrentDraft) throw new Error("別端末で一時保存が更新されました。一覧を再取得してください。");
-      const isMatchingBase = item.document["base-revision"] === baseRevision;
-      if (!isMatchingBase) throw new Error("公開リビジョンの異なる一時保存です。最新公開情報との照合が必要です。");
-      const tournament = item.bundle.tournament;
-      const existing = data.tournaments.find(bundle => bundle.tournament["tournament-id"] === summary.id);
-      assertCanEditTournament(tournament);
-      if (existing) assertCanEditTournament(existing.tournament);
-      const nextData = existing
-        ? replaceTournamentBundle(data, item.bundle)
-        : { ...data, tournaments: [item.bundle, ...data.tournaments] };
-      // 復元後のレートは既存の差分計算経路を利用します。
-      const restored = await recalculateWorkspaceInWorker(nextData);
+      const restored = await restoreSelectedTournamentDraft({
+        uid: access.uid, summary, data, assertCanEditTournament, replaceTournamentBundle,
+      });
       setData(restored);
       setDraftTokens(current => ({ ...current, [summary.id]: summary.token }));
       setSelectedTournamentId(summary.id);
@@ -771,20 +464,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
   async function handleCreateTournament(bundle: TournamentBundle) {
     if (isStaticWorkspace && activeDraft) throw new Error("一時保存を確定または破棄してください。");
-    const ownedBundle: TournamentBundle = {
-      tournament: {
-        ...bundle.tournament,
-        "created-by-uid": access.uid,
-        "owner-uid": access.uid,
-        "manager-uids": [],
-      },
-      matches: bundle.matches,
-    };
     await runBusy(async () => {
-      const tournamentFormat = ownedBundle.tournament["tournament-format"] ?? "league-and-tournament";
-      const createdBundle = tournamentFormat === "tournament-only"
-        ? ensureNextFinalMatch(ownedBundle)
-        : ownedBundle;
+      const createdBundle = buildOwnedTournamentDraft(bundle, access.uid);
       setData((currentData) => ({
         ...currentData,
         tournaments: [createdBundle, ...currentData.tournaments],
@@ -806,32 +487,13 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     if (!existing) {
       throw new Error("対象の大会が見つかりません。");
     }
-    const isValidOwner = !!input["owner-uid"];
-    const hasDuplicateManagers = new Set(input["manager-uids"]).size !== input["manager-uids"].length;
-    const includesOwner = input["manager-uids"].includes(input["owner-uid"]);
-    if (!isValidOwner || hasDuplicateManagers || includesOwner) {
-      throw new Error("主担当と共同管理者の指定に重複または不正な値があります。");
-    }
+    assertTournamentManagerSelection(input);
 
     await runBusy(async () => {
       const users = await listAdminUsers();
       const enabledUids = new Set(users.filter((user) => user.enabled).map((user) => user.uid));
-      const isValidSelection = enabledUids.has(input["owner-uid"])
-        && input["manager-uids"].every((uid) => enabledUids.has(uid));
-      if (!isValidSelection) {
-        throw new Error("有効な管理者アカウントだけを指定してください。");
-      }
-      const updatedTournament: TournamentRecord = {
-        ...existing.tournament,
-        "owner-uid": input["owner-uid"],
-        "manager-uids": [...input["manager-uids"]],
-        "updated-at": currentTimestamp(),
-        revision: existing.tournament.revision + 1,
-      };
-      setData((currentData) => replaceTournamentBundle(currentData, {
-        tournament: updatedTournament,
-        matches: existing.matches,
-      }));
+      const changed = buildTournamentManagersEdit(existing, input, enabledUids, currentTimestamp);
+      setData((currentData) => replaceTournamentBundle(currentData, changed));
     }, "大会の主担当・共同管理者を更新しました。公開済み大会は次回の公開時に反映されます。");
   }
 
@@ -844,37 +506,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }
     assertCanEditTournament(targetBundle.tournament);
 
-    const participantsChanged = participantKey(targetBundle.tournament["participant-ids"])
-      !== participantKey(input["participant-ids"]);
-    const currentTournamentFormat = targetBundle.tournament["tournament-format"] ?? "league-and-tournament";
-    const formatChanged = currentTournamentFormat !== input["tournament-format"];
-    const seedChanged = (targetBundle.tournament["tournament-seed-player-ids"] ?? []).join(":")
-      !== input["tournament-seed-player-ids"].join(":");
-    const leagueCountChanged = targetBundle.tournament["preliminary-league-count"]
-      !== input["preliminary-league-count"];
-    const matchCountChanged = targetBundle.tournament["preliminary-match-count"]
-      !== input["preliminary-match-count"]
-      || JSON.stringify(targetBundle.tournament["preliminary-match-counts-by-league-size"] ?? {})
-        !== JSON.stringify(input["preliminary-match-counts-by-league-size"]);
-    const finalsModeChanged = targetBundle.tournament["finals-advance-mode"]
-      !== input["finals-advance-mode"];
-    const finalsAdvanceCountsChanged = JSON.stringify(targetBundle.tournament["finals-advance-counts"] ?? {})
-      !== JSON.stringify(input["finals-advance-counts"] ?? {});
-    const thirdPlaceChanged = (targetBundle.tournament["finals-third-place-match"] !== false)
-      !== input["finals-third-place-match"];
-    const groupAssignmentsChanged = PRELIMINARY_GROUPS.some((groupName) => {
-      return (targetBundle.tournament["preliminary-groups"][groupName] ?? []).join(":")
-        !== (input["preliminary-groups"][groupName] ?? []).join(":");
-    });
-    const structureChanged = formatChanged
-      || seedChanged
-      || participantsChanged
-      || leagueCountChanged
-      || matchCountChanged
-      || finalsModeChanged
-      || finalsAdvanceCountsChanged
-      || thirdPlaceChanged
-      || groupAssignmentsChanged;
+    const structureChanged = tournamentStructureChanged(targetBundle.tournament, input);
     const dateChanged = targetBundle.tournament["held-on"] !== input["held-on"];
     let successMessage = "大会情報を端末内へ保存しました。";
     if (structureChanged) {
@@ -884,102 +516,17 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }
 
     await runBusy(async () => {
-      const timestamp = currentTimestamp();
       const wasFinalized = !!targetBundle.tournament["finalized-at"];
-
-      if (structureChanged) {
-        const retainedBeyEntries: TournamentBeyEntries = {};
-        for (const playerId of input["participant-ids"]) {
-          const existingBeys = targetBundle.tournament["bey-entries"][playerId];
-          if (!existingBeys) {
-            continue;
-          }
-          retainedBeyEntries[playerId] = existingBeys.map((bey) => ({
-            parts: [...bey.parts],
-          }));
-        }
-        const resetTournament: TournamentRecord = {
-          ...targetBundle.tournament,
-          "tournament-name": input["tournament-name"],
-          "held-on": input["held-on"],
-          "participant-ids": [...input["participant-ids"]],
-          "tournament-format": input["tournament-format"],
-          "tournament-seed-player-ids": [...input["tournament-seed-player-ids"]],
-          "preliminary-league-count": input["preliminary-league-count"],
-          "preliminary-match-count": input["preliminary-match-count"],
-          "preliminary-match-counts-by-league-size": structuredClone(
-            input["preliminary-match-counts-by-league-size"],
-          ),
-          "grants-next-placement-rating-protection": input["grants-next-placement-rating-protection"],
-          "finals-advance-mode": input["finals-advance-mode"],
-          "finals-advance-counts": input["finals-advance-counts"],
-          "finals-third-place-match": input["finals-third-place-match"],
-          "collect-bey-data": input["collect-bey-data"],
-          "preliminary-groups": Object.fromEntries(
-            PRELIMINARY_GROUPS.map((groupName) => [
-              groupName,
-              [...(input["preliminary-groups"][groupName] ?? [])],
-            ]),
-          ),
-          "group-janken-orders": {},
-          "confirmed-preliminary-rankings": {},
-          "preliminary-finalized-at": "",
-          "placement-player-ids": [],
-          "bey-entries": retainedBeyEntries,
-          "public-ratings": undefined,
-          "finalized-at": "",
-          "updated-at": timestamp,
-          revision: targetBundle.tournament.revision + 1,
-        };
-        const baseResetBundle: TournamentBundle = {
-          tournament: resetTournament,
-          matches: createPreliminaryMatches(resetTournament, timestamp),
-        };
-        const resetBundle = input["tournament-format"] === "tournament-only"
-          ? ensureNextFinalMatch(baseResetBundle)
-          : baseResetBundle;
-        let nextData = replaceTournamentBundle(data, resetBundle);
-        if (wasFinalized) {
-          nextData = await recalculateWorkspaceInWorker(nextData);
-        }
-        setData(nextData);
-        setSelectedTournamentId(resetTournament["tournament-id"]);
-        setCurrentPage("matches");
-        return;
-      }
-
-      const updatedTournament: TournamentRecord = {
-        ...targetBundle.tournament,
-        "tournament-name": input["tournament-name"],
-        "held-on": input["held-on"],
-        "participant-ids": [...input["participant-ids"]],
-        "tournament-format": input["tournament-format"],
-        "tournament-seed-player-ids": [...input["tournament-seed-player-ids"]],
-        "preliminary-league-count": input["preliminary-league-count"],
-        "preliminary-match-count": input["preliminary-match-count"],
-        "preliminary-match-counts-by-league-size": structuredClone(
-          input["preliminary-match-counts-by-league-size"],
-        ),
-        "grants-next-placement-rating-protection": input["grants-next-placement-rating-protection"],
-        "finals-advance-mode": input["finals-advance-mode"],
-          "finals-advance-counts": input["finals-advance-counts"],
-          "finals-third-place-match": input["finals-third-place-match"],
-          "collect-bey-data": input["collect-bey-data"],
-        "placement-player-ids": placementIdsForParticipants(
-          input["placement-player-ids"],
-          input["participant-ids"],
-        ),
-        "updated-at": timestamp,
-        revision: targetBundle.tournament.revision + 1,
-      };
-      let nextData = replaceTournamentBundle(data, {
-        tournament: updatedTournament,
-        matches: targetBundle.matches,
-      });
-      if (wasFinalized && dateChanged) {
+      const nextBundle = buildEditedTournamentBundle(targetBundle, input, currentTimestamp(), structureChanged);
+      let nextData = replaceTournamentBundle(data, nextBundle);
+      if (wasFinalized && (structureChanged || dateChanged)) {
         nextData = await recalculateWorkspaceInWorker(nextData);
       }
       setData(nextData);
+      if (structureChanged) {
+        setSelectedTournamentId(nextBundle.tournament["tournament-id"]);
+        setCurrentPage("matches");
+      }
     }, successMessage);
   }
 
@@ -992,16 +539,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         throw new Error("大会が見つかりません。");
       }
       assertCanEditTournament(existingBundle.tournament);
-      const updatedTournament: TournamentRecord = {
-        ...tournament,
-        "created-by-uid": existingBundle.tournament["created-by-uid"],
-        "updated-at": currentTimestamp(),
-        revision: tournament.revision + 1,
-      };
-      setData((currentData) => replaceTournamentBundle(currentData, {
-        tournament: updatedTournament,
-        matches: existingBundle.matches,
-      }));
+      const updated = buildTournamentBeyEdit(existingBundle, tournament, currentTimestamp());
+      setData((currentData) => replaceTournamentBundle(currentData, updated));
     }, tournament["finalized-at"]
       ? "採用ベイを修正しました。レート再計算は不要です。次回公開時に月別JSONへ反映します。"
       : "採用ベイを端末内へ保存しました。");
@@ -1035,20 +574,6 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       : "未確定大会を削除しました。");
   }
 
-  function ensureNextFinalMatch(bundle: TournamentBundle): TournamentBundle {
-    const nextMatch = nextFinalsMatch(bundle.tournament, bundle.matches);
-    if (!nextMatch) {
-      return bundle;
-    }
-    const nextMatchKey = finalMatchKey(nextMatch);
-    const hasExistingMatch = bundle.matches.some((match) => finalMatchKey(match) === nextMatchKey);
-    if (hasExistingMatch) {
-      return bundle;
-    }
-    const pendingMatch = createPendingFinalMatch(nextMatch, bundle.matches);
-    return { ...bundle, matches: [...bundle.matches, pendingMatch] };
-  }
-
   async function handleSaveMatch(tournamentId: string, match: MatchRecord) {
     await runBusy(async () => {
       const targetBundle = data.tournaments.find((bundle) => {
@@ -1058,40 +583,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         throw new Error("大会が見つかりません。");
       }
       assertCanEditTournament(targetBundle.tournament);
-      let updatedBundle: TournamentBundle = {
-        ...targetBundle,
-        matches: targetBundle.matches.map((candidate) => {
-          return candidate["match-id"] === match["match-id"] ? match : candidate;
-        }),
-      };
-
+      const updatedBundle = applyWorkspaceMatchResult(targetBundle, match);
       if (updatedBundle.tournament["finalized-at"]) {
-        const placements = derivePlacements(updatedBundle.tournament, updatedBundle.matches);
-        const expectedPlacementCount = Math.min(
-          4,
-          updatedBundle.tournament["participant-ids"].length,
-        );
-        updatedBundle = {
-          ...updatedBundle,
-          tournament: {
-            ...updatedBundle.tournament,
-            ...(placements.length === expectedPlacementCount
-              ? { "placement-player-ids": placements }
-              : {}),
-            "updated-at": currentTimestamp(),
-            revision: updatedBundle.tournament.revision + 1,
-          },
-        };
-        const nextData = await recalculateWorkspaceInWorker(replaceTournamentBundle(data, updatedBundle));
-        setData(nextData);
+        setData(await recalculateWorkspaceInWorker(replaceTournamentBundle(data, updatedBundle)));
         return;
-      }
-
-      const tournamentFormat = updatedBundle.tournament["tournament-format"] ?? "league-and-tournament";
-      const canAdvanceFinalTournament = tournamentFormat === "tournament-only"
-        || !!updatedBundle.tournament["preliminary-finalized-at"];
-      if (canAdvanceFinalTournament && match["round-name"] !== PRELIMINARY_ROUND) {
-        updatedBundle = ensureNextFinalMatch(updatedBundle);
       }
       setData((currentData) => replaceTournamentBundle(currentData, updatedBundle));
     }, data.tournaments.find((bundle) => bundle.tournament["tournament-id"] === tournamentId)?.tournament["finalized-at"]
@@ -1112,12 +607,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       ? "総当たり順位を確定しました。大会順位を確認して確定してください。"
       : "予選順位を確定し、決勝カードを作成しました。";
     await runBusy(async () => {
-      const protectedTournament: TournamentRecord = {
-        ...tournament,
-        "created-by-uid": existing.tournament["created-by-uid"],
-      };
-      let updatedBundle: TournamentBundle = { tournament: protectedTournament, matches };
-      updatedBundle = ensureNextFinalMatch(updatedBundle);
+      const updatedBundle = finalizeWorkspacePreliminary(existing, tournament, matches);
       setData((currentData) => replaceTournamentBundle(currentData, updatedBundle));
     }, successMessage);
   }
@@ -1131,27 +621,8 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }
     assertCanEditTournament(existing.tournament);
     await runBusy(async () => {
-      const placements = derivePlacements(existing.tournament, existing.matches);
-      const expectedPlacementCount = Math.min(
-        4,
-        existing.tournament["participant-ids"].length,
-      );
-      if (placements.length !== expectedPlacementCount) {
-        throw new Error("決勝トーナメントの結果を確認してください。");
-      }
-      const timestamp = currentTimestamp();
-      const finalizedTournament: TournamentRecord = {
-        ...existing.tournament,
-        "placement-player-ids": placements,
-        "finalized-at": timestamp,
-        "updated-at": timestamp,
-        revision: existing.tournament.revision + 1,
-      };
-      const nextData = await recalculateWorkspaceInWorker(replaceTournamentBundle(data, {
-        tournament: finalizedTournament,
-        matches: existing.matches,
-      }));
-      setData(nextData);
+      const finalizedBundle = finalizeWorkspaceTournament(existing);
+      setData(await recalculateWorkspaceInWorker(replaceTournamentBundle(data, finalizedBundle)));
     }, "大会を確定し、レートを更新しました。スコアと採用ベイは公開時に月単位で暗号化されます。");
   }
 
@@ -1167,7 +638,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     let savedToken = "";
     await runBusy(async () => {
       const updated = { ...nextPartsData, "updated-at": currentTimestamp() };
-      savedToken = await persistMasterDraft("parts-drafts", "master", { kind: "parts", parts: updated });
+      savedToken = await persistMasterDraft("master", { kind: "parts", parts: updated });
       setPartsData(savePartsDraft(updated, updated["updated-at"]));
       setPartsDirty(true);
     }, "パーツ情報をFirestoreへ一時保存しました。公開は行っていません。");
@@ -1176,20 +647,14 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
   async function handleSaveNotice(input: NoticeDraftInput, shouldPublish = false) {
     assertCanManageGlobal();
-    const timestamp = currentTimestamp();
-    const existing = data.notices.find(notice => notice["notice-id"] === input["notice-id"]);
-    const notice: NoticeEntry = {
-      "notice-id": existing?.["notice-id"] || input["notice-id"] || `notice-${crypto.randomUUID()}`,
-      "published-on": input["published-on"], title: input.title, url: input.url,
-      "created-at": existing?.["created-at"] || timestamp, "updated-at": timestamp,
-    };
+    const notice = buildWorkspaceNotice(input, data.notices, currentTimestamp());
     const applyLocal = () => setData(current => ({
-      ...current, notices: sortNotices([...current.notices.filter(item => item["notice-id"] !== notice["notice-id"]), notice]),
+      ...current, notices: applyWorkspaceNoticeDraft(current.notices, notice["notice-id"], notice),
     }));
     if (isStaticWorkspace) {
       let savedToken = "";
       await runBusy(async () => {
-        savedToken = await persistMasterDraft("notice-drafts", notice["notice-id"], { kind: "notice", notice });
+        savedToken = await persistMasterDraft(notice["notice-id"], { kind: "notice", notice });
         applyLocal();
       }, "お知らせをFirestoreへ一時保存しました。公開は行っていません。");
       if (shouldPublish && !!savedToken) await handlePublishMasterDraft(savedToken);
@@ -1202,11 +667,11 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   async function handleDeleteNotice(noticeId: string) {
     assertCanManageGlobal();
     const applyLocal = () => setData(current => ({
-      ...current, notices: current.notices.filter(notice => notice["notice-id"] !== noticeId),
+      ...current, notices: removeWorkspaceNotice(current.notices, noticeId),
     }));
     if (isStaticWorkspace) {
       await runBusy(async () => {
-        await persistMasterDraft("notice-drafts", noticeId, { kind: "notice", notice: null });
+        await persistMasterDraft(noticeId, { kind: "notice", notice: null });
         applyLocal();
       }, "お知らせの削除予定をFirestoreへ一時保存しました。");
     } else {
@@ -1228,28 +693,13 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }
 
     await runBusy(async () => {
-      const keyDocument = await ensurePrivateDataKeyDocument();
-      const confirmed = isStaticWorkspace ? await loadConfirmedWorkspace() : undefined;
-      if (confirmed?.state === "empty") throw new Error("確定公開版がありません。");
-      const published = confirmed?.data ?? await loadPublishedWorkspaceData(keyDocument);
-      const replayHistory = await restorePreviewRatingHistory(published);
-      const [committed, publishedParts] = await Promise.all([
-        loadConfirmedPlayers(published["cloudflare-preview-revision"]),
-        loadPublishedPartsData(),
-      ]);
-      await assertConfirmedRevision(published["cloudflare-preview-revision"] ?? 0);
-      const restoredData: WorkspaceData = {
-        players: committed,
-        "rating-replay-history": replayHistory,
-        tournaments: published.tournaments,
-        notices: published.notices,
-        "rating-state": published["rating-state"],
-        "cloudflare-preview-revision": published["cloudflare-preview-revision"],
-      };
-
+      const { restoredData, publishedParts } = await loadTerminalRestoreSnapshot(isStaticWorkspace, {
+        ensurePrivateDataKeyDocument, loadConfirmedWorkspace, loadPublishedWorkspaceData, restorePreviewRatingHistory,
+        loadConfirmedPlayers, loadPublishedPartsData, assertConfirmedRevision,
+      });
       replacePartsDraftFromPublished(publishedParts);
-      setCommittedPlayers(committed);
-      setPublishedRatingState(published["rating-state"]);
+      setCommittedPlayers(restoredData.players);
+      setPublishedRatingState(restoredData["rating-state"]);
       setPartsData(publishedParts);
       setPartsDirty(false);
       setPendingCredentials([]);
@@ -1269,15 +719,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     setStatus("");
     try {
       // 統計算出中も画面操作を止めず、終了した結果だけを下書きへ保存します。
-      const sourceKey = statisticsSourceKey(data.tournaments, partsData);
-      const statistics = await generateStatisticsInWorker(
-        data.tournaments,
-        partsData,
-        settings,
-        currentTimestamp(),
-      );
-      const draft = { "source-key": sourceKey, data: statistics };
-      saveStatisticsDraft(draft);
+      const draft = await generateWorkspaceStatisticsDraft(data.tournaments, partsData, settings);
       setStatisticsDraft(draft);
       setStatus("公開用の統計データを生成しました。「公開」からHostingへ反映できます。");
     } catch (caughtError) {
@@ -1345,139 +787,22 @@ export function useWorkspaceController(access: WorkspaceAccess) {
 
   /** 選手・パーツ・お知らせの固定下書きだけを確定し、配信失敗時も同じ申請を再利用します。 */
   async function handlePublishMasterDraft(expectedDraftToken = activeDraft?.document["draft-token"]) {
-    const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!apiBaseUrl || !user || user.uid !== access.uid) {
+    const session = readWorkspacePublicationSession(apiBaseUrl, access.uid);
+    if (!session) {
       setError("管理者ログイン・検証用APIを確認してください。");
       return;
     }
     setIsBusy(true);
     setError("");
     setStatus("");
-    let publicationLock: DraftCleanupInput | undefined;
-    let hasCommitStarted = false;
-    let reservationToken: string | undefined;
-    let reservationAuthToken: string | undefined;
     try {
-      const active = await loadActiveWorkspaceDraft(access.uid);
-      if (!active || active["draft-kind"] === "tournament-drafts") {
-        throw new Error("公開するマスターを一時保存してください。");
-      }
-      // 保存直後も復旧時も、操作対象とサーバー上の下書きが一致する場合だけ公開します。
-      if (!expectedDraftToken || active.document["draft-token"] !== expectedDraftToken) {
-        throw new Error("別端末で一時保存が更新されています。再読み込みしてください。");
-      }
-      const kind = active["draft-kind"];
-      if (kind !== "player-drafts") assertCanManageGlobal();
-      const id = active["target-id"];
-      const draft = parseMasterDraft(active.document, id, kind);
-      const revision = draft.document["base-revision"];
-      const token = await user.getIdToken();
-      let state = await loadStaticPublicationStatus(apiBaseUrl, token);
-      if (state.status === "activation-uncertain") state = await reconcileStaticPublication(apiBaseUrl, token);
-      const existing = resolveMasterPublicationRevision(active, state);
-      // 手動再操作時に最新の公開基準を復元します。自動公開は行いません。
-      const needsRebase = !active["is-publishing"] && state.status === "published" && state.revision > revision;
-      if (needsRebase) {
-        if (expectedDraftToken !== draft.document["draft-token"]) throw new Error("別端末で一時保存が変更されています。再読み込みしてください。");
-        await refreshData();
-        setStatus("最新の公開基準に更新しました。内容を確認してもう一度公開してください。");
-        return;
-      }
-      let nextRevision: number;
-      let isPublished = false;
-      let fixed = active;
-
-      // 応答を失っても、確定済み候補または配信済み記録を優先します。
-      if (existing && active["is-publishing"] && active["commit-started"]) {
-        nextRevision = existing.revision;
-        isPublished = existing.isPublished;
-      } else {
-        // 先行公開中なら、固定下書きを変更せず停止します。
-        reservationAuthToken = token;
-        const isRecovering = !!active["is-publishing"] && !!active["commit-started"];
-        const expectedRevision = isRecovering ? state.revision : revision;
-        if (expectedRevision < revision) throw new Error("公開基準が不正です。");
-        if (state.status !== "published") throw new Error("公開状態を確認してください。");
-        const previousParts = kind === "parts-drafts" ? await loadPublishedPartsData() : undefined;
-        // 確定開始後は下書きトークンを変更しません。別の公開が先行した場合も対象を照合します。
-        if (isRecovering && expectedRevision > revision && kind !== "player-drafts") {
-          const published = await loadConfirmedWorkspace();
-          if (published.state !== "ready" || published.data["cloudflare-preview-revision"] !== expectedRevision) {
-            throw new Error("最新の公開基準を確認できません。");
-          }
-          const parts = previousParts ?? await loadPublishedPartsData();
-          const targetKey = await draftTargetKey({ kind, id, base: { revision: expectedRevision, data: published.data, parts } });
-          if (targetKey !== draft.document["base-target-key"]) throw new Error("同じ編集対象が変更されています。一時保存は保持しています。");
-        }
-        // ロック取得前に独立公開の対象外の変更を拒否します。
-        const input = buildMasterPublicationRequest(draft, previousParts);
-        if (active["is-publishing"]) {
-          if (!active["commit-started"] || active["proposal-id"] !== draft.document["draft-token"]) {
-            throw new Error("別端末で公開準備中です。再読み込みしてください。");
-          }
-        } else {
-          // 画面に読み込んだ下書きとサーバーの下書きが一致する場合だけ固定します。
-          if (expectedDraftToken !== draft.document["draft-token"]) {
-            throw new Error("別端末で一時保存が更新されています。再読み込みしてください。");
-          }
-          const saved = await saveMasterDraft({
-            uid: access.uid, collection: kind, id, value: draft.value, baseRevision: revision,
-            baseTargetKey: draft.document["base-target-key"],
-            expectedToken: draft.document["draft-token"], isPublishing: true,
-          });
-          publicationLock = { uid: access.uid, collection: kind, id, expected: saved };
-          fixed = { "draft-kind": kind, "target-id": id, document: saved,
-            "is-publishing": true, "commit-started": false };
-          setActiveDraft(fixed);
-          setMasterDraftTokens({ [`${kind}:${id}`]: saved["draft-token"] });
-          // 固定トークンで予約し、下書きの確定開始を記録する前に排他制御を取得します。
-          reservationToken = saved["draft-token"];
-          await reserveStaticDraft(apiBaseUrl, token, expectedRevision, reservationToken);
-          // マスター公開には別の申請IDがないため、固定下書きトークンを申請IDとして使用します。
-          const canCommit = await transitionPublicationLock(publicationLock, "commit", saved["draft-token"]);
-          if (!canCommit) throw new Error("公開準備が取り消されました。再読み込みしてください。");
-          hasCommitStarted = true;
-          fixed = { ...fixed, "commit-started": true, "proposal-id": saved["draft-token"] };
-          setActiveDraft(fixed);
-          input["draft-token"] = saved["draft-token"];
-        }
-        // 再試行時も同じ固定トークンで予約し、Worker側で下書きと確定原本を照合します。
-        if (isRecovering) {
-          reservationToken = fixed.document["draft-token"];
-          await reserveStaticDraft(apiBaseUrl, token, expectedRevision, reservationToken);
-        }
-        setStatus("一時保存したマスターをStatic Assetsへ確定しています…");
-        input["expected-revision"] = expectedRevision;
-        const result = await publishStaticMaster(apiBaseUrl, token, input);
-        nextRevision = result.revision;
-        isPublished = result.status === "published" && result["published-revision"] === nextRevision;
-      }
-
-      if (!isPublished) throw new Error("配信完了を確認できません。公開を再試行してください。");
-      // 配信成功後も固定した下書きと一致する場合だけ削除します。
-      const cleanup = await deleteMatchingWorkspaceDraft({
-        uid: access.uid, collection: kind, id, expected: fixed.document, allowPublishing: true,
+      await publishWorkspaceMaster({
+        ...session, uid: access.uid, expectedDraftToken,
+        assertCanManageGlobal, loadConfirmedWorkspace, refreshData, onActiveDraft: setActiveDraft,
+        onDraftToken: (key, token) => setMasterDraftTokens({ [key]: token }),
+        onStatus: setStatus, onError: setError,
       });
-      await refreshData();
-      setStatus(cleanup === "changed"
-        ? `公開リビジョン ${nextRevision} の配信が完了しました。別端末の下書きを保持しました。`
-        : `公開リビジョン ${nextRevision} の配信が完了しました。`);
-    } catch (caughtError) {
-      // 確定開始前だけ解除し、通信結果が不明な確定済み下書きは保持します。
-      if (publicationLock && !hasCommitStarted) {
-        try {
-          await transitionPublicationLock(publicationLock, "release");
-          setActiveDraft(await loadActiveWorkspaceDraft(access.uid));
-        } catch {
-          setStatus("一時保存を保持しています。再読み込みしてください。");
-        }
-      }
-      setError(caughtError instanceof Error ? caughtError.message : "マスター公開に失敗しました。");
     } finally {
-      if (reservationToken && reservationAuthToken) {
-        try { await releaseStaticReservation(apiBaseUrl, reservationAuthToken, reservationToken); }
-        catch { /* 通信異常時は予約の有効期限で解除されます。 */ }
-      }
       setIsBusy(false);
     }
   }
@@ -1491,10 +816,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       await handleSaveTournamentDraft();
       return;
     }
-    const user = getWorkspaceFirebaseClients().auth.currentUser;
+    const session = readWorkspacePublicationSession(apiBaseUrl, access.uid);
     const bundle = data.tournaments.find(item => item.tournament["tournament-id"] === selectedTournamentId);
     const revision = data["cloudflare-preview-revision"];
-    if (!apiBaseUrl || !user || user.uid !== access.uid || !bundle || !revision) {
+    if (!session || !bundle || !revision) {
       setError("管理者ログイン・対象大会・公開基準を確認してください。");
       return;
     }
@@ -1502,166 +827,48 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     setIsBusy(true);
     setError("");
     setStatus("");
-    let publicationLock: DraftCleanupInput | undefined;
-    let hasCommitStarted = false;
-    let reservationToken: string | undefined;
-    let reservationAuthToken: string | undefined;
     try {
-      assertCanEditTournament(bundle.tournament);
-      if (!bundle.tournament["finalized-at"]) throw new Error("大会結果を確定してください。");
-      // 確定開始済みの大会は固定申請だけで復旧します。
-      const locked = await loadActiveWorkspaceDraft(access.uid);
-      if (locked?.["is-publishing"] && locked["commit-started"]) {
-        if (locked["draft-kind"] !== "tournament-drafts" || locked["target-id"] !== selectedTournamentId) {
-          throw new Error("復旧対象の公開申請を確認できません。");
-        }
-        await handleRecoverTournamentPublication(onProgress);
-        return;
-      }
-      // 後からの手動操作では最新基準を確認し、画面の未保存入力も先に保持します。
-      const token = await user.getIdToken();
-      const latest = await loadStaticPublicationStatus(apiBaseUrl, token);
-      if (latest.status === "published" && latest.revision > revision) {
-        const saved = await saveTournamentDraft({ uid: access.uid, bundle, baseRevision: revision,
-          baseTargetKey: await currentDraftTargetKey("tournament-drafts", selectedTournamentId, revision),
-          expectedToken: draftTokens[selectedTournamentId] });
-        setActiveDraft({ "draft-kind": "tournament-drafts", "target-id": selectedTournamentId, document: saved });
-        await refreshData();
-        return;
-      }
-      // 公開済み基準から大会revisionを取得します。端末内の編集回数は基準にしません。
-      if (latest.status !== "published" || latest["publication-reserved"]) throw new Error("別の公開処理が進行中です。");
-      const published = await loadConfirmedWorkspace();
-      if (published.state !== "ready" || published.data["cloudflare-preview-revision"] !== revision) {
-        throw new Error("公開基準が変わりました。最新公開情報との照合が必要です。");
-      }
-      const original = published.data.tournaments.find(item => item.tournament["tournament-id"] === selectedTournamentId);
-      // 公開前に最新入力を固定下書きへ保存し、競合時は確定を開始しません。
-      const saved = await saveTournamentDraft({
-        uid: access.uid, bundle, baseRevision: revision,
-        baseTargetKey: await currentDraftTargetKey("tournament-drafts", selectedTournamentId, revision),
-        expectedToken: draftTokens[selectedTournamentId], isPublishing: true,
+      await publishWorkspaceTournament({
+        ...session, uid: access.uid, bundle, revision, draftToken: draftTokens[selectedTournamentId],
+        assertCanEditTournament,
+        currentDraftTargetKey: () => currentDraftTargetKey("tournament-drafts", selectedTournamentId, revision),
+        loadConfirmedWorkspace, refreshData, recover: handleRecoverTournamentPublication,
+        onActiveDraft: setActiveDraft, onDraftToken: token => setDraftTokens({ [selectedTournamentId]: token }),
+        onError: setError, onStatus: setStatus, onProgress,
       });
-      publicationLock = { uid: access.uid, collection: "tournament-drafts", id: selectedTournamentId, expected: saved };
-      setDraftTokens({ [selectedTournamentId]: saved["draft-token"] });
-      setActiveDraft({ "draft-kind": "tournament-drafts", "target-id": selectedTournamentId, document: saved,
-        "is-publishing": true, "commit-started": false });
-      reservationToken = saved["draft-token"];
-      reservationAuthToken = token;
-      const proposalId = reservationToken;
-      const fixed = parseTournamentDraft(saved, selectedTournamentId).bundle;
-      const proposal = staticTournamentProposal(fixed, revision, original?.tournament.revision ?? 0, proposalId);
-      onProgress("確定済み原本からレートと統計を計算しています…");
-      const input = await loadStaticTournamentCalculation(apiBaseUrl, token, proposal);
-      const calculated = await calculateScopedTournament(input, await ensurePrivateDataKeyDocument());
-      // Firestore上で確定開始を記録してからStatic Assetsへ送信します。解除済みなら送信しません。
-      const canCommit = await transitionPublicationLock(publicationLock, "commit", proposalId);
-      if (!canCommit) throw new Error("公開準備が取り消されました。再読み込みしてください。");
-      hasCommitStarted = true;
-      setActiveDraft({ "draft-kind": "tournament-drafts", "target-id": selectedTournamentId, document: saved,
-        "is-publishing": true, "commit-started": true, "proposal-id": proposalId });
-      const result = await commitStaticTournament(apiBaseUrl, token, { proposal, commit: calculated });
-      // 配信成功後だけ、公開した内容と一致する一時保存を削除します。
-      let message = `公開リビジョン ${result.revision} の配信が完了しました。`;
-      try {
-        const cleanup = await deleteMatchingWorkspaceDraft({
-          uid: access.uid, collection: "tournament-drafts", id: selectedTournamentId, expected: saved, allowPublishing: true,
-        });
-        if (cleanup === "changed") {
-          message += " 別端末の下書きを保持しました。";
-        } else {
-          await refreshData();
-        }
-      } catch {
-        message += " 一時保存の削除に失敗しました。下書きを保持しています。";
-      }
-      setStatus(message);
-      onProgress(message);
-    } catch (caughtError) {
-      // 確定前だけ解除を試みます。通信結果不明でもトランザクションが確定開始済みを拒否します。
-      if (publicationLock && !hasCommitStarted) {
-        try {
-          await transitionPublicationLock(publicationLock, "release");
-          setActiveDraft(await loadActiveWorkspaceDraft(access.uid));
-        } catch {
-          setStatus("一時保存を保持しています。再読み込みして公開状態を確認してください。");
-        }
-      }
-      setError(caughtError instanceof Error ? caughtError.message : "大会の確定に失敗しました。");
-      throw caughtError;
     } finally {
-      if (reservationToken && reservationAuthToken) {
-        try { await releaseStaticReservation(apiBaseUrl, reservationAuthToken, reservationToken); }
-        catch { /* 通信異常時は予約の有効期限で解除されます。 */ }
-      }
       setIsBusy(false);
     }
   }
 
   /** 読込失敗画面からも、固定された大会申請だけを使って公開を再試行します。 */
   async function handleRecoverTournamentPublication(onProgress: (message: string) => void = setStatus): Promise<void> {
-    const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!apiBaseUrl || !user || user.uid !== access.uid) {
+    const session = readWorkspacePublicationSession(apiBaseUrl, access.uid);
+    if (!session) {
       setError("管理者ログイン・検証用APIを確認してください。");
       return;
     }
     setIsBusy(true);
     setError("");
-    let reservationToken: string | undefined;
-    let authToken: string | undefined;
     try {
-      const locked = await loadActiveWorkspaceDraft(access.uid);
-      const proposalId = locked?.["proposal-id"];
-      const isRecoverable = locked?.["draft-kind"] === "tournament-drafts" && !!locked["is-publishing"]
-        && !!locked["commit-started"] && !!proposalId;
-      if (!isRecoverable || !locked || !proposalId) throw new Error("復旧対象の公開申請を確認できません。");
-      authToken = await user.getIdToken();
-      let state = await loadStaticPublicationStatus(apiBaseUrl, authToken);
-      if (state.status === "activation-uncertain") state = await reconcileStaticPublication(apiBaseUrl, authToken);
-      const existing = resolveMasterPublicationRevision(locked, state);
-      if (existing?.isPublished) {
-        await refreshData();
-        return;
-      }
-      // 配信前に失敗した場合は固定下書きを使用して最新の確定版から再計算します。
-      if (state.status !== "published" || state.revision < locked.document["base-revision"]) throw new Error("公開基準が不正です。");
-      const published = await loadConfirmedWorkspace();
-      if (published.state !== "ready" || published.data["cloudflare-preview-revision"] !== state.revision) throw new Error("公開基準が一致しません。");
-      const id = locked["target-id"];
-      const parts = await loadPublishedPartsData();
-      const targetKey = await draftTargetKey({ kind: "tournament-drafts", id, base: { revision: state.revision,
-        data: published.data, parts } });
-      if (targetKey !== locked.document["base-target-key"]) throw new Error("同じ大会が変更されています。下書きを保持しています。");
-      if (proposalId !== locked.document["draft-token"]) throw new Error("旧形式の確定申請です。移行前に復旧してください。");
-      const bundle = parseTournamentDraft(locked.document, id).bundle;
-      const original = published.data.tournaments.find(item => item.tournament["tournament-id"] === id);
-      reservationToken = proposalId;
-      const proposal = staticTournamentProposal(bundle, state.revision, original?.tournament.revision ?? 0, proposalId);
-      onProgress("保存済み申請から最新基準でレート・統計を再計算しています…");
-      const input = await loadStaticTournamentCalculation(apiBaseUrl, authToken, proposal);
-      const calculated = await calculateScopedTournament(input, await ensurePrivateDataKeyDocument());
-      const result = await commitStaticTournament(apiBaseUrl, authToken, { proposal, commit: calculated });
-      await deleteMatchingWorkspaceDraft({ uid: access.uid, collection: "tournament-drafts", id, expected: locked.document, allowPublishing: true });
-      await refreshData();
-      onProgress("公開リビジョン " + result.revision + " の配信が完了しました。");
+      await recoverTournamentPublication({
+        ...session, uid: access.uid,
+        loadConfirmedWorkspace, refreshData, onProgress,
+      });
     } catch (error) {
       setError(error instanceof Error ? error.message : "大会の公開復旧に失敗しました。");
     } finally {
-      if (reservationToken && authToken) {
-        try { await releaseStaticReservation(apiBaseUrl, authToken, reservationToken); }
-        catch { /* 通信異常時は予約の有効期限で解除されます。 */ }
-      }
       setIsBusy(false);
     }
   }
 
   /** 公開状態の読込だけでは端末下書きの基準番号を変更しません。 */
   const handleLoadCloudflarePreviewStatus = useCallback(async () => {
-    const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!apiBaseUrl || !user || user.uid !== access.uid) {
+    const session = readWorkspacePublicationSession(apiBaseUrl, access.uid);
+    if (!session) {
       throw new Error("検証用APIの設定または管理者権限を確認してください。");
     }
-    return loadStaticPublicationStatus(apiBaseUrl, await user.getIdToken());
+    return loadStaticPublicationStatus(session.apiBaseUrl, await session.getIdToken());
   }, [access.uid, access.role, apiBaseUrl]);
 
   /** 破棄は取得時の内容に限定し、別端末の変更を消さないようにします。 */

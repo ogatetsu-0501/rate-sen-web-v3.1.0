@@ -1,22 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { PlayerRecord, TournamentRecord } from "@shared/types";
+import type { TournamentRecord } from "@shared/types";
 import { TournamentTransferGuide } from "../TournamentTransferGuide";
-
-function player(id: string, name: string): PlayerRecord {
-  return {
-    "management-id": id,
-    "player-name": name,
-    "is-anonymous": false,
-    "login-id": "",
-    "firebase-uid": "",
-    "is-active": true,
-    "is-rating-participant": true,
-    "is-login-enabled": false,
-    "created-at": "",
-    "updated-at": "",
-  };
-}
+import { tournamentPlayer } from "./fixtures/tournamentPlayer";
 
 function tournament(): TournamentRecord {
   return {
@@ -49,9 +35,9 @@ function tournament(): TournamentRecord {
 describe("TournamentTransferGuide", () => {
   it("2リーグ通常の8人用紙へ転記する位置と進出元を表示する", () => {
     const players = [
-      player("a1", "A1選手"), player("a2", "A2選手"), player("a3", "A3選手"),
-      player("a4", "A4選手"), player("a5", "A5選手"), player("b1", "B1選手"),
-      player("b2", "B2選手"), player("b3", "B3選手"), player("b4", "B4選手"),
+      tournamentPlayer("a1", "A1選手"), tournamentPlayer("a2", "A2選手"), tournamentPlayer("a3", "A3選手"),
+      tournamentPlayer("a4", "A4選手"), tournamentPlayer("a5", "A5選手"), tournamentPlayer("b1", "B1選手"),
+      tournamentPlayer("b2", "B2選手"), tournamentPlayer("b3", "B3選手"), tournamentPlayer("b4", "B4選手"),
     ];
     render(<TournamentTransferGuide tournament={tournament()} players={players} />);
 
@@ -59,5 +45,26 @@ describe("TournamentTransferGuide", () => {
     expect(screen.getByText(/左上外/)).toBeInTheDocument();
     expect(screen.getByText(/B3 → b3｜B3選手/)).toBeInTheDocument();
     expect(screen.getByText(/A5 → a5｜A5選手/)).toBeInTheDocument();
+  });
+
+  it("固定BYE・未確定・確定済みの欠員を区別する", () => {
+    const pending: TournamentRecord = {
+      ...tournament(),
+      "preliminary-league-count": 1,
+      "preliminary-finalized-at": "",
+      "confirmed-preliminary-rankings": {},
+    };
+    const { rerender } = render(<TournamentTransferGuide tournament={pending} players={[]} />);
+    expect(screen.getAllByText(/BYE → BYE/)).toHaveLength(4);
+    expect(screen.getByText(/A1 → 予選順位確定後/)).toBeInTheDocument();
+
+    rerender(<TournamentTransferGuide tournament={{
+      ...pending,
+      "preliminary-finalized-at": "2026-10-13T01:00:00Z",
+      "confirmed-preliminary-rankings": { A: ["a1"] },
+    }} players={[tournamentPlayer("a1", "合成選手A1")]} />);
+    expect(screen.getByText(/A1 → a1｜合成選手A1/)).toBeInTheDocument();
+    expect(screen.getByText(/A4 → BYE/)).toBeInTheDocument();
+    expect(screen.getAllByText(/BYE → BYE/)).toHaveLength(4);
   });
 });

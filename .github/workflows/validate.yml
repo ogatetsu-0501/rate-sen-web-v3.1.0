@@ -10,6 +10,11 @@ on:
       - refactor/product-quality
   workflow_dispatch:
 
+concurrency:
+  # Only a newer verification of the same PR supersedes the earlier run.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -84,7 +89,19 @@ jobs:
         run: npm ci
       # 失敗箇所をActionsで追えるよう、各検証を分けて実行します。
       - name: Build
+        # These synthetic values are only used to check that the Web outputs exclude server settings.
+        env:
+          STATIC_ADMIN_KEYS: "beyrate-fixture-no-browser-admin-keys"
+          STATIC_CODE_UPDATE_KEY: "beyrate-fixture-no-browser-code-signing"
+          CF_API_TOKEN: "beyrate-fixture-no-browser-cloudflare-token"
+          PLAYER_AUTH_WRITER_PASSWORD: "beyrate-fixture-no-browser-writer-password"
+          FIREBASE_SERVICE_ACCOUNT_JSON: "beyrate-fixture-no-browser-service-account"
         run: npm run build
+      - name: Verify tracked source ZIP
+        run: |
+          check_dir="$(mktemp -d)"
+          trap 'rm -rf "$check_dir"' EXIT
+          node scripts/build-source-zip.mjs "$check_dir/beyrate-source.zip"
       - name: Test TypeScript
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: npm run test:unit
@@ -125,14 +142,14 @@ jobs:
         run: |
           mkdir -p quality-reports
           tool_error=0
-          for check in lint:code format:check audit:unused audit:exports audit:dependencies; do
+          for check in lint:code format:check audit:unused audit:exports audit:dependencies audit:layout; do
             report="quality-reports/${check//:/-}.txt"
             status=0
             npm run "$check" > "$report" 2>&1 || status=$?
             printf '%s: exit %s\n' "$check" "$status" | tee -a "$GITHUB_STEP_SUMMARY"
             # 最初の出力をログにも残す。詳細はartifactで確認する。
-            if [ "$check" = audit:exports ]; then
-              # 未使用候補は全件をログで確認できるようにします。
+            if [ "$check" = audit:exports ] || [ "$check" = audit:layout ]; then
+              # 未使用候補・配置一覧は全件をログで確認できるようにします。
               cat "$report"
             else
               head -n 25 "$report"

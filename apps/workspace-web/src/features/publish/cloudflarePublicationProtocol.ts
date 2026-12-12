@@ -1,3 +1,5 @@
+import type { RatingReplayHistory, RatingState } from "@shared/types";
+import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { CloudflarePreviewDeploymentStatus } from "@workspace/features/publish/types";
 
 /** APIの設定と認証情報を検証し、後続のリクエストで共通利用します。 */
@@ -25,5 +27,80 @@ export function parseDeploymentStatus(value: unknown): CloudflarePreviewDeployme
   if (state.status === "published" && published !== revision) {
     throw new Error("公開済みリビジョンが一致しません。");
   }
+  const receipt = state["published-draft-receipt"];
+  // 旧応答では各補助項目は任意。存在する場合は下書きの復旧で使う前に検証します。
+  if ((state["publication-reserved"] !== undefined && typeof state["publication-reserved"] !== "boolean")
+    || (state["draft-token"] !== undefined && typeof state["draft-token"] !== "string")
+    || (state["draft-target-id"] !== undefined && typeof state["draft-target-id"] !== "string")
+    || (receipt !== undefined && (!isRecord(receipt)
+      || typeof receipt.revision !== "number" || !Number.isSafeInteger(receipt.revision)
+      || receipt.revision < 1 || receipt.revision > published
+      || typeof receipt["draft-token"] !== "string" || !receipt["draft-token"].trim()
+      || typeof receipt["draft-target-id"] !== "string" || !receipt["draft-target-id"].trim()))) {
+    throw new Error("公開状態の応答が不正です。");
+  }
   return state as CloudflarePreviewDeploymentStatus;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function isDate(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value));
+}
+
+function isPositiveNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+function isRatingState(value: unknown): value is RatingState {
+  return isRecord(value) && Number.isFinite(value.rating)
+    && isPositiveNumber(value.deviation) && isPositiveNumber(value.volatility)
+    && (value["last-participated-on"] === undefined || isDate(value["last-participated-on"]));
+}
+
+function isRatingHistory(value: unknown): value is RatingReplayHistory {
+  if (!isRecord(value) || value.version !== 1
+    || !Array.isArray(value.checkpoints) || !Array.isArray(value.resets)) return false;
+  return value.checkpoints.every((checkpoint: unknown) => isRecord(checkpoint)
+    && typeof checkpoint["event-key"] === "string" && !!checkpoint["event-key"]
+    && isRecord(checkpoint.players) && Object.values(checkpoint.players).every(isRatingState))
+    && value.resets.every((reset: unknown) => isRecord(reset)
+      && typeof reset["reset-id"] === "string" && !!reset["reset-id"]
+      && isDate(reset["held-on"])
+      && typeof reset["created-at"] === "string" && Number.isFinite(Date.parse(reset["created-at"])));
+}
+
+/** 計算に渡す前に、レート履歴の公開版と各行の必須項目を検証します。 */
+export function parseRatingHistory(value: unknown, revision: number): RatingReplayHistory {
+  if (!isRecord(value) || value.revision !== revision || !isRatingHistory(value.history)) {
+    throw new Error("確定レート履歴が一致しません。");
+  }
+  return value.history;
+}
+
+/** 原本の版と、操作画面で使う試合行を照合してから公開版を置き換えます。 */
+export function parseEditableTournament(value: unknown, id: string, revision: number | undefined): TournamentBundle {
+  const tournament = isRecord(value) ? value.tournament : undefined;
+  const invalid = () => new Error("管理用大会原本が一致しません。");
+  if (!isRecord(value) || value.version !== 2 || !isRecord(tournament)
+    || tournament["tournament-id"] !== id || revision === undefined || tournament.revision !== revision
+    || typeof tournament["tournament-name"] !== "string" || !tournament["tournament-name"].trim()
+    || typeof tournament["held-on"] !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(tournament["held-on"])
+    || typeof tournament["finalized-at"] !== "string" || !tournament["finalized-at"].trim()
+    || !Array.isArray(tournament["participant-ids"])
+    || !tournament["participant-ids"].every((player: unknown) => typeof player === "string")
+    || !Array.isArray(value.matches)) throw invalid();
+  const participants = new Set<unknown>(tournament["participant-ids"]);
+  // 旧原本の未入力スコアは維持し、値があるときだけ数値型を要求します。
+  const isScore = (score: unknown) => score === null || score === undefined || Number.isFinite(score);
+  const validMatches = value.matches.every((match: unknown) => isRecord(match)
+    && typeof match["match-id"] === "string" && !!match["match-id"].trim()
+    && participants.has(match["player-1-management-id"]) && participants.has(match["player-2-management-id"])
+    && isScore(match["player-1-score"]) && isScore(match["player-2-score"]));
+  if (!validMatches) throw invalid();
+  const { version, ...bundle } = value;
+  // その他の大会項目と任意の計算結果は、Workerが返した原本のまま保持します。
+  return bundle as unknown as TournamentBundle;
 }

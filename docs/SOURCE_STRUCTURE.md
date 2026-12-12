@@ -15,6 +15,10 @@ Phase 1/2の本番照合は保留のまま、Phase 2候補ac26396を基準とす
 
 partsStoreをparts、statisticsStoreをstatistics、ratingWorkspaceをrating、staticPublicationClientとcloudflarePublicationProtocolをpublishへ移動。対応するparts/ratingテストもfeatureのtestへ移動する。既存の公開・統計・レート処理は変更せず、呼び出し先と動的importだけ修正。libの汎用通信・複数機能共通の作業データ読み込みは維持する。
 
+## 公開サイトの統計表示
+
+公開・本人統計の2画面だけで使うChartJsCanvasと専用CSSは統計featureのcomponentsに置く。グラフの描画・遅延読み込み・破棄・読み上げ名は維持する。
+
 ## Workerルーティング
 
 static-worker.mjsを認証・CORS・移行ガード・エラー応答とルート選択の入口に縮小。routes/public-routes.mjs（投稿・本人スコープ・復旧）、operations-routes.mjs（署名付き運用・移行照合）、admin-routes.mjs（選手認証・公開・管理照会）へ既存分岐の本体を移動。URL、HTTP method、権限、入力上限、応答、エラー処理は維持。管理者認証は入口で行い、通常ルートが旧方式へフォールバックしない境界検査を維持する。操作ルートと選手認証ルートのURLは互いに重複しないため、選手認証判定を管理者ルートへ集約しても結果は変わらない。
@@ -68,3 +72,62 @@ Firebase IDトークン検証、選手認証レコード・レジストリ・変
 ## ローカル移行と退避
 
 移行用の公式データの変換・アーカイブ取得、退避、認証補助、照合ハッシュ、移行元の収集を `migration/` にまとめる。CLIの起動パスは従来通りとし、通常運用Workerには移行専用コードを含めない。
+
+## 配置の継続確認
+`npm run audit:layout` は依存解析済みグラフから、公開・管理の `lib/` を直接参照する機能・入口と、機能から `app/` への逆向き参照を一覧にする。CIの品質監査に保存する。テストと他のlibからの参照は「直接利用機能」の集計から除外するため、単一機能のみ／直接参照なしは移動・削除の確定条件にはしない。間接参照、実行入口、共有する責務も確認する。
+
+管理画面の接続モード判定と対応テストを `lib/workspaceConnection.ts` と `lib/test/` に移す。旧Hosting・並行プレビュー・管理画面入口が共有する環境設定のため、機能が `app/` に逆依存せず参照できる。新規の逆向き参照は `audit:dependencies` の `feature-no-app-composition` で検出する。実際の接続モードや設定キーは変更しない。
+
+## libの所有範囲の確認
+
+公開側の分析計測は `features/analytics/`、管理画面だけが使う入口パスは `app/workspaceEntryPath.ts` に配置する。
+公開側の日時・ベイの特徴・公開データ・本人向け取得やFirebase接続、管理側のFirebase接続と管理ロール、公開原本の読込・端末全体の保存・Workerクライアント・接続モードは、複数機能またはアプリ全体の基盤なのでlibに残す。Firebase配下の内部モジュールは基盤の実装であり、featureからの直接参照が0でも削除対象にしない。
+
+同じ配置一覧でテストモジュールを領域別に集計し、`test/` 外にある単体テストを列挙する。複数機能にまたがるFirestore Rules等のリポジトリ直下 `tests/` は例外として維持する。集計はテストの成功件数ではない。
+
+## Webの機能境界
+
+| アプリ | feature | 責務 |
+| --- | --- | --- |
+| 公開 | home, news, legal, navigation, analytics | 入口、お知らせ、規約、利用者の画面移動、計測 |
+| 公開 | ranking, tournament-history, statistics | 公開結果のランキング、大会閲覧、集計表示 |
+| 公開 | personal-results, battle-analysis | ログイン本人の成績と詳細対戦の分析 |
+| 公開 | league-guide, tools | 運営案内とブラウザ内の補助ツール |
+| 管理 | auth, admin-users, workspace-navigation | ログインと画面ガード、管理者管理、画面の移動 |
+| 管理 | tournaments, tournament-drafts, matches, beys, export | 大会設定・下書き・進行・ベイ記録と帳票 |
+| 管理 | players, parts, notices, rating, statistics | 選手・パーツ・お知らせとレート・統計の各処理 |
+| 管理 | workspace-drafts, publish, parallel-preview, legacy-hosting | 本人の下書きと確定公開、並行検証、旧互換 |
+
+各featureは自分のデータの変換・画面・関連テストを所有し、アプリの組み立て役 `app/` はfeatureを組み合わせる。共通の文書形式・定数は `@shared`、大会・レートの計算は `@core` に置き、共通パッケージからアプリに戻らない。公開画面から管理画面への参照は置かない。画面横断の補助が必要でも、循環を作る代わりに共通パッケージかアプリ入口で組み合わせる。
+
+`npm run audit:layout` の `Direct sibling feature imports` に、同じアプリ内の別featureを実際に直接参照している組、呼出ファイル、解決済みの参照先ファイルが出る。公開する画面・型・関数と、feature内だけで使うフック・計算を見分ける材料にする。別名・相対importの重複を除き、テストと同一feature内の参照は除外する。この一覧は確認用で、帳票コンポーネントを大会画面が使う等の一方向の利用を一律に禁止しない。強制する方向のルールは `npm run audit:dependencies` で検査する。
+
+正式Firebase移行の旧起動パス `cloudflare-data/official-static-migration-cli.mjs` は互換用入口とし、処理と入出力の照合は `cloudflare-data/migration/official-static-migration-command.mjs` へ配置する。診断の固定文言、リポジトリ外出力の制限、既存テストの公開関数は維持。通常Workerの依存グラフに含めない。
+
+予選リーグ名と参加者枠記号（A/B/C…）は `@shared/preliminary` に置く。管理の対戦入力・帳票が大会featureを逆参照せず同じ書式を使う。保存ID・試合順・表示文字列は維持する。
+
+公開アプリの初回ロード・手動更新の状態管理フック `usePublicPageData` は `app/` に置く。画面側は各機能を組み立てる `App.tsx` から利用し、公開JSONの取得・キャッシュの実装は `lib/publicData.ts` に残す。機能側から初期化フックを直接参照しない。ランキング・大会履歴・本人データ・統計に共通の取得や型は機能専用に移さない。
+
+配置監査の `Unresolved local or workspace-alias imports` では、アプリ・共通パッケージ・Cloudflare・運用スクリプトの通常コードから、移動後などに参照先が見つからない相対importとワークスペースの別名importを「参照元 → import文字列」で確認できる。外部パッケージやテストの置き方の指摘と分けて表示し、この一覧追加によって既存のimportや実行経路は変えない。
+
+## 大会管理からの計算モジュール参照
+
+大会管理の画面・フォーム・計算入力11ファイルの `@core/index` 参照を、定義元の `@core/league`（予選）、`@core/bracket`（大会方式）、`@core/tournament-plan`（自動構成）、`@core/validation`（入力検証）へ振り分けた。保存入力のテストも検証モジュールだけをモックする。共通の集約入口は他の利用者向けに残し、計算やデータ形式は変えない。
+
+公開ツールと管理の試合・帳票・旧公開・起点の残り7ファイルも、対応する計算モジュールを直接参照する。通常の公開・管理ソースから集約入口への依存は `npm run audit:dependencies` で検査する（相対パスと別名の両方を解決後に判定）。集約入口自体は残し、レート履歴の再公開が定義元と同一であることを確認する互換テストは例外として維持する。
+
+## フック・表示部品・業務モデルの配置照合
+
+公開と管理の29 featureを確認。テストを除く `useXxx` の12ファイルは10がfeature、2が複数画面の状態を組み立てる `app/` にある。TSX 69ファイルは63がfeature、残る6は両アプリの入口と管理画面全体の構成。名前が `*Model.ts` の7ファイルは6がfeatureにあり、残る `app/workspaceModel.ts` は管理画面全体の構成用。用途固有のための空フォルダは作らず、入口・複数機能の基盤は無理に一つのfeatureへ寄せない。
+
+決勝の次カードを未入力で追加する処理は、大会編集・新規構成と試合入力が共有するため `lib/finalsProgression.ts` に配置し、対応テストも `lib/test/` へ移す。カードの並び、重複防止、採番・日時、保存と表示は変更しない。帳票と旧プレビューの一方向の構成依存は維持し、循環と機能→アプリ構成の逆参照は引き続き監査する。
+
+## レート計算・順位計算の重複確認（Issue #30 No.29）
+
+| 用途 | 計算元と扱い |
+| --- | --- |
+| 大会単位の通常計算・差分再生 | `rating.ts` の `calculateTournamentRatingPeriod` が `glicko2.ts` を呼ぶ。旧経路の `recalculateRatings` と現行の `replayRatings` は同じ本体を使い、履歴の再利用・年度切替・RDの補正条件など入口側の違いは維持する。 |
+| 試合別のレート変動 | 管理・旧静的出力は `privateRatingChangesByMatch` を共有。公開の新方式は `restoreMatchRatingContributions`、旧方式は保存値。大会全体の再計算はしない。 |
+| 履歴の保存・復元 | Worker・移行CLIは保存済みの値と履歴の形式・対応を検証し、Glicko-2を再計算しない。ブラウザ（原本と確定済み要約）・Workerで重複していたイベントキーとソートを `rating-event-order.mjs` に共通化。入力検証と対象選択は各入口に残す。 |
+| 公開レート順位 | 既に並んだ公開レートの同率順位（1,1,3）を `competitionRanking` でトップ・順位表・本人戦績が共有。 |
+| 予選順位と決勝 | `standings.ts` は勝数・得失点・得点・同率処理を扱う。決勝は `bracket.ts` の進出・対戦配置。公開レート順位とは意味が異なるため混ぜず、順位規則を変更しない。 |

@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
-  reconcileStaticPublication, releaseStaticReservation, loadStaticPlayers } from "@workspace/features/publish/staticPublicationClient";
+  reconcileStaticPublication, releaseStaticReservation, reserveStaticDraft, loadStaticPlayers, loadStaticRatingHistory, loadStaticEditableTournaments } from "@workspace/features/publish/staticPublicationClient";
+import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { StaticTournamentRequest, ScopedTournamentCommitInput } from "../types";
 
 const base = "https://static.example.com";
@@ -85,5 +86,190 @@ describe("確定選手の読み取り", () => {
     vi.stubGlobal("fetch", fetcher);
     for (let i = 0; i < 4; i++) await expect(loadStaticPlayers(base, "token", 7, access)).rejects.toThrow();
     expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("確定済みレート履歴の読み取り", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const rating = { rating: 1510, deviation: 200, volatility: 0.06 };
+  const reset = { "reset-id": "fixture-reset", "held-on": "2026-11-26", "created-at": "2026-11-25T15:00:00Z" };
+  const checkpoint = { "event-key": '["reset","fixture-reset","2026-11-26","2026-11-25T15:00:00Z"]',
+    players: { "0001": rating, "0002": { ...rating, "last-participated-on": "2026-11-20" } } };
+  const history = { version: 1, checkpoints: [checkpoint], resets: [reset] };
+
+  it("最終参加日未設定の状態も含めて、確定済みの履歴をそのまま返す", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ revision: 7, history }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticRatingHistory(base, "token", 7)).resolves.toEqual(history);
+    expect(fetcher.mock.calls[0]?.[0]).toBe(base + "/api/preview/static/rating-history?revision=7");
+    expect(fetcher.mock.calls[0]?.[1]?.method).toBe("GET");
+  });
+
+  it.each([
+    ["異なる公開版", { revision: 8, history }],
+    ["異なる履歴バージョン", { revision: 7, history: { ...history, version: 2 } }],
+    ["選手状態の欠損", { revision: 7, history: { ...history, checkpoints: [{ "event-key": "fixture" }] } }],
+    ["数値型でない選手レート", { revision: 7, history: { ...history, checkpoints: [
+      { ...checkpoint, players: { "0001": { ...rating, rating: "1510" } } },
+    ] } }],
+    ["開催日の欠損", { revision: 7, history: { ...history, resets: [{ ...reset, "held-on": undefined }] } }],
+  ])("%sを計算へ渡さず拒否する", async (_label, body) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(body));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticRatingHistory(base, "token", 7)).rejects.toThrow("確定レート履歴が一致しません。");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("編集用の大会原本の読み取り", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const original = (id: string) => ({
+    version: 2,
+    tournament: { "tournament-id": id, "tournament-name": "合成原本", "held-on": "2026-09-12",
+      "finalized-at": "2026-09-12T09:00:00Z", revision: 2, "participant-ids": ["p1", "p2"] },
+    matches: [{ "match-id": id + "-1", "player-1-management-id": "p1", "player-2-management-id": "p2",
+      "player-1-score": 0, "player-2-score": null }],
+  });
+  const publicBundle = (id: string) => ({
+    tournament: { ...original(id).tournament, "tournament-name": "合成公開版" }, matches: [],
+  }) as unknown as TournamentBundle;
+
+  it("編集可能な原本だけを取得し、0点・未入力・対象外大会をそのまま保持する", async () => {
+    const first = publicBundle("a");
+    const untouched = publicBundle("public-only");
+    const fetched = original("a");
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ revision: 7, "tournament-ids": ["a"] }))
+      .mockResolvedValueOnce(Response.json(fetched));
+    vi.stubGlobal("fetch", fetcher);
+    const actual = await loadStaticEditableTournaments(base, "token", 7, [first, untouched]);
+    expect(actual[0]).toEqual({ tournament: fetched.tournament, matches: fetched.matches });
+    expect(actual[1]).toBe(untouched);
+    expect(first.matches).toEqual([]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  const second = original("b");
+  it.each([
+    ["原本の版不一致", { ...second, tournament: { ...second.tournament, revision: 3 } }],
+    ["空の大会名", { ...second, tournament: { ...second.tournament, "tournament-name": " " } }],
+    ["文字列でない開催日", { ...second, tournament: { ...second.tournament, "held-on": ["2026-09-12"] } }],
+    ["日付形式でない開催日", { ...second, tournament: { ...second.tournament, "held-on": "2026/09/12" } }],
+    ["確定日時の欠損", { ...second, tournament: { ...second.tournament, "finalized-at": undefined } }],
+    ["文字列の得点", { ...second, matches: [{ ...second.matches[0], "player-1-score": "3" }] }],
+    ["参加者一覧の欠損", { ...second, tournament: { ...second.tournament, "participant-ids": undefined } }],
+  ])("%sのときは成功した原本も部分反映しない", async (_label, invalid) => {
+    const input = [publicBundle("a"), publicBundle("b")];
+    const previous = structuredClone(input);
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ revision: 7, "tournament-ids": ["a", "b"] }))
+      .mockResolvedValueOnce(Response.json(original("a")))
+      .mockResolvedValueOnce(Response.json(invalid));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticEditableTournaments(base, "token", 7, input)).rejects.toThrow("管理用大会原本が一致しません。");
+    expect(input).toEqual(previous);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("公開状態の応答境界", () => {
+  const receipt = { revision: 7, "draft-token": draftToken, "draft-target-id": "tournament-demo" };
+  const read = (value: object) => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json(value)));
+    return loadStaticPublicationStatus(base, "token");
+  };
+  afterEach(() => vi.unstubAllGlobals());
+  it("補助項目のない旧応答と確定記録つきの正常な応答を保持する", async () => {
+    await expect(read(state)).resolves.toEqual(state);
+    const current = { ...state, "publication-reserved": false, "published-draft-receipt": receipt };
+    await expect(read(current)).resolves.toEqual(current);
+    const pending = { ...current, status: "activation-uncertain", "publication-reserved": true };
+    await expect(read(pending)).resolves.toEqual(pending);
+  });
+  it.each([
+    { "publication-reserved": "false" },
+    { "publication-reserved": null },
+    { "draft-token": 1 },
+    { "draft-target-id": [] },
+    { "published-draft-receipt": null },
+    { "published-draft-receipt": { ...receipt, revision: "7" } },
+    { "published-draft-receipt": { ...receipt, revision: 9 } },
+    { "published-draft-receipt": { ...receipt, revision: 0 } },
+    { "published-draft-receipt": { ...receipt, "draft-token": "" } },
+    { "published-draft-receipt": { ...receipt, "draft-target-id": null } },
+  ])("不正な補助項目を読み込み時に拒否する %#", async invalid => {
+    await expect(read({ ...state, ...invalid })).rejects.toThrow("公開状態の応答が不正です。");
+  });
+});
+
+describe("公開確定と状態照会の役割分離", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("大会とマスターの正常な確定結果には要照合を含めない", () => {
+    type TournamentCommit = Awaited<ReturnType<typeof commitStaticTournament>>;
+    type MasterCommit = Awaited<ReturnType<typeof publishStaticMaster>>;
+    type StatusRead = Awaited<ReturnType<typeof loadStaticPublicationStatus>>;
+    expectTypeOf<TournamentCommit["status"]>().toEqualTypeOf<"published">();
+    expectTypeOf<MasterCommit["status"]>().toEqualTypeOf<"published">();
+    expectTypeOf<"activation-uncertain">().toExtend<StatusRead["status"]>();
+  });
+
+  it("HTTP成功でも配信要照合の確定結果は完了とせず、再送もしない", async () => {
+    const unresolved = { ...state, status: "activation-uncertain", "published-revision": 7 };
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(unresolved));
+    vi.stubGlobal("fetch", fetcher);
+
+    await expect(commitStaticTournament(base, "token", { proposal, commit }))
+      .rejects.toThrow("公開完了を確認できません");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    await expect(publishStaticMaster(base, "token", {
+      kind: "part-add", "expected-revision": 7, "draft-token": draftToken, additions: [],
+    })).rejects.toThrow("公開完了を確認できません");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    await expect(loadStaticPublicationStatus(base, "token")).resolves.toEqual(unresolved);
+    expect(fetcher.mock.calls.map(([, options]) => options?.method)).toEqual(["POST", "POST", "GET"]);
+  });
+});
+
+describe("公開予約・確定一覧の応答形式", () => {
+  const access = { uid: "fixture-admin", role: "admin" } as const;
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([null, [], { revision: 8, players: [], "tournament-ids": [] }, { revision: 7 },
+    { revision: 7, players: "none", "tournament-ids": "none" },
+  ])("公開版不一致または一覧欠損は追加取得せずに拒否する %#", async body => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(body));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticPlayers(base, "token", 7, access)).rejects.toThrow("確定選手一覧が一致しません");
+    await expect(loadStaticEditableTournaments(base, "token", 7, [])).rejects.toThrow("編集可能大会の一覧が不正");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("正しい版で対象ゼロなら、両方の一覧を空として保持する", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({
+      revision: 7, players: [], "tournament-ids": [],
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticPlayers(base, "token", 7, access)).resolves.toEqual([]);
+    await expect(loadStaticEditableTournaments(base, "token", 7, [])).resolves.toEqual([]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("予約は応答のトークンと数値の期限を確かめ、自動で再送しない", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(null))
+      .mockResolvedValueOnce(Response.json({ token: "different", "expires-at": 1234 }))
+      .mockResolvedValueOnce(Response.json({ token: draftToken, "expires-at": null }))
+      .mockResolvedValueOnce(Response.json({ token: draftToken, "expires-at": 1234 }));
+    vi.stubGlobal("fetch", fetcher);
+    for (let i = 0; i < 3; i++) {
+      await expect(reserveStaticDraft(base, "token", 7, draftToken)).rejects.toThrow("公開予約の応答が不正");
+      expect(fetcher).toHaveBeenCalledTimes(i + 1);
+    }
+    await expect(reserveStaticDraft(base, "token", 7, draftToken)).resolves.toBeUndefined();
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(JSON.parse(String(fetcher.mock.calls[3][1]?.body))).toEqual({ "expected-revision": 7, token: draftToken });
   });
 });
