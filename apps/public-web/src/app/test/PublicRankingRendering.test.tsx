@@ -44,26 +44,32 @@ it("公開ランキングはメニュー開閉と更新待ちで順位を再計�
   vi.stubGlobal("fetch", fetcher);
   render(<App />);
   const table = await screen.findByRole("table");
-  const oldFirstRow = within(table).getByRole("row", { name: /fixture-0\b/ });
+  if (!(table instanceof HTMLTableElement)) throw new Error("ランキング表が見つかりません。");
+  // 200行のアクセシブル名を毎回計算せず、順序はテーブル自身の行で確認する。
+  const siteHeader = screen.getByRole("button", { name: "メニューを開く" }).closest("header");
+  if (!siteHeader) throw new Error("サイトのヘッダーが見つかりません。");
+  const header = within(siteHeader);
+  const oldFirstRow = table.rows[1];
+  expect(within(oldFirstRow).getByRole("rowheader", { name: "fixture-0" })).toBeInTheDocument();
   expect(within(oldFirstRow).getByText("2000")).toBeInTheDocument();
-  expect(within(table).getAllByRole("row")).toHaveLength(201);
+  expect(table.rows).toHaveLength(201);
   const initialCalculations = recalculate.mock.calls.length;
   expect(initialCalculations).toBeGreaterThan(0);
   const initialRequests = fetcher.mock.calls.length;
 
   try {
     for (let index = 0; index < 3; index += 1) {
-      fireEvent.click(screen.getByRole("button", { name: "メニューを開く" }));
-      expect(screen.getByRole("button", { name: "メニューを閉じる" })).toHaveAttribute("aria-expanded", "true");
-      fireEvent.click(screen.getByRole("button", { name: "メニューを閉じる" }));
+      fireEvent.click(header.getByRole("button", { name: "メニューを開く" }));
+      expect(header.getByRole("button", { name: "メニューを閉じる" })).toHaveAttribute("aria-expanded", "true");
+      fireEvent.click(header.getByRole("button", { name: "メニューを閉じる" }));
     }
     expect(recalculate).toHaveBeenCalledTimes(initialCalculations);
     expect(fetcher).toHaveBeenCalledTimes(initialRequests);
-    expect(within(table).getByRole("row", { name: /fixture-0\b/ })).toBe(oldFirstRow);
+    expect(table.rows[1]).toBe(oldFirstRow);
 
     isRefreshingRatings = true;
-    fireEvent.click(screen.getByRole("button", { name: "公開データを更新" }));
-    expect(screen.getByRole("button", { name: "公開データを更新中" })).toBeDisabled();
+    fireEvent.click(header.getByRole("button", { name: "公開データを更新" }));
+    expect(header.getByRole("button", { name: "公開データを更新中" })).toBeDisabled();
     expect(recalculate).toHaveBeenCalledTimes(initialCalculations);
     expect(within(oldFirstRow).getByText("2000")).toBeInTheDocument();
 
@@ -75,7 +81,7 @@ it("公開ランキングはメニュー開閉と更新待ちで順位を再計�
       }));
     });
     expect(recalculate).toHaveBeenCalledTimes(initialCalculations + 1);
-    const firstRow = within(table).getAllByRole("row")[1];
+    const firstRow = table.rows[1];
     expect(within(firstRow).getByRole("rowheader")).toHaveTextContent(promoted);
     expect(within(firstRow).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["1", "2200", "—"]);
   } finally {
