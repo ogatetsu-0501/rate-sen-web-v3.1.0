@@ -88,6 +88,12 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
     if (!validSelection || !validSettings) throw new Error("統計の差分計画または集計設定が不正です。");
   }
 
+  // 公開統計に必要なパーツ一覧も先に確認し、不足時はレートの再計算を始めません。
+  const parts = input.masters?.parts;
+  if (!isRecord(parts) || !Array.isArray(parts.categories) || !Array.isArray(parts.parts)) {
+    throw new Error("確定済み計算入力のパーツマスターが不正です。");
+  }
+
   // レート計算に必要な選手属性だけを使用し、ログイン情報や端末下書きは参照しません。
   const players: PlayerRecord[] = input["calculation-players"].map(player => ({
     "management-id": player["management-id"], "created-at": player["created-at"],
@@ -119,7 +125,7 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
   const browserStatistics = await buildBrowserStatisticsInWorker({
     cached: statisticsInputs,
     bundles: result.tournaments.filter(bundle => bundle.tournament["tournament-id"] === input.tournamentId),
-    parts: input.masters.parts, settings: input.settings, generatedAt: ratingState["updated-at"], selection,
+    parts, settings: input.settings, generatedAt: ratingState["updated-at"], selection,
   });
   const statistics = browserStatistics.statistics;
   // 公開対象選手だけを掲載し、確定対象の大会だけ暗号化します。
