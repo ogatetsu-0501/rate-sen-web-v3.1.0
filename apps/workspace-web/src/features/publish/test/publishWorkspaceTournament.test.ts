@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
-import { loadActiveWorkspaceDraft, transitionPublicationLock } from "@workspace/features/workspace-drafts/firestoreDrafts";
+import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft, transitionPublicationLock } from "@workspace/features/workspace-drafts/firestoreDrafts";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { publishWorkspaceTournament } from "../publishWorkspaceTournament";
-import { commitStaticTournament, loadStaticPublicationStatus, releaseStaticReservation } from "../staticPublicationClient";
-import type { CloudflarePreviewDeploymentStatus } from "../types";
+import { commitStaticTournament, loadStaticPublicationStatus, loadStaticTournamentCalculation, releaseStaticReservation } from "../staticPublicationClient";
+import { calculateScopedTournament } from "../scopedTournamentCalculation";
+import type { CloudflarePreviewDeploymentStatus, ScopedTournamentCalculationInput, ScopedTournamentCommitInput } from "../types";
 
 vi.mock("@workspace/lib/firebase", () => ({ ensurePrivateDataKeyDocument: vi.fn() }));
 vi.mock("@workspace/features/tournament-drafts/firestoreDrafts", () => ({ saveTournamentDraft: vi.fn() }));
@@ -81,5 +82,82 @@ describe("大会公開の開始条件", () => {
     expect(transitionPublicationLock).not.toHaveBeenCalled();
     expect(commitStaticTournament).not.toHaveBeenCalled();
     expect(releaseStaticReservation).not.toHaveBeenCalled();
+  });
+
+  const fixedDraft = {
+    version: 1 as const, "tournament-id": "test", "base-revision": 7,
+    "draft-token": "fixed-proposal", payload: JSON.stringify(bundle),
+    "saved-at": "2026-12-08T00:00:00Z",
+  };
+  function prepareAttempt() {
+    vi.mocked(loadStaticPublicationStatus).mockResolvedValue({ ...latest, revision: 7, "published-revision": 7 });
+    vi.mocked(saveTournamentDraft).mockResolvedValue(fixedDraft);
+    vi.mocked(loadStaticTournamentCalculation).mockResolvedValue({} as ScopedTournamentCalculationInput);
+    vi.mocked(calculateScopedTournament).mockResolvedValue({} as ScopedTournamentCommitInput);
+    vi.mocked(transitionPublicationLock).mockResolvedValue(true);
+    return {
+      ...options(),
+      loadConfirmedWorkspace: vi.fn(async () => ({
+        state: "ready" as const,
+        data: { tournaments: [bundle], notices: [], "rating-state": null, "cloudflare-preview-revision": 7 },
+      })),
+    };
+  }
+
+  it.each([
+    new TypeError("合成の通信切断"),
+    new DOMException("合成のタイムアウト", "TimeoutError"),
+  ])("確定応答が返らない場合は二重送信せず、固定申請からの手動復旧に渡す: $name", async (failure) => {
+    const config = prepareAttempt();
+    vi.mocked(commitStaticTournament).mockRejectedValueOnce(failure);
+    vi.mocked(releaseStaticReservation).mockRejectedValueOnce(new Error("合成の予約解除失敗"));
+
+    await expect(publishWorkspaceTournament(config)).rejects.toBe(failure);
+
+    const active = {
+      "draft-kind": "tournament-drafts" as const, "target-id": "test", document: fixedDraft,
+      "is-publishing": true, "commit-started": true, "proposal-id": "fixed-proposal",
+    };
+    expect(config.onActiveDraft).toHaveBeenLastCalledWith(active);
+    expect(config.onError).toHaveBeenCalledWith(
+      "公開結果を確認できません。一時保存を保持しました。「大会の公開を再試行」で公開状態を確認してください。",
+    );
+    expect(config.onStatus).not.toHaveBeenCalled();
+    expect(config.refreshData).not.toHaveBeenCalled();
+    expect(config.recover).not.toHaveBeenCalled();
+    expect(commitStaticTournament).toHaveBeenCalledExactlyOnceWith(config.apiBaseUrl, "fixture", {
+      proposal: expect.objectContaining({ "draft-token": "fixed-proposal", "expected-revision": 7 }),
+      commit: {},
+    });
+    expect(vi.mocked(transitionPublicationLock).mock.calls.map(([, operation]) => operation)).toEqual(["commit"]);
+    expect(vi.mocked(transitionPublicationLock).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(commitStaticTournament).mock.invocationCallOrder[0]);
+    expect(deleteMatchingWorkspaceDraft).not.toHaveBeenCalled();
+    expect(releaseStaticReservation).toHaveBeenCalledExactlyOnceWith(config.apiBaseUrl, "fixture", "fixed-proposal");
+
+    vi.mocked(loadActiveWorkspaceDraft).mockResolvedValueOnce(active);
+    await publishWorkspaceTournament(config);
+    expect(config.recover).toHaveBeenCalledExactlyOnceWith(config.onProgress);
+    expect(commitStaticTournament).toHaveBeenCalledTimes(1);
+    expect(saveTournamentDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it("準備中の通信失敗なら確定を送らず、一時保存を残したままロックを解除する", async () => {
+    const config = prepareAttempt();
+    const failure = new TypeError("合成の計算入力取得失敗");
+    vi.mocked(loadStaticTournamentCalculation).mockRejectedValueOnce(failure);
+    vi.mocked(loadActiveWorkspaceDraft).mockResolvedValueOnce(undefined).mockResolvedValueOnce({
+      "draft-kind": "tournament-drafts", "target-id": "test", document: fixedDraft,
+    });
+
+    await expect(publishWorkspaceTournament(config)).rejects.toBe(failure);
+
+    expect(vi.mocked(transitionPublicationLock).mock.calls.map(([, operation]) => operation)).toEqual(["release"]);
+    expect(config.onActiveDraft).toHaveBeenLastCalledWith({
+      "draft-kind": "tournament-drafts", "target-id": "test", document: fixedDraft,
+    });
+    expect(commitStaticTournament).not.toHaveBeenCalled();
+    expect(deleteMatchingWorkspaceDraft).not.toHaveBeenCalled();
+    expect(config.recover).not.toHaveBeenCalled();
+    expect(config.onError).toHaveBeenCalledWith(failure.message);
   });
 });
