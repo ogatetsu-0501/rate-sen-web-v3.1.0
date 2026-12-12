@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
-  reconcileStaticPublication, releaseStaticReservation, loadStaticPlayers, loadStaticRatingHistory, loadStaticEditableTournaments } from "@workspace/features/publish/staticPublicationClient";
+  reconcileStaticPublication, releaseStaticReservation, reserveStaticDraft, loadStaticPlayers, loadStaticRatingHistory, loadStaticEditableTournaments } from "@workspace/features/publish/staticPublicationClient";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { StaticTournamentRequest, ScopedTournamentCommitInput } from "../types";
 
@@ -225,5 +225,46 @@ describe("公開確定と状態照会の役割分離", () => {
 
     await expect(loadStaticPublicationStatus(base, "token")).resolves.toEqual(unresolved);
     expect(fetcher.mock.calls.map(([, options]) => options?.method)).toEqual(["POST", "POST", "GET"]);
+  });
+});
+
+describe("公開予約・確定一覧の応答形式", () => {
+  const access = { uid: "fixture-admin", role: "admin" } as const;
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([null, [], { revision: 8, players: [], "tournament-ids": [] }, { revision: 7 },
+    { revision: 7, players: "none", "tournament-ids": "none" },
+  ])("公開版不一致または一覧欠損は追加取得せずに拒否する %#", async body => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(body));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticPlayers(base, "token", 7, access)).rejects.toThrow("確定選手一覧が一致しません");
+    await expect(loadStaticEditableTournaments(base, "token", 7, [])).rejects.toThrow("編集可能大会の一覧が不正");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("正しい版で対象ゼロなら、両方の一覧を空として保持する", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({
+      revision: 7, players: [], "tournament-ids": [],
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticPlayers(base, "token", 7, access)).resolves.toEqual([]);
+    await expect(loadStaticEditableTournaments(base, "token", 7, [])).resolves.toEqual([]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("予約は応答のトークンと数値の期限を確かめ、自動で再送しない", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(null))
+      .mockResolvedValueOnce(Response.json({ token: "different", "expires-at": 1234 }))
+      .mockResolvedValueOnce(Response.json({ token: draftToken, "expires-at": null }))
+      .mockResolvedValueOnce(Response.json({ token: draftToken, "expires-at": 1234 }));
+    vi.stubGlobal("fetch", fetcher);
+    for (let i = 0; i < 3; i++) {
+      await expect(reserveStaticDraft(base, "token", 7, draftToken)).rejects.toThrow("公開予約の応答が不正");
+      expect(fetcher).toHaveBeenCalledTimes(i + 1);
+    }
+    await expect(reserveStaticDraft(base, "token", 7, draftToken)).resolves.toBeUndefined();
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(JSON.parse(String(fetcher.mock.calls[3][1]?.body))).toEqual({ "expected-revision": 7, token: draftToken });
   });
 });
