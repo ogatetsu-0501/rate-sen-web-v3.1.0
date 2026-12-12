@@ -78,4 +78,24 @@ describe("大会計算に渡す原本の検証", () => {
     await expect(simulate({ ...input, ...patch })).rejects.toThrow("統計の差分計画または集計設定が不正です。");
     expect(mocks.recalculate).not.toHaveBeenCalled();
   });
+  const savedHistory = {
+    version: 1,
+    checkpoints: [{ "event-key": "saved-event", players: { demo: { rating: 1500, deviation: 60, volatility: 0.06 } } }],
+    resets: [{ "reset-id": "reset-demo", "held-on": "2026-01-01", "created-at": "2026-01-01T00:00:00Z" }],
+  };
+  it("最終参加日のない正常なレート履歴は補完せず計算に渡す", async () => {
+    await expect(simulate({ ...input, "rating-replay-history": savedHistory })).rejects.toThrow("計算開始");
+    expect(mocks.recalculate.mock.calls[0]?.[0]["rating-replay-history"]).toEqual(savedHistory);
+  });
+  it.each([
+    { "rating-replay-history": { ...savedHistory, checkpoints: [null] } },
+    { "rating-replay-history": { ...savedHistory, checkpoints: [{ "event-key": "saved-event", players: null }] } },
+    { "rating-replay-history": { ...savedHistory, checkpoints: [{ "event-key": 1, players: {} }] } },
+    { "rating-replay-history": { ...savedHistory, resets: [null] } },
+    { "rating-replay-history": { ...savedHistory, resets: [{ ...savedHistory.resets[0], "held-on": "未設定" }] } },
+    { "checkpoint-event-keys": [null] },
+  ])("保存履歴・イベント参照が欠けていたら計算前に止める %#", async patch => {
+    await expect(simulate({ ...input, ...patch })).rejects.toThrow("確定済みレート履歴の形式が不正です。");
+    expect(mocks.recalculate).not.toHaveBeenCalled();
+  });
 });
