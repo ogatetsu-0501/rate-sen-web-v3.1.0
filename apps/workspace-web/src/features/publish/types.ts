@@ -102,7 +102,10 @@ export interface ScopedTournamentCommitInput {
   "statistics-input-updates": TournamentStatisticsInput[];
 }
 
-export type ScopedTournamentCommitResult = Pick<CloudflarePreviewDeploymentStatus, "revision" | "status" | "published-revision">;
+/** 確定操作の正常な返り値に、状態照会用の「要照合」や公開途中は含めません。 */
+export type ScopedTournamentCommitResult = Pick<CloudflarePreviewDeploymentStatus, "revision" | "published-revision"> & {
+  status: "published";
+};
 
 /** マスター公開は保存済み下書きのトークンを使い、再送でも同じ候補を参照します。 */
 export type ScopedMasterPublicationRequest = {
