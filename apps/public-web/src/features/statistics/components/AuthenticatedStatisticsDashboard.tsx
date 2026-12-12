@@ -275,24 +275,15 @@ export function AuthenticatedStatisticsDashboard({
     [allFeatureSummary, ownFeatureSummary, range.label, referenceFeatureSummary],
   );
 
-  if (isLoading) {
+  if (isLoading || loadError) {
     return (
-      <section className="statistics-user-dashboard">
+      <section className="statistics-user-dashboard" aria-labelledby="statistics-user-title">
         <div className="statistics-section-heading">
-          <div><small>LOGIN / PERSONAL</small><h2>あなたの分析</h2></div>
+          <div><small>LOGIN / PERSONAL</small><h2 id="statistics-user-title">あなたの分析</h2></div>
         </div>
-        <div className="data-panel loading-state" role="status">ログインユーザー向け統計を復号しています…</div>
-      </section>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <section className="statistics-user-dashboard">
-        <div className="statistics-section-heading">
-          <div><small>LOGIN / PERSONAL</small><h2>あなたの分析</h2></div>
-        </div>
-        <p className="form-error" role="alert">{loadError}</p>
+        {isLoading
+          ? <div className="data-panel loading-state" role="status">ログインユーザー向け統計を復号しています…</div>
+          : <p className="form-error" role="alert">{loadError}</p>}
       </section>
     );
   }
