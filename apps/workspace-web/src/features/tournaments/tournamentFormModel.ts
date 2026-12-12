@@ -93,7 +93,7 @@ export function defaultMatchCountsByLeagueSize(
   return counts;
 }
 
-export function legacyMatchCountsByLeagueSize(
+function legacyMatchCountsByLeagueSize(
   participantCount: number,
   leagueCount: PreliminaryLeagueCount,
   fallback: number,
