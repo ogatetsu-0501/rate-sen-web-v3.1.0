@@ -79,8 +79,13 @@ export async function releaseStaticReservation(base: string, token: string, draf
   await request(base, token, PATHS.release, { token: draftToken });
 }
 
-export async function loadStaticRatingHistory(base: string, token: string, revision: number): Promise<RatingReplayHistory> {
+/** 確定版を読み込む3経路では同じ公開番号の形式を使います。 */
+function assertPublishedRevision(revision: number): void {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開番号が不正です。");
+}
+
+export async function loadStaticRatingHistory(base: string, token: string, revision: number): Promise<RatingReplayHistory> {
+  assertPublishedRevision(revision);
   return parseRatingHistory(await request(base, token, PATHS.ratingHistory + "?revision=" + revision), revision);
 }
 
@@ -92,6 +97,7 @@ export async function reserveStaticDraft(base: string, token: string, revision: 
 
 /** 編集権のある大会だけ管理用原本へ置換し、他大会の運営情報は取得しません。 */
 export async function loadStaticEditableTournaments(base: string, token: string, revision: number, bundles: TournamentBundle[]): Promise<TournamentBundle[]> {
+  assertPublishedRevision(revision);
   const result = await request(base, token, PATHS.editableTournaments + "?revision=" + revision) as { revision: number; "tournament-ids": string[] };
   const ids = result?.["tournament-ids"];
   const published = new Map(bundles.map(bundle => [bundle.tournament["tournament-id"], bundle]));
@@ -113,7 +119,7 @@ export async function loadStaticEditableTournaments(base: string, token: string,
 
 /** 確定済み選手を取得する。他管理者のログイン属性は取得せず、既存画面の型に合わせて空欄にする。 */
 export async function loadStaticPlayers(base: string, token: string, revision: number, access: WorkspaceAccess): Promise<PlayerRecord[]> {
-  if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開番号が不正です。");
+  assertPublishedRevision(revision);
   const result = await request(base, token, PATHS.players + "?revision=" + revision) as { revision: number; players: Partial<PlayerRecord>[] };
   if (result?.revision !== revision || !Array.isArray(result.players)) throw new Error("確定選手一覧が一致しません。");
   const ids = new Set<string>();
