@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PrivateDataKeyDocument } from "@shared/types";
+import type { PrivateDataKeyDocument, TournamentStatisticsInput } from "@shared/types";
 import type { ScopedTournamentCalculationInput } from "../types";
 import { calculateScopedTournament } from "../scopedTournamentCalculation";
 
@@ -106,5 +106,55 @@ describe("大会計算に渡す原本の検証", () => {
   ])("保存履歴・イベント参照が欠けていたら計算前に止める %#", async patch => {
     await expect(simulate({ ...input, ...patch })).rejects.toThrow("確定済みレート履歴の形式が不正です。");
     expect(mocks.recalculate).not.toHaveBeenCalled();
+  });
+
+  const olderTournament = {
+    "tournament-id": "previous-tournament", "held-on": "2026-01-03",
+    "created-at": "2026-01-02T00:00:00Z", revision: 4,
+  };
+  const cachedInput: TournamentStatisticsInput = {
+    ...olderTournament, version: 1, "tournament-name": "合成の過去大会",
+    "finalized-at": "2026-01-03T10:00:00Z", "participant-entry-count": 0,
+    "match-count": 0, entries: [],
+  };
+  const withCachedInput = {
+    ...input, "rating-prefix": [olderTournament], "statistics-inputs": [cachedInput],
+  };
+
+  it("確定原本と同じ版の過去大会の統計入力だけを再利用する", async () => {
+    const tournament = { ...bundle.tournament, "held-on": "2026-01-04", "public-ratings": [] };
+    const updatedBundle = { ...bundle, tournament, "match-rating-basis": {} };
+    const ratingState = { "updated-at": "2026-01-04T00:00:00Z" };
+    const checkpoints = [{ "event-key": "event" }];
+    const statistics = { fixture: "statistics" };
+    mocks.recalculate.mockResolvedValueOnce({
+      tournaments: [updatedBundle], "rating-replay-history": { checkpoints }, "rating-state": ratingState,
+    });
+    mocks.statistics.mockResolvedValueOnce({ statistics, "statistics-input-updates": [] });
+    mocks.assets.mockResolvedValueOnce({ files: { "/data/tournaments/2026-01/demo-tournament.json": "{}" } });
+
+    const originalInputs = structuredClone(withCachedInput["statistics-inputs"]);
+    const result = await simulate(withCachedInput);
+    expect(mocks.statistics).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      cached: originalInputs, bundles: [updatedBundle],
+    }));
+    expect(withCachedInput["statistics-inputs"]).toEqual(originalInputs);
+    expect(result).toMatchObject({ "expected-revision": 8, statistics });
+  });
+
+  it.each([
+    { label: "大会の旧リビジョン", rows: [{ ...cachedInput, revision: 3 }] },
+    { label: "開催日の修正前", rows: [{ ...cachedInput, "held-on": "2026-01-02" }] },
+    { label: "作成日時が異なる", rows: [{ ...cachedInput, "created-at": "2026-01-01T00:00:00Z" }] },
+    { label: "統計入力の形式版が異なる", rows: [{ ...cachedInput, version: 2 }] },
+    { label: "同じ大会が重複", rows: [cachedInput, cachedInput] },
+    { label: "対象外の大会", rows: [{ ...cachedInput, "tournament-id": "unrelated" }] },
+    { label: "入力が欠落", rows: [] },
+  ])("過去大会の統計入力が原本と合わなければ再利用しない: $label", async ({ rows }) => {
+    await expect(simulate({ ...withCachedInput, "statistics-inputs": rows }))
+      .rejects.toThrow("軽量計算入力の大会一覧が一致しません。");
+    expect(mocks.recalculate).not.toHaveBeenCalled();
+    expect(mocks.statistics).not.toHaveBeenCalled();
+    expect(mocks.assets).not.toHaveBeenCalled();
   });
 });
