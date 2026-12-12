@@ -62,3 +62,19 @@ it("確定開始済みまたは別の下書きのロックは変更しない", a
   await expect(transitionPublicationLock(input, "commit", "test-proposal")).resolves.toBe(false);
   expect(db.update).not.toHaveBeenCalled();
 });
+
+it.each([true, false, undefined])(
+  "旧下書きは確定開始フラグが未設定ならロックを更新しない (公開中: %s)",
+  async (isPublishing) => {
+    const draft: ActiveWorkspaceDraft = {
+      "draft-kind": input.collection,
+      "target-id": input.id,
+      document: input.expected,
+      ...(isPublishing === undefined ? {} : { "is-publishing": isPublishing }),
+    };
+    db.get.mockResolvedValue({ exists: () => true, data: () => draft });
+    await expect(transitionPublicationLock(input, "commit", "test-proposal")).resolves.toBe(false);
+    await expect(transitionPublicationLock(input, "release")).resolves.toBe(false);
+    expect(db.update).not.toHaveBeenCalled();
+  },
+);
