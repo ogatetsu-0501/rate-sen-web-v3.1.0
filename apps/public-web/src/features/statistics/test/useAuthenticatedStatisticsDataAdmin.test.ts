@@ -25,6 +25,7 @@ vi.mock("@public/lib/privateTournamentData", () => ({
 }));
 
 import { useAuthenticatedStatisticsData } from "../useAuthenticatedStatisticsData";
+import { tournament } from "./fixtures/authenticatedStatistics";
 
 const user = { uid: "viewer-uid" } as User;
 const tournamentIndex: PublicTournamentIndexEntry[] = [];
@@ -42,6 +43,16 @@ function player(id: string, name: string, firebaseUid = ""): PlayerRecord {
     "created-at": "2026-10-15T00:00:00.000Z",
     "updated-at": "2026-10-15T00:00:00.000Z",
   };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((complete, fail) => {
+    resolve = complete;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
 }
 
 describe("useAuthenticatedStatisticsData player scope", () => {
@@ -140,4 +151,49 @@ describe("useAuthenticatedStatisticsData player scope", () => {
     expect(mocks.loadDecryptedTournamentData.mock.calls[0][0]).toEqual([index[0]]);
   });
 
+  it.each(["success", "error"] as const)(
+    "古い公開版の読み込みが %s で終わっても、新しい公開版の読み込みを上書きしない",
+    async (outcome) => {
+      const oldIndex = [{ ...tournament.index, "tournament-id": "old-tournament" }];
+      const nextIndex = [{ ...tournament.index, "tournament-id": "next-tournament" }];
+      const oldData = [{ ...tournament, index: oldIndex[0] }];
+      const nextData = [{ ...tournament, index: nextIndex[0] }];
+      const oldRequest = deferred<typeof oldData>();
+      const nextRequest = deferred<typeof nextData>();
+      mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
+      mocks.loadAllPlayersForAdmin
+        .mockResolvedValueOnce([player("001", "A")])
+        .mockResolvedValueOnce([player("002", "B")]);
+      mocks.loadDecryptedTournamentData
+        .mockReturnValueOnce(oldRequest.promise)
+        .mockReturnValueOnce(nextRequest.promise);
+
+      const { result, rerender } = renderHook(
+        ({ index, revision }) => useAuthenticatedStatisticsData(user, index, revision),
+        { initialProps: { index: oldIndex, revision: 1 } },
+      );
+      await waitFor(() => expect(mocks.loadDecryptedTournamentData).toHaveBeenCalledTimes(1));
+      rerender({ index: nextIndex, revision: 2 });
+      await waitFor(() => expect(mocks.loadDecryptedTournamentData).toHaveBeenCalledTimes(2));
+      expect(mocks.loadDecryptedTournamentData.mock.calls.map(([index]) => index)).toEqual([
+        oldIndex,
+        nextIndex,
+      ]);
+
+      await act(async () => {
+        if (outcome === "success") oldRequest.resolve(oldData);
+        else oldRequest.reject(new Error("古い公開版の読み込みに失敗"));
+      });
+      expect(result.current.isLoading).toBe(true);
+      expect(result.current.loadError).toBe("");
+      expect(result.current.linkedPlayers).toEqual([]);
+      expect(result.current.tournaments).toEqual([]);
+
+      await act(async () => nextRequest.resolve(nextData));
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.loadError).toBe("");
+      expect(result.current.selectedPlayerId).toBe("002");
+      expect(result.current.tournaments).toEqual(nextData);
+    },
+  );
 });
