@@ -36,7 +36,13 @@ const FEATURE_TYPES: PersonalAnalyticsFeatureType[] = [
   "bit",
 ];
 
-const RATING_PRESETS: Array<{ value: PersonalAnalyticsRatingPreset; label: string }> = [
+const PHASE_OPTIONS: ReadonlyArray<{ value: PersonalAnalyticsFilters["phase"]; label: string }> = [
+  { value: "all", label: "予選＋決勝" },
+  { value: "qualifying", label: "予選のみ" },
+  { value: "final", label: "決勝のみ" },
+];
+
+const RATING_PRESETS: ReadonlyArray<{ value: PersonalAnalyticsRatingPreset; label: string }> = [
   { value: "all", label: "すべて" },
   { value: "under-1400", label: "1400未満" },
   { value: "1400-1499", label: "1400〜1499" },
@@ -315,11 +321,14 @@ export function PersonalAnalyticsDashboard({
             <span>試合区分</span>
             <select
               value={phase}
-              onChange={(event) => setPhase(event.target.value as PersonalAnalyticsFilters["phase"])}
+              onChange={(event) => {
+                const selection = PHASE_OPTIONS.find(option => option.value === event.target.value);
+                if (selection) setPhase(selection.value);
+              }}
             >
-              <option value="all">予選＋決勝</option>
-              <option value="qualifying">予選のみ</option>
-              <option value="final">決勝のみ</option>
+              {PHASE_OPTIONS.map((option) => (
+                <option value={option.value} key={option.value}>{option.label}</option>
+              ))}
             </select>
           </label>
           <label>
@@ -334,7 +343,10 @@ export function PersonalAnalyticsDashboard({
             <span>相手の大会開始レート</span>
             <select
               value={ratingPreset}
-              onChange={(event) => setRatingPreset(event.target.value as PersonalAnalyticsRatingPreset)}
+              onChange={(event) => {
+                const selection = RATING_PRESETS.find(option => option.value === event.target.value);
+                if (selection) setRatingPreset(selection.value);
+              }}
             >
               {RATING_PRESETS.map((preset) => (
                 <option value={preset.value} key={preset.value}>{preset.label}</option>
