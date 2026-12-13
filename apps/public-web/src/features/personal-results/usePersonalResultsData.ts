@@ -97,8 +97,11 @@ export function usePersonalResultsData(
     setPersonalData(null);
 
     void loadPrivateDataKeys()
-      .then((keyDocument) => loadPersonalTournamentData(visibleTournaments, selectedPlayerId, keyDocument))
-      .then((loadedData) => {
+      .then(async (keyDocument) => {
+        if (cancelled) {
+          return;
+        }
+        const loadedData = await loadPersonalTournamentData(visibleTournaments, selectedPlayerId, keyDocument);
         if (!cancelled) {
           setPersonalData(loadedData);
         }

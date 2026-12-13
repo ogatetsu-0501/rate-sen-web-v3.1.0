@@ -103,6 +103,44 @@ describe("usePersonalResultsData player scope", () => {
     await waitFor(() => expect(result.current.personalData?.playerId).toBe("002"));
   });
 
+  it.each(["switch", "sign-out"] as const)(
+    "鍵の取得中に %s が起きた場合は、古い選手の戦績を読み込まない",
+    async (action) => {
+      const keys = { "active-key-id": "private-v1", keys: { "private-v1": "test-key" } };
+      const previous = deferred<typeof keys>();
+      mocks.loadPrivateDataKeys.mockReturnValueOnce(previous.promise);
+      mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
+      mocks.loadAllPlayersForAdmin.mockResolvedValue([player("001", "A"), player("002", "B")]);
+      const requestedPlayerIds = () => mocks.loadPersonalTournamentData.mock.calls.map(([, id]) => id);
+      const initialProps: { viewer: User | null } = { viewer: user };
+      const { result, rerender } = renderHook(
+        ({ viewer }) => usePersonalResultsData(viewer, tournaments),
+        { initialProps },
+      );
+
+      await waitFor(() => expect(mocks.loadPrivateDataKeys).toHaveBeenCalledOnce());
+      expect(result.current.selectedPlayerId).toBe("001");
+      expect(requestedPlayerIds()).toEqual([]);
+      expect(result.current.isLoading).toBe(true);
+
+      if (action === "switch") {
+        act(() => result.current.setSelectedPlayerId("002"));
+        await waitFor(() => expect(result.current.personalData?.playerId).toBe("002"));
+        expect(mocks.loadPersonalTournamentData).toHaveBeenCalledWith(tournaments, "002", keys);
+      } else {
+        rerender({ viewer: null });
+        expect(result.current.selectedPlayerId).toBe("");
+        expect(result.current.personalData).toBeNull();
+      }
+
+      await act(async () => { previous.resolve(keys); });
+      expect(requestedPlayerIds()).toEqual(action === "switch" ? ["002"] : []);
+      expect(result.current.personalData?.playerId ?? null).toBe(action === "switch" ? "002" : null);
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.loadError).toBe("");
+    },
+  );
+
   it("選択を切り替えた後は、前の選手の遅い成功で戦績を上書きしない", async () => {
     const previous = deferred<LoadedPersonalData>();
     const current = deferred<LoadedPersonalData>();
