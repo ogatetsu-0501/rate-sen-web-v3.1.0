@@ -50,13 +50,15 @@ function initialPage(): PageKey {
 export default function App() {
   const [currentPage, setCurrentPage] = useState<PageKey>(initialPage);
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
+  const [authUser, setAuthUser] = useState<User | null>(null);
   const isLegalPage = currentPage === "terms" || currentPage === "privacy" || currentPage === "about" || currentPage === "contact";
-  const shouldLoadPublicData = currentPage !== "league-guide" && !isLegalPage;
+  // 未ログインの対戦分析はログイン案内だけ表示し、公開パーツを使いません。
+  const isGuestBattlePage = currentPage === "battle-analysis" && !authUser;
+  const shouldLoadPublicData = currentPage !== "league-guide" && !isLegalPage && !isGuestBattlePage;
   const { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics } =
     usePublicPageData(shouldLoadPublicData);
   const usesPublishedData = currentPage === "ranking" || currentPage === "tournament-history"
     || currentPage === "news" || currentPage === "statistics";
-  const [authUser, setAuthUser] = useState<User | null>(null);
   const [firebaseError, setFirebaseError] = useState("");
   const [homeAnimationKey, setHomeAnimationKey] = useState(0);
   const previousPageRef = useRef<PageKey>(currentPage);

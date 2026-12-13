@@ -314,8 +314,8 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
 
   if (!user) {
     return (
-      <section className="page-section battle-analysis">
-        <header className="page-heading"><div><p>ADVANCED BATTLE ANALYSIS</p><h1>詳細対戦分析</h1></div></header>
+      <section className="page-section battle-analysis" aria-labelledby="guest-battle-title">
+        <header className="page-heading"><div><p>ADVANCED BATTLE ANALYSIS</p><h1 id="guest-battle-title">詳細対戦分析</h1></div></header>
         <div className="data-panel battle-analysis__login">
           <p>この機能はログインユーザー専用です。大会結果とは別に検証データを記録します。</p>
           <button className="primary-button" type="button" onClick={onOpenLogin}>ログインへ</button>

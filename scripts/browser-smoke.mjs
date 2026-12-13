@@ -1098,6 +1098,14 @@ try {
     });
   }
   console.log("Static public pages: 0 initial JSON requests across five routes; first ranking 6, Back/Forward 0 additional each.");
+  const guestBattleSite = await startSite("public");
+  sites.push(guestBattleSite.server);
+  await readBrowserDom(guestBattleSite.origin + "/#battle-analysis", "ログインへ", {
+    viewport: mobileViewport,
+    verify: (browser) => verifyDeferredPublicData(browser, guestBattleSite.jsonRequests,
+      { route: "battle-analysis", headingId: "guest-battle-title", headingText: "詳細対戦分析" }),
+  });
+  console.log("Guest battle analysis: no public JSON before use; first ranking reads 6 exactly once.");
   const cachedPublicSite = await startSite("public");
   sites.push(cachedPublicSite.server);
   await readBrowserDom(cachedPublicSite.origin + "/#ranking", syntheticPlayer, {
