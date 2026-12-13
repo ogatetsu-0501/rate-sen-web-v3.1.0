@@ -268,7 +268,8 @@ describe("BattleAnalysisView", () => {
     localStorage.setItem("beyrate-battle-analysis-draft-v1:" + user.uid, JSON.stringify(draft));
     let failList!: (error: Error) => void;
     vi.mocked(loadBattleAnalysisBatches).mockReturnValueOnce(new Promise((_resolve, reject) => { failList = reject; }));
-    vi.mocked(loadBattleAnalysisBatches).mockResolvedValueOnce([stored]);
+    let finishRetry!: (items: BattleAnalysisBatch[]) => void;
+    vi.mocked(loadBattleAnalysisBatches).mockReturnValueOnce(new Promise(resolve => { finishRetry = resolve; }));
     vi.mocked(submitBattleAnalysisBatch).mockResolvedValueOnce(stored);
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     try {
@@ -285,6 +286,11 @@ describe("BattleAnalysisView", () => {
       expect(saved.getAllByRole("button", { name: /^対戦カード：/ })).toHaveLength(1);
 
       fireEvent.click(saved.getByRole("button", { name: "登録データを再読み込み" }));
+      expect(saved.getByRole("status")).toHaveTextContent("登録データを読み込んでいます");
+      expect(saved.queryByRole("alert")).not.toBeInTheDocument();
+      expect(saved.getAllByRole("button", { name: /^対戦カード：/ })).toHaveLength(1);
+      expect(prediction.getByRole("heading", { name: /取得済みの記録のみ 50件/ })).toBeInTheDocument();
+      await act(async () => finishRetry([stored]));
       expect(await prediction.findByRole("heading", { name: /サーバー全50件/ })).toBeInTheDocument();
       expect(saved.getAllByRole("button", { name: /^対戦カード：/ })).toHaveLength(1);
       expect(prediction.queryByText(/登録データ一覧.*から再読み込み/)).not.toBeInTheDocument();

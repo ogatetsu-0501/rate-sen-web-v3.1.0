@@ -18,6 +18,7 @@ rg -n 'useState\s*(<|\()' apps/{workspace-web,public-web}/src --glob '*.{ts,tsx}
 | [管理の選手・履歴](../apps/workspace-web/src/app/useWorkspaceController.ts) | **保持。** 端末で編集した選手と確定済み選手は同期前に異なり、比較して未反映を表示する。レートの公開基準や端末パーツの未反映情報も、表示のデータが存在するだけでは決まらない。 |
 | [公開データの読込](../apps/public-web/src/app/usePublicPageData.ts) | **保持。** キャッシュがない初回取得、既存表示を維持する手動更新、統計だけの再試行で表示・復旧範囲が異なる。全てを同じフラグにしない。 |
 | [個人戦績](../apps/public-web/src/features/personal-results/usePersonalResultsData.ts) | **保持。** 選手を選べる状態を取得する処理と、選択済み選手に対する大会結果の取得は別段階。片方が終わっても他方が終わったとは限らない。 |
+| [詳細対戦の投稿一覧](../apps/public-web/src/features/battle-analysis/BattleAnalysisView.tsx) | **整理済み。** 読込中・成功・失敗を一つの状態にし、失敗時のみ理由を持つ。投稿一覧と勝率比較が同じ状態を見る。再取得前に表示済みの記録、未送信の履歴、取得中の成功投稿は別の情報なので保持する。 |
 | [3ベイ分析の表](../apps/public-web/src/features/battle-analysis/ThreeBeyOrderResults.tsx) | **保持。** 組み合わせ表を閉じたときも、再度開く位置としてページ番号は残る。開閉とページ番号を同じ情報とはみなさない。 |
 | [公開の総当たり表](../apps/public-web/src/features/tools/ToolsView.tsx) | **保持。** 人数によって既定試合数は決まるが、同じ人数でユーザーが別の有効試合数を選べる。人数変更時に既定値へ戻る挙動を維持する。 |
 

@@ -2,7 +2,7 @@ import { PublicFormError } from "@public/components/PublicFormError";
 import { formatPercentValue } from "@shared/numberDisplay";
 import { useMemo, useState } from "react";
 import type { PartsData } from "@shared/types";
-import type { BattleAnalysisBatch, BattleSide } from "./types";
+import type { BattleAnalysisBatch, BattleBatchLoadState, BattleSide } from "./types";
 import {
   calculateFinishDistribution,
   calculateFirstToNWinRate,
@@ -21,8 +21,7 @@ interface BattleAnalysisBatchListProps {
   batches: BattleAnalysisBatch[];
   parts: PartsData;
   targetPoints: number | null;
-  isLoading: boolean;
-  loadError: string;
+  loadState: BattleBatchLoadState;
   onRetry: () => void;
 }
 
@@ -34,8 +33,7 @@ export function BattleAnalysisBatchList({
   batches,
   parts,
   targetPoints,
-  isLoading,
-  loadError,
+  loadState,
   onRetry,
 }: BattleAnalysisBatchListProps) {
   const [selectedId, setSelectedId] = useState("");
@@ -74,16 +72,16 @@ export function BattleAnalysisBatchList({
 
   return (
     <section className="data-panel battle-analysis__sent-history" aria-label="登録データ一覧">
-      <h2>登録データ一覧{entries.length || (!isLoading && !loadError) ? `（${entries.length}件）` : ""}</h2>
+      <h2>登録データ一覧{entries.length || loadState.status === "ready" ? `（${entries.length}件）` : ""}</h2>
       <p>自分や他のユーザーが送信した対戦記録です。カードを押すと、その投稿の期待勝率とフィニッシュ割合を確認できます。</p>
-      {isLoading && <p role="status">登録データを読み込んでいます…</p>}
-      {!isLoading && !!loadError && (
+      {loadState.status === "loading" && <p role="status">登録データを読み込んでいます…</p>}
+      {loadState.status === "unavailable" && (
         <>
-          <PublicFormError message={loadError} />
+          <PublicFormError message={loadState.error} />
           <button type="button" className="secondary-button" onClick={onRetry}>登録データを再読み込み</button>
         </>
       )}
-      {!isLoading && !loadError && !entries.length && <p>登録済みの対戦記録はありません。</p>}
+      {loadState.status === "ready" && !entries.length && <p>登録済みの対戦記録はありません。</p>}
 
       {/* カードは投稿単位。別の投稿の勝敗は混ぜずに表示します。 */}
       {!!visibleEntries.length && (

@@ -2,6 +2,7 @@ import { PublicFormError } from "@public/components/PublicFormError";
 import { ANALYSIS_FEATURE_TYPES, BEY_FEATURE_LABELS, MAX_TARGET_POINTS, type calculateFinishDistribution, type compareBattleFeatures } from "./battleAnalysis";
 import { percentage, SIDE_LABELS, signedDifference } from "./battleAnalysisDisplay";
 import { BattleFinishDistributionTable } from "./BattleFinishDistribution";
+import type { BattleBatchLoadState } from "./types";
 
 interface BattlePredictionPanelProps {
   leftBeyLabel: string;
@@ -12,7 +13,7 @@ interface BattlePredictionPanelProps {
   ownWinRate: number | null;
   serverFinishDistribution: ReturnType<typeof calculateFinishDistribution>;
   comparisons: ReturnType<typeof compareBattleFeatures>;
-  serverStatus: "loading" | "unavailable" | "ready";
+  serverStatus: BattleBatchLoadState["status"];
   hasServerRecords: boolean;
 }
 
