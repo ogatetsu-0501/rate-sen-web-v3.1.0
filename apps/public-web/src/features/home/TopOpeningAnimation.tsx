@@ -54,12 +54,10 @@ export function TopOpeningAnimation() {
             <OpeningLayer layerKey="letter-b"
               ref={(element) => { pinnedLetterRefs.current["letter-b"] = element; }}
               className="top-opening__layer top-opening__letter"
-              style={{ transformOrigin: "23.4375% 39.3229%" }}
           />
             <OpeningLayer layerKey="letter-e-left"
               ref={(element) => { pinnedLetterRefs.current["letter-e-left"] = element; }}
               className="top-opening__layer top-opening__letter"
-              style={{ transformOrigin: "36.7839% 39.3229%" }}
           />
             <OpeningLayer layerKey="y-placeholder"
               ref={placeholderYRef}
@@ -68,22 +66,18 @@ export function TopOpeningAnimation() {
             <OpeningLayer layerKey="letter-r"
               ref={(element) => { pinnedLetterRefs.current["letter-r"] = element; }}
               className="top-opening__layer top-opening__letter"
-              style={{ transformOrigin: "67.1224% 39.388%" }}
           />
             <OpeningLayer layerKey="letter-a"
               ref={(element) => { pinnedLetterRefs.current["letter-a"] = element; }}
               className="top-opening__layer top-opening__letter"
-              style={{ transformOrigin: "67.1875% 44.0104%" }}
           />
             <OpeningLayer layerKey="letter-t"
               ref={(element) => { pinnedLetterRefs.current["letter-t"] = element; }}
               className="top-opening__layer top-opening__letter"
-              style={{ transformOrigin: "77.6693% 40.5599%" }}
           />
             <OpeningLayer layerKey="letter-e-right"
               ref={(element) => { pinnedLetterRefs.current["letter-e-right"] = element; }}
               className="top-opening__layer top-opening__letter"
-              style={{ transformOrigin: "83.9193% 43.75%" }}
           />
           </div>
 
