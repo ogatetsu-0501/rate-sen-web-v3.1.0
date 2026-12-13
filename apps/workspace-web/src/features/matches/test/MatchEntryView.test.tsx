@@ -1,3 +1,4 @@
+import { workspaceTournament } from "@workspace/test/fixtures/workspaceTournament";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PRELIMINARY_ROUND } from "@shared/constants";
@@ -12,25 +13,13 @@ const players = [
 ];
 
 function tournamentRecord(): TournamentRecord {
-  return {
+  return workspaceTournament({
     "tournament-id": "tournament-1",
     "tournament-name": "テスト大会",
     "held-on": "2026-10-08",
     "participant-ids": ["player-a", "player-b"],
-    "preliminary-league-count": 1,
-    "preliminary-match-count": 1,
-    "finals-advance-mode": "standard",
     "preliminary-groups": { A: ["player-a", "player-b"] },
-    "group-janken-orders": {},
-    "confirmed-preliminary-rankings": {},
-    "preliminary-finalized-at": "",
-    "placement-player-ids": [],
-    "bey-entries": {},
-    "finalized-at": "",
-    "created-at": "",
-    "updated-at": "",
-    revision: 1,
-  };
+  });
 }
 
 function pendingMatch(): MatchRecord {

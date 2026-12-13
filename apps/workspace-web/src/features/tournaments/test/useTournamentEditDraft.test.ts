@@ -1,3 +1,4 @@
+import { workspaceTournament } from "@workspace/test/fixtures/workspaceTournament";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
@@ -5,14 +6,11 @@ import { useTournamentEditDraft } from "../useTournamentEditDraft";
 
 function bundle(id: string, name: string): TournamentBundle {
   return {
-    tournament: {
+    tournament: workspaceTournament({
       "tournament-id": id, "tournament-name": name, "held-on": "2026-12-08",
-      "participant-ids": ["01", "02"], "preliminary-league-count": 1, "preliminary-match-count": 1,
-      "finals-advance-mode": "standard", "preliminary-groups": { A: ["01", "02"] },
-      "group-janken-orders": {}, "confirmed-preliminary-rankings": {},
-      "preliminary-finalized-at": "", "placement-player-ids": ["01"],
-      "bey-entries": {}, "finalized-at": "", "created-at": "", "updated-at": "", revision: 1,
-    },
+      "participant-ids": ["01", "02"], "preliminary-groups": { A: ["01", "02"] },
+      "placement-player-ids": ["01"],
+    }),
     matches: [],
   };
 }
