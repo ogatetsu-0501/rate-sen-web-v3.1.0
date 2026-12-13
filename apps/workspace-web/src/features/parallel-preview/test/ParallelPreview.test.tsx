@@ -34,6 +34,30 @@ describe("並行稼働中の管理画面", () => {
     expect(loadParallelPreview).toHaveBeenCalledTimes(2);
   });
 
+  it("確定データの取得失敗から再読み込みしても編集を許可しない", async () => {
+    vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", "https://example.workers.dev");
+    vi.stubEnv("VITE_STATIC_PLAYER_AUTH_ENABLED", "false");
+    vi.mocked(loadParallelPreview)
+      .mockRejectedValueOnce(new Error("合成データを取得できませんでした"))
+      .mockResolvedValueOnce({
+        revision: 2, data: { players: [], tournaments: [], notices: [], "rating-state": null },
+        parts: { version: 1, "updated-at": "", parts: [], categories: [] },
+        history: { version: 1, checkpoints: [], resets: [] },
+      });
+    render(<App />);
+    expect(screen.getByRole("status")).toHaveTextContent("確定データを読み込み中");
+    const reload = screen.getByRole("button", { name: "再読み込み" });
+    expect(reload).toBeDisabled();
+    expect(await screen.findByRole("alert")).toHaveTextContent("合成データを取得できませんでした");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    fireEvent.click(reload);
+    expect(reload).toBeDisabled();
+    expect(await screen.findByText("公開リビジョン 2")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /保存|公開|削除/ })).not.toBeInTheDocument();
+    expect(loadParallelPreview).toHaveBeenCalledTimes(2);
+  });
+
   it("旧Firebase版と移行済みCloudflare版は従来の編集画面を起動する", () => {
     vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", "");
     vi.stubEnv("VITE_STATIC_PLAYER_AUTH_ENABLED", "false");

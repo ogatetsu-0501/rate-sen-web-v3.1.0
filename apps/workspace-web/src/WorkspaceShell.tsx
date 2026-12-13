@@ -1,3 +1,5 @@
+import { WorkspaceNotice } from "@workspace/components/WorkspaceNotice";
+import { WorkspaceLoadingPanel } from "@workspace/components/WorkspaceLoadingPanel";
 import packageJson from "../../../package.json";
 import type { User } from "firebase/auth";
 import type { WorkspaceAccess } from "@shared/types";
@@ -30,7 +32,7 @@ export function WorkspaceShell({ user, access, connection }: WorkspaceShellProps
     workspaceDraftControls(workspace.activeDraft, activePage, isStaticWorkspace, isSuperAdmin);
 
   if (workspace.isLoading) {
-    return <main className="workspace-loading" role="status">読み込み中…</main>;
+    return <WorkspaceLoadingPanel as="main" message="読み込み中…" />;
   }
   if (workspace.loadState === "failed" || !workspace.partsData) {
     return (
@@ -106,8 +108,8 @@ export function WorkspaceShell({ user, access, connection }: WorkspaceShellProps
       </nav>
 
       <main className="workspace-main">
-        {!!workspace.error && <p className="workspace-error" role="alert">{workspace.error}</p>}
-        {!!workspace.status && <p className="workspace-status" role="status">{workspace.status}</p>}
+        {!!workspace.error && <WorkspaceNotice kind="error" message={workspace.error} />}
+        {!!workspace.status && <WorkspaceNotice kind="status" message={workspace.status} />}
         {!!activeDraft && <section className="editor-card">
           <p>一時保存中です。対象を確定または破棄するまで他の編集はできません。</p>
           {showMasterRecovery && <button type="button" className="primary-action" disabled={workspace.isBusy}

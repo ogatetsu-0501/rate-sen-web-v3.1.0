@@ -1,3 +1,4 @@
+import { WorkspaceNotice } from "@workspace/components/WorkspaceNotice";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { signOutWorkspace } from "@workspace/lib/firebase";
 import { loadParallelPreview } from "./loadParallelPreview";
@@ -45,7 +46,7 @@ export function ParallelPreview({ user, access }: ParallelPreviewProps) {
         <h1>並行稼働・閲覧専用</h1>
         <p>正式環境は従来どおり利用できます。この画面からの保存・公開・認証設定は停止しています。</p>
         {isLoading && <p role="status">確定データを読み込み中…</p>}
-        {!!error && <p className="workspace-error" role="alert">{error}</p>}
+        {!!error && <WorkspaceNotice kind="error" message={error} />}
         {snapshot && (
           <>
             <section className="workspace-section" aria-label="確定データ">

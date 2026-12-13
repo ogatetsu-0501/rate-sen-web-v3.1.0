@@ -1,3 +1,4 @@
+import { WorkspaceNotice } from "@workspace/components/WorkspaceNotice";
 import { useState } from "react";
 import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import type { HostingPublishViewProps } from "./types";
@@ -80,7 +81,7 @@ export function HostingPublishView({
             「統計」で現在の大会・ベイ・結果・パーツから統計データを生成してください。
           </p>
         )}
-        {!!progress && <p className="workspace-status" role="status">{progress}</p>}
+        {!!progress && <WorkspaceNotice kind="status" message={progress} />}
         <button className="primary-action" type="button" disabled={isBusy || !hasConfig || !statisticsIsCurrent} onClick={() => void handlePublish()}>
           Googleで認可して公開
         </button>

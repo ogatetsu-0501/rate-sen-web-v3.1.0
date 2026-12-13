@@ -1,3 +1,4 @@
+import { WorkspaceNotice } from "@workspace/components/WorkspaceNotice";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { WorkspaceRole } from "@shared/types";
 import {
@@ -244,7 +245,7 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
             選手に管理者権限を付与
           </button>
           {!!error && <p className="form-error" role="alert">{error}</p>}
-          {!!status && <p className="workspace-status" role="status">{status}</p>}
+          {!!status && <WorkspaceNotice kind="status" message={status} />}
         </form>
       </div>
     </section>

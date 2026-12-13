@@ -1,3 +1,4 @@
+import { WorkspaceLoadingPanel } from "@workspace/components/WorkspaceLoadingPanel";
 import type { User } from "firebase/auth";
 import type { PartsData } from "@shared/types";
 import { lazy, Suspense } from "react";
@@ -98,7 +99,7 @@ export function WorkspaceScreens({
   }
 
   return (
-    <Suspense fallback={<div className="workspace-loading" role="status">画面を読み込んでいます…</div>}>
+    <Suspense fallback={<WorkspaceLoadingPanel message="画面を読み込んでいます…" />}>
       {renderMasterDraftPicker("player-drafts", screens.players)}
       {screens.players && (
         <PlayersView
