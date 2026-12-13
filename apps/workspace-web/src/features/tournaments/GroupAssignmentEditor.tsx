@@ -30,6 +30,8 @@ export function GroupAssignmentEditor({
   onAssign,
 }: GroupAssignmentEditorProps) {
   const assignedIds = new Set(assignedTournamentPlayers(assignments));
+  const isAssignedToAnotherSlot = (playerId: string, current: string) =>
+    assignedIds.has(playerId) && current !== playerId;
   const playersById = new Map(players.map((player) => [player["management-id"], player]));
 
   return (
@@ -53,13 +55,19 @@ export function GroupAssignmentEditor({
                   <span>{participantSlotLabel(slotIndex)}</span>
                   <select
                     value={assignedPlayerId}
-                    onChange={(event) => onAssign(groupName, slotIndex, event.target.value)}
+                    onChange={(event) => {
+                      const playerId = event.currentTarget.value;
+                      if (playerId === "" || (participantIds.includes(playerId)
+                        && !isAssignedToAnotherSlot(playerId, assignedPlayerId))) {
+                        onAssign(groupName, slotIndex, playerId);
+                      }
+                    }}
                   >
                     <option value="">未配置</option>
                     {participantIds.map((playerId) => (
                       <option
                         value={playerId}
-                        disabled={assignedIds.has(playerId) && assignedPlayerId !== playerId}
+                        disabled={isAssignedToAnotherSlot(playerId, assignedPlayerId)}
                         key={playerId}
                       >
                         {playersById.get(playerId)?.["player-name"] ?? playerId}

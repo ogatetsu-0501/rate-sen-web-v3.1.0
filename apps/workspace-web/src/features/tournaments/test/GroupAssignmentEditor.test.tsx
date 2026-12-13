@@ -27,8 +27,12 @@ it("配置済みの選手は他の枠では選べず、現在の枠と未配置�
   expect(option(current, "01").selected).toBe(true);
   expect(option(empty, "01").disabled).toBe(true);
   expect(option(empty, "02").disabled).toBe(false);
+  fireEvent.change(empty, { target: { value: "01" } });
+  expect(onAssign).not.toHaveBeenCalled();
   fireEvent.change(empty, { target: { value: "02" } });
   expect(onAssign).toHaveBeenCalledWith("A", 1, "02");
+  fireEvent.change(current, { target: { value: "" } });
+  expect(onAssign).toHaveBeenLastCalledWith("A", 0, "");
 });
 
 it("別リーグへ配置を移しても、毎回同じ枠の候補と参加者の表示順を保つ", () => {
