@@ -19,7 +19,7 @@ describe("共通一時保存", () => {
     expect(draftPlayerRecord({ ...player, password: "secret" } as PlayerRecord)).toEqual(player);
     expect(parseMasterDraft(doc, "p1", "player-drafts").value).toEqual({ kind: "player", "base-player-key": "", player });
   });
-  it("確定選手の変更を区別する", () => {
+  it("確定選手の名前が変わると下書きの基準キーも変わる", () => {
     expect(playerDraftBaseKey(player)).not.toBe(playerDraftBaseKey({ ...player, "player-name": "変更" }));
   });
   it("種類・IDの不一致を拒否し削除予定を復元する", () => {
@@ -28,7 +28,7 @@ describe("共通一時保存", () => {
     const deleted = { ...doc, payload: serializeDraft({ kind: "player", "base-player-key": "", player: null }) };
     expect(parseMasterDraft(deleted, "p1", "player-drafts").value).toEqual({ kind: "player", "base-player-key": "", player: null });
   });
-  it("パーツ・お知らせを検証する", () => {
+  it("パーツとお知らせの下書きを保存した内容どおりに復元する", () => {
     const parts = { version: 1, "updated-at": "", categories: [], parts: [] };
     expect(parseMasterDraft({ ...doc, "record-id": "master", payload: serializeDraft({ kind: "parts", parts }) }, "master", "parts-drafts").value).toEqual({ kind: "parts", parts });
     const notice = { "notice-id": "p1", "published-on": "2026-11-25", title: "検証", url: "", "created-at": "", "updated-at": "" };

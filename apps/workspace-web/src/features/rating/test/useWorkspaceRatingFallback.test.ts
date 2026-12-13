@@ -57,7 +57,7 @@ describe("管理画面の暫定レート", () => {
     expect(setError).not.toHaveBeenCalled();
   });
 
-  it("有効な計算の失敗を表示する", async () => {
+  it("現在のレート計算が失敗したらエラーを表示する", async () => {
     calculate.mockRejectedValue(new Error("計算できません"));
     const setError = vi.fn();
     renderHook(() => useWorkspaceRatingFallback(emptyData, "ready", setError));
