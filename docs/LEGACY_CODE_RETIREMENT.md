@@ -11,7 +11,7 @@ Phase 1の品質改善ブランチから分岐した候補。稼働中のシス�
 | workspaceのcloudflarePreviewPublisher.ts | 旧R2専用クライアント。既存のソース境界チェックで通常画面からの参照を禁止している。専用テストが存在する | src外のlegacyへ隔離。テストを保持し、通常画面からの参照禁止を維持 |
 | cloudflarePublicationProtocol.ts | 新しいstaticPublicationClientが利用する共通通信検証 | 維持 |
 | hostingPublisher.ts | useWorkspaceControllerから呼ばれる旧Hosting公開経路 | 未使用と断定しない。旧画面の運用終了と接続設定を確認してから整理 |
-| useWorkspaceController.ts / WorkspaceShell.tsx | hasPreview有無による旧方式と現行方式の分岐 | 通常運用がStatic Assetsに固定されたことを確認後、旧経路の撤去へ進む |
+| useWorkspaceController.ts / WorkspaceShell.tsx | 明示した接続モードによる旧方式と現行方式の分岐 | 通常運用がStatic Assetsに固定されたことを確認後、旧経路の撤去へ進む |
 | features/parallel-preview | 認証移行前の読取専用モード。誤設定時に編集を開始させない役割も持つ | フェイルクローズ要件を確認してから整理 |
 | cloudflare-data/entry.mjs / worker.mjs / R2公開群 | 旧R2の入口。通常運用のstatic-entry.mjsからの参照を禁止するテストが存在する | 依存・運用CLI・復旧経路を確認して隔離候補とする |
 | /api/preview/static-migration/verify | static-code-cli、static-backup-cli等の全静的JSON照合に使う | **維持必須**。名前が移行用でも撤去しない |
@@ -73,7 +73,9 @@ Cloudflare専用CIに固定dry-runで実バンドルを生成する工程を追�
 
 ## 管理画面の新旧接続・Hosting公開分離
 
-管理画面の接続判定をapp/workspaceConnection.tsへ集約し、旧Hosting・閲覧専用・Static Assets編集の3モードを明示。従来の正常な設定値の挙動は維持し、空白だけのAPI設定は閲覧専用にして誤った旧Hosting編集開始を防ぐ。旧Hosting公開の共通工程をfeatures/legacy-hostingに抽出、OAuth・公開処理は旧経路でだけ動的にロード。現行接続が設定されている場合には旧Hosting書き込み・OAuthを拒否する。互換モード自体は実配信照合まで残す。
+管理画面の接続判定を `lib/workspaceConnection.ts` へ集約し、旧Hosting・閲覧専用・Static Assets編集の3モードを明示。従来の正常な設定値の挙動は維持し、空白だけのAPI設定は閲覧専用にして誤った旧Hosting編集開始を防ぐ。旧Hosting公開の共通工程をfeatures/legacy-hostingに抽出、OAuth・公開処理は旧経路でだけ動的にロード。現行接続が設定されている場合には旧Hosting書き込み・OAuthを拒否する。互換モード自体は実配信照合まで残す。
+
+選手・パーツ・お知らせの一時保存の一覧／復元は、機能ごとの名前と保存先を一つの表示関数にまとめた。現行の編集モードだけに表示し、旧Hostingの画面は従来どおり。閲覧専用ではアプリ入口で編集コントローラーを起動しない。合成の画面テストで3種類の保存先、取消・確認後の復元、タブ切替、処理中の無効化と、旧版・閲覧専用で表示されないことを確認した。接続設定・権限・通信・旧経路は変更しない。
 
 ## 初回移行専用のローカル処理
 

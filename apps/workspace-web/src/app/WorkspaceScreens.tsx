@@ -4,6 +4,7 @@ import { lazy, Suspense } from "react";
 import type { useWorkspaceController } from "./useWorkspaceController";
 import { TournamentDraftPicker } from "@workspace/features/tournament-drafts/TournamentDraftPicker";
 import type { workspaceScreens } from "@workspace/features/workspace-navigation/navigation";
+import type { MasterDraftCollection } from "@workspace/features/workspace-drafts/types";
 
 const PlayersView = lazy(async () => {
   const module = await import("@workspace/features/players/PlayersView");
@@ -60,6 +61,12 @@ const StaticAdminUsersView = lazy(async () => {
   return { default: module.StaticAdminUsersView };
 });
 
+const MASTER_DRAFT_LABELS = {
+  "player-drafts": "選手",
+  "parts-drafts": "パーツ",
+  "notice-drafts": "お知らせ",
+} satisfies Record<MasterDraftCollection, string>;
+
 interface WorkspaceScreensProps {
   workspace: ReturnType<typeof useWorkspaceController>;
   partsData: PartsData;
@@ -81,13 +88,18 @@ export function WorkspaceScreens({
   const finalizedTournamentCount = screens.publish
     ? workspace.data.tournaments.reduce((count, bundle) => count + (bundle.tournament["finalized-at"] ? 1 : 0), 0)
     : 0;
+  function renderMasterDraftPicker(kind: MasterDraftCollection, visible: boolean) {
+    if (!isStaticWorkspace || !visible) return null;
+    return (
+      <TournamentDraftPicker key={kind} label={MASTER_DRAFT_LABELS[kind]} isBusy={workspace.isBusy}
+        onLoad={() => workspace.handleLoadMasterDrafts(kind)}
+        onRestore={summary => workspace.handleRestoreMasterDraft(kind, summary)} />
+    );
+  }
+
   return (
     <Suspense fallback={<div className="workspace-loading" role="status">画面を読み込んでいます…</div>}>
-      {isStaticWorkspace && screens.players && (
-        <TournamentDraftPicker key="player-drafts" label="選手" isBusy={workspace.isBusy}
-          onLoad={() => workspace.handleLoadMasterDrafts("player-drafts")}
-          onRestore={summary => workspace.handleRestoreMasterDraft("player-drafts", summary)} />
-      )}
+      {renderMasterDraftPicker("player-drafts", screens.players)}
       {screens.players && (
         <PlayersView
           integrated={isStaticWorkspace}
@@ -105,11 +117,7 @@ export function WorkspaceScreens({
           onApply={workspace.handleApplyPlayers}
         />
       )}
-      {isStaticWorkspace && screens.parts && (
-        <TournamentDraftPicker key="parts-drafts" label="パーツ" isBusy={workspace.isBusy}
-          onLoad={() => workspace.handleLoadMasterDrafts("parts-drafts")}
-          onRestore={summary => workspace.handleRestoreMasterDraft("parts-drafts", summary)} />
-      )}
+      {renderMasterDraftPicker("parts-drafts", screens.parts)}
       {screens.parts && (
         <PartsView
           integrated={isStaticWorkspace}
@@ -178,11 +186,7 @@ export function WorkspaceScreens({
         </section>
       )}
       {screens.export && <ExportView players={workspace.data.players} />}
-      {isStaticWorkspace && screens.notices && (
-        <TournamentDraftPicker key="notice-drafts" label="お知らせ" isBusy={workspace.isBusy}
-          onLoad={() => workspace.handleLoadMasterDrafts("notice-drafts")}
-          onRestore={summary => workspace.handleRestoreMasterDraft("notice-drafts", summary)} />
-      )}
+      {renderMasterDraftPicker("notice-drafts", screens.notices)}
       {screens.notices && (
         <NoticesView
           integrated={isStaticWorkspace}
