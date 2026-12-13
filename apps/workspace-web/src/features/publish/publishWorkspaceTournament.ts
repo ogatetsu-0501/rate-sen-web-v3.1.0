@@ -4,7 +4,8 @@ import { parseTournamentDraft } from "@workspace/features/tournament-drafts/draf
 import { saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
 import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft, transitionPublicationLock } from "@workspace/features/workspace-drafts/firestoreDrafts";
 import type { ActiveWorkspaceDraft, DraftCleanupInput } from "@workspace/features/workspace-drafts/types";
-import type { InitialPublishedWorkspaceResult, TournamentBundle } from "@workspace/types/workspaceType";
+import type { TournamentBundle } from "@workspace/types/workspaceType";
+import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 import { calculateScopedTournament } from "./scopedTournamentCalculation";
 import { staticTournamentProposal } from "./staticTournamentProposal";
 import { commitStaticTournament, loadStaticPublicationStatus, loadStaticTournamentCalculation } from "./staticPublicationClient";

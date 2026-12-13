@@ -14,9 +14,17 @@ import type {
   RatingStateDocument,
   TournamentRecord,
 } from "@shared/types";
-import type { InitialPublishedWorkspaceResult, TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
+import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 import { readPrivateTournamentEntry, readPrivateTournamentMonth } from "@shared/privateTournamentValidation";
 import { assertPublishedTournamentMetadata } from "./publishedTournamentMetadata";
+
+/** 公開データが明示的に存在しない場合だけ、初回利用として扱います。 */
+export type InitialPublishedWorkspaceResult =
+  | { state: "empty" }
+  | {
+    state: "ready";
+    data: Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">;
+  };
 
 function fetchJson(path: string): Promise<unknown> {
   return fetchRequiredPublishedJson(import.meta.env.VITE_DATA_SITE_BASE_URL, path, "公開済みデータ");

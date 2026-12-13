@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { InitialPublishedWorkspaceResult } from "@workspace/types/workspaceType";
+import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 import { loadTerminalRestoreSnapshot } from "../loadTerminalRestoreSnapshot";
 
 const published = {

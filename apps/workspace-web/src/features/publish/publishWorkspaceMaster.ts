@@ -3,7 +3,7 @@ import { loadPublishedPartsData } from "@workspace/features/parts/partsStore";
 import { draftTargetKey, parseMasterDraft } from "@workspace/features/workspace-drafts/draftModel";
 import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft, saveMasterDraft, transitionPublicationLock } from "@workspace/features/workspace-drafts/firestoreDrafts";
 import type { ActiveWorkspaceDraft, DraftCleanupInput } from "@workspace/features/workspace-drafts/types";
-import type { InitialPublishedWorkspaceResult } from "@workspace/types/workspaceType";
+import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 import { buildMasterPublicationRequest, resolveMasterPublicationRevision } from "./masterPublication";
 import {
   loadStaticPublicationStatus, publishStaticMaster, reconcileStaticPublication, reserveStaticDraft,

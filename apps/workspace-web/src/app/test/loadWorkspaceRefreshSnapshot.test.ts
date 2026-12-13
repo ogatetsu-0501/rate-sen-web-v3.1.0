@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RatingStateDocument } from "@shared/types";
-import type { InitialPublishedWorkspaceResult, WorkspaceData } from "@workspace/types/workspaceType";
+import type { WorkspaceData } from "@workspace/types/workspaceType";
+import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 import { loadInitialPublishedWorkspaceData, loadPublishedRatingState } from "@workspace/lib/publishedWorkspace";
 import { loadWorkspaceRefreshSnapshot } from "../loadWorkspaceRefreshSnapshot";
 

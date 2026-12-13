@@ -4,7 +4,7 @@ import { loadPublishedPartsData } from "@workspace/features/parts/partsStore";
 import { parseTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
 import { draftTargetKey } from "@workspace/features/workspace-drafts/draftModel";
 import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
-import type { InitialPublishedWorkspaceResult } from "@workspace/types/workspaceType";
+import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 import { resolveMasterPublicationRevision } from "./masterPublication";
 import { calculateScopedTournament } from "./scopedTournamentCalculation";
 import { staticTournamentProposal } from "./staticTournamentProposal";

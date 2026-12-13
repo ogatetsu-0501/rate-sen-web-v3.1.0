@@ -1,5 +1,6 @@
 import type { PartsData, PlayerRecord, PrivateDataKeyDocument, RatingReplayHistory } from "@shared/types";
-import type { InitialPublishedWorkspaceResult, WorkspaceData } from "@workspace/types/workspaceType";
+import type { WorkspaceData } from "@workspace/types/workspaceType";
+import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 
 type PublishedWorkspace = Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">;
 

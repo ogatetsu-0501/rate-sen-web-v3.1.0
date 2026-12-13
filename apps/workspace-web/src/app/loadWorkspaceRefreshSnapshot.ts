@@ -1,6 +1,7 @@
 import type { PlayerRecord, RatingStateDocument } from "@shared/types";
 import { mergeCommittedAuthFields } from "@workspace/features/players/playerWorkspaceSync";
-import type { InitialPublishedWorkspaceResult, WorkspaceData, WorkspaceLoadState } from "@workspace/types/workspaceType";
+import type { WorkspaceData, WorkspaceLoadState } from "@workspace/types/workspaceType";
+import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 import { EMPTY_DATA } from "./workspaceModel";
 
 interface WorkspaceRefreshInputs {
