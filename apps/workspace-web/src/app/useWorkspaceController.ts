@@ -62,8 +62,8 @@ import { draftTargetKey } from "@workspace/features/workspace-drafts/draftModel"
 import type { ActiveWorkspaceDraft, MasterDraftCollection, PublishedDraftBase, DraftCollection } from "@workspace/features/workspace-drafts/types";
 import type {
   WorkspaceData,
-  WorkspaceEditingConnection,
 } from "@workspace/types/workspaceType";
+import type { WorkspaceEditingConnection } from "@workspace/lib/workspaceConnection";
 
 import {
   EMPTY_DATA,

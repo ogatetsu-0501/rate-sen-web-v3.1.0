@@ -1,4 +1,14 @@
-import type { WorkspaceConnection } from "@workspace/types/workspaceType";
+/** 旧Hosting、移行中の閲覧専用、現行Static Assetsを明示的に区別します。 */
+export type WorkspaceConnection = WorkspaceEditingConnection | {
+  mode: "static-read-only";
+  apiBaseUrl: string;
+};
+
+/** 閲覧専用は編集画面の引数に渡しません。 */
+export interface WorkspaceEditingConnection {
+  mode: "legacy-hosting" | "static-active";
+  apiBaseUrl: string;
+}
 
 /** 管理画面の接続モードを統一します。誤設定で旧Hostingの編集へ戻さないようにします。 */
 export function readWorkspaceConnection(): WorkspaceConnection {
