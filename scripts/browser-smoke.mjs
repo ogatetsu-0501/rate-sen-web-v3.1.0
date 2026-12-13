@@ -65,6 +65,7 @@ const rankingOutageFixtures = {
     "public-data": {
       "tournament-name": rankingDetailIndex["tournament-name"], "held-on": rankingDetailIndex["held-on"],
       "participant-ids": ["fixture-player"], matches: [],
+      "preliminary-league-count": 1, "confirmed-preliminary-rankings": {},
       ratings: [{ "player-id": "fixture-player", rating: 1500, "rating-change": 20 }],
     },
     "private-data": { "key-id": "fixture", iv: "", ciphertext: "" },
@@ -650,6 +651,34 @@ async function verifyRankingDetailRecovery({ evaluate, send }, jsonRequests) {
   assert.deepEqual((await readRanking()).cells, ["1", syntheticPlayer, "1500", "↑ +20"],
     "Refreshing the rating change must preserve the rank and exact rating.");
   assert.equal(jsonRequests.get(rankingDetailPath), 2, "The next refresh must make one detail request.");
+
+  // The history card must reuse the same recovered detail, even after the view has remounted.
+  const afterRecovery = new Map(jsonRequests);
+  const timeOrigin = await evaluate("performance.timeOrigin");
+  const openHistoryDetail = async () => {
+    await evaluate('location.hash = "#tournament-history"');
+    assert.ok(await until(() => evaluate('!!document.querySelector(".tournament-card summary") && location.hash === "#tournament-history"'), 5000),
+      "Tournament history must render the fixture card.");
+    assert.ok(await evaluate(`(() => {
+      const summary = document.querySelector(".tournament-card summary");
+      if (!summary || summary.parentElement.open) return false;
+      summary.click();
+      return true;
+    })()`), "The history card must open from its summary.");
+    assert.ok(await until(() => evaluate(`(() => {
+      const cells = document.querySelector(".rating-change-details[open] .rating-change-table tbody tr")?.cells;
+      return cells?.[0].textContent.trim() === ${JSON.stringify(syntheticPlayer)}
+        && cells?.[1].textContent.trim() === "1500" && cells?.[2].textContent.trim() === "+20";
+    })()`), 5000), "The history must show the recovered detail, not just the tournament list.");
+    await waitForBrowserPaint(evaluate);
+    assert.deepEqual(jsonRequests, afterRecovery, "Opening history must not re-fetch the recovered ranking detail.");
+  };
+
+  await openHistoryDetail();
+  await evaluate('location.hash = "#ranking"');
+  assert.ok(await until(() => rankingHasPlayer(evaluate, syntheticPlayer), 5000), "The ranking must reappear.");
+  await openHistoryDetail();
+  assert.equal(await evaluate("performance.timeOrigin"), timeOrigin, "The view switch must not reload the document.");
 }
 
 async function verifyWorkspaceFormLabelLayouts({ evaluate }) {
@@ -1152,7 +1181,7 @@ try {
       await verifyWorkspaceBeyCardStyles(browser);
     },
   });
-  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, editor checkbox layouts, labeled login fields, Tab order, mobile refresh and outage recovery, league guide scroll and responsive boundary, team builder keyboard controls, and mobile statistics retry/rendering/navigation, ranking detail failure recovery, and news browser history without extra public data requests.");
+  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, editor checkbox layouts, labeled login fields, Tab order, mobile refresh and outage recovery, league guide scroll and responsive boundary, team builder keyboard controls, and mobile statistics retry/rendering/navigation, ranking detail failure recovery and reuse in tournament history, and news browser history without extra public data requests.");
 } finally {
   await Promise.all(sites.map(server => new Promise(resolveClose => server.close(resolveClose))));
 }
