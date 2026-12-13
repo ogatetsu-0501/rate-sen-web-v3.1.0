@@ -1,3 +1,4 @@
+import { PublicLoadingPanel } from "@public/components/PublicLoadingPanel";
 import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
 import { useMemo, useState } from "react";
 import type { User } from "firebase/auth";
@@ -282,7 +283,7 @@ export function AuthenticatedStatisticsDashboard({
           <div><small>LOGIN / PERSONAL</small><h2 id="statistics-user-title">あなたの分析</h2></div>
         </div>
         {isLoading
-          ? <div className="data-panel loading-state" role="status">ログインユーザー向け統計を復号しています…</div>
+          ? <PublicLoadingPanel message="ログインユーザー向け統計を復号しています…" />
           : <p className="form-error" role="alert">{loadError}</p>}
       </section>
     );

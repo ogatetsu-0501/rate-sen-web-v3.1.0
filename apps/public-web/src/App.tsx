@@ -18,6 +18,7 @@ import type { StatisticsViewerContext } from "./features/statistics/types";
 import { TournamentHistoryView } from "./features/tournament-history/TournamentHistoryView";
 import { observePublicUser } from "./lib/firebase";
 import { usePublicPageData } from "./app/usePublicPageData";
+import { PublicLoadingPanel } from "./components/PublicLoadingPanel";
 
 const PersonalResultsView = lazy(async () => {
   const module = await import("./features/personal-results/PersonalResultsView");
@@ -163,7 +164,7 @@ export default function App() {
               </button>
             </div>
           )}
-          {(!isStatisticsUnavailable || hasPreviousStatistics) && <Suspense fallback={<div className="data-panel loading-state" role="status">統計を準備しています…</div>}>
+          {(!isStatisticsUnavailable || hasPreviousStatistics) && <Suspense fallback={<PublicLoadingPanel message="統計を準備しています…" />}>
             <StatisticsView
               statistics={publicData.statistics}
               viewer={statisticsViewer}
@@ -174,7 +175,7 @@ export default function App() {
     }
     if (currentPage === "battle-analysis") {
       return (
-        <Suspense fallback={<div className="data-panel loading-state" role="status">対戦分析を準備しています…</div>}>
+        <Suspense fallback={<PublicLoadingPanel message="対戦分析を準備しています…" />}>
           <BattleAnalysisView
             key={authUser?.uid ?? "guest"}
             user={authUser}
@@ -186,14 +187,14 @@ export default function App() {
     }
     if (currentPage === "tools") {
       return (
-        <Suspense fallback={<div className="data-panel loading-state" role="status">ツールを準備しています…</div>}>
+        <Suspense fallback={<PublicLoadingPanel message="ツールを準備しています…" />}>
           <ToolsView publicData={publicData} />
         </Suspense>
       );
     }
     if (currentPage === "personal-results") {
       return (
-        <Suspense fallback={<div className="data-panel loading-state" role="status">マイページを準備しています…</div>}>
+        <Suspense fallback={<PublicLoadingPanel message="マイページを準備しています…" />}>
           <PersonalResultsView firebaseError={firebaseError} publicData={publicData} user={authUser} />
         </Suspense>
       );
@@ -219,7 +220,7 @@ export default function App() {
       <>
         {usesPublishedData && !!dataError && <p className="global-error" role="alert">{dataError}</p>}
         {usesPublishedData && isLoadingData
-          ? <div className="data-panel loading-state" role="status">公開データを読み込んでいます…</div>
+          ? <PublicLoadingPanel message="公開データを読み込んでいます…" />
           : renderCurrentPage()}
       </>
     );
