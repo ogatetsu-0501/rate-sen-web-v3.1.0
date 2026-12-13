@@ -92,7 +92,6 @@ export function TournamentsView({
     participantCount,
     hasPreliminary,
     hasValidMatchCounts,
-    assignedPlayerIds,
     createBlankLeagueSheets,
     printBlankLeagueSheets,
     resetCreateDraft,
@@ -131,7 +130,6 @@ export function TournamentsView({
     editPlacements,
     editBundle,
     editParticipantSelectionLimit,
-    editAssignedPlayerIds,
     selectEditTournament,
   } = editDraft;
 
@@ -251,7 +249,7 @@ export function TournamentsView({
       editTournamentFormat, editTournamentSeedPlayerIds, editLeagueCount, editMatchCount,
       editMatchCountsByLeagueSize, editGroupAssignments, editFinalsMode, editFinalsCounts,
       editFinalsThirdPlaceMatch, editCollectBeyData, editGrantsNextPlacementRatingProtection,
-      editPlacements, editAssignedPlayerIds, ratingStates,
+      editPlacements, ratingStates,
       previousTournaments: tournaments.map((bundle) => bundle.tournament),
     });
     if ("error" in prepared) {
@@ -280,7 +278,7 @@ export function TournamentsView({
     setError("");
     const timestamp = currentTimestamp();
     const tournament = buildTournamentCreationRecord({
-      name, heldOn, participantIds, assignedPlayerIds, groupAssignments, tournamentFormat,
+      name, heldOn, participantIds, groupAssignments, tournamentFormat,
       leagueCount, matchCount, matchCountsByLeagueSize, finalsMode, finalsCounts, finalsThirdPlaceMatch,
       collectBeyData, grantsNextPlacementRatingProtection, ratingStates,
       previousTournaments: tournaments.map((bundle) => bundle.tournament),

@@ -4,7 +4,7 @@ import { createPreliminaryMatches } from "../tournamentEditingModel";
 
 const input: Parameters<typeof buildTournamentCreationRecord>[0] = {
   name: " テスト大会 ", heldOn: "2026-12-08", participantIds: ["01", "02"],
-  assignedPlayerIds: ["02", "01"], groupAssignments: { A: ["02", "01"] },
+  groupAssignments: { A: ["02", "01"] },
   tournamentFormat: "league-and-tournament", leagueCount: 1, matchCount: 1,
   matchCountsByLeagueSize: {}, finalsMode: "balanced", finalsCounts: {},
   finalsThirdPlaceMatch: true, collectBeyData: false, grantsNextPlacementRatingProtection: true,
@@ -34,4 +34,11 @@ describe("大会作成データ", () => {
     expect(new Set(tournament["tournament-seed-player-ids"])).toEqual(new Set(input.participantIds));
     expect(createPreliminaryMatches(tournament, input.timestamp)).toEqual([]);
   });
+});
+
+it.each([["01", ""], ["01", "01"], ["01", "別の選手"]])("作成時に不完全な枠 %j は参加者だけで自動配置し直す", (...slots) => {
+  const tournament = buildTournamentCreationRecord({ ...input, groupAssignments: { A: slots } });
+  const ordered = tournament["preliminary-groups"].A ?? [];
+  expect(ordered).toHaveLength(input.participantIds.length);
+  expect(new Set(ordered)).toEqual(new Set(input.participantIds));
 });

@@ -15,10 +15,10 @@ describe("大会の新規作成・修正で共通の参加枠", () => {
 
   it("順番を問わず全員を一度ずつ配置し、未配置・重複・対象外を区別する", () => {
     const ids = ["p1", "p2", "p3"];
-    expect(hasCompleteTournamentAssignments(ids, ["p3", "p1", "p2"])).toBe(true);
-    expect(hasCompleteTournamentAssignments(ids, ["p1", "p2"])).toBe(false);
-    expect(hasCompleteTournamentAssignments(ids, ["p1", "p2", "p2"])).toBe(false);
-    expect(hasCompleteTournamentAssignments(ids, ["p1", "p2", "other"])).toBe(false);
+    expect(hasCompleteTournamentAssignments(ids, { B: ["p1", "p2"], A: ["p3"] })).toBe(true);
+    expect(hasCompleteTournamentAssignments(ids, { A: ["p1", "p2", ""] })).toBe(false);
+    expect(hasCompleteTournamentAssignments(ids, { A: ["p1", "p2"], C: ["p2"] })).toBe(false);
+    expect(hasCompleteTournamentAssignments(ids, { A: ["p1", "p2", "other"] })).toBe(false);
   });
 
   it("所属枠だけを置き換え、空欄を参加済みとして扱わない", () => {

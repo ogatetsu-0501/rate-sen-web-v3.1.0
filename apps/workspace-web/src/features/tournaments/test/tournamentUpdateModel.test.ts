@@ -22,7 +22,7 @@ const draft: Parameters<typeof prepareTournamentUpdate>[0] = {
   editMatchCount: 0, editMatchCountsByLeagueSize: {}, editGroupAssignments: {},
   editFinalsMode: "standard", editFinalsCounts: {}, editFinalsThirdPlaceMatch: true,
   editCollectBeyData: true, editGrantsNextPlacementRatingProtection: false,
-  editPlacements: [], editAssignedPlayerIds: [], ratingStates: {}, previousTournaments: [],
+  editPlacements: [], ratingStates: {}, previousTournaments: [],
 };
 
 describe("大会編集の保存入力", () => {
@@ -47,4 +47,20 @@ describe("大会編集の保存入力", () => {
     expect(submission.structureChanged).toBe(true);
     expect(submission.update["finals-third-place-match"]).toBe(false);
   });
+});
+
+it.each([["01", ""], ["01", "01"], ["01", "別の選手"]])("修正時に不完全な枠 %j は勝手に作り直さず案内する", (...slots) => {
+  expect(prepareTournamentUpdate({
+    ...draft, editTournamentFormat: "league-and-tournament", editMatchCount: 1,
+    editGroupAssignments: { A: slots },
+  })).toEqual({ error: "参加者をA/B/C…の全ての枠へ1人ずつ配置してください。" });
+});
+
+it("修正時に実際の枠へ全員が入っていれば、保存入力で配置順を維持する", () => {
+  const prepared = prepareTournamentUpdate({
+    ...draft, editTournamentFormat: "league-and-tournament", editMatchCount: 1,
+    editGroupAssignments: { A: ["02", "01"] },
+  });
+  if ("error" in prepared) throw Error(prepared.error);
+  expect(prepared.nextTournament["preliminary-groups"]).toEqual({ A: ["02", "01"] });
 });

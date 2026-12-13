@@ -9,7 +9,6 @@ import { createEmptyGroupAssignments } from "./blankTournamentTemplate";
 import { useBlankLeagueSheets } from "./useBlankLeagueSheets";
 import { defaultMatchCountsByLeagueSize, matchCountForSize, uniqueLeagueSizes } from "./tournamentFormModel";
 import {
-  assignedTournamentPlayers,
   drawTournamentGroups,
   nextTournamentParticipants,
   setTournamentGroupSlot,
@@ -70,7 +69,6 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
       matchCountsByLeagueSize, finalsMode, setError,
     });
 
-  const assignedPlayerIds = useMemo(() => assignedTournamentPlayers(groupAssignments), [groupAssignments]);
   const updateCreateFormat = useCallback((nextParticipantCount: number, requestedFormat: TournamentFormat) => {
     setBlankLeagueTemplates([]);
     if (requestedFormat === "tournament-only") {
@@ -206,7 +204,6 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
     availableLeagueCounts,
     leagueSizes,
     hasValidMatchCounts,
-    assignedPlayerIds,
     changeTournamentFormat,
     toggleParticipant,
     assignPlayerToGroupSlot,

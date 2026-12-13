@@ -29,7 +29,6 @@ interface TournamentUpdateDraft {
   editCollectBeyData: boolean;
   editGrantsNextPlacementRatingProtection: boolean;
   editPlacements: string[];
-  editAssignedPlayerIds: string[];
   ratingStates: Record<string, RatingState>;
   previousTournaments: TournamentRecord[];
 }
@@ -47,7 +46,7 @@ export function prepareTournamentUpdate({
   editTournamentFormat, editTournamentSeedPlayerIds, editLeagueCount, editMatchCount,
   editMatchCountsByLeagueSize, editGroupAssignments, editFinalsMode, editFinalsCounts,
   editFinalsThirdPlaceMatch, editCollectBeyData, editGrantsNextPlacementRatingProtection,
-  editPlacements, editAssignedPlayerIds, ratingStates, previousTournaments,
+  editPlacements, ratingStates, previousTournaments,
 }: TournamentUpdateDraft): PreparedTournamentUpdate | { error: string } {
   const editHasPreliminary = editTournamentFormat !== "tournament-only";
   const editHasFinalTournament = editTournamentFormat !== "league-only";
@@ -63,7 +62,7 @@ export function prepareTournamentUpdate({
     return { error: "ベスト4は大会参加者から選択してください。" };
   }
 
-  const hasIncompleteEditAssignments = editHasPreliminary && !hasCompleteTournamentAssignments(editParticipantIds, editAssignedPlayerIds);
+  const hasIncompleteEditAssignments = editHasPreliminary && !hasCompleteTournamentAssignments(editParticipantIds, editGroupAssignments);
   if (hasIncompleteEditAssignments) {
     return { error: "参加者をA/B/C…の全ての枠へ1人ずつ配置してください。" };
   }

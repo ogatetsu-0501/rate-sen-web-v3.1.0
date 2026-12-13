@@ -11,7 +11,6 @@ interface TournamentCreationInput {
   name: string;
   heldOn: string;
   participantIds: string[];
-  assignedPlayerIds: string[];
   groupAssignments: TournamentRecord["preliminary-groups"];
   tournamentFormat: TournamentFormat;
   leagueCount: PreliminaryLeagueCount;
@@ -29,7 +28,7 @@ interface TournamentCreationInput {
 
 /** 作成フォームの入力を、公開・保存に使う大会レコードへ変換します。 */
 export function buildTournamentCreationRecord({
-  name, heldOn, participantIds, assignedPlayerIds, groupAssignments, tournamentFormat,
+  name, heldOn, participantIds, groupAssignments, tournamentFormat,
   leagueCount, matchCount, matchCountsByLeagueSize, finalsMode, finalsCounts, finalsThirdPlaceMatch,
   collectBeyData, grantsNextPlacementRatingProtection, ratingStates, previousTournaments, timestamp,
 }: TournamentCreationInput): TournamentRecord {
@@ -43,7 +42,7 @@ export function buildTournamentCreationRecord({
       leagueCount, nextFinalsMode, participantCount, finalsCounts,
     )
     : undefined;
-  const hasIncompleteAssignments = hasPreliminary && !hasCompleteTournamentAssignments(participantIds, assignedPlayerIds);
+  const hasIncompleteAssignments = hasPreliminary && !hasCompleteTournamentAssignments(participantIds, groupAssignments);
   const assignmentRatingStates = preliminaryAssignmentRatingStates(
     participantIds,
     ratingStates,

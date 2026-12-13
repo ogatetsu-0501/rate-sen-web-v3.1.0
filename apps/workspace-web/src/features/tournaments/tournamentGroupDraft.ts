@@ -18,7 +18,8 @@ export function assignedTournamentPlayers(groups: GroupAssignments): string[] {
 }
 
 /** 空欄・重複・参加者以外の配置を、作成時と修正時で同じ基準で判定します。 */
-export function hasCompleteTournamentAssignments(participants: string[], assigned: string[]): boolean {
+export function hasCompleteTournamentAssignments(participants: string[], groups: GroupAssignments): boolean {
+  const assigned = assignedTournamentPlayers(groups);
   const uniqueAssigned = new Set(assigned);
   return assigned.length === participants.length
     && uniqueAssigned.size === participants.length
