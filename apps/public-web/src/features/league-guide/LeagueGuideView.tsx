@@ -45,7 +45,6 @@ const CANVAS_HEIGHT = 1000;
 const ENTRY_WIDTH = 315;
 const ENTRY_HEIGHT = 50;
 const SCORE_SIZE = 50;
-const THIRD_NAME_WIDTH = 271;
 
 function formatRows(): FormatRow[] {
   const rows: FormatRow[] = [];
@@ -326,13 +325,11 @@ function BracketSample({ kind }: { kind: BracketKind }) {
 
         <h4 className="league-guide-bracket__third-title">3位決定戦</h4>
         <span
-          className="league-guide-bracket__third-name"
-          style={absoluteStyle(340, 910, THIRD_NAME_WIDTH, ENTRY_HEIGHT)}
+          className="league-guide-bracket__third-name league-guide-bracket__third-name--left"
           aria-label="3位決定戦左記入欄"
         />
         <span
-          className="league-guide-bracket__third-name"
-          style={absoluteStyle(803, 910, THIRD_NAME_WIDTH, ENTRY_HEIGHT)}
+          className="league-guide-bracket__third-name league-guide-bracket__third-name--right"
           aria-label="3位決定戦右記入欄"
         />
       </div>

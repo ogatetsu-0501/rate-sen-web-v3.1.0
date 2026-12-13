@@ -435,10 +435,17 @@
 
 .league-guide-bracket__third-name {
   position: absolute;
+  /* Sample viewBox: 1414 × 1000. */
+  top: 91%;
+  width: calc(100% * 271 / 1414);
+  height: 5%;
   z-index: 3;
   border: max(1px, 0.09cqw) solid #20242b;
   background: #fff;
 }
+
+.league-guide-bracket__third-name--left { left: calc(100% * 340 / 1414); }
+.league-guide-bracket__third-name--right { left: calc(100% * 803 / 1414); }
 
 .league-guide-bracket-note {
   width: min(100%, 1414px);
