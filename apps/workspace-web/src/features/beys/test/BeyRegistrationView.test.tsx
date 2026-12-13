@@ -238,3 +238,20 @@ describe("BeyRegistrationView", () => {
     expectFreshEditor();
   });
 });
+
+it("ベイの保存失敗に理由がなくても案内を出し、同じ選手の構成を保存し直せる", async () => {
+  const onSaveTournament = vi.fn(async () => {}).mockRejectedValueOnce(new Error());
+  renderView(onSaveTournament);
+  expect(await screen.findByRole("heading", { name: "アルファ" })).toBeInTheDocument();
+  const save = screen.getByRole("button", { name: "この人の3ベイを保存" });
+  fireEvent.click(save);
+  expect(await screen.findByRole("alert")).toHaveTextContent("ベイを保存できませんでした。");
+  expect(screen.getByRole("heading", { name: "アルファ" })).toBeInTheDocument();
+  expect(save).toBeEnabled();
+
+  fireEvent.click(save);
+  expect(await screen.findByRole("heading", { name: "ベータ" })).toBeInTheDocument();
+  expect(onSaveTournament).toHaveBeenCalledTimes(2);
+  expect(onSaveTournament.mock.calls[1]).toEqual(onSaveTournament.mock.calls[0]);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});

@@ -1,3 +1,4 @@
+import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TOURNAMENT_BEY_COUNT } from "@shared/constants";
@@ -200,7 +201,7 @@ export function BeyRegistrationView({
         setSelectedPlayerId(nextPlayerId);
       }
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "ベイを保存できませんでした。");
+      setError(formErrorMessage(caughtError, "ベイを保存できませんでした。"));
     }
   }
 

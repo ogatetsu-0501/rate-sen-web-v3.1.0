@@ -1,3 +1,4 @@
+import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { memo, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import type { PartCategory, PartEntry, PartsData } from "@shared/types";
@@ -109,7 +110,7 @@ export function PartsView({
       setNewTypeId("");
       setPartName("");
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "パーツを追加できませんでした。");
+      setError(formErrorMessage(caughtError, "パーツを追加できませんでした。"));
     }
   }
 
@@ -180,7 +181,7 @@ export function PartsView({
         parts: normalizedParts,
       }, shouldPublish);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "パーツ情報を保存できませんでした。");
+      setError(formErrorMessage(caught, "パーツ情報を保存できませんでした。"));
     }
   }
 

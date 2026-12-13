@@ -123,3 +123,22 @@ describe("パーツ情報の保存・公開", () => {
     },
   );
 });
+
+it("パーツの一時保存に理由なく失敗しても、入力した名前で保存し直せる", async () => {
+  const onSaveDraft = vi.fn(async (_input: PartsData, _publish?: boolean) => {})
+    .mockRejectedValueOnce(new Error(" "));
+  render(<PartsView integrated partsData={partsData} isDirty={false} isBusy={false}
+    usedPartIds={new Set()} onSaveDraft={onSaveDraft} />);
+  fireEvent.change(screen.getByDisplayValue("旧名称"), { target: { value: "合成パーツの新名称" } });
+  const button = screen.getByRole("button", { name: "一時保存" });
+  fireEvent.click(button);
+  expect(await screen.findByRole("alert")).toHaveTextContent("パーツ情報を保存できませんでした。");
+  expect(screen.getByDisplayValue("合成パーツの新名称")).toBeInTheDocument();
+  expect(button).toBeEnabled();
+
+  await act(async () => fireEvent.click(button));
+  expect(onSaveDraft).toHaveBeenCalledTimes(2);
+  expect(onSaveDraft).toHaveBeenLastCalledWith(
+    expect.objectContaining({ parts: [expect.objectContaining({ name: "合成パーツの新名称" })] }), false);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
