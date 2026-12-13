@@ -306,3 +306,34 @@ describe("BattleAnalysisView", () => {
   });
 
 });
+
+it("公開分析の先取ポイント変更と3ベイ検索で候補ごとのパーツ再索引を繰り返さない", async () => {
+  const catalog: PartsData["parts"] = [
+    ...parts.parts,
+    ...Array.from({ length: 300 - parts.parts.length }, (_, index) => ({
+      "part-id": `Bl-synthetic-${index}`, "type-id": "Bl", "part-name-id": `synthetic-${index}`,
+      name: `合成候補${index}`, enabled: true,
+    })),
+  ];
+  const read = vi.spyOn(catalog, "map");
+  const user = { uid: "fixture-battle-index" } as User;
+  vi.mocked(loadBattleAnalysisBatches).mockResolvedValue([]);
+  await act(async () => {
+    render(<BattleAnalysisView user={user} parts={{ ...parts, parts: catalog }} onOpenLogin={vi.fn()} />);
+  });
+  fireEvent.click(screen.getByRole("button", { name: /オプション：3ベイの出し順・勝率分析/ }));
+  const target = screen.getByRole("spinbutton", { name: "先取ポイント" });
+  const firstBeySearch = screen.getAllByLabelText("ベイ1のパーツ名")[0];
+  expect(read).toHaveBeenCalled();
+  read.mockClear();
+
+  for (const value of ["2", "3", "4"]) fireEvent.change(target, { target: { value } });
+  expect(target).toHaveValue(4);
+  // 勝率の再計算は残す。候補ごとの全件走査は繰り返さない。
+  expect(read.mock.calls.length).toBeLessThan(100);
+  read.mockClear();
+  fireEvent.change(firstBeySearch, { target: { value: "合成候補" } });
+  expect(firstBeySearch).toHaveValue("合成候補");
+  expect(read).not.toHaveBeenCalled();
+  read.mockRestore();
+});

@@ -1,6 +1,6 @@
 import { PublicFormError } from "@public/components/PublicFormError";
 import { useMemo, useState } from "react";
-import { canAddPartToBey, isCompleteBeyAssembly } from "@core/beyAssembly";
+import { createBeyAssemblyChecker } from "@core/beyAssembly";
 import { canDuplicatePartAcrossBeys } from "@core/parts";
 import type { BeyDefinition } from "@shared/types";
 import type { ThreeBeyDecks, ThreeBeyOrderViewProps } from "./types";
@@ -32,14 +32,11 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
   const [error, setError] = useState("");
   const [opponentTopCountInput, setOpponentTopCountInput] = useState("1");
 
-  const partById = useMemo(
-    () => new Map(parts.parts.map((part) => [part["part-id"], part])),
-    [parts.parts],
-  );
+  const assembly = useMemo(() => createBeyAssemblyChecker(parts.parts), [parts.parts]);
   const isDeckComplete = PLAYER_SIDES.every((side) => {
     const beys = decks[side];
     return beys.length === 3 && beys.every((bey) => {
-      return isCompleteBeyAssembly(bey, parts.parts);
+      return assembly.isComplete(bey);
     });
   });
 
@@ -51,8 +48,8 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
 
 
   function candidateAvailable(side: PlayerSide, index: number, partId: string): boolean {
-    const candidate = partById.get(partId);
-    if (!candidate || !canAddPartToBey(decks[side][index], candidate, parts.parts)) {
+    const candidate = assembly.partById(partId);
+    if (!candidate || !assembly.canAdd(decks[side][index], candidate)) {
       return false;
     }
     const isUsedByOtherBey = decks[side].some((bey, beyIndex) => {
@@ -98,7 +95,7 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
   }
 
   function beyText(bey: BeyDefinition): string {
-    return bey.parts.map((id) => partById.get(id)?.name ?? id).join(" / ");
+    return bey.parts.map((id) => assembly.partById(id)?.name ?? id).join(" / ");
   }
 
   const opponentTopCount = Number(opponentTopCountInput);
@@ -135,7 +132,7 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
                         type="button"
                         title="押すとパーツを外します"
                         onClick={() => removePart(side, index, partId)}
-                      >{partById.get(partId)?.name ?? partId} ×</button>
+                      >{assembly.partById(partId)?.name ?? partId} ×</button>
                     ))}
                     {!bey.parts.length && <small>未登録</small>}
                   </div>
@@ -160,7 +157,7 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
                       onClick={() => addPart(side, index)}
                     >追加</button>
                   </div>
-                  <small>{isCompleteBeyAssembly(bey, parts.parts) ? "構成完成" : "構成未完成"}</small>
+                  <small>{assembly.isComplete(bey) ? "構成完成" : "構成未完成"}</small>
                 </article>
               );
             })}

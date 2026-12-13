@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { canAddPartToBey } from "@core/beyAssembly";
+import { createBeyAssemblyChecker } from "@core/beyAssembly";
 import type { BattleAnalysisDraft, BattleAnalysisViewProps, BattleSide, FinishType, BattleAnalysisBatch } from "./types";
 import {
   DEFAULT_TARGET_POINTS,
@@ -146,10 +146,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
       .sort((left, right) => left["sort-order"] - right["sort-order"]),
     [parts.categories],
   );
-  const names = useMemo(
-    () => new Map(parts.parts.map((part) => [part["part-id"], part.name])),
-    [parts.parts],
-  );
+  const assembly = useMemo(() => createBeyAssemblyChecker(parts.parts), [parts.parts]);
 
   const isLocked = !!draft.events.length;
   const isLeftValid = validateAnalysisBey(draft["left-bey"], parts);
@@ -206,7 +203,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     const normalizedSearch = partSearchBySide[side].trim();
     const candidates = parts.parts.filter((part) => {
       const isTypeMatched = selectedTypeId === ALL_PART_TYPES || part["type-id"] === selectedTypeId;
-      return part.enabled && isTypeMatched && canAddPartToBey(draft[field], part, parts.parts);
+      return part.enabled && isTypeMatched && assembly.canAdd(draft[field], part);
     });
     const part = candidates.find((candidate) => {
       return candidate["part-id"] === normalizedSearch || candidate.name === normalizedSearch;
@@ -217,7 +214,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     }
     const partId = part["part-id"];
     // 大会登録と共通のルールにより、異なるブレードセットや役割重複を拒否します。
-    const canAddPart = canAddPartToBey(draft[field], part, parts.parts);
+    const canAddPart = assembly.canAdd(draft[field], part);
     if (!canAddPart) {
       setError("このパーツは現在の構成と組み合わせられません。選択済みパーツを確認してください。");
       return;
@@ -348,7 +345,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
           const candidates = parts.parts.filter((part) => {
             const isTypeMatched = categoryBySide[side] === ALL_PART_TYPES
               || part["type-id"] === categoryBySide[side];
-            return part.enabled && isTypeMatched && canAddPartToBey(bey, part, parts.parts);
+            return part.enabled && isTypeMatched && assembly.canAdd(bey, part);
           });
           const dataListId = `analysis-parts-${side}`;
           return (
@@ -362,7 +359,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
                     disabled={isLocked}
                     onClick={() => removePart(side, partId)}
                     title="タップするとパーツを外します"
-                  >{names.get(partId) ?? partId} <span aria-hidden="true">×</span></button>
+                  >{assembly.partById(partId)?.name ?? partId} <span aria-hidden="true">×</span></button>
                 ))}
                 {!bey.parts.length && <small>パーツ未選択</small>}
               </div>
