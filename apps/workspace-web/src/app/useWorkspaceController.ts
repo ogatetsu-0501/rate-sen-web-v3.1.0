@@ -22,7 +22,6 @@ import { restoreTerminalWorkspace } from "./restoreTerminalWorkspace";
 import { createWorkspacePublicationReads } from "./workspacePublicationReads";
 import { collectWorkspaceUsage } from "./workspaceUsage";
 import { useWorkspaceDraftAutosave } from "@workspace/features/workspace-drafts/useWorkspaceDraftAutosave";
-import { summarizeTournamentDraft } from "@workspace/features/workspace-drafts/draftListPresentation";
 import { createWorkspaceMasterDraftStorage } from "@workspace/features/workspace-drafts/createWorkspaceMasterDraftStorage";
 import { applySelectedMasterDraftRestore } from "@workspace/features/workspace-drafts/applySelectedMasterDraftRestore";
 import { restoreSelectedMasterDraft } from "@workspace/features/workspace-drafts/restoreSelectedMasterDraft";
@@ -52,6 +51,7 @@ import {
 import { createLegacyHostingActions } from "@workspace/features/legacy-hosting/createLegacyHostingActions";
 import { useWorkspaceStatisticsDraft } from "@workspace/features/statistics/useWorkspaceStatisticsDraft";
 import { loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
+import { createWorkspaceTournamentDraftStorage } from "@workspace/features/tournament-drafts/createWorkspaceTournamentDraftStorage";
 import { restoreSelectedTournamentDraft } from "@workspace/features/tournament-drafts/restoreSelectedTournamentDraft";
 import { publishWorkspaceMaster } from "@workspace/features/publish/publishWorkspaceMaster";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
@@ -244,43 +244,15 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     }
   }
 
-  /** 選択中の大会だけをFirestoreへ一時保存します。未確定大会も対象です。 */
-  async function handleSaveTournamentDraft() {
-    const bundle = data.tournaments.find(item => item.tournament["tournament-id"] === selectedTournamentId);
-    if (!bundle) {
-      setError("一時保存する大会を選択してください。");
-      return;
-    }
-    await runBusy(async () => {
-      assertCanEditTournament(bundle.tournament);
-      const saved = await saveTournamentDraft({
-        uid: access.uid,
-        bundle,
-        baseRevision: data["cloudflare-preview-revision"] ?? 0,
-        baseTargetKey: await currentDraftTargetKey("tournament-drafts", selectedTournamentId, data["cloudflare-preview-revision"] ?? 0),
-        expectedToken: draftTokens[selectedTournamentId],
-      });
-      setDraftTokens(current => ({ ...current, [selectedTournamentId]: saved["draft-token"] }));
-      setActiveDraft({ "draft-kind": "tournament-drafts", "target-id": selectedTournamentId, document: saved });
-    }, "大会情報をFirestoreへ一時保存しました。公開は行っていません。");
-  }
-
-  /** 本人の下書き一覧を取得し、復元する大会を選択できるようにします。 */
-  async function handleLoadTournamentDrafts(): Promise<TournamentDraftSummary[]> {
-    return (await loadTournamentDrafts(access.uid)).map(summarizeTournamentDraft);
-  }
-
-  /** 選択した1大会だけを復元し、他の端末入力は変更しません。 */
-  async function handleRestoreTournamentDraft(summary: TournamentDraftSummary) {
-    await runBusy(async () => {
-      const restored = await restoreSelectedTournamentDraft({
-        uid: access.uid, summary, data, assertCanEditTournament, replaceTournamentBundle,
-      });
-      setData(restored);
-      setDraftTokens(current => ({ ...current, [summary.id]: summary.token }));
-      setSelectedTournamentId(summary.id);
-    }, "Firestoreに一時保存した大会情報を復元しました。");
-  }
+  const { handleSaveTournamentDraft, handleLoadTournamentDrafts, handleRestoreTournamentDraft } =
+    createWorkspaceTournamentDraftStorage({
+      uid: access.uid, data, selectedTournamentId, draftTokens, assertCanEditTournament,
+      currentDraftTargetKey: (id, revision) => currentDraftTargetKey("tournament-drafts", id, revision),
+      runBusy, loadTournamentDrafts: (...args) => loadTournamentDrafts(...args),
+      saveTournamentDraft: (...args) => saveTournamentDraft(...args),
+      restoreSelectedTournamentDraft: (...args) => restoreSelectedTournamentDraft(...args),
+      replaceTournamentBundle, setData, setDraftTokens, setActiveDraft, setSelectedTournamentId, setError,
+    });
 
   const { handleCreateTournament, handleUpdateTournamentManagers, handleUpdateTournament, handleSaveBeyTournament, handleDeleteTournament } =
     createWorkspaceTournamentActions({
