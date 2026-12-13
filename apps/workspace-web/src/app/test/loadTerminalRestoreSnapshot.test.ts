@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 import { loadTerminalRestoreSnapshot } from "../loadTerminalRestoreSnapshot";
+import { createConfirmedWorkspaceData } from "./fixtures/confirmedWorkspace";
 
-const published = {
-  tournaments: [], notices: [], "rating-state": null, "cloudflare-preview-revision": 7,
-};
 function sources() {
+  const published = createConfirmedWorkspaceData(7);
   return {
     ensurePrivateDataKeyDocument: vi.fn(async () => ({ "active-key-id": "", keys: {}, "updated-at": "" })),
     loadConfirmedWorkspace: vi.fn(async (): Promise<InitialPublishedWorkspaceResult> => ({ state: "ready", data: published })),

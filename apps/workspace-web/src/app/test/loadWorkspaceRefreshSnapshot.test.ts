@@ -4,6 +4,7 @@ import type { WorkspaceData } from "@workspace/types/workspaceType";
 import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 import { loadInitialPublishedWorkspaceData, loadPublishedRatingState } from "@workspace/lib/publishedWorkspace";
 import { loadWorkspaceRefreshSnapshot } from "../loadWorkspaceRefreshSnapshot";
+import { createConfirmedWorkspaceData } from "./fixtures/confirmedWorkspace";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -86,7 +87,7 @@ describe("管理画面の読み込み基準", () => {
 
   it("Cloudflareでは大会と同じ配信版で選手とレート履歴を読み込む", async () => {
     const source = loaders();
-    const published = { ...empty, "cloudflare-preview-revision": 7 };
+    const published = createConfirmedWorkspaceData(7);
     source.loadConfirmedWorkspace.mockResolvedValue({ state: "ready", data: published });
     let releaseHistory!: (value: undefined) => void;
     source.restorePreviewRatingHistory.mockReturnValue(new Promise(resolve => { releaseHistory = resolve; }));
