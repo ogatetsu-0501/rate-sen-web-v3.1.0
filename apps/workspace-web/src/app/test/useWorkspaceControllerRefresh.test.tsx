@@ -4,10 +4,11 @@ import type { PartsData, WorkspaceAccess } from "@shared/types";
 import type { ActiveWorkspaceDraft } from "@workspace/features/workspace-drafts/types";
 import type { TournamentDraftDocument } from "@workspace/features/tournament-drafts/types";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
+import { draftTargetKey } from "@workspace/features/workspace-drafts/draftModel";
 import { useWorkspaceController } from "../useWorkspaceController";
 import App from "../../App";
 import type { User } from "firebase/auth";
-import { loadWorkspaceAccess, observeWorkspaceUser, signInWorkspace, signOutWorkspace } from "@workspace/lib/firebase";
+import { ensurePrivateDataKeyDocument, loadWorkspaceAccess, observeWorkspaceUser, signInWorkspace, signOutWorkspace } from "@workspace/lib/firebase";
 
 const service = vi.hoisted(() => ({
   readSnapshot: vi.fn(),
@@ -17,9 +18,12 @@ const service = vi.hoisted(() => ({
   replaceParts: vi.fn(),
   readParts: vi.fn(),
   writeDraft: vi.fn(),
+  saveMasterDraft: vi.fn(),
+  readConfirmed: vi.fn(),
 }));
 
 vi.mock("@workspace/lib/firebase", () => ({
+  ensurePrivateDataKeyDocument: vi.fn(),
   observeWorkspaceUser: vi.fn(),
   loadWorkspaceAccess: vi.fn(),
   signInWorkspace: vi.fn(),
@@ -32,12 +36,18 @@ vi.mock("@workspace/lib/workspaceStore", () => ({ loadWorkspaceDraft: async () =
 vi.mock("@workspace/features/workspace-drafts/firestoreDrafts", () => ({
   loadActiveWorkspaceDraft: service.loadActiveDraft,
   writeWorkspaceDraft: service.writeDraft,
+  saveMasterDraft: service.saveMasterDraft,
 }));
 vi.mock("@workspace/features/workspace-drafts/recoverWorkspaceDraftOnLoad", () => ({
   recoverWorkspaceDraftOnLoad: async ({ initialServerDraft }: { initialServerDraft: unknown }) => initialServerDraft,
 }));
 vi.mock("../workspacePublicationReads", () => ({
-  createWorkspacePublicationReads: () => ({ assertConfirmedRevision: service.confirmRevision }),
+  createWorkspacePublicationReads: () => ({
+    assertConfirmedRevision: service.confirmRevision,
+    loadConfirmedWorkspace: service.readConfirmed,
+    restorePreviewRatingHistory: async () => undefined,
+    loadConfirmedPlayers: async () => [],
+  }),
 }));
 vi.mock("../loadWorkspaceRefreshSnapshot", () => ({ loadWorkspaceRefreshSnapshot: service.readSnapshot }));
 vi.mock("@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad", () => ({
@@ -246,6 +256,62 @@ describe("管理画面の再読み込み", () => {
     await act(async () => { pendingCheck.resolve(undefined); });
     expect(service.replaceParts).not.toHaveBeenCalled();
     expect(service.restoreDraft).not.toHaveBeenCalled();
+  });
+});
+
+describe("端末復元後の編集基準", () => {
+  it.each([true, false])("確定版との照合が成功した復元だけを次の一時保存の基準にする (%s)", async restoreSucceeds => {
+    const id = "fixture-terminal-restored-notice";
+    const notice = {
+      "notice-id": id, "published-on": "2026-12-01",
+      title: "公開時のお知らせ", url: "", "created-at": "2026-12-01", "updated-at": "2026-12-01",
+    };
+    const oldData = { ...data(7), notices: [notice] };
+    const restoredData = { ...data(8), notices: [{ ...notice, title: "復元したお知らせ", "updated-at": "2026-12-02" }] };
+    const oldParts = parts("fixture-old");
+    const restoredParts = parts("fixture-restored");
+    service.readSnapshot.mockResolvedValueOnce({ ...snapshot(7), loadedData: oldData });
+    service.readConfirmed.mockResolvedValueOnce({ state: "ready", data: restoredData });
+    service.readParts.mockResolvedValueOnce(oldParts).mockResolvedValueOnce(restoredParts);
+    if (!restoreSucceeds) service.confirmRevision.mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("復元中に公開版が変更されました。"));
+    service.saveMasterDraft.mockResolvedValueOnce({ "draft-token": "fixture-notice-token" });
+
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      const { result } = renderHook(() => useWorkspaceController(access));
+      await waitFor(() => expect(result.current.loadState).toBe("ready"));
+      expect(result.current.data.notices).toEqual(oldData.notices);
+      await act(async () => {
+        if (restoreSucceeds) await result.current.handleRestoreTerminalDataFromCloud();
+        else await expect(result.current.handleRestoreTerminalDataFromCloud()).rejects.toThrow("復元中に公開版が変更されました");
+      });
+
+      const expected = restoreSucceeds
+        ? { revision: 8, data: restoredData, parts: restoredParts }
+        : { revision: 7, data: oldData, parts: oldParts };
+      expect(service.confirmRevision.mock.calls).toEqual([[7], [8]]);
+      expect(ensurePrivateDataKeyDocument).not.toHaveBeenCalled();
+      expect(service.replaceParts.mock.calls).toEqual(restoreSucceeds ? [[oldParts], [restoredParts]] : [[oldParts]]);
+      expect(result.current.data["cloudflare-preview-revision"]).toBe(expected.revision);
+      expect(result.current.data.notices).toEqual(expected.data.notices);
+      expect(result.current.partsData).toBe(expected.parts);
+      expect(service.readSnapshot).toHaveBeenCalledTimes(1);
+      expect(service.saveMasterDraft).not.toHaveBeenCalled();
+
+      const baseTargetKey = await draftTargetKey({ kind: "notice-drafts", id, base: expected });
+      await act(async () => {
+        await result.current.handleSaveNotice({ "notice-id": id, "published-on": notice["published-on"], title: "編集したお知らせ", url: "" });
+      });
+      expect(service.saveMasterDraft).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        uid: access.uid, id, baseRevision: expected.revision, baseTargetKey, expectedToken: undefined,
+        value: { kind: "notice", notice: expect.objectContaining({ "notice-id": id, title: "編集したお知らせ" }) },
+      }));
+      expect(result.current.data.notices.at(0)?.title).toBe("編集したお知らせ");
+      expect(service.readSnapshot).toHaveBeenCalledTimes(1);
+    } finally {
+      confirm.mockRestore();
+    }
   });
 });
 

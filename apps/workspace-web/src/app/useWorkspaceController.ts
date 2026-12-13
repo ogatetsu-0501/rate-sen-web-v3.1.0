@@ -698,6 +698,14 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         loadConfirmedPlayers, loadPublishedPartsData, assertConfirmedRevision,
       });
       replacePartsDraftFromPublished(publishedParts);
+      // 照合済みの復元結果を、画面と次の一時保存の両方で同じ公開基準として使います。
+      if (isStaticWorkspace) {
+        publishedDraftBase.current = {
+          revision: restoredData["cloudflare-preview-revision"] ?? 0,
+          data: restoredData,
+          parts: publishedParts,
+        };
+      }
       setCommittedPlayers(restoredData.players);
       setPublishedRatingState(restoredData["rating-state"]);
       setPartsData(publishedParts);
