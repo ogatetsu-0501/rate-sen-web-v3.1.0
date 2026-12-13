@@ -52,6 +52,7 @@ label:is(.check-field, .participant-option, .tournament-setting-option) { displa
 .gate-card input,
 .editor-card input,
 .editor-card select,
+.editor-card textarea,
 .wide-select select {
   width: 100%;
   border: 1px solid #394150;

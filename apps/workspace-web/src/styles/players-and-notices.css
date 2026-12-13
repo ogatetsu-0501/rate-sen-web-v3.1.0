@@ -76,13 +76,7 @@
    -------------------------------------------------------------------------- */
 
 .editor-card textarea {
-  width: 100%;
   resize: vertical;
-  border: 1px solid #394150;
-  border-radius: 10px;
-  background: #0f1217;
-  color: #fff;
-  padding: 12px;
   font: inherit;
   line-height: 1.6;
 }
