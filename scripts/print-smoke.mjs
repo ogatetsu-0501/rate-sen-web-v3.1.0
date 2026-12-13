@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtemp, mkdir, readFile, writeFile, rm, copyFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
 const run = promisify(execFile);
 const [baseArg, artifactsArg] = process.argv.slice(2);
 assert.ok(baseArg && artifactsArg, "Usage: node scripts/print-smoke.mjs <baseline workspace dist> <artifact directory>");
-const roots = { baseline: resolve(baseArg), candidate: resolve("dist/workspace") };
+const candidateRoot = resolve(".");
+const baselineRoot = resolve(baseArg, "../..");
+const roots = { baseline: resolve(baseArg), candidate: join(candidateRoot, "dist/workspace") };
 const output = resolve(artifactsArg);
 const temp = await mkdtemp(join(tmpdir(), "beyrate-print-fixture-"));
 const scenarios = [
@@ -30,14 +31,34 @@ async function styleLinks(root) {
   }).join("");
 }
 
-async function buildFixtureMarkup() {
+async function buildFixtureMarkup(sourceRoot, variant) {
+  const require = createRequire(join(sourceRoot, "package.json"));
+  const { createElement } = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
   const vite = await createServer({
-    configFile: "vite.workspace.config.ts",
+    configFile: join(sourceRoot, "vite.workspace.config.ts"),
     server: { middlewareMode: true, hmr: false },
+    optimizeDeps: { noDiscovery: true, include: [] },
     appType: "custom",
   });
   try {
-    const { BlankLeagueTemplatePanel } = await vite.ssrLoadModule("/src/features/tournaments/BlankLeagueTemplatePanel.tsx");
+    let renderPanel;
+    if (variant === "baseline") {
+      // The pinned baseline renders its printable section inside TournamentsView,
+      // before BlankLeagueTemplatePanel was extracted. Keep those two wrappers
+      // and use the baseline's actual LeagueSheet, not today's markup with old CSS.
+      const { LeagueSheet } = await vite.ssrLoadModule("/src/features/export/LeagueSheet.tsx");
+      renderPanel = sheets => createElement("section", { className: "blank-league-template" },
+        createElement("div", { className: "league-sheets blank-league-template__sheets" },
+          sheets.map(({ groupName, playerIds, matches }) =>
+            createElement(LeagueSheet, { key: groupName, groupName, playerIds, matches }))));
+    } else {
+      const { BlankLeagueTemplatePanel } = await vite.ssrLoadModule("/src/features/tournaments/BlankLeagueTemplatePanel.tsx");
+      renderPanel = sheets => createElement(BlankLeagueTemplatePanel, {
+        blankLeagueTemplates: sheets, hasValidMatchCounts: true,
+        createBlankLeagueSheets() {}, printBlankLeagueSheets() {},
+      });
+    }
     const { buildBlankLeagueTemplates } = await vite.ssrLoadModule("/src/features/tournaments/blankTournamentTemplate.ts");
     return scenarios.map(scenario => {
       const sheets = buildBlankLeagueTemplates(
@@ -54,10 +75,12 @@ async function buildFixtureMarkup() {
         ].sort().join(":")));
         assert.equal(uniquePairs.size, scenario.pairs);
       }
-      const panel = renderToStaticMarkup(createElement(BlankLeagueTemplatePanel, {
-        blankLeagueTemplates: sheets, hasValidMatchCounts: true,
-        createBlankLeagueSheets() {}, printBlankLeagueSheets() {},
-      }));
+      const panel = renderToStaticMarkup(renderPanel(sheets));
+      assert.equal([...panel.matchAll(/data-disabled-diagonal="true"/g)].length, scenario.participants);
+      if (variant === "candidate") {
+        assert.match(panel, /総当たり表を作成/);
+        assert.match(panel, /A4横で空欄表を印刷/);
+      }
       const pairMarker = /class="league-sheet__schedule-order"/g;
       let pairs = 0;
       // A global regex advances on each match; count without keeping the matched strings.
@@ -105,11 +128,13 @@ async function printOne(variant, links, scenario) {
 
 try {
   await mkdir(output, { recursive: true });
-  const [markup, baselineCss, candidateCss] = await Promise.all([
-    buildFixtureMarkup(), styleLinks(roots.baseline), styleLinks(roots.candidate),
-  ]);
-  for (const scenario of markup) {
-    const base = await printOne("baseline", baselineCss, scenario);
+  const baselineMarkup = await buildFixtureMarkup(baselineRoot, "baseline");
+  const candidateMarkup = await buildFixtureMarkup(candidateRoot, "candidate");
+  const [baselineCss, candidateCss] = await Promise.all([styleLinks(roots.baseline), styleLinks(roots.candidate)]);
+  for (const [index, scenario] of candidateMarkup.entries()) {
+    const baselineScenario = baselineMarkup[index];
+    assert.equal(baselineScenario.slug, scenario.slug);
+    const base = await printOne("baseline", baselineCss, baselineScenario);
     const next = await printOne("candidate", candidateCss, scenario);
     for (let i = 0; i < base.length; i++) {
       assert.ok(base[i].equals(next[i]), scenario.slug + " page " + (i + 1) + ": changed print pixels");
