@@ -123,7 +123,6 @@ export function LeagueSheet({
                         className={hasMatch
                           ? "league-sheet__match-cell"
                           : "league-sheet__match-cell league-sheet__match-cell--disabled"}
-                        style={hasMatch ? undefined : { backgroundImage: "none" }}
                         key={columnPlayerId}
                       >
                         {hasMatch ? (

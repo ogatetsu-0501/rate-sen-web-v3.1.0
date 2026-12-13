@@ -90,7 +90,6 @@ export function GuestLeagueSheet({
                         className={hasMatch
                           ? "guest-league-sheet__match-cell"
                           : "guest-league-sheet__match-cell guest-league-sheet__match-cell--disabled"}
-                        style={hasMatch ? undefined : { backgroundImage: "none" }}
                         key={columnPlayerId}
                       >
                         {hasMatch ? (
