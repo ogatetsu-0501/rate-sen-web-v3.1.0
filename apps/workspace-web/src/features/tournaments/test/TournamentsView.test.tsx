@@ -235,3 +235,58 @@ describe("TournamentsView", () => {
   });
 
 });
+
+it("大会作成に理由なく失敗しても、名前・日付・参加者を保ってやり直せる", async () => {
+  const onCreate = vi.fn(async (_bundle: TournamentBundle) => {}).mockRejectedValueOnce(new Error());
+  render(<TournamentsView mode="create" players={players(8)} ratingStates={{}} tournaments={[]} isBusy={false}
+    onCreate={onCreate} onUpdate={vi.fn()} onOpen={vi.fn()} onDelete={vi.fn()} />);
+  const name = screen.getByLabelText("大会名");
+  fireEvent.change(name, { target: { value: "合成大会の再試行" } });
+  fireEvent.change(screen.getByLabelText("開催日"), { target: { value: "2026-04-05" } });
+  selectParticipants(8);
+  const button = screen.getByRole("button", { name: "配置を確定して大会を作成" });
+  fireEvent.click(button);
+  expect(await screen.findByRole("alert")).toHaveTextContent("作成できませんでした。");
+  expect(name).toHaveValue("合成大会の再試行");
+  expect(screen.getByText("参加者（8名）")).toBeInTheDocument();
+
+  await act(async () => fireEvent.click(button));
+  expect(onCreate).toHaveBeenCalledTimes(2);
+  expect(onCreate).toHaveBeenLastCalledWith(expect.objectContaining({
+    tournament: expect.objectContaining({
+      "tournament-name": "合成大会の再試行", "held-on": "2026-04-05",
+      "participant-ids": players(8).map(player => player["management-id"]),
+    }),
+  }));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("大会更新の空の失敗理由を案内し、入力した日付で再試行できる", async () => {
+  const onCreate = vi.fn(async (_bundle: TournamentBundle) => {});
+  const onUpdate = vi.fn(async () => {}).mockRejectedValueOnce(new Error(" "));
+  const props = { players: players(8), ratingStates: {}, isBusy: false,
+    onCreate, onUpdate, onOpen: vi.fn(), onDelete: vi.fn() };
+  const { rerender } = render(<TournamentsView {...props} mode="create" tournaments={[]} />);
+  fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "合成大会の日付更新" } });
+  fireEvent.change(screen.getByLabelText("開催日"), { target: { value: "2026-04-05" } });
+  selectParticipants(8);
+  fireEvent.click(screen.getByRole("button", { name: "配置を確定して大会を作成" }));
+  await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
+
+  const [created] = onCreate.mock.calls[0];
+  rerender(<TournamentsView {...props} mode="edit" tournaments={[created]}
+    selectedTournamentId={created.tournament["tournament-id"]} />);
+  const day = await screen.findByLabelText("開催日");
+  fireEvent.change(day, { target: { value: "2026-04-06" } });
+  const button = screen.getByRole("button", { name: "大会設定の変更を反映" });
+  fireEvent.click(button);
+  expect(await screen.findByRole("alert")).toHaveTextContent("大会情報を更新できませんでした。");
+  expect(day).toHaveValue("2026-04-06");
+
+  await act(async () => fireEvent.click(button));
+  expect(onUpdate).toHaveBeenCalledTimes(2);
+  expect(onUpdate).toHaveBeenLastCalledWith(expect.objectContaining({
+    "tournament-id": created.tournament["tournament-id"], "held-on": "2026-04-06",
+  }));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});

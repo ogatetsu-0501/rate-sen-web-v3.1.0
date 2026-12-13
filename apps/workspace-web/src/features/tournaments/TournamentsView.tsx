@@ -1,3 +1,4 @@
+import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { currentTimestamp } from "@shared/date";
 import type {
@@ -270,7 +271,7 @@ export function TournamentsView({
       await onUpdate(submission.update);
     } catch (caughtError) {
       if (editSubmissionGeneration.current !== generation) return;
-      setError(caughtError instanceof Error ? caughtError.message : "大会情報を更新できませんでした。");
+      setError(formErrorMessage(caughtError, "大会情報を更新できませんでした。"));
     }
   }
 
@@ -293,7 +294,7 @@ export function TournamentsView({
       setEditTournamentId(tournament["tournament-id"]);
       resetCreateDraft();
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "作成できませんでした。");
+      setError(formErrorMessage(caughtError, "作成できませんでした。"));
     }
   }
 

@@ -1,0 +1,13 @@
+# 管理フォームでの入力不足と操作失敗（Phase 4 / No.85・部分）
+
+入力条件を満たさないときは保存処理を開始しない。操作を開始した後に失敗した場合は、理由があればその文を表示し、空白だけなら操作ごとの案内を表示する。エラー表示を付けている要素や位置、業務処理、権限は変えない。
+
+| 操作 | エラーの後に維持すること | 合成回帰 |
+|---|---|---|
+| お知らせの新規一時保存 | 同じ新規ID・本文・掲載日を使って再試行。操作中に別の記事を選んだ場合は、以前の応答を新しい記事に出さない。 | [お知らせ](../apps/workspace-web/src/features/notices/test/NoticesView.test.tsx) |
+| 試合結果の保存 | 同じ試合カードと得点を維持。大会・試合を既に切り替えた場合は、以前の結果を新しいカードに出さない。じゃんけん順位のエラーは従来のダイアログ内に出す。 | [試合入力](../apps/workspace-web/src/features/matches/test/MatchEntryView.test.tsx) |
+| 一時保存された大会の一覧と復元 | 一覧取得失敗と空一覧を区別。復元が失敗した場合は一覧を維持し、再度確認してから復元する。 | [下書き一覧](../apps/workspace-web/src/features/tournament-drafts/test/TournamentDraftPicker.test.tsx) |
+| パーツとベイの保存 | パーツ名・ベイ構成を維持。ベイは同じ選手でやり直し、成功時だけ次の選手へ進む。 | [パーツ](../apps/workspace-web/src/features/parts/test/PartsView.test.tsx)、[ベイ](../apps/workspace-web/src/features/beys/test/BeyRegistrationView.test.tsx) |
+| 大会の作成・更新 | 作成の大会名・開催日・参加順、更新の対象大会・開催日を維持。大会形式等の変更に伴う既存の確認を省略しない。 | [大会フォーム](../apps/workspace-web/src/features/tournaments/test/TournamentsView.test.tsx) |
+
+対象は上記フォームだけ。旧方式の説明文をアラートに変更しない。サインイン、認証情報の更新、外部APIのエラー形式、実際の保存・公開は今回の確認に含めない。
