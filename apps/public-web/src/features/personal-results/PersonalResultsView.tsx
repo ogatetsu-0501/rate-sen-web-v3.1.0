@@ -1,3 +1,4 @@
+import { PublicFormError } from "@public/components/PublicFormError";
 import { PublicLoadingPanel } from "@public/components/PublicLoadingPanel";
 import { personalDeltaClass } from "@public/lib/personalDeltaDisplay";
 import { useMemo, useState, type FormEvent } from "react";
@@ -319,7 +320,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
       </header>
 
       {isLoading && <PublicLoadingPanel message="月別戦績データを読み込んでいます…" />}
-      {!!loadError && <p className="form-error" role="alert">{loadError}</p>}
+      <PublicFormError message={loadError} />
 
       {personalData && !isLoading && (
         <>

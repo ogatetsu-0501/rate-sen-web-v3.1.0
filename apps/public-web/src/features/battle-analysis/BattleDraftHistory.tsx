@@ -1,3 +1,4 @@
+import { PublicFormError } from "@public/components/PublicFormError";
 import type { BattleAnalysisDraft } from "./types";
 import { FINISH_LABELS, FINISH_POINTS, MAX_SUBMISSION_EVENTS } from "./battleAnalysis";
 import { SIDE_LABELS } from "./battleAnalysisDisplay";
@@ -47,7 +48,7 @@ export function BattleDraftHistory({
       >{isSubmitting ? "送信中…" : `${eventCount}件をサーバーへ送信`}</button>
       <small>50件以上で送信可能（1回最大{MAX_SUBMISSION_EVENTS}件）。送信した記録は取り消せません。</small>
       {!!message && <p role="status">{message}</p>}
-      {!!error && <p className="form-error" role="alert">{error}</p>}
+      <PublicFormError message={error} />
     </section>
   );
 }

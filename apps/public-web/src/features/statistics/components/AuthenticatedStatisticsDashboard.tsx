@@ -1,3 +1,4 @@
+import { PublicFormError } from "@public/components/PublicFormError";
 import { PublicLoadingPanel } from "@public/components/PublicLoadingPanel";
 import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
 import { useMemo, useState } from "react";
@@ -284,7 +285,7 @@ export function AuthenticatedStatisticsDashboard({
         </div>
         {isLoading
           ? <PublicLoadingPanel message="ログインユーザー向け統計を復号しています…" />
-          : <p className="form-error" role="alert">{loadError}</p>}
+          : <PublicFormError message={loadError} />}
       </section>
     );
   }

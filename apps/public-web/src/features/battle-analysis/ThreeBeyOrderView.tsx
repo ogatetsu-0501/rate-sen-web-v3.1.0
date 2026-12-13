@@ -1,3 +1,4 @@
+import { PublicFormError } from "@public/components/PublicFormError";
 import { useMemo, useState } from "react";
 import { canAddPartToBey, isCompleteBeyAssembly } from "@core/beyAssembly";
 import { canDuplicatePartAcrossBeys } from "@core/parts";
@@ -166,13 +167,13 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
           </section>
         ))}
       </div>
-      {!!error && <p className="form-error" role="alert">{error}</p>}
+      <PublicFormError message={error} />
       {isCalculating && (
         <p role="status" className="battle-analysis__hint">
           出し順と得点パターンを計算中です。画面操作はそのまま続けられます。
         </p>
       )}
-      {!!calculationError && <p role="alert" className="form-error">{calculationError}</p>}
+      <PublicFormError message={calculationError} />
 
       {!hasValidTarget && (
         <p className="battle-analysis__hint" role="status">

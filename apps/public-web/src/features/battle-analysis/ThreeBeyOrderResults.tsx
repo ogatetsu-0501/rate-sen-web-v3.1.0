@@ -1,3 +1,4 @@
+import { PublicFormError } from "@public/components/PublicFormError";
 import { formatPercentValue } from "@shared/numberDisplay";
 import { useState } from "react";
 import type { BeyDefinition } from "@shared/types";
@@ -139,9 +140,7 @@ export function ThreeBeyOrderResults({
               <small>採用確率の高い順に1〜{opponentSupportCount}通り</small>
             </label>
             {!hasValidOpponentTopCount && !!nashBasis && (
-              <p className="form-error" role="alert">
-                相手の上位パターン数は1〜{opponentSupportCount}の整数で指定してください。
-              </p>
+              <PublicFormError message={`相手の上位パターン数は1〜${opponentSupportCount}の整数で指定してください。`} />
             )}
 
             {!!strategyComparison && (

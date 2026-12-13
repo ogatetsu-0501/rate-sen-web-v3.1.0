@@ -1,3 +1,4 @@
+import { PublicFormError } from "@public/components/PublicFormError";
 import type { BeyDefinition, PartsData } from "@shared/types";
 import { ANALYSIS_FEATURE_TYPES, BEY_FEATURE_LABELS, MAX_TARGET_POINTS, type calculateFinishDistribution, type compareBattleFeatures } from "./battleAnalysis";
 import { beyLabel, percentage, SIDE_LABELS, signedDifference } from "./battleAnalysisDisplay";
@@ -40,7 +41,7 @@ export function BattlePredictionPanel({
           />
         </label>
       </div>
-      {!hasValidTarget && <p className="form-error" role="alert">先取ポイントは1～{MAX_TARGET_POINTS}の整数を指定してください。</p>}
+      {!hasValidTarget && <PublicFormError message={`先取ポイントは1～${MAX_TARGET_POINTS}の整数を指定してください。`} />}
       <div className="battle-analysis__prediction">
         <div><small>{SIDE_LABELS.left}の予測勝率</small><strong>{percentage(ownWinRate)}</strong></div>
         <div><small>{SIDE_LABELS.right}の予測勝率</small><strong>{percentage(ownWinRate === null ? null : 100 - ownWinRate)}</strong></div>

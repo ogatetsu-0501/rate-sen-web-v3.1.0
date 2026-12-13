@@ -1,3 +1,4 @@
+import { PublicFormError } from "@public/components/PublicFormError";
 import { formatPercentValue } from "@shared/numberDisplay";
 import { useMemo, useState } from "react";
 import type { PartsData } from "@shared/types";
@@ -78,7 +79,7 @@ export function BattleAnalysisBatchList({
       {isLoading && <p role="status">登録データを読み込んでいます…</p>}
       {!isLoading && !!loadError && (
         <>
-          <p className="form-error" role="alert">{loadError}</p>
+          <PublicFormError message={loadError} />
           <button type="button" className="secondary-button" onClick={onRetry}>登録データを再読み込み</button>
         </>
       )}
