@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MonthlyTournamentEntry, PublicTournamentIndexEntry } from "@shared/types";
 import { loadTournamentDetail } from "../../../lib/publicData";
@@ -192,4 +192,38 @@ it("メニューの開閉では大会カードを作り直さず、選手名の�
   expect(within(table).getByRole("rowheader", { name: "更新後の選手名" })).toBeInTheDocument();
   expect(details.open).toBe(true);
   expect(loadTournamentDetail).toHaveBeenCalledTimes(1);
+});
+
+it("詳細の取得が空の理由で失敗しても再試行を案内し、再取得中は二重に取得しない", async () => {
+  let failFirst!: (error: Error) => void;
+  const first = new Promise<MonthlyTournamentEntry>((_, reject) => { failFirst = reject; });
+  let finishRetry!: (value: MonthlyTournamentEntry) => void;
+  const retry = new Promise<MonthlyTournamentEntry>((resolve) => { finishRetry = resolve; });
+  vi.mocked(loadTournamentDetail).mockReset()
+    .mockReturnValueOnce(first)
+    .mockReturnValueOnce(retry);
+  const { container } = render(
+    <TournamentHistoryView tournaments={[TOURNAMENT]} playerNames={PLAYER_NAMES} />,
+  );
+  const view = within(container);
+  const details = container.querySelector("details");
+  if (!details) throw new Error("fixture detail is not available");
+  details.open = true;
+  // open により実際に予約される toggle を一度だけ待ってから失敗させる。
+  await waitFor(() => expect(loadTournamentDetail).toHaveBeenCalledTimes(1));
+  await act(async () => failFirst(new Error()));
+
+  expect(await view.findByRole("alert")).toHaveTextContent("大会詳細を取得できませんでした。");
+  fireEvent.click(view.getByRole("button", { name: "大会詳細を再読み込み" }));
+  expect(view.queryByRole("alert")).not.toBeInTheDocument();
+  expect(view.getByRole("status")).toHaveTextContent("大会詳細を読み込み中");
+  details.open = false;
+  fireEvent(details, new Event("toggle"));
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  expect(loadTournamentDetail).toHaveBeenCalledTimes(2);
+
+  await act(async () => finishRetry(DETAIL));
+  expect(view.getByRole("table")).toBeInTheDocument();
+  expect(view.queryByRole("status")).not.toBeInTheDocument();
 });

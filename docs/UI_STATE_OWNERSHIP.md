@@ -1,0 +1,24 @@
+# 画面状態の持ち方（Phase 4 / No.78・途中経過）
+
+[状態の更新順](UI_STATE_TRANSITIONS.md)とは別に、同じ情報を二箇所で保持していないかを確認する。読み込みの段階や入力値が似ていても、片方からもう片方を常に再現できないなら同じ状態ではない。
+
+以下の検索で現在の管理・公開ソース44ファイル・213行を候補に抽出した。値が別々に変わるかを次表の対象で追跡した。件数は静的な検索結果で、全画面の操作を検証した件数ではない。
+
+```sh
+rg -n 'useState\s*(<|\()' apps/{workspace-web,public-web}/src --glob '*.{ts,tsx}' --glob '!**/test/**'
+```
+
+| 対象 | 判断と根拠 |
+|---|---|
+| [大会を新規作成](../apps/workspace-web/src/features/tournaments/useTournamentCreateDraft.ts) | **整理済み。** 予選試合数の代表値は、リーグ人数別の選択値から求める。フォームでは人数別設定が元で、保存形に数値項目を引き続き出す (`80fe147`)。 |
+| [管理の読込](../apps/workspace-web/src/app/useWorkspaceRefreshLifecycle.ts) | **整理済み。** 画面全体の読込中は `loadState === "loading"` から求める。通常の更新・保存を表す画面の操作中フラグと、取得結果を採用する世代管理は別 (`7c057fd`)。 |
+| [公開の大会履歴](../apps/public-web/src/features/tournament-history/TournamentHistoryView.tsx) | **整理済み。** カードの詳細取得を未取得・取得中・失敗・取得済みの一つの状態にし、エラーと詳細が同時に残らない形にした。開閉はDOMが保持し、公開版の切替はカードのキーで引き続き区別する。 |
+| [既存大会を修正](../apps/workspace-web/src/features/tournaments/useTournamentEditDraft.ts) | **保持・要個別検証。** 画面が要求した大会と入力欄に適用済みの大会は切替時点が異なり、旧方式には別の選び方もある。人数別試合数が欠けた旧大会では [保存済みの代表値](../apps/workspace-web/src/features/tournaments/tournamentFormModel.ts) が入力の既定値となる。新規作成と同じ方法で消すと、既存設定や保存互換性が変わりうる。 |
+| [試合の入力](../apps/workspace-web/src/features/matches/MatchEntryView.tsx) | **保持。** 入力中のスコア・不戦指定・じゃんけん順は、確定結果と別。送信の前後で異なり、保存失敗後は未保存の入力を残す。 |
+| [管理の選手・履歴](../apps/workspace-web/src/app/useWorkspaceController.ts) | **保持。** 端末で編集した選手と確定済み選手は同期前に異なり、比較して未反映を表示する。レートの公開基準や端末パーツの未反映情報も、表示のデータが存在するだけでは決まらない。 |
+| [公開データの読込](../apps/public-web/src/app/usePublicPageData.ts) | **保持。** キャッシュがない初回取得、既存表示を維持する手動更新、統計だけの再試行で表示・復旧範囲が異なる。全てを同じフラグにしない。 |
+| [個人戦績](../apps/public-web/src/features/personal-results/usePersonalResultsData.ts) | **保持。** 選手を選べる状態を取得する処理と、選択済み選手に対する大会結果の取得は別段階。片方が終わっても他方が終わったとは限らない。 |
+| [3ベイ分析の表](../apps/public-web/src/features/battle-analysis/ThreeBeyOrderResults.tsx) | **保持。** 組み合わせ表を閉じたときも、再度開く位置としてページ番号は残る。開閉とページ番号を同じ情報とはみなさない。 |
+| [公開の総当たり表](../apps/public-web/src/features/tools/ToolsView.tsx) | **保持。** 人数によって既定試合数は決まるが、同じ人数でユーザーが別の有効試合数を選べる。人数変更時に既定値へ戻る挙動を維持する。 |
+
+[大会履歴の合成回帰](../apps/public-web/src/features/tournament-history/test/TournamentHistoryView.test.tsx)では、失敗理由が空でも再試行が表示されること、再試行中に別の取得を始めないこと、同じ公開版では成功後に再取得しないこと、公開版が切り替わった場合は古い応答を使わないことを確認した。管理の取得と新規作成には [読込の合成回帰](../apps/workspace-web/src/app/test/useWorkspaceControllerRefresh.test.tsx)・[新規作成の合成回帰](../apps/workspace-web/src/features/tournaments/test/TournamentCreateForm.test.tsx)がある。記載対象以外のフォーム全項目・外部ストア・本番動作はこの確認に含めない。

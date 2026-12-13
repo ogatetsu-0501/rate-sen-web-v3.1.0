@@ -7,6 +7,11 @@ import { formatHeldOn } from "../../lib/date";
 import { loadTournamentDetail } from "../../lib/publicData";
 import type { TournamentHistoryViewProps } from "./types";
 
+type TournamentDetailState =
+  | { status: "idle" | "loading" }
+  | { status: "failed"; error: string }
+  | { status: "loaded"; detail: MonthlyTournamentEntry };
+
 function TournamentCard({
   tournament,
   playerNames,
@@ -14,25 +19,22 @@ function TournamentCard({
   tournament: PublicTournamentIndexEntry;
   playerNames: Map<string, string>;
 }) {
-  const [detail, setDetail] = useState<MonthlyTournamentEntry | null>(null);
-  const [error, setError] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [detailState, setDetailState] = useState<TournamentDetailState>({ status: "idle" });
 
   async function loadDetail() {
-    if (detail || isLoading) {
+    if (detailState.status === "loaded" || detailState.status === "loading") {
       return;
     }
-    setIsLoading(true);
-    setError("");
+    setDetailState({ status: "loading" });
     try {
-      setDetail(await loadTournamentDetail(tournament));
+      setDetailState({ status: "loaded", detail: await loadTournamentDetail(tournament) });
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "大会詳細を取得できませんでした。");
-    } finally {
-      setIsLoading(false);
+      const error = caughtError instanceof Error ? caughtError.message : "";
+      setDetailState({ status: "failed", error: error || "大会詳細を取得できませんでした。" });
     }
   }
 
+  const detail = detailState.status === "loaded" ? detailState.detail : null;
   const participantIdSet = new Set(tournament["participant-ids"]);
 
   return (
@@ -61,9 +63,9 @@ function TournamentCard({
           <strong>参加者</strong>
           <p>{tournament["participant-ids"].map((playerId) => playerNames.get(playerId) ?? playerId).join(" / ")}</p>
         </div>
-        {isLoading && <p className="loading-state" role="status">大会詳細を読み込み中…</p>}
-        {!!error && (
-          <PublicErrorNotice message={error}
+        {detailState.status === "loading" && <p className="loading-state" role="status">大会詳細を読み込み中…</p>}
+        {detailState.status === "failed" && (
+          <PublicErrorNotice message={detailState.error}
             retry={{ label: "大会詳細を再読み込み", onClick: () => void loadDetail() }} />
         )}
         {detail && (
