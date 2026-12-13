@@ -33,12 +33,16 @@ export function ToolsView({ publicData }: { publicData: PublicDataBundle }) {
     return buildGuestLeagueTemplate(participantCount, matchCount);
   }, [participantCount, matchCount]);
 
-  function changeParticipantCount(nextValue: number) {
-    const normalizedCount = Number.isInteger(nextValue)
-      ? Math.min(MAX_GUEST_PARTICIPANTS, Math.max(MIN_GUEST_PARTICIPANTS, nextValue))
-      : DEFAULT_PARTICIPANT_COUNT;
-    setParticipantCount(normalizedCount);
-    setMatchCount(defaultGuestMatchCount(normalizedCount));
+  function changeParticipantCount(value: string) {
+    const selected = PARTICIPANT_COUNT_OPTIONS.find((count) => String(count) === value);
+    if (selected === undefined) return;
+    setParticipantCount(selected);
+    setMatchCount(defaultGuestMatchCount(selected));
+  }
+
+  function changeMatchCount(value: string) {
+    const selected = availableMatchCounts.find((count) => String(count) === value);
+    if (selected !== undefined) setMatchCount(selected);
   }
 
   function printSheet() {
@@ -104,7 +108,7 @@ export function ToolsView({ publicData }: { publicData: PublicDataBundle }) {
             <span>参加人数</span>
             <select
               value={participantCount}
-              onChange={(event) => changeParticipantCount(Number(event.target.value))}
+              onChange={(event) => changeParticipantCount(event.target.value)}
             >
               {PARTICIPANT_COUNT_OPTIONS.map((value) => (
                 <option value={value} key={value}>{value}人</option>
@@ -117,7 +121,7 @@ export function ToolsView({ publicData }: { publicData: PublicDataBundle }) {
             <span>1人あたりの試合数</span>
             <select
               value={matchCount}
-              onChange={(event) => setMatchCount(Number(event.target.value))}
+              onChange={(event) => changeMatchCount(event.target.value)}
             >
               {availableMatchCounts.map((value) => (
                 <option value={value} key={value}>{value}試合</option>
