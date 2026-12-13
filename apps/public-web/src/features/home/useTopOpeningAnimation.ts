@@ -1,3 +1,4 @@
+import { waitForOpeningImages } from "./waitForOpeningImages";
 import { useEffect, useRef, useState } from "react";
 import {
   SETTLE_PINNED_ROTATION_OPTIONS,
@@ -125,66 +126,6 @@ const activeRightImpactFlashElement: HTMLDivElement = rightImpactFlashElement;
     let hasAppliedLandingImpulse = false;
     let hasSpawnedLightningSmoke = false;
     let placeholderCollisionElapsedMs = -1;
-
-    /**
-     * OPで使用する画像をすべて読み込み、ブラウザでデコードできる状態になるまで待ちます。
-     * 2000px級のレイヤーが多いスマートフォンでも、後半装飾だけ未デコードのまま
-     * タイムラインが進んでしまうことを防ぎます。
-     */
-    async function waitForOpeningImages(): Promise<void> {
-      const images = Array.from(
-        activeStageElement.querySelectorAll<HTMLImageElement>(".top-opening__crop-image"),
-      );
-      const totalImages = images.length;
-      let completedImages = 0;
-
-      if (!totalImages) {
-        setLoadingProgress(100);
-        return;
-      }
-
-      setLoadingProgress(0);
-
-      await Promise.all(
-        images.map(async (image) => {
-          if (!image.complete) {
-            await new Promise<void>((resolve) => {
-              const { signal } = imageWait;
-              function finishImageWait() {
-                image.removeEventListener("load", finishImageWait);
-                image.removeEventListener("error", finishImageWait);
-                signal.removeEventListener("abort", finishImageWait);
-                resolve();
-              }
-
-              if (signal.aborted) {
-                finishImageWait();
-              } else {
-                image.addEventListener("load", finishImageWait, { once: true });
-                image.addEventListener("error", finishImageWait, { once: true });
-                signal.addEventListener("abort", finishImageWait, { once: true });
-              }
-            });
-          }
-
-          if (isCancelled) return;
-
-          if (!!image.decode && image.naturalWidth > 0) {
-            try {
-              await image.decode();
-            } catch {
-              // Safari等では表示可能な画像でもdecode()が失敗することがあります。
-              // 読み込み自体が完了していれば、OPを停止させず描画へ進みます。
-            }
-          }
-
-          completedImages += 1;
-          if (!isCancelled) {
-            setLoadingProgress(Math.round((completedImages / totalImages) * 100));
-          }
-        }),
-      );
-    }
 
     function resizeCanvas(): CanvasRenderingContext2D | null {
       const rect = activeStageElement.getBoundingClientRect();
@@ -783,7 +724,7 @@ function updateRightImpact(elapsedMs: number): void {
      * タイムラインを0msとして開始します。読み込み時間はOPの尺に含めません。
      */
     async function prepareAndStartOpening(): Promise<void> {
-      await waitForOpeningImages();
+      await waitForOpeningImages(activeStageElement, imageWait.signal, setLoadingProgress);
       if (isCancelled) {
         return;
       }
