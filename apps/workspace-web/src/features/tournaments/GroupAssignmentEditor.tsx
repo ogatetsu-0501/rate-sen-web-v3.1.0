@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import type {
   PlayerRecord,
@@ -32,7 +33,13 @@ export function GroupAssignmentEditor({
   const assignedIds = new Set(assignedTournamentPlayers(assignments));
   const isAssignedToAnotherSlot = (playerId: string, current: string) =>
     assignedIds.has(playerId) && current !== playerId;
-  const playersById = new Map(players.map((player) => [player["management-id"], player]));
+  const playersById = useMemo(() => new Map(
+    players.map(player => [player["management-id"], player["player-name"]]),
+  ), [players]);
+  const participantOptions = useMemo(() => participantIds.map(id => ({
+    id,
+    name: playersById.get(id) ?? id,
+  })), [participantIds, playersById]);
 
   return (
     <fieldset className="group-assignment-fieldset">
@@ -64,13 +71,13 @@ export function GroupAssignmentEditor({
                     }}
                   >
                     <option value="">未配置</option>
-                    {participantIds.map((playerId) => (
+                    {participantOptions.map(({ id: playerId, name }) => (
                       <option
                         value={playerId}
                         disabled={isAssignedToAnotherSlot(playerId, assignedPlayerId)}
                         key={playerId}
                       >
-                        {playersById.get(playerId)?.["player-name"] ?? playerId}
+                        {name}
                       </option>
                     ))}
                   </select>

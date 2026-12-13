@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { workspacePlayer } from "@workspace/test/fixtures/workspacePlayer";
 import { GroupAssignmentEditor } from "../GroupAssignmentEditor";
 
 afterEach(cleanup);
@@ -60,4 +61,33 @@ it("別リーグへ配置を移しても、毎回同じ枠の候補と参加者�
   expect(option(b, "01")).toBeEnabled();
   fireEvent.change(empty, { target: { value: "03" } });
   expect(onAssign).toHaveBeenCalledWith("A", 1, "03");
+});
+
+it("説明の更新だけでは200人の名簿を読み直さず、選手名と参加順の更新には追従する", () => {
+  const readId = vi.fn();
+  const players = Array.from({ length: 200 }, (_, index) => {
+    const id = String(index + 1);
+    return Object.defineProperty(workspacePlayer(id, `合成選手${id}`), "management-id", {
+      get: () => { readId(id); return id; }, enumerable: true,
+    });
+  });
+  const assigned = { A: ["2", ""] };
+  const initialParticipants = ["2", "1"];
+  const onDraw = vi.fn();
+  const onAssign = vi.fn();
+  const view = (description: string, roster = players, participantIds = initialParticipants) => (
+    <GroupAssignmentEditor leagueCount={1} assignments={assigned} participantIds={participantIds}
+      players={roster} description={description} actionLabel="振り分け" onDraw={onDraw} onAssign={onAssign} />
+  );
+  const namesInFirstSlot = () => within(screen.getAllByRole("combobox")[0]).getAllByRole("option").map(option => option.textContent);
+  const { rerender } = render(view("大会名の変更前"));
+  expect(namesInFirstSlot()).toEqual(["未配置", "合成選手2", "合成選手1"]);
+  expect(readId).toHaveBeenCalledTimes(200);
+  readId.mockClear();
+  for (const text of ["大会名A", "大会名AB", "大会名ABC"]) rerender(view(text));
+  expect(readId).not.toHaveBeenCalled();
+
+  rerender(view("大会名ABC", [workspacePlayer("1", "更新した合成選手1"), ...players.slice(1)], ["1", "2"]));
+  expect(namesInFirstSlot()).toEqual(["未配置", "更新した合成選手1", "合成選手2"]);
+  expect(screen.getAllByRole("combobox")[0]).toHaveValue("2");
 });
