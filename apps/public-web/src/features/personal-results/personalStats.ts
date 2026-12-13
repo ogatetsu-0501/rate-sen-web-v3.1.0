@@ -17,15 +17,14 @@ function percentage(wins: number, matches: number): number {
   return matches ? Math.round((wins / matches) * 1000) / 10 : 0;
 }
 
+function summarizeMatchCounts(matches: number, wins: number): PersonalRecordSummary {
+  return { matches, wins, losses: matches - wins, "win-rate": percentage(wins, matches) };
+}
+
 /** 大会別表示と通算集計で同じ勝敗の数え方を使います。 */
 export function summarizePersonalMatchRecord(rows: readonly PersonalMatchRow[]): PersonalRecordSummary {
   const wins = rows.reduce((count, row) => count + (row.isWin ? 1 : 0), 0);
-  return {
-    matches: rows.length,
-    wins,
-    losses: rows.length - wins,
-    "win-rate": percentage(wins, rows.length),
-  };
+  return summarizeMatchCounts(rows.length, wins);
 }
 
 type PersonalPublicMatch = LoadedTournamentData["publicData"]["matches"][number];
@@ -109,26 +108,68 @@ export function buildPersonalMatchRows(personalData: LoadedPersonalData): Person
   });
 }
 
+const RECENT_PERSONAL_MATCH_LIMIT = 10;
+
+function comparePersonalMatchRecency(left: PersonalMatchRow, right: PersonalMatchRow): number {
+  return right.heldOn.localeCompare(left.heldOn) || right.matchOrder - left.matchOrder;
+}
+
+function addRecentPersonalMatch(recent: PersonalMatchRow[], row: PersonalMatchRow): void {
+  const length = recent.length;
+  const isFull = length === RECENT_PERSONAL_MATCH_LIMIT;
+  if (isFull && comparePersonalMatchRecency(row, recent[length - 1]) >= 0) return;
+
+  // 同日・同番号の行は、従来の安定ソートと同じく入力順を優先します。
+  let insertAt = 0;
+  if (length > 0 && comparePersonalMatchRecency(row, recent[0]) >= 0) {
+    let end = length;
+    insertAt = 1;
+    while (insertAt < end) {
+      const middle = Math.floor((insertAt + end) / 2);
+      if (comparePersonalMatchRecency(row, recent[middle]) < 0) end = middle;
+      else insertAt = middle + 1;
+    }
+  }
+  if (!isFull) recent.push(row);
+  for (let i = recent.length - 1; i > insertAt; i--) recent[i] = recent[i - 1];
+  recent[insertAt] = row;
+}
+
 /** 通算・予選・決勝・直近10試合と得失点をまとめます。 */
 export function summarizePersonalMatches(rows: PersonalMatchRow[]): PersonalMatchSummary {
-  const qualifyingRows = rows.filter((row) => row.phase === "qualifying");
-  const finalRows = rows.filter((row) => row.phase === "final");
-  const recentRows = [...rows]
-    .sort((left, right) => {
-      return right.heldOn.localeCompare(left.heldOn)
-        || right.matchOrder - left.matchOrder;
-    })
-    .slice(0, 10);
-
-  const total = summarizePersonalMatchRecord(rows);
-  const pointsFor = rows.reduce((sum, row) => sum + row.ownScore, 0);
-  const pointsAgainst = rows.reduce((sum, row) => sum + row.opponentScore, 0);
+  const recentRows: PersonalMatchRow[] = [];
+  let wins = 0;
+  let qualifyingMatches = 0;
+  let qualifyingWins = 0;
+  let finalMatches = 0;
+  let finalWins = 0;
+  let pointsFor = 0;
+  let pointsAgainst = 0;
+  let canKeepRecent = true;
+  for (const row of rows) {
+    const won = row.isWin ? 1 : 0;
+    wins += won;
+    pointsFor += row.ownScore;
+    pointsAgainst += row.opponentScore;
+    if (row.phase === "qualifying") {
+      qualifyingMatches++;
+      qualifyingWins += won;
+    } else if (row.phase === "final") {
+      finalMatches++;
+      finalWins += won;
+    }
+    // 古い入力に非有限の試合番号が混じる場合は従来の比較順を維持します。
+    if (!Number.isFinite(row.matchOrder)) canKeepRecent = false;
+    if (canKeepRecent) addRecentPersonalMatch(recentRows, row);
+  }
 
   return {
-    ...total,
-    qualifying: summarizePersonalMatchRecord(qualifyingRows),
-    final: summarizePersonalMatchRecord(finalRows),
-    recent: summarizePersonalMatchRecord(recentRows),
+    ...summarizeMatchCounts(rows.length, wins),
+    qualifying: summarizeMatchCounts(qualifyingMatches, qualifyingWins),
+    final: summarizeMatchCounts(finalMatches, finalWins),
+    recent: summarizePersonalMatchRecord(canKeepRecent
+      ? recentRows
+      : [...rows].sort(comparePersonalMatchRecency).slice(0, RECENT_PERSONAL_MATCH_LIMIT)),
     "points-for": pointsFor,
     "points-against": pointsAgainst,
     "point-difference": pointsFor - pointsAgainst,

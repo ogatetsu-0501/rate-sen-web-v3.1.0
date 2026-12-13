@@ -155,6 +155,23 @@ describe("personalStats", () => {
     expect(summary.recent.matches).toBe(3);
   });
 
+  it("直近10試合は開催日・試合番号順で、境界の同順位は入力順を維持する", () => {
+    const template = buildPersonalMatchRows(personalData)[0];
+    const recent = (matchOrder: number, isWin: boolean) => ({ ...template, matchOrder, isWin });
+    const older = { ...recent(99, true), heldOn: "2026-01-01" };
+    const rows = [
+      older, recent(1, true), recent(10, false), recent(5, false), recent(2, false),
+      recent(9, false), recent(1, false), recent(7, false), recent(8, false),
+      recent(4, false), recent(6, false), recent(3, false), recent(0, true),
+    ];
+    const before = structuredClone(rows);
+    const summary = summarizePersonalMatches(rows);
+    expect(summary.recent).toEqual({ matches: 10, wins: 1, losses: 9, "win-rate": 10 });
+    expect(summary.matches).toBe(13);
+    expect(summary.wins).toBe(3);
+    expect(rows).toEqual(before);
+  });
+
   it("採用パーツは相手を含めず本人の登録ベイだけを集計する", () => {
     const usage = buildOwnPartUsage(personalData.tournaments, personalData.playerId);
 
