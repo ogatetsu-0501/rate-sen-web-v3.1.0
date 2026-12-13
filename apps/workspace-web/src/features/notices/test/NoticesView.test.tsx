@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { NoticesView } from "../NoticesView";
@@ -38,5 +38,48 @@ describe("お知らせの保存・公開", () => {
     expect(screen.getByRole("button", { name: "お知らせを追加" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /合成のお知らせ/ }));
     expect(screen.getByRole("button", { name: "変更を保存" })).toBeInTheDocument();
+  });
+});
+
+describe("お知らせフォームの遅い保存応答", () => {
+  const notices = ["A", "B"].map(title => ({
+    "notice-id": "fixture-" + title, "published-on": "2026-12-04", title: "テスト記事" + title, url: "", "created-at": "", "updated-at": "",
+  }));
+  function pending() {
+    let resolve!: () => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<void>((ok, fail) => { resolve = ok; reject = fail; });
+    return { promise, resolve, reject };
+  }
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+  it("書きかけの新しい本文を前回の一時保存応答で上書きしない", async () => {
+    const save = pending();
+    const onSave = vi.fn(() => save.promise);
+    render(<NoticesView integrated notices={[]} isBusy={false} onSave={onSave} onDelete={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("掲載日"), { target: { value: "2026-12-04" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "お知らせ本文" }), { target: { value: "最初の入力" } });
+    fireEvent.click(screen.getByRole("button", { name: "一時保存" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "お知らせ本文" }), { target: { value: "次の入力" } });
+    await act(async () => { save.resolve(); });
+    expect(screen.getByRole("textbox", { name: "お知らせ本文" })).toHaveValue("次の入力");
+  });
+
+  it.each(["success", "failure"] as const)("先に選んでいた記事の削除 %s で、別の記事の編集画面を変えない", async status => {
+    const remove = pending();
+    const onDelete = vi.fn(() => remove.promise);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<NoticesView integrated notices={notices} isBusy={false} onSave={vi.fn()} onDelete={onDelete} />);
+    fireEvent.click(screen.getByRole("button", { name: "修正" }));
+    fireEvent.click(screen.getByRole("button", { name: /テスト記事A/ }));
+    fireEvent.click(screen.getByRole("button", { name: "削除" }));
+    fireEvent.click(screen.getByRole("button", { name: /テスト記事B/ }));
+    await act(async () => {
+      if (status === "failure") remove.reject(new Error("テスト記事Aの失敗"));
+      else remove.resolve();
+    });
+    expect(onDelete).toHaveBeenCalledExactlyOnceWith("fixture-A");
+    expect(screen.getByRole("textbox", { name: "お知らせ本文" })).toHaveValue("テスト記事B");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

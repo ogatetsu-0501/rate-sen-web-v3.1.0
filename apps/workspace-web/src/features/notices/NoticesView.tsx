@@ -1,6 +1,6 @@
 import { formatDateWithSlashes } from "@shared/date";
 import { sortNotices } from "@shared/notices";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { NoticeDraftInput, NoticesViewProps } from "./types";
 
 const EMPTY_DRAFT: NoticeDraftInput = {
@@ -27,6 +27,8 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
   const [draft, setDraft] = useState<NoticeDraftInput>(EMPTY_DRAFT);
   const [formError, setFormError] = useState("");
   const [isEditing, setIsEditing] = useState(false);
+  // 操作中に入力や選択が変わったら、その前に送った応答でフォームを戻しません。
+  const editVersion = useRef(0);
   const sortedNotices = useMemo(() => sortNotices(notices), [notices]);
 
   function selectNotice(noticeId: string) {
@@ -34,6 +36,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
     if (!notice) {
       return;
     }
+    editVersion.current += 1;
     setFormError("");
     setDraft({
       "notice-id": notice["notice-id"],
@@ -44,8 +47,14 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
   }
 
   function createNewNotice() {
+    editVersion.current += 1;
     setFormError("");
     setDraft(EMPTY_DRAFT);
+  }
+
+  function editDraftField(key: "published-on" | "url" | "title", value: string) {
+    editVersion.current += 1;
+    setDraft(current => ({ ...current, [key]: value }));
   }
 
   // 保存・公開で同じ入力検証と新規IDを使用します。
@@ -68,10 +77,12 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
       input["notice-id"] = `notice-${crypto.randomUUID()}`;
       setDraft(input);
     }
+    const version = ++editVersion.current;
     try {
       const result = onSave(input, shouldPublish);
       if (integrated) {
         await result;
+        if (version !== editVersion.current) return;
         // 一時保存後も同じ記事を表示し、続けて公開できるようにします。
         setDraft(input);
         setIsEditing(true);
@@ -79,6 +90,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
         setDraft(EMPTY_DRAFT);
       }
     } catch (caught) {
+      if (version !== editVersion.current) return;
       setFormError(caught instanceof Error ? caught.message : "お知らせを保存できませんでした。");
     }
   }
@@ -90,11 +102,14 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
     if (!window.confirm("このお知らせを削除しますか？")) {
       return;
     }
+    const version = ++editVersion.current;
     try {
       const result = onDelete(draft["notice-id"]);
       if (integrated) await result;
+      if (version !== editVersion.current) return;
       setDraft(EMPTY_DRAFT);
     } catch (caught) {
+      if (version !== editVersion.current) return;
       setFormError(caught instanceof Error ? caught.message : "お知らせを削除できませんでした。");
     }
   }
@@ -149,7 +164,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
               <input
                 type="date"
                 value={draft["published-on"]}
-                onChange={(event) => setDraft((current) => ({ ...current, "published-on": event.target.value }))}
+                onChange={(event) => editDraftField("published-on", event.target.value)}
               />
             </label>
             <label>
@@ -158,7 +173,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
                 type="url"
                 placeholder="https://..."
                 value={draft.url}
-                onChange={(event) => setDraft((current) => ({ ...current, url: event.target.value }))}
+                onChange={(event) => editDraftField("url", event.target.value)}
               />
             </label>
           </div>
@@ -167,7 +182,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
             <textarea
               rows={5}
               value={draft.title}
-              onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))}
+              onChange={(event) => editDraftField("title", event.target.value)}
             />
           </label>
           <p className="field-note">改行もそのまま公開サイトへ反映されます。リンクを設定した場合は本文全体がリンクになります。</p>
