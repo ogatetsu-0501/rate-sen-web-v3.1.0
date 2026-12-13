@@ -32,28 +32,27 @@ vi.mock("@workspace/lib/firebase", () => ({
 
 const user = { email: "manager@rate-sen.invalid" } as User;
 const mockedController = vi.mocked(useWorkspaceController);
+const connection = { mode: "static-active", apiBaseUrl: "https://preview.example.workers.dev" } as const;
 
 describe("管理画面の読込失敗ガード", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it("確定開始済みのマスターだけ読込失敗画面から再試行できる", () => {
-    vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", "https://preview.example.workers.dev");
     const publish = vi.fn(async () => {});
     mockedController.mockReturnValue({ isLoading: false, loadState: "failed", partsData: null,
       activeDraft: { "draft-kind": "parts-drafts", "is-publishing": true, "commit-started": true },
       handlePublishMasterDraft: publish } as unknown as ReturnType<typeof useWorkspaceController>);
-    render(<WorkspaceShell user={user} />);
+    render(<WorkspaceShell user={user} connection={connection} />);
     expect(screen.getByRole("button", { name: "一時保存を破棄" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "公開情報を更新（再試行）" }));
     expect(publish).toHaveBeenCalledTimes(1);
   });
   it("確定開始済み大会は読込失敗画面から固定申請で再試行できる", () => {
-    vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", "https://preview.example.workers.dev");
     const recover = vi.fn(async () => {});
     mockedController.mockReturnValue({ isLoading: false, loadState: "failed", partsData: null,
       activeDraft: { "draft-kind": "tournament-drafts", "is-publishing": true, "commit-started": true },
       handleRecoverTournamentPublication: recover } as unknown as ReturnType<typeof useWorkspaceController>);
-    render(<WorkspaceShell user={user} />);
+    render(<WorkspaceShell user={user} connection={connection} />);
     expect(screen.getByRole("button", { name: "一時保存を破棄" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "大会の公開を再試行" }));
     expect(recover).toHaveBeenCalledTimes(1);
@@ -68,7 +67,7 @@ describe("管理画面の読込失敗ガード", () => {
       partsData: null,
     } as unknown as ReturnType<typeof useWorkspaceController>);
 
-    render(<WorkspaceShell user={user} />);
+    render(<WorkspaceShell user={user} connection={connection} />);
     expect(screen.getByRole("alert")).toHaveTextContent("月別大会JSONが見つかりません");
     expect(screen.getByText(/自動保存を停止/)).toBeInTheDocument();
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
@@ -84,7 +83,7 @@ describe("管理画面の読込失敗ガード", () => {
     mockedController.mockReturnValue({
       isLoading: false, loadState: "failed", partsData: null, isBusy: true, refreshData: refresh,
     } as unknown as ReturnType<typeof useWorkspaceController>);
-    render(<WorkspaceShell user={user} />);
+    render(<WorkspaceShell user={user} connection={connection} />);
     const reload = screen.getByRole("button", { name: "再読み込み" });
     expect(reload).toBeDisabled();
     fireEvent.click(reload);
@@ -98,7 +97,7 @@ describe("管理画面の読込失敗ガード", () => {
       partsData: null,
     } as unknown as ReturnType<typeof useWorkspaceController>);
 
-    render(<WorkspaceShell user={user} />);
+    render(<WorkspaceShell user={user} connection={connection} />);
     expect(screen.getByRole("status")).toHaveTextContent("読み込み中");
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   });
@@ -109,7 +108,6 @@ describe("Cloudflare大会の保存・公開", () => {
 
   // 既存大会の編集中を再現し、公開の内部処理は実行しません。
   function setup(isBusy = false, isRecovering = false) {
-    vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", "https://preview.example.workers.dev");
     const save = vi.fn(async () => {});
     const publish = vi.fn(async () => {});
     const recover = vi.fn(async () => {});
@@ -124,7 +122,7 @@ describe("Cloudflare大会の保存・公開", () => {
       handleSaveTournamentDraft: save, handleSaveCloudflarePreview: publish,
       handleRecoverTournamentPublication: recover, refreshData: refresh,
     } as unknown as ReturnType<typeof useWorkspaceController>);
-    render(<WorkspaceShell user={user} />);
+    render(<WorkspaceShell user={user} connection={connection} />);
     return { save, publish, recover, refresh };
   }
 

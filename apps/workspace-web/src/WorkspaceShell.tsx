@@ -8,21 +8,22 @@ import { workspaceDraftControls } from "@workspace/features/workspace-navigation
 import { TournamentDraftPicker } from "@workspace/features/tournament-drafts/TournamentDraftPicker";
 import { signOutWorkspace } from "@workspace/lib/firebase";
 import { useWorkspaceController } from "@workspace/app/useWorkspaceController";
-import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
+import type { WorkspaceEditingConnection } from "@workspace/types/workspaceType";
 import { WorkspaceScreens } from "@workspace/app/WorkspaceScreens";
 
 interface WorkspaceShellProps {
   user: User;
   access?: WorkspaceAccess;
+  connection: WorkspaceEditingConnection;
 }
 
-export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
+export function WorkspaceShell({ user, access, connection }: WorkspaceShellProps) {
   // 従来の単体画面テストはaccessを省略します。通常運用ではAuthGateから必ず渡します。
   const currentAccess = access ?? { uid: user.uid, role: "super-admin" as const };
   const isSuperAdmin = canManageGlobalData(currentAccess);
-  const workspace = useWorkspaceController(currentAccess);
+  const workspace = useWorkspaceController(currentAccess, connection);
   const [tournamentMode, setTournamentMode] = useState<"create" | "edit">("create");
-  const { mode, apiBaseUrl: authBaseUrl } = readWorkspaceConnection();
+  const { mode, apiBaseUrl: authBaseUrl } = connection;
   const isStaticWorkspace = mode !== "legacy-hosting";
   const activePage = workspaceActivePage(workspace.currentPage, isStaticWorkspace);
   const { activeDraft, canPublishMaster, canRecoverTournament, isLockedPage } =

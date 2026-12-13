@@ -3,9 +3,14 @@ import type { ReactNode } from "react";
 import type { User } from "firebase/auth";
 import type { WorkspaceAccess } from "@shared/types";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import App from "../../App";
 import { useWorkspaceController } from "../useWorkspaceController";
 
+vi.mock("@workspace/lib/workspaceConnection", async importOriginal => {
+  const original = await importOriginal<typeof import("@workspace/lib/workspaceConnection")>();
+  return { ...original, readWorkspaceConnection: vi.fn(original.readWorkspaceConnection) };
+});
 vi.mock("@workspace/app/workspaceEntryPath", () => ({ isWorkspaceEntryPath: () => true }));
 vi.mock("@workspace/features/auth/AuthGate", () => ({
   AuthGate: ({ children }: { children: (user: User, access: WorkspaceAccess) => ReactNode }) =>
@@ -37,6 +42,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   vi.mocked(useWorkspaceController).mockClear();
+  vi.mocked(readWorkspaceConnection).mockClear();
 });
 
 function stubController(page: typeof screens[number][0], busy = false) {
@@ -59,6 +65,10 @@ describe("接続モード別の管理画面", () => {
     const confirmRestore = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     render(<App />);
     expect(await screen.findByText(`${label}画面 現行`)).toBeInTheDocument();
+    expect(readWorkspaceConnection).toHaveBeenCalledTimes(1);
+    expect(useWorkspaceController).toHaveBeenCalledWith({ uid: "fixture", role: "super-admin" }, {
+      mode: "static-active", apiBaseUrl: "https://fixture.example.invalid",
+    });
     expect(load).not.toHaveBeenCalled();
     expect(screen.getAllByRole("region", { name: /一時保存から復元/ })).toHaveLength(1);
     const picker = within(screen.getByRole("region", { name: `${label}の一時保存から復元` }));
@@ -79,6 +89,10 @@ describe("接続モード別の管理画面", () => {
     const { load, restore } = stubController(page);
     render(<App />);
     expect(await screen.findByText(`${label}画面 旧Hosting`)).toBeInTheDocument();
+    expect(readWorkspaceConnection).toHaveBeenCalledTimes(1);
+    expect(useWorkspaceController).toHaveBeenCalledWith({ uid: "fixture", role: "super-admin" }, {
+      mode: "legacy-hosting", apiBaseUrl: "",
+    });
     expect(screen.queryByRole("region", { name: /一時保存から復元/ })).not.toBeInTheDocument();
     expect(load).not.toHaveBeenCalled();
     expect(restore).not.toHaveBeenCalled();
@@ -110,6 +124,7 @@ describe("接続モード別の管理画面", () => {
     expect(screen.getByRole("main", { name: "閲覧専用" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "操作メニュー" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: /一時保存から復元/ })).not.toBeInTheDocument();
+    expect(readWorkspaceConnection).toHaveBeenCalledTimes(1);
     expect(useWorkspaceController).not.toHaveBeenCalled();
     expect(load).not.toHaveBeenCalled();
     expect(restore).not.toHaveBeenCalled();

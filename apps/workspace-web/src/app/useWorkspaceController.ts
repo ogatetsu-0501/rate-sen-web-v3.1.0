@@ -19,7 +19,6 @@ import {
   applyPlayersToFirebase,
   ensurePrivateDataKeyDocument,
 } from "@workspace/lib/firebase";
-import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import { prepareWorkspaceRefresh } from "./prepareWorkspaceRefresh";
 import { createWorkspaceRefreshGate } from "./workspaceRefreshGate";
 import { loadTerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
@@ -67,6 +66,7 @@ import type { ActiveWorkspaceDraft, MasterDraftCollection, MasterDraftValue, Pub
 import type {
   TournamentBundle,
   WorkspaceData,
+  WorkspaceEditingConnection,
   WorkspacePageKey,
   WorkspaceLoadState,
 } from "@workspace/types/workspaceType";
@@ -80,8 +80,7 @@ import { applyPlayerDraftEdit, assertCanApplyPlayerChanges, prepareOwnedPlayerDr
 import { dirtyPlayerIds } from "@workspace/features/players/playerWorkspaceSync";
 
 /** 管理画面の編集・一時保存・公開を接続モードに応じて制御します。 */
-export function useWorkspaceController(access: WorkspaceAccess) {
-  const { mode, apiBaseUrl } = readWorkspaceConnection();
+export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseUrl }: WorkspaceEditingConnection) {
   const isStaticWorkspace = mode !== "legacy-hosting";
   const [data, setData] = useState<WorkspaceData>(EMPTY_DATA);
   const [committedPlayers, setCommittedPlayers] = useState<PlayerRecord[]>([]);

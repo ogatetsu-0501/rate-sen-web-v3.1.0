@@ -19,12 +19,12 @@ export default function App() {
     return <NotFound />;
   }
   // 並行稼働中は編集コントローラ自体を起動しません。下書き復旧・自動保存も実行されません。
-  const isReadOnly = readWorkspaceConnection().mode === "static-read-only";
+  const connection = readWorkspaceConnection();
   return (
     <AuthGate>
-      {(user, access) => isReadOnly
+      {(user, access) => connection.mode === "static-read-only"
         ? <ParallelPreview key={user.uid} user={user} access={access} />
-        : <WorkspaceShell key={user.uid} user={user} access={access} />}
+        : <WorkspaceShell key={user.uid} user={user} access={access} connection={connection} />}
     </AuthGate>
   );
 }

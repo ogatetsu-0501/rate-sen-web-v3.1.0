@@ -35,9 +35,6 @@ vi.mock("@workspace/lib/firebase", () => ({
   signInWorkspace: vi.fn(),
   signOutWorkspace: vi.fn(),
 }));
-vi.mock("@workspace/lib/workspaceConnection", () => ({
-  readWorkspaceConnection: () => ({ mode: "static-active", apiBaseUrl: "https://fixture.invalid" }),
-}));
 vi.mock("@workspace/lib/workspaceStore", () => ({ loadWorkspaceDraft: async () => null }));
 vi.mock("@workspace/features/workspace-drafts/firestoreDrafts", () => ({
   loadActiveWorkspaceDraft: service.loadActiveDraft,
@@ -75,6 +72,7 @@ vi.mock("@workspace/features/parts/partsStore", () => ({
   isPartsDraftDirty: () => false,
 }));
 
+const connection = { mode: "static-active", apiBaseUrl: "https://fixture.invalid" } as const;
 const access: WorkspaceAccess = { uid: "fixture-manager", role: "super-admin" };
 
 function data(revision: number): WorkspaceData {
@@ -109,7 +107,7 @@ describe("管理画面の再読み込み", () => {
     service.loadActiveDraft.mockReturnValueOnce(first.promise).mockResolvedValueOnce(undefined);
     service.readSnapshot.mockResolvedValueOnce(snapshot(9));
 
-    const { result } = renderHook(() => useWorkspaceController(access));
+    const { result } = renderHook(() => useWorkspaceController(access, connection));
     await waitFor(() => expect(service.loadActiveDraft).toHaveBeenCalledTimes(1));
     expect(service.readSnapshot).not.toHaveBeenCalled();
 
@@ -141,7 +139,7 @@ describe("管理画面の再読み込み", () => {
     service.readSnapshot.mockResolvedValueOnce(snapshot(1)).mockResolvedValueOnce(snapshot(2));
     service.restoreDraft.mockReturnValueOnce(first.promise);
 
-    const { result } = renderHook(() => useWorkspaceController(access));
+    const { result } = renderHook(() => useWorkspaceController(access, connection));
     await waitFor(() => expect(service.restoreDraft).toHaveBeenCalledTimes(1));
 
     await act(async () => { await result.current.refreshData(); });
@@ -167,7 +165,7 @@ describe("管理画面の再読み込み", () => {
     service.loadActiveDraft.mockResolvedValueOnce({ "draft-kind": "tournament-drafts", document: { "base-revision": 1 } });
     service.readSnapshot.mockResolvedValueOnce(snapshot(1));
     service.restoreDraft.mockRejectedValueOnce(new Error("最新の復元エラー"));
-    const { result } = renderHook(() => useWorkspaceController(access));
+    const { result } = renderHook(() => useWorkspaceController(access, connection));
     await waitFor(() => expect(result.current.loadState).toBe("failed"));
     expect(result.current.error).toBe("最新の復元エラー");
     expect(result.current.data["cloudflare-preview-revision"]).toBeUndefined();
@@ -182,7 +180,7 @@ describe("管理画面の再読み込み", () => {
       .mockRejectedValueOnce(new Error("パーツ取得の合成エラー"))
       .mockResolvedValueOnce(recovered);
 
-    const { result } = renderHook(() => useWorkspaceController(access));
+    const { result } = renderHook(() => useWorkspaceController(access, connection));
     await waitFor(() => expect(result.current.loadState).toBe("ready"));
     expect(result.current.data["cloudflare-preview-revision"]).toBe(1);
     expect(result.current.partsData).toBe(approved);
@@ -208,7 +206,7 @@ describe("管理画面の再読み込み", () => {
     service.readSnapshot.mockResolvedValueOnce(snapshot(1)).mockResolvedValueOnce(snapshot(2));
     service.readParts.mockReturnValueOnce(old.promise).mockResolvedValueOnce(newest);
 
-    const { result } = renderHook(() => useWorkspaceController(access));
+    const { result } = renderHook(() => useWorkspaceController(access, connection));
     await waitFor(() => expect(service.readParts).toHaveBeenCalledTimes(1));
     expect(result.current.isLoading).toBe(true);
     expect(service.replaceParts).not.toHaveBeenCalled();
@@ -251,7 +249,7 @@ describe("管理画面の再読み込み", () => {
       data: opened, parts: recovered, navigation: { page: "matches", id, token: "fixture-draft-token" },
     });
 
-    const { result } = renderHook(() => useWorkspaceController(access));
+    const { result } = renderHook(() => useWorkspaceController(access, connection));
     await waitFor(() => expect(result.current.loadState).toBe("ready"));
     const previousPage = result.current.currentPage;
     let reload!: Promise<void>;
@@ -291,7 +289,7 @@ describe("管理画面の再読み込み", () => {
     const pendingCheck = deferred<void>();
     service.readSnapshot.mockResolvedValueOnce(snapshot(1));
     service.confirmRevision.mockReturnValueOnce(pendingCheck.promise);
-    const { unmount } = renderHook(() => useWorkspaceController(access));
+    const { unmount } = renderHook(() => useWorkspaceController(access, connection));
     await waitFor(() => expect(service.confirmRevision).toHaveBeenCalledExactlyOnceWith(1));
     unmount();
     await act(async () => { pendingCheck.resolve(undefined); });
@@ -320,7 +318,7 @@ describe("端末復元後の編集基準", () => {
 
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     try {
-      const { result } = renderHook(() => useWorkspaceController(access));
+      const { result } = renderHook(() => useWorkspaceController(access, connection));
       await waitFor(() => expect(result.current.loadState).toBe("ready"));
       expect(result.current.data.notices).toEqual(oldData.notices);
       await act(async () => {
@@ -373,7 +371,7 @@ describe("端末復元のセッション切替", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
 
     try {
-      const { result, unmount } = renderHook(() => useWorkspaceController(access));
+      const { result, unmount } = renderHook(() => useWorkspaceController(access, connection));
       await waitFor(() => expect(result.current.loadState).toBe("ready"));
       let restoring!: Promise<void>;
       act(() => { restoring = result.current.handleRestoreTerminalDataFromCloud(); });
@@ -431,7 +429,7 @@ describe("統計計算と管理画面のセッション", () => {
     saveStatisticsDraft(previousDraft);
 
     try {
-      const { result, unmount } = renderHook(() => useWorkspaceController(access));
+      const { result, unmount } = renderHook(() => useWorkspaceController(access, connection));
       await waitFor(() => expect(result.current.loadState).toBe("ready"));
       let calculating!: Promise<void>;
       act(() => { calculating = result.current.handleGenerateStatistics(settings); });
@@ -476,7 +474,7 @@ describe("パーツ一時保存と管理画面のセッション", () => {
     service.readSnapshot.mockResolvedValueOnce(snapshot(7));
     service.saveMasterDraft.mockResolvedValueOnce({ "draft-token": "fixture-unused-token" });
     try {
-      const { result, unmount } = renderHook(() => useWorkspaceController(access));
+      const { result, unmount } = renderHook(() => useWorkspaceController(access, connection));
       await waitFor(() => expect(result.current.loadState).toBe("ready"));
       let saving!: Promise<void>;
       act(() => { saving = result.current.handleSavePartsDraft(parts("fixture-edit"), true); });
@@ -512,7 +510,7 @@ describe("パーツ一時保存と管理画面のセッション", () => {
     service.writeLocalParts.mockImplementation((updated) => updated);
     service.readPublicationSession.mockReturnValue(undefined);
 
-    const { result, unmount } = renderHook(() => useWorkspaceController(access));
+    const { result, unmount } = renderHook(() => useWorkspaceController(access, connection));
     await waitFor(() => expect(result.current.loadState).toBe("ready"));
     let saving!: Promise<void>;
     act(() => { saving = result.current.handleSavePartsDraft(editedParts, shouldPublish); });
@@ -575,7 +573,7 @@ describe("選手一時保存のセッション切替", () => {
     service.saveMasterDraft.mockResolvedValue({ "draft-token": "fixture-player-draft" });
     service.readPublicationSession.mockReturnValue(undefined);
 
-    const { result, unmount } = renderHook(() => useWorkspaceController(access));
+    const { result, unmount } = renderHook(() => useWorkspaceController(access, connection));
     await waitFor(() => expect(result.current.loadState).toBe("ready"));
     let saving!: Promise<void>;
     act(() => {
@@ -622,7 +620,7 @@ describe("選手一時保存のセッション切替", () => {
     service.saveMasterDraft.mockReturnValueOnce(write.promise);
     service.readPublicationSession.mockReturnValue(undefined);
 
-    const { result } = renderHook(() => useWorkspaceController(access));
+    const { result } = renderHook(() => useWorkspaceController(access, connection));
     await waitFor(() => expect(result.current.loadState).toBe("ready"));
     let saving!: Promise<void>;
     act(() => {
@@ -688,7 +686,7 @@ describe("お知らせ一時保存のセッション切替", () => {
     const pendingKey = deferred<ArrayBuffer>();
     const digest = vi.spyOn(globalThis.crypto.subtle, "digest").mockReturnValueOnce(pendingKey.promise);
     try {
-      const { result, unmount } = renderHook(() => useWorkspaceController(access));
+      const { result, unmount } = renderHook(() => useWorkspaceController(access, connection));
       await waitFor(() => expect(result.current.loadState).toBe("ready"));
       let saving!: Promise<void>;
       act(() => {
@@ -727,7 +725,7 @@ describe("お知らせ一時保存のセッション切替", () => {
     service.saveMasterDraft.mockReturnValueOnce(pending.promise);
     service.readPublicationSession.mockReturnValue(undefined);
 
-    const { result } = renderHook(() => useWorkspaceController(access));
+    const { result } = renderHook(() => useWorkspaceController(access, connection));
     await waitFor(() => expect(result.current.loadState).toBe("ready"));
     let saving!: Promise<void>;
     act(() => {
@@ -779,6 +777,8 @@ describe("管理画面の入口から下書きの読み込みを再試行する"
     const originalPath = window.location.pathname;
     const entry = "/fixture-workspace-flow";
     vi.stubEnv("VITE_WORKSPACE_ENTRY_PATH", entry);
+    vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", connection.apiBaseUrl);
+    vi.stubEnv("VITE_STATIC_PLAYER_AUTH_ENABLED", "true");
     window.history.replaceState(null, "", entry);
 
     const user = { uid: access.uid } as User;
@@ -848,6 +848,8 @@ it("一時保存した大会を再ログイン後に読み込み、公開時の�
   const originalPath = window.location.pathname;
   const entry = "/fixture-workspace-roundtrip";
   vi.stubEnv("VITE_WORKSPACE_ENTRY_PATH", entry);
+  vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", connection.apiBaseUrl);
+  vi.stubEnv("VITE_STATIC_PLAYER_AUTH_ENABLED", "true");
   window.history.replaceState(null, "", entry);
 
   const user = { uid: access.uid } as User;
