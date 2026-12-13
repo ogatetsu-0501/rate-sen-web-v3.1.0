@@ -169,3 +169,15 @@ describe("Cloudflare大会の保存・公開", () => {
     expect(recover).toHaveBeenCalledTimes(1);
   });
 });
+
+it("パーツの取得が終わっていなければ他の読込状態が完了でも編集を表示しない", () => {
+  const refresh = vi.fn(async () => {});
+  mockedController.mockReturnValue({
+    isLoading: false, loadState: "ready", partsData: null, refreshData: refresh,
+  } as unknown as ReturnType<typeof useWorkspaceController>);
+  render(<WorkspaceShell user={user} connection={connection} />);
+  expect(screen.getByRole("alert")).toHaveTextContent("管理データを読み込めませんでした。");
+  expect(screen.queryByRole("navigation", { name: "操作メニュー" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "再読み込み" }));
+  expect(refresh).toHaveBeenCalledTimes(1);
+});

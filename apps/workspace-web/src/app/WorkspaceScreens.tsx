@@ -68,9 +68,15 @@ const MASTER_DRAFT_LABELS = {
   "notice-drafts": "お知らせ",
 } satisfies Record<MasterDraftCollection, string>;
 
+type WorkspaceController = ReturnType<typeof useWorkspaceController>;
+type WorkspaceWithParts = WorkspaceController & { partsData: PartsData };
+
+export function workspaceHasParts(workspace: WorkspaceController): workspace is WorkspaceWithParts {
+  return !!workspace.partsData;
+}
+
 interface WorkspaceScreensProps {
-  workspace: ReturnType<typeof useWorkspaceController>;
-  partsData: PartsData;
+  workspace: WorkspaceWithParts;
   screens: ReturnType<typeof workspaceScreens>;
   currentUid: string;
   isStaticWorkspace: boolean;
@@ -83,9 +89,10 @@ interface WorkspaceScreensProps {
 }
 
 export function WorkspaceScreens({
-  workspace, partsData, screens, currentUid, isStaticWorkspace, isSuperAdmin,
+  workspace, screens, currentUid, isStaticWorkspace, isSuperAdmin,
   effectiveTournamentMode, authSettings, showTournamentPublication, openTournament, openTournamentEditing,
 }: WorkspaceScreensProps) {
+  const { partsData } = workspace;
   const finalizedTournamentCount = screens.publish
     ? workspace.data.tournaments.reduce((count, bundle) => count + (bundle.tournament["finalized-at"] ? 1 : 0), 0)
     : 0;

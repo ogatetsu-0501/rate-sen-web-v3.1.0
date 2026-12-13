@@ -75,10 +75,10 @@ it("管理画面の状態表示だけの変更では名簿を作り直さず、�
   const partsData = { version: 1, "updated-at": "", categories: [], parts: [] };
   function Screen({ players, status }: { players: PlayerRecord[]; status: string }) {
     // 帳票ページはコントローラーから選手一覧しか参照しません。
-    const workspace = { data: { players } } as ComponentProps<typeof WorkspaceScreens>["workspace"];
+    const workspace = { data: { players }, partsData } as unknown as ComponentProps<typeof WorkspaceScreens>["workspace"];
     return <>
       <p role="status">{status}</p>
-      <WorkspaceScreens workspace={workspace} partsData={partsData}
+      <WorkspaceScreens workspace={workspace}
         screens={workspaceScreens("export", true, false, false)} currentUid="synthetic"
         isStaticWorkspace isSuperAdmin={false} effectiveTournamentMode="create"
         showTournamentPublication={false} openTournament={onNavigate} openTournamentEditing={onNavigate} />

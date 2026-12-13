@@ -11,7 +11,7 @@ import { TournamentDraftPicker } from "@workspace/features/tournament-drafts/Tou
 import { signOutWorkspace } from "@workspace/lib/firebase";
 import { useWorkspaceController } from "@workspace/app/useWorkspaceController";
 import type { WorkspaceEditingConnection } from "@workspace/lib/workspaceConnection";
-import { WorkspaceScreens } from "@workspace/app/WorkspaceScreens";
+import { WorkspaceScreens, workspaceHasParts } from "@workspace/app/WorkspaceScreens";
 
 interface WorkspaceShellProps {
   user: User;
@@ -34,7 +34,7 @@ export function WorkspaceShell({ user, access, connection }: WorkspaceShellProps
   if (workspace.isLoading) {
     return <WorkspaceLoadingPanel as="main" message="読み込み中…" />;
   }
-  if (workspace.loadState === "failed" || !workspace.partsData) {
+  if (workspace.loadState === "failed" || !workspaceHasParts(workspace)) {
     return (
       <main className="workspace-loading">
         <div className="load-error-card" role="alert">
@@ -135,7 +135,7 @@ export function WorkspaceShell({ user, access, connection }: WorkspaceShellProps
             onRestore={workspace.handleRestoreTournamentDraft} />
         )}
 
-        <WorkspaceScreens workspace={workspace} partsData={workspace.partsData} screens={screens}
+        <WorkspaceScreens workspace={workspace} screens={screens}
           currentUid={currentAccess.uid} isStaticWorkspace={isStaticWorkspace} isSuperAdmin={isSuperAdmin}
           effectiveTournamentMode={effectiveTournamentMode} authSettings={authSettings}
           showTournamentPublication={showTournamentWorkflow && canSaveSelected && !canRecoverTournament}
