@@ -2,6 +2,7 @@ import { memo, useState } from "react";
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import type { MonthlyTournamentEntry, PublicTournamentIndexEntry } from "@shared/types";
+import { PublicErrorNotice } from "../../components/PublicErrorNotice";
 import { formatHeldOn } from "../../lib/date";
 import { loadTournamentDetail } from "../../lib/publicData";
 import type { TournamentHistoryViewProps } from "./types";
@@ -62,12 +63,8 @@ function TournamentCard({
         </div>
         {isLoading && <p className="loading-state" role="status">大会詳細を読み込み中…</p>}
         {!!error && (
-          <>
-            <p className="global-error" role="alert">{error}</p>
-            <button type="button" className="secondary-button" onClick={() => void loadDetail()}>
-              大会詳細を再読み込み
-            </button>
-          </>
+          <PublicErrorNotice message={error}
+            retry={{ label: "大会詳細を再読み込み", onClick: () => void loadDetail() }} />
         )}
         {detail && (
           <>

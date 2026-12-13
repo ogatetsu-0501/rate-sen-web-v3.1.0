@@ -18,6 +18,7 @@ import type { StatisticsViewerContext } from "./features/statistics/types";
 import { TournamentHistoryView } from "./features/tournament-history/TournamentHistoryView";
 import { observePublicUser } from "./lib/firebase";
 import { usePublicPageData } from "./app/usePublicPageData";
+import { PublicErrorNotice } from "./components/PublicErrorNotice";
 import { PublicLoadingPanel } from "./components/PublicLoadingPanel";
 
 const PersonalResultsView = lazy(async () => {
@@ -153,15 +154,16 @@ export default function App() {
         <>
           {isStatisticsUnavailable && (
             <div className="data-panel">
-              <p className="global-error" role="alert">
-                {hasPreviousStatistics
+              <PublicErrorNotice
+                message={hasPreviousStatistics
                   ? "公開統計を更新できませんでした。前回取得した統計を表示しています。"
                   : "公開統計を読み込めませんでした。"}
-              </p>
-              <button className="secondary-button" type="button" disabled={isRefreshing || isRetryingStatistics}
-                onClick={() => void updateStatistics()}>
-                {isRetryingStatistics ? "統計を読み込んでいます…" : "統計の読み込みを再試行"}
-              </button>
+                retry={{
+                  disabled: isRefreshing || isRetryingStatistics,
+                  label: isRetryingStatistics ? "統計を読み込んでいます…" : "統計の読み込みを再試行",
+                  onClick: () => void updateStatistics(),
+                }}
+              />
             </div>
           )}
           {(!isStatisticsUnavailable || hasPreviousStatistics) && <Suspense fallback={<PublicLoadingPanel message="統計を準備しています…" />}>
@@ -209,16 +211,14 @@ export default function App() {
     if (usesPublishedData && !hasPublicData && dataError) {
       return (
         <div className="data-panel">
-          <p className="global-error" role="alert">{dataError}</p>
-          <button className="secondary-button" type="button" onClick={() => void updatePublicData(true)}>
-            読み込みを再試行
-          </button>
+          <PublicErrorNotice message={dataError}
+            retry={{ label: "読み込みを再試行", onClick: () => void updatePublicData(true) }} />
         </div>
       );
     }
     return (
       <>
-        {usesPublishedData && !!dataError && <p className="global-error" role="alert">{dataError}</p>}
+        {usesPublishedData && !!dataError && <PublicErrorNotice message={dataError} />}
         {usesPublishedData && isLoadingData
           ? <PublicLoadingPanel message="公開データを読み込んでいます…" />
           : renderCurrentPage()}
