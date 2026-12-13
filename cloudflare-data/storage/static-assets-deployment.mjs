@@ -5,7 +5,7 @@ const SCRIPT_NAME = "beyrate-data-preview";
 const API_ROOT = "https://api.cloudflare.com/client/v4";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REQUIRED_BINDINGS = ["FIREBASE_PROJECT_ID", "ALLOWED_ORIGINS", "CF_ACCOUNT_ID", "CF_API_TOKEN"];
-export const LEGACY_R2_BINDINGS = Object.freeze(["TOURNAMENT_R2", "BATTLE_ANALYSIS_R2"]);
+const LEGACY_R2_BINDINGS = Object.freeze(["TOURNAMENT_R2", "BATTLE_ANALYSIS_R2"]);
 const VERSION_SETTINGS = ["compatibility_date", "compatibility_flags", "limits", "placement", "usage_model"];
 
 /** Cloudflareの応答本文や認証情報をエラーに含めない共通クライアントです。 */
@@ -173,7 +173,7 @@ export async function createStaticCodeVersion(config, prepared, revision, code, 
     (metadata, base) => replaceWorkerCode(metadata, base, revision, code));
 }
 
-export function hasR2Binding(binding) {
+function hasR2Binding(binding) {
   return LEGACY_R2_BINDINGS.includes(binding.name) || binding.type === "r2_bucket";
 }
 

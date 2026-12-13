@@ -13,7 +13,7 @@ const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
-export function validResyncBase(value) {
+function validResyncBase(value) {
   const active = value?.["expected-active"];
   return Number.isSafeInteger(value?.["expected-revision"]) && value["expected-revision"] >= 1
     && value["expected-revision"] < Number.MAX_SAFE_INTEGER

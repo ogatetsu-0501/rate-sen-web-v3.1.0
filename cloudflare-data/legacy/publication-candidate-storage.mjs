@@ -55,7 +55,7 @@ export async function hydrateCandidate(bucket, candidate) {
 }
 
 /** 公開ファイルを更新系統ごとにまとめます。一覧は大会系統に含めます。 */
-export function groupCandidateFiles(files) {
+function groupCandidateFiles(files) {
   const groups = { "tournament-rating": {}, players: {}, parts: {}, notices: {} };
   for (const [path, content] of Object.entries(files).sort(([a], [b]) => a.localeCompare(b))) {
     if (typeof content !== "string") throw new Error("公開ファイルの形式が不正です。");
