@@ -146,17 +146,24 @@ function TournamentMatchEntry({
     shouldSelectFirstPending,
   ]);
 
+  const scoreSourceKey = currentMatch ? JSON.stringify([
+    currentMatch["match-id"],
+    currentMatch["player-1-management-id"],
+    currentMatch["player-2-management-id"],
+    currentMatch["round-name"],
+    currentMatch["group-name"],
+    currentMatch.status,
+  ]) : "";
+  const savedPlayer1Score = currentMatch?.["player-1-score"] ?? null;
+  const savedPlayer2Score = currentMatch?.["player-2-score"] ?? null;
+  const savedIsForfeit = currentMatch?.["is-forfeit"] ?? false;
+
   useEffect(() => {
-    if (!currentMatch) {
-      setPlayer1Score(null);
-      setPlayer2Score(null);
-      setIsForfeit(false);
-      return;
-    }
-    setPlayer1Score(currentMatch["player-1-score"]);
-    setPlayer2Score(currentMatch["player-2-score"]);
-    setIsForfeit(currentMatch["is-forfeit"]);
-  }, [currentMatch]);
+    // 試合一覧だけが更新されても、表示中の試合と保存済み結果が同じなら編集中の値を保持します。
+    setPlayer1Score(savedPlayer1Score);
+    setPlayer2Score(savedPlayer2Score);
+    setIsForfeit(savedIsForfeit);
+  }, [scoreSourceKey, savedPlayer1Score, savedPlayer2Score, savedIsForfeit]);
 
   async function handleSaveMatch() {
     if (!bundle || !currentMatch) {

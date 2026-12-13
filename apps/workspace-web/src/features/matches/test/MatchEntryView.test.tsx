@@ -82,6 +82,80 @@ describe("MatchEntryView", () => {
     expect(screen.getByText("1/2試合")).toBeInTheDocument();
   });
 
+  it.each(["大会名", "別の試合結果"] as const)("%sが更新されても入力中のスコアを保持する", async change => {
+    const first = pendingMatch();
+    const second = { ...pendingMatch(), "match-id": "match-2", "match-order": 2 };
+    const bundle: TournamentBundle = { tournament: tournamentRecord(), matches: [first, second] };
+    const onSaveMatch = vi.fn(async () => {});
+    const view = (entry: TournamentBundle) => (
+      <MatchEntryView players={players} tournaments={[entry]} selectedTournamentId={entry.tournament["tournament-id"]}
+        isBusy={false} onSelectTournament={vi.fn()} onSaveMatch={onSaveMatch}
+        onFinalizePreliminary={vi.fn(async () => {})} onFinalizeTournament={vi.fn(async () => {})} />
+    );
+    const { rerender } = render(view(bundle));
+    const score = (player: 1 | 2, value: string) => {
+      const label = player === 1 ? "対戦者1のスコア" : "対戦者2のスコア";
+      return within(screen.getByLabelText(label)).getByRole("button", { name: value });
+    };
+    const forfeit = screen.getByRole("checkbox", { name: /不戦試合/ });
+    fireEvent.click(score(1, "4"));
+    fireEvent.click(score(2, "1"));
+    fireEvent.click(forfeit);
+    expect(score(1, "4")).toHaveClass("score-button--selected");
+    expect(forfeit).toBeChecked();
+
+    const changed = structuredClone(bundle);
+    if (change === "大会名") {
+      changed.tournament["tournament-name"] = "更新した大会名";
+    } else {
+      Object.assign(changed.matches[1], { status: "completed", "player-1-score": 4, "player-2-score": 2 });
+    }
+    rerender(view(changed));
+
+    expect(score(1, "4")).toHaveClass("score-button--selected");
+    expect(score(2, "1")).toHaveClass("score-button--selected");
+    expect(forfeit).toBeChecked();
+    expect(onSaveMatch).not.toHaveBeenCalled();
+
+    // 開いている試合の保存された結果が変わったときは、その結果を読み直す。
+    const updatedCurrent = structuredClone(changed);
+    Object.assign(updatedCurrent.matches[0], { status: "completed", "player-1-score": 2, "player-2-score": 4 });
+    rerender(view(updatedCurrent));
+    expect(score(1, "2")).toHaveClass("score-button--selected");
+    expect(score(2, "4")).toHaveClass("score-button--selected");
+    expect(forfeit).not.toBeChecked();
+  });
+
+  it("未入力の試合を切り替えても前の試合のスコアと不戦フラグを引き継がない", () => {
+    const first: MatchRecord = { ...pendingMatch(), "round-name": "準決勝", "group-name": "" };
+    const second: MatchRecord = { ...first, "match-id": "match-2", "round-name": "決勝", "match-order": 2 };
+    const onSaveMatch = vi.fn(async () => {});
+    render(
+      <MatchEntryView players={players} tournaments={[{ tournament: tournamentRecord(), matches: [first, second] }]}
+        selectedTournamentId="tournament-1" isBusy={false} onSelectTournament={vi.fn()}
+        onSaveMatch={onSaveMatch} onFinalizePreliminary={vi.fn(async () => {})}
+        onFinalizeTournament={vi.fn(async () => {})} />,
+    );
+    const score = (player: number, value: string) =>
+      within(screen.getByLabelText(`対戦者${player}のスコア`)).getByRole("button", { name: value });
+    const forfeit = screen.getByRole("checkbox", { name: /不戦試合/ });
+    fireEvent.click(score(1, "4"));
+    fireEvent.click(score(2, "1"));
+    fireEvent.click(forfeit);
+    expect(score(1, "4")).toHaveClass("score-button--selected");
+    expect(score(2, "1")).toHaveClass("score-button--selected");
+    expect(forfeit).toBeChecked();
+
+    for (const [button, index] of [[/^2\s*決勝/, 2], [/^1\s*準決勝/, 1]] as const) {
+      fireEvent.click(screen.getByRole("button", { name: button }));
+      expect(screen.getByText(`入力 ${index}/2`)).toBeInTheDocument();
+      expect(score(1, "4")).not.toHaveClass("score-button--selected");
+      expect(score(2, "1")).not.toHaveClass("score-button--selected");
+      expect(forfeit).not.toBeChecked();
+    }
+    expect(onSaveMatch).not.toHaveBeenCalled();
+  });
+
   it("最後の試合の保存が反映されたら、先頭の未入力試合へ戻る", async () => {
     const first: MatchRecord = { ...pendingMatch(), "round-name": "準決勝", "group-name": "" };
     const last: MatchRecord = { ...first, "match-id": "match-2", "round-name": "決勝", "match-order": 2 };
