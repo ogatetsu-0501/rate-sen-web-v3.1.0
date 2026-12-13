@@ -18,20 +18,16 @@ import type { TournamentManagersUpdateInput, TournamentUpdateInput } from "@work
 import {
   applyPlayersToFirebase,
   ensurePrivateDataKeyDocument,
-  loadCommittedPlayers,
 } from "@workspace/lib/firebase";
 import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
-import { loadWorkspaceRefreshSnapshot } from "./loadWorkspaceRefreshSnapshot";
+import { prepareWorkspaceRefresh } from "./prepareWorkspaceRefresh";
 import { createWorkspaceRefreshGate } from "./workspaceRefreshGate";
 import { loadTerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
 import { createWorkspacePublicationReads } from "./workspacePublicationReads";
 import { collectWorkspaceUsage } from "./workspaceUsage";
-import { rebaseWorkspaceDraft } from "@workspace/features/workspace-drafts/rebaseWorkspaceDraft";
 import { useWorkspaceDraftAutosave } from "@workspace/features/workspace-drafts/useWorkspaceDraftAutosave";
 import { summarizeMasterDraft, summarizeTournamentDraft } from "@workspace/features/workspace-drafts/draftListPresentation";
 import { restoreSelectedMasterDraft } from "@workspace/features/workspace-drafts/restoreSelectedMasterDraft";
-import { applyWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad";
-import { recoverWorkspaceDraftOnLoad } from "@workspace/features/workspace-drafts/recoverWorkspaceDraftOnLoad";
 import { assertTournamentManagerSelection, buildOwnedTournamentDraft, buildTournamentBeyEdit, buildTournamentManagersEdit } from "@workspace/features/tournaments/workspaceTournamentChanges";
 import { applyWorkspaceMatchResult, finalizeWorkspacePreliminary, finalizeWorkspaceTournament } from "@workspace/features/matches/workspaceMatchChanges";
 import { useWorkspaceRatingFallback } from "@workspace/features/rating/useWorkspaceRatingFallback";
@@ -44,14 +40,12 @@ import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
 
 import {
   isPartsDraftDirty,
-  loadPartsDraft,
   loadPublishedPartsData,
   markPartsDraftPublished,
   replacePartsDraftFromPublished,
   savePartsDraft,
 } from "@workspace/features/parts/partsStore";
 import {
-  loadPublishedRatingState,
   loadPublishedWorkspaceData,
 } from "@workspace/lib/publishedWorkspace";
 import {
@@ -63,12 +57,11 @@ import {
   saveStatisticsDraft,
   statisticsSourceKey,
 } from "@workspace/features/statistics/statisticsStore";
-import { loadWorkspaceDraft } from "@workspace/lib/workspaceStore";
 import { loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
 import { restoreSelectedTournamentDraft } from "@workspace/features/tournament-drafts/restoreSelectedTournamentDraft";
 import { publishWorkspaceMaster } from "@workspace/features/publish/publishWorkspaceMaster";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
-import { loadActiveWorkspaceDraft, deleteMatchingWorkspaceDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
+import { deleteMatchingWorkspaceDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
 import { draftTargetKey, draftPlayerRecord, masterDraftCollectionFor, playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
 import type { ActiveWorkspaceDraft, MasterDraftCollection, MasterDraftValue, PublishedDraftBase, DraftCollection } from "@workspace/features/workspace-drafts/types";
 import type {
@@ -119,10 +112,10 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     [access.uid, access.role, isStaticWorkspace, activeDraft],
   );
 
-  const { restorePreviewRatingHistory, loadConfirmedWorkspace, loadConfirmedPlayers, assertConfirmedRevision } =
-    createWorkspacePublicationReads({
-      access, apiBaseUrl, isStaticWorkspace, loadPublicationStatus: () => handleLoadCloudflarePreviewStatus(),
-    });
+  const publicationReads = createWorkspacePublicationReads({
+    access, apiBaseUrl, isStaticWorkspace, loadPublicationStatus: () => handleLoadCloudflarePreviewStatus(),
+  });
+  const { restorePreviewRatingHistory, loadConfirmedWorkspace, loadConfirmedPlayers, assertConfirmedRevision } = publicationReads;
 
   /** 編集したデータでなく、読み込んだ公開済み原本から比較値を取得します。 */
   async function currentDraftTargetKey(kind: DraftCollection, id: string, revision: number): Promise<string | undefined> {
@@ -139,69 +132,28 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     setLoadState("loading");
     setIsLoading(true);
     try {
-      // IndexedDB下書きの有無を先に確認し、初回起動と復元を区別します。
-      const [legacyPlayers, localDraft, initialServerDraft] = await Promise.all([
-        isStaticWorkspace ? Promise.resolve([]) : loadCommittedPlayers(),
-        loadWorkspaceDraft(access.uid, canManageGlobalData(access)),
-        isStaticWorkspace ? loadActiveWorkspaceDraft(access.uid) : Promise.resolve(undefined),
-      ]);
-
-      if (!isCurrentRefresh()) return;
-      let serverDraft = await recoverWorkspaceDraftOnLoad({
-        isStaticWorkspace, initialServerDraft, uid: access.uid,
-        loadPublicationStatus: handleLoadCloudflarePreviewStatus,
-        onActiveDraft: draft => { if (isCurrentRefresh()) setActiveDraft(draft); },
+      const prepared = await prepareWorkspaceRefresh({
+        access, isStaticWorkspace, isCurrent: isCurrentRefresh, reads: publicationReads,
+        loadPublicationStatus: handleLoadCloudflarePreviewStatus, assertCanManageGlobal,
+        onRecoveredDraft: setActiveDraft,
+        onDraftSelected: draft => {
+          setActiveDraft(draft);
+          setDraftTokens({});
+          setMasterDraftTokens({});
+        },
       });
-
-      if (!isCurrentRefresh()) return;
-      const snapshot = await loadWorkspaceRefreshSnapshot({
-        isStaticWorkspace, legacyPlayers, localDraft,
-      }, {
-        loadConfirmedWorkspace, restorePreviewRatingHistory, loadConfirmedPlayers, recalculateWorkspaceInWorker,
-        loadLegacyPublishedRatingState: loadPublishedRatingState,
-      });
-      if (!isCurrentRefresh()) return;
-      const { committed, currentPublishedRatingState, resolvedLoadState, allowInitialParts } = snapshot;
-      let loadedData = snapshot.loadedData;
-
-      // パーツも正常に読み込めてから管理画面と自動保存を解放します。
-      let loadedParts = isStaticWorkspace && !allowInitialParts ? await loadPublishedPartsData() : await loadPartsDraft(allowInitialParts);
-      if (!isCurrentRefresh()) return;
-      // 公開済み原本は下書き適用前に保持し、再保存しても比較元を上書きしません。
-      const revision = loadedData["cloudflare-preview-revision"] ?? 0;
-      await assertConfirmedRevision(revision);
-      if (!isCurrentRefresh()) return;
-      const nextBase: PublishedDraftBase = { revision, data: loadedData, parts: loadedParts };
-      const didRebase = isStaticWorkspace && !!serverDraft && serverDraft.document["base-revision"] !== revision;
-      if (didRebase && serverDraft) {
-        serverDraft = await rebaseWorkspaceDraft({
-          access, draft: serverDraft, nextBase, committed,
-          loadPublicationStatus: handleLoadCloudflarePreviewStatus, assertCanManageGlobal,
-        });
-      }
-      if (!isCurrentRefresh()) return;
-      // Cloudflare版では端末の古い大会編集よりFirestoreの一時保存を優先します。
-      setActiveDraft(serverDraft);
-      setDraftTokens({});
-      setMasterDraftTokens({});
-      if (serverDraft) {
-        const restored = await applyWorkspaceDraftOnLoad({
-          access, serverDraft, committed, loadedData, loadedParts,
-          replaceTournamentBundle, recalculateWorkspaceInWorker,
-        });
-        if (!isCurrentRefresh()) return;
-        loadedData = restored.data;
-        loadedParts = restored.parts;
-        const navigation = restored.navigation;
-        if (navigation) {
-          if (navigation.page === "matches") {
-            setDraftTokens({ [navigation.id]: navigation.token });
-            setSelectedTournamentId(navigation.id);
-          } else {
-            setMasterDraftTokens({ [navigation.key]: navigation.token });
-          }
-          setCurrentPage(navigation.page);
+      if (!prepared || !isCurrentRefresh()) return;
+      const {
+        serverDraft, nextBase, didRebase, committed, currentPublishedRatingState, resolvedLoadState, loadedData, loadedParts, navigation,
+      } = prepared;
+      if (navigation) {
+        if (navigation.page === "matches") {
+          setDraftTokens({ [navigation.id]: navigation.token });
+          setSelectedTournamentId(navigation.id);
+        } else {
+          setMasterDraftTokens({ [navigation.key]: navigation.token });
         }
+        setCurrentPage(navigation.page);
       }
       if (isStaticWorkspace) {
         if (serverDraft?.["draft-kind"] === "parts-drafts") savePartsDraft(loadedParts, loadedParts["updated-at"]);

@@ -104,6 +104,35 @@ beforeEach(() => {
 });
 
 describe("管理画面の再読み込み", () => {
+  it.each(["success", "failure"] as const)("初回の下書き取得が遅れても新しい再読込の結果を維持する (%s)", async (oldOutcome) => {
+    const first = deferred<ActiveWorkspaceDraft | undefined>();
+    service.loadActiveDraft.mockReturnValueOnce(first.promise).mockResolvedValueOnce(undefined);
+    service.readSnapshot.mockResolvedValueOnce(snapshot(9));
+
+    const { result } = renderHook(() => useWorkspaceController(access));
+    await waitFor(() => expect(service.loadActiveDraft).toHaveBeenCalledTimes(1));
+    expect(service.readSnapshot).not.toHaveBeenCalled();
+
+    await act(async () => { await result.current.refreshData(); });
+    await act(async () => {
+      if (oldOutcome === "success") first.resolve({
+        "draft-kind": "tournament-drafts", "target-id": "fixture-stale",
+        document: { "base-revision": 7 } as TournamentDraftDocument,
+      });
+      else first.reject(new Error("古い下書き一覧の合成エラー"));
+    });
+
+    expect(service.readSnapshot).toHaveBeenCalledTimes(1);
+    expect(service.confirmRevision).toHaveBeenCalledExactlyOnceWith(9);
+    expect(service.restoreDraft).not.toHaveBeenCalled();
+    expect(service.replaceParts).toHaveBeenCalledTimes(1);
+    expect(result.current.data["cloudflare-preview-revision"]).toBe(9);
+    expect(result.current.activeDraft).toBeUndefined();
+    expect(result.current.error).toBe("");
+    expect(result.current.loadState).toBe("ready");
+    expect(result.current.isLoading).toBe(false);
+  });
+
 
   it.each(["success", "failure"] as const)("古い下書き復元が後から終了しても新しい画面を維持する (%s)", async (oldResult) => {
     const first = deferred<{ data: WorkspaceData; parts: PartsData; navigation: { page: "matches"; id: string; token: string } }>();
