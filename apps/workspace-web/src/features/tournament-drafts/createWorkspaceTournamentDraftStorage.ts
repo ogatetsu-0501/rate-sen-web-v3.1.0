@@ -39,18 +39,23 @@ export function createWorkspaceTournamentDraftStorage({
       setError("一時保存する大会を選択してください。");
       return;
     }
+    const isCurrent = captureCurrent();
     await runBusy(async () => {
       assertCanEditTournament(bundle.tournament);
+      const baseRevision = data["cloudflare-preview-revision"] ?? 0;
+      const baseTargetKey = await currentDraftTargetKey(selectedTournamentId, baseRevision);
+      if (!isCurrent()) return;
       const saved = await saveTournamentDraft({
         uid,
         bundle,
-        baseRevision: data["cloudflare-preview-revision"] ?? 0,
-        baseTargetKey: await currentDraftTargetKey(selectedTournamentId, data["cloudflare-preview-revision"] ?? 0),
+        baseRevision,
+        baseTargetKey,
         expectedToken: draftTokens[selectedTournamentId],
       });
+      if (!isCurrent()) return;
       setDraftTokens(current => ({ ...current, [selectedTournamentId]: saved["draft-token"] }));
       setActiveDraft({ "draft-kind": "tournament-drafts", "target-id": selectedTournamentId, document: saved });
-    }, "大会情報をFirestoreへ一時保存しました。公開は行っていません。");
+    }, "大会情報をFirestoreへ一時保存しました。公開は行っていません。", isCurrent);
   }
 
   /** 本人の下書き一覧を取得し、復元する大会を選択できるようにします。 */

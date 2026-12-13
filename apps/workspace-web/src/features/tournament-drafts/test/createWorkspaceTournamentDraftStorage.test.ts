@@ -105,3 +105,33 @@ it("再読込で古くなった大会の復元結果で画面・選択・トー�
   expect(options.runBusy.mock.calls[0][2]?.()).toBe(false);
   expect(options.setSelectedTournamentId).not.toHaveBeenCalled();
 });
+
+it("公開基準の照合中に再読込したら古い大会の保存を開始しない", async () => {
+  let current = true;
+  const { options, actions } = setup({ captureCurrent: () => () => current });
+  options.currentDraftTargetKey.mockImplementationOnce(async () => {
+    await Promise.resolve();
+    current = false;
+    return "old-target";
+  });
+  await actions.handleSaveTournamentDraft();
+  expect(options.saveTournamentDraft).not.toHaveBeenCalled();
+  expect(options.setActiveDraft).not.toHaveBeenCalled();
+  expect(options.setDraftTokens).not.toHaveBeenCalled();
+  expect(options.runBusy.mock.calls[0][2]?.()).toBe(false);
+});
+
+it("開始済みの保存が再読込後に完了したら、その応答で表示中のトークンを変えない", async () => {
+  let current = true;
+  const { options, actions } = setup({ captureCurrent: () => () => current });
+  options.saveTournamentDraft.mockImplementationOnce(async () => {
+    await Promise.resolve();
+    current = false;
+    return draft.document;
+  });
+  await actions.handleSaveTournamentDraft();
+  expect(options.saveTournamentDraft).toHaveBeenCalledOnce();
+  expect(options.setActiveDraft).not.toHaveBeenCalled();
+  expect(options.setDraftTokens).not.toHaveBeenCalled();
+  expect(options.runBusy.mock.calls[0][2]?.()).toBe(false);
+});
