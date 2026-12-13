@@ -1,5 +1,3 @@
-import type { WorkspacePageKey } from "@workspace/types/workspaceType";
-
 /** Cloudflareのみ管理対象ごとに集約し、Firebaseの旧タブは維持します。 */
 const FIREBASE_NAVIGATION = [
   ["players", "選手"], ["parts", "パーツ"], ["tournaments", "大会"],
@@ -7,10 +5,13 @@ const FIREBASE_NAVIGATION = [
   ["notices", "お知らせ"], ["statistics", "統計"], ["publish", "公開"],
   ["admin-users", "管理者"],
 ] as const;
+
+export type WorkspacePageKey = (typeof FIREBASE_NAVIGATION)[number][0];
+
 const CLOUDFLARE_NAVIGATION = [
   ["export", "出力"], ["players", "選手"], ["parts", "パーツ管理"],
   ["tournaments", "大会"], ["notices", "お知らせ"], ["admin-users", "管理者"],
-] as const;
+] as const satisfies ReadonlyArray<readonly [WorkspacePageKey, string]>;
 const SUPER_ADMIN_PAGES = new Set<WorkspacePageKey>(["parts", "notices", "statistics", "publish", "admin-users"]);
 
 export function workspaceNavigation(isCloudflare: boolean, isSuperAdmin: boolean) {

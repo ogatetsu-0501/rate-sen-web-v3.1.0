@@ -1,3 +1,4 @@
+import type { WorkspacePageKey } from "@workspace/features/workspace-navigation/navigation";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { canEditPlayer, canEditTournament, canManageGlobalData } from "@shared/access";
 import type {
@@ -62,7 +63,6 @@ import type { ActiveWorkspaceDraft, MasterDraftCollection, PublishedDraftBase, D
 import type {
   WorkspaceData,
   WorkspaceEditingConnection,
-  WorkspacePageKey,
 } from "@workspace/types/workspaceType";
 
 import {

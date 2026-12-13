@@ -1,5 +1,5 @@
 import type { ActiveWorkspaceDraft, DraftCollection } from "@workspace/features/workspace-drafts/types";
-import type { WorkspacePageKey } from "@workspace/types/workspaceType";
+import type { WorkspacePageKey } from "./navigation";
 
 const DRAFT_PAGE: Record<DraftCollection, WorkspacePageKey> = {
   "tournament-drafts": "tournaments",

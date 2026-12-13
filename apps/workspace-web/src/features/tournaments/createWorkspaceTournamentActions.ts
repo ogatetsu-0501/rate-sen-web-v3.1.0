@@ -1,8 +1,9 @@
+import type { WorkspacePageKey } from "@workspace/features/workspace-navigation/navigation";
 import type { Dispatch, SetStateAction } from "react";
 import { currentTimestamp } from "@shared/date";
 import type { TournamentRecord, WorkspaceAccess } from "@shared/types";
 import type { listAdminUsers as loadAdminUsers } from "@workspace/lib/firebase/adminUsers";
-import type { TournamentBundle, WorkspaceData, WorkspacePageKey } from "@workspace/types/workspaceType";
+import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 import type { TournamentManagersUpdateInput, TournamentUpdateInput } from "./types";
 import { buildEditedTournamentBundle, tournamentStructureChanged } from "./tournamentEditApplication";
 import { assertTournamentManagerSelection, buildOwnedTournamentDraft, buildTournamentBeyEdit, buildTournamentManagersEdit } from "./workspaceTournamentChanges";
