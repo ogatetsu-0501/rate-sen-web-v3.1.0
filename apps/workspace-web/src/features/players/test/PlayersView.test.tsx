@@ -54,6 +54,40 @@ describe("選手を切り替えた後の古い保存・削除応答", () => {
 
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+  it("別の選手の保存結果が届いても、入力中の選手の確定値が同じなら編集を維持する", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    const onSaveDraft = vi.fn((_record: PlayerRecord) => pending);
+    const props = {
+      committedPlayers: players, pendingCredentials: [], dirtyPlayerIds: [],
+      protectedPlayerIds: new Set<string>(), publishedRatingState: null,
+      onSaveDraft, onDeleteDraft: vi.fn(async () => {}), onApply: vi.fn(async () => {}),
+    };
+    const view = (records: PlayerRecord[], isBusy: boolean) => (
+      <PlayersView {...props} integrated players={records} isBusy={isBusy} />
+    );
+    const { rerender } = render(view(players, false));
+    const name = screen.getByRole("textbox", { name: "ユーザー名" });
+    fireEvent.click(screen.getByRole("button", { name: /テスト選手A/ }));
+    fireEvent.change(name, { target: { value: "Aの保存名" } });
+    fireEvent.click(screen.getByRole("button", { name: "一時保存" }));
+    expect(onSaveDraft).toHaveBeenCalledOnce();
+    rerender(view(players, true));
+    fireEvent.click(screen.getByRole("button", { name: /テスト選手B/ }));
+    fireEvent.change(name, { target: { value: "Bの編集中の名前" } });
+    const [savedA] = onSaveDraft.mock.calls[0];
+    // 一覧を受け取ると、表示中の選手は値が同じでも別オブジェクトになる場合があります。
+    rerender(view([savedA, { ...players[1] }], true));
+    await act(async () => finish());
+    rerender(view([savedA, { ...players[1] }], false));
+    expect(name).toHaveValue("Bの編集中の名前");
+    expect(screen.getByRole("button", { name: /Aの保存名/ })).toBeInTheDocument();
+
+    const updatedB = { ...players[1], "player-name": "Bの確定名", "updated-at": "2026-12-05T00:00:00Z" };
+    rerender(view([savedA, updatedB], false));
+    expect(name).toHaveValue("Bの確定名");
+  });
+
   it.each(["一時保存", "削除"] as const)("%sの途中に選んだ別の選手を表示し続ける", async operation => {
     let finish!: () => void;
     const pending = new Promise<void>(resolve => { finish = resolve; });

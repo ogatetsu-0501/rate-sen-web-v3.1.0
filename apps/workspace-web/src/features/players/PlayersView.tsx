@@ -33,6 +33,12 @@ function pendingCredentialFor(
   return credentials.find((credential) => credential["player-id"] === playerId) ?? null;
 }
 
+function isSamePlayerRecord(previous: PlayerRecord | null, next: PlayerRecord): boolean {
+  if (!previous) return false;
+  const keys = Object.keys({ ...previous, ...next }) as Array<keyof PlayerRecord>;
+  return keys.every((key) => previous[key] === next[key]);
+}
+
 /**
  * 選手情報はまず端末内の下書きへ保存し、まとめてFirestoreへ反映します。
  * パスワードだけは永続保存せず、この画面セッション中のメモリにだけ保持します。
@@ -54,6 +60,7 @@ export function PlayersView({
 }: PlayersViewProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const selectionVersion = useRef(0);
+  const loadedIntegratedPlayer = useRef<PlayerRecord | null>(null);
   const [draft, setDraft] = useState<PlayerRecord>(() => emptyPlayer(players));
   const [createLoginAccount, setCreateLoginAccount] = useState(false);
   const [password, setPassword] = useState("");
@@ -74,6 +81,7 @@ export function PlayersView({
 
   useEffect(() => {
     if (!selectedPlayerId) {
+      loadedIntegratedPlayer.current = null;
       const next = emptyPlayer(players);
       setDraft(next);
       setCreateLoginAccount(false);
@@ -85,14 +93,19 @@ export function PlayersView({
       return player["management-id"] === selectedPlayerId;
     });
     if (!selectedPlayer) {
+      loadedIntegratedPlayer.current = null;
       return;
     }
     const credential = pendingCredentialFor(selectedPlayerId, pendingCredentials);
+    // ログイン情報の下書きがない統合画面では、一覧更新だけで選手の未保存入力を初期化しない。
+    const canRetainInput = integrated && !credential;
+    if (canRetainInput && isSamePlayerRecord(loadedIntegratedPlayer.current, selectedPlayer)) return;
+    loadedIntegratedPlayer.current = canRetainInput ? { ...selectedPlayer } : null;
     setDraft({ ...selectedPlayer });
     setCreateLoginAccount(!!selectedPlayer["login-id"] || !!selectedPlayer["firebase-uid"]);
     setPassword(credential?.password ?? "");
     setPasswordConfirmation(credential?.password ?? "");
-  }, [players, selectedPlayerId, pendingCredentials]);
+  }, [players, selectedPlayerId, pendingCredentials, integrated]);
 
   function selectPlayer(id: string) {
     selectionVersion.current += 1;
