@@ -4,7 +4,6 @@ import {
   SETTLE_PINNED_ROTATION_OPTIONS,
   advancePinnedRotation,
   applyAngularImpulse,
-  easeInOutCubic,
   easeOutCubic,
   getHorizontalImpactShakeX,
   getSmashMotion,
@@ -14,17 +13,12 @@ import {
 import { getSplitYMotion } from "./openingSplitYMotion";
 import { createOpeningParticles } from "./openingParticles";
 import { createOpeningCanvas } from "./openingCanvas";
+import { updateOpeningFinale } from "./openingFinale";
 import { OPENING_CROP_LAYOUT } from "./openingCropLayout";
 import {
   BASE_DROP_END_MS,
   COLLISION_X,
-  FINAL_BLACKOUT_FULL_MS,
-  FINAL_BLACKOUT_HOLD_END_MS,
-  FINAL_BLINK_END_MS,
-  FINAL_BLINK_START_MS,
-  FINAL_REVEAL_END_MS,
   LIGHTNING_DROP_START_MS,
-  LIGHTNING_FLICKER_SEQUENCE,
   LIGHTNING_IMPACT_POINT,
   LIGHTNING_LAND_MS,
   OPENING_DURATION_MS,
@@ -35,21 +29,11 @@ import {
   SPLIT_Y_RETURN_START_MS,
   SPLIT_Y_RIGHT_IMPACT_MS,
   SPLIT_Y_STOP_MS,
-  WHITE_TEXT_FLICKER_SEQUENCE,
-  YELLOW_ACCESSORY_FLICKER_SEQUENCE,
   createPinnedLetterBodies,
-  type FlickerStep,
   type PinnedLetterKey,
 } from "./openingTimeline";
 
 const OPENING_LOAD_TIMEOUT_MS = 4_000;
-
-function setLayerOpacity(element: HTMLElement | null, opacity: number): void {
-  if (!element) {
-    return;
-  }
-  element.style.opacity = `${opacity}`;
-}
 
 export function useTopOpeningAnimation() {
   const [isVisible, setIsVisible] = useState(true);
@@ -334,75 +318,6 @@ function updateRightImpact(elapsedMs: number): void {
       }
     }
 
-    function getFlickerStrength(sequence: FlickerStep[], flickerElapsedMs: number): number {
-      const currentStep = sequence.find((step) => flickerElapsedMs < step.untilMs);
-      return currentStep?.strength ?? 1;
-    }
-
-    function setWhiteTextOpacity(opacity: number): void {
-      for (const element of Object.values(pinnedLetterRefs.current)) {
-        setLayerOpacity(element, opacity);
-      }
-      setLayerOpacity(splitYMotionRef.current, opacity);
-    }
-
-    /**
-     * 最後の点灯は白文字・黄色装飾・稲妻を別々に明滅させます。
-     * 点灯完了後はいったん全面暗転し、その黒マスクをゆっくり抜いて完成ロゴを見せます。
-     */
-    function updateFinalSequence(elapsedMs: number): number {
-      if (elapsedMs < FINAL_BLINK_START_MS) {
-        for (const element of accessoryRefs.current) {
-          setLayerOpacity(element, 0);
-        }
-        return 0;
-      }
-
-      const isGroupFlickering = elapsedMs < FINAL_BLINK_END_MS;
-      if (isGroupFlickering) {
-        const flickerElapsedMs = elapsedMs - FINAL_BLINK_START_MS;
-        const whiteTextStrength = getFlickerStrength(WHITE_TEXT_FLICKER_SEQUENCE, flickerElapsedMs);
-        const yellowAccessoryStrength = getFlickerStrength(YELLOW_ACCESSORY_FLICKER_SEQUENCE, flickerElapsedMs);
-        const lightningStrength = getFlickerStrength(LIGHTNING_FLICKER_SEQUENCE, flickerElapsedMs);
-
-        setWhiteTextOpacity(whiteTextStrength);
-        for (const element of accessoryRefs.current) {
-          setLayerOpacity(element, yellowAccessoryStrength);
-          if (element) {
-            element.style.filter = `brightness(${0.62 + yellowAccessoryStrength * 0.58})`;
-          }
-        }
-        setLayerOpacity(lightningBigRef.current, lightningStrength);
-        return 0;
-      }
-
-      setWhiteTextOpacity(1);
-      for (const element of accessoryRefs.current) {
-        setLayerOpacity(element, 1);
-        if (element) {
-          element.style.filter = "brightness(1)";
-        }
-      }
-      setLayerOpacity(lightningBigRef.current, 1);
-
-      if (elapsedMs < FINAL_BLACKOUT_FULL_MS) {
-        return easeInOutCubic(timelineProgress(elapsedMs, FINAL_BLINK_END_MS, FINAL_BLACKOUT_FULL_MS));
-      }
-
-      if (elapsedMs < FINAL_BLACKOUT_HOLD_END_MS) {
-        return 1;
-      }
-
-      if (elapsedMs < FINAL_REVEAL_END_MS) {
-        const revealProgress = easeInOutCubic(
-          timelineProgress(elapsedMs, FINAL_BLACKOUT_HOLD_END_MS, FINAL_REVEAL_END_MS),
-        );
-        return 1 - revealProgress;
-      }
-
-      return 0;
-    }
-
     function renderFrame(timestamp: number): void {
       if (!startTimestamp) {
         startTimestamp = timestamp;
@@ -422,7 +337,9 @@ function updateRightImpact(elapsedMs: number): void {
       updateRightImpact(elapsedMs);
       updateLightning(elapsedMs);
       updateHoodAndEyes(elapsedMs);
-      const blackMaskOpacity = updateFinalSequence(elapsedMs);
+      const blackMaskOpacity = updateOpeningFinale(
+        elapsedMs, pinnedLetterRefs.current, splitYMotionRef.current, accessoryRefs.current, lightningBigRef.current,
+      );
 
       if (context) {
         drawFrameEffects(
