@@ -172,15 +172,15 @@ describe("TournamentsView", () => {
     const deferred = new Promise<void>((_resolve, reject) => { rejectUpdate = reject; });
     const onUpdate = vi.fn(() => deferred);
     const props = {
-      players: players(2), ratingStates: {}, isBusy: false,
+      players: players(8), ratingStates: {}, isBusy: false,
       onCreate, onUpdate, onOpen: vi.fn(), onDelete: vi.fn(async () => {}),
     };
     const { rerender } = render(<TournamentsView {...props} mode="create" tournaments={[]} />);
     fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "先の大会" } });
     fireEvent.change(screen.getByLabelText("開催日"), { target: { value: "2026-04-05" } });
-    fireEvent.change(screen.getByLabelText("大会形式"), { target: { value: "tournament-only" } });
-    selectParticipants(2);
-    fireEvent.click(screen.getByRole("button", { name: "シードを確定して大会を作成" }));
+    // 決勝のみの大会は開催日変更でシードを抽選し直すため、日付だけを変更できる予選ありの大会を使う。
+    selectParticipants(8);
+    fireEvent.click(screen.getByRole("button", { name: "配置を確定して大会を作成" }));
     await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
     const [created] = onCreate.mock.calls[0];
     const first: TournamentBundle = {
