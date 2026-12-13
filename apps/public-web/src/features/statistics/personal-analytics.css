@@ -417,10 +417,8 @@
   .personal-opponent-meeting__summary > div:last-child {
     justify-items: start;
   }
-}
 
-/* v6.1.0 personal analytics responsive cards */
-@media (max-width: 640px) {
+  /* v6.1.0 personal analytics responsive cards */
   .personal-analytics-trend-card .table-scroll {
     overflow: visible;
   }
