@@ -87,6 +87,53 @@ function distribute(players: readonly TeamParticipant[], teamCount: number, rand
   return groups;
 }
 
+interface ScoredGrouping {
+  groups: TeamParticipant[][];
+  score: Penalty;
+}
+
+function keepBetterGrouping(
+  groups: TeamParticipant[][],
+  score: Penalty,
+  best: ScoredGrouping,
+): ScoredGrouping {
+  return better(score, best.score) ? { groups: groups.map((group) => [...group]), score } : best;
+}
+
+function swapParticipants(a: TeamParticipant[], ai: number, b: TeamParticipant[], bi: number): void {
+  [a[ai], b[bi]] = [b[bi], a[ai]];
+}
+
+function improveCandidate(
+  groups: TeamParticipant[][],
+  frequencies: ReadonlyMap<string, number>,
+  steps: number,
+  random: () => number,
+  best: ScoredGrouping,
+): ScoredGrouping {
+  let current = penalty(groups, frequencies);
+  let result = keepBetterGrouping(groups, current, best);
+  if (result.score.repeated === 0) return result;
+
+  for (let step = 0; step < steps; step += 1) {
+    const a = Math.floor(random() * groups.length);
+    let b = Math.floor(random() * (groups.length - 1));
+    if (b >= a) b += 1;
+    const ai = Math.floor(random() * groups[a].length);
+    const bi = Math.floor(random() * groups[b].length);
+    swapParticipants(groups[a], ai, groups[b], bi);
+    const next = penalty(groups, frequencies);
+    const ties = next.repeated === current.repeated && next.frequency === current.frequency;
+    if (better(next, current) || (ties && random() < 0.12)) {
+      current = next;
+      result = keepBetterGrouping(groups, next, result);
+    } else {
+      swapParticipants(groups[a], ai, groups[b], bi);
+    }
+  }
+  return result;
+}
+
 /**
  * 完全ランダムな候補を複数生成してから、異なるチームの2人を交換して
  * 同日ペア再発の少ない候補を探します。最良候補が複数ならランダム性を残します。
@@ -113,44 +160,20 @@ export function makeTeamGrouping(
     return { groups: distribute(participants, teamCount, random), repeatedPairs: 0 };
   }
 
-  let best = distribute(participants, teamCount, random);
-  let bestScore = penalty(best, frequencies);
+  const initial = distribute(participants, teamCount, random);
+  let best: ScoredGrouping = { groups: initial, score: penalty(initial, frequencies) };
   const restarts = Math.min(60, Math.max(16, participants.length * 2));
   const steps = Math.min(700, Math.max(140, participants.length * 14));
 
   for (let attempt = 0; attempt < restarts; attempt += 1) {
-    const groups = attempt === 0 ? best.map((group) => [...group]) : distribute(participants, teamCount, random);
-    let current = penalty(groups, frequencies);
-    if (better(current, bestScore)) {
-      best = groups.map((group) => [...group]);
-      bestScore = current;
-    }
-    if (bestScore.repeated === 0) break;
-
-    for (let step = 0; step < steps; step += 1) {
-      const a = Math.floor(random() * teamCount);
-      let b = Math.floor(random() * (teamCount - 1));
-      if (b >= a) b += 1;
-      const ai = Math.floor(random() * groups[a].length);
-      const bi = Math.floor(random() * groups[b].length);
-      [groups[a][ai], groups[b][bi]] = [groups[b][bi], groups[a][ai]];
-      const next = penalty(groups, frequencies);
-      if (better(next, current) || (next.repeated === current.repeated && next.frequency === current.frequency && random() < 0.12)) {
-        current = next;
-        if (better(next, bestScore)) {
-          best = groups.map((group) => [...group]);
-          bestScore = next;
-        }
-      } else {
-        [groups[a][ai], groups[b][bi]] = [groups[b][bi], groups[a][ai]];
-      }
-    }
-    if (bestScore.repeated === 0) break;
+    const groups = attempt === 0 ? best.groups.map((group) => [...group]) : distribute(participants, teamCount, random);
+    best = improveCandidate(groups, frequencies, steps, random, best);
+    if (best.score.repeated === 0) break;
   }
 
   // A/B/Cラベルだけ毎回ランダムにする。ペア関係は変わりません。
   return {
-    groups: shuffle(best.map((group) => shuffle(group, random)), random),
-    repeatedPairs: bestScore.repeated,
+    groups: shuffle(best.groups.map((group) => shuffle(group, random)), random),
+    repeatedPairs: best.score.repeated,
   };
 }
