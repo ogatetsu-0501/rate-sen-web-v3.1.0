@@ -49,6 +49,7 @@ import {
 import {
   recalculateWorkspaceInWorker,
 } from "@workspace/lib/workspaceWorkerClient";
+import { createLegacyHostingActions } from "@workspace/features/legacy-hosting/createLegacyHostingActions";
 import { useWorkspaceStatisticsDraft } from "@workspace/features/statistics/useWorkspaceStatisticsDraft";
 import { loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
 import { restoreSelectedTournamentDraft } from "@workspace/features/tournament-drafts/restoreSelectedTournamentDraft";
@@ -684,61 +685,22 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     }, isStaticWorkspace ? "確定済み静的データから端末保存データを復元しました。" : "静的JSONとFirestoreから端末保存データを復元しました。", isCurrentRestore);
   }
 
-  async function handleRepublishTournamentStaticData(
-    accessToken: string,
-    onProgress: (message: string) => void,
-  ) {
-    assertCanManageGlobal();
-    if (!partsData) {
-      throw new Error("パーツマスターを読み込めていません。");
-    }
-    if (unsyncedPlayerIds.length) {
-      throw new Error("選手変更をFirestoreへ反映してから大会データを再公開してください。");
-    }
-
-    setIsBusy(true);
-    setError("");
-    try {
-      const { publishHostingWorkspace } = await import("@workspace/features/legacy-hosting/publishHostingWorkspace");
-      await publishHostingWorkspace({ data, partsData, accessToken, onProgress, kind: "tournaments" });
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
-  async function handlePublishStaticData(
-    accessToken: string,
-    onProgress: (message: string) => void,
-  ) {
-    assertCanManageGlobal();
-    if (!partsData) {
-      throw new Error("パーツマスターを読み込めていません。");
-    }
-    if (unsyncedPlayerIds.length) {
-      throw new Error("選手変更をFirestoreへ反映してから公開してください。");
-    }
-    if (!statisticsDraft) {
-      throw new Error("「統計」で公開用統計データを生成してから公開してください。");
-    }
-    if (statisticsDraft["source-key"] !== currentStatisticsSourceKey) {
-      throw new Error("大会・採用ベイ・結果・パーツが統計生成後に変更されています。統計を再生成してください。");
-    }
-    setIsBusy(true);
-    setError("");
-    try {
-      const { publishHostingWorkspace } = await import("@workspace/features/legacy-hosting/publishHostingWorkspace");
-      const { publishData, ratingState } = await publishHostingWorkspace({
-        data, partsData, accessToken, onProgress, kind: "all", statistics: statisticsDraft.data,
-      });
+  const { handleRepublishTournamentStaticData, handlePublishStaticData } = createLegacyHostingActions({
+    data,
+    partsData,
+    unsyncedPlayerIds,
+    statisticsDraft,
+    currentStatisticsSourceKey,
+    assertCanManageGlobal,
+    setIsBusy,
+    setError,
+    onPublished: ({ publishData, ratingState }) => {
       markPartsDraftPublished();
       setPartsDirty(false);
       setPublishedRatingState(buildPublicRatingStateData(publishData.players, ratingState));
       setData(publishData);
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
+    },
+  });
 
   /** 選手・パーツ・お知らせの固定下書きだけを確定し、配信失敗時も同じ申請を再利用します。 */
   async function handlePublishMasterDraft(expectedDraftToken = activeDraft?.document["draft-token"]) {
