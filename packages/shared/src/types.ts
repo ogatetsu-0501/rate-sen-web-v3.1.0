@@ -2,7 +2,6 @@
 export type {
   WorkspaceRole,
   WorkspaceAccess,
-  ControlUserRecord,
   PlayerRecord,
   AccountRecord,
   PrivateDataKeyDocument,
@@ -39,7 +38,6 @@ export type {
   RatingState,
   PlayerTournamentRating,
   TournamentRatingResult,
-  RatingReplayCheckpoint,
   RatingResetEvent,
   RatingReplayHistory,
   RatingReplayResult,
@@ -54,7 +52,6 @@ export type {
   PublicPlayersData,
   PublicTournamentIndexEntry,
   PublicTournamentIndexData,
-  PublicMatchEntry,
   MonthlyTournamentEntry,
   PublicTournamentAssetV2,
   StaticPublicTournamentAssetV2,

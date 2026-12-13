@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-export const SOURCE_URL = "https://beyrate-prod-data.web.app/data/";
+const SOURCE_URL = "https://beyrate-prod-data.web.app/data/";
 export const INDEX_PATH = "tournaments/index.json";
 export const MASTER_PATHS = ["players.json", "parts.json", "rating-state.json", "statistics.json", "notices.json"];
 

@@ -47,7 +47,7 @@ export interface TournamentWithMatches {
   matches: MatchRecord[];
 }
 
-export interface TournamentRatingPeriodResult {
+interface TournamentRatingPeriodResult {
   "next-states": Record<string, RatingState>;
   "tournament-result": TournamentRatingResult;
   "public-ratings": PublicTournamentRating[];

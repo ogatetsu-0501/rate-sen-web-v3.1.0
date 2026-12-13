@@ -44,7 +44,7 @@ export interface PublicTournamentIndexData {
   tournaments: PublicTournamentIndexEntry[];
 }
 
-export interface PublicMatchEntry {
+interface PublicMatchEntry {
   "match-id": string;
   "player-1-id": string;
   "player-2-id": string;

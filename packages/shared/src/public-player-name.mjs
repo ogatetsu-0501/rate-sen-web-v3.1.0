@@ -1,4 +1,4 @@
-export const ANONYMOUS_DISPLAY_PREFIX = "ユーザー";
+const ANONYMOUS_DISPLAY_PREFIX = "ユーザー";
 
 /** 公開名だけを返し、匿名設定時には実名を出力しません。 */
 export function publicPlayerName(player) {

@@ -6,7 +6,7 @@ import type {
 } from "@shared/types";
 import { buildPreliminarySchedule } from "./league";
 
-export interface GroupStanding {
+interface GroupStanding {
   "management-id": string;
   wins: number;
   losses: number;
