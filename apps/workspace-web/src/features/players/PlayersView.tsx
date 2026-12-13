@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { currentTimestamp } from "@shared/date";
 import type { PendingLoginCredential, PlayerRecord } from "@shared/types";
 import { nextManagementId, validatePlayer } from "@core/validation";
@@ -53,6 +53,7 @@ export function PlayersView({
   authSettings,
 }: PlayersViewProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
+  const selectionVersion = useRef(0);
   const [draft, setDraft] = useState<PlayerRecord>(() => emptyPlayer(players));
   const [createLoginAccount, setCreateLoginAccount] = useState(false);
   const [password, setPassword] = useState("");
@@ -93,8 +94,13 @@ export function PlayersView({
     setPasswordConfirmation(credential?.password ?? "");
   }, [players, selectedPlayerId, pendingCredentials]);
 
+  function selectPlayer(id: string) {
+    selectionVersion.current += 1;
+    setSelectedPlayerId(id);
+  }
+
   function resetForNewPlayer() {
-    setSelectedPlayerId("");
+    selectPlayer("");
     setDraft(emptyPlayer(players));
     setCreateLoginAccount(false);
     setPassword("");
@@ -129,6 +135,7 @@ export function PlayersView({
       "login-id": loginId,
       "updated-at": currentTimestamp(),
     };
+    const version = ++selectionVersion.current;
     try {
       validatePlayer(player);
       const needsNewLogin = createLoginAccount && !hasIssuedAccount;
@@ -140,8 +147,9 @@ export function PlayersView({
         throw new Error("パスワード確認が一致していません。");
       }
       await onSaveDraft(player, buildCredential(player), shouldPublish);
-      setSelectedPlayerId(player["management-id"]);
+      if (version === selectionVersion.current) setSelectedPlayerId(player["management-id"]);
     } catch (caughtError) {
+      if (version !== selectionVersion.current) return;
       setError(caughtError instanceof Error ? caughtError.message : "下書きを保存できませんでした。");
     }
   }
@@ -200,10 +208,12 @@ export function PlayersView({
       return;
     }
 
+    const version = ++selectionVersion.current;
     try {
       await onDeleteDraft(selectedPlayer["management-id"]);
-      resetForNewPlayer();
+      if (version === selectionVersion.current) resetForNewPlayer();
     } catch (caughtError) {
+      if (version !== selectionVersion.current) return;
       setError(caughtError instanceof Error ? caughtError.message : "選手を削除できませんでした。");
     }
   }
@@ -241,7 +251,7 @@ export function PlayersView({
       <div className="split-layout">
         <PlayerMasterList
           players={players} selectedPlayerId={selectedPlayerId} dirtyIdSet={dirtyIdSet}
-          integrated={integrated} publishedRatingState={publishedRatingState} onSelect={setSelectedPlayerId}
+          integrated={integrated} publishedRatingState={publishedRatingState} onSelect={selectPlayer}
         />
 
         <form className="editor-card" onSubmit={handleSubmit}>

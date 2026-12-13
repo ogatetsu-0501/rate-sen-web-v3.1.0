@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PlayersView } from "../PlayersView";
@@ -43,4 +43,32 @@ it("欠席回数は表示せず公開中の最終参加日を表示する", asyn
   expect(screen.getByRole("button", { name: "一時保存" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "公開" })).toBeInTheDocument();
   cleanup();
+});
+
+describe("選手を切り替えた後の古い保存・削除応答", () => {
+  const players: PlayerRecord[] = ["0011", "0012"].map((id, index) => ({
+    "management-id": id, "player-name": index ? "テスト選手B" : "テスト選手A", "is-anonymous": false,
+    "is-active": true, "is-rating-participant": true, "login-id": "", "firebase-uid": "",
+    "is-login-enabled": false, "created-at": "2026-12-04T00:00:00Z", "updated-at": "2026-12-04T00:00:00Z",
+  }));
+
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+  it.each(["一時保存", "削除"] as const)("%sの途中に選んだ別の選手を表示し続ける", async operation => {
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    const onSaveDraft = vi.fn(() => pending);
+    const onDeleteDraft = vi.fn(() => pending);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<PlayersView players={players} committedPlayers={players} pendingCredentials={[]}
+      dirtyPlayerIds={[]} protectedPlayerIds={new Set()} publishedRatingState={null}
+      integrated={operation === "一時保存"} isBusy={false} onSaveDraft={onSaveDraft} onDeleteDraft={onDeleteDraft}
+      onApply={vi.fn(async () => {})} />);
+    fireEvent.click(screen.getByRole("button", { name: /テスト選手A/ }));
+    fireEvent.click(screen.getByRole("button", { name: operation === "削除" ? "選手を削除" : operation }));
+    expect(operation === "削除" ? onDeleteDraft : onSaveDraft).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: /テスト選手B/ }));
+    await act(async () => { finish(); });
+    expect(screen.getByRole("textbox", { name: "ユーザー名" })).toHaveValue("テスト選手B");
+  });
 });
