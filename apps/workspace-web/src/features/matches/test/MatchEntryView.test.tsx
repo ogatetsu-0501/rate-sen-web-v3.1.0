@@ -369,3 +369,25 @@ it("じゃんけん順位の保存エラーをダイアログ内に表示し、�
     ["player-b", "player-a", "player-c"], ["player-b", "player-a", "player-c"],
   ]);
 });
+
+it("理由のない試合結果保存の失敗も知らせ、同じカードと得点で再試行できる", async () => {
+  const onSaveMatch = vi.fn(async (_tournamentId: string, _match: MatchRecord) => {})
+    .mockRejectedValueOnce(new Error("   "));
+  render(<MatchEntryView
+    players={players} tournaments={[{ tournament: tournamentRecord(), matches: [pendingMatch()] }]}
+    selectedTournamentId="tournament-1" isBusy={false} onSelectTournament={vi.fn()}
+    onSaveMatch={onSaveMatch} onFinalizePreliminary={vi.fn()} onFinalizeTournament={vi.fn()}
+  />);
+  fireEvent.click(within(screen.getByLabelText("対戦者1のスコア")).getByRole("button", { name: "4" }));
+  fireEvent.click(within(screen.getByLabelText("対戦者2のスコア")).getByRole("button", { name: "1" }));
+  const saveButton = screen.getByRole("button", { name: "結果を保存して次へ" });
+  fireEvent.click(saveButton);
+  expect(await screen.findByRole("alert")).toHaveTextContent("結果を保存できませんでした。");
+
+  await act(async () => fireEvent.click(saveButton));
+  expect(onSaveMatch).toHaveBeenCalledTimes(2);
+  expect(onSaveMatch).toHaveBeenLastCalledWith("tournament-1", expect.objectContaining({
+    "match-id": "match-1", "player-1-score": 4, "player-2-score": 1,
+  }));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});

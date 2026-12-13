@@ -1,3 +1,4 @@
+import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { formatDateWithSlashes } from "@shared/date";
 import { sortNotices } from "@shared/notices";
@@ -92,7 +93,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
       }
     } catch (caught) {
       if (version !== editVersion.current) return;
-      setFormError(caught instanceof Error ? caught.message : "お知らせを保存できませんでした。");
+      setFormError(formErrorMessage(caught, "お知らせを保存できませんでした。"));
     }
   }
 
@@ -111,7 +112,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
       setDraft(EMPTY_DRAFT);
     } catch (caught) {
       if (version !== editVersion.current) return;
-      setFormError(caught instanceof Error ? caught.message : "お知らせを削除できませんでした。");
+      setFormError(formErrorMessage(caught, "お知らせを削除できませんでした。"));
     }
   }
 

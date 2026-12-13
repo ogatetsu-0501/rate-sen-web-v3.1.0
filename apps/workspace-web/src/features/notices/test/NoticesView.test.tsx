@@ -83,3 +83,21 @@ describe("お知らせフォームの遅い保存応答", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
+
+it("空の理由でお知らせの一時保存に失敗しても、同じ新規IDと本文でやり直せる", async () => {
+  const onSave = vi.fn(async (_input: NoticeDraftInput, _shouldPublish?: boolean) => {})
+    .mockRejectedValueOnce(new Error());
+  render(<NoticesView integrated notices={[]} isBusy={false} onSave={onSave} onDelete={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("掲載日"), { target: { value: "2026-12-04" } });
+  const title = screen.getByRole("textbox", { name: "お知らせ本文" });
+  fireEvent.change(title, { target: { value: "合成のお知らせ本文" } });
+  const saveButton = screen.getByRole("button", { name: "一時保存" });
+  fireEvent.click(saveButton);
+  expect(await screen.findByRole("alert")).toHaveTextContent("お知らせを保存できませんでした。");
+  expect(title).toHaveValue("合成のお知らせ本文");
+
+  await act(async () => fireEvent.click(saveButton));
+  expect(onSave).toHaveBeenCalledTimes(2);
+  expect(onSave.mock.calls[1]).toEqual(onSave.mock.calls[0]);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});

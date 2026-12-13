@@ -1,3 +1,4 @@
+import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useState } from "react";
 import type { TournamentDraftSummary } from "./types";
@@ -15,10 +16,6 @@ type DraftPickerState =
   | { status: "list"; drafts: TournamentDraftSummary[]; error?: string }
   | { status: "restoring"; drafts: TournamentDraftSummary[] };
 
-function errorMessage(caught: unknown, fallback: string): string {
-  return caught instanceof Error && caught.message.trim() ? caught.message : fallback;
-}
-
 /** Firestoreの一覧から明示的に選んだ1大会だけを復元します。 */
 export function TournamentDraftPicker({ isBusy, onLoad, onRestore, label = "大会" }: TournamentDraftPickerProps) {
   const [state, setState] = useState<DraftPickerState>({ status: "idle" });
@@ -32,7 +29,7 @@ export function TournamentDraftPicker({ isBusy, onLoad, onRestore, label = "大�
     try {
       setState({ status: "list", drafts: await onLoad() });
     } catch (caught) {
-      setState({ status: "load-error", error: errorMessage(caught, "一時保存を取得できませんでした。") });
+      setState({ status: "load-error", error: formErrorMessage(caught, "一時保存を取得できませんでした。") });
     }
   }
 
@@ -45,7 +42,7 @@ export function TournamentDraftPicker({ isBusy, onLoad, onRestore, label = "大�
       await onRestore(draft);
       setState({ status: "idle" });
     } catch (caught) {
-      setState({ status: "list", drafts, error: errorMessage(caught, "一時保存を復元できませんでした。") });
+      setState({ status: "list", drafts, error: formErrorMessage(caught, "一時保存を復元できませんでした。") });
     }
   }
   return (

@@ -1,3 +1,4 @@
+import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
@@ -189,7 +190,7 @@ function TournamentMatchEntry({
     } catch (caughtError) {
       if (matchSaveGeneration.current !== generation) return;
       setAdvanceAfterMatchId("");
-      setError(caughtError instanceof Error ? caughtError.message : "結果を保存できませんでした。");
+      setError(formErrorMessage(caughtError, "結果を保存できませんでした。"));
     }
   }
 
@@ -209,7 +210,7 @@ function TournamentMatchEntry({
       }
       void finalizePreliminary(bundle.tournament);
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "予選順位を確定できませんでした。");
+      setError(formErrorMessage(caughtError, "予選順位を確定できませんでした。"));
     }
   }
 
@@ -245,7 +246,7 @@ function TournamentMatchEntry({
       setJankenDrafts({});
     } catch (caughtError) {
       setShouldSelectFirstPending(false);
-      setError(caughtError instanceof Error ? caughtError.message : "予選順位を確定できませんでした。");
+      setError(formErrorMessage(caughtError, "予選順位を確定できませんでした。"));
     }
   }
 
