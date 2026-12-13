@@ -55,6 +55,11 @@
 .export-tool-card__select input {
   box-sizing: border-box;
   width: 100%;
+}
+
+.export-league-config select,
+.export-tool-card__select input,
+.export-tool-card__select select {
   min-height: 42px;
   padding: 8px 10px;
   border: 1px solid #3a4351;
