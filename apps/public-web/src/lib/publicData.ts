@@ -20,6 +20,7 @@ let statisticsRetryRequest: Promise<PublicStatisticsData | undefined> | undefine
 
 const CACHE_KEY = "rate-sen-static-public-data-v6";
 const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000;
+const PUBLIC_READ_TIMEOUT_MS = 30_000;
 const monthlyCache = new Map<string, Promise<MonthlyTournamentData>>();
 const tournamentAssetCache = new Map<string, Promise<PublicTournamentAssetV2>>();
 
@@ -41,10 +42,27 @@ function cacheTtlMs(): number {
     : DEFAULT_CACHE_TTL_MS;
 }
 
-function fetchJson(path: string): Promise<unknown> {
-  return fetchRequiredPublishedJson(import.meta.env.VITE_DATA_SITE_BASE_URL, path, "公開データ");
+/** ヘッダーだけでなくJSON本文までを一つの読取り期限で扱う。 */
+async function withPublicReadDeadline<T>(read: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), PUBLIC_READ_TIMEOUT_MS);
+  try {
+    return await read(controller.signal);
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error("公開データの読み込みがタイムアウトしました。再試行してください。");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
+function fetchJson(path: string): Promise<unknown> {
+  return withPublicReadDeadline(signal =>
+    fetchRequiredPublishedJson(import.meta.env.VITE_DATA_SITE_BASE_URL, path, "公開データ", signal),
+  );
+}
 
 function fetchPublicDocument<T>(path: string, label: string, isValid: (value: unknown) => value is T): Promise<T> {
   return fetchJson(path).then(value => {
@@ -53,13 +71,15 @@ function fetchPublicDocument<T>(path: string, label: string, isValid: (value: un
   });
 }
 
-async function loadPublishedStatistics(): Promise<PublicStatisticsData | undefined> {
-  const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, "/data/statistics.json");
-  // 統計を配信していない旧サイトの404は従来どおり未公開として扱います。
-  if (response.status === 404) return emptyStatisticsData();
-  if (!response.ok) return undefined;
-  const value: unknown = await response.json();
-  return isPublishedStatistics(value) ? value : undefined;
+function loadPublishedStatistics(): Promise<PublicStatisticsData | undefined> {
+  return withPublicReadDeadline(async signal => {
+    const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, "/data/statistics.json", signal);
+    // 統計を配信していない旧サイトの404は従来どおり未公開として扱います。
+    if (response.status === 404) return emptyStatisticsData();
+    if (!response.ok) return undefined;
+    const value: unknown = await response.json();
+    return isPublishedStatistics(value) ? value : undefined;
+  });
 }
 
 export function readPublicDataCache(): PublicDataCache | null {

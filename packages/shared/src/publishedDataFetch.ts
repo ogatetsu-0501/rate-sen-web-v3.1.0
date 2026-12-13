@@ -1,7 +1,7 @@
 /** 公開JSONの読取り用。ステータスや内容の確認はデータを使う側で行う。 */
-export function fetchPublishedDataResponse(baseUrl: string | undefined, path: string): Promise<Response> {
+export function fetchPublishedDataResponse(baseUrl: string | undefined, path: string, signal?: AbortSignal): Promise<Response> {
   const root = (baseUrl ?? "").replace(/\/$/, "");
-  return fetch(root + path, { cache: "no-store" });
+  return fetch(root + path, { cache: "no-store", ...(signal ? { signal } : {}) });
 }
 
 /** 必須の公開JSON。レスポンスの構造は呼び出し側の検証へ渡します。 */
@@ -9,8 +9,9 @@ export async function fetchRequiredPublishedJson(
   baseUrl: string | undefined,
   path: string,
   label: string,
+  signal?: AbortSignal,
 ): Promise<unknown> {
-  const response = await fetchPublishedDataResponse(baseUrl, path);
+  const response = await fetchPublishedDataResponse(baseUrl, path, signal);
   return readPublishedJson(response, status => `${label}を取得できませんでした (${status})。`);
 }
 

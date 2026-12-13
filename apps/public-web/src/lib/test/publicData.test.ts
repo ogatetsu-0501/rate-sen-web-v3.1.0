@@ -158,7 +158,7 @@ describe("Cloudflare大会別JSON", () => {
 
     const result = await loadTournamentDetail(index);
     expect(result.ratings).toEqual(detail.ratings);
-    expect(fetchMock).toHaveBeenCalledWith(index["asset-path"], { cache: "no-store" });
+    expect(fetchMock).toHaveBeenCalledWith(index["asset-path"], { cache: "no-store", signal: expect.any(AbortSignal) });
   });
 
   it("同じURLで開催日が修正されたら、古い大会JSONを再利用せず照合する", async () => {
@@ -283,7 +283,7 @@ describe("公開大会一覧の受け取り", () => {
     vi.stubGlobal("fetch", fetchMock);
     await expect(refreshPublicData()).rejects.toThrow("公開大会一覧の形式");
     expect(localStorage.getItem(CACHE_KEY)).toBeNull();
-    expect(fetchMock.mock.calls.filter(([path]) => path.includes("/tournaments/"))).toEqual([["/data/tournaments/index.json", { cache: "no-store" }]]);
+    expect(fetchMock.mock.calls.filter(([path]) => path.includes("/tournaments/"))).toEqual([["/data/tournaments/index.json", { cache: "no-store", signal: expect.any(AbortSignal) }]]);
   });
 
   it("旧版互換の空一覧を保存し、統計未配信なら空にする", async () => {
