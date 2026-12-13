@@ -57,6 +57,28 @@ describe("ExportView", () => {
     expect(screen.getByText("ROSTER PREVIEW")).toBeInTheDocument();
     expect(screen.getByText("選択中: 1名")).toBeInTheDocument();
   });
+  it("チェックした順に関係なく選手一覧順で印刷用名簿を作り、21枠を超えない", () => {
+    const players = Array.from({ length: 22 }, (_, index) => ({
+      ...PLAYERS[0],
+      "management-id": String(index + 1).padStart(4, "0"),
+      "player-name": `合成選手${index + 1}`,
+    }));
+    const { container } = render(<ExportView players={players} />);
+    const sheetNames = () => Array.from(container.querySelectorAll(".participant-roster-table__name"))
+      .map(cell => cell.textContent).filter(Boolean);
+
+    fireEvent.click(screen.getByLabelText("0022｜合成選手22"));
+    fireEvent.click(screen.getByLabelText("0001｜合成選手1"));
+    expect(sheetNames()).toEqual(["合成選手1", "合成選手22"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "全選択" }));
+    expect(sheetNames()).toEqual(players.slice(0, 21).map(entry => entry["player-name"]));
+    expect(screen.getByLabelText("0022｜合成選手22")).toBeDisabled();
+    expect(screen.getByLabelText("0022｜合成選手22")).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "すべて解除" }));
+    expect(sheetNames()).toEqual([]);
+    expect(screen.getByLabelText("0022｜合成選手22")).not.toBeDisabled();
+  });
 });
 
 it("管理画面の状態表示だけの変更では名簿を作り直さず、選手名の更新は反映する", async () => {

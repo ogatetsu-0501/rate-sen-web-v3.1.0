@@ -4,7 +4,7 @@ import { LeagueSheet } from "./LeagueSheet";
 import { ParticipantRosterSheet } from "./ParticipantRosterSheet";
 import { TournamentBracketSheet } from "./TournamentBracketSheet";
 import {
-  buildParticipantRosterParticipants,
+  buildSelectedRosterParticipants,
   PARTICIPANT_ROSTER_ROW_COUNT,
 } from "./participantRoster";
 import {
@@ -70,14 +70,9 @@ export const ExportView = memo(function ExportView({ players }: ExportViewProps)
   const rosterParticipantIdSet = useMemo(() => {
     return new Set(selectedRosterParticipantIds);
   }, [selectedRosterParticipantIds]);
-  const orderedRosterParticipantIds = useMemo(() => {
-    return players
-      .filter((player) => rosterParticipantIdSet.has(player["management-id"]))
-      .map((player) => player["management-id"]);
-  }, [players, rosterParticipantIdSet]);
   const rosterParticipants = useMemo(() => {
-    return buildParticipantRosterParticipants(orderedRosterParticipantIds, players);
-  }, [orderedRosterParticipantIds, players]);
+    return buildSelectedRosterParticipants(players, rosterParticipantIdSet);
+  }, [players, rosterParticipantIdSet]);
 
   function printLandscape(className: string) {
     document.body.classList.add(className);
