@@ -273,18 +273,19 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   }
 
   /** Cloudflare版の本人専用下書きへ保存し、確定マスターは変更しません。 */
-  async function persistMasterDraft(id: string, value: MasterDraftValue) {
+  async function persistMasterDraft(id: string, value: MasterDraftValue, isCurrent?: () => boolean) {
     const kind = masterDraftCollectionFor(value);
     if (!isStaticWorkspace) throw new Error("Cloudflare版専用の一時保存です。");
     if (kind !== "player-drafts") assertCanManageGlobal();
     if (activeDraft && (activeDraft["draft-kind"] !== kind || activeDraft["target-id"] !== id)) throw new Error("別の一時保存を確定または破棄してください。");
     const key = `${kind}:${id}`;
+    const baseRevision = data["cloudflare-preview-revision"] ?? 0;
+    const baseTargetKey = await currentDraftTargetKey(kind, id, baseRevision);
+    if (isCurrent?.() === false) return "";
     const saved = await saveMasterDraft({
-      uid: access.uid, id, value,
-      baseRevision: data["cloudflare-preview-revision"] ?? 0,
-      baseTargetKey: await currentDraftTargetKey(kind, id, data["cloudflare-preview-revision"] ?? 0),
-      expectedToken: masterDraftTokens[key],
+      uid: access.uid, id, value, baseRevision, baseTargetKey, expectedToken: masterDraftTokens[key],
     });
+    if (isCurrent?.() === false) return "";
     setMasterDraftTokens(current => ({ ...current, [key]: saved["draft-token"] }));
     setActiveDraft({ "draft-kind": kind, "target-id": id, document: saved });
     // 同じ操作で公開する場合は、Reactの再描画を待たず保存済みトークンを照合します。
@@ -637,14 +638,17 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       setStatus("パーツ変更を端末内へ保存しました。公開サイトへの反映は「公開」から実行してください。");
       return;
     }
+    const isCurrentSave = refreshGate.capture();
     let savedToken = "";
     await runBusy(async () => {
       const updated = { ...nextPartsData, "updated-at": currentTimestamp() };
-      savedToken = await persistMasterDraft("master", { kind: "parts", parts: updated });
+      savedToken = await persistMasterDraft("master", { kind: "parts", parts: updated }, isCurrentSave);
+      // 遅い下書きの保存完了は、別の読み込みや終了後の端末に適用しません。
+      if (!isCurrentSave()) return;
       setPartsData(savePartsDraft(updated, updated["updated-at"]));
       setPartsDirty(true);
-    }, "パーツ情報をFirestoreへ一時保存しました。公開は行っていません。");
-    if (shouldPublish && !!savedToken) await handlePublishMasterDraft(savedToken);
+    }, "パーツ情報をFirestoreへ一時保存しました。公開は行っていません。", isCurrentSave);
+    if (isCurrentSave() && shouldPublish && !!savedToken) await handlePublishMasterDraft(savedToken);
   }
 
   async function handleSaveNotice(input: NoticeDraftInput, shouldPublish = false) {

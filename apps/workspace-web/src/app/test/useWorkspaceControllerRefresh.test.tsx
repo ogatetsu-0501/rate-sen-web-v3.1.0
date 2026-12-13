@@ -22,6 +22,8 @@ const service = vi.hoisted(() => ({
   saveMasterDraft: vi.fn(),
   readConfirmed: vi.fn(),
   generateStatistics: vi.fn(),
+  writeLocalParts: vi.fn(),
+  readPublicationSession: vi.fn(),
 }));
 
 vi.mock("@workspace/lib/firebase", () => ({
@@ -61,9 +63,13 @@ vi.mock("@workspace/lib/workspaceWorkerClient", () => ({
   generateStatisticsInWorker: service.generateStatistics,
 }));
 vi.mock("@workspace/features/rating/useWorkspaceRatingFallback", () => ({ useWorkspaceRatingFallback: () => [] }));
+vi.mock("@workspace/features/publish/workspacePublicationSession", () => ({
+  readWorkspacePublicationSession: service.readPublicationSession,
+}));
 vi.mock("@workspace/features/parts/partsStore", () => ({
   loadPublishedPartsData: service.readParts,
   replacePartsDraftFromPublished: service.replaceParts,
+  savePartsDraft: service.writeLocalParts,
   isPartsDraftDirty: () => false,
 }));
 
@@ -427,6 +433,90 @@ describe("統計計算と管理画面のセッション", () => {
       if (interruption !== "unmount") expect(result.current.isBusy).toBe(false);
     } finally {
       localStorage.removeItem("rate-sen-statistics-draft-v1");
+    }
+  });
+});
+
+describe("パーツ一時保存と管理画面のセッション", () => {
+  it("パーツの比較値を計算中に画面を離れた場合は一時保存を送らない", async () => {
+    const pendingKey = deferred<ArrayBuffer>();
+    const digest = vi.spyOn(crypto.subtle, "digest").mockReturnValueOnce(pendingKey.promise);
+    service.readSnapshot.mockResolvedValueOnce(snapshot(7));
+    service.saveMasterDraft.mockResolvedValueOnce({ "draft-token": "fixture-unused-token" });
+    try {
+      const { result, unmount } = renderHook(() => useWorkspaceController(access));
+      await waitFor(() => expect(result.current.loadState).toBe("ready"));
+      let saving!: Promise<void>;
+      act(() => { saving = result.current.handleSavePartsDraft(parts("fixture-edit"), true); });
+      expect(digest).toHaveBeenCalledTimes(1);
+      expect(service.saveMasterDraft).not.toHaveBeenCalled();
+      unmount();
+      await act(async () => {
+        pendingKey.resolve(new ArrayBuffer(32));
+        await saving;
+      });
+      expect(service.saveMasterDraft).not.toHaveBeenCalled();
+      expect(service.writeLocalParts).not.toHaveBeenCalled();
+      expect(service.readPublicationSession).not.toHaveBeenCalled();
+    } finally {
+      digest.mockRestore();
+    }
+  });
+
+  it.each([
+    ["same", "success", false],
+    ["same", "success", true],
+    ["unmount", "success", false],
+    ["reload", "success", true],
+    ["reload", "failure", true],
+  ] as const)("使用中の画面だけパーツ下書きの結果を反映する (%s, %s, %s)", async (interruption, outcome, shouldPublish) => {
+    const pending = deferred<{ "draft-token": string }>();
+    const originalParts = parts("fixture-original");
+    const editedParts = parts("fixture-edited");
+    const newestParts = parts("fixture-newest");
+    service.readSnapshot.mockResolvedValueOnce(snapshot(7)).mockResolvedValueOnce(snapshot(9));
+    service.readParts.mockResolvedValueOnce(originalParts).mockResolvedValueOnce(newestParts);
+    service.saveMasterDraft.mockReturnValueOnce(pending.promise);
+    service.writeLocalParts.mockImplementation((updated) => updated);
+    service.readPublicationSession.mockReturnValue(undefined);
+
+    const { result, unmount } = renderHook(() => useWorkspaceController(access));
+    await waitFor(() => expect(result.current.loadState).toBe("ready"));
+    let saving!: Promise<void>;
+    act(() => { saving = result.current.handleSavePartsDraft(editedParts, shouldPublish); });
+    const settled = saving.then(() => ({ ok: true }), (error: unknown) => ({ ok: false, error }));
+    await waitFor(() => expect(service.saveMasterDraft).toHaveBeenCalledTimes(1));
+    expect(service.writeLocalParts).not.toHaveBeenCalled();
+    expect(service.readPublicationSession).not.toHaveBeenCalled();
+
+    if (interruption === "unmount") unmount();
+    if (interruption === "reload") {
+      await act(async () => { await result.current.refreshData(); });
+      expect(result.current.data["cloudflare-preview-revision"]).toBe(9);
+    }
+    await act(async () => {
+      if (outcome === "success") pending.resolve({ "draft-token": "fixture-parts-draft" });
+      else pending.reject(new Error("古いパーツ保存エラー"));
+      await settled;
+    });
+    await expect(settled).resolves.toEqual({ ok: true });
+    expect(service.saveMasterDraft).toHaveBeenCalledTimes(1);
+    if (interruption === "same") {
+      expect(service.writeLocalParts).toHaveBeenCalledTimes(1);
+      expect(result.current.partsData).toBe(service.writeLocalParts.mock.results[0]?.value);
+      expect(result.current.partsDirty).toBe(true);
+      expect(service.readPublicationSession).toHaveBeenCalledTimes(shouldPublish ? 1 : 0);
+    } else {
+      expect(service.writeLocalParts).not.toHaveBeenCalled();
+      expect(service.readPublicationSession).not.toHaveBeenCalled();
+      if (interruption === "reload") {
+        expect(result.current.partsData).toBe(newestParts);
+        expect(result.current.partsDirty).toBe(false);
+        expect(result.current.activeDraft).toBeUndefined();
+        expect(result.current.error).toBe("");
+        expect(result.current.status).toBe("");
+        expect(result.current.isBusy).toBe(false);
+      }
     }
   });
 });
