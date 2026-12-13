@@ -5,7 +5,8 @@ import type { ActiveWorkspaceDraft } from "@workspace/features/workspace-drafts/
 import type { TournamentDraftDocument } from "@workspace/features/tournament-drafts/types";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 import { loadStatisticsDraft, saveStatisticsDraft } from "@workspace/features/statistics/statisticsStore";
-import { draftTargetKey } from "@workspace/features/workspace-drafts/draftModel";
+import { tournamentPlayer } from "@workspace/features/tournaments/test/fixtures/tournamentPlayer";
+import { draftTargetKey, playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
 import { useWorkspaceController } from "../useWorkspaceController";
 import App from "../../App";
 import type { User } from "firebase/auth";
@@ -22,6 +23,7 @@ const service = vi.hoisted(() => ({
   saveMasterDraft: vi.fn(),
   readConfirmed: vi.fn(),
   generateStatistics: vi.fn(),
+  recalculate: vi.fn(),
   writeLocalParts: vi.fn(),
   readPublicationSession: vi.fn(),
 }));
@@ -59,7 +61,7 @@ vi.mock("@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad", () => 
 }));
 vi.mock("@workspace/features/workspace-drafts/useWorkspaceDraftAutosave", () => ({ useWorkspaceDraftAutosave: () => {} }));
 vi.mock("@workspace/lib/workspaceWorkerClient", () => ({
-  recalculateWorkspaceInWorker: async (draft: WorkspaceData) => draft,
+  recalculateWorkspaceInWorker: service.recalculate,
   generateStatisticsInWorker: service.generateStatistics,
 }));
 vi.mock("@workspace/features/rating/useWorkspaceRatingFallback", () => ({ useWorkspaceRatingFallback: () => [] }));
@@ -96,6 +98,7 @@ function deferred<T>() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  service.recalculate.mockImplementation(async (draft: WorkspaceData) => draft);
   service.readParts.mockResolvedValue(parts("fixture-default"));
   service.confirmRevision.mockResolvedValue(undefined);
 });
@@ -517,6 +520,127 @@ describe("パーツ一時保存と管理画面のセッション", () => {
         expect(result.current.status).toBe("");
         expect(result.current.isBusy).toBe(false);
       }
+    }
+  });
+});
+
+describe("選手一時保存のセッション切替", () => {
+  const id = "fixture-player-session";
+  const original = { ...tournamentPlayer(id, "元の選手"), "created-by-uid": "fixture-owner" };
+  const newest = { ...original, "player-name": "再読込後の選手" };
+  const edited = { ...original, "player-name": "編集中の選手", "created-by-uid": "fixture-untrusted-input" };
+  const credential = { "player-id": id, "login-id": "fixture-login", password: "synthetic-not-a-credential" };
+
+  it.each([
+    ["save", "unmount"], ["delete", "unmount"],
+    ["save", "reload"], ["delete", "reload"],
+  ] as const)("古い選手計算が終了しても未送信の下書きを開始しない (%s, %s)", async (operation, interruption) => {
+    const calculation = deferred<void>();
+    service.recalculate.mockImplementationOnce(async (draft: WorkspaceData) => {
+      await calculation.promise;
+      return draft;
+    });
+    service.readSnapshot
+      .mockResolvedValueOnce({ ...snapshot(7), loadedData: { ...data(7), players: [original] } })
+      .mockResolvedValueOnce({ ...snapshot(9), loadedData: { ...data(9), players: [newest] } });
+    service.saveMasterDraft.mockResolvedValue({ "draft-token": "fixture-player-draft" });
+    service.readPublicationSession.mockReturnValue(undefined);
+
+    const { result, unmount } = renderHook(() => useWorkspaceController(access));
+    await waitFor(() => expect(result.current.loadState).toBe("ready"));
+    let saving!: Promise<void>;
+    act(() => {
+      saving = operation === "save"
+        ? result.current.handleSavePlayerDraft(edited, credential, true)
+        : result.current.handleDeletePlayerDraft(id);
+    });
+    expect(service.recalculate).toHaveBeenCalledTimes(1);
+    expect(service.saveMasterDraft).not.toHaveBeenCalled();
+    if (interruption === "unmount") unmount();
+    else await act(async () => { await result.current.refreshData(); });
+    await act(async () => {
+      calculation.resolve(undefined);
+      await saving;
+    });
+
+    expect(service.saveMasterDraft).not.toHaveBeenCalled();
+    expect(service.readPublicationSession).not.toHaveBeenCalled();
+    if (interruption === "reload") {
+      expect(result.current.data.players).toEqual([newest]);
+      expect(result.current.data["cloudflare-preview-revision"]).toBe(9);
+      expect(result.current.pendingCredentials).toEqual([]);
+      expect(result.current.activeDraft).toBeUndefined();
+      expect(result.current.status).toBe("");
+      expect(result.current.error).toBe("");
+    }
+  });
+
+  it.each([
+    ["save", "same", "success", false],
+    ["save", "same", "success", true],
+    ["delete", "same", "success", false],
+    ["save", "same", "failure", false],
+    ["delete", "same", "failure", false],
+    ["save", "reload", "success", true],
+    ["save", "reload", "failure", true],
+    ["delete", "reload", "success", false],
+    ["delete", "reload", "failure", false],
+  ] as const)("使用中の選手操作だけを反映する (%s, %s, %s, %s)", async (operation, session, outcome, shouldPublish) => {
+    const write = deferred<{ "draft-token": string }>();
+    service.readSnapshot
+      .mockResolvedValueOnce({ ...snapshot(7), loadedData: { ...data(7), players: [original] }, committed: [original] })
+      .mockResolvedValueOnce({ ...snapshot(9), loadedData: { ...data(9), players: [newest] }, committed: [newest] });
+    service.saveMasterDraft.mockReturnValueOnce(write.promise);
+    service.readPublicationSession.mockReturnValue(undefined);
+
+    const { result } = renderHook(() => useWorkspaceController(access));
+    await waitFor(() => expect(result.current.loadState).toBe("ready"));
+    let saving!: Promise<void>;
+    act(() => {
+      saving = operation === "save"
+        ? result.current.handleSavePlayerDraft(edited, credential, shouldPublish)
+        : result.current.handleDeletePlayerDraft(id);
+    });
+    const failure = new Error("選手下書きの合成エラー");
+    const settled = saving.then(() => undefined, (error: unknown) => error);
+    await waitFor(() => expect(service.saveMasterDraft).toHaveBeenCalledTimes(1));
+    expect(service.saveMasterDraft).toHaveBeenCalledWith(expect.objectContaining({
+      uid: access.uid, id, baseRevision: 7,
+      value: { kind: "player", "base-player-key": playerDraftBaseKey(original), player: operation === "save"
+        ? { ...edited, "created-by-uid": original["created-by-uid"] } : null },
+    }));
+    expect(JSON.stringify(service.saveMasterDraft.mock.calls)).not.toContain(credential.password);
+    expect(result.current.data.players).toEqual([original]);
+    if (session === "reload") await act(async () => { await result.current.refreshData(); });
+    await act(async () => {
+      if (outcome === "success") write.resolve({ "draft-token": "fixture-player-draft" });
+      else write.reject(failure);
+      await settled;
+    });
+
+    expect(service.saveMasterDraft).toHaveBeenCalledTimes(1);
+    expect(result.current.isBusy).toBe(false);
+    if (session === "reload") {
+      expect(result.current.data["cloudflare-preview-revision"]).toBe(9);
+      expect(result.current.data.players).toEqual([newest]);
+      expect(result.current.pendingCredentials).toEqual([]);
+      expect(result.current.activeDraft).toBeUndefined();
+      expect(result.current.status).toBe("");
+      expect(result.current.error).toBe("");
+      await expect(settled).resolves.toBeUndefined();
+      expect(service.readPublicationSession).not.toHaveBeenCalled();
+    } else if (outcome === "failure") {
+      expect(result.current.data.players).toEqual([original]);
+      expect(result.current.pendingCredentials).toEqual([]);
+      expect(result.current.activeDraft).toBeUndefined();
+      expect(result.current.error).toBe(failure.message);
+      await expect(settled).resolves.toBe(failure);
+      expect(service.readPublicationSession).not.toHaveBeenCalled();
+    } else {
+      expect(result.current.data.players).toEqual(operation === "save" ? [{ ...edited, "created-by-uid": original["created-by-uid"] }] : []);
+      expect(result.current.pendingCredentials).toEqual(operation === "save" ? [credential] : []);
+      expect(result.current.activeDraft).toMatchObject({ "target-id": id, document: { "draft-token": "fixture-player-draft" } });
+      expect(service.readPublicationSession).toHaveBeenCalledTimes(shouldPublish ? 1 : 0);
     }
   });
 });
