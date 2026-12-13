@@ -1,17 +1,17 @@
 @media print {
-  /* A4縦の印刷可能領域より左右2mmずつ内側へ収め、右端の欠けを防ぎます。 */
-  body.print-participant-roster,
-  body.print-participant-roster .workspace-main,
-  body.print-participant-roster .workspace-section {
-    width: auto !important;
-    min-width: 0 !important;
-    min-height: 0 !important;
-    height: auto !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: visible !important;
+  /* 帳票の印刷時だけ、通常画面の幅・余白・最小高さを解除します。 */
+  body:is(.print-participant-roster, .print-tournament-bracket),
+  body:is(.print-participant-roster, .print-tournament-bracket) :is(.workspace-main, .workspace-section) {
+    width: auto;
+    min-width: 0;
+    min-height: 0;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
   }
 
+  /* A4縦の印刷可能領域より左右2mmずつ内側へ収め、右端の欠けを防ぎます。 */
   body.print-participant-roster .participant-roster-sheet {
     width: calc(100% - 4mm);
     max-width: calc(100% - 4mm);
@@ -32,18 +32,6 @@
   }
 
   /* トーナメント表も印刷可能領域へ余裕を持って収め、空白2ページ目を防ぎます。 */
-  body.print-tournament-bracket,
-  body.print-tournament-bracket .workspace-main,
-  body.print-tournament-bracket .workspace-section {
-    width: auto !important;
-    min-width: 0 !important;
-    min-height: 0 !important;
-    height: auto !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: visible !important;
-  }
-
   body.print-tournament-bracket .tournament-bracket-sheet {
     width: calc(100% - 4mm);
     max-width: calc(100% - 4mm);
