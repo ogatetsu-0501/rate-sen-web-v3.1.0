@@ -152,7 +152,6 @@ export function GuestLeagueSheet({
                             aria-hidden="true"
                             viewBox="0 0 100 100"
                             preserveAspectRatio="none"
-                            style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
                           >
                             <line
                               x1="0"

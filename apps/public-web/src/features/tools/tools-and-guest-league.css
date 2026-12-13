@@ -272,6 +272,13 @@
   filter: invert(1);
 }
 
+.guest-league-sheet__match-cell--disabled > svg[data-disabled-diagonal="true"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 .guest-league-sheet__match-cell--disabled {
   color: #727e8e;
   background: #242a33;

@@ -3,6 +3,13 @@
    Android Chromeなど印刷サービス側の丸め差でも2ページ目へはみ出さないよう、
    印刷領域に数mmの安全余白を持たせます。
    -------------------------------------------------------------------------- */
+.league-sheet__match-cell--disabled > svg[data-disabled-diagonal="true"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 .league-sheet__match-cell--disabled {
   background:
     linear-gradient(
