@@ -137,10 +137,10 @@ table td {
 }
 
 .table-scroll > table {
-  width: max-content !important;
-  min-width: 100% !important;
-  max-width: none !important;
-  table-layout: auto !important;
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  table-layout: auto;
 }
 
 .table-scroll > table th,
@@ -158,31 +158,31 @@ table td {
  */
 @media (max-width: 680px) {
   .table-scroll > table {
-    display: table !important;
+    display: table;
   }
 
   .table-scroll > table thead {
-    display: table-header-group !important;
+    display: table-header-group;
   }
 
   .table-scroll > table tbody {
-    display: table-row-group !important;
+    display: table-row-group;
   }
 
   .table-scroll > table tr {
-    display: table-row !important;
+    display: table-row;
   }
 
   .table-scroll > table th,
   .table-scroll > table td {
-    display: table-cell !important;
+    display: table-cell;
     padding: 14px 15px;
     border-bottom: 1px solid var(--line);
   }
 
   .table-scroll > table td::before {
-    display: none !important;
-    content: none !important;
+    display: none;
+    content: none;
   }
 }
 

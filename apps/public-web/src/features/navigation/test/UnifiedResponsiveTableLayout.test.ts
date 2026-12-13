@@ -24,9 +24,11 @@ describe("unified responsive table layout", () => {
   it("全table-scroll配下の表を内容幅+横スクロールへ統一する", () => {
     expect(globalStylePaths).toContain("styles/mobile-and-overflow.css");
     expect(globalCss).toContain("v6.1.1 unified intrinsic table layout");
-    expect(globalCss).toContain("width: max-content !important");
-    expect(globalCss).toContain("min-width: 100% !important");
-    expect(globalCss).toContain("table-layout: auto !important");
+    const declarations = /\.table-scroll > table\s*\{([^}]+)\}/.exec(globalCss)?.[1];
+    expect(declarations).toContain("width: max-content;");
+    expect(declarations).toContain("min-width: 100%;");
+    expect(declarations).toContain("max-width: none;");
+    expect(declarations).toContain("table-layout: auto;");
   });
 
   it("個人戦績・統計・リーグ表も同じ表レイアウトへ統一する", () => {

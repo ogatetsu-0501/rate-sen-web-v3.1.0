@@ -785,6 +785,37 @@ async function verifyWorkspaceLeaguePadding({ evaluate, send }) {
   }
 }
 
+async function verifyReducedMotionOverrides({ evaluate, send }) {
+  await evaluate(`(() => {
+    const probe = document.createElement("span");
+    probe.id = "ci-motion-probe";
+    const motion = "scroll-behavior: smooth; transition-duration: 0.5s; animation-duration: 3s; animation-iteration-count: 6;";
+    probe.style.cssText = motion;
+    const style = document.createElement("style");
+    style.id = "ci-motion-style";
+    style.textContent = '#ci-motion-probe::before, #ci-motion-probe::after { content: ""; ' + motion + '}';
+    document.head.append(style);
+    document.body.append(probe);
+  })()`);
+  const read = () => evaluate(`[null, "::before", "::after"].map(pseudo => {
+    const style = getComputedStyle(document.getElementById("ci-motion-probe"), pseudo);
+    return [style.scrollBehavior, parseFloat(style.transitionDuration), parseFloat(style.animationDuration),
+      Number(style.animationIterationCount)];
+  })`);
+  const motion = value => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
+  try {
+    await motion("no-preference");
+    assert.deepEqual(await read(), Array.from({ length: 3 }, () => ["smooth", 0.5, 3, 6]));
+    await motion("reduce");
+    assert.deepEqual(await read(), Array.from({ length: 3 }, () => ["auto", 0.000001, 0.000001, 1]),
+      "Reduced motion must override inline and component styles, including pseudo-elements.");
+  } finally {
+    await motion("reduce");
+    await evaluate(`document.getElementById("ci-motion-probe")?.remove();
+      document.getElementById("ci-motion-style")?.remove();`);
+  }
+}
+
 async function verifyHomePreviewColors({ evaluate }) {
   const colors = await evaluate(`(() => {
     const disabled = document.querySelector(".home-round-robin-preview td.home-round-robin-preview__disabled");
@@ -1025,6 +1056,7 @@ try {
     reducedMotion: true,
     verify: async (browser) => {
       await verifyHomePreviewColors(browser);
+      await verifyReducedMotionOverrides(browser);
       await verifyHomeNewsHistory(browser, publicSite.jsonRequests);
     },
   });
