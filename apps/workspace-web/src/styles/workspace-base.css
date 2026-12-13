@@ -1,5 +1,6 @@
 :root {
   --workspace-canvas: #0c0e12;
+  --workspace-accent: #f2c94c;
   --workspace-form-label-gap: 7px;
   --workspace-form-label-color: #bdc6d4;
   --workspace-form-label-size: 0.88rem;
@@ -66,7 +67,7 @@ label:is(.check-field, .participant-option, .tournament-setting-option) { displa
   min-height: 46px;
   border: 0;
   border-radius: 10px;
-  background: #f2c94c;
+  background: var(--workspace-accent);
   color: #131313;
   font-weight: 800;
   padding: 0 18px;
@@ -101,7 +102,7 @@ label:is(.check-field, .participant-option, .tournament-setting-option) { displa
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #f2c94c;
+  background: var(--workspace-accent);
   color: #111;
   font-weight: 900;
 }
@@ -132,7 +133,7 @@ label:is(.check-field, .participant-option, .tournament-setting-option) { displa
   font-weight: 700;
   cursor: pointer;
 }
-.workspace-nav button.active { color: #fff; border-bottom-color: #f2c94c; }
+.workspace-nav button.active { color: #fff; border-bottom-color: var(--workspace-accent); }
 .workspace-main { width: min(100%, 1280px); margin: 0 auto; padding: 22px; flex: 1; }
 .workspace-editor-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .workspace-footer { display: flex; justify-content: space-between; padding: 14px 22px; color: #657082; font-size: 0.75rem; }
@@ -200,7 +201,7 @@ label:is(.check-field, .participant-option, .tournament-setting-option) { displa
 .record-button span { grid-row: 1 / 3; align-self: center; color: #f2c94c; font-family: ui-monospace, monospace; }
 .record-button strong { overflow: hidden; text-overflow: ellipsis; }
 .record-button small { color: #8994a4; }
-.record-button--selected { border-color: #f2c94c; background: #1e1c13; }
+.record-button--selected { border-color: var(--workspace-accent); background: #1e1c13; }
 .empty-message { color: #8994a4; }
 .tournament-record { position: relative; }
 .tournament-record .record-button { padding-right: 58px; }
@@ -264,7 +265,7 @@ label:is(.check-field, .participant-option, .tournament-setting-option) { displa
 .match-row__players b { color: #687486; font-size: 0.72rem; text-transform: uppercase; }
 .match-row__state { display: grid; justify-items: end; gap: 3px; }
 .match-row__state small { color: #8994a4; white-space: nowrap; }
-.match-row--selected { border-color: #f2c94c; background: #201d12; }
+.match-row--selected { border-color: var(--workspace-accent); background: #201d12; }
 .score-card { display: grid; gap: 18px; padding: 20px; }
 .score-card__meta { display: flex; justify-content: space-between; gap: 12px; color: #9ba6b5; }
 .score-matchup-label {
@@ -293,7 +294,7 @@ label:is(.check-field, .participant-option, .tournament-setting-option) { displa
   font-weight: 800;
   cursor: pointer;
 }
-.score-button--selected { background: #f2c94c; color: #111; border-color: #f2c94c; }
+.score-button--selected { background: var(--workspace-accent); color: #111; border-color: var(--workspace-accent); }
 .versus-mark { text-align: center; color: #657082; font-weight: 900; }
 .workflow-panel,
 .publish-panel { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 16px; }

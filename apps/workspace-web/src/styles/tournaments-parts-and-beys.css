@@ -356,9 +356,9 @@ label.inline-check { display: inline-flex; }
 }
 
 .bey-layout .record-button--selected {
-  border-color: #f2c94c;
+  border-color: var(--workspace-accent);
   background: linear-gradient(90deg, #221f13 0%, #171817 100%);
-  box-shadow: inset 3px 0 0 #f2c94c;
+  box-shadow: inset 3px 0 0 var(--workspace-accent);
 }
 
 .league-sheet__summary-heading {
