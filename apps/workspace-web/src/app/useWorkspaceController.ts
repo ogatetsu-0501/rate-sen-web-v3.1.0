@@ -7,7 +7,6 @@ import type {
   PendingLoginCredential,
   PlayerRecord,
   RatingStateDocument,
-  StatisticsTopNSettings,
   TournamentRecord,
   WorkspaceAccess,
 } from "@shared/types";
@@ -50,12 +49,7 @@ import {
 import {
   recalculateWorkspaceInWorker,
 } from "@workspace/lib/workspaceWorkerClient";
-import { generateWorkspaceStatisticsDraft } from "@workspace/features/statistics/generateWorkspaceStatisticsDraft";
-import {
-  loadStatisticsDraft,
-  saveStatisticsDraft,
-  statisticsSourceKey,
-} from "@workspace/features/statistics/statisticsStore";
+import { useWorkspaceStatisticsDraft } from "@workspace/features/statistics/useWorkspaceStatisticsDraft";
 import { loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
 import { restoreSelectedTournamentDraft } from "@workspace/features/tournament-drafts/restoreSelectedTournamentDraft";
 import { publishWorkspaceMaster } from "@workspace/features/publish/publishWorkspaceMaster";
@@ -88,7 +82,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
   const [pendingCredentials, setPendingCredentials] = useState<PendingLoginCredential[]>([]);
   const [partsData, setPartsData] = useState<PartsData | null>(null);
   const [partsDirty, setPartsDirty] = useState(false);
-  const [statisticsDraft, setStatisticsDraft] = useState(loadStatisticsDraft);
   const [currentPage, setCurrentPage] = useState<WorkspacePageKey>(
     isStaticWorkspace ? "export" : "players",
   );
@@ -203,9 +196,15 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     return dirtyPlayerIds(data.players, committedPlayers);
   }, [data.players, committedPlayers]);
 
-  const currentStatisticsSourceKey = useMemo(() => {
-    return partsData ? statisticsSourceKey(data.tournaments, partsData) : "";
-  }, [data.tournaments, partsData]);
+  const { statisticsDraft, currentStatisticsSourceKey, handleGenerateStatistics } = useWorkspaceStatisticsDraft({
+    tournaments: data.tournaments,
+    partsData,
+    captureCurrentCalculation: refreshGate.capture,
+    assertCanManageGlobal,
+    setIsBusy,
+    setError,
+    setStatus,
+  });
 
   async function runBusy(action: () => Promise<void>, successMessage: string, isCurrent?: () => boolean) {
     setError("");
@@ -683,31 +682,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
       setData(restoredData);
       setSelectedTournamentId(restoredData.tournaments.at(0)?.tournament["tournament-id"] ?? "");
     }, isStaticWorkspace ? "確定済み静的データから端末保存データを復元しました。" : "静的JSONとFirestoreから端末保存データを復元しました。", isCurrentRestore);
-  }
-
-  async function handleGenerateStatistics(settings: StatisticsTopNSettings) {
-    assertCanManageGlobal();
-    if (!partsData) {
-      setError("パーツマスターを読み込めていません。");
-      return;
-    }
-    const isCurrentCalculation = refreshGate.capture();
-    setIsBusy(true);
-    setError("");
-    setStatus("");
-    try {
-      const draft = await generateWorkspaceStatisticsDraft(data.tournaments, partsData, settings);
-      // 再読込やログアウト後は、古い計算で端末の下書きを上書きしません。
-      if (!isCurrentCalculation()) return;
-      saveStatisticsDraft(draft);
-      setStatisticsDraft(draft);
-      setStatus("公開用の統計データを生成しました。「公開」からHostingへ反映できます。");
-    } catch (caughtError) {
-      if (!isCurrentCalculation()) return;
-      setError(caughtError instanceof Error ? caughtError.message : "統計データを生成できませんでした。");
-    } finally {
-      setIsBusy(false);
-    }
   }
 
   async function handleRepublishTournamentStaticData(
