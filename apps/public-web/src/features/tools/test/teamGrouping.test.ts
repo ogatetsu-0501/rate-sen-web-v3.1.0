@@ -110,4 +110,32 @@ describe("random team grouping with same-day pair avoidance", () => {
     expect(draws).toBe(testCase.draws);
     expect(JSON.stringify({ participants, history: testCase.history })).toBe(before);
   });
+
+  it("複数ラウンドの24名で交換の再評価後も編成と乱数消費を維持する", () => {
+    const participants = Array.from({ length: 24 }, (_, index) => ({
+      id: `P${index + 1}`,
+      name: `選手${index + 1}`,
+    }));
+    const history = Array.from({ length: 5 }, (_, index) =>
+      asRound(ids(makeTeamGrouping(participants, 4, day, [], seededRandom(19 + index)))),
+    );
+    const before = JSON.stringify({ participants, history });
+    const random = seededRandom(7);
+    let draws = 0;
+    const result = makeTeamGrouping(participants, 4, day, history, () => {
+      draws += 1;
+      return random();
+    });
+
+    expect(ids(result)).toEqual([
+      ["P13", "P19", "P2", "P20", "P9", "P23"],
+      ["P16", "P14", "P1", "P12", "P5", "P10"],
+      ["P15", "P18", "P7", "P24", "P6", "P21"],
+      ["P3", "P11", "P8", "P4", "P17", "P22"],
+    ]);
+    expect(result.repeatedPairs).toBe(24);
+    expect(countRepeatedPairs(ids(result), sameDayPairFrequencies(history, day))).toBe(24);
+    expect(draws).toBe(65_716);
+    expect(JSON.stringify({ participants, history })).toBe(before);
+  });
 });

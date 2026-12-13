@@ -104,12 +104,39 @@ function swapParticipants(a: TeamParticipant[], ai: number, b: TeamParticipant[]
   [a[ai], b[bi]] = [b[bi], a[ai]];
 }
 
+/** 差分でも総当たりと同じ整数結果になる範囲だけを最適化する。 */
+function canUsePenaltyDelta(participantCount: number, frequencies: ReadonlyMap<string, number>): boolean {
+  let maxFrequency = 0;
+  for (const count of frequencies.values()) maxFrequency = Math.max(maxFrequency, count);
+  const maxPairs = participantCount * (participantCount - 1) / 2;
+  return Number.isSafeInteger(maxPairs * maxFrequency ** 2);
+}
+
+function addReplacementPenalty(
+  score: Penalty,
+  group: readonly TeamParticipant[],
+  index: number,
+  incomingId: string,
+  frequencies: ReadonlyMap<string, number>,
+): void {
+  const previousId = group[index].id;
+  for (let i = 0; i < group.length; i += 1) {
+    if (i === index) continue;
+    const teammateId = group[i].id;
+    const previous = frequencies.get(pairKey(previousId, teammateId)) ?? 0;
+    const incoming = frequencies.get(pairKey(incomingId, teammateId)) ?? 0;
+    score.repeated += Number(incoming > 0) - Number(previous > 0);
+    score.frequency += incoming ** 2 - previous ** 2;
+  }
+}
+
 function improveCandidate(
   groups: TeamParticipant[][],
   frequencies: ReadonlyMap<string, number>,
   steps: number,
   random: () => number,
   best: ScoredGrouping,
+  usePenaltyDelta: boolean,
 ): ScoredGrouping {
   let current = penalty(groups, frequencies);
   let result = keepBetterGrouping(groups, current, best);
@@ -121,14 +148,24 @@ function improveCandidate(
     if (b >= a) b += 1;
     const ai = Math.floor(random() * groups[a].length);
     const bi = Math.floor(random() * groups[b].length);
-    swapParticipants(groups[a], ai, groups[b], bi);
-    const next = penalty(groups, frequencies);
+    const teamA = groups[a];
+    const teamB = groups[b];
+    let next: Penalty;
+    if (usePenaltyDelta) {
+      next = { ...current };
+      addReplacementPenalty(next, teamA, ai, teamB[bi].id, frequencies);
+      addReplacementPenalty(next, teamB, bi, teamA[ai].id, frequencies);
+    } else {
+      swapParticipants(teamA, ai, teamB, bi);
+      next = penalty(groups, frequencies);
+    }
     const ties = next.repeated === current.repeated && next.frequency === current.frequency;
     if (better(next, current) || (ties && random() < 0.12)) {
+      if (usePenaltyDelta) swapParticipants(teamA, ai, teamB, bi);
       current = next;
       result = keepBetterGrouping(groups, next, result);
-    } else {
-      swapParticipants(groups[a], ai, groups[b], bi);
+    } else if (!usePenaltyDelta) {
+      swapParticipants(teamA, ai, teamB, bi);
     }
   }
   return result;
@@ -165,9 +202,11 @@ export function makeTeamGrouping(
   const restarts = Math.min(60, Math.max(16, participants.length * 2));
   const steps = Math.min(700, Math.max(140, participants.length * 14));
 
+  const usePenaltyDelta = canUsePenaltyDelta(participants.length, frequencies);
+
   for (let attempt = 0; attempt < restarts; attempt += 1) {
     const groups = attempt === 0 ? best.groups.map((group) => [...group]) : distribute(participants, teamCount, random);
-    best = improveCandidate(groups, frequencies, steps, random, best);
+    best = improveCandidate(groups, frequencies, steps, random, best, usePenaltyDelta);
     if (best.score.repeated === 0) break;
   }
 
