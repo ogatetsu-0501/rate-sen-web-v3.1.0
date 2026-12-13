@@ -378,7 +378,10 @@ export function AuthenticatedStatisticsDashboard({
       <div className="data-panel statistics-feature-controls">
         <label>
           <span>分析単位</span>
-          <select value={featureType} onChange={(event) => setFeatureType(event.target.value as BeyFeatureType)}>
+          <select value={featureType} onChange={(event) => {
+            const option = FEATURE_TYPE_OPTIONS.find(({ value }) => value === event.currentTarget.value);
+            if (option) setFeatureType(option.value);
+          }}>
             {FEATURE_TYPE_OPTIONS.map((type) => <option value={type.value} key={type.value}>{type.label}</option>)}
           </select>
         </label>

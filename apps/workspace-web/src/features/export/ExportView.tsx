@@ -34,6 +34,11 @@ const PARTICIPANT_ROSTER_PAGE_STYLE_ID = "participant-roster-page-style";
 const PRINT_LEAGUE_CLASS = "print-league-sheets";
 const PRINT_BRACKET_CLASS = "print-tournament-bracket";
 const DEFAULT_BRACKET_SPEC: TournamentBracketSpec = "three-league-standard";
+
+function isTournamentBracketSpec(value: string): value is TournamentBracketSpec {
+  return Object.hasOwn(TOURNAMENT_BRACKET_SPEC_LABELS, value);
+}
+
 const DEFAULT_SEEDED_PARTICIPANT_COUNT = 16;
 
 function participantCountOptions(): number[] {
@@ -269,7 +274,10 @@ export const ExportView = memo(function ExportView({ players }: ExportViewProps)
             <span>トーナメント仕様</span>
             <select
               value={bracketSpec}
-              onChange={(event) => changeBracketSpec(event.target.value as TournamentBracketSpec)}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                if (isTournamentBracketSpec(value)) changeBracketSpec(value);
+              }}
             >
               {Object.entries(TOURNAMENT_BRACKET_SPEC_LABELS).map(([spec, label]) => (
                 <option value={spec} key={spec}>{label}</option>

@@ -62,6 +62,11 @@ it("登録ベイ比較は切替先の選択だけを使い、分析対象が消�
     Array.from({ length: 3 }, () => ["blade", selectedBlade]),
   );
 
+  const unitSelect = screen.getByRole("combobox", { name: "分析単位" });
+  fireEvent.change(unitSelect, { target: { value: "存在しない分析単位" } });
+  expect(unitSelect).toHaveValue("blade");
+  expect(featureSelect).toHaveValue(selectedBlade);
+
   const secondBlade = within(featureSelect).getByRole<HTMLOptionElement>("option", { name: /Blade B/ }).value;
   fireEvent.change(featureSelect, { target: { value: secondBlade } });
   hook.mockReturnValue({ ...mockData, tournaments: [] });

@@ -36,6 +36,16 @@ describe("ExportView", () => {
     expect(screen.getByText("ROSTER PREVIEW")).toBeInTheDocument();
     expect(screen.getByText("選択中: 1名")).toBeInTheDocument();
   });
+  it("仕様の選択肢が空なら選択済みの帳票形式を変えない", () => {
+    render(<ExportView players={PLAYERS} />);
+    const spec = screen.getByRole("combobox", { name: "トーナメント仕様" });
+    fireEvent.change(spec, { target: { value: "seeded" } });
+    expect(spec).toHaveValue("seeded");
+    fireEvent.change(spec, { target: { value: "存在しない仕様" } });
+    expect(spec).toHaveValue("seeded");
+    fireEvent.click(screen.getByRole("button", { name: "トーナメント表を作成" }));
+    expect(screen.getByText("BRACKET PREVIEW")).toBeInTheDocument();
+  });
   it("チェックした順に関係なく選手一覧順で印刷用名簿を作り、21枠を超えない", () => {
     const players = Array.from({ length: 22 }, (_, index) => ({
       ...PLAYERS[0],
