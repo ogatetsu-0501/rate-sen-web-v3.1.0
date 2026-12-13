@@ -7,6 +7,7 @@ import "./team-builder.css";
 // v6.2.0旧版で保存した履歴も引き継ぎます。
 const HISTORY_STORAGE_KEY = "beyrate-team-builder-history-v1";
 const MAX_SAVED_ROUNDS = 200;
+const TEAM_COUNTS = Array.from({ length: 11 }, (_, index) => index + 2);
 
 function localDate(): string {
   const now = new Date();
@@ -157,8 +158,15 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
       <div className="team-builder__settings">
         <label>
           <span>チーム数</span>
-          <select aria-label="チーム数" value={teamCount} onChange={(event) => setTeamCount(Number(event.target.value))}>
-            {Array.from({ length: 11 }, (_, index) => index + 2).map((count) => (
+          <select
+            aria-label="チーム数"
+            value={teamCount}
+            onChange={(event) => {
+              const count = TEAM_COUNTS.find((option) => String(option) === event.target.value);
+              if (count !== undefined && count <= selected.length) setTeamCount(count);
+            }}
+          >
+            {TEAM_COUNTS.map((count) => (
               <option key={count} value={count} disabled={count > selected.length}>{count}チーム</option>
             ))}
           </select>

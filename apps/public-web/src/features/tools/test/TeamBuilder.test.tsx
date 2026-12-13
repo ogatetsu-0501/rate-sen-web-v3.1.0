@@ -42,3 +42,31 @@ it("検索結果の一括選択と、絞り込みを変えた後の選択状態�
   expect(screen.getByRole("checkbox", { name: /Alpha/ })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: /Beta/ })).not.toBeChecked();
 });
+
+it("チーム数は有効な候補だけを反映し、参加者を減らしても選んだチーム数は勝手に変えない", () => {
+  render(<TeamBuilder players={[
+    { "player-id": "01", "public-name": "Alpha", "is-active": true },
+    { "player-id": "02", "public-name": "Beta", "is-active": true },
+    { "player-id": "03", "public-name": "Gamma", "is-active": true },
+    { "player-id": "04", "public-name": "Delta", "is-active": true },
+  ]} />);
+  fireEvent.click(screen.getByRole("button", { name: "表示中を全選択" }));
+  const teams = screen.getByRole("combobox", { name: "チーム数" });
+  fireEvent.change(teams, { target: { value: "3" } });
+  expect(teams).toHaveValue("3");
+
+  fireEvent.change(teams, { target: { value: "5" } });
+  expect(teams).toHaveValue("3");
+  fireEvent.change(teams, { target: { value: "" } });
+  expect(teams).toHaveValue("3");
+
+  fireEvent.click(screen.getByRole("checkbox", { name: /Gamma/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /Delta/ }));
+  expect(teams).toHaveValue("3");
+  expect(screen.getByRole("button", { name: "ランダムにチーム分け" })).toBeDisabled();
+  expect(screen.getByText("チーム数以上の参加者を選択してください。")).toBeInTheDocument();
+
+  fireEvent.change(teams, { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "ランダムにチーム分け" }));
+  expect(screen.getByRole("status")).toHaveTextContent("第1回を記録しました。");
+});
