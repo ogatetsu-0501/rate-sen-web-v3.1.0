@@ -11,7 +11,6 @@ import type {
 import { buildPublicRatingStateData } from "@core/static-data";
 import { saveWorkspacePartsDraft } from "@workspace/features/parts/saveWorkspacePartsDraft";
 import { createWorkspaceNoticeActions } from "@workspace/features/notices/createWorkspaceNoticeActions";
-import { applyWorkspaceNoticeDraft } from "@workspace/features/notices/noticeDraftChanges";
 import {
   applyPlayersToFirebase,
   ensurePrivateDataKeyDocument,
@@ -25,6 +24,7 @@ import { collectWorkspaceUsage } from "./workspaceUsage";
 import { useWorkspaceDraftAutosave } from "@workspace/features/workspace-drafts/useWorkspaceDraftAutosave";
 import { summarizeTournamentDraft } from "@workspace/features/workspace-drafts/draftListPresentation";
 import { createWorkspaceMasterDraftStorage } from "@workspace/features/workspace-drafts/createWorkspaceMasterDraftStorage";
+import { applySelectedMasterDraftRestore } from "@workspace/features/workspace-drafts/applySelectedMasterDraftRestore";
 import { restoreSelectedMasterDraft } from "@workspace/features/workspace-drafts/restoreSelectedMasterDraft";
 import { createWorkspaceTournamentActions } from "@workspace/features/tournaments/createWorkspaceTournamentActions";
 import { createWorkspaceMatchActions } from "@workspace/features/matches/createWorkspaceMatchActions";
@@ -211,29 +211,14 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     setMasterDraftTokens, setActiveDraft,
   });
 
-  /** 選んだ1件だけを復元します。基準版や権限が変わっていれば上書きしません。 */
-  async function handleRestoreMasterDraft(kind: MasterDraftCollection, summary: TournamentDraftSummary) {
-    if (!isStaticWorkspace) throw new Error("Cloudflare版専用の一時保存です。");
-    if (kind !== "player-drafts") assertCanManageGlobal();
-    await runBusy(async () => {
-      const restored = await restoreSelectedMasterDraft({
-        access, kind, summary, data, committedPlayers, protectedPlayerIds, usedPartIds,
-        loadConfirmedPlayers, assertConfirmedRevision,
-      });
-      if (restored.kind === "player") {
-        setData(restored.data);
-        // 復元した選手には以前のセッションのパスワードを引き継ぎません。
-        setPendingCredentials(current => current.filter(credential => credential["player-id"] !== summary.id));
-      } else if (restored.kind === "parts") {
-        setPartsData(savePartsDraft(restored.parts, restored.parts["updated-at"]));
-        setPartsDirty(true);
-      } else {
-        setData(current => {
-          return { ...current, notices: applyWorkspaceNoticeDraft(current.notices, summary.id, restored.notice) };
-        });
-      }
-      setMasterDraftTokens(current => ({ ...current, [`${kind}:${summary.id}`]: summary.token }));
-    }, "Firestoreの一時保存を復元しました。");
+  function handleRestoreMasterDraft(kind: MasterDraftCollection, summary: TournamentDraftSummary) {
+    return applySelectedMasterDraftRestore({
+      access, kind, summary, data, committedPlayers, protectedPlayerIds, usedPartIds,
+      loadConfirmedPlayers, assertConfirmedRevision, isStaticWorkspace, assertCanManageGlobal,
+      runBusy, restoreSelectedMasterDraft: (...args) => restoreSelectedMasterDraft(...args),
+      savePartsDraft: (...args) => savePartsDraft(...args),
+      setData, setPendingCredentials, setPartsData, setPartsDirty, setMasterDraftTokens,
+    });
   }
 
   const { handleSavePlayerDraft, handleDeletePlayerDraft, handleApplyPlayers } = createWorkspacePlayerActions({
