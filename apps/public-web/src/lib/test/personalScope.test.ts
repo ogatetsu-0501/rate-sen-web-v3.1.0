@@ -13,7 +13,7 @@ const player = { "management-id": "0001", "player-name": "新しい名前" };
 const result = { revision: 7, role: "admin", players: [player], "tournament-ids": ["own"] };
 
 describe("Static Assets個人データの取得", () => {
-  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
   it("Workerの担当大会判定を利用し、公開一覧にUIDがなくても復元できる", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(result));
@@ -25,6 +25,69 @@ describe("Static Assets個人データの取得", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher.mock.calls[0]?.[0]).toBe(base + "/api/preview/static/personal-scope?revision=7");
     expect(fetcher.mock.calls[0]?.[1]?.headers).toEqual({ authorization: "Bearer token" });
+  });
+
+  it.each(["headers", "body"] as const)("個人データの%sが止まったら同じ30秒で打ち切り、次の手動取得で復旧する", async phase => {
+    vi.useFakeTimers();
+    const response = Response.json(result);
+    let readBodyAt: number | undefined;
+    const started = Date.now();
+    const fetcher = vi.fn<typeof fetch>().mockImplementationOnce((_url, options) => {
+      const signal = options?.signal;
+      if (!signal) return Promise.reject(new Error("読み取り期限が設定されていません。"));
+      const waitForAbort = <Value,>() => new Promise<Value>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+      if (phase === "headers") return waitForAbort<Response>();
+      return new Promise<Response>(resolve => {
+        setTimeout(() => {
+          vi.spyOn(response, "json").mockImplementation(() => {
+            readBodyAt = Date.now() - started;
+            return waitForAbort<unknown>();
+          });
+          resolve(response);
+        }, 20_000);
+      });
+    }).mockImplementationOnce(async () => Response.json(result));
+    vi.stubGlobal("fetch", fetcher);
+    let settled = false;
+    const pending = loadStaticPersonalScope(base, user, tournaments, 7).finally(() => { settled = true; });
+    const outcome = pending.then(() => null, (error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(settled).toBe(false);
+    if (phase === "body") expect(readBodyAt).toBe(20_000);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await outcome).toMatchObject({ message: "個人データの読み込みがタイムアウトしました。再試行してください。" });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    await expect(loadStaticPersonalScope(base, user, tournaments, 7)).resolves.toEqual({
+      role: "admin", visiblePlayers: [player], managedTournaments: [tournaments[0]],
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("認証トークンを準備する間はHTTPの期限を消費しない", async () => {
+    vi.useFakeTimers();
+    const delayedUser = { uid: "user", getIdToken: () => new Promise<string>(resolve => {
+      setTimeout(() => resolve("late-token"), 40_000);
+    }) } as User;
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(result));
+    vi.stubGlobal("fetch", fetcher);
+    const pending = loadStaticPersonalScope(base, delayedUser, tournaments, 7);
+    await vi.advanceTimersByTimeAsync(39_999);
+    expect(fetcher).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(pending).resolves.toMatchObject({ role: "admin" });
+    expect(fetcher.mock.calls[0]?.[1]).toMatchObject({
+      headers: { authorization: "Bearer late-token" }, cache: "no-store", redirect: "error",
+    });
+    expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("異なる公開版、担当外選手、認証属性の混入、不明大会を拒否する", async () => {

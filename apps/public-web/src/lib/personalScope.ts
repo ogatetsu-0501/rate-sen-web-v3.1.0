@@ -3,6 +3,7 @@ import type { User } from "firebase/auth";
 import type { PublicTournamentIndexEntry } from "@shared/types";
 import { canManageTournamentByUid } from "@shared/access";
 import { loadPublicWorkspaceRole, loadAllPlayersForAdmin, loadPersonalAccount, loadLinkedPlayers } from "@public/lib/firebase";
+import { withPublicReadDeadline } from "./publicReadDeadline";
 import type { PersonalScope, PersonalScopePlayer } from "./personalScopeTypes";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -45,12 +46,15 @@ export async function loadStaticPersonalScope(base: string, user: User, tourname
   const url = new URL(base);
   if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash
     || typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) throw new Error("個人データの公開基準が不正です。");
-  const response = await fetch(url.origin + PATHS.personalScope + "?revision=" + revision, {
-    headers: { authorization: "Bearer " + await user.getIdToken() }, cache: "no-store", redirect: "error",
-  });
-  if (!response.ok) throw new Error("確定済み個人データを取得できません。公開情報を再読み込みしてください。");
-  const body: unknown = await response.json().catch(() => {
-    throw new Error("個人データの形式を確認できませんでした。");
+  const token = await user.getIdToken();
+  const body: unknown = await withPublicReadDeadline("個人データ", async signal => {
+    const response = await fetch(url.origin + PATHS.personalScope + "?revision=" + revision, {
+      headers: { authorization: "Bearer " + token }, cache: "no-store", redirect: "error", signal,
+    });
+    if (!response.ok) throw new Error("確定済み個人データを取得できません。公開情報を再読み込みしてください。");
+    return response.json().catch(() => {
+      throw new Error("個人データの形式を確認できませんでした。");
+    });
   });
   const { role, players, ids } = readStaticScopeResult(body, tournaments, revision);
   const allowed = new Set(ids);
