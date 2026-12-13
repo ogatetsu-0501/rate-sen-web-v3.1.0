@@ -521,6 +521,106 @@ describe("パーツ一時保存と管理画面のセッション", () => {
   });
 });
 
+describe("お知らせ一時保存のセッション切替", () => {
+  const id = "fixture-notice-session";
+  const initial = {
+    "notice-id": id, "published-on": "2026-12-01", title: "元のお知らせ",
+    url: "", "created-at": "2026-12-01", "updated-at": "2026-12-01",
+  };
+  const replacement = { ...initial, title: "再読込後のお知らせ" };
+
+  it.each(["save", "delete"] as const)("終了後は送信前のお知らせ下書きを開始しない (%s)", async operation => {
+    service.readSnapshot.mockResolvedValueOnce({ ...snapshot(7), loadedData: { ...data(7), notices: [initial] } });
+    service.saveMasterDraft.mockResolvedValue({ "draft-token": "fixture-notice-draft" });
+    const pendingKey = deferred<ArrayBuffer>();
+    const digest = vi.spyOn(globalThis.crypto.subtle, "digest").mockReturnValueOnce(pendingKey.promise);
+    try {
+      const { result, unmount } = renderHook(() => useWorkspaceController(access));
+      await waitFor(() => expect(result.current.loadState).toBe("ready"));
+      let saving!: Promise<void>;
+      act(() => {
+        saving = operation === "save"
+          ? result.current.handleSaveNotice({ ...initial, title: "編集中のお知らせ" }, true)
+          : result.current.handleDeleteNotice(id);
+      });
+      expect(digest).toHaveBeenCalledTimes(1);
+      expect(service.saveMasterDraft).not.toHaveBeenCalled();
+      unmount();
+      await act(async () => {
+        pendingKey.resolve(new ArrayBuffer(32));
+        await saving;
+      });
+      expect(service.saveMasterDraft).not.toHaveBeenCalled();
+      expect(service.readPublicationSession).not.toHaveBeenCalled();
+    } finally {
+      digest.mockRestore();
+    }
+  });
+
+  it.each([
+    ["save", "same", "success", false],
+    ["save", "same", "success", true],
+    ["delete", "same", "success", false],
+    ["delete", "same", "failure", false],
+    ["save", "reload", "success", true],
+    ["save", "reload", "failure", true],
+    ["delete", "reload", "success", false],
+    ["delete", "reload", "failure", false],
+  ] as const)("使用中のお知らせ操作だけを反映する (%s, %s, %s, %s)", async (operation, session, outcome, shouldPublish) => {
+    const pending = deferred<{ "draft-token": string }>();
+    service.readSnapshot
+      .mockResolvedValueOnce({ ...snapshot(7), loadedData: { ...data(7), notices: [initial] } })
+      .mockResolvedValueOnce({ ...snapshot(9), loadedData: { ...data(9), notices: [replacement] } });
+    service.saveMasterDraft.mockReturnValueOnce(pending.promise);
+    service.readPublicationSession.mockReturnValue(undefined);
+
+    const { result } = renderHook(() => useWorkspaceController(access));
+    await waitFor(() => expect(result.current.loadState).toBe("ready"));
+    let saving!: Promise<void>;
+    act(() => {
+      saving = operation === "save"
+        ? result.current.handleSaveNotice({ ...initial, title: "編集中のお知らせ" }, shouldPublish)
+        : result.current.handleDeleteNotice(id);
+    });
+    const failure = new Error("お知らせの一時保存に失敗しました");
+    const settled = saving.then(() => undefined, (error: unknown) => error);
+    await waitFor(() => expect(service.saveMasterDraft).toHaveBeenCalledTimes(1));
+    expect(service.saveMasterDraft).toHaveBeenCalledWith(expect.objectContaining({
+      uid: access.uid, id, baseRevision: 7,
+      value: { kind: "notice", notice: operation === "save" ? expect.objectContaining({ title: "編集中のお知らせ" }) : null },
+    }));
+    expect(result.current.data.notices).toEqual([initial]);
+    if (session === "reload") await act(async () => { await result.current.refreshData(); });
+    await act(async () => {
+      if (outcome === "success") pending.resolve({ "draft-token": "fixture-notice-draft" });
+      else pending.reject(failure);
+      await settled;
+    });
+
+    expect(service.saveMasterDraft).toHaveBeenCalledTimes(1);
+    expect(result.current.isBusy).toBe(false);
+    if (session === "reload") {
+      expect(result.current.data["cloudflare-preview-revision"]).toBe(9);
+      expect(result.current.data.notices).toEqual([replacement]);
+      expect(result.current.activeDraft).toBeUndefined();
+      expect(result.current.status).toBe("");
+      expect(result.current.error).toBe("");
+      await expect(settled).resolves.toBeUndefined();
+      expect(service.readPublicationSession).not.toHaveBeenCalled();
+    } else if (outcome === "failure") {
+      expect(result.current.data.notices).toEqual([initial]);
+      expect(result.current.activeDraft).toBeUndefined();
+      expect(result.current.error).toBe(failure.message);
+      await expect(settled).resolves.toBe(failure);
+      expect(service.readPublicationSession).not.toHaveBeenCalled();
+    } else {
+      expect(result.current.data.notices.map(notice => notice.title)).toEqual(operation === "save" ? ["編集中のお知らせ"] : []);
+      expect(result.current.activeDraft).toMatchObject({ "target-id": id, document: { "draft-token": "fixture-notice-draft" } });
+      expect(service.readPublicationSession).toHaveBeenCalledTimes(shouldPublish ? 1 : 0);
+    }
+  });
+});
+
 describe("管理画面の入口から下書きの読み込みを再試行する", () => {
   it("合成ログイン後の読込エラーを表示し、再試行後に大会下書きを開く", async () => {
     const originalPath = window.location.pathname;

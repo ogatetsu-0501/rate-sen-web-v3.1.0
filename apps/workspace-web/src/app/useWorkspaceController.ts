@@ -658,12 +658,13 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       ...current, notices: applyWorkspaceNoticeDraft(current.notices, notice["notice-id"], notice),
     }));
     if (isStaticWorkspace) {
+      const isCurrentSave = refreshGate.capture();
       let savedToken = "";
       await runBusy(async () => {
-        savedToken = await persistMasterDraft(notice["notice-id"], { kind: "notice", notice });
-        applyLocal();
-      }, "お知らせをFirestoreへ一時保存しました。公開は行っていません。");
-      if (shouldPublish && !!savedToken) await handlePublishMasterDraft(savedToken);
+        savedToken = await persistMasterDraft(notice["notice-id"], { kind: "notice", notice }, isCurrentSave);
+        if (isCurrentSave()) applyLocal();
+      }, "お知らせをFirestoreへ一時保存しました。公開は行っていません。", isCurrentSave);
+      if (isCurrentSave() && shouldPublish && !!savedToken) await handlePublishMasterDraft(savedToken);
     } else {
       applyLocal();
       setStatus("お知らせを端末内へ保存しました。公開から反映してください。");
@@ -676,10 +677,11 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       ...current, notices: removeWorkspaceNotice(current.notices, noticeId),
     }));
     if (isStaticWorkspace) {
+      const isCurrentDelete = refreshGate.capture();
       await runBusy(async () => {
-        await persistMasterDraft(noticeId, { kind: "notice", notice: null });
-        applyLocal();
-      }, "お知らせの削除予定をFirestoreへ一時保存しました。");
+        await persistMasterDraft(noticeId, { kind: "notice", notice: null }, isCurrentDelete);
+        if (isCurrentDelete()) applyLocal();
+      }, "お知らせの削除予定をFirestoreへ一時保存しました。", isCurrentDelete);
     } else {
       applyLocal();
       setStatus("お知らせを端末内から削除しました。公開から反映してください。");
