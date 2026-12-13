@@ -66,7 +66,6 @@ export function TournamentEditForm({
     setEditPlacements,
     editBundle,
     editParticipantSelectionLimit,
-    editAssignedPlayerIds,
     selectEditTournament,
   } = draft;
   const selectedParticipantIds = new Set(editParticipantIds);
@@ -233,13 +232,11 @@ export function TournamentEditForm({
           leagueCount={editLeagueCount}
           assignments={editGroupAssignments}
           participantIds={editParticipantIds}
-          assignedPlayerIds={editAssignedPlayerIds}
           players={players}
           description="大会作成時と同じ組み分けレート・境界抽選でA/B/C…へ再配置できます。配置を変えると対戦構造を再生成します。"
           actionLabel="抽選して再配置"
           onDraw={drawEditGroupAssignments}
           onAssign={assignEditPlayerToGroupSlot}
-          keyPrefix="edit"
         />
       )}
       <TournamentTransferGuide tournament={editBundle.tournament} players={players} />

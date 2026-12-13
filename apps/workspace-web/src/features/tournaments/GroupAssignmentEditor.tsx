@@ -6,32 +6,30 @@ import type {
 } from "@shared/types";
 import { participantSlotLabel, preliminaryLeagueDisplayName } from "@shared/preliminary";
 
+import { assignedTournamentPlayers } from "./tournamentGroupDraft";
+
 interface GroupAssignmentEditorProps {
   leagueCount: PreliminaryLeagueCount;
   assignments: Partial<Record<PreliminaryGroupName, string[]>>;
   participantIds: string[];
-  assignedPlayerIds: string[];
   players: PlayerRecord[];
   description: string;
   actionLabel: string;
   onDraw: () => void;
   onAssign: (groupName: PreliminaryGroupName, slotIndex: number, playerId: string) => void;
-  keyPrefix?: string;
 }
 
 export function GroupAssignmentEditor({
   leagueCount,
   assignments,
   participantIds,
-  assignedPlayerIds,
   players,
   description,
   actionLabel,
   onDraw,
   onAssign,
-  keyPrefix = "group",
 }: GroupAssignmentEditorProps) {
-  const assignedIds = new Set(assignedPlayerIds);
+  const assignedIds = new Set(assignedTournamentPlayers(assignments));
   const playersById = new Map(players.map((player) => [player["management-id"], player]));
 
   return (
@@ -51,7 +49,7 @@ export function GroupAssignmentEditor({
             <div className="group-assignment-card" key={groupName}>
               <h4>{preliminaryLeagueDisplayName(leagueCount, groupName)}</h4>
               {slots.map((assignedPlayerId, slotIndex) => (
-                <label key={`${keyPrefix}-${groupName}-${slotIndex + 1}`}>
+                <label key={`${groupName}-${slotIndex + 1}`}>
                   <span>{participantSlotLabel(slotIndex)}</span>
                   <select
                     value={assignedPlayerId}

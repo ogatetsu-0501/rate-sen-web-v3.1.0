@@ -88,7 +88,6 @@ export function TournamentCreateForm({
     availableLeagueCounts,
     leagueSizes,
     hasValidMatchCounts,
-    assignedPlayerIds,
     changeTournamentFormat,
     toggleParticipant,
     assignPlayerToGroupSlot,
@@ -195,7 +194,6 @@ export function TournamentCreateForm({
           leagueCount={leagueCount}
           assignments={groupAssignments}
           participantIds={participantIds}
-          assignedPlayerIds={assignedPlayerIds}
           players={players}
           description="現在レートを基準に、保護対象者だけ次回組み分け用レートを適用し、同レートとリーグ境界だけを抽選してA/B/C…へ配置します。抽選後も各枠は手動変更できます。"
           actionLabel="抽選して配置"
