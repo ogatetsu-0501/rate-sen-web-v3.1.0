@@ -602,6 +602,47 @@ describe("公開データを再読込した後の大会キャッシュ", () => {
     },
   ];
 
+  it.each(cases)("$type: 必須JSONの再読込が失敗した場合は大会キャッシュを保ち、成功時だけ入れ替える", async ({ load, path, body }) => {
+    let playersResponse: Promise<Response> | undefined;
+    let failStatistics = false;
+    let fixtureRequests = 0;
+    const fetchMock = vi.fn((url: string) => {
+      if (url === "/data/players.json" && playersResponse) return playersResponse;
+      if (url === "/data/statistics.json" && failStatistics) {
+        return Promise.resolve(new Response(null, { status: 503 }));
+      }
+      if (url !== path) return Promise.resolve(publicDocumentFixture(url));
+      fixtureRequests += 1;
+      return Promise.resolve(Response.json(body));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await refreshPublicData();
+    const old = load();
+    await old;
+    const oldCache = readPublicDataCache();
+
+    let finishPlayers!: (response: Response) => void;
+    playersResponse = new Promise(resolve => { finishPlayers = resolve; });
+    const refresh = refreshPublicData();
+    const failed = expect(refresh).rejects.toThrow("503");
+    const whilePending = load();
+    finishPlayers(new Response(null, { status: 503 }));
+    await failed;
+    expect(whilePending).toBe(old);
+    expect(load()).toBe(old);
+    expect(fixtureRequests).toBe(1);
+    expect(readPublicDataCache()).toEqual(oldCache);
+
+    playersResponse = undefined;
+    failStatistics = true;
+    expect(await refreshPublicData()).toHaveProperty("statisticsUnavailable", true);
+    const fresh = load();
+    expect(fresh).not.toBe(old);
+    await fresh;
+    expect(load()).toBe(fresh);
+    expect(fixtureRequests).toBe(2);
+  });
+
   it.each(cases)("$type: 古い通信の失敗は再読込後のキャッシュを消さない", async ({ load, path, body }) => {
     let rejectOld: (error: Error) => void = () => { throw new Error("fixture not started"); };
     const oldResponse = new Promise<Response>((_, reject) => { rejectOld = reject; });

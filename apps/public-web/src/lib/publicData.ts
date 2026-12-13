@@ -199,9 +199,15 @@ export function refreshPublicData(): Promise<PublicDataBundle> {
   return refreshRequest;
 }
 
+function evictPreviousDetails<T>(current: Map<string, T>, previous: Map<string, T>): void {
+  for (const [key, entry] of previous) {
+    if (current.get(key) === entry) current.delete(key);
+  }
+}
+
 async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
-  monthlyCache.clear();
-  tournamentAssetCache.clear();
+  const previousMonthly = new Map(monthlyCache);
+  const previousAssets = new Map(tournamentAssetCache);
   const [players, ratingState, parts, tournaments, noticesData, statistics] = await Promise.all([
     fetchPublicDocument("/data/players.json", "公開選手一覧", isPublicPlayersData),
     fetchPublicDocument("/data/rating-state.json", "公開レート", isPublishedRatingState),
@@ -210,6 +216,10 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
     fetchPublicDocument("/data/notices.json", "公開お知らせ", isPublishedNotices),
     statisticsRetryRequest ?? loadPublishedStatistics().catch(() => undefined),
   ]);
+  // 更新に失敗したら表示中の公開版を保つため、大会詳細も破棄しない。
+  // 更新開始後に始めた新しい詳細取得は引き続き前回比と共有できる。
+  evictPreviousDetails(monthlyCache, previousMonthly);
+  evictPreviousDetails(tournamentAssetCache, previousAssets);
   // 前回比は補助情報。大会詳細が一時的に取れなくても、確定レートと順位は表示します。
   const changes = await latestRatingChanges(tournaments).catch(() => null);
   const ranking: DerivedRankingEntry[] = Object.entries(ratingState.players)

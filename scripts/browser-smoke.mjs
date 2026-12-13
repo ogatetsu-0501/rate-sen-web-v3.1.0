@@ -626,7 +626,7 @@ async function verifyPublicStatistics({ evaluate, send }) {
   "Navigating away must remove the statistics page and display the synthetic ranking.");
 }
 
-async function verifyRankingDetailRecovery({ evaluate, send }, jsonRequests) {
+async function verifyRankingDetailRecovery({ evaluate, send }, { jsonRequests, failPlayersOnce }) {
   const readRanking = () => evaluate(`(() => {
     const row = document.querySelector(".ranking-table tbody tr");
     const cells = row && Array.from(row.cells, cell => cell.textContent.trim());
@@ -636,14 +636,17 @@ async function verifyRankingDetailRecovery({ evaluate, send }, jsonRequests) {
   assert.deepEqual(await readRanking(), { cells: ["1", syntheticPlayer, "1500", "未取得"], hasUnavailable: true },
     "A failed tournament detail must not hide the known rank or rating.");
   assert.equal(jsonRequests.get(rankingDetailPath), 1, "The first tournament detail request must fail only once.");
-  assert.ok(await evaluate(`(() => {
-    const button = document.querySelector('button[aria-label="公開データを更新"]');
-    button?.focus();
-    return !!button && document.activeElement === button;
-  })()`), "Refreshing after an unavailable change must be keyboard-accessible.");
-  const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
-  await send("Input.dispatchKeyEvent", { ...key, type: "keyDown", text: "\r", unmodifiedText: "\r" });
-  await send("Input.dispatchKeyEvent", { ...key, type: "keyUp" });
+  const refreshFromKeyboard = async () => {
+    assert.ok(await evaluate(`(() => {
+      const button = document.querySelector('button[aria-label="公開データを更新"]');
+      button?.focus();
+      return !!button && !button.disabled && document.activeElement === button;
+    })()`), "Refreshing after an unavailable change must be keyboard-accessible.");
+    const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+    await send("Input.dispatchKeyEvent", { ...key, type: "keyDown", text: "\r", unmodifiedText: "\r" });
+    await send("Input.dispatchKeyEvent", { ...key, type: "keyUp" });
+  };
+  await refreshFromKeyboard();
   assert.ok(await until(async () => {
     const ranking = await readRanking();
     return ranking.cells?.[3] === "↑ +20" && !ranking.hasUnavailable;
@@ -655,7 +658,7 @@ async function verifyRankingDetailRecovery({ evaluate, send }, jsonRequests) {
   // The history card must reuse the same recovered detail, even after the view has remounted.
   const afterRecovery = new Map(jsonRequests);
   const timeOrigin = await evaluate("performance.timeOrigin");
-  const openHistoryDetail = async () => {
+  const openHistoryDetail = async (expectedRequests) => {
     await evaluate('location.hash = "#tournament-history"');
     assert.ok(await until(() => evaluate('!!document.querySelector(".tournament-card summary") && location.hash === "#tournament-history"'), 5000),
       "Tournament history must render the fixture card.");
@@ -671,13 +674,22 @@ async function verifyRankingDetailRecovery({ evaluate, send }, jsonRequests) {
         && cells?.[1].textContent.trim() === "1500" && cells?.[2].textContent.trim() === "+20";
     })()`), 5000), "The history must show the recovered detail, not just the tournament list.");
     await waitForBrowserPaint(evaluate);
-    assert.deepEqual(jsonRequests, afterRecovery, "Opening history must not re-fetch the recovered ranking detail.");
+    assert.deepEqual(jsonRequests, expectedRequests, "Opening history must not re-fetch the recovered ranking detail.");
   };
 
-  await openHistoryDetail();
+  await openHistoryDetail(afterRecovery);
   await evaluate('location.hash = "#ranking"');
   assert.ok(await until(() => rankingHasPlayer(evaluate, syntheticPlayer), 5000), "The ranking must reappear.");
-  await openHistoryDetail();
+  failPlayersOnce();
+  await refreshFromKeyboard();
+  assert.ok(await until(() => evaluate('document.querySelector(".global-error[role=alert]")?.textContent.includes("503")'), 4000),
+    "Failure of a required public JSON must be shown without removing the current ranking.");
+  assert.deepEqual((await readRanking()).cells, ["1", syntheticPlayer, "1500", "↑ +20"]);
+  const afterFailure = new Map(afterRecovery);
+  for (const path of Object.keys(fixtures)) afterFailure.set(path, (afterFailure.get(path) ?? 0) + 1);
+  assert.ok(await until(() => Object.keys(fixtures).every(path => jsonRequests.get(path) === afterFailure.get(path)), 4000),
+    "The unsuccessful refresh must complete the ordinary public JSON requests.");
+  await openHistoryDetail(afterFailure);
   assert.equal(await evaluate("performance.timeOrigin"), timeOrigin, "The view switch must not reload the document.");
 }
 
@@ -1159,7 +1171,7 @@ try {
   sites.push(rankingDetailSite.server);
   await readBrowserDom(rankingDetailSite.origin + "/#ranking", "最新大会の前回比を取得できませんでした。", {
     viewport: mobileViewport,
-    verify: (browser) => verifyRankingDetailRecovery(browser, rankingDetailSite.jsonRequests),
+    verify: (browser) => verifyRankingDetailRecovery(browser, rankingDetailSite),
   });
   const workspace = await startSite("workspace");
   sites.push(workspace.server);
@@ -1189,7 +1201,7 @@ try {
       await verifyWorkspaceBeyCardStyles(browser);
     },
   });
-  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, editor checkbox layouts, labeled login fields, Tab order, mobile refresh and outage recovery, league guide scroll and responsive boundary, team builder keyboard controls, and mobile statistics retry/rendering/navigation, ranking detail failure recovery and reuse in tournament history, and news browser history without extra public data requests.");
+  console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, editor checkbox layouts, labeled login fields, Tab order, mobile refresh and outage recovery, league guide scroll and responsive boundary, team builder keyboard controls, and mobile statistics retry/rendering/navigation, ranking detail recovery and reuse after a failed public refresh, and news browser history without extra public data requests.");
 } finally {
   await Promise.all(sites.map(server => new Promise(resolveClose => server.close(resolveClose))));
 }
