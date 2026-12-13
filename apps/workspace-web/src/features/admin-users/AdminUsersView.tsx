@@ -4,9 +4,8 @@ import {
   grantAdminRoleToPlayer,
   listAdminUsers,
   updateAdminUser,
-  type AdminUserSummary,
 } from "@workspace/lib/firebase/adminUsers";
-import type { AdminUserCreateDraft, AdminUsersViewProps } from "./types";
+import type { AdminUserCreateDraft, AdminUserSummary, AdminUsersViewProps } from "./types";
 
 type AdminUserList =
   | { status: "loading" }

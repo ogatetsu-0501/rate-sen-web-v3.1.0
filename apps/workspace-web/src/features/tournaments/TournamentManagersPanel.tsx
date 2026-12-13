@@ -1,4 +1,4 @@
-import type { AdminUserSummary } from "@workspace/lib/firebase/adminUsers";
+import type { AdminUserSummary } from "@workspace/features/admin-users/types";
 
 interface TournamentManagersPanelProps {
   createdByUid: string | undefined;

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AdminUserSummary } from "@workspace/lib/firebase/adminUsers";
+import type { AdminUserSummary } from "@workspace/features/admin-users/types";
 import { BlankLeagueTemplatePanel } from "../BlankLeagueTemplatePanel";
 import { TournamentManagersPanel } from "../TournamentManagersPanel";
 

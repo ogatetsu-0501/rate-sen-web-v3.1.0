@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { TournamentRecord } from "@shared/types";
-import { listAdminUsers, type AdminUserSummary } from "@workspace/lib/firebase/adminUsers";
+import type { AdminUserSummary } from "@workspace/features/admin-users/types";
+import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
 import type { TournamentManagersUpdateInput } from "./types";
 
 export function useTournamentManagers(

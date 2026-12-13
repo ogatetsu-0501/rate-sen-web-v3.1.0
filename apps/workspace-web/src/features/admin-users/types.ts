@@ -1,5 +1,14 @@
 import type { PlayerRecord, WorkspaceRole } from "@shared/types";
 
+/** 管理者一覧には、発行元選手IDも合わせて保持します。 */
+export interface AdminUserSummary {
+  uid: string;
+  "login-id": string;
+  "player-id": string;
+  role: WorkspaceRole;
+  enabled: boolean;
+}
+
 /** 既存の選手を選び、紐づくログインアカウントへ管理者権限を付与します。 */
 export interface AdminUserCreateDraft {
   "player-id": string;
