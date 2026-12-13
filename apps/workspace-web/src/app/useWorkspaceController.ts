@@ -53,6 +53,7 @@ import { useWorkspaceStatisticsDraft } from "@workspace/features/statistics/useW
 import { loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
 import { createWorkspaceTournamentDraftStorage } from "@workspace/features/tournament-drafts/createWorkspaceTournamentDraftStorage";
 import { restoreSelectedTournamentDraft } from "@workspace/features/tournament-drafts/restoreSelectedTournamentDraft";
+import { createWorkspacePublicationActions } from "@workspace/features/publish/createWorkspacePublicationActions";
 import { publishWorkspaceMaster } from "@workspace/features/publish/publishWorkspaceMaster";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
 import { deleteMatchingWorkspaceDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
@@ -221,13 +222,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     });
   }
 
-  const { handleSavePlayerDraft, handleDeletePlayerDraft, handleApplyPlayers } = createWorkspacePlayerActions({
-    access, data, committedPlayers, protectedPlayerIds, unsyncedPlayerIds, pendingCredentials, isStaticWorkspace,
-    captureCurrent: refreshGate.capture, recalculateWorkspaceInWorker, runBusy, persistMasterDraft,
-    applyPlayersToFirebase: (...args) => applyPlayersToFirebase(...args),
-    handlePublishMasterDraft, setData, setPendingCredentials, setCommittedPlayers, setError, setStatus,
-  });
-
   /** 画面の非表示に依存せず、全更新経路で権限を強制します。 */
   function assertCanEditTournament(tournament: TournamentRecord): void {
     if (isStaticWorkspace && activeDraft && (activeDraft["draft-kind"] !== "tournament-drafts" || activeDraft["target-id"] !== tournament["tournament-id"])) {
@@ -253,6 +247,25 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
       restoreSelectedTournamentDraft: (...args) => restoreSelectedTournamentDraft(...args),
       replaceTournamentBundle, setData, setDraftTokens, setActiveDraft, setSelectedTournamentId, setError,
     });
+
+  const { handlePublishMasterDraft, handleSaveCloudflarePreview, handleRecoverTournamentPublication } =
+    createWorkspacePublicationActions({
+      uid: access.uid, apiBaseUrl, data, activeDraft, selectedTournamentId, draftTokens,
+      currentDraftTargetKey: (id, revision) => currentDraftTargetKey("tournament-drafts", id, revision),
+      assertCanManageGlobal, assertCanEditTournament, loadConfirmedWorkspace, refreshData, handleSaveTournamentDraft,
+      publishWorkspaceMaster: (...args) => publishWorkspaceMaster(...args),
+      publishWorkspaceTournament: (...args) => publishWorkspaceTournament(...args),
+      recoverTournamentPublication: (...args) => recoverTournamentPublication(...args),
+      readWorkspacePublicationSession: (...args) => readWorkspacePublicationSession(...args),
+      setIsBusy, setError, setStatus, setActiveDraft, setDraftTokens, setMasterDraftTokens,
+    });
+
+  const { handleSavePlayerDraft, handleDeletePlayerDraft, handleApplyPlayers } = createWorkspacePlayerActions({
+    access, data, committedPlayers, protectedPlayerIds, unsyncedPlayerIds, pendingCredentials, isStaticWorkspace,
+    captureCurrent: refreshGate.capture, recalculateWorkspaceInWorker, runBusy, persistMasterDraft,
+    applyPlayersToFirebase: (...args) => applyPlayersToFirebase(...args),
+    handlePublishMasterDraft, setData, setPendingCredentials, setCommittedPlayers, setError, setStatus,
+  });
 
   const { handleCreateTournament, handleUpdateTournamentManagers, handleUpdateTournament, handleSaveBeyTournament, handleDeleteTournament } =
     createWorkspaceTournamentActions({
@@ -334,83 +347,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
       setData(publishData);
     },
   });
-
-  /** 選手・パーツ・お知らせの固定下書きだけを確定し、配信失敗時も同じ申請を再利用します。 */
-  async function handlePublishMasterDraft(expectedDraftToken = activeDraft?.document["draft-token"]) {
-    const session = readWorkspacePublicationSession(apiBaseUrl, access.uid);
-    if (!session) {
-      setError("管理者ログイン・検証用APIを確認してください。");
-      return;
-    }
-    setIsBusy(true);
-    setError("");
-    setStatus("");
-    try {
-      await publishWorkspaceMaster({
-        ...session, uid: access.uid, expectedDraftToken,
-        assertCanManageGlobal, loadConfirmedWorkspace, refreshData, onActiveDraft: setActiveDraft,
-        onDraftToken: (key, token) => setMasterDraftTokens({ [key]: token }),
-        onStatus: setStatus, onError: setError,
-      });
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
-  /**
-   * Cloudflare版の固定下書きを計算・公開します。
-   * 既存Firebase Hostingへの書き込みは行いません。
-   */
-  async function handleSaveCloudflarePreview(onProgress: (message: string) => void, shouldDeploy = false) {
-    if (!shouldDeploy) {
-      await handleSaveTournamentDraft();
-      return;
-    }
-    const session = readWorkspacePublicationSession(apiBaseUrl, access.uid);
-    const bundle = data.tournaments.find(item => item.tournament["tournament-id"] === selectedTournamentId);
-    const revision = data["cloudflare-preview-revision"];
-    if (!session || !bundle || !revision) {
-      setError("管理者ログイン・対象大会・公開基準を確認してください。");
-      return;
-    }
-    // 未確定大会などの事前条件も、共通のエラー表示で利用者へ伝えます。
-    setIsBusy(true);
-    setError("");
-    setStatus("");
-    try {
-      await publishWorkspaceTournament({
-        ...session, uid: access.uid, bundle, revision, draftToken: draftTokens[selectedTournamentId],
-        assertCanEditTournament,
-        currentDraftTargetKey: () => currentDraftTargetKey("tournament-drafts", selectedTournamentId, revision),
-        loadConfirmedWorkspace, refreshData, recover: handleRecoverTournamentPublication,
-        onActiveDraft: setActiveDraft, onDraftToken: token => setDraftTokens({ [selectedTournamentId]: token }),
-        onError: setError, onStatus: setStatus, onProgress,
-      });
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
-  /** 読込失敗画面からも、固定された大会申請だけを使って公開を再試行します。 */
-  async function handleRecoverTournamentPublication(onProgress: (message: string) => void = setStatus): Promise<void> {
-    const session = readWorkspacePublicationSession(apiBaseUrl, access.uid);
-    if (!session) {
-      setError("管理者ログイン・検証用APIを確認してください。");
-      return;
-    }
-    setIsBusy(true);
-    setError("");
-    try {
-      await recoverTournamentPublication({
-        ...session, uid: access.uid,
-        loadConfirmedWorkspace, refreshData, onProgress,
-      });
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "大会の公開復旧に失敗しました。");
-    } finally {
-      setIsBusy(false);
-    }
-  }
 
   /** 公開状態の読込だけでは端末下書きの基準番号を変更しません。 */
   const handleLoadCloudflarePreviewStatus = useCallback(async () => {
