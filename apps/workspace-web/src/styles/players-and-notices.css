@@ -89,9 +89,9 @@
 
 .notice-title-field {
   display: grid;
-  gap: 7px;
-  color: #bdc6d4;
-  font-size: 0.88rem;
+  gap: var(--workspace-form-label-gap);
+  color: var(--workspace-form-label-color);
+  font-size: var(--workspace-form-label-size);
 }
 
 .notice-new-button {

@@ -1,5 +1,8 @@
 :root {
   --workspace-canvas: #0c0e12;
+  --workspace-form-label-gap: 7px;
+  --workspace-form-label-color: #bdc6d4;
+  --workspace-form-label-size: 0.88rem;
   font-family: Inter, "Noto Sans JP", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #eef2f7;
   background: var(--workspace-canvas);
@@ -38,7 +41,12 @@ button { touch-action: manipulation; }
 .gate-card h1 { margin: 0 0 4px; font-size: 1.3rem; }
 .gate-card label,
 .editor-card label,
-.wide-select { display: grid; gap: 7px; color: #bdc6d4; font-size: 0.88rem; }
+.wide-select {
+  display: grid;
+  gap: var(--workspace-form-label-gap);
+  color: var(--workspace-form-label-color);
+  font-size: var(--workspace-form-label-size);
+}
 /* 汎用ラベルの段組みは通常の入力欄用。チェック欄は横並びにする。 */
 label:is(.check-field, .participant-option, .tournament-setting-option) { display: flex; }
 .gate-card input,
