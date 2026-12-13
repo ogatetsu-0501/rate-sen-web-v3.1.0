@@ -1,3 +1,4 @@
+import { workspaceTournament } from "@workspace/test/fixtures/workspaceTournament";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { TournamentRecord } from "@shared/types";
@@ -5,7 +6,7 @@ import { TournamentTransferGuide } from "../TournamentTransferGuide";
 import { tournamentPlayer } from "./fixtures/tournamentPlayer";
 
 function tournament(): TournamentRecord {
-  return {
+  return workspaceTournament({
     "tournament-id": "t",
     "tournament-name": "test",
     "held-on": "2026-10-13",
@@ -15,21 +16,13 @@ function tournament(): TournamentRecord {
     "preliminary-league-count": 2,
     "preliminary-match-count": 4,
     "preliminary-match-counts-by-league-size": { "size-5": 4, "size-4": 3 },
-    "finals-advance-mode": "standard",
     "preliminary-groups": { A: ["a1", "a2", "a3", "a4", "a5"], B: ["b1", "b2", "b3", "b4"] },
-    "group-janken-orders": {},
     "confirmed-preliminary-rankings": {
       A: ["a1", "a2", "a3", "a4", "a5"],
       B: ["b1", "b2", "b3", "b4"],
     },
     "preliminary-finalized-at": "2026-10-13T01:00:00Z",
-    "placement-player-ids": [],
-    "bey-entries": {},
-    "finalized-at": "",
-    "created-at": "",
-    "updated-at": "",
-    revision: 1,
-  };
+  });
 }
 
 describe("TournamentTransferGuide", () => {

@@ -1,3 +1,4 @@
+import { workspaceTournament } from "@workspace/test/fixtures/workspaceTournament";
 import { describe, expect, it } from "vitest";
 import type { TournamentRecord } from "@shared/types";
 import {
@@ -6,7 +7,7 @@ import {
 } from "../tournamentBracket";
 
 function tournament(overrides: Partial<TournamentRecord> = {}): TournamentRecord {
-  return {
+  return workspaceTournament({
     "tournament-id": "test",
     "tournament-name": "test",
     "held-on": "2026-09-13",
@@ -16,19 +17,8 @@ function tournament(overrides: Partial<TournamentRecord> = {}): TournamentRecord
     "preliminary-league-count": 3,
     "preliminary-match-count": 4,
     "preliminary-match-counts-by-league-size": {},
-    "finals-advance-mode": "standard",
-    "preliminary-groups": {},
-    "group-janken-orders": {},
-    "confirmed-preliminary-rankings": {},
-    "preliminary-finalized-at": "",
-    "placement-player-ids": [],
-    "bey-entries": {},
-    "finalized-at": "",
-    "created-at": "",
-    "updated-at": "",
-    revision: 1,
     ...overrides,
-  };
+  });
 }
 
 describe("buildTournamentBracketTemplate", () => {
