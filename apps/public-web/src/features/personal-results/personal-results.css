@@ -244,44 +244,44 @@
   min-width: 0;
   width: 100%;
   max-width: 100%;
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .personal-results-panel .personal-table {
-  display: table !important;
-  width: max-content !important;
-  min-width: 100% !important;
-  max-width: none !important;
-  table-layout: auto !important;
+  display: table;
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  table-layout: auto;
 }
 
 .personal-results-panel .personal-table thead {
-  display: table-header-group !important;
+  display: table-header-group;
 }
 
 .personal-results-panel .personal-table tbody {
-  display: table-row-group !important;
+  display: table-row-group;
 }
 
 .personal-results-panel .personal-table tr {
-  display: table-row !important;
+  display: table-row;
 }
 
 .personal-results-panel .personal-table th,
 .personal-results-panel .personal-table td {
-  display: table-cell !important;
-  width: auto !important;
+  display: table-cell;
+  width: auto;
   min-width: 0;
   max-width: none;
-  white-space: nowrap !important;
+  white-space: nowrap;
   word-break: normal;
   overflow-wrap: normal;
 }
 
 .personal-results-panel .personal-table td::before {
-  display: none !important;
-  content: none !important;
+  display: none;
+  content: none;
 }
 
 .personal-results-panel .personal-table .bey-line {

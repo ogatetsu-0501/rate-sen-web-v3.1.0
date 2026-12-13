@@ -202,10 +202,6 @@
   overflow-x: auto;
 }
 
-.personal-analytics-trend-card .personal-analytics-table th:first-child {
-  width: 44%;
-}
-
 .personal-analytics-trend-card .personal-analytics-table th:not(:first-child),
 .personal-analytics-trend-card .personal-analytics-table td:not(:first-child) {
   white-space: nowrap;
@@ -488,36 +484,36 @@
   min-width: 0;
   width: 100%;
   max-width: 100%;
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .personal-analytics-dashboard .personal-analytics-table,
 .personal-analytics-trend-card .personal-analytics-table,
 .personal-opponent-table {
-  display: table !important;
-  width: max-content !important;
-  min-width: 100% !important;
-  max-width: none !important;
-  table-layout: auto !important;
+  display: table;
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  table-layout: auto;
 }
 
 .personal-analytics-dashboard .personal-analytics-table thead,
 .personal-analytics-trend-card .personal-analytics-table thead,
 .personal-opponent-table thead {
-  display: table-header-group !important;
+  display: table-header-group;
 }
 
 .personal-analytics-dashboard .personal-analytics-table tbody,
 .personal-analytics-trend-card .personal-analytics-table tbody,
 .personal-opponent-table tbody {
-  display: table-row-group !important;
+  display: table-row-group;
 }
 
 .personal-analytics-dashboard .personal-analytics-table tr,
 .personal-analytics-trend-card .personal-analytics-table tr,
 .personal-opponent-table tr {
-  display: table-row !important;
+  display: table-row;
 }
 
 .personal-analytics-dashboard .personal-analytics-table th,
@@ -526,11 +522,11 @@
 .personal-analytics-trend-card .personal-analytics-table td,
 .personal-opponent-table th,
 .personal-opponent-table td {
-  display: table-cell !important;
-  width: auto !important;
+  display: table-cell;
+  width: auto;
   min-width: 0;
   max-width: none;
-  white-space: nowrap !important;
+  white-space: nowrap;
   word-break: normal;
   overflow-wrap: normal;
 }
@@ -538,6 +534,6 @@
 .personal-analytics-dashboard .personal-analytics-table td::before,
 .personal-analytics-trend-card .personal-analytics-table td::before,
 .personal-opponent-table td::before {
-  display: none !important;
-  content: none !important;
+  display: none;
+  content: none;
 }
