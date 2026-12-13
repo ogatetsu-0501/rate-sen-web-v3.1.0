@@ -1,3 +1,4 @@
+import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { memo, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import type { PartCategory, PartEntry, PartsData } from "@shared/types";
 import { nextPartNameId, validatePartRegistration } from "@core/parts";
@@ -247,7 +248,7 @@ export function PartsView({
             </datalist>
           </label>
           <p className="field-note">パーツ名IDは種類ごとの最大値+1で自動採番し、欠番は再利用しません。</p>
-          {!!error && <p className="form-error" role="alert">{error}</p>}
+          {<WorkspaceFormError message={error} />}
           <button className="secondary-action" type="submit" disabled={isBusy}>パーツを下書きへ追加</button>
         </form>
       </div>

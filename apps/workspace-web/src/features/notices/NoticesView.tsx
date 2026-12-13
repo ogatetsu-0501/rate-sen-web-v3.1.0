@@ -1,3 +1,4 @@
+import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { formatDateWithSlashes } from "@shared/date";
 import { sortNotices } from "@shared/notices";
 import { useMemo, useRef, useState } from "react";
@@ -186,7 +187,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
             />
           </label>
           <p className="field-note">改行もそのまま公開サイトへ反映されます。リンクを設定した場合は本文全体がリンクになります。</p>
-          {!!formError && <p className="form-error" role="alert">{formError}</p>}
+          {<WorkspaceFormError message={formError} />}
           <div className="notice-editor-actions">
             <button className={integrated ? "secondary-action" : "primary-action"} type="button" disabled={isBusy} onClick={() => void saveNotice()}>
               {saveLabel}

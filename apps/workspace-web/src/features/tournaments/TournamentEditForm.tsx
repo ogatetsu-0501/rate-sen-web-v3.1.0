@@ -1,3 +1,4 @@
+import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useMemo, type FormEvent } from "react";
 import { leagueCapacitiesFor, availablePreliminaryLeagueCounts } from "@core/league";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
@@ -283,7 +284,7 @@ export function TournamentEditForm({
       <p className="field-note">
         大会形式・参加者・組み分け・試合数など対戦構造に関わる設定を変更すると、大会を未確定へ戻して対戦を再生成します。
       </p>
-      {!!error && <p className="form-error" role="alert">{error}</p>}
+      {<WorkspaceFormError message={error} />}
       <button className="primary-action" type="submit" disabled={isBusy}>{mode === "all" ? "大会情報を保存" : "大会設定の変更を反映"}</button>
     </form>
   );

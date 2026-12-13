@@ -1,3 +1,4 @@
+import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import type { AdminUserSummary } from "@workspace/features/admin-users/types";
 
 interface TournamentManagersPanelProps {
@@ -24,7 +25,7 @@ export function TournamentManagersPanel({
         共同管理者に追加しない限り編集できなくなります。
       </p>
       <p className="field-note">登録者UID：{createdByUid || "旧大会（記録なし）"}</p>
-      {!!adminUsersError && <p role="alert" className="form-error">{adminUsersError}</p>}
+      {<WorkspaceFormError message={adminUsersError} />}
       <div className="form-grid">
         <label>
           <span>主担当の管理者</span>

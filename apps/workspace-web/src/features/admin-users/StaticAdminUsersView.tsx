@@ -1,3 +1,4 @@
+import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useEffect, useState } from "react";
 import type { PlayerRecord } from "@shared/types";
 import { loadCurrentAdminPlayers } from "@workspace/lib/firebase/adminUsers";
@@ -29,7 +30,7 @@ export function StaticAdminUsersView({ currentUid, players }: AdminUsersViewProp
         setLoaded(undefined);
         setAttempt(value => value + 1);
       }}>管理者候補の認証情報を再読み込み</button>
-      {!!error && <p className="form-error" role="alert">{error}</p>}
+      {<WorkspaceFormError message={error} />}
       {canShow && loaded ? <AdminUsersView currentUid={currentUid} players={loaded.players} />
         : !error && <p role="status">現在の認証情報を取得しています…</p>}
     </div>

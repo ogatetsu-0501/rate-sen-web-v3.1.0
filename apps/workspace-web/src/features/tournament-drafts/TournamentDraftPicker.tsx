@@ -1,3 +1,4 @@
+import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useState } from "react";
 import type { TournamentDraftSummary } from "./types";
 
@@ -42,7 +43,7 @@ export function TournamentDraftPicker({ isBusy, onLoad, onRestore, label = "大�
     <section className="editor-card" aria-label={`${label}の一時保存から復元`}>
       <button type="button" className="secondary-action" disabled={isBusy || isLoading}
         onClick={() => void load()}>一時保存した{label}を表示</button>
-      {!!error && <p className="form-error" role="alert">{error}</p>}
+      {<WorkspaceFormError message={error} />}
       {drafts && !drafts.length && <p>一時保存した{label}はありません。</p>}
       {drafts?.map(draft => (
         <button type="button" className="record-button" key={draft.id}

@@ -1,3 +1,4 @@
+import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TOURNAMENT_BEY_COUNT } from "@shared/constants";
 import { beyEntryGroups } from "./beyEntryOrder";
@@ -282,7 +283,7 @@ export function BeyRegistrationView({
               );
             })}
           </div>
-          {!!error && <p className="form-error" role="alert">{error}</p>}
+          {<WorkspaceFormError message={error} />}
           <button className="primary-action" type="button" disabled={isBusy || !isEditable} onClick={() => void saveCurrentPlayer()}>この人の3ベイを保存</button>
         </div>
       </div>

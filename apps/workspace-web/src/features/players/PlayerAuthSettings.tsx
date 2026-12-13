@@ -1,3 +1,4 @@
+import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useState } from "react";
 import { requestPlayerAuth } from "./playerAuthClient";
 import type { PlayerAuthSettingsProps, PlayerAuthState } from "./types";
@@ -78,7 +79,7 @@ export function PlayerAuthSettings({ context, playerId, isBusy }: PlayerAuthSett
           <p className="field-note">{isIssued ? "発行済みアカウント" : "既存のログインIDを入力すると共有ログインに紐付きます。"}</p>
           <button type="submit" className="primary-action" disabled={isLocked}>ログイン設定を保存</button>
         </>}
-        {!!error && <p className="form-error" role="alert">{error}</p>}
+        {<WorkspaceFormError message={error} />}
         {!!message && <p role="status">{message}</p>}
       </section>
     </form>

@@ -1,3 +1,4 @@
+import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { WorkspaceNotice } from "@workspace/components/WorkspaceNotice";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { WorkspaceRole } from "@shared/types";
@@ -145,7 +146,7 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
           {userList.status === "loading" && <p role="status">管理者一覧を読み込み中…</p>}
           {userList.status === "failed" && (
             <>
-              <p className="form-error" role="alert">{userList.message}</p>
+              <WorkspaceFormError message={userList.message} />
               <button type="button" className="secondary-action" disabled={isBusy}
                 onClick={() => void refreshUsers()}>管理者一覧を再読み込み</button>
             </>
@@ -244,7 +245,7 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
           <button type="submit" className="primary-action" disabled={isBusy || userList.status !== "ready" || !selectedPlayer}>
             選手に管理者権限を付与
           </button>
-          {!!error && <p className="form-error" role="alert">{error}</p>}
+          {<WorkspaceFormError message={error} />}
           {!!status && <WorkspaceNotice kind="status" message={status} />}
         </form>
       </div>

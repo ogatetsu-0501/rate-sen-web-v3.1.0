@@ -1,3 +1,4 @@
+import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { currentTimestamp } from "@shared/date";
 import type { PendingLoginCredential, PlayerRecord } from "@shared/types";
@@ -344,7 +345,7 @@ export function PlayersView({
             />
           )}
 
-          {!!error && <p className="form-error" role="alert">{error}</p>}
+          {<WorkspaceFormError message={error} />}
           <div className="player-editor-actions">
             <button className={integrated ? "secondary-action" : "primary-action"} type="submit" value="save" disabled={isBusy}>
               {saveLabel}

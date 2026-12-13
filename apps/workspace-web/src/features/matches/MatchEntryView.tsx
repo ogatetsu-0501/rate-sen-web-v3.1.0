@@ -1,3 +1,4 @@
+import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   PRELIMINARY_GROUPS,
@@ -478,7 +479,7 @@ function TournamentMatchEntry({
               <input type="checkbox" checked={isForfeit} disabled={!isEditable} onChange={(event) => setIsForfeit(event.target.checked)} />
               <span>不戦試合（予選順位には含め、レート計算から除外）</span>
             </label>
-            {!isJankenOpen && !!error && <p className="form-error" role="alert">{error}</p>}
+            {!isJankenOpen && <WorkspaceFormError message={error} />}
             <button className="primary-action" type="button" disabled={isBusy || !isEditable} onClick={() => void handleSaveMatch()}>
               {isBusy ? "保存中…" : "結果を保存して次へ"}
             </button>
@@ -574,7 +575,7 @@ function TournamentMatchEntry({
                 </div>
               );
             })}
-            {!!error && <p className="form-error" role="alert">{error}</p>}
+            {<WorkspaceFormError message={error} />}
             <div className="modal-actions">
               <button className="secondary-action" type="button" onClick={() => setIsJankenOpen(false)}>戻る</button>
               <button className="primary-action" type="button" disabled={isBusy || !isEditable} onClick={() => void finalizePreliminary(bundle.tournament)}>この順で確定</button>

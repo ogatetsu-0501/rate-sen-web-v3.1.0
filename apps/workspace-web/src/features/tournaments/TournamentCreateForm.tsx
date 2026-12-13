@@ -1,3 +1,4 @@
+import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { memo, type FormEvent } from "react";
 import type { PlayerRecord } from "@shared/types";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
@@ -203,7 +204,7 @@ export function TournamentCreateForm({
         />
       )}
 
-      {!!error && <p className="form-error" role="alert">{error}</p>}
+      {<WorkspaceFormError message={error} />}
       <button
         className="primary-action"
         type="submit"
