@@ -125,6 +125,7 @@ label:is(.check-field, .participant-option, .tournament-setting-option) { displa
 }
 .workspace-nav button.active { color: #fff; border-bottom-color: #f2c94c; }
 .workspace-main { width: min(100%, 1280px); margin: 0 auto; padding: 22px; flex: 1; }
+.workspace-editor-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .workspace-footer { display: flex; justify-content: space-between; padding: 14px 22px; color: #657082; font-size: 0.75rem; }
 .workspace-status,
 .workspace-error {

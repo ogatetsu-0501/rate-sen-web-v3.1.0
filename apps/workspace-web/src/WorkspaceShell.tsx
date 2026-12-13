@@ -116,7 +116,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
           <button type="button" className="secondary-action" disabled={workspace.isBusy || !!workspace.activeDraft?.["is-publishing"]} onClick={() => void workspace.handleDiscardActiveDraft()}>一時保存を破棄</button>
         </section>}
         {isLockedPage && <p className="field-note">別のデータを編集中のため、この画面の編集操作は停止しています。</p>}
-        <fieldset disabled={isLockedPage || canRecoverTournament || (canPublishMaster && !!activeDraft?.["is-publishing"])} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}> 
+        <fieldset className="workspace-editor-fieldset" disabled={isLockedPage || canRecoverTournament || (canPublishMaster && !!activeDraft?.["is-publishing"])}>
 
         {isIntegratedTournament && (
           <div className="workspace-submenu">
