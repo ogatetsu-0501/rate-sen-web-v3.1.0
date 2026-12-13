@@ -25,7 +25,7 @@ export async function loadWorkspaceRefreshSnapshot(
   let committed = legacyPlayers;
   let currentPublishedRatingState: RatingStateDocument | null = null;
   let loadedData: WorkspaceData;
-  let resolvedLoadState: WorkspaceLoadState = "ready";
+  let resolvedLoadState: Extract<WorkspaceLoadState, "ready" | "empty"> = "ready";
   let allowInitialParts = false;
 
   if (localDraft && !isStaticWorkspace) {

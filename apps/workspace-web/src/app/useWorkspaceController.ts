@@ -128,7 +128,7 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
         setMasterDraftTokens({});
       },
     }),
-    applyPrepared: (prepared, setLoadState) => {
+    applyPrepared: (prepared) => {
       const {
         serverDraft, nextBase, didRebase, committed, currentPublishedRatingState, resolvedLoadState, loadedData, loadedParts, navigation,
       } = prepared;
@@ -160,8 +160,8 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
           : loadedData.tournaments.at(0)?.tournament["tournament-id"] ?? "";
       });
       if (isStaticWorkspace) publishedDraftBase.current = nextBase;
-      setLoadState(resolvedLoadState);
       if (didRebase) setStatus("編集対象が変更されていないため、一時保存を最新の公開基準へ更新しました。「公開情報を更新」から再実行できます。");
+      return resolvedLoadState;
     },
   });
 

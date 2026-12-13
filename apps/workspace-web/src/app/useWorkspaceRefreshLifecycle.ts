@@ -2,9 +2,12 @@ import { useEffect, useState } from "react";
 import type { WorkspaceLoadState } from "@workspace/types/workspaceType";
 import { createWorkspaceRefreshGate } from "./workspaceRefreshGate";
 
+type PreparedLoadState = Extract<WorkspaceLoadState, "ready" | "empty">;
+const DEFAULT_LOAD_ERROR = "データを取得できませんでした。";
+
 interface WorkspaceRefreshLifecycleOptions<Prepared> {
   prepare: (isCurrent: () => boolean) => Promise<Prepared | undefined>;
-  applyPrepared: (prepared: Prepared, setLoadState: (loadState: WorkspaceLoadState) => void) => void;
+  applyPrepared: (prepared: Prepared) => PreparedLoadState;
   setError: (message: string) => void;
   setStatus: (message: string) => void;
 }
@@ -13,7 +16,6 @@ interface WorkspaceRefreshLifecycleOptions<Prepared> {
 export function useWorkspaceRefreshLifecycle<Prepared>({
   prepare, applyPrepared, setError, setStatus,
 }: WorkspaceRefreshLifecycleOptions<Prepared>) {
-  const [isLoading, setIsLoading] = useState(true);
   const [refreshGate] = useState(createWorkspaceRefreshGate);
   const [loadState, setLoadState] = useState<WorkspaceLoadState>("loading");
 
@@ -22,18 +24,16 @@ export function useWorkspaceRefreshLifecycle<Prepared>({
     setError("");
     setStatus("");
     setLoadState("loading");
-    setIsLoading(true);
     try {
       const prepared = await prepare(isCurrentRefresh);
-      if (!prepared || !isCurrentRefresh()) return;
-      applyPrepared(prepared, setLoadState);
+      if (!isCurrentRefresh()) return;
+      if (prepared === undefined) throw new Error(DEFAULT_LOAD_ERROR);
+      setLoadState(applyPrepared(prepared));
     } catch (caughtError) {
       if (!isCurrentRefresh()) return;
       // 前のデータや空の初期値は上書きせず、画面操作を止めます。
       setLoadState("failed");
-      setError(caughtError instanceof Error ? caughtError.message : "データを取得できませんでした。");
-    } finally {
-      if (isCurrentRefresh()) setIsLoading(false);
+      setError(caughtError instanceof Error ? caughtError.message : DEFAULT_LOAD_ERROR);
     }
   }
 
@@ -42,5 +42,5 @@ export function useWorkspaceRefreshLifecycle<Prepared>({
     return refreshGate.invalidate;
   }, [refreshGate]);
 
-  return { refreshData, refreshGate, isLoading, loadState };
+  return { refreshData, refreshGate, isLoading: loadState === "loading", loadState };
 }
