@@ -9,14 +9,16 @@ interface WorkspaceMatchActionsOptions {
   assertCanEditTournament: (tournament: TournamentRecord) => void;
   replaceTournamentBundle: (data: WorkspaceData, bundle: TournamentBundle) => WorkspaceData;
   recalculateWorkspaceInWorker: (data: WorkspaceData) => Promise<WorkspaceData>;
-  runBusy: (action: () => Promise<void>, message: string) => Promise<void>;
+  captureCurrent: () => () => boolean;
+  runBusy: (action: () => Promise<void>, message: string, isCurrent?: () => boolean) => Promise<void>;
 }
 
 /** 大会の試合入力・順位確定だけを制御する。保存先や公開は持たない。 */
 export function createWorkspaceMatchActions({
-  data, setData, assertCanEditTournament, replaceTournamentBundle, recalculateWorkspaceInWorker, runBusy,
+  data, setData, assertCanEditTournament, replaceTournamentBundle, recalculateWorkspaceInWorker, runBusy, captureCurrent,
 }: WorkspaceMatchActionsOptions) {
   async function handleSaveMatch(tournamentId: string, match: MatchRecord) {
+    const isCurrent = captureCurrent();
     await runBusy(async () => {
       const targetBundle = data.tournaments.find((bundle) => {
         return bundle.tournament["tournament-id"] === tournamentId;
@@ -27,13 +29,14 @@ export function createWorkspaceMatchActions({
       assertCanEditTournament(targetBundle.tournament);
       const updatedBundle = applyWorkspaceMatchResult(targetBundle, match);
       if (updatedBundle.tournament["finalized-at"]) {
-        setData(await recalculateWorkspaceInWorker(replaceTournamentBundle(data, updatedBundle)));
+        const recalculated = await recalculateWorkspaceInWorker(replaceTournamentBundle(data, updatedBundle));
+        if (isCurrent()) setData(recalculated);
         return;
       }
       setData((currentData) => replaceTournamentBundle(currentData, updatedBundle));
     }, data.tournaments.find((bundle) => bundle.tournament["tournament-id"] === tournamentId)?.tournament["finalized-at"]
       ? "確定済み結果を修正し、全確定大会のレートを再計算しました。"
-      : "結果を端末内へ保存しました。");
+      : "結果を端末内へ保存しました。", isCurrent);
   }
 
   async function handleFinalizePreliminary(tournament: TournamentRecord, matches: MatchRecord[]) {
@@ -62,10 +65,12 @@ export function createWorkspaceMatchActions({
       throw new Error("大会が見つかりません。");
     }
     assertCanEditTournament(existing.tournament);
+    const isCurrent = captureCurrent();
     await runBusy(async () => {
       const finalizedBundle = finalizeWorkspaceTournament(existing);
-      setData(await recalculateWorkspaceInWorker(replaceTournamentBundle(data, finalizedBundle)));
-    }, "大会を確定し、レートを更新しました。スコアと採用ベイは公開時に月単位で暗号化されます。");
+      const recalculated = await recalculateWorkspaceInWorker(replaceTournamentBundle(data, finalizedBundle));
+      if (isCurrent()) setData(recalculated);
+    }, "大会を確定し、レートを更新しました。スコアと採用ベイは公開時に月単位で暗号化されます。", isCurrent);
   }
 
   return { handleSaveMatch, handleFinalizePreliminary, handleFinalizeTournament };

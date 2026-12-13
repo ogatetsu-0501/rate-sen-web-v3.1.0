@@ -36,11 +36,15 @@ function setup(bundle: TournamentBundle = source) {
   });
   const assertCanEditTournament = vi.fn();
   const recalculateWorkspaceInWorker = vi.fn(async (next: WorkspaceData) => next);
-  const runBusy = vi.fn(async (action: () => Promise<void>, _message: string) => { await action(); });
+  let refreshed = false;
+  const invalidate = () => { refreshed = true; };
+  const captureCurrent = () => () => !refreshed;
+  const runBusy = vi.fn(async (action: () => Promise<void>, _message: string, _isCurrent?: () => boolean) => { await action(); });
   const actions = createWorkspaceMatchActions({
+    captureCurrent,
     data, setData, assertCanEditTournament, replaceTournamentBundle, recalculateWorkspaceInWorker, runBusy,
   });
-  return { actions, setData, assertCanEditTournament, recalculateWorkspaceInWorker, runBusy, current: () => current };
+  return { actions, invalidate, setData, assertCanEditTournament, recalculateWorkspaceInWorker, runBusy, current: () => current };
 }
 
 afterEach(() => vi.resetAllMocks());
@@ -93,4 +97,20 @@ it("大会確定は編集権限がある場合だけ計算と状態更新へ進�
   await t.actions.handleFinalizeTournament(source);
   expect(t.recalculateWorkspaceInWorker).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ tournaments: [next] }));
   expect(t.current().tournaments).toEqual([next]);
+});
+
+it.each(["確定済み試合の修正", "大会確定"] as const)("%sの再計算が再読込後に戻っても反映しない", async (operation) => {
+  const closed = { ...source, tournament: { ...tournament, "finalized-at": "fixture-final" } };
+  const t = setup(closed);
+  vi.mocked(applyWorkspaceMatchResult).mockReturnValueOnce({ ...closed, matches: [match] });
+  vi.mocked(finalizeWorkspaceTournament).mockReturnValueOnce({ ...closed, matches: [match] });
+  t.recalculateWorkspaceInWorker.mockImplementationOnce(async next => {
+    await Promise.resolve();
+    t.invalidate();
+    return next;
+  });
+  await (operation === "大会確定" ? t.actions.handleFinalizeTournament(closed) : t.actions.handleSaveMatch("fixture", match));
+  expect(t.recalculateWorkspaceInWorker).toHaveBeenCalledOnce();
+  expect(t.setData).not.toHaveBeenCalled();
+  expect(t.runBusy.mock.calls[0][2]?.()).toBe(false);
 });

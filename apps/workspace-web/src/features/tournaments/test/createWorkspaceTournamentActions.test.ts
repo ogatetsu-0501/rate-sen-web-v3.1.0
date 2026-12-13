@@ -35,15 +35,19 @@ function setup(hasActiveDraft = false) {
   const setSelectedTournamentId = vi.fn<(id: string) => void>();
   const setCurrentPage = vi.fn<(page: WorkspacePageKey) => void>();
   const assertCanManageGlobal = vi.fn(), assertCanEditTournament = vi.fn();
-  const runBusy = vi.fn(async (action: () => Promise<void>, _message: string) => { await action(); });
+  let refreshed = false;
+  const invalidate = () => { refreshed = true; };
+  const captureCurrent = () => () => !refreshed;
+  const runBusy = vi.fn(async (action: () => Promise<void>, _message: string, _isCurrent?: () => boolean) => { await action(); });
   const recalculateWorkspaceInWorker = vi.fn(async (data: WorkspaceData) => data);
   const listAdminUsers = vi.fn(async (): Promise<AdminUserSummary[]> => [nextOwner]);
   const actions = createWorkspaceTournamentActions({
+    captureCurrent,
     access, isStaticWorkspace: true, hasActiveDraft, data, selectedTournamentId: "fixture", setData,
     setSelectedTournamentId, setCurrentPage, assertCanManageGlobal, assertCanEditTournament,
     runBusy, replaceTournamentBundle, recalculateWorkspaceInWorker, listAdminUsers,
   });
-  return { actions, data, setData, setSelectedTournamentId, setCurrentPage, assertCanManageGlobal, assertCanEditTournament,
+  return { actions, invalidate, data, setData, setSelectedTournamentId, setCurrentPage, assertCanManageGlobal, assertCanEditTournament,
     runBusy, recalculateWorkspaceInWorker, listAdminUsers, current: () => current };
 }
 
@@ -98,4 +102,31 @@ it("確定大会の名称だけでは再計算せず、日付変更と削除で�
   expect(removed.recalculateWorkspaceInWorker).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ tournaments: [] }));
   expect(removed.setSelectedTournamentId).toHaveBeenCalledExactlyOnceWith("");
   expect(removed.current().tournaments).toEqual([]);
+});
+
+it.each(["開催日変更", "確定大会の削除"] as const)("%sの再計算後に古いデータで画面を上書きしない", async (operation) => {
+  const t = setup();
+  t.recalculateWorkspaceInWorker.mockImplementationOnce(async next => {
+    await Promise.resolve();
+    t.invalidate();
+    return next;
+  });
+  await (operation === "開催日変更" ? t.actions.handleUpdateTournament({ ...update, "held-on": "2026-12-09" }) : t.actions.handleDeleteTournament(bundle));
+  expect(t.recalculateWorkspaceInWorker).toHaveBeenCalledOnce();
+  expect(t.setData).not.toHaveBeenCalled();
+  expect(t.setSelectedTournamentId).not.toHaveBeenCalled();
+  expect(t.runBusy.mock.calls[0][2]?.()).toBe(false);
+});
+
+it("担当一覧の確認中に再読込したら古い大会情報を適用しない", async () => {
+  const t = setup();
+  t.listAdminUsers.mockImplementationOnce(async () => {
+    await Promise.resolve();
+    t.invalidate();
+    return [nextOwner];
+  });
+  await t.actions.handleUpdateTournamentManagers({ "tournament-id": "fixture", "owner-uid": "fixture-owner", "manager-uids": [] });
+  expect(t.listAdminUsers).toHaveBeenCalledOnce();
+  expect(t.setData).not.toHaveBeenCalled();
+  expect(t.runBusy.mock.calls[0][2]?.()).toBe(false);
 });

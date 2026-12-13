@@ -271,11 +271,11 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     createWorkspaceTournamentActions({
       access, isStaticWorkspace, hasActiveDraft: !!activeDraft, data, selectedTournamentId, setData,
       setSelectedTournamentId, setCurrentPage, assertCanManageGlobal, assertCanEditTournament, runBusy, replaceTournamentBundle,
-      recalculateWorkspaceInWorker, listAdminUsers,
+      recalculateWorkspaceInWorker, listAdminUsers, captureCurrent: refreshGate.capture,
     });
 
   const { handleSaveMatch, handleFinalizePreliminary, handleFinalizeTournament } = createWorkspaceMatchActions({
-    data, setData, assertCanEditTournament, replaceTournamentBundle, recalculateWorkspaceInWorker, runBusy,
+    data, setData, assertCanEditTournament, replaceTournamentBundle, recalculateWorkspaceInWorker, runBusy, captureCurrent: refreshGate.capture,
   });
 
   function handleSavePartsDraft(nextPartsData: PartsData, shouldPublish = false) {

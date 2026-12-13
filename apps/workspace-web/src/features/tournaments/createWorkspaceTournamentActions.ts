@@ -18,7 +18,8 @@ interface WorkspaceTournamentActionsOptions {
   setCurrentPage: (page: WorkspacePageKey) => void;
   assertCanManageGlobal: () => void;
   assertCanEditTournament: (tournament: TournamentRecord) => void;
-  runBusy: (action: () => Promise<void>, message: string) => Promise<void>;
+  captureCurrent: () => () => boolean;
+  runBusy: (action: () => Promise<void>, message: string, isCurrent?: () => boolean) => Promise<void>;
   replaceTournamentBundle: (data: WorkspaceData, bundle: TournamentBundle) => WorkspaceData;
   recalculateWorkspaceInWorker: (data: WorkspaceData) => Promise<WorkspaceData>;
   listAdminUsers: typeof loadAdminUsers;
@@ -28,7 +29,7 @@ interface WorkspaceTournamentActionsOptions {
 export function createWorkspaceTournamentActions({
   access, isStaticWorkspace, hasActiveDraft, data, selectedTournamentId, setData, setSelectedTournamentId,
   setCurrentPage, assertCanManageGlobal, assertCanEditTournament, runBusy, replaceTournamentBundle,
-  recalculateWorkspaceInWorker, listAdminUsers,
+  recalculateWorkspaceInWorker, listAdminUsers, captureCurrent,
 }: WorkspaceTournamentActionsOptions) {
   async function handleCreateTournament(bundle: TournamentBundle) {
     if (isStaticWorkspace && hasActiveDraft) throw new Error("一時保存を確定または破棄してください。");
@@ -56,13 +57,15 @@ export function createWorkspaceTournamentActions({
       throw new Error("対象の大会が見つかりません。");
     }
     assertTournamentManagerSelection(input);
+    const isCurrent = captureCurrent();
 
     await runBusy(async () => {
       const users = await listAdminUsers();
+      if (!isCurrent()) return;
       const enabledUids = new Set(users.filter((user) => user.enabled).map((user) => user.uid));
       const changed = buildTournamentManagersEdit(existing, input, enabledUids, currentTimestamp);
       setData((currentData) => replaceTournamentBundle(currentData, changed));
-    }, "大会の主担当・共同管理者を更新しました。公開済み大会は次回の公開時に反映されます。");
+    }, "大会の主担当・共同管理者を更新しました。公開済み大会は次回の公開時に反映されます。", isCurrent);
   }
 
   async function handleUpdateTournament(input: TournamentUpdateInput) {
@@ -83,6 +86,7 @@ export function createWorkspaceTournamentActions({
       successMessage = "開催日を変更し、全確定大会のレートを再計算しました。";
     }
 
+    const isCurrent = captureCurrent();
     await runBusy(async () => {
       const wasFinalized = !!targetBundle.tournament["finalized-at"];
       const nextBundle = buildEditedTournamentBundle(targetBundle, input, currentTimestamp(), structureChanged);
@@ -90,12 +94,13 @@ export function createWorkspaceTournamentActions({
       if (wasFinalized && (structureChanged || dateChanged)) {
         nextData = await recalculateWorkspaceInWorker(nextData);
       }
+      if (!isCurrent()) return;
       setData(nextData);
       if (structureChanged) {
         setSelectedTournamentId(nextBundle.tournament["tournament-id"]);
         setCurrentPage("matches");
       }
-    }, successMessage);
+    }, successMessage, isCurrent);
   }
 
   async function handleSaveBeyTournament(tournament: TournamentRecord) {
@@ -122,6 +127,7 @@ export function createWorkspaceTournamentActions({
       throw new Error("大会が見つかりません。");
     }
     assertCanEditTournament(existing.tournament);
+    const isCurrent = captureCurrent();
     await runBusy(async () => {
       const wasFinalized = !!existing.tournament["finalized-at"];
       let nextData: WorkspaceData = {
@@ -133,13 +139,14 @@ export function createWorkspaceTournamentActions({
       if (wasFinalized) {
         nextData = await recalculateWorkspaceInWorker(nextData);
       }
+      if (!isCurrent()) return;
       setData(nextData);
       if (selectedTournamentId === bundle.tournament["tournament-id"]) {
         setSelectedTournamentId(nextData.tournaments.at(0)?.tournament["tournament-id"] ?? "");
       }
     }, bundle.tournament["finalized-at"]
       ? "大会を削除し、全確定大会のレートを再計算しました。"
-      : "未確定大会を削除しました。");
+      : "未確定大会を削除しました。", isCurrent);
   }
 
   return { handleCreateTournament, handleUpdateTournamentManagers, handleUpdateTournament, handleSaveBeyTournament, handleDeleteTournament };
