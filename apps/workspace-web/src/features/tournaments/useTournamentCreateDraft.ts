@@ -46,12 +46,12 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
   const hasPreliminary = tournamentFormat !== "tournament-only";
   const hasFinalTournament = tournamentFormat !== "league-only";
   const createLeagueCapacities = leagueCapacitiesFor(participantCount, leagueCount);
-  const availableLeagueCounts = useMemo(() => {
+  const availableLeagueCounts = useMemo<PreliminaryLeagueCount[]>(() => {
     if (!hasPreliminary) {
       return [];
     }
     if (tournamentFormat === "league-only") {
-      return [1] as PreliminaryLeagueCount[];
+      return [1];
     }
     return availablePreliminaryLeagueCounts(participantCount);
   }, [hasPreliminary, participantCount, tournamentFormat]);

@@ -25,7 +25,10 @@ export function TournamentFinalsControls({
         <select
           value={normalizedFinalsMode(leagueCount, finalsMode)}
           disabled={leagueCount === 1}
-          onChange={(event) => onModeChange(event.target.value as FinalsAdvanceMode)}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            if (leagueCount !== 1 && (value === "standard" || value === "balanced")) onModeChange(value);
+          }}
         >
           <option value="standard">通常配置</option>
           <option value="balanced">均等人数勝ち上がり</option>
@@ -33,15 +36,19 @@ export function TournamentFinalsControls({
       </label>
       {PRELIMINARY_GROUPS.slice(0, leagueCount).map((groupName, index) => {
         const maxAdvancing = leagueCapacities[index] ?? 0;
+        const options = Array.from({ length: maxAdvancing + 1 }, (_, count) => count);
         const selected = finalsCounts[groupName] ?? defaultFinalsCounts[groupName] ?? 0;
         return (
           <label key={groupName}>
             <span>{groupName}リーグ：決勝進出数{isEditing ? "（修正）" : ""}</span>
             <select
               value={selected}
-              onChange={(event) => onAdvancingChange(groupName, Number(event.target.value))}
+              onChange={(event) => {
+                const value = options.find((count) => String(count) === event.currentTarget.value);
+                if (value !== undefined) onAdvancingChange(groupName, value);
+              }}
             >
-              {Array.from({ length: maxAdvancing + 1 }, (_, count) => (
+              {options.map((count) => (
                 <option key={count} value={count}>{count}名</option>
               ))}
             </select>

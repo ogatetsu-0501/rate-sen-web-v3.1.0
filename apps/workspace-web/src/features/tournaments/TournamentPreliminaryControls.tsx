@@ -24,7 +24,10 @@ export function TournamentPreliminaryControls({
         <select
           value={leagueCount}
           disabled={leagueCountDisabled || !onLeagueCountChange}
-          onChange={(event) => onLeagueCountChange?.(Number(event.target.value) as PreliminaryLeagueCount)}
+          onChange={(event) => {
+            const value = availableLeagueCounts.find((count) => String(count) === event.currentTarget.value);
+            if (!leagueCountDisabled && value !== undefined) onLeagueCountChange?.(value);
+          }}
         >
           {LEAGUE_COUNT_OPTIONS.map((value) => (
             <option value={value} key={value} disabled={!availableLeagueCounts.includes(value)}>
@@ -43,7 +46,10 @@ export function TournamentPreliminaryControls({
             <select
               value={selectedCount}
               disabled={!onMatchCountChange || !options.length}
-              onChange={(event) => onMatchCountChange?.(sizeKey, Number(event.target.value))}
+              onChange={(event) => {
+                const value = options.find((count) => String(count) === event.currentTarget.value);
+                if (value !== undefined) onMatchCountChange?.(sizeKey, value);
+              }}
             >
               {!options.length && <option value={0}>選択不可</option>}
               {options.map((value) => (

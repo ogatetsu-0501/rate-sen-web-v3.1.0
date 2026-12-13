@@ -85,12 +85,12 @@ export function TournamentEditForm({
   );
   const editLeagueCapacities = leagueCapacitiesFor(editParticipantIds.length, editLeagueCount);
 
-  const editAvailableLeagueCounts = useMemo(() => {
+  const editAvailableLeagueCounts = useMemo<PreliminaryLeagueCount[]>(() => {
     if (!editHasPreliminary) {
       return [];
     }
     if (editTournamentFormat === "league-only") {
-      return [1] as PreliminaryLeagueCount[];
+      return [1];
     }
     return availablePreliminaryLeagueCounts(editParticipantIds.length);
   }, [editHasPreliminary, editParticipantIds.length, editTournamentFormat]);

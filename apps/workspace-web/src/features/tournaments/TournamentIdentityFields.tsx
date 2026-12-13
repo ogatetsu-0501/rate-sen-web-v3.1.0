@@ -1,6 +1,10 @@
 import type { TournamentFormat } from "@shared/types";
 import { TOURNAMENT_FORMAT_LABELS } from "./tournamentFormModel";
 
+function isTournamentFormat(value: string): value is TournamentFormat {
+  return Object.hasOwn(TOURNAMENT_FORMAT_LABELS, value);
+}
+
 interface TournamentIdentityFieldsProps {
   name: string;
   heldOn: string;
@@ -25,7 +29,10 @@ export function TournamentIdentityFields({
       </label>
       <label>
         <span>大会形式</span>
-        <select value={format} onChange={(event) => onFormatChange(event.target.value as TournamentFormat)}>
+        <select value={format} onChange={(event) => {
+          const value = event.currentTarget.value;
+          if (isTournamentFormat(value)) onFormatChange(value);
+        }}>
           {Object.entries(TOURNAMENT_FORMAT_LABELS).map(([value, label]) => (
             <option value={value} key={value}>{label}</option>
           ))}
