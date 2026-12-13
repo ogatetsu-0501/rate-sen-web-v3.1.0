@@ -6,15 +6,17 @@ import { createInitialRatingState } from "./glicko2";
 type Event = ({ bundle: TournamentWithMatches } | { reset: RatingResetEvent }) & ReturnType<typeof ratingTournamentEventOrder>;
 type ReplayEvent = Event | { key: string; date: string; created: string; prefix: RatingReplayPrefixTournament };
 
-/** 大会の変更・追加・削除・並び替えを順序付きキーの差分で検出します。 */
-export function ratingReplayEvents(bundles: TournamentWithMatches[], resets: RatingResetEvent[]): Event[] {
-  const events: Event[] = bundles
-    .filter(bundle => !!bundle.tournament["finalized-at"])
-    .map(bundle => ({ ...ratingTournamentEventOrder(bundle.tournament), bundle }));
+function collectRatingReplayEvents(bundles: TournamentWithMatches[], resets: RatingResetEvent[]): Event[] {
+  const events: Event[] = [];
+  for (const bundle of bundles) {
+    if (bundle.tournament["finalized-at"]) {
+      events.push({ ...ratingTournamentEventOrder(bundle.tournament), bundle });
+    }
+  }
   for (const reset of resets) {
     events.push({ ...ratingResetEventOrder(reset["reset-id"], reset["held-on"], reset["created-at"]), reset });
   }
-  return events.sort(compareRatingEvents);
+  return events;
 }
 
 function replayEventTournament(event: ReplayEvent) {
@@ -25,14 +27,14 @@ function replayEventTournament(event: ReplayEvent) {
 
 /** 一致する先頭の確定結果を保持し、最初の差分から新RD方式で計算します。 */
 export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMatches[], history: RatingReplayHistory,
-  prefix: RatingReplayPrefixTournament[] = []): RatingReplayResult {
-  const events: ReplayEvent[] = ratingReplayEvents(bundles, history.resets);
+  prefix: RatingReplayPrefixTournament[] = []): RatingReplayResult & { lastBundleTournamentId: string } {
+  const events: ReplayEvent[] = collectRatingReplayEvents(bundles, history.resets);
   // 確定済み先頭大会はイベントキーと参加者だけで照合し、原本の試合を必要としません。
   for (const tournament of prefix) {
     if (!tournament["finalized-at"]) throw new Error("確定済み大会の要約が不正です。");
     events.push({ ...ratingTournamentEventOrder(tournament), prefix: tournament });
   }
-  if (prefix.length) events.sort(compareRatingEvents);
+  events.sort(compareRatingEvents);
   const checkpoints: RatingReplayHistory["checkpoints"] = [];
   const results: RatingReplayResult["tournament-results"] = {};
   const ratings: RatingReplayResult["public-ratings-by-tournament"] = {};
@@ -40,6 +42,7 @@ export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMa
   const recalculated: string[] = [];
   let states: Record<string, RatingState> = {};
   let canReuse = true;
+  let lastBundleTournamentId = "";
 
   for (const [index, event] of events.entries()) {
     const checkpoint = history.checkpoints[index];
@@ -83,11 +86,13 @@ export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMa
 
     // 確定済みチェックポイントの値を変更せず、参照用スナップショットを保持します。
     if ("bundle" in event) {
-      snapshots[event.bundle.tournament["tournament-id"]] = structuredClone(states);
+      lastBundleTournamentId = event.bundle.tournament["tournament-id"];
+      snapshots[lastBundleTournamentId] = structuredClone(states);
     }
     checkpoints.push({ "event-key": event.key, players: structuredClone(states) });
   }
   return {
+    lastBundleTournamentId,
     "current-states": states, "tournament-results": results,
     "public-ratings-by-tournament": ratings, snapshots,
     history: { version: 1, checkpoints, resets: history.resets },

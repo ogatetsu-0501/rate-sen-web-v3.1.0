@@ -2,7 +2,7 @@ import { currentTimestamp } from "@shared/date";
 import type { RatingStateDocument } from "@shared/types/rating";
 import { createInitialRatingState } from "@core/glicko2";
 import { buildMatchRatingBasis, privateRatingChangesByMatch, recalculateRatings } from "@core/rating";
-import { ratingReplayEvents, replayRatings } from "@core/ratingReplay";
+import { replayRatings } from "@core/ratingReplay";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 
 export type WorkspaceRatingInput = Pick<WorkspaceData,
@@ -27,12 +27,9 @@ export function recalculateWorkspaceRating(source: WorkspaceRatingInput): Worksp
   const replay = replayHistory ? replayRatings(source.players, source.tournaments, replayHistory, prefix) : undefined;
   // Firebase正式版の既存経路は変更しません。
   const calculation = replay ?? recalculateRatings(source.players, source.tournaments);
-  const lastEvent = replayHistory
-    ? ratingReplayEvents(source.tournaments, replayHistory.resets).filter(event => "bundle" in event).at(-1)
-    : undefined;
-  const lastTournamentId = replayHistory
-    ? lastEvent?.bundle.tournament["tournament-id"] ?? ""
-    : Object.keys(calculation["tournament-results"]).at(-1) ?? "";
+  // リセットや要約を除いた最後の大会は、計算済みのイベント順から取得します。
+  const lastTournamentId = replay?.lastBundleTournamentId
+    ?? Object.keys(calculation["tournament-results"]).at(-1) ?? "";
   const states = calculation["current-states"];
   // 未参加の登録済み選手にも初期状態を用意します。
   const players = Object.fromEntries(source.players.map(player => {

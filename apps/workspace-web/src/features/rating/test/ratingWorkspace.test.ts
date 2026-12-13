@@ -143,6 +143,33 @@ describe("Cloudflare差分計算", () => {
     expect(again["rating-replay-history"]).toEqual(before["rating-replay-history"]);
   });
 
+  it("同日の番号型IDは大会イベント順で扱い、未確定大会を最後のIDにしない", () => {
+    const first = bundle("10", "2026-12-01");
+    const last = bundle("2", "2026-12-01", true);
+    const pending = bundle("fixture-pending", "2026-12-02");
+    pending.tournament["finalized-at"] = "";
+    const source = initial([last, pending, first]);
+    const before = structuredClone(source);
+    const result = calculate(source);
+    expect(result["rating-state"]?.["last-tournament-id"]).toBe("2");
+    expect(result["rating-replay-history"]?.checkpoints).toHaveLength(2);
+    expect(source).toEqual(before);
+  });
+
+  it("確定大会が要約だけなら最後の大会IDを空欄にし、保存済み履歴は保持する", () => {
+    const source = initial([bundle("fixture-summary", "2026-12-01")]);
+    const saved = calculate(source);
+    const t = saved.tournaments[0].tournament;
+    const prefix: RatingReplayPrefixTournament[] = [{
+      "tournament-id": t["tournament-id"], "held-on": t["held-on"], "created-at": t["created-at"],
+      "finalized-at": t["finalized-at"], "participant-ids": t["participant-ids"], revision: t.revision,
+    }];
+    const compact = calculate({ ...saved, tournaments: [], "rating-replay-prefix": prefix });
+    expect(compact["rating-state"]?.["last-tournament-id"]).toBe("");
+    expect(compact["rating-state"]?.players).toEqual(saved["rating-state"]?.players);
+    expect(compact["rating-replay-history"]).toEqual(saved["rating-replay-history"]);
+  });
+
   it("リセットのみの履歴は最後の大会IDを空欄にする", () => {
     const source = initial([]);
     source["rating-replay-history"]!.resets = [{ "reset-id": "only", "held-on": "2026-10-01", "created-at": "2026-10-01T00:00:00Z" }];
