@@ -65,8 +65,8 @@
   cursor: not-allowed;
 }
 
-.statistics-scope-tabs button.active,
-.statistics-custom-tabs button.active {
+.statistics-scope-tabs button[aria-pressed="true"],
+.statistics-custom-tabs button[aria-pressed="true"] {
   border-color: var(--orange);
   background: rgb(255 157 0 / 10%);
   color: var(--white);

@@ -411,7 +411,6 @@ export function PersonalAnalyticsDashboard({
             type="button"
             role="tab"
             aria-selected={featureType === type}
-            className={featureType === type ? "active" : ""}
             onClick={() => setFeatureType(type)}
             key={type}
           >

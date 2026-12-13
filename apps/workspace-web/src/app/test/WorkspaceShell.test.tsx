@@ -129,6 +129,9 @@ describe("Cloudflare大会の保存・公開", () => {
   it("大会の保存欄を2ボタンに絞り、統計生成を含む公開処理を呼ぶ", async () => {
     const { save, publish } = setup();
     await screen.findByText("大会編集");
+    const navigation = within(screen.getByRole("navigation", { name: "操作メニュー" }));
+    expect(navigation.getByRole("button", { name: "大会" })).toHaveClass("workspace-nav__button--active");
+    expect(navigation.getByRole("button", { name: "出力" })).not.toHaveClass("workspace-nav__button--active");
     const actions = within(screen.getByRole("region", { name: "大会の保存・公開" }));
     expect(actions.getAllByRole("button")).toHaveLength(2);
     expect(actions.queryByText("大会・ベイ登録・試合結果をまとめて一時保存します。")).not.toBeInTheDocument();

@@ -96,7 +96,7 @@ export function WorkspaceShell({ user, access, connection }: WorkspaceShellProps
         {navigation.map(([page, label]) => (
           <button
             key={page}
-            className={activePage === page ? "active" : ""}
+            className={activePage === page ? "workspace-nav__button--active" : ""}
             type="button"
             onClick={() => workspace.setCurrentPage(page)}
           >

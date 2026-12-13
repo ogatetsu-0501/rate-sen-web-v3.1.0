@@ -105,7 +105,6 @@ export const StatisticsView = memo(function StatisticsView({ statistics, viewer 
         <div className="statistics-scope-tabs" role="group" aria-label="集計期間">
           {PUBLIC_SCOPES.map((candidate) => (
             <button
-              className={scope === candidate ? "active" : ""}
               type="button"
 
               aria-pressed={scope === candidate}
@@ -154,7 +153,6 @@ export const StatisticsView = memo(function StatisticsView({ statistics, viewer 
           const group = period.customs.find((candidate) => candidate.type === type);
           return (
             <button
-              className={customType === type ? "active" : ""}
               type="button"
 
               aria-pressed={customType === type}
