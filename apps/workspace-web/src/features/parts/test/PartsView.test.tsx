@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PartsData } from "@shared/types";
@@ -22,6 +22,44 @@ describe("パーツ情報の保存・公開", () => {
     fireEvent.click(screen.getByRole("button", { name: label }));
     await waitFor(() => expect(onSaveDraft).toHaveBeenCalledWith(
       expect.objectContaining({ parts: [expect.objectContaining({ name: "新名称" })] }), shouldPublish));
+  });
+
+  it.each(["一時保存", "公開"] as const)("%s完了前に未保存の追加変更を失わないよう変更操作を止める", async (label) => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    const onSaveDraft = vi.fn((_data: PartsData, _publish?: boolean) => pending);
+    const input: PartsData = {
+      ...partsData, categories: [...partsData.categories, { "type-id": "Bt", name: "ビット", "sort-order": 2, enabled: true }],
+    };
+    const usedPartIds = new Set<string>();
+    const view = (data: PartsData, isBusy: boolean) => <PartsView integrated partsData={data}
+      isDirty={false} isBusy={isBusy} usedPartIds={usedPartIds} onSaveDraft={onSaveDraft} />;
+    const { rerender } = render(view(input, false));
+    const name = screen.getByRole("textbox", { name: "パーツ名 Bl-1" }) as HTMLInputElement;
+    fireEvent.change(name, { target: { value: "送信する名前" } });
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    expect(onSaveDraft).toHaveBeenCalledOnce();
+    const [sent, shouldPublish] = onSaveDraft.mock.calls[0];
+    expect(sent.parts[0].name).toBe("送信する名前");
+    expect(shouldPublish).toBe(label === "公開");
+    rerender(view(input, true));
+    // 実際の入力と同様、使用可能な場合だけ保存待ちの行を編集します。
+    if (!name.disabled) fireEvent.change(name, { target: { value: "保存待ち中の追加入力" } });
+    const valueWhileWaiting = name.value;
+    const isDisabled = [
+      screen.getByRole("button", { name: "ブレードを下へ移動" }),
+      screen.getByRole("button", { name: "ビットを上へ移動" }),
+      screen.getByRole("button", { name: "パーツを下書きへ追加" }),
+      screen.getByRole("checkbox", { name: "有効 Bl-1" }),
+      screen.getByRole("button", { name: "削除 Bl-1" }),
+    ].map(control => (control as HTMLButtonElement | HTMLInputElement).disabled);
+    await act(async () => finish());
+    rerender(view({ ...sent, "updated-at": "2026-12-04T00:01:00Z" }, false));
+    expect(name).toHaveValue(valueWhileWaiting);
+    expect(isDisabled.every(Boolean)).toBe(true);
+    expect(name).toBeEnabled();
+    fireEvent.change(name, { target: { value: "次の編集" } });
+    expect(name).toHaveValue("次の編集");
   });
 
   it.each(["一時保存", "公開"] as const)(

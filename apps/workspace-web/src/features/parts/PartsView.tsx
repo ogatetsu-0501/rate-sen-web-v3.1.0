@@ -59,6 +59,7 @@ export function PartsView({
 
   function addPart(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isBusy) return;
     setError("");
     try {
       const isNewCategory = selectedTypeId === NEW_CATEGORY_VALUE;
@@ -201,8 +202,8 @@ export function PartsView({
                 <span>{index + 1}</span>
                 <strong>{category.name}</strong>
                 <code>{category["type-id"]}</code>
-                <button type="button" aria-label={`${category.name}を上へ移動`} disabled={!index} onClick={() => moveCategory(category["type-id"], -1)}>↑</button>
-                <button type="button" aria-label={`${category.name}を下へ移動`} disabled={index === sortedCategories.length - 1} onClick={() => moveCategory(category["type-id"], 1)}>↓</button>
+                <button type="button" aria-label={`${category.name}を上へ移動`} disabled={isBusy || !index} onClick={() => moveCategory(category["type-id"], -1)}>↑</button>
+                <button type="button" aria-label={`${category.name}を下へ移動`} disabled={isBusy || index === sortedCategories.length - 1} onClick={() => moveCategory(category["type-id"], 1)}>↓</button>
               </div>
             ))}
           </div>
@@ -247,7 +248,7 @@ export function PartsView({
           </label>
           <p className="field-note">パーツ名IDは種類ごとの最大値+1で自動採番し、欠番は再利用しません。</p>
           {!!error && <p className="form-error" role="alert">{error}</p>}
-          <button className="secondary-action" type="submit">パーツを下書きへ追加</button>
+          <button className="secondary-action" type="submit" disabled={isBusy}>パーツを下書きへ追加</button>
         </form>
       </div>
 
@@ -267,7 +268,7 @@ export function PartsView({
               <tr><th>種類</th><th>ID</th><th>パーツ名</th><th>状態</th><th>操作</th></tr>
             </thead>
             <PartsTableRows categories={sortedCategories} partsByType={sortedPartsByType}
-              usedPartIds={usedPartIds} onUpdate={updatePart} onDelete={deletePart} />
+              usedPartIds={usedPartIds} isBusy={isBusy} onUpdate={updatePart} onDelete={deletePart} />
           </table>
         </div>
         <p className="field-note">使用済みパーツは削除できません。名前変更はIDを維持するため、過去大会にも新しい名前が表示されます。</p>
@@ -280,13 +281,14 @@ interface PartsTableRowsProps {
   categories: readonly PartCategory[];
   partsByType: ReadonlyMap<string, PartEntry[]>;
   usedPartIds: ReadonlySet<string>;
+  isBusy: boolean;
   onUpdate: (partId: string, values: Partial<PartEntry>) => void;
   onDelete: (part: PartEntry) => void;
 }
 
 // 一覧のデータが変わらない間は、追加欄の入力などで各行を評価し直しません。
 const PartsTableRows = memo(function PartsTableRows({
-  categories, partsByType, usedPartIds, onUpdate, onDelete,
+  categories, partsByType, usedPartIds, isBusy, onUpdate, onDelete,
 }: PartsTableRowsProps) {
   return (
     <tbody>
@@ -296,16 +298,16 @@ const PartsTableRows = memo(function PartsTableRows({
             <td>{category.name}</td>
             <td><code>{part["part-id"]}</code></td>
             <td>
-              <input aria-label={`パーツ名 ${part["part-id"]}`} value={part.name} onChange={(event) => onUpdate(part["part-id"], { name: event.target.value })} />
+              <input aria-label={`パーツ名 ${part["part-id"]}`} value={part.name} disabled={isBusy} onChange={(event) => onUpdate(part["part-id"], { name: event.target.value })} />
             </td>
             <td>
               <label className="inline-check">
-                <input type="checkbox" aria-label={`${part.enabled ? "有効" : "無効"} ${part["part-id"]}`} checked={part.enabled} onChange={(event) => onUpdate(part["part-id"], { enabled: event.target.checked })} />
+                <input type="checkbox" aria-label={`${part.enabled ? "有効" : "無効"} ${part["part-id"]}`} checked={part.enabled} disabled={isBusy} onChange={(event) => onUpdate(part["part-id"], { enabled: event.target.checked })} />
                 {part.enabled ? "有効" : "無効"}
               </label>
             </td>
             <td>
-              <button className="danger-button" type="button" aria-label={`${usedPartIds.has(part["part-id"]) ? "使用済み" : "削除"} ${part["part-id"]}`} disabled={usedPartIds.has(part["part-id"])} onClick={() => onDelete(part)}>
+              <button className="danger-button" type="button" aria-label={`${usedPartIds.has(part["part-id"]) ? "使用済み" : "削除"} ${part["part-id"]}`} disabled={isBusy || usedPartIds.has(part["part-id"])} onClick={() => onDelete(part)}>
                 {usedPartIds.has(part["part-id"]) ? "使用済み" : "削除"}
               </button>
             </td>
