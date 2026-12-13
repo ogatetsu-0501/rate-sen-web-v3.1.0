@@ -12,7 +12,7 @@ import {
   MIN_SUBMISSION_EVENTS,
   calculateFirstToNWinRate,
   compareBattleFeatures,
-  getMatchingServerEvents,
+  createBattleFeatureMatcher,
   isValidBattleEvent,
   validateAnalysisBey,
 } from "./battleAnalysis";
@@ -149,8 +149,11 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
   const assembly = useMemo(() => createBeyAssemblyChecker(parts.parts), [parts.parts]);
 
   const isLocked = !!draft.events.length;
-  const isLeftValid = validateAnalysisBey(draft["left-bey"], parts);
-  const isRightValid = validateAnalysisBey(draft["right-bey"], parts);
+  const { "left-bey": leftBey, "right-bey": rightBey } = draft;
+  const [isLeftValid, isRightValid] = useMemo(
+    () => [validateAnalysisBey(leftBey, parts), validateAnalysisBey(rightBey, parts)],
+    [leftBey, rightBey, parts],
+  );
   const canRecord = !!user && isLeftValid && isRightValid
     && draft.events.length < MAX_SUBMISSION_EVENTS && !isSubmitting;
   const canSubmit = !!user && isLeftValid && isRightValid
@@ -161,16 +164,18 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     () => calculateFirstToNWinRate(draft.events, targetPoints ?? 0),
     [draft.events, targetPoints],
   );
+  const matchServerEvents = useMemo(
+    () => createBattleFeatureMatcher(batches, leftBey, rightBey, parts),
+    [batches, leftBey, rightBey, parts],
+  );
   const comparisons = useMemo(
-    () => compareBattleFeatures(
-      draft.events, batches, draft["left-bey"], draft["right-bey"], parts, targetPoints ?? 0,
-    ),
-    [batches, draft, parts, targetPoints],
+    () => compareBattleFeatures(ownWinRate, matchServerEvents, targetPoints ?? 0),
+    [ownWinRate, matchServerEvents, targetPoints],
   );
   const finishDistribution = useMemo(() => calculateFinishDistribution(draft.events), [draft.events]);
   const serverFinishDistribution = useMemo(() => calculateFinishDistribution(
-    getMatchingServerEvents(batches, draft["left-bey"], draft["right-bey"], parts, "blade-ratchet-bit"),
-  ), [batches, draft, parts]);
+    matchServerEvents("blade-ratchet-bit"),
+  ), [matchServerEvents]);
   const sortedHistory = useMemo(
     () => draft.events.map((event, index) => ({ event, number: index + 1 })).reverse(),
     [draft.events],
@@ -441,7 +446,8 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
       />
 
       <BattlePredictionPanel
-        leftBey={draft["left-bey"]} rightBey={draft["right-bey"]} parts={parts}
+        leftBeyLabel={leftBey.parts.map(id => assembly.partById(id)?.name ?? id).join(" / ")}
+        rightBeyLabel={rightBey.parts.map(id => assembly.partById(id)?.name ?? id).join(" / ")}
         targetPointsInput={targetPointsInput} setTargetPointsInput={setTargetPointsInput}
         hasValidTarget={hasValidTarget} ownWinRate={ownWinRate}
         serverFinishDistribution={serverFinishDistribution} comparisons={comparisons}

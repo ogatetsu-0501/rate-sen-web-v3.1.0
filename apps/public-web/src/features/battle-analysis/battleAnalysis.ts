@@ -1,5 +1,5 @@
 import type { BeyDefinition, PartsData } from "@shared/types";
-import { BEY_FEATURE_LABELS, buildDeckFeatures, type BeyFeatureType } from "@public/lib/beyFeatures";
+import { BEY_FEATURE_LABELS, createBeyFeatureReader, type BeyFeatureType } from "@public/lib/beyFeatures";
 import { isCompleteBeyAssembly } from "@core/beyAssembly";
 import type {
   BattleAnalysisBatch,
@@ -148,28 +148,34 @@ export function calculateFirstToNWinRate(
 }
 
 /** 各役割のキーは共通のパーツ正規化処理から取得します。 */
-function analysisFeatureKey(bey: BeyDefinition, type: BeyFeatureType, parts: PartsData): string | null {
-  return buildDeckFeatures([bey], type, parts).keys().next().value ?? null;
-}
-
-/** ブレード等の指定された構成を両ベイで照合し、左右が逆の投稿も揃えます。 */
-export function getMatchingServerEvents(
+/** パーツ表と対戦記録を固定し、指定条件で左右を照合する。 */
+export function createBattleFeatureMatcher(
   batches: readonly BattleAnalysisBatch[],
   leftBey: BeyDefinition,
   rightBey: BeyDefinition,
   parts: PartsData,
+): (type: BeyFeatureType) => BattleEvent[] {
+  const readFeature = createBeyFeatureReader(parts);
+  return (type) => matchBattleFeatureEvents(batches, leftBey, rightBey, type, readFeature);
+}
+
+function matchBattleFeatureEvents(
+  batches: readonly BattleAnalysisBatch[],
+  leftBey: BeyDefinition,
+  rightBey: BeyDefinition,
   type: BeyFeatureType,
+  readFeature: ReturnType<typeof createBeyFeatureReader>,
 ): BattleEvent[] {
-  const leftKey = analysisFeatureKey(leftBey, type, parts);
-  const rightKey = analysisFeatureKey(rightBey, type, parts);
+  const leftKey = readFeature(leftBey, type)?.key;
+  const rightKey = readFeature(rightBey, type)?.key;
   if (!leftKey || !rightKey) {
     return [];
   }
 
   const matched: BattleEvent[] = [];
   for (const batch of batches) {
-    const batchLeftKey = analysisFeatureKey(batch["left-bey"], type, parts);
-    const batchRightKey = analysisFeatureKey(batch["right-bey"], type, parts);
+    const batchLeftKey = readFeature(batch["left-bey"], type)?.key;
+    const batchRightKey = readFeature(batch["right-bey"], type)?.key;
     const isSameOrder = batchLeftKey === leftKey && batchRightKey === rightKey;
     const isReverseOrder = batchLeftKey === rightKey && batchRightKey === leftKey;
     if (!isSameOrder && !isReverseOrder) {
@@ -190,18 +196,25 @@ export function getMatchingServerEvents(
   return matched;
 }
 
-/** 送信前の自分の予測と、送信済みのサーバー記録との差を7分類で比較します。 */
-export function compareBattleFeatures(
-  events: readonly BattleEvent[],
+/** ブレード等の指定された構成を両ベイで照合し、左右が逆の投稿も揃えます。 */
+export function getMatchingServerEvents(
   batches: readonly BattleAnalysisBatch[],
   leftBey: BeyDefinition,
   rightBey: BeyDefinition,
   parts: PartsData,
+  type: BeyFeatureType,
+): BattleEvent[] {
+  return createBattleFeatureMatcher(batches, leftBey, rightBey, parts)(type);
+}
+
+/** 送信前の自分の予測と、送信済みのサーバー記録との差を7分類で比較します。 */
+export function compareBattleFeatures(
+  ownRate: number | null,
+  match: ReturnType<typeof createBattleFeatureMatcher>,
   targetPoints: number,
 ): FeatureComparison[] {
-  const ownRate = calculateFirstToNWinRate(events, targetPoints);
   return ANALYSIS_FEATURE_TYPES.map((type) => {
-    const referenceEvents = getMatchingServerEvents(batches, leftBey, rightBey, parts, type);
+    const referenceEvents = match(type);
     const serverRate = calculateFirstToNWinRate(referenceEvents, targetPoints);
     const difference = ownRate === null || serverRate === null
       ? null

@@ -6,6 +6,7 @@ import {
   calculateFinishDistribution,
   swapAnalysisSides,
   compareBattleFeatures,
+  createBattleFeatureMatcher,
   getMatchingServerEvents,
   isValidAnalysisBatch,
   validateAnalysisBey,
@@ -156,7 +157,8 @@ describe("独立した詳細対戦分析", () => {
 
   it("7つの比較区分を保持し、大会データは入力に取らない", () => {
     const entries: BattleEvent[] = [{ side: "left", finish: "spin" }];
-    const rows = compareBattleFeatures(entries, [batch(leftBey, rightBey, entries)], leftBey, rightBey, parts, 4);
+    const match = createBattleFeatureMatcher([batch(leftBey, rightBey, entries)], leftBey, rightBey, parts);
+    const rows = compareBattleFeatures(calculateFirstToNWinRate(entries, 4), match, 4);
     expect(rows.map((item) => item.type)).toEqual([
       "blade", "blade-bit", "blade-ratchet", "ratchet-bit", "ratchet", "bit", "blade-ratchet-bit",
     ]);

@@ -307,6 +307,38 @@ describe("BattleAnalysisView", () => {
 
 });
 
+it("先取ポイントを変えると未送信とサーバー両方の勝率を更新し、反転時も同じ記録を使う", async () => {
+  const user = { uid: "fixture-battle-target" } as User;
+  const leftBey = { parts: ["Bl-A", "Ra-A", "Bi-A"] };
+  const rightBey = { parts: ["RaBl-A", "Bi-LR"] };
+  localStorage.setItem("beyrate-battle-analysis-draft-v1:" + user.uid, JSON.stringify({
+    "left-bey": leftBey, "right-bey": rightBey,
+    events: [{ side: "left", finish: "extreme" }, { side: "right", finish: "spin" }],
+  }));
+  vi.mocked(loadBattleAnalysisBatches).mockResolvedValueOnce([{
+    version: 1, "batch-id": "fixture-target-reversed", "owner-id": "fixture-owner",
+    "left-bey": rightBey, "right-bey": leftBey,
+    events: Array.from({ length: 25 }, () => [
+      { side: "right" as const, finish: "extreme" as const },
+      { side: "left" as const, finish: "spin" as const },
+    ]).flat(),
+    "created-at": "2026-11-10T10:00:00Z",
+  }]);
+  render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
+  const prediction = within(screen.getByRole("region", { name: "Nポイント先取 勝率予測" }));
+  await prediction.findByRole("heading", { name: /サーバー全50件/ });
+  const target = prediction.getByRole("spinbutton", { name: "先取ポイント" });
+  const comparisonRow = () => within(prediction.getByRole("row", { name: /ブレード × ラチェット × ビット/ }));
+  for (const [value, expected] of [["1", "50.0%"], ["2", "75.0%"]]) {
+    fireEvent.change(target, { target: { value } });
+    expect(comparisonRow().getAllByRole("cell", { name: expected })).toHaveLength(2);
+    expect(comparisonRow().getByRole("cell", { name: "50" })).toBeInTheDocument();
+  }
+  fireEvent.click(screen.getByRole("button", { name: "左右のカスタムを入れ替える" }));
+  expect(comparisonRow().getAllByRole("cell", { name: "25.0%" })).toHaveLength(2);
+  expect(prediction.getByRole("heading", { name: /サーバー全50件/ })).toBeInTheDocument();
+});
+
 it("公開分析の先取ポイント変更と3ベイ検索で候補ごとのパーツ再索引を繰り返さない", async () => {
   const catalog: PartsData["parts"] = [
     ...parts.parts,
@@ -329,8 +361,8 @@ it("公開分析の先取ポイント変更と3ベイ検索で候補ごとのパ
 
   for (const value of ["2", "3", "4"]) fireEvent.change(target, { target: { value } });
   expect(target).toHaveValue(4);
-  // 勝率の再計算は残す。候補ごとの全件走査は繰り返さない。
-  expect(read.mock.calls.length).toBeLessThan(100);
+  // 勝率の再計算は残す。先取ポイントを変えてもパーツ索引は作り直さない。
+  expect(read.mock.calls.length).toBe(0);
   read.mockClear();
   fireEvent.change(firstBeySearch, { target: { value: "合成候補" } });
   expect(firstBeySearch).toHaveValue("合成候補");
