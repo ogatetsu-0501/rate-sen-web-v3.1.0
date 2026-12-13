@@ -83,7 +83,7 @@ async function startSite(app, { rankingDetailOutage = false } = {}) {
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
     }).outputText
     : null;
-  const documents = rankingDetailOutage ? rankingOutageFixtures : fixtures;
+  let documents = rankingDetailOutage ? rankingOutageFixtures : fixtures;
   const root = resolve("dist", app);
   const jsonRequests = new Map();
   let failNextStatistics = false;
@@ -140,7 +140,14 @@ async function startSite(app, { rankingDetailOutage = false } = {}) {
   });
   return { server, jsonRequests, origin: `http://127.0.0.1:${server.address().port}`,
     failStatisticsOnce: () => { failNextStatistics = true; },
-    failPlayersOnce: () => { failNextPlayers = true; } };
+    failPlayersOnce: () => { failNextPlayers = true; },
+    setPublicPlayerName: name => {
+      const path = "/data/players.json";
+      const players = documents[path];
+      documents = { ...documents, [path]: { ...players, players: players.players.map(player =>
+        player["player-id"] === "fixture-player" ? { ...player, "public-name": name } : player,
+      ) } };
+    } };
 }
 
 async function until(check, timeoutMs) {
@@ -844,23 +851,27 @@ const deferredPublicRoutes = [
   ["contact", "legal-page-title", "お問い合わせ"],
 ];
 
+function waitForBrowserPaint(evaluate) {
+  return evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))", true);
+}
+
+function rankingHasPlayer(evaluate, playerName) {
+  return evaluate(`location.hash === "#ranking" &&
+    document.querySelector(".ranking-table tbody")?.textContent.includes(${JSON.stringify(playerName)})`);
+}
+
 async function verifyDeferredPublicData({ evaluate }, jsonRequests, { route, headingId, headingText }) {
   const before = new Map(jsonRequests);
-  const readyForPaint = () => evaluate(
-    "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
-    true,
-  );
   const isStaticPage = () => evaluate(`(() => {
     const heading = document.getElementById(${JSON.stringify(headingId)});
     const title = ${JSON.stringify(headingText)};
     return location.hash === ${JSON.stringify("#" + route)} && !!heading &&
       (title === null || heading.textContent.trim() === title);
   })()`);
-  const hasRanking = () => evaluate(`location.hash === "#ranking" &&
-    document.querySelector(".ranking-table tbody")?.textContent.includes(${JSON.stringify(syntheticPlayer)})`);
+  const hasRanking = () => rankingHasPlayer(evaluate, syntheticPlayer);
   const timeOrigin = await evaluate("performance.timeOrigin");
 
-  await readyForPaint();
+  await waitForBrowserPaint(evaluate);
   assert.ok(await isStaticPage(), `Expected the static page #${route}.`);
   assert.deepEqual(before, new Map(), `#${route} must not start a public JSON request before render.`);
   assert.deepEqual(jsonRequests, before, `#${route} must not load public JSON after render.`);
@@ -872,14 +883,58 @@ async function verifyDeferredPublicData({ evaluate }, jsonRequests, { route, hea
 
   await evaluate("history.back()");
   assert.ok(await until(isStaticPage, 5000), `Back must restore #${route}.`);
-  await readyForPaint();
+  await waitForBrowserPaint(evaluate);
   assert.deepEqual(jsonRequests, expected, `Back to #${route} must not request public JSON.`);
 
   await evaluate("history.forward()");
   assert.ok(await until(hasRanking, 5000), `Forward must restore the ranking after #${route}.`);
-  await readyForPaint();
+  await waitForBrowserPaint(evaluate);
   assert.equal(await evaluate("performance.timeOrigin"), timeOrigin, "History must not reload the document.");
   assert.deepEqual(jsonRequests, expected, `Forward after #${route} must reuse the loaded public JSON.`);
+}
+
+async function verifyCachedPublicData({ evaluate, send }, site) {
+  const heading = 'location.hash === "#contact" && document.getElementById("legal-page-title")?.textContent.trim() === "お問い合わせ"';
+  const openFreshDocument = async label => {
+    const previousDocument = await evaluate("performance.timeOrigin");
+    await send("Page.navigate", { url: `${site.origin}/?cache-check=${label}#contact` });
+    assert.ok(await until(() => evaluate(`performance.timeOrigin !== ${previousDocument} && (${heading})`), 6000),
+      `The ${label} test must mount a new document on the static contact page.`);
+    await waitForBrowserPaint(evaluate);
+  };
+  const firstRequests = new Map(Object.keys(fixtures).map(path => [path, 1]));
+  assert.deepEqual(site.jsonRequests, firstRequests, "The first ranking must populate the fixture cache once.");
+  const newPlayerName = "CI合成選手キャッシュ更新";
+  site.setPublicPlayerName(newPlayerName);
+
+  await openFreshDocument("fresh");
+  assert.deepEqual(site.jsonRequests, firstRequests, "Opening a static page must not read public JSON with a fresh cache.");
+  await evaluate('location.hash = "#ranking"');
+  assert.ok(await until(() => rankingHasPlayer(evaluate, syntheticPlayer), 5000),
+    "A new document must display the persisted ranking while its cache is fresh.");
+  await waitForBrowserPaint(evaluate);
+  assert.deepEqual(site.jsonRequests, firstRequests, "A fresh persisted cache must not require additional public JSON.");
+
+  await openFreshDocument("idle");
+  try {
+    await evaluate(`(() => {
+      const realNow = Date.now;
+      window.restoreFixtureClock = () => { Date.now = realNow; delete window.restoreFixtureClock; };
+      // Advance beyond the default 10-minute TTL after the static page has mounted.
+      Date.now = () => realNow() + 11 * 60 * 1000;
+      return true;
+    })()`);
+    await waitForBrowserPaint(evaluate);
+    assert.deepEqual(site.jsonRequests, firstRequests, "Expiry alone on the static page must not fetch public JSON.");
+    await evaluate('location.hash = "#ranking"');
+    assert.ok(await until(() => rankingHasPlayer(evaluate, newPlayerName), 6000),
+      "Opening the ranking after expiry on a static page must display the refreshed data.");
+    await waitForBrowserPaint(evaluate);
+    const refreshedRequests = new Map(Object.keys(fixtures).map(path => [path, 2]));
+    assert.deepEqual(site.jsonRequests, refreshedRequests, "The expired cache must cause one new request per public JSON.");
+  } finally {
+    await evaluate("window.restoreFixtureClock?.()");
+  }
 }
 
 async function verifyTeamBuilderKeyboard({ evaluate, send }) {
@@ -978,6 +1033,13 @@ try {
     });
   }
   console.log("Static public pages: 0 initial JSON requests across five routes; first ranking 6, Back/Forward 0 additional each.");
+  const cachedPublicSite = await startSite("public");
+  sites.push(cachedPublicSite.server);
+  await readBrowserDom(cachedPublicSite.origin + "/#ranking", syntheticPlayer, {
+    viewport: mobileViewport,
+    verify: browser => verifyCachedPublicData(browser, cachedPublicSite),
+  });
+  console.log("Public cache: 6 initial JSON requests, 0 while fresh, 0 at idle expiry, 6 on first use after expiry.");
   const ranking = await readBrowserDom(publicSite.origin + "/#ranking", syntheticPlayer, { verify: verifyMenuKeyboard });
   assert.ok(ranking.includes('id="ranking-title"'), "The production build must render the ranking route.");
   assert.ok(ranking.includes(syntheticPlayer), "The ranking must render a player from the local fixture.");
