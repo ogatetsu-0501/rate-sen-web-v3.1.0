@@ -315,6 +315,59 @@ describe("端末復元後の編集基準", () => {
   });
 });
 
+describe("端末復元のセッション切替", () => {
+  it.each([
+    ["unmount", "success"],
+    ["reload", "success"],
+    ["reload", "failure"],
+  ] as const)("処理を離れた後の復元結果は端末へ書き込まない (%s, %s)", async (interruption, outcome) => {
+    const late = deferred<void>();
+    const originalParts = parts("fixture-original");
+    const restoredParts = parts("fixture-stale");
+    const newestParts = parts("fixture-newest");
+    service.readSnapshot.mockResolvedValueOnce(snapshot(7)).mockResolvedValueOnce(snapshot(9));
+    service.readConfirmed.mockResolvedValueOnce({ state: "ready", data: data(8) });
+    service.readParts.mockResolvedValueOnce(originalParts).mockResolvedValueOnce(restoredParts).mockResolvedValueOnce(newestParts);
+    service.confirmRevision.mockResolvedValueOnce(undefined).mockReturnValueOnce(late.promise);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    try {
+      const { result, unmount } = renderHook(() => useWorkspaceController(access));
+      await waitFor(() => expect(result.current.loadState).toBe("ready"));
+      let restoring!: Promise<void>;
+      act(() => { restoring = result.current.handleRestoreTerminalDataFromCloud(); });
+      const outcomePromise = restoring.then(() => ({ ok: true }), (error: unknown) => ({ ok: false, error }));
+      await waitFor(() => expect(service.confirmRevision).toHaveBeenLastCalledWith(8));
+      expect(service.replaceParts.mock.calls).toEqual([[originalParts]]);
+      if (interruption === "unmount") unmount();
+      else {
+        await act(async () => { await result.current.refreshData(); });
+        expect(result.current.data["cloudflare-preview-revision"]).toBe(9);
+      }
+
+      await act(async () => {
+        if (outcome === "success") late.resolve(undefined);
+        else late.reject(new Error("もう表示しない復元エラー"));
+        await outcomePromise;
+      });
+      await expect(outcomePromise).resolves.toEqual({ ok: true });
+      expect(service.replaceParts.mock.calls).toEqual(interruption === "reload"
+        ? [[originalParts], [newestParts]]
+        : [[originalParts]]);
+      expect(service.saveMasterDraft).not.toHaveBeenCalled();
+      if (interruption === "reload") {
+        expect(result.current.data["cloudflare-preview-revision"]).toBe(9);
+        expect(result.current.partsData).toBe(newestParts);
+        expect(result.current.error).toBe("");
+        expect(result.current.status).toBe("");
+        expect(result.current.isBusy).toBe(false);
+      }
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+});
+
 describe("管理画面の入口から下書きの読み込みを再試行する", () => {
   it("合成ログイン後の読込エラーを表示し、再試行後に大会下書きを開く", async () => {
     const originalPath = window.location.pathname;

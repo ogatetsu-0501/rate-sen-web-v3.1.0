@@ -255,14 +255,15 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     return partsData ? statisticsSourceKey(data.tournaments, partsData) : "";
   }, [data.tournaments, partsData]);
 
-  async function runBusy(action: () => Promise<void>, successMessage: string) {
+  async function runBusy(action: () => Promise<void>, successMessage: string, isCurrent?: () => boolean) {
     setError("");
     setStatus("");
     setIsBusy(true);
     try {
       await action();
-      setStatus(successMessage);
+      if (isCurrent?.() !== false) setStatus(successMessage);
     } catch (caughtError) {
+      if (isCurrent?.() === false) return;
       setError(caughtError instanceof Error ? caughtError.message : "処理を完了できませんでした。");
       throw caughtError;
     } finally {
@@ -692,11 +693,14 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       return;
     }
 
+    const isCurrentRestore = refreshGate.begin();
     await runBusy(async () => {
       const { restoredData, publishedParts } = await loadTerminalRestoreSnapshot(isStaticWorkspace, {
         ensurePrivateDataKeyDocument, loadConfirmedWorkspace, loadPublishedWorkspaceData, restorePreviewRatingHistory,
         loadConfirmedPlayers, loadPublishedPartsData, assertConfirmedRevision,
       });
+      // 再読み込みやログアウトで古くなった復元は、端末にも画面にも反映しません。
+      if (!isCurrentRestore()) return;
       replacePartsDraftFromPublished(publishedParts);
       // 照合済みの復元結果を、画面と次の一時保存の両方で同じ公開基準として使います。
       if (isStaticWorkspace) {
@@ -713,7 +717,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       setPendingCredentials([]);
       setData(restoredData);
       setSelectedTournamentId(restoredData.tournaments.at(0)?.tournament["tournament-id"] ?? "");
-    }, isStaticWorkspace ? "確定済み静的データから端末保存データを復元しました。" : "静的JSONとFirestoreから端末保存データを復元しました。");
+    }, isStaticWorkspace ? "確定済み静的データから端末保存データを復元しました。" : "静的JSONとFirestoreから端末保存データを復元しました。", isCurrentRestore);
   }
 
   async function handleGenerateStatistics(settings: StatisticsTopNSettings) {
