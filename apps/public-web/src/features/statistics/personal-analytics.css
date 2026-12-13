@@ -418,28 +418,12 @@
     justify-items: start;
   }
 
-  /* v6.1.0 personal analytics responsive cards */
-  .personal-analytics-trend-card .table-scroll {
-    overflow: visible;
-  }
-
-  .personal-analytics-trend-card .personal-analytics-table {
-    width: 100%;
-    max-width: 100%;
-    table-layout: auto;
-  }
-
-  .personal-analytics-trend-card .personal-analytics-table thead {
-    display: none;
-  }
-
+  /* Compact spacing for the trend table. */
   .personal-analytics-trend-card .personal-analytics-table tbody {
-    display: grid;
     gap: 10px;
   }
 
   .personal-analytics-trend-card .personal-analytics-table tr {
-    display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0;
     padding: 12px;
@@ -464,13 +448,11 @@
   }
 
   .personal-analytics-trend-card .personal-analytics-table td {
-    display: grid;
     align-content: start;
     gap: 4px;
   }
 
   .personal-analytics-trend-card .personal-analytics-table td::before {
-    content: attr(data-label);
     color: var(--gray);
     font-weight: 700;
   }
