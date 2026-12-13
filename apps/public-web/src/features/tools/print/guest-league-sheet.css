@@ -8,10 +8,10 @@
     width: auto;
     min-width: 0;
     min-height: 0;
-    margin: 0 !important;
-    padding: 0 !important;
+    margin: 0;
+    padding: 0;
     color: #000;
-    background: #fff !important;
+    background: #fff;
   }
 
   body.print-guest-league-tool::before,
@@ -21,7 +21,7 @@
   body.print-guest-league-tool .site-footer,
   body.print-guest-league-tool .no-guest-tool-print,
   body.print-guest-league-tool .tools-page__hero {
-    display: none !important;
+    display: none;
   }
 
   body.print-guest-league-tool .app-shell,
@@ -30,14 +30,14 @@
   body.print-guest-league-tool .tools-page,
   body.print-guest-league-tool .guest-tool-preview,
   body.print-guest-league-tool .guest-league-sheet-shell {
-    width: 100% !important;
-    max-width: none !important;
-    min-width: 0 !important;
-    min-height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: visible !important;
-    display: block !important;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    display: block;
   }
 
   body.print-guest-league-tool .guest-league-sheet {
@@ -130,7 +130,7 @@
   body.print-guest-league-tool .guest-league-sheet__opponent-name,
   body.print-guest-league-tool .guest-league-sheet__row-name {
     position: relative;
-    padding: 0.7mm !important;
+    padding: 0.7mm;
   }
 
   body.print-guest-league-tool .guest-league-sheet__slot-label {
@@ -147,9 +147,10 @@
     border-bottom: 0.25mm solid #000;
   }
 
-  body.print-guest-league-tool .guest-league-sheet__summary-heading {
+  /* 11・12人で対戦欄を縮めるときも、集計欄の縦見出しのサイズは維持します。 */
+  body.print-guest-league-tool .guest-league-sheet[data-player-count] .guest-league-sheet__table thead th.guest-league-sheet__summary-heading {
     color: #000;
-    font-size: 6.3pt !important;
+    font-size: 6.3pt;
   }
 
   body.print-guest-league-tool .guest-league-sheet__table td.guest-league-sheet__match-cell {

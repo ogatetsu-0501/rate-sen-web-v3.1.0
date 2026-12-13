@@ -977,7 +977,7 @@ async function verifyGuestLeaguePadding({ evaluate, send }) {
     });
   })()`);
   const zero = [0, 0, 0, 0];
-  for (const count of [4, 12]) {
+  for (const count of [4, 11, 12]) {
     assert.ok(await evaluate(`(() => {
       const field = document.querySelector('.guest-tool-form select:has(option[value="12"])');
       if (!field) return false;
@@ -1004,6 +1004,10 @@ async function verifyGuestLeaguePadding({ evaluate, send }) {
       const [match, disabled, normal] = await readPadding();
       assert.deepEqual([match, disabled], [zero, zero], `${count}-player match cells must keep zero print padding.`);
       assert.ok(normal.every(value => Math.abs(value - 0.7 * 96 / 25.4) < 0.02), "Public summary cells must keep 0.7 mm of print padding.");
+      const summaryFontSizes = await evaluate(`[...document.querySelectorAll(".guest-league-sheet__summary-heading")]
+        .map(heading => parseFloat(getComputedStyle(heading).fontSize))`);
+      assert.ok(summaryFontSizes.length > 0 && summaryFontSizes.every(size => Math.abs(size - 6.3 * 96 / 72) < 0.02),
+        `${count}-player printed summary labels must keep the 6.3pt font size.`);
     } finally {
       await send("Emulation.setEmulatedMedia", { media: "" });
       await evaluate('window.dispatchEvent(new Event("afterprint"))');
