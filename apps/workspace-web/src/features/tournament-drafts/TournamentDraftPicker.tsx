@@ -9,41 +9,52 @@ interface TournamentDraftPickerProps {
   onRestore: (summary: TournamentDraftSummary) => Promise<void>;
 }
 
+type DraftPickerState =
+  | { status: "idle" | "loading" }
+  | { status: "load-error"; error: string }
+  | { status: "list"; drafts: TournamentDraftSummary[]; error?: string }
+  | { status: "restoring"; drafts: TournamentDraftSummary[] };
+
+function errorMessage(caught: unknown, fallback: string): string {
+  return caught instanceof Error && caught.message.trim() ? caught.message : fallback;
+}
+
 /** Firestoreの一覧から明示的に選んだ1大会だけを復元します。 */
 export function TournamentDraftPicker({ isBusy, onLoad, onRestore, label = "大会" }: TournamentDraftPickerProps) {
-  const [drafts, setDrafts] = useState<TournamentDraftSummary[] | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [state, setState] = useState<DraftPickerState>({ status: "idle" });
+  const isLoading = state.status === "loading" || state.status === "restoring";
+  const drafts = state.status === "list" || state.status === "restoring" ? state.drafts : null;
+  const error = state.status === "list" || state.status === "load-error" ? state.error ?? "" : "";
+
   async function load() {
-    setIsLoading(true);
-    setError("");
-    setDrafts(null);
+    if (isBusy || isLoading) return;
+    setState({ status: "loading" });
     try {
-      setDrafts(await onLoad());
+      setState({ status: "list", drafts: await onLoad() });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "一時保存を取得できませんでした。");
-    } finally {
-      setIsLoading(false);
+      setState({ status: "load-error", error: errorMessage(caught, "一時保存を取得できませんでした。") });
     }
   }
+
   async function restore(draft: TournamentDraftSummary) {
+    if (isBusy || state.status !== "list") return;
     if (!window.confirm(`「${draft.name}」の端末入力を一時保存で置き換えますか？`)) return;
-    setError("");
-    setIsLoading(true);
+    const { drafts } = state;
+    setState({ status: "restoring", drafts });
     try {
       await onRestore(draft);
-      setDrafts(null);
+      setState({ status: "idle" });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "一時保存を復元できませんでした。");
-    } finally {
-      setIsLoading(false);
+      setState({ status: "list", drafts, error: errorMessage(caught, "一時保存を復元できませんでした。") });
     }
   }
   return (
     <section className="editor-card" aria-label={`${label}の一時保存から復元`}>
       <button type="button" className="secondary-action" disabled={isBusy || isLoading}
         onClick={() => void load()}>一時保存した{label}を表示</button>
-      {<WorkspaceFormError message={error} />}
+      {state.status === "loading" && <p role="status">一時保存の一覧を読み込んでいます。</p>}
+      {state.status === "restoring" && <p role="status">一時保存を復元しています。</p>}
+      <WorkspaceFormError message={error} />
       {drafts && !drafts.length && <p>一時保存した{label}はありません。</p>}
       {drafts?.map(draft => (
         <button type="button" className="record-button" key={draft.id}
