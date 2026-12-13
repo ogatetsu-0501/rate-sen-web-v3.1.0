@@ -36,6 +36,14 @@ function TournamentCard({
 
   const detail = detailState.status === "loaded" ? detailState.detail : null;
   const participantIdSet = new Set(tournament["participant-ids"]);
+  // 公開詳細に予選順位がない場合も、利用できるレートの表示は続けます。
+  const preliminaryRanks = detail ? PRELIMINARY_GROUPS.flatMap((groupName) => {
+    const playerIds: unknown = detail["confirmed-preliminary-rankings"]?.[groupName];
+    return Array.isArray(playerIds) && playerIds.length > 0
+      && playerIds.every((id): id is string => typeof id === "string")
+      ? [{ groupName, playerIds }]
+      : [];
+  }) : [];
 
   return (
     <article className="tournament-card">
@@ -70,31 +78,23 @@ function TournamentCard({
         )}
         {detail && (
           <>
-            {PRELIMINARY_GROUPS.some((groupName) => {
-              return !!detail["confirmed-preliminary-rankings"][groupName]?.length;
-            }) && (
+            {!!preliminaryRanks.length && (
               <section className="preliminary-rankings" aria-label="予選順位">
                 <h3>予選順位</h3>
                 <div className="preliminary-ranking-grid">
-                  {PRELIMINARY_GROUPS.map((groupName) => {
-                    const playerIds = detail["confirmed-preliminary-rankings"][groupName] ?? [];
-                    if (!playerIds.length) {
-                      return null;
-                    }
-                    return (
-                      <section className="preliminary-ranking-group" key={groupName}>
-                        <h4>{preliminaryLeagueDisplayName(detail["preliminary-league-count"], groupName)}</h4>
-                        <ol>
-                          {playerIds.map((playerId, index) => (
-                            <li key={playerId}>
-                              <span className="preliminary-rank-number">{index + 1}位</span>
-                              <span>{playerNames.get(playerId) ?? playerId}</span>
-                            </li>
-                          ))}
-                        </ol>
-                      </section>
-                    );
-                  })}
+                  {preliminaryRanks.map(({ groupName, playerIds }) => (
+                    <section className="preliminary-ranking-group" key={groupName}>
+                      <h4>{preliminaryLeagueDisplayName(detail["preliminary-league-count"], groupName)}</h4>
+                      <ol>
+                        {playerIds.map((playerId, index) => (
+                          <li key={playerId}>
+                            <span className="preliminary-rank-number">{index + 1}位</span>
+                            <span>{playerNames.get(playerId) ?? playerId}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </section>
+                  ))}
                 </div>
               </section>
             )}

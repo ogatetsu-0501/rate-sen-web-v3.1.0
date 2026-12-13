@@ -227,3 +227,30 @@ it("詳細の取得が空の理由で失敗しても再試行を案内し、再�
   expect(view.getByRole("table")).toBeInTheDocument();
   expect(view.queryByRole("status")).not.toBeInTheDocument();
 });
+
+it.each(["未収録", "記録形式が異なる"] as const)("予選順位が%s大会でも参加者とレートは表示する", async (mode) => {
+  const archived = structuredClone(DETAIL);
+  if (mode === "未収録") {
+    Reflect.deleteProperty(archived, "confirmed-preliminary-rankings");
+  } else {
+    Reflect.set(archived["confirmed-preliminary-rankings"], "A", "旧形式の順位");
+  }
+  vi.mocked(loadTournamentDetail).mockReset().mockResolvedValue(archived);
+  const { container } = render(
+    <TournamentHistoryView tournaments={[TOURNAMENT]} playerNames={PLAYER_NAMES} />,
+  );
+  const details = container.querySelector("details");
+  if (!details) throw new Error("fixture detail is not available");
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+
+  const ratingTable = await within(container).findByRole("table");
+  expect(within(ratingTable).getByRole("rowheader", { name: "参加者1" })).toBeInTheDocument();
+  expect(within(ratingTable).getByText("1510")).toBeInTheDocument();
+  expect(within(container).queryByRole("heading", { name: "グレードリーグ" })).not.toBeInTheDocument();
+  if (mode === "記録形式が異なる") {
+    expect(within(container).getByRole("heading", { name: "オープンリーグ" })).toBeInTheDocument();
+  } else {
+    expect(within(container).queryByRole("region", { name: "予選順位" })).not.toBeInTheDocument();
+  }
+});
