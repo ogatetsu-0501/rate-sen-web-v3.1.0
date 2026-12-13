@@ -1,6 +1,7 @@
 import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
 import { addDoc, collection, doc, getDoc, getDocs } from "firebase/firestore";
 import { getFirebaseClients } from "@public/lib/firebase";
+import { withPublicReadDeadline } from "@public/lib/publicReadDeadline";
 import { decryptJson } from "@shared/crypto";
 import type { EncryptedPayload, PrivateDataKeyDocument } from "@shared/types";
 import type { BattleAnalysisBatch } from "./types";
@@ -94,23 +95,31 @@ export async function submitBattleAnalysisBatch(batch: BattleAnalysisBatch): Pro
   return result;
 }
 
+function readStaticBattleJson(url: string, label: string, options: RequestInit): Promise<unknown> {
+  return withPublicReadDeadline(label, async signal => {
+    const response = await fetch(url, { ...options, signal });
+    if (!response.ok) throw new Error(`${label}のJSONを取得できません。`);
+    return response.json();
+  });
+}
+
 /** Cloudflare版の読み取りは静的ファイルだけ。鍵取得は既存認証のまま維持します。 */
 async function loadCloudflareBatches(): Promise<BattleAnalysisBatch[]> {
   const baseUrl = (import.meta.env.VITE_BATTLE_ANALYSIS_STATIC_BASE_URL ?? "").trim().replace(/\/$/, "");
   if (!/^https:\/\/[a-z0-9.-]+$/i.test(baseUrl)) throw new Error("詳細対戦分析の静的JSON配信先が未設定です。");
   const root = baseUrl + STATIC_ROOT;
-  const response = await fetch(root + "index.json", { cache: "no-store", redirect: "error" });
-  if (!response.ok) throw new Error("詳細対戦一覧のJSONを取得できません。");
-  const entries = readStaticIndex(await response.json());
+  const entries = readStaticIndex(await readStaticBattleJson(root + "index.json", "詳細対戦一覧", {
+    cache: "no-store", redirect: "error",
+  }));
   const keyDocument = await loadAnalysisKeyDocument();
   const batches: BattleAnalysisBatch[] = [];
   // 一度に多数の接続を作らず、未変更の個別JSONは通常のブラウザキャッシュを使用します。
   for (let start = 0; start < entries.length; start += STATIC_FETCH_GROUP) {
     const group = await Promise.all(entries.slice(start, start + STATIC_FETCH_GROUP).map(async entry => {
       const id = entry["batch-id"];
-      const result = await fetch(baseUrl + entry["asset-path"], { redirect: "error" });
-      if (!result.ok) throw new Error("詳細対戦投稿のJSONを取得できません。");
-      const archive = readAnalysisArchive(await result.json());
+      const archive = readAnalysisArchive(await readStaticBattleJson(
+        baseUrl + entry["asset-path"], "詳細対戦投稿", { redirect: "error" },
+      ));
       const keyId = archive["private-data"]["key-id"];
       const key = Object.hasOwn(keyDocument.keys, keyId) && keyDocument.keys[keyId];
       if (!key) throw new Error("詳細対戦分析の復号鍵が不足しています。");
@@ -139,16 +148,19 @@ async function loadPublishedBatches(): Promise<BattleAnalysisBatch[]> {
   if (!baseUrl) {
     return [];
   }
-  const response = await fetch(`${baseUrl}${ARCHIVE_PATH}`, { cache: "no-store" });
-  if (response.status === 404) {
-    // 初回のJSON公開前はFirestoreだけにデータがあります。
-    return [];
-  }
-  if (!response.ok) {
-    throw new Error(`詳細対戦分析のJSONを読み込めませんでした (${response.status})。`);
-  }
+  const archive = await withPublicReadDeadline("詳細対戦アーカイブ", async signal => {
+    const response = await fetch(`${baseUrl}${ARCHIVE_PATH}`, { cache: "no-store", signal });
+    if (response.status === 404) {
+      // 初回のJSON公開前はFirestoreだけにデータがあります。
+      return null;
+    }
+    if (!response.ok) {
+      throw new Error(`詳細対戦分析のJSONを読み込めませんでした (${response.status})。`);
+    }
+    return readAnalysisArchive(await response.json());
+  });
+  if (!archive) return [];
 
-  const archive = readAnalysisArchive(await response.json());
   const keyDocument = await loadAnalysisKeyDocument();
   const keyId = archive["private-data"]["key-id"];
   const key = keyDocument.keys[keyId];

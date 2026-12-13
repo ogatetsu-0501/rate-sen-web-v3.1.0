@@ -23,6 +23,7 @@ const batch: BattleAnalysisBatch = {
 
 describe("Cloudflare版の静的対戦JSON", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     vi.resetModules();
@@ -107,6 +108,71 @@ describe("Cloudflare版の静的対戦JSON", () => {
     await expect(loadBattleAnalysisBatches()).rejects.toThrow("JSONの形式が不正");
     expect(mocks.getDoc).not.toHaveBeenCalled();
     await expect(loadBattleAnalysisBatches()).resolves.toEqual([batch]);
+  });
+
+  it.each([
+    { label: "詳細対戦一覧", path: "index", body: false },
+    { label: "詳細対戦一覧", path: "index", body: true },
+    { label: "詳細対戦投稿", path: "item", body: false },
+    { label: "詳細対戦投稿", path: "item", body: true },
+    { label: "詳細対戦アーカイブ", path: "archive", body: true },
+  ])("$label の待ち時間を制限する (本文待ち: $body)", async ({ label, path, body }) => {
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", path === "archive" ? "" : "https://write.example.com");
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_DATA_BASE_URL", "https://archive.example.com");
+    mocks.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ keys: {} }) });
+    mocks.getDocs.mockResolvedValue({ docs: [] });
+    const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
+    vi.useFakeTimers();
+    let seenSignal: AbortSignal | null | undefined;
+    let abortedAfter: number | undefined;
+    const fetchMock = vi.fn<typeof fetch>();
+    if (path === "item") {
+      fetchMock.mockResolvedValueOnce(Response.json({
+        version: 1,
+        batches: [{ "batch-id": id, "asset-path": "/data/battle-analysis/2026-11/" + id + ".json" }],
+      }));
+    }
+    fetchMock.mockImplementationOnce((_url, options) => {
+      const signal = options?.signal;
+      seenSignal = signal;
+      const startedAt = Date.now();
+      signal?.addEventListener("abort", () => { abortedAfter = Date.now() - startedAt; }, { once: true });
+      function waitForAbort<T>(): Promise<T> {
+        return new Promise((_resolve, reject) => {
+          // 未対応の実装もテスト内で終了させる。
+          const fallback = setTimeout(() => reject(new Error("期限シグナルがありません")), 30_001);
+          signal?.addEventListener("abort", () => {
+            clearTimeout(fallback);
+            reject(new DOMException("aborted", "AbortError"));
+          }, { once: true });
+        });
+      }
+      if (!body) return waitForAbort<Response>();
+      const response = Response.json(null);
+      vi.spyOn(response, "json").mockImplementation(() => waitForAbort<unknown>());
+      return Promise.resolve(response);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const whenFinished = loadBattleAnalysisBatches().catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(seenSignal?.aborted).not.toBe(true);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(await whenFinished).toEqual(new Error(`${label}の読み込みがタイムアウトしました。再試行してください。`));
+    expect(seenSignal?.aborted).toBe(true);
+    expect(abortedAfter).toBe(30_000);
+    expect(fetchMock).toHaveBeenCalledTimes(path === "item" ? 2 : 1);
+    expect(mocks.getDoc).toHaveBeenCalledTimes(path === "item" ? 1 : 0);
+    expect(mocks.getIdToken).not.toHaveBeenCalled();
+    expect(mocks.addDoc).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+
+    if (path === "index") {
+      fetchMock.mockResolvedValueOnce(Response.json({ version: 1, batches: [] }));
+      await expect(loadBattleAnalysisBatches()).resolves.toEqual([]);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    }
   });
 
   it("投稿応答の喪失後も同一ID・時刻で再送し、Firestoreに書き込まない", async () => {
