@@ -1,6 +1,6 @@
 import { workspaceTournament } from "@workspace/test/fixtures/workspaceTournament";
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TournamentRecord } from "@shared/types";
 import { TournamentTransferGuide } from "../TournamentTransferGuide";
 import { tournamentPlayer } from "./fixtures/tournamentPlayer";
@@ -60,4 +60,34 @@ describe("TournamentTransferGuide", () => {
     expect(screen.getByText(/A4 → BYE/)).toBeInTheDocument();
     expect(screen.getAllByText(/BYE → BYE/)).toHaveLength(4);
   });
+});
+
+it("関係ない画面更新で同じ名簿を見直さず、確定配置と選手名の更新には追従する", () => {
+  const readId = vi.fn();
+  const original = tournament();
+  const roster = ["a1", "a2", ...Array.from({ length: 198 }, (_, i) => `p${i + 1}`)].map(id =>
+    Object.defineProperty(tournamentPlayer(id, `合成選手${id}`), "management-id", {
+      get: () => { readId(id); return id; }, enumerable: true,
+    }),
+  );
+  const view = (name: string, record = original, players = roster) => (
+    <div>
+      <span>{name}</span>
+      <TournamentTransferGuide tournament={record} players={players} />
+    </div>
+  );
+  const { rerender } = render(view("大会名の編集中"));
+  expect(screen.getByText(/A1 → a1｜合成選手a1/)).toBeInTheDocument();
+  expect(readId.mock.calls.length).toBeGreaterThanOrEqual(200);
+  readId.mockClear();
+  for (const name of ["大会名A", "大会名AB", "大会名ABC"]) rerender(view(name));
+  expect(readId).not.toHaveBeenCalled();
+
+  rerender(view("大会名ABC", {
+    ...original, "confirmed-preliminary-rankings": { A: ["a2", "a1"], B: ["b1", "b2", "b3"] },
+  }));
+  expect(screen.getByText(/A1 → a2｜合成選手a2/)).toBeInTheDocument();
+
+  rerender(view("大会名ABC", original, [tournamentPlayer("a1", "更新後の合成選手a1"), ...roster.slice(1)]));
+  expect(screen.getByText(/A1 → a1｜更新後の合成選手a1/)).toBeInTheDocument();
 });

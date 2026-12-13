@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import type { PlayerRecord, PreliminaryGroupName, TournamentRecord } from "@shared/types";
 import { tournamentFormatOf } from "@core/bracket";
@@ -97,12 +98,14 @@ function finalsTransferSlots(tournament: TournamentRecord): FinalsTransferSlot[]
 }
 
 /** 紙へ転記するためのリーグ枠と決勝枠を管理者画面に表示します。 */
-export function TournamentTransferGuide({ tournament, players }: TournamentTransferGuideProps) {
-  const playersById = new Map(players.map((player) => [player["management-id"], player]));
+export const TournamentTransferGuide = memo(function TournamentTransferGuide({
+  tournament, players,
+}: TournamentTransferGuideProps) {
   const format = tournamentFormatOf(tournament);
   if (format === "tournament-only") {
     return null;
   }
+  const playersById = new Map(players.map((player) => [player["management-id"], player]));
   const hasFinals = format === "league-and-tournament";
   const isPreliminaryFinalized = !!tournament["preliminary-finalized-at"];
   const finalsSlots = hasFinals ? finalsTransferSlots(tournament) : [];
@@ -163,4 +166,4 @@ export function TournamentTransferGuide({ tournament, players }: TournamentTrans
       )}
     </fieldset>
   );
-}
+});
