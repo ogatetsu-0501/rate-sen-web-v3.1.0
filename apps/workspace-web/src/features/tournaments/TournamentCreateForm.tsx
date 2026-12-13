@@ -1,5 +1,5 @@
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
-import { memo, type FormEvent } from "react";
+import { memo, useMemo, type FormEvent } from "react";
 import type { PlayerRecord } from "@shared/types";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
@@ -12,7 +12,6 @@ import type { useTournamentCreateDraft } from "./useTournamentCreateDraft";
 interface TournamentCreateFormProps {
   draft: ReturnType<typeof useTournamentCreateDraft>;
   players: PlayerRecord[];
-  activePlayers: PlayerRecord[];
   error: string;
   isBusy: boolean;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -56,8 +55,9 @@ const CreateParticipantPicker = memo(function CreateParticipantPicker({
 });
 
 export function TournamentCreateForm({
-  draft, players, activePlayers, error, isBusy, onSubmit,
+  draft, players, error, isBusy, onSubmit,
 }: TournamentCreateFormProps) {
+  const activePlayers = useMemo(() => players.filter(player => player["is-active"]), [players]);
   const {
     name,
     setName,

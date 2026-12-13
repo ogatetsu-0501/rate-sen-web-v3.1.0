@@ -1,5 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { MAX_TOURNAMENT_ONLY_PARTICIPANTS } from "@shared/constants";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { currentTimestamp } from "@shared/date";
 import type {
   PreliminaryGroupName,
@@ -9,7 +8,7 @@ import type {
   TournamentFormat,
   TournamentRecord,
 } from "@shared/types";
-import { MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS, automaticTournamentPlan } from "@core/tournament-plan";
+import { automaticTournamentPlan } from "@core/tournament-plan";
 import { validateTournament } from "@core/validation";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { BlankLeagueTemplatePanel } from "./BlankLeagueTemplatePanel";
@@ -32,7 +31,6 @@ import {
   normalizedFinalsMode,
 } from "./tournamentFormModel";
 import {
-  assignedTournamentPlayers,
   defaultTournamentLeagueDraft,
   drawTournamentGroups,
   nextTournamentParticipants,
@@ -131,6 +129,8 @@ export function TournamentsView({
     editGrantsNextPlacementRatingProtection,
     editPlacements,
     editBundle,
+    editParticipantSelectionLimit,
+    editAssignedPlayerIds,
     selectEditTournament,
   } = editDraft;
 
@@ -140,14 +140,6 @@ export function TournamentsView({
     // 編集中の大会が変わった場合、古い応答を新しいフォームのエラーにしない。
     editSubmissionGeneration.current += 1;
   }, [mode, controlledEditId, editTournamentId]);
-
-  const activePlayers = useMemo(() => {
-    return players.filter((player) => player["is-active"]);
-  }, [players]);
-  const editParticipantSelectionLimit = editTournamentFormat === "tournament-only"
-    ? MAX_TOURNAMENT_ONLY_PARTICIPANTS
-    : MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS;
-  const editAssignedPlayerIds = useMemo(() => assignedTournamentPlayers(editGroupAssignments), [editGroupAssignments]);
 
   function updateEditFormat(
     nextParticipantIds: string[],
@@ -328,7 +320,7 @@ export function TournamentsView({
 
         {mode !== "edit" && (
           <TournamentCreateForm
-            draft={createDraft} players={players} activePlayers={activePlayers}
+            draft={createDraft} players={players}
             isBusy={isBusy} error={error} onSubmit={handleCreate}
           />
         )}
@@ -345,10 +337,9 @@ export function TournamentsView({
 
       {mode !== "create" && !!editBundle && (
         <TournamentEditForm
-          draft={editDraft} editBundle={editBundle} managers={managers}
+          draft={editDraft} managers={managers}
           canManageTournament={isSuperAdmin && !!onUpdateManagers}
           players={players} tournaments={tournaments} mode={mode} error={error} isBusy={isBusy}
-          editParticipantSelectionLimit={editParticipantSelectionLimit} editAssignedPlayerIds={editAssignedPlayerIds}
           changeEditTournamentFormat={changeEditTournamentFormat} changeEditLeagueCount={changeEditLeagueCount}
           toggleEditParticipant={toggleEditParticipant} drawEditGroupAssignments={drawEditGroupAssignments}
           assignEditPlayerToGroupSlot={assignEditPlayerToGroupSlot} onSubmit={handleUpdate}

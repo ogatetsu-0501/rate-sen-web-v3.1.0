@@ -16,11 +16,13 @@ it("作成フォームは参加者が揃うまで作成できず、入力を親�
   const setError = vi.fn();
   function Harness({ isBusy = false }: { isBusy?: boolean }) {
     const draft = useTournamentCreateDraft({ tournaments: [], ratingStates: {}, setError });
-    return <TournamentCreateForm draft={draft} players={players} activePlayers={players}
+    return <TournamentCreateForm draft={draft}
+      players={[...players, { ...tournamentPlayer("03", "休止選手"), "is-active": false }]}
       error="" isBusy={isBusy} onSubmit={onSubmit} />;
   }
   const { rerender } = render(<Harness />);
   expect(screen.getByRole("button", { name: "配置を確定して大会を作成" })).toBeDisabled();
+  expect(screen.queryByRole("checkbox", { name: /休止選手/ })).not.toBeInTheDocument();
   rerender(<Harness isBusy />);
   expect(screen.getByRole("button", { name: "作成中…" })).toBeDisabled();
   rerender(<Harness />);

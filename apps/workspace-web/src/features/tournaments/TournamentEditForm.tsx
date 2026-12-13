@@ -17,7 +17,6 @@ import type { useTournamentManagers } from "./useTournamentManagers";
 
 interface TournamentEditFormProps {
   draft: ReturnType<typeof useTournamentEditDraft>;
-  editBundle: TournamentBundle;
   managers: ReturnType<typeof useTournamentManagers>;
   canManageTournament: boolean;
   players: PlayerRecord[];
@@ -25,8 +24,6 @@ interface TournamentEditFormProps {
   mode: TournamentEditorMode;
   error: string;
   isBusy: boolean;
-  editParticipantSelectionLimit: number;
-  editAssignedPlayerIds: string[];
   changeEditTournamentFormat: (format: TournamentFormat) => void;
   changeEditLeagueCount: (count: PreliminaryLeagueCount) => void;
   toggleEditParticipant: (playerId: string) => void;
@@ -36,8 +33,8 @@ interface TournamentEditFormProps {
 }
 
 export function TournamentEditForm({
-  draft, editBundle, managers, canManageTournament, players, tournaments, mode, error, isBusy,
-  editParticipantSelectionLimit, editAssignedPlayerIds, changeEditTournamentFormat, changeEditLeagueCount,
+  draft, managers, canManageTournament, players, tournaments, mode, error, isBusy,
+  changeEditTournamentFormat, changeEditLeagueCount,
   toggleEditParticipant, drawEditGroupAssignments, assignEditPlayerToGroupSlot, onSubmit,
 }: TournamentEditFormProps) {
   const {
@@ -67,6 +64,9 @@ export function TournamentEditForm({
     setEditGrantsNextPlacementRatingProtection,
     editPlacements,
     setEditPlacements,
+    editBundle,
+    editParticipantSelectionLimit,
+    editAssignedPlayerIds,
     selectEditTournament,
   } = draft;
   const selectedParticipantIds = new Set(editParticipantIds);
@@ -98,6 +98,7 @@ export function TournamentEditForm({
   const editLeagueSizes = useMemo(() => {
     return editHasPreliminary ? uniqueLeagueSizes(editParticipantIds.length, editLeagueCount) : [];
   }, [editHasPreliminary, editParticipantIds.length, editLeagueCount]);
+  if (!editBundle) return null;
   return (
     <form className="editor-card tournament-edit-card" onSubmit={onSubmit}>
       <div className="section-heading">
