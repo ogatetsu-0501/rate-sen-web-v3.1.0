@@ -9,16 +9,16 @@
     width: auto;
     min-width: 0;
     min-height: 0;
-    margin: 0 !important;
-    padding: 0 !important;
+    margin: 0;
+    padding: 0;
   }
 
   .league-sheets,
   body.print-blank-league-template .blank-league-template__sheets {
-    display: block !important;
-    gap: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
+    display: block;
+    gap: 0;
+    margin: 0;
+    padding: 0;
   }
 
   /*
@@ -74,10 +74,10 @@
     height: 100%;
   }
 
-  .league-sheet__opponent-name,
-  .league-sheet__row-name {
+  .league-sheet__table .league-sheet__opponent-name,
+  .league-sheet__table .league-sheet__row-name {
     position: relative;
-    padding: 0.7mm !important;
+    padding: 0.7mm;
   }
 
   .league-sheet__slot-label {

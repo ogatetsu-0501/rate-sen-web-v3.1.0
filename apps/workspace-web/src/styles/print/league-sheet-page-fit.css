@@ -25,16 +25,4 @@
   .league-sheet__body {
     height: 180mm;
   }
-
-  .league-sheet__match-cell--disabled {
-    background:
-      linear-gradient(
-        to top right,
-        transparent calc(50% - 0.16mm),
-        #000 calc(50% - 0.16mm),
-        #000 calc(50% + 0.16mm),
-        transparent calc(50% + 0.16mm)
-      ),
-      #fff !important;
-  }
 }

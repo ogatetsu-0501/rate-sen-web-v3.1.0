@@ -22,8 +22,4 @@
   body.print-blank-league-template .blank-league-template__heading {
     display: none !important;
   }
-
-  body.print-blank-league-template .blank-league-template__sheets {
-    display: block !important;
-  }
 }
