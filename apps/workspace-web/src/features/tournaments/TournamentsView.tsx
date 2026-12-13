@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { MAX_TOURNAMENT_ONLY_PARTICIPANTS } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import type {
@@ -134,6 +134,13 @@ export function TournamentsView({
     selectEditTournament,
   } = editDraft;
 
+  const editSubmissionGeneration = useRef(0);
+  const controlledEditId = mode === "edit" ? selectedTournamentId : undefined;
+  useLayoutEffect(() => () => {
+    // 編集中の大会が変わった場合、古い応答を新しいフォームのエラーにしない。
+    editSubmissionGeneration.current += 1;
+  }, [mode, controlledEditId, editTournamentId]);
+
   const activePlayers = useMemo(() => {
     return players.filter((player) => player["is-active"]);
   }, [players]);
@@ -245,6 +252,7 @@ export function TournamentsView({
       return;
     }
     setError("");
+    const generation = ++editSubmissionGeneration.current;
     const prepared = prepareTournamentUpdate({
       currentTournament: editBundle.tournament, editTournamentId, editName, editHeldOn, editParticipantIds,
       editTournamentFormat, editTournamentSeedPlayerIds, editLeagueCount, editMatchCount,
@@ -269,6 +277,7 @@ export function TournamentsView({
       }
       await onUpdate(submission.update);
     } catch (caughtError) {
+      if (editSubmissionGeneration.current !== generation) return;
       setError(caughtError instanceof Error ? caughtError.message : "大会情報を更新できませんでした。");
     }
   }

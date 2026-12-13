@@ -1,4 +1,4 @@
-﻿import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+﻿import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { TournamentsView } from "../TournamentsView";
@@ -166,6 +166,46 @@ describe("TournamentsView", () => {
       confirm.mockRestore();
     }
   });
+  it("開催日を更新中に別大会を開くと前の失敗を別大会の入力欄に出さない", async () => {
+    const onCreate = vi.fn(async (_bundle: TournamentBundle) => {});
+    let rejectUpdate!: (error: Error) => void;
+    const deferred = new Promise<void>((_resolve, reject) => { rejectUpdate = reject; });
+    const onUpdate = vi.fn(() => deferred);
+    const props = {
+      players: players(2), ratingStates: {}, isBusy: false,
+      onCreate, onUpdate, onOpen: vi.fn(), onDelete: vi.fn(async () => {}),
+    };
+    const { rerender } = render(<TournamentsView {...props} mode="create" tournaments={[]} />);
+    fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "先の大会" } });
+    fireEvent.change(screen.getByLabelText("開催日"), { target: { value: "2026-04-05" } });
+    fireEvent.change(screen.getByLabelText("大会形式"), { target: { value: "tournament-only" } });
+    selectParticipants(2);
+    fireEvent.click(screen.getByRole("button", { name: "シードを確定して大会を作成" }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
+    const [created] = onCreate.mock.calls[0];
+    const first: TournamentBundle = {
+      ...created, tournament: { ...created.tournament, "finalized-at": "2026-04-05T10:00:00Z" },
+    };
+    const second: TournamentBundle = {
+      ...created, tournament: { ...created.tournament, "tournament-id": "other", "tournament-name": "別大会" },
+    };
+    const view = (selectedTournamentId: string, isBusy: boolean) => (
+      <TournamentsView {...props} mode="edit" tournaments={[first, second]}
+        selectedTournamentId={selectedTournamentId} isBusy={isBusy} />
+    );
+    rerender(view(first.tournament["tournament-id"], false));
+    fireEvent.change(screen.getByLabelText("開催日"), { target: { value: "2026-04-06" } });
+    fireEvent.click(screen.getByRole("button", { name: "大会設定の変更を反映" }));
+    expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      "tournament-id": first.tournament["tournament-id"], "held-on": "2026-04-06",
+    }));
+    rerender(view("other", true));
+    fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "別大会の編集中の名前" } });
+    await act(async () => rejectUpdate(new Error("先の大会の再計算に失敗")));
+    expect(screen.getByLabelText("大会名")).toHaveValue("別大会の編集中の名前");
+    expect(screen.queryByText("先の大会の再計算に失敗")).not.toBeInTheDocument();
+  });
+
   it("編集時はシードとベスト4に同じ選手名を使い、名簿にないIDはそのまま表示する", async () => {
     const onCreate = vi.fn(async (_bundle: TournamentBundle) => {});
     const roster = players(2);
