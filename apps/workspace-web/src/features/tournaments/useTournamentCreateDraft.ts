@@ -7,10 +7,9 @@ import { availablePreliminaryLeagueCounts, availablePreliminaryMatchCountsForLea
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { createEmptyGroupAssignments } from "./blankTournamentTemplate";
 import { useBlankLeagueSheets } from "./useBlankLeagueSheets";
-import { defaultMatchCountsByLeagueSize, matchCountForSize, normalizedFinalsMode, uniqueLeagueSizes } from "./tournamentFormModel";
+import { defaultMatchCountsByLeagueSize, matchCountForSize, uniqueLeagueSizes } from "./tournamentFormModel";
 import {
   assignedTournamentPlayers,
-  defaultTournamentLeagueDraft,
   drawTournamentGroups,
   nextTournamentParticipants,
   setTournamentGroupSlot,
@@ -32,8 +31,9 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
   });
   const [tournamentFormat, setTournamentFormat] = useState<TournamentFormat>("league-and-tournament");
   const [leagueCount, setLeagueCount] = useState<PreliminaryLeagueCount>(1);
-  const [matchCount, setMatchCount] = useState(0);
   const [matchCountsByLeagueSize, setMatchCountsByLeagueSize] = useState<PreliminaryMatchCountsByLeagueSize>({});
+  // 保存形式が求める既定試合数は、自動計画のリーグ別設定から求める。
+  const matchCount = Object.values(matchCountsByLeagueSize).at(0) ?? 0;
   const [finalsMode, setFinalsMode] = useState<FinalsAdvanceMode>("standard");
   const [finalsCounts, setFinalsCounts] = useState<FinalsAdvanceCounts>({});
   const [finalsThirdPlaceMatch, setFinalsThirdPlaceMatch] = useState(true);
@@ -75,7 +75,6 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
     setBlankLeagueTemplates([]);
     if (requestedFormat === "tournament-only") {
       setLeagueCount(1);
-      setMatchCount(0);
       setMatchCountsByLeagueSize({});
       setFinalsMode("standard");
       setFinalsCounts({});
@@ -95,7 +94,6 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
       ? plan["match-counts-by-league-size"]
       : defaultMatchCountsByLeagueSize(nextParticipantCount, selectedLeagueCount);
     setMatchCountsByLeagueSize(nextMatchCounts);
-    setMatchCount(Object.values(nextMatchCounts).at(0) ?? 0);
     setFinalsMode("standard");
     setFinalsCounts({});
     setGroupAssignments(createEmptyGroupAssignments(nextParticipantCount, selectedLeagueCount));
@@ -162,24 +160,12 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
     setError("");
   }
 
-  function changeLeagueCount(nextLeagueCount: PreliminaryLeagueCount) {
-    setLeagueCount(nextLeagueCount);
-    const nextLeague = defaultTournamentLeagueDraft(participantCount, nextLeagueCount);
-    setMatchCountsByLeagueSize(nextLeague.matchCounts);
-    setMatchCount(nextLeague.matchCount);
-    setFinalsMode((current) => normalizedFinalsMode(nextLeagueCount, current));
-    setFinalsCounts({});
-    setGroupAssignments(nextLeague.assignments);
-    setBlankLeagueTemplates([]);
-  }
-
   function resetCreateDraft() {
     setName("");
     setParticipantIds([]);
     setGroupAssignments(createEmptyGroupAssignments(0, 1));
     setTournamentFormat("league-and-tournament");
     setLeagueCount(1);
-    setMatchCount(0);
     setMatchCountsByLeagueSize({});
     setBlankLeagueTemplates([]);
     setFinalsMode("standard");
@@ -199,9 +185,7 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
     tournamentFormat,
     leagueCount,
     matchCount,
-    setMatchCount,
     matchCountsByLeagueSize,
-    setMatchCountsByLeagueSize,
     finalsMode,
     setFinalsMode,
     finalsCounts,
@@ -229,7 +213,6 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
     drawGroupAssignments,
     createBlankLeagueSheets,
     printBlankLeagueSheets,
-    changeLeagueCount,
     resetCreateDraft,
   };
 }

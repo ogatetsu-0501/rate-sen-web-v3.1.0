@@ -1,5 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { automaticTournamentPlan } from "@core/tournament-plan";
+import { defaultMatchCountsByLeagueSize } from "../tournamentFormModel";
 import { useTournamentCreateDraft } from "../useTournamentCreateDraft";
 
 describe("新規大会の下書き", () => {
@@ -13,6 +15,23 @@ describe("新規大会の下書き", () => {
     expect(result.current.hasPreliminary).toBe(false);
     expect(result.current.groupAssignments).toEqual({});
     expect(result.current.matchCount).toBe(0);
+  });
+
+  it("2〜24名のリーグ別試合数と保存用の既定試合数が同じ計画を参照する", () => {
+    const setError = vi.fn();
+    const { result } = renderHook(() => useTournamentCreateDraft({ ratingStates: {}, tournaments: [], setError }));
+    for (let count = 1; count <= 24; count += 1) {
+      act(() => { result.current.toggleParticipant(String(count)); });
+      if (count < 2) continue;
+      const plan = automaticTournamentPlan(count);
+      expect(result.current.participantCount).toBe(count);
+      expect(result.current.leagueCount).toBe(plan["league-count"]);
+      const expected = plan["tournament-format"] === "league-only"
+        ? defaultMatchCountsByLeagueSize(count, 1)
+        : plan["match-counts-by-league-size"];
+      expect(result.current.matchCountsByLeagueSize).toEqual(expected);
+      expect(result.current.matchCount).toBe(Object.values(expected).at(0) ?? 0);
+    }
   });
 
   it("作成後のリセットは日付を保ち、設定と参加者を既定値へ戻す", () => {

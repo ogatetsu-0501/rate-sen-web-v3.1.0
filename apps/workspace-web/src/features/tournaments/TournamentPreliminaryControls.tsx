@@ -9,14 +9,13 @@ interface TournamentPreliminaryControlsProps {
   matchCountsByLeagueSize: PreliminaryMatchCountsByLeagueSize;
   matchCount: number;
   leagueCountDisabled?: boolean;
-  matchCountsDisabled?: boolean;
-  onLeagueCountChange: (count: PreliminaryLeagueCount) => void;
-  onMatchCountChange: (sizeKey: ReturnType<typeof preliminaryLeagueSizeKey>, count: number) => void;
+  onLeagueCountChange?: (count: PreliminaryLeagueCount) => void;
+  onMatchCountChange?: (sizeKey: ReturnType<typeof preliminaryLeagueSizeKey>, count: number) => void;
 }
 
 export function TournamentPreliminaryControls({
   leagueCount, availableLeagueCounts, leagueSizes, matchCountsByLeagueSize, matchCount,
-  leagueCountDisabled = false, matchCountsDisabled = false, onLeagueCountChange, onMatchCountChange,
+  leagueCountDisabled = false, onLeagueCountChange, onMatchCountChange,
 }: TournamentPreliminaryControlsProps) {
   return (
     <>
@@ -24,8 +23,8 @@ export function TournamentPreliminaryControls({
         <span>予選リーグ数</span>
         <select
           value={leagueCount}
-          disabled={leagueCountDisabled}
-          onChange={(event) => onLeagueCountChange(Number(event.target.value) as PreliminaryLeagueCount)}
+          disabled={leagueCountDisabled || !onLeagueCountChange}
+          onChange={(event) => onLeagueCountChange?.(Number(event.target.value) as PreliminaryLeagueCount)}
         >
           {LEAGUE_COUNT_OPTIONS.map((value) => (
             <option value={value} key={value} disabled={!availableLeagueCounts.includes(value)}>
@@ -43,8 +42,8 @@ export function TournamentPreliminaryControls({
             <span>{leagueSize}人リーグ：1人あたり予選試合数</span>
             <select
               value={selectedCount}
-              disabled={matchCountsDisabled || !options.length}
-              onChange={(event) => onMatchCountChange(sizeKey, Number(event.target.value))}
+              disabled={!onMatchCountChange || !options.length}
+              onChange={(event) => onMatchCountChange?.(sizeKey, Number(event.target.value))}
             >
               {!options.length && <option value={0}>選択不可</option>}
               {options.map((value) => (

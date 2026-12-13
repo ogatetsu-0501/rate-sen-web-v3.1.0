@@ -67,9 +67,7 @@ export function TournamentCreateForm({
     tournamentFormat,
     leagueCount,
     matchCount,
-    setMatchCount,
     matchCountsByLeagueSize,
-    setMatchCountsByLeagueSize,
     finalsMode,
     setFinalsMode,
     finalsCounts,
@@ -94,7 +92,6 @@ export function TournamentCreateForm({
     toggleParticipant,
     assignPlayerToGroupSlot,
     drawGroupAssignments,
-    changeLeagueCount,
   } = draft;
   const createDefaultFinalsCounts = defaultFinalsAdvanceCounts(leagueCount, finalsMode, participantCount);
   let submitLabel = "シードを確定して大会を作成";
@@ -119,14 +116,6 @@ export function TournamentCreateForm({
             leagueSizes={leagueSizes}
             matchCountsByLeagueSize={matchCountsByLeagueSize}
             matchCount={matchCount}
-            leagueCountDisabled
-            matchCountsDisabled
-            onLeagueCountChange={changeLeagueCount}
-            onMatchCountChange={(sizeKey, nextCount) => {
-              setMatchCountsByLeagueSize((current) => ({ ...current, [sizeKey]: nextCount }));
-              setMatchCount(nextCount);
-              setBlankLeagueTemplates([]);
-            }}
           />
         )}
         {hasPreliminary && hasFinalTournament && (
