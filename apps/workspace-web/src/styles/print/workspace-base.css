@@ -3,13 +3,8 @@
 @media print {
   :root { color: #000; background: #fff; }
   body { background: #fff; }
-  .workspace-header,
-  .workspace-nav,
-  .workspace-footer,
-  .no-print,
-  .workspace-error,
-  .workspace-status,
-  .section-heading { display: none !important; }
+  body :is(.workspace-header, .workspace-nav, .workspace-footer, .no-print,
+    .workspace-error, .workspace-status, .section-heading) { display: none; }
   .workspace-main { width: 100%; max-width: none; margin: 0; padding: 0; }
   .workspace-section { display: block; }
   .league-sheets { display: block; }
@@ -57,7 +52,8 @@
     line-height: 1.1;
   }
   .league-sheet__row-name { background: #fff; font-size: 7pt; line-height: 1.1; }
-  .league-sheet__summary-heading { writing-mode: vertical-rl; font-size: 6.3pt !important; }
+  .league-sheet__summary-heading { writing-mode: vertical-rl; }
+  .league-sheet[data-player-count] .league-sheet__table thead th.league-sheet__summary-heading { font-size: 6.3pt; }
   .league-sheet__match-cell { height: auto; background: #fff; }
   .league-sheet__order-number { top: 0.7mm; right: 0.8mm; color: #000; font-size: 6pt; }
   .league-sheet__mark-space { height: 100%; min-height: 8mm; }

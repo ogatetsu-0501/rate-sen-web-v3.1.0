@@ -11,15 +11,15 @@
   }
 
   body.print-blank-league-template .workspace-section > * {
-    display: none !important;
+    display: none;
   }
 
   body.print-blank-league-template .workspace-section > .blank-league-template {
-    display: block !important;
+    display: block;
     margin: 0;
   }
 
   body.print-blank-league-template .blank-league-template__heading {
-    display: none !important;
+    display: none;
   }
 }

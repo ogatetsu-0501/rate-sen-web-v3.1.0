@@ -3,23 +3,23 @@
   body.print-league-sheets .tournament-bracket-sheet,
   body.print-tournament-bracket .participant-roster-sheets,
   body.print-tournament-bracket .league-sheets {
-    display: none !important;
+    display: none;
   }
 
   body.print-league-sheets .workspace-section > * {
-    display: none !important;
+    display: none;
   }
 
   body.print-league-sheets .workspace-section > .league-sheets {
-    display: block !important;
+    display: block;
   }
 
   body.print-tournament-bracket .workspace-section > * {
-    display: none !important;
+    display: none;
   }
 
   body.print-tournament-bracket .workspace-section > .tournament-bracket-sheet {
-    display: grid !important;
+    display: grid;
   }
 
   body.print-tournament-bracket .tournament-bracket-sheet {

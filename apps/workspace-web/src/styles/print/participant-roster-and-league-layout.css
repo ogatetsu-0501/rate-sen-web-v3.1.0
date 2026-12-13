@@ -1,21 +1,21 @@
 @media print {
   /* 通常のA4横印刷では参加者名簿を混ぜません。 */
   .participant-roster-sheets {
-    display: none !important;
+    display: none;
   }
 
   /* 名簿印刷時は、帳票出力画面の名簿だけをA4縦へ出します。 */
   body.print-participant-roster .workspace-section > * {
-    display: none !important;
+    display: none;
   }
 
   body.print-participant-roster .workspace-section > .participant-roster-sheets {
-    display: block !important;
+    display: block;
   }
 
   body.print-participant-roster .participant-roster-sheets {
-    margin: 0 !important;
-    padding: 0 !important;
+    margin: 0;
+    padding: 0;
   }
 
   body.print-participant-roster .participant-roster-sheet {
@@ -91,8 +91,8 @@
     border: 0.35mm solid #000;
   }
 
-  body.print-participant-roster .participant-roster-table__blader-id {
-    padding: 0.7mm !important;
+  body.print-participant-roster .participant-roster-table td.participant-roster-table__blader-id {
+    padding: 0.7mm;
   }
 
   body.print-participant-roster .participant-roster-table__id-write-space {

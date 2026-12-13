@@ -1,7 +1,7 @@
 @media print {
-  .league-sheet__summary-heading {
+  .league-sheet__table thead .league-sheet__summary-heading {
     position: relative;
-    padding: 0.7mm !important;
+    padding: 0.7mm;
   }
 
   .league-sheet__summary-label {
