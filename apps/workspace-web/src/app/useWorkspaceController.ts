@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { currentTimestamp } from "@shared/date";
 import { canEditPlayer, canEditTournament, canManageGlobalData } from "@shared/access";
 import type {
@@ -19,7 +19,7 @@ import {
   ensurePrivateDataKeyDocument,
 } from "@workspace/lib/firebase";
 import { prepareWorkspaceRefresh } from "./prepareWorkspaceRefresh";
-import { createWorkspaceRefreshGate } from "./workspaceRefreshGate";
+import { useWorkspaceRefreshLifecycle } from "./useWorkspaceRefreshLifecycle";
 import { loadTerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
 import { createWorkspacePublicationReads } from "./workspacePublicationReads";
 import { collectWorkspaceUsage } from "./workspaceUsage";
@@ -63,7 +63,6 @@ import type {
   WorkspaceData,
   WorkspaceEditingConnection,
   WorkspacePageKey,
-  WorkspaceLoadState,
 } from "@workspace/types/workspaceType";
 
 import {
@@ -87,9 +86,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     isStaticWorkspace ? "export" : "players",
   );
   const [selectedTournamentId, setSelectedTournamentId] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
-  const [refreshGate] = useState(createWorkspaceRefreshGate);
-  const [loadState, setLoadState] = useState<WorkspaceLoadState>("loading");
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -118,24 +114,22 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     return draftTargetKey({ kind, id, base });
   }
 
-  async function refreshData() {
-    const isCurrentRefresh = refreshGate.begin();
-    setError("");
-    setStatus("");
-    setLoadState("loading");
-    setIsLoading(true);
-    try {
-      const prepared = await prepareWorkspaceRefresh({
-        access, isStaticWorkspace, isCurrent: isCurrentRefresh, reads: publicationReads,
-        loadPublicationStatus: handleLoadCloudflarePreviewStatus, assertCanManageGlobal,
-        onRecoveredDraft: setActiveDraft,
-        onDraftSelected: draft => {
-          setActiveDraft(draft);
-          setDraftTokens({});
-          setMasterDraftTokens({});
-        },
-      });
-      if (!prepared || !isCurrentRefresh()) return;
+  const { refreshData, refreshGate, isLoading, loadState } = useWorkspaceRefreshLifecycle<
+    NonNullable<Awaited<ReturnType<typeof prepareWorkspaceRefresh>>>
+  >({
+    setError,
+    setStatus,
+    prepare: isCurrentRefresh => prepareWorkspaceRefresh({
+      access, isStaticWorkspace, isCurrent: isCurrentRefresh, reads: publicationReads,
+      loadPublicationStatus: handleLoadCloudflarePreviewStatus, assertCanManageGlobal,
+      onRecoveredDraft: setActiveDraft,
+      onDraftSelected: draft => {
+        setActiveDraft(draft);
+        setDraftTokens({});
+        setMasterDraftTokens({});
+      },
+    }),
+    applyPrepared: (prepared, setLoadState) => {
       const {
         serverDraft, nextBase, didRebase, committed, currentPublishedRatingState, resolvedLoadState, loadedData, loadedParts, navigation,
       } = prepared;
@@ -169,20 +163,8 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
       if (isStaticWorkspace) publishedDraftBase.current = nextBase;
       setLoadState(resolvedLoadState);
       if (didRebase) setStatus("編集対象が変更されていないため、一時保存を最新の公開基準へ更新しました。「公開情報を更新」から再実行できます。");
-    } catch (caughtError) {
-      if (!isCurrentRefresh()) return;
-      // 以前のデータや空の初期値を勝手に上書きせず、画面操作を停止します。
-      setLoadState("failed");
-      setError(caughtError instanceof Error ? caughtError.message : "データを取得できませんでした。");
-    } finally {
-      if (isCurrentRefresh()) setIsLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void refreshData();
-    return refreshGate.invalidate;
-  }, [refreshGate]);
+    },
+  });
 
   useWorkspaceDraftAutosave({ accountUid: access.uid, data, isLoading, loadState, setError });
 
