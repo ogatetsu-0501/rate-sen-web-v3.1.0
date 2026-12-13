@@ -101,26 +101,6 @@ table td {
   max-width: 100%;
 }
 
-@media (max-width: 680px) {
-  .page-heading > div,
-  .page-heading > p {
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .page-heading h1,
-  .page-heading h2,
-  .page-lead,
-  .data-panel h2,
-  .data-panel h3,
-  .personal-subsection h2,
-  .home-section__heading h2 {
-    max-width: 100%;
-    white-space: normal;
-    word-break: normal;
-    overflow-wrap: anywhere;
-  }
-}
 
 /* v6.1.1 unified intrinsic table layout */
 .table-scroll {
@@ -155,6 +135,25 @@ table td {
  * Reset those rules so every actual table uses the same intrinsic-width rule.
  */
 @media (max-width: 680px) {
+  .page-heading > div,
+  .page-heading > p {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .page-heading h1,
+  .page-heading h2,
+  .page-lead,
+  .data-panel h2,
+  .data-panel h3,
+  .personal-subsection h2,
+  .home-section__heading h2 {
+    max-width: 100%;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
+
   .table-scroll > table {
     display: table;
   }
