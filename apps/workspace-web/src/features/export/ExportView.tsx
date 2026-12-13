@@ -41,15 +41,10 @@ function isTournamentBracketSpec(value: string): value is TournamentBracketSpec 
 
 const DEFAULT_SEEDED_PARTICIPANT_COUNT = 16;
 
-function participantCountOptions(): number[] {
-  const optionCount = MAX_STANDALONE_LEAGUE_PARTICIPANTS
-    - MIN_STANDALONE_LEAGUE_PARTICIPANTS
-    + 1;
-  return Array.from(
-    { length: optionCount },
-    (_, index) => MIN_STANDALONE_LEAGUE_PARTICIPANTS + index,
-  );
-}
+const LEAGUE_PARTICIPANT_COUNT_OPTIONS = Array.from(
+  { length: MAX_STANDALONE_LEAGUE_PARTICIPANTS - MIN_STANDALONE_LEAGUE_PARTICIPANTS + 1 },
+  (_, index) => MIN_STANDALONE_LEAGUE_PARTICIPANTS + index,
+);
 
 function initialLeagueConfig(): StandaloneLeagueConfig {
   return {
@@ -71,7 +66,6 @@ export const ExportView = memo(function ExportView({ players }: ExportViewProps)
   const [seededParticipantCount, setSeededParticipantCount] = useState(DEFAULT_SEEDED_PARTICIPANT_COUNT);
   const [generatedBracket, setGeneratedBracket] = useState<TournamentBracketTemplate | null>(null);
   const [selectedRosterParticipantIds, setSelectedRosterParticipantIds] = useState<string[]>([]);
-  const leagueParticipantCountOptions = participantCountOptions();
   const rosterParticipantIdSet = useMemo(() => {
     return new Set(selectedRosterParticipantIds);
   }, [selectedRosterParticipantIds]);
@@ -215,10 +209,11 @@ export const ExportView = memo(function ExportView({ players }: ExportViewProps)
                     <select
                       value={config["participant-count"]}
                       onChange={(event) => {
-                        updateLeagueParticipantCount(config["config-id"], Number(event.target.value));
+                        const selected = LEAGUE_PARTICIPANT_COUNT_OPTIONS.find(count => String(count) === event.target.value);
+                        if (selected !== undefined) updateLeagueParticipantCount(config["config-id"], selected);
                       }}
                     >
-                      {leagueParticipantCountOptions.map((participantCount) => (
+                      {LEAGUE_PARTICIPANT_COUNT_OPTIONS.map((participantCount) => (
                         <option value={participantCount} key={participantCount}>{participantCount}人</option>
                       ))}
                     </select>
@@ -228,7 +223,8 @@ export const ExportView = memo(function ExportView({ players }: ExportViewProps)
                     <select
                       value={config["match-count"]}
                       onChange={(event) => {
-                        updateLeagueMatchCount(config["config-id"], Number(event.target.value));
+                        const selected = availableMatchCounts.find(count => String(count) === event.target.value);
+                        if (selected !== undefined) updateLeagueMatchCount(config["config-id"], selected);
                       }}
                     >
                       {availableMatchCounts.map((matchCount) => (

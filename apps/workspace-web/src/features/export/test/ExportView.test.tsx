@@ -99,3 +99,24 @@ it("管理画面の状態表示だけの変更では名簿を作り直さず、�
   expect(screen.getByLabelText("0001｜アルファ更新後")).toBeChecked();
   expect(vi.mocked(buildParticipantRosterRows).mock.calls.length - rowBuilds).toBe(1);
 });
+
+it.each(["人数", "対戦数"])("総当たり表で候補外の%sでは設定とプレビューを維持する", (control) => {
+  render(<ExportView players={PLAYERS} />);
+  const participants = screen.getByRole("combobox", { name: "参加人数" });
+  const matches = screen.getByRole("combobox", { name: "1人あたり対戦数" });
+  fireEvent.change(participants, { target: { value: "8" } });
+  fireEvent.change(matches, { target: { value: "7" } });
+  expect(matches).toHaveValue("7");
+  fireEvent.click(screen.getByRole("button", { name: "総当たり表を作成" }));
+  expect(screen.getByText("LEAGUE PREVIEW")).toBeInTheDocument();
+
+  fireEvent.change(control === "人数" ? participants : matches, { target: { value: "" } });
+  expect(participants).toHaveValue("8");
+  expect(matches).toHaveValue("7");
+  expect(screen.getByText("LEAGUE PREVIEW")).toBeInTheDocument();
+
+  fireEvent.change(participants, { target: { value: "2" } });
+  expect(participants).toHaveValue("2");
+  expect(matches).toHaveValue("1");
+  expect(screen.queryByText("LEAGUE PREVIEW")).not.toBeInTheDocument();
+});
