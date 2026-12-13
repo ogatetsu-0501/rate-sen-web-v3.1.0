@@ -27,8 +27,9 @@ const summary = { id: "selected", token: "stored", name: "テスト大会", held
 function setup(overrides: Partial<Options> = {}) {
   const options = {
     uid: "fixture-user", data, selectedTournamentId: "selected", draftTokens: { selected: "prior" },
+    captureCurrent: vi.fn<Options["captureCurrent"]>(() => () => true),
     assertCanEditTournament: vi.fn(), currentDraftTargetKey: vi.fn(async () => "target-key"),
-    runBusy: vi.fn(async (action: () => Promise<void>) => { await action(); }),
+    runBusy: vi.fn<Options["runBusy"]>(async action => { await action(); }),
     loadTournamentDrafts: vi.fn<Options["loadTournamentDrafts"]>(async () => [draft]),
     saveTournamentDraft: vi.fn<Options["saveTournamentDraft"]>(async () => draft.document),
     restoreSelectedTournamentDraft: vi.fn<Options["restoreSelectedTournamentDraft"]>(async () => data),
@@ -87,5 +88,20 @@ it("復元の照合が失敗したら一覧・選択・トークンを変更し�
   await expect(actions.handleRestoreTournamentDraft(summary)).rejects.toThrow("revision changed");
   expect(options.setData).not.toHaveBeenCalled();
   expect(options.setDraftTokens).not.toHaveBeenCalled();
+  expect(options.setSelectedTournamentId).not.toHaveBeenCalled();
+});
+
+it("再読込で古くなった大会の復元結果で画面・選択・トークンを上書きしない", async () => {
+  let current = true;
+  const { options, actions } = setup({ captureCurrent: () => () => current });
+  options.restoreSelectedTournamentDraft.mockImplementationOnce(async () => {
+    await Promise.resolve();
+    current = false;
+    return data;
+  });
+  await actions.handleRestoreTournamentDraft(summary);
+  expect(options.setData).not.toHaveBeenCalled();
+  expect(options.setDraftTokens).not.toHaveBeenCalled();
+  expect(options.runBusy.mock.calls[0][2]?.()).toBe(false);
   expect(options.setSelectedTournamentId).not.toHaveBeenCalled();
 });

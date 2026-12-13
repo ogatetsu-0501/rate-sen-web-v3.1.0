@@ -216,7 +216,7 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     return applySelectedMasterDraftRestore({
       access, kind, summary, data, committedPlayers, protectedPlayerIds, usedPartIds,
       loadConfirmedPlayers, assertConfirmedRevision, isStaticWorkspace, assertCanManageGlobal,
-      runBusy, restoreSelectedMasterDraft: (...args) => restoreSelectedMasterDraft(...args),
+      captureCurrent: refreshGate.capture, runBusy, restoreSelectedMasterDraft: (...args) => restoreSelectedMasterDraft(...args),
       savePartsDraft: (...args) => savePartsDraft(...args),
       setData, setPendingCredentials, setPartsData, setPartsDirty, setMasterDraftTokens,
     });
@@ -242,7 +242,7 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     createWorkspaceTournamentDraftStorage({
       uid: access.uid, data, selectedTournamentId, draftTokens, assertCanEditTournament,
       currentDraftTargetKey: (id, revision) => currentDraftTargetKey("tournament-drafts", id, revision),
-      runBusy, loadTournamentDrafts: (...args) => loadTournamentDrafts(...args),
+      captureCurrent: refreshGate.capture, runBusy, loadTournamentDrafts: (...args) => loadTournamentDrafts(...args),
       saveTournamentDraft: (...args) => saveTournamentDraft(...args),
       restoreSelectedTournamentDraft: (...args) => restoreSelectedTournamentDraft(...args),
       replaceTournamentBundle, setData, setDraftTokens, setActiveDraft, setSelectedTournamentId, setError,

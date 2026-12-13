@@ -14,7 +14,8 @@ interface WorkspaceTournamentDraftStorageOptions {
   draftTokens: Record<string, string>;
   assertCanEditTournament: (tournament: TournamentRecord) => void;
   currentDraftTargetKey: (id: string, revision: number) => Promise<string | undefined>;
-  runBusy: (action: () => Promise<void>, message: string) => Promise<void>;
+  captureCurrent: () => () => boolean;
+  runBusy: (action: () => Promise<void>, message: string, isCurrent?: () => boolean) => Promise<void>;
   loadTournamentDrafts: typeof loadTournamentDrafts;
   saveTournamentDraft: typeof saveTournamentDraft;
   restoreSelectedTournamentDraft: typeof restoreSelectedTournamentDraft;
@@ -27,7 +28,7 @@ interface WorkspaceTournamentDraftStorageOptions {
 }
 
 export function createWorkspaceTournamentDraftStorage({
-  uid, data, selectedTournamentId, draftTokens, assertCanEditTournament, currentDraftTargetKey, runBusy,
+  uid, data, selectedTournamentId, draftTokens, assertCanEditTournament, currentDraftTargetKey, captureCurrent, runBusy,
   loadTournamentDrafts, saveTournamentDraft, restoreSelectedTournamentDraft, replaceTournamentBundle,
   setData, setDraftTokens, setActiveDraft, setSelectedTournamentId, setError,
 }: WorkspaceTournamentDraftStorageOptions) {
@@ -59,14 +60,16 @@ export function createWorkspaceTournamentDraftStorage({
 
   /** 選択した1大会だけを復元し、他の端末入力は変更しません。 */
   async function handleRestoreTournamentDraft(summary: TournamentDraftSummary) {
+    const isCurrent = captureCurrent();
     await runBusy(async () => {
       const restored = await restoreSelectedTournamentDraft({
         uid, summary, data, assertCanEditTournament, replaceTournamentBundle,
       });
+      if (!isCurrent()) return;
       setData(restored);
       setDraftTokens(current => ({ ...current, [summary.id]: summary.token }));
       setSelectedTournamentId(summary.id);
-    }, "Firestoreに一時保存した大会情報を復元しました。");
+    }, "Firestoreに一時保存した大会情報を復元しました。", isCurrent);
   }
 
   return { handleSaveTournamentDraft, handleLoadTournamentDrafts, handleRestoreTournamentDraft };

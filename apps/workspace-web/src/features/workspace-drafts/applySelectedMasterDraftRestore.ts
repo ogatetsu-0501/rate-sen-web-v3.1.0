@@ -8,7 +8,8 @@ import type { restoreSelectedMasterDraft } from "./restoreSelectedMasterDraft";
 type MasterDraftRestoreOptions = Parameters<typeof restoreSelectedMasterDraft>[0] & {
   isStaticWorkspace: boolean;
   assertCanManageGlobal: () => void;
-  runBusy: (action: () => Promise<void>, message: string) => Promise<void>;
+  captureCurrent: () => () => boolean;
+  runBusy: (action: () => Promise<void>, message: string, isCurrent: () => boolean) => Promise<void>;
   restoreSelectedMasterDraft: typeof restoreSelectedMasterDraft;
   savePartsDraft: typeof savePartsDraft;
   setData: Dispatch<SetStateAction<WorkspaceData>>;
@@ -20,16 +21,18 @@ type MasterDraftRestoreOptions = Parameters<typeof restoreSelectedMasterDraft>[0
 
 /** 選んだ1件だけを復元します。基準版や権限が変わっていれば上書きしません。 */
 export async function applySelectedMasterDraftRestore({
-  kind, summary, isStaticWorkspace, assertCanManageGlobal, runBusy,
+  kind, summary, isStaticWorkspace, assertCanManageGlobal, captureCurrent, runBusy,
   restoreSelectedMasterDraft, savePartsDraft, setData, setPendingCredentials, setPartsData, setPartsDirty,
   setMasterDraftTokens, ...source
 }: MasterDraftRestoreOptions) {
   if (!isStaticWorkspace) throw new Error("Cloudflare版専用の一時保存です。");
   if (kind !== "player-drafts") assertCanManageGlobal();
+  const isCurrent = captureCurrent();
   await runBusy(async () => {
     const restored = await restoreSelectedMasterDraft({
       ...source, kind, summary,
     });
+    if (!isCurrent()) return;
     if (restored.kind === "player") {
       setData(restored.data);
       // 復元した選手には以前のセッションのパスワードを引き継ぎません。
@@ -43,5 +46,5 @@ export async function applySelectedMasterDraftRestore({
       });
     }
     setMasterDraftTokens(current => ({ ...current, [`${kind}:${summary.id}`]: summary.token }));
-  }, "Firestoreの一時保存を復元しました。");
+  }, "Firestoreの一時保存を復元しました。", isCurrent);
 }

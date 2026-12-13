@@ -10,7 +10,8 @@ function setup(kind: Options["kind"] = "player-drafts") {
     access: { uid: "fixture-user", role: "admin" as const }, committedPlayers: [], protectedPlayerIds: new Set<string>(),
     usedPartIds: new Set<string>(), isStaticWorkspace: true,
     loadConfirmedPlayers: vi.fn(async () => []), assertConfirmedRevision: vi.fn(async () => {}),
-    assertCanManageGlobal: vi.fn(), runBusy: vi.fn(async (action: () => Promise<void>) => { await action(); }),
+    captureCurrent: vi.fn<Options["captureCurrent"]>(() => () => true),
+    assertCanManageGlobal: vi.fn(), runBusy: vi.fn<Options["runBusy"]>(async action => { await action(); }),
     restoreSelectedMasterDraft: vi.fn<Options["restoreSelectedMasterDraft"]>(async () => ({ kind: "player", data })),
     savePartsDraft: vi.fn<Options["savePartsDraft"]>(() => parts),
     setData: vi.fn<Options["setData"]>(), setPendingCredentials: vi.fn<Options["setPendingCredentials"]>(),
@@ -69,4 +70,20 @@ it("旧方式、権限不足、または版が合わないときはトークン�
   await expect(applySelectedMasterDraftRestore(options)).rejects.toThrow("revision changed");
   expect(options.setMasterDraftTokens).not.toHaveBeenCalled();
   expect(options.setData).not.toHaveBeenCalled();
+});
+
+it("再読込で古くなった復元結果は端末のパーツとトークンに適用しない", async () => {
+  const options = setup("parts-drafts");
+  let current = true;
+  options.captureCurrent.mockReturnValueOnce(() => current);
+  options.restoreSelectedMasterDraft.mockImplementationOnce(async () => {
+    await Promise.resolve();
+    current = false;
+    return { kind: "parts", parts };
+  });
+  await applySelectedMasterDraftRestore(options);
+  expect(options.savePartsDraft).not.toHaveBeenCalled();
+  expect(options.setPartsData).not.toHaveBeenCalled();
+  expect(options.setMasterDraftTokens).not.toHaveBeenCalled();
+  expect(options.runBusy.mock.calls[0][2]?.()).toBe(false);
 });
