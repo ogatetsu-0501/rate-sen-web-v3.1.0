@@ -19,6 +19,7 @@ import {
 import { prepareWorkspaceRefresh } from "./prepareWorkspaceRefresh";
 import { useWorkspaceRefreshLifecycle } from "./useWorkspaceRefreshLifecycle";
 import { loadTerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
+import { restoreTerminalWorkspace } from "./restoreTerminalWorkspace";
 import { createWorkspacePublicationReads } from "./workspacePublicationReads";
 import { collectWorkspaceUsage } from "./workspaceUsage";
 import { useWorkspaceDraftAutosave } from "@workspace/features/workspace-drafts/useWorkspaceDraftAutosave";
@@ -345,43 +346,37 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     setStatus,
   });
 
-  async function handleRestoreTerminalDataFromCloud() {
-    assertCanManageGlobal();
-    if (isStaticWorkspace && activeDraft) throw new Error("一時保存を確定または破棄してください。");
-    const shouldRestore = window.confirm(
-      isStaticWorkspace
-        ? "端末内の大会・お知らせ・選手・パーツ下書きを、現在の確定済み静的データで置き換えます。端末だけにある未公開変更は失われます。続けますか？"
-        : "端末内の大会・お知らせ・選手・パーツ下書きを、現在公開中の静的JSONとFirestoreの内容で置き換えます。端末だけにある未公開変更は失われます。続けますか？",
-    );
-    if (!shouldRestore) {
-      return;
-    }
-
-    const isCurrentRestore = refreshGate.begin();
-    await runBusy(async () => {
-      const { restoredData, publishedParts } = await loadTerminalRestoreSnapshot(isStaticWorkspace, {
+  function handleRestoreTerminalDataFromCloud() {
+    return restoreTerminalWorkspace({
+      isStaticWorkspace,
+      hasActiveDraft: !!activeDraft,
+      assertCanManageGlobal,
+      confirmRestore: message => window.confirm(message),
+      beginRestore: refreshGate.begin,
+      loadSnapshot: () => loadTerminalRestoreSnapshot(isStaticWorkspace, {
         ensurePrivateDataKeyDocument, loadConfirmedWorkspace, loadPublishedWorkspaceData, restorePreviewRatingHistory,
         loadConfirmedPlayers, loadPublishedPartsData, assertConfirmedRevision,
-      });
-      // 再読み込みやログアウトで古くなった復元は、端末にも画面にも反映しません。
-      if (!isCurrentRestore()) return;
-      replacePartsDraftFromPublished(publishedParts);
-      // 照合済みの復元結果を、画面と次の一時保存の両方で同じ公開基準として使います。
-      if (isStaticWorkspace) {
-        publishedDraftBase.current = {
-          revision: restoredData["cloudflare-preview-revision"] ?? 0,
-          data: restoredData,
-          parts: publishedParts,
-        };
-      }
-      setCommittedPlayers(restoredData.players);
-      setPublishedRatingState(restoredData["rating-state"]);
-      setPartsData(publishedParts);
-      setPartsDirty(false);
-      setPendingCredentials([]);
-      setData(restoredData);
-      setSelectedTournamentId(restoredData.tournaments.at(0)?.tournament["tournament-id"] ?? "");
-    }, isStaticWorkspace ? "確定済み静的データから端末保存データを復元しました。" : "静的JSONとFirestoreから端末保存データを復元しました。", isCurrentRestore);
+      }),
+      applySnapshot: ({ restoredData, publishedParts }) => {
+        replacePartsDraftFromPublished(publishedParts);
+        // 照合済みの復元結果を、画面と次の一時保存の両方で同じ公開基準として使います。
+        if (isStaticWorkspace) {
+          publishedDraftBase.current = {
+            revision: restoredData["cloudflare-preview-revision"] ?? 0,
+            data: restoredData,
+            parts: publishedParts,
+          };
+        }
+        setCommittedPlayers(restoredData.players);
+        setPublishedRatingState(restoredData["rating-state"]);
+        setPartsData(publishedParts);
+        setPartsDirty(false);
+        setPendingCredentials([]);
+        setData(restoredData);
+        setSelectedTournamentId(restoredData.tournaments.at(0)?.tournament["tournament-id"] ?? "");
+      },
+      runBusy,
+    });
   }
 
   const { handleRepublishTournamentStaticData, handlePublishStaticData } = createLegacyHostingActions({
