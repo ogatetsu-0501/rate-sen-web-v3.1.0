@@ -245,3 +245,37 @@ it("ベイの保存失敗に理由がなくても案内を出し、同じ選手�
   expect(onSaveTournament.mock.calls[1]).toEqual(onSaveTournament.mock.calls[0]);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+it("300点のパーツ一覧は検索入力では再索引せず、新しい名前と登録状況は反映する", async () => {
+  const catalog: PartsData["parts"] = [
+    ...partsData.parts,
+    ...Array.from({ length: 300 - partsData.parts.length }, (_, index) => ({
+      "part-id": `Bl-synthetic-${index}`, "type-id": "Bl", "part-name-id": `synthetic-${index}`,
+      name: `合成候補${index}`, enabled: true,
+    })),
+  ];
+  const reads = vi.spyOn(catalog, "map");
+  const tournament = tournamentRecord();
+  const props = {
+    players, tournaments: [{ tournament, matches: [] }],
+    selectedTournamentId: tournament["tournament-id"], isBusy: false,
+    onSelectTournament: vi.fn(), onSaveTournament: vi.fn(async () => {}), onOpenResults: vi.fn(),
+  };
+  const { rerender } = render(<BeyRegistrationView {...props} partsData={{ ...partsData, parts: catalog }} />);
+  expect(await screen.findByRole("heading", { name: "アルファ" })).toBeInTheDocument();
+  expect(screen.getByText("2/2名完了")).toBeInTheDocument();
+  expect(reads).toHaveBeenCalled();
+  reads.mockClear();
+
+  const search = screen.getByLabelText("ベイ1のパーツ名");
+  for (const value of ["候", "候補", "候補を検索"]) fireEvent.change(search, { target: { value } });
+  expect(search).toHaveValue("候補を検索");
+  expect(reads).not.toHaveBeenCalled();
+
+  rerender(<BeyRegistrationView {...props} partsData={{ ...partsData, parts: catalog.map(part =>
+    part["part-id"] === "Bl-a" ? { ...part, name: "更新した合成ブレードA" } : part,
+  ) }} />);
+  expect(screen.getByRole("button", { name: /更新した合成ブレードA.*Bl-a/ })).toBeInTheDocument();
+  expect(screen.getByText("2/2名完了")).toBeInTheDocument();
+  reads.mockRestore();
+});
