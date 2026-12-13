@@ -1,24 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type { PlayerRecord } from "@shared/types";
+import { workspacePlayer } from "@workspace/test/fixtures/workspacePlayer";
 import {
   buildParticipantRosterParticipants,
   buildParticipantRosterRows,
   buildSelectedRosterParticipants,
 } from "../participantRoster";
 
-function player(managementId: string, playerName: string): PlayerRecord {
-  return {
-    "management-id": managementId,
-    "player-name": playerName,
-    "is-anonymous": false,
-    "login-id": "",
-    "firebase-uid": "",
-    "is-active": true,
-    "is-rating-participant": true,
-    "is-login-enabled": false,
+function player(id: string, name: string) {
+  return workspacePlayer(id, name, {
     "created-at": "2026-09-08T00:00:00.000Z",
     "updated-at": "2026-09-08T00:00:00.000Z",
-  };
+  });
 }
 
 describe("participantRoster", () => {

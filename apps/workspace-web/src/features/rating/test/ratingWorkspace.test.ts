@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PlayerRecord, TournamentRecord, MatchRecord, RatingReplayPrefixTournament } from "@shared/types";
+import type { TournamentRecord, MatchRecord, RatingReplayPrefixTournament } from "@shared/types";
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import { calculateTournamentRatingPeriod, createInitialRatingState, privateRatingChangesByMatch as indexChanges } from "@core/index";
 import { privateRatingChangesByMatch as ratingChanges } from "@core/rating";
 import { privateRatingChangesByMatch as staticChanges } from "@core/static-data";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
+import { workspacePlayer } from "@workspace/test/fixtures/workspacePlayer";
 import { recalculateWorkspaceRating } from "../ratingWorkspace";
 
 function recalculateWorkspaceData(source: WorkspaceData): WorkspaceData {
@@ -12,11 +13,9 @@ function recalculateWorkspaceData(source: WorkspaceData): WorkspaceData {
 }
 
 // 実際の選手情報を使用しない合成大会です。
-const players: PlayerRecord[] = ["0001", "0002", "0003"].map(id => ({
-  "management-id": id, "player-name": id, "is-anonymous": false,
-  "login-id": "", "firebase-uid": "", "is-active": true,
-  "is-rating-participant": true, "is-login-enabled": false,
-  "created-at": "2026-01-01T00:00:00Z", "updated-at": "2026-01-01T00:00:00Z",
+const players = ["0001", "0002", "0003"].map(id => workspacePlayer(id, id, {
+  "created-at": "2026-01-01T00:00:00Z",
+  "updated-at": "2026-01-01T00:00:00Z",
 }));
 
 function bundle(id: string, date: string, reverse = false): TournamentBundle {

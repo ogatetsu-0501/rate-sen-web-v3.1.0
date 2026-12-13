@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { PlayerRecord } from "@shared/types";
+import { workspacePlayer } from "@workspace/test/fixtures/workspacePlayer";
 import { dirtyPlayerIds, mergeCommittedAuthFields } from "../playerWorkspaceSync";
 
 function player(id: string, overrides: Partial<PlayerRecord> = {}): PlayerRecord {
-  return {
-    "management-id": id, "player-name": "選手" + id, "is-anonymous": false,
-    "login-id": "", "firebase-uid": "", "is-active": true, "is-rating-participant": true,
-    "is-login-enabled": true, "created-at": "", "updated-at": "",
-    ...overrides,
-  };
+  return workspacePlayer(id, "選手" + id, { "is-login-enabled": true, ...overrides });
 }
 
 describe("端末の選手下書きと確定情報の照合", () => {

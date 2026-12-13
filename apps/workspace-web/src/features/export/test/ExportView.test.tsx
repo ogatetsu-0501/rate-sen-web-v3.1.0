@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import type { PlayerRecord } from "@shared/types";
+import { workspacePlayer } from "@workspace/test/fixtures/workspacePlayer";
 import { WorkspaceScreens } from "@workspace/app/WorkspaceScreens";
 import { workspaceScreens } from "@workspace/features/workspace-navigation/navigation";
 import { buildParticipantRosterRows } from "../participantRoster";
@@ -12,31 +13,9 @@ vi.mock("../participantRoster", async (importOriginal) => {
   return { ...original, buildParticipantRosterRows: vi.fn(original.buildParticipantRosterRows) };
 });
 
-const PLAYERS: PlayerRecord[] = [
-  {
-    "management-id": "0001",
-    "player-name": "アルファ",
-    "is-anonymous": false,
-    "login-id": "alpha",
-    "firebase-uid": "",
-    "is-active": true,
-    "is-rating-participant": true,
-    "is-login-enabled": false,
-    "created-at": "",
-    "updated-at": "",
-  },
-  {
-    "management-id": "0002",
-    "player-name": "ベータ",
-    "is-anonymous": false,
-    "login-id": "beta",
-    "firebase-uid": "",
-    "is-active": true,
-    "is-rating-participant": true,
-    "is-login-enabled": false,
-    "created-at": "",
-    "updated-at": "",
-  },
+const PLAYERS = [
+  workspacePlayer("0001", "アルファ", { "login-id": "alpha" }),
+  workspacePlayer("0002", "ベータ", { "login-id": "beta" }),
 ];
 
 describe("ExportView", () => {

@@ -830,7 +830,8 @@ describe("管理画面の入口から下書きの読み込みを再試行する"
       fireEvent.click(screen.getByRole("button", { name: "再読み込み" }));
       expect(await screen.findByRole("navigation", { name: "操作メニュー" })).toBeInTheDocument();
       expect(screen.queryByText("合成下書きの読み込みエラー")).not.toBeInTheDocument();
-      const selected = await screen.findAllByRole("option", { name: new RegExp(tournamentName), selected: true });
+      // ワークスペースのナビは表示済みでも、大会・試合結果の画面は初回の遅延読み込みが残ります。
+      const selected = await screen.findAllByRole("option", { name: new RegExp(tournamentName), selected: true }, { timeout: 3000 });
       expect(selected.every(option => option.getAttribute("value") === tournamentId)).toBe(true);
       expect(screen.queryByText("この大会は閲覧専用です。結果の変更はできません。")).not.toBeInTheDocument();
       expect(service.restoreDraft).toHaveBeenCalledTimes(2);
