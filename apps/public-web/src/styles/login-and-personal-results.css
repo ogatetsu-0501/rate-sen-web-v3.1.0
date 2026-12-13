@@ -67,12 +67,6 @@
   border: 1px solid var(--orange);
 }
 
-.primary-button:hover:not(:disabled) {
-  background: var(--white);
-  border-color: var(--white);
-  transform: translateY(-2px);
-}
-
 .primary-button:disabled {
   color: #777771;
   background: #2b2b28;
@@ -86,11 +80,15 @@
   border: 1px solid var(--line-bright);
 }
 
+.primary-button:hover:not(:disabled),
 .secondary-button:hover {
-  color: var(--black);
   background: var(--white);
   border-color: var(--white);
   transform: translateY(-2px);
+}
+
+.secondary-button:hover {
+  color: var(--black);
 }
 
 .personal-heading {
