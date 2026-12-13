@@ -81,6 +81,7 @@ function TournamentMatchEntry({
   const jankenTriggerRef = useRef<HTMLButtonElement>(null);
   const jankenFinalizedRef = useRef(false);
   const movedJankenButtonRef = useRef<HTMLButtonElement | null>(null);
+  const matchSaveGeneration = useRef(0);
   const [advanceAfterMatchId, setAdvanceAfterMatchId] = useState("");
   const [shouldSelectFirstPending, setShouldSelectFirstPending] = useState(false);
 
@@ -170,6 +171,7 @@ function TournamentMatchEntry({
       return;
     }
     setError("");
+    const generation = ++matchSaveGeneration.current;
     const updatedMatch: MatchRecord = {
       ...currentMatch,
       "player-1-score": player1Score,
@@ -181,8 +183,10 @@ function TournamentMatchEntry({
     try {
       validateCompletedMatch(updatedMatch);
       await onSaveMatch(bundle.tournament["tournament-id"], updatedMatch);
+      if (matchSaveGeneration.current !== generation) return;
       setAdvanceAfterMatchId(updatedMatch["match-id"]);
     } catch (caughtError) {
+      if (matchSaveGeneration.current !== generation) return;
       setAdvanceAfterMatchId("");
       setError(caughtError instanceof Error ? caughtError.message : "結果を保存できませんでした。");
     }
@@ -392,6 +396,11 @@ function TournamentMatchEntry({
                 type="button"
                 key={match["match-id"]}
                 onClick={() => {
+                  // 保存を取り消すのではなく、手動で選んだ試合を古い応答より優先します。
+                  if (match["match-id"] !== currentMatchId) {
+                    matchSaveGeneration.current += 1;
+                    setError("");
+                  }
                   setAdvanceAfterMatchId("");
                   setShouldSelectFirstPending(false);
                   setCurrentMatchId(match["match-id"]);

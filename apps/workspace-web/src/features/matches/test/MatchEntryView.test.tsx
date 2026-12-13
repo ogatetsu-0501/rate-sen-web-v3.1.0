@@ -156,6 +156,42 @@ describe("MatchEntryView", () => {
     expect(onSaveMatch).not.toHaveBeenCalled();
   });
 
+  it.each(["success", "error"] as const)("別の試合を選ぶと、前の保存の%sが選択・入力・エラーを変えない", async (outcome) => {
+    const first: MatchRecord = { ...pendingMatch(), "round-name": "準々決勝", "group-name": "" };
+    const second: MatchRecord = { ...first, "match-id": "match-2", "round-name": "準決勝", "match-order": 2 };
+    const third: MatchRecord = { ...first, "match-id": "match-3", "round-name": "決勝", "match-order": 3 };
+    const tournament = tournamentRecord();
+    let resolveSave!: () => void;
+    let rejectSave!: (error: Error) => void;
+    const deferred = new Promise<void>((resolve, reject) => { resolveSave = resolve; rejectSave = reject; });
+    const onSaveMatch = vi.fn((_id: string, _match: MatchRecord) => deferred);
+    const view = (matches: MatchRecord[], isBusy: boolean) => (
+      <MatchEntryView players={players} tournaments={[{ tournament, matches }]} selectedTournamentId="tournament-1"
+        isBusy={isBusy} onSelectTournament={vi.fn()} onSaveMatch={onSaveMatch}
+        onFinalizePreliminary={vi.fn(async () => {})} onFinalizeTournament={vi.fn(async () => {})} />
+    );
+    const matches = [first, second, third];
+    const { rerender } = render(view(matches, false));
+    const score = (player: number, value: string) =>
+      within(screen.getByLabelText(`対戦者${player}のスコア`)).getByRole("button", { name: value });
+    fireEvent.click(score(1, "4"));
+    fireEvent.click(score(2, "1"));
+    fireEvent.click(screen.getByRole("button", { name: "結果を保存して次へ" }));
+    expect(onSaveMatch).toHaveBeenCalledTimes(1);
+    rerender(view(matches, true));
+    fireEvent.click(screen.getByRole("button", { name: /^3\s*決勝/ }));
+    fireEvent.click(score(1, "2"));
+    expect(screen.getByText("入力 3/3")).toBeInTheDocument();
+    await act(async () => {
+      if (outcome === "success") resolveSave();
+      else rejectSave(new Error("前の試合を保存できませんでした"));
+    });
+    rerender(view(outcome === "success" ? [onSaveMatch.mock.calls[0][1], second, third] : matches, false));
+    expect(screen.getByText("入力 3/3")).toBeInTheDocument();
+    expect(score(1, "2")).toHaveClass("score-button--selected");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("最後の試合の保存が反映されたら、先頭の未入力試合へ戻る", async () => {
     const first: MatchRecord = { ...pendingMatch(), "round-name": "準決勝", "group-name": "" };
     const last: MatchRecord = { ...first, "match-id": "match-2", "round-name": "決勝", "match-order": 2 };
