@@ -1,25 +1,42 @@
 import assert from "node:assert/strict";
-import { globSync, readFileSync } from "node:fs";
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import ts from "typescript";
 
 const cwd = fileURLToPath(new URL("../../", import.meta.url));
-const roots = {
-  apps: "tsx?",
-  packages: "tsx?",
-  "cloudflare-data": "mjs",
-  scripts: "mjs",
-  tests: "tsx?",
+const runnerPatterns = {
+  unit: "**/test/**/*.test.{ts,tsx}",
+  worker: "cloudflare-data/**/test/**/*.test.mjs",
+  scripts: "scripts/test/**/*.test.mjs",
+  rules: "tests/firestore-rules.test.ts",
 };
+const ignored = ["**/node_modules", "**/dist", "**/coverage", "**/.wrangler", "**/.git"];
 
-function layoutProblem(path, root, extension) {
-  if (!new RegExp(`\\.test\\.${extension}$`).test(path)) {
-    return "テストランナーに対応する .test 拡張子を使う";
-  }
-  if (root !== "tests" && !path.split("/").slice(1, -1).includes("test")) {
-    return "機能か領域の test/ に置く";
+const expectedRunner = new Map([
+  ["apps", "unit"], ["packages", "unit"], ["cloudflare-data", "worker"],
+  ["scripts", "scripts"], ["tests", "rules"],
+]);
+
+function testFiles(pattern, directory = cwd) {
+  return globSync(pattern, { cwd: directory, exclude: ignored })
+    .map(path => path.replaceAll("\\", "/"));
+}
+
+function registeredFiles(directory) {
+  return Object.fromEntries(
+    Object.entries(runnerPatterns).map(([runner, pattern]) => [runner, new Set(testFiles(pattern, directory))]),
+  );
+}
+
+function layoutProblem(path, registered) {
+  const root = path.split("/")[0];
+  const expected = expectedRunner.get(root);
+  const runners = Object.keys(registered).filter(runner => registered[runner].has(path));
+  if (!expected || runners.length !== 1 || runners[0] !== expected) {
+    return `期待するテストランナー: ${expected ?? "なし"}、検出: ${runners.join(", ") || "なし"}`;
   }
   return undefined;
 }
@@ -67,29 +84,75 @@ function literalTitleProblems(path, text) {
   return problems;
 }
 
-test("各テストをランナーが拾える拡張子・配置にし、識別できるケース名を付ける", () => {
-  const problems = [];
-  for (const [root, extension] of Object.entries(roots)) {
-    const matches = globSync(`${root}/**/*.{test,spec}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}`, {
-      cwd,
-      exclude: ["**/node_modules", "**/dist", "**/coverage", "**/.wrangler"],
-    });
-    assert.ok(matches.length > 0, `テスト探索範囲を確認: ${root}`);
-    for (const raw of matches) {
-      const path = raw.replaceAll("\\", "/");
-      const problem = layoutProblem(path, root, extension);
-      if (problem) problems.push(`${path}: ${problem}`);
-      else problems.push(...literalTitleProblems(path, readFileSync(join(cwd, path), "utf8")));
+test("配置検査と実行コマンドで同じ検索パターンを使う", () => {
+  function vitestIncludes(config) {
+    const source = ts.createSourceFile(config, readFileSync(join(cwd, config), "utf8"), ts.ScriptTarget.Latest, true);
+    const includes = [];
+    function visit(node) {
+      // このリポジトリの両設定では、テストの include はリテラル配列。
+      if (ts.isPropertyAssignment(node) && node.name.getText(source) === "test"
+          && ts.isObjectLiteralExpression(node.initializer)) {
+        for (const field of node.initializer.properties) {
+          if (ts.isPropertyAssignment(field) && field.name.getText(source) === "include"
+              && ts.isArrayLiteralExpression(field.initializer)) {
+            includes.push(...field.initializer.elements.map(element => {
+              assert.ok(ts.isStringLiteralLike(element), `${config}: include の書き方を変更した場合は配置検査も更新`);
+              return element.text;
+            }));
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
     }
+    visit(source);
+    return includes;
   }
+  const { scripts } = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+  assert.deepEqual(vitestIncludes("vitest.config.ts"), [runnerPatterns.unit]);
+  assert.deepEqual(vitestIncludes("vitest.rules.config.ts"), [runnerPatterns.rules]);
+  assert.equal(scripts["test:cloudflare"], `node --test "${runnerPatterns.worker}"`);
+  assert.equal(scripts["test:scripts"], `node --test "${runnerPatterns.scripts}"`);
+});
+
+test("全テストを担当ランナーがひとつだけ検出し、識別できるケース名を付ける", () => {
+  const registered = registeredFiles(cwd);
+  for (const [runner, files] of Object.entries(registered)) {
+    assert.ok(files.size > 0, `テスト探索範囲を確認: ${runner}`);
+  }
+  const candidates = testFiles("**/*.{test,spec}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}");
+  const problems = candidates.flatMap(path => {
+    const problem = layoutProblem(path, registered);
+    return problem ? [`${path}: ${problem}`] : literalTitleProblems(path, readFileSync(join(cwd, path), "utf8"));
+  });
   assert.deepEqual(problems.sort(), []);
 });
 
-test("名前・配置違反を検出し、直下のRulesテストは許可する", () => {
-  assert.ok(layoutProblem("apps/public-web/src/test/view.spec.tsx", "apps", "tsx?"));
-  assert.ok(layoutProblem("cloudflare-data/storage/worker.test.mjs", "cloudflare-data", "mjs"));
-  assert.ok(layoutProblem("scripts/test/tool.test.ts", "scripts", "mjs"));
-  assert.equal(layoutProblem("tests/firestore-rules.test.ts", "tests", "tsx?"), undefined);
+test("ランナーが拾わない名前や配置と対象外の領域を検出する", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "beyrate-test-layout-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const cases = [
+    ["apps/public-web/src/test/view.test.tsx", true],
+    ["apps/public-web/src/test/view.spec.tsx", false],
+    ["packages/shared/src/no-folder.test.ts", false],
+    ["cloudflare-data/storage/test/worker.test.mjs", true],
+    ["cloudflare-data/storage/worker.test.mjs", false],
+    ["scripts/test/nested/tool.test.mjs", true],
+    ["scripts/subfolder/test/tool.test.mjs", false],
+    ["scripts/test/tool.test.ts", false],
+    ["tests/firestore-rules.test.ts", true],
+    ["tests/another-rules.test.ts", false],
+    ["misc/test/new.test.ts", false],
+  ];
+  for (const [path] of cases) {
+    const filename = join(folder, path);
+    mkdirSync(dirname(filename), { recursive: true });
+    writeFileSync(filename, "");
+  }
+  const registered = registeredFiles(folder);
+  for (const [path, expected] of cases) {
+    assert.equal(!layoutProblem(path, registered), expected, path);
+  }
+  assert.equal(testFiles("**/*.{test,spec}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}", folder).length, cases.length);
 });
 
 test("空・仮のケース名と同じブロックの重複だけを検出する", () => {
