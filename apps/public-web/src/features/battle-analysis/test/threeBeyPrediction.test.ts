@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
-import type { PointOutcomeProbabilities, MatchupPointDistribution } from "../types";
+import { describe, expect, it, vi } from "vitest";
+import { STATISTICS_PART_TYPE_IDS } from "@shared/constants";
+import type { PartsData } from "@shared/types";
+import { getMatchingServerEvents } from "../battleAnalysis";
+import type { PointOutcomeProbabilities, MatchupPointDistribution, BattleAnalysisBatch, BattleEvent } from "../types";
 import {
   analyzeThreeBeyOrders,
+  buildThreeBeyMatchups,
   generateSevenMatchOrders,
   generateThreeBeyOrders,
   predictSevenMatchWinRate,
@@ -120,4 +124,54 @@ describe("3ベイ4pt先取の出し順・勝率予測", () => {
     const lowest = results["own-rankings"].at(-1);
     expect(highest?.["average-win-rate"]).toBeGreaterThan(lowest?.["average-win-rate"] ?? 100);
   });
+});
+
+
+it("9カードの投稿を一巡して集計し、同一構成と逆順を含む結果が個別照合と一致する", () => {
+  const ids = STATISTICS_PART_TYPE_IDS;
+  const parts: PartsData = {
+    version: 1, "updated-at": "", categories: [],
+    parts: ([
+      ["ratchet", ids.ratchet], ["bit", ids.bit],
+      ...Array.from({ length: 298 }, (_, i) => [`blade-${i}`, ids.blade]),
+    ]).map(([id, type]) => ({ "part-id": id, "part-name-id": id, "type-id": type, name: id, enabled: true })),
+  };
+  const bey = (n: number) => ({ parts: [`blade-${n}`, "ratchet", "bit"] });
+  const beys = [bey(0), bey(1), bey(2), bey(3), bey(999)];
+  const own = beys.slice(0, 3);
+  const opponent = [beys[1], beys[0], beys[4]];
+  const finishes = ["spin", "over", "burst", "extreme", "invalid"] as const;
+  const batches: BattleAnalysisBatch[] = Array.from({ length: 96 }, (_, i) => ({
+    version: 1, "created-at": "", "owner-id": "synthetic",
+    "left-bey": beys[i % 4], "right-bey": beys[Math.floor(i / 4) % 4],
+    events: Array.from({ length: 50 }, (_, j) => ({
+      side: (i + j * 3) % 7 < 2 ? "left" : "right",
+      finish: finishes[(i + j) % finishes.length],
+    } as BattleEvent)),
+  }));
+  const expected = own.flatMap((left, i) => opponent.map((right, j) => {
+    const events = getMatchingServerEvents(batches, left, right, parts, "blade-ratchet-bit");
+    const counts = [0, 0, 0, 0, 0, 0];
+    for (const event of events) {
+      const outcome = event.finish === "spin" ? 0 : event.finish === "extreme" ? 2 : 1;
+      counts[outcome + (event.side === "left" ? 0 : 3)]++;
+    }
+    return {
+      "own-index": i, "opponent-index": j, "sample-count": events.length,
+      probabilities: events.length ? counts.map(count => count / events.length) : null,
+    };
+  }));
+  const readParts = vi.spyOn(parts.parts, "map");
+  const readBatches = vi.spyOn(batches, Symbol.iterator);
+  try {
+    const actual = buildThreeBeyMatchups(own, opponent, batches, parts);
+    expect(actual).toEqual(expected);
+    expect(actual.filter(row => row.probabilities === null)).toHaveLength(3);
+    expect(actual.find(row => row["own-index"] === 0 && row["opponent-index"] === 1)?.["sample-count"]).toBe(240);
+    expect(readParts).toHaveBeenCalledTimes(1);
+    expect(readBatches).toHaveBeenCalledTimes(1);
+  } finally {
+    readParts.mockRestore();
+    readBatches.mockRestore();
+  }
 });

@@ -1,4 +1,5 @@
 import type { BeyDefinition, PartsData } from "@shared/types";
+import { createBeyFeatureReader } from "@public/lib/beyFeatures";
 import type {
   BattleAnalysisBatch,
   MatchupPointDistribution,
@@ -7,7 +8,7 @@ import type {
   ThreeBeyOrderRow,
   ThreeBeyOwnRanking,
 } from "./types";
-import { getMatchingServerEvents } from "./battleAnalysis";
+import { FINISH_POINTS, isValidBattleEvent } from "./battleAnalysis";
 
 /** 1〜4pt先取に対応します。1ptずつ進んだ場合の最大試合数は2N-1です。 */
 const MIN_THREE_BEY_TARGET_POINTS = 1;
@@ -65,36 +66,61 @@ export function buildThreeBeyMatchups(
   batches: readonly BattleAnalysisBatch[],
   parts: PartsData,
 ): MatchupPointDistribution[] {
-  const matchups: MatchupPointDistribution[] = [];
-  for (let ownIndex = 0; ownIndex < ownBeys.length; ownIndex += 1) {
-    for (let opponentIndex = 0; opponentIndex < opponentBeys.length; opponentIndex += 1) {
-      const events = getMatchingServerEvents(
-        batches,
-        ownBeys[ownIndex],
-        opponentBeys[opponentIndex],
-        parts,
-        "blade-ratchet-bit",
-      );
-      const counts: PointOutcomeProbabilities = [0, 0, 0, 0, 0, 0];
-      for (const event of events) {
-        let points = 2;
-        if (event.finish === "spin") points = 1;
-        else if (event.finish === "extreme") points = 3;
-        const offset = event.side === "left" ? 0 : 3;
-        counts[offset + points - 1] += 1;
+  if (!ownBeys.length || !opponentBeys.length) return [];
+  const readFeature = createBeyFeatureReader(parts);
+  const keyOf = (bey: BeyDefinition) => readFeature(bey, "blade-ratchet-bit")?.key;
+  const ownKeys = ownBeys.map(keyOf);
+  const opponentKeys = opponentBeys.map(keyOf);
+  type MatchupCounts = { count: number; outcomes: PointOutcomeProbabilities };
+  const byPair = new Map<string, Map<string, MatchupCounts>>();
+  for (const ownKey of ownKeys) {
+    if (!ownKey || byPair.has(ownKey)) continue;
+    const byOpponent = new Map<string, MatchupCounts>();
+    for (const opponentKey of opponentKeys) {
+      if (opponentKey && !byOpponent.has(opponentKey)) {
+        byOpponent.set(opponentKey, { count: 0, outcomes: [0, 0, 0, 0, 0, 0] });
       }
-      const probabilities: PointOutcomeProbabilities | null = events.length
-        ? counts.map((count) => count / events.length) as PointOutcomeProbabilities
-        : null;
-      matchups.push({
-        "own-index": ownIndex,
-        "opponent-index": opponentIndex,
-        "sample-count": events.length,
-        probabilities,
-      });
+    }
+    if (byOpponent.size) byPair.set(ownKey, byOpponent);
+  }
+
+  for (const batch of byPair.size ? batches : []) {
+    const left = keyOf(batch["left-bey"]);
+    const right = keyOf(batch["right-bey"]);
+    if (!left || !right) continue;
+    const direct = byPair.get(left)?.get(right);
+    // 同じ構成同士は投稿どおりの左右で扱い、反転して二重に足さない。
+    const reversed = left === right ? undefined : byPair.get(right)?.get(left);
+    if (!direct && !reversed) continue;
+    for (const event of batch.events) {
+      if (!isValidBattleEvent(event)) continue;
+      const pointIndex = FINISH_POINTS[event.finish] - 1;
+      const fromLeft = event.side === "left";
+      if (direct) {
+        direct.count += 1;
+        direct.outcomes[pointIndex + (fromLeft ? 0 : 3)] += 1;
+      }
+      if (reversed) {
+        reversed.count += 1;
+        reversed.outcomes[pointIndex + (fromLeft ? 3 : 0)] += 1;
+      }
     }
   }
-  return matchups;
+
+  return ownKeys.flatMap((ownKey, ownIndex) => {
+    const byOpponent = ownKey ? byPair.get(ownKey) : undefined;
+    return opponentKeys.map((opponentKey, opponentIndex) => {
+      const tally = opponentKey ? byOpponent?.get(opponentKey) : undefined;
+      return {
+        "own-index": ownIndex,
+        "opponent-index": opponentIndex,
+        "sample-count": tally?.count ?? 0,
+        probabilities: tally?.count
+          ? tally.outcomes.map(count => count / tally.count) as PointOutcomeProbabilities
+          : null,
+      };
+    });
+  });
 }
 
 /**
