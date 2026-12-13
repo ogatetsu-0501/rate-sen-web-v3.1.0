@@ -11,6 +11,7 @@ import type {
   WorkspaceAccess,
 } from "@shared/types";
 import { buildPublicRatingStateData } from "@core/static-data";
+import { saveWorkspacePartsDraft } from "@workspace/features/parts/saveWorkspacePartsDraft";
 import { createWorkspaceNoticeActions } from "@workspace/features/notices/createWorkspaceNoticeActions";
 import { applyWorkspaceNoticeDraft } from "@workspace/features/notices/noticeDraftChanges";
 import type { TournamentManagersUpdateInput, TournamentUpdateInput } from "@workspace/features/tournaments/types";
@@ -569,26 +570,12 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     }, "大会を確定し、レートを更新しました。スコアと採用ベイは公開時に月単位で暗号化されます。");
   }
 
-  async function handleSavePartsDraft(nextPartsData: PartsData, shouldPublish = false) {
-    assertCanManageGlobal();
-    if (!isStaticWorkspace) {
-      const saved = savePartsDraft(nextPartsData);
-      setPartsData(saved);
-      setPartsDirty(true);
-      setStatus("パーツ変更を端末内へ保存しました。公開サイトへの反映は「公開」から実行してください。");
-      return;
-    }
-    const isCurrentSave = refreshGate.capture();
-    let savedToken = "";
-    await runBusy(async () => {
-      const updated = { ...nextPartsData, "updated-at": currentTimestamp() };
-      savedToken = await persistMasterDraft("master", { kind: "parts", parts: updated }, isCurrentSave);
-      // 遅い下書きの保存完了は、別の読み込みや終了後の端末に適用しません。
-      if (!isCurrentSave()) return;
-      setPartsData(savePartsDraft(updated, updated["updated-at"]));
-      setPartsDirty(true);
-    }, "パーツ情報をFirestoreへ一時保存しました。公開は行っていません。", isCurrentSave);
-    if (isCurrentSave() && shouldPublish && !!savedToken) await handlePublishMasterDraft(savedToken);
+  function handleSavePartsDraft(nextPartsData: PartsData, shouldPublish = false) {
+    return saveWorkspacePartsDraft({
+      nextPartsData, shouldPublish, isStaticWorkspace, assertCanManageGlobal,
+      captureCurrent: refreshGate.capture, runBusy, persistMasterDraft,
+      publishMasterDraft: handlePublishMasterDraft, setPartsData, setPartsDirty, setStatus,
+    });
   }
 
   const { handleSaveNotice, handleDeleteNotice } = createWorkspaceNoticeActions({
