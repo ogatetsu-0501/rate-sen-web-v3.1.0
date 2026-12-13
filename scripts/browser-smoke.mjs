@@ -99,8 +99,10 @@ async function startSite(app, { rankingDetailOutage = false } = {}) {
       }).end(isModule ? storageModule : '<!doctype html><title>Local draft storage fixture</title>');
       return;
     }
-    if (app === "public" && Object.hasOwn(documents, path)) {
+    if (app === "public" && path.startsWith("/data/") && path.endsWith(".json")) {
       jsonRequests.set(path, (jsonRequests.get(path) ?? 0) + 1);
+    }
+    if (app === "public" && Object.hasOwn(documents, path)) {
       if (rankingDetailOutage && path === rankingDetailPath && jsonRequests.get(path) === 1) {
         response.writeHead(503).end();
         return;
@@ -834,6 +836,52 @@ async function verifyHomeNewsHistory({ evaluate, send }, jsonRequests) {
   await waitForPage(news, "Browser Forward must restore the news list.");
 }
 
+const deferredPublicRoutes = [
+  ["league-guide", "league-guide-title", null],
+  ["terms", "legal-page-title", "利用規約"],
+  ["privacy", "legal-page-title", "プライバシーポリシー"],
+  ["about", "legal-page-title", "このサイトについて"],
+  ["contact", "legal-page-title", "お問い合わせ"],
+];
+
+async function verifyDeferredPublicData({ evaluate }, jsonRequests, { route, headingId, headingText }) {
+  const before = new Map(jsonRequests);
+  const readyForPaint = () => evaluate(
+    "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
+    true,
+  );
+  const isStaticPage = () => evaluate(`(() => {
+    const heading = document.getElementById(${JSON.stringify(headingId)});
+    const title = ${JSON.stringify(headingText)};
+    return location.hash === ${JSON.stringify("#" + route)} && !!heading &&
+      (title === null || heading.textContent.trim() === title);
+  })()`);
+  const hasRanking = () => evaluate(`location.hash === "#ranking" &&
+    document.querySelector(".ranking-table tbody")?.textContent.includes(${JSON.stringify(syntheticPlayer)})`);
+  const timeOrigin = await evaluate("performance.timeOrigin");
+
+  await readyForPaint();
+  assert.ok(await isStaticPage(), `Expected the static page #${route}.`);
+  assert.deepEqual(before, new Map(), `#${route} must not start a public JSON request before render.`);
+  assert.deepEqual(jsonRequests, before, `#${route} must not load public JSON after render.`);
+
+  await evaluate('location.hash = "#ranking"');
+  assert.ok(await until(hasRanking, 6000), `The ranking must load after #${route}.`);
+  const expected = new Map(Object.keys(fixtures).map(path => [path, 1]));
+  assert.deepEqual(jsonRequests, expected, `Moving from #${route} to the ranking must request each public JSON once.`);
+
+  await evaluate("history.back()");
+  assert.ok(await until(isStaticPage, 5000), `Back must restore #${route}.`);
+  await readyForPaint();
+  assert.deepEqual(jsonRequests, expected, `Back to #${route} must not request public JSON.`);
+
+  await evaluate("history.forward()");
+  assert.ok(await until(hasRanking, 5000), `Forward must restore the ranking after #${route}.`);
+  await readyForPaint();
+  assert.equal(await evaluate("performance.timeOrigin"), timeOrigin, "History must not reload the document.");
+  assert.deepEqual(jsonRequests, expected, `Forward after #${route} must reuse the loaded public JSON.`);
+}
+
 async function verifyTeamBuilderKeyboard({ evaluate, send }) {
   await verifyMobileViewport({ evaluate });
   async function activateTeamButton(label) {
@@ -921,6 +969,15 @@ try {
       await verifyHomeNewsHistory(browser, publicSite.jsonRequests);
     },
   });
+  for (const [route, headingId, headingText] of deferredPublicRoutes) {
+    const staticSite = await startSite("public");
+    sites.push(staticSite.server);
+    await readBrowserDom(staticSite.origin + "/#" + route, `id="${headingId}"`, {
+      viewport: mobileViewport,
+      verify: (browser) => verifyDeferredPublicData(browser, staticSite.jsonRequests, { route, headingId, headingText }),
+    });
+  }
+  console.log("Static public pages: 0 initial JSON requests across five routes; first ranking 6, Back/Forward 0 additional each.");
   const ranking = await readBrowserDom(publicSite.origin + "/#ranking", syntheticPlayer, { verify: verifyMenuKeyboard });
   assert.ok(ranking.includes('id="ranking-title"'), "The production build must render the ranking route.");
   assert.ok(ranking.includes(syntheticPlayer), "The ranking must render a player from the local fixture.");
@@ -1001,4 +1058,3 @@ try {
 } finally {
   await Promise.all(sites.map(server => new Promise(resolveClose => server.close(resolveClose))));
 }
-
