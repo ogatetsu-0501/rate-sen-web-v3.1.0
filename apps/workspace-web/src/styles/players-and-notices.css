@@ -74,9 +74,6 @@
 /* --------------------------------------------------------------------------
    v5.0.0: お知らせ管理
    -------------------------------------------------------------------------- */
-.workspace-nav--eight {
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-}
 
 .editor-card textarea {
   width: 100%;
@@ -114,11 +111,5 @@
 .notice-editor-actions .primary-action,
 .notice-editor-actions .danger-button {
   min-width: 160px;
-}
-
-@media (max-width: 1120px) {
-  .workspace-nav--eight {
-    grid-template-columns: repeat(4, 1fr);
-  }
 }
 

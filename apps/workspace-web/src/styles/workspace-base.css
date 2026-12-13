@@ -307,9 +307,6 @@ label:is(.check-field, .participant-option, .tournament-setting-option) { displa
 .janken-row button { min-height: 38px; border: 1px solid #404958; border-radius: 8px; background: #10141a; color: #fff; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
 
-.export-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.action-message { color: #a9efbf; }
-.print-note { margin: 0; color: #9da8b7; font-size: 0.86rem; }
 .league-sheets { display: grid; gap: 18px; }
 .league-sheet {
   overflow: auto;
@@ -375,21 +372,10 @@ label:is(.check-field, .participant-option, .tournament-setting-option) { displa
   font-size: 0.66rem;
   font-weight: 900;
 }
-.league-sheet__mark-space { display: block; height: 100%; }
-.league-sheet__score-space {
-  position: absolute;
-  right: 0;
-  bottom: 4px;
-  left: 0;
-  color: #cbd3df;
-  font-size: 0.68rem;
-  white-space: nowrap;
-}
 .league-sheet__match-cell--disabled {
   background: #242a33;
   color: #727e8e;
 }
-.league-sheet__disabled-mark { font-size: 1rem; }
 .league-sheet__summary-cell { background: #10141a; }
 .league-sheet__schedule {
   width: max-content;

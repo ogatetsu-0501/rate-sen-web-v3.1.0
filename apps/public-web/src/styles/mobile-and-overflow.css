@@ -86,9 +86,7 @@ table td {
 .home-section__heading h2,
 .data-panel h2,
 .data-panel h3,
-.personal-subsection h2,
-.stat-card dt,
-.stat-card small {
+.personal-subsection h2 {
   word-break: keep-all;
   overflow-wrap: normal;
 }

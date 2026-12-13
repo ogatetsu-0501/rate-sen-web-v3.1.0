@@ -23,8 +23,7 @@
 .tournament-bracket-sheet__header h3,
 .tournament-bracket-sheet__header strong,
 .tournament-bracket-round h4,
-.tournament-bracket-third-place h4,
-.tournament-bracket-sixteen h4 {
+.tournament-bracket-third-place h4 {
   margin: 0;
 }
 
@@ -62,8 +61,7 @@
 }
 
 .tournament-bracket-round h4,
-.tournament-bracket-third-place h4,
-.tournament-bracket-sixteen h4 {
+.tournament-bracket-third-place h4 {
   margin-bottom: 7px;
   color: #596273;
   font-size: 0.75rem;
@@ -71,8 +69,7 @@
   text-align: center;
 }
 
-.tournament-bracket-round__matches,
-.tournament-bracket-sixteen__matches {
+.tournament-bracket-round__matches {
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -195,41 +192,6 @@
 .tournament-bracket-third-place {
   width: min(360px, 44%);
   margin: 18px auto 0;
-}
-
-.tournament-bracket-sixteen {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(190px, 0.42fr) minmax(0, 1fr);
-  gap: 28px;
-  min-height: 640px;
-}
-
-.tournament-bracket-sixteen__side {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 28px;
-  min-width: 0;
-}
-
-.tournament-bracket-sixteen__column {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  min-width: 0;
-}
-
-.tournament-bracket-sixteen__matches {
-  height: 100%;
-  gap: 8px;
-}
-
-.tournament-bracket-sixteen__center {
-  align-self: stretch;
-  display: grid;
-  grid-template-rows: auto auto auto 1fr;
-  align-content: center;
-  gap: 14px;
-  min-width: 0;
-  padding-top: 18%;
 }
 
 .tournament-bracket-winner {

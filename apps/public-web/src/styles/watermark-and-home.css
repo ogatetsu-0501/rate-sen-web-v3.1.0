@@ -84,10 +84,8 @@
     0 0;
 }
 
-.stat-card,
 .login-panel,
 .personal-results-panel,
-.personal-tournament-card,
 .rating-change-details summary {
   background-image:
     var(--lightning-watermark-image),
@@ -111,10 +109,8 @@
     0 0;
 }
 
-.stat-card:hover,
 .login-panel:hover,
 .personal-results-panel:hover,
-.personal-tournament-card:hover,
 .rating-change-details summary:hover {
   background-position:
     calc(100% + 22px) center,
@@ -144,10 +140,8 @@
       0 0;
   }
 
-  .stat-card,
   .login-panel,
   .personal-results-panel,
-  .personal-tournament-card,
   .rating-change-details summary {
     background-size:
       60px 118px,
@@ -259,58 +253,6 @@
   letter-spacing: 0.18em;
 }
 
-.home-news-placeholder {
-  position: relative;
-  min-height: 154px;
-  display: grid;
-  align-items: center;
-  padding: 28px 34px;
-  background:
-    var(--lightning-watermark-image) calc(100% + 20px) center / 90px 176px no-repeat,
-    linear-gradient(90deg, rgb(255 157 0 / 0.055), transparent 52%),
-    var(--panel);
-  border: 1px solid rgb(255 255 255 / 0.08);
-  clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 24px) calc(100% - 16px), calc(100% - 38px) 100%, 0 100%, 0 18px);
-}
-
-.home-news-placeholder p {
-  margin: 0;
-  color: var(--muted);
-}
-
-.home-social-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.home-social-slot {
-  position: relative;
-  min-height: 128px;
-  display: grid;
-  align-content: space-between;
-  padding: 22px 24px;
-  overflow: hidden;
-  color: var(--white);
-  background:
-    var(--lightning-watermark-image) calc(100% + 14px) center / 64px 128px no-repeat,
-    linear-gradient(90deg, rgb(255 157 0 / 0.06), transparent 52%),
-    #0b0b0b;
-  border: 1px solid rgb(255 255 255 / 0.08);
-  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 22px) calc(100% - 14px), calc(100% - 34px) 100%, 0 100%, 0 16px);
-}
-
-.home-social-slot span {
-  color: var(--orange);
-  font-family: "Arial Black", sans-serif;
-  font-size: 0.72rem;
-}
-
-.home-social-slot strong {
-  font-size: clamp(1rem, 2vw, 1.35rem);
-  letter-spacing: 0.08em;
-}
-
 .home-copyright {
   display: flex;
   align-items: center;
@@ -384,14 +326,8 @@
     width: 90%;
   }
 
-  .home-social-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .home-social-slot {
-    min-height: 104px;
-  }
-
+  
+  
   .home-copyright {
     align-items: flex-start;
     flex-direction: column;

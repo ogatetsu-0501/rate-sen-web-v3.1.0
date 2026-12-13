@@ -1,9 +1,6 @@
 /* --------------------------------------------------------------------------
    v3.0.1: パーツ・採用ベイ・大会修正・公開
    -------------------------------------------------------------------------- */
-.workspace-nav--seven {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-}
 
 .secondary-link {
   position: absolute;
@@ -231,10 +228,7 @@ label.inline-check { display: inline-flex; }
 }
 
 @media (max-width: 980px) {
-  .workspace-nav--seven {
-    grid-template-columns: repeat(4, 1fr);
-  }
-  .bey-card-grid {
+    .bey-card-grid {
     grid-template-columns: 1fr;
   }
   .form-grid--four {

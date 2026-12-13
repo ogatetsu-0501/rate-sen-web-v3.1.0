@@ -302,14 +302,8 @@
     height: 48px;
   }
 
-  .personal-stat-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .stat-card {
-    min-height: 102px;
-  }
-
+  
+  
   .personal-tournament-header {
     grid-template-columns: 1fr;
     align-items: start;

@@ -38,7 +38,6 @@
   filter: drop-shadow(0 0 24px rgb(255 157 0 / 0.12));
 }
 
-
 .navigation-overlay__brand::before {
   inset: 12% 8% 4% 0;
   width: auto;
@@ -224,8 +223,6 @@
   gap: 4px;
 }
 
-
-
 @media (max-width: 960px) {
   .navigation-overlay__brand {
     position: absolute;
@@ -274,7 +271,6 @@
   }
 }
 
-
 /* --------------------------------------------------------------------------
    v3.6.4 lightning accents
    右側に稲妻アクセントを追加し、ロゴとの統一感を強めます。
@@ -320,10 +316,8 @@
 .podium-card,
 .podium-card--1,
 .tournament-card,
-.stat-card,
 .login-panel,
 .personal-results-panel,
-.personal-tournament-card,
 .rating-change-details summary {
   background-repeat: no-repeat;
   background-position: calc(100% + 4px) center;
@@ -363,10 +357,8 @@
     0 0;
 }
 
-.stat-card,
 .login-panel,
-.personal-results-panel,
-.personal-tournament-card {
+.personal-results-panel {
   background-image: var(--lightning-accent-image);
   background-size: 20px 64px;
   background-position: calc(100% + 2px) 50%;
@@ -381,8 +373,7 @@
 /* カード上で少しだけ前へ出るように見せ、右端の存在感を上げます。 */
 .podium-card:hover,
 .podium-card--1:hover,
-.tournament-card:hover,
-.stat-card:hover {
+.tournament-card:hover {
   background-position:
     calc(100% + 7px) 50%,
     0 0,
@@ -412,14 +403,11 @@
       0 0;
   }
 
-  .stat-card,
   .login-panel,
   .personal-results-panel,
-  .personal-tournament-card,
   .rating-change-details summary {
     background-size: 16px 50px;
     background-position: calc(100% + 1px) 50%;
   }
 }
-
 
