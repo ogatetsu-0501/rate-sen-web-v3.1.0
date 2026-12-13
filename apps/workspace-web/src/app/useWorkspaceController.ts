@@ -54,7 +54,7 @@ import { restoreSelectedTournamentDraft } from "@workspace/features/tournament-d
 import { publishWorkspaceMaster } from "@workspace/features/publish/publishWorkspaceMaster";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
 import { deleteMatchingWorkspaceDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
-import { draftTargetKey, draftPlayerRecord, masterDraftCollectionFor, playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
+import { draftTargetKey, masterDraftCollectionFor } from "@workspace/features/workspace-drafts/draftModel";
 import type { ActiveWorkspaceDraft, MasterDraftCollection, MasterDraftValue, PublishedDraftBase, DraftCollection } from "@workspace/features/workspace-drafts/types";
 import type {
   WorkspaceData,
@@ -66,7 +66,7 @@ import {
   EMPTY_DATA,
   replaceTournamentBundle,
 } from "./workspaceModel";
-import { applyPlayerDraftEdit, assertCanApplyPlayerChanges, prepareOwnedPlayerDraft, preparePlayerDraftDeletion } from "@workspace/features/players/playerDraftChanges";
+import { createWorkspacePlayerActions } from "@workspace/features/players/createWorkspacePlayerActions";
 import { dirtyPlayerIds } from "@workspace/features/players/playerWorkspaceSync";
 
 /** 管理画面の編集・一時保存・公開を接続モードに応じて制御します。 */
@@ -253,99 +253,12 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     }, "Firestoreの一時保存を復元しました。");
   }
 
-  async function handleSavePlayerDraft(
-    player: PlayerRecord,
-    credential: PendingLoginCredential | null,
-    shouldPublish = false,
-  ): Promise<void> {
-    const { existing, ownedPlayer } = prepareOwnedPlayerDraft(access, data.players, player);
-    const isCurrentSave = refreshGate.capture();
-    let savedToken = "";
-    await runBusy(async () => {
-      const players = applyPlayerDraftEdit(data.players, ownedPlayer, !!existing);
-
-      // 先にWorkerで計算し、成功した下書きだけを端末へ反映します。
-      const updatedData = await recalculateWorkspaceInWorker({ ...data, players });
-      // 再読込後や画面終了後に、旧版を基準とした選手下書きを送信しません。
-      if (!isCurrentSave()) return;
-      if (isStaticWorkspace) {
-        const committed = committedPlayers.find(item => item["management-id"] === player["management-id"]);
-        savedToken = await persistMasterDraft(player["management-id"], {
-          kind: "player", "base-player-key": playerDraftBaseKey(committed), player: draftPlayerRecord(ownedPlayer),
-        }, isCurrentSave);
-      }
-      if (!isCurrentSave()) return;
-      setData(updatedData);
-      setPendingCredentials((current) => {
-        const withoutPlayer = current.filter((item) => item["player-id"] !== player["management-id"]);
-        return credential ? [...withoutPlayer, credential] : withoutPlayer;
-      });
-    }, isStaticWorkspace ? "選手情報をFirestoreへ一時保存しました。確定マスターは未更新です。" : "選手変更を端末内へ保存しました。Firestoreにはまだ反映していません。", isCurrentSave);
-    if (isCurrentSave() && shouldPublish && !!savedToken) await handlePublishMasterDraft(savedToken);
-  }
-
-  async function handleDeletePlayerDraft(playerId: string): Promise<void> {
-    const deletion = preparePlayerDraftDeletion({
-      access, playerId, players: data.players, committedPlayers, protectedPlayerIds,
-    });
-    if (!deletion) return;
-    if ("error" in deletion) {
-      setError(deletion.error);
-      return;
-    }
-    const isCurrentDelete = refreshGate.capture();
-    await runBusy(async () => {
-      const updatedData = await recalculateWorkspaceInWorker({
-        ...data,
-        players: data.players.filter((player) => player["management-id"] !== playerId),
-      });
-      if (!isCurrentDelete()) return;
-      if (isStaticWorkspace) {
-        const committed = committedPlayers.find(item => item["management-id"] === playerId);
-        await persistMasterDraft(playerId, {
-          kind: "player", "base-player-key": playerDraftBaseKey(committed), player: null,
-        }, isCurrentDelete);
-      }
-      if (!isCurrentDelete()) return;
-      setData(updatedData);
-      setPendingCredentials((current) => {
-        return current.filter((credential) => credential["player-id"] !== playerId);
-      });
-    }, isStaticWorkspace ? "選手の削除予定をFirestoreへ一時保存しました。" : deletion.message, isCurrentDelete);
-  }
-
-  async function handleApplyPlayers(): Promise<void> {
-    if (isStaticWorkspace) {
-      setError("Cloudflare版の個別確定処理は準備中です。");
-      return;
-    }
-    if (!unsyncedPlayerIds.length) {
-      setStatus("Firestoreへ反映する選手変更はありません。");
-      return;
-    }
-    assertCanApplyPlayerChanges(access, data.players, committedPlayers, unsyncedPlayerIds);
-    await runBusy(async () => {
-      const updatedPlayers = await applyPlayersToFirebase(
-        data.players,
-        committedPlayers,
-        unsyncedPlayerIds,
-        pendingCredentials,
-        protectedPlayerIds,
-      );
-
-      // Firebaseの更新結果からレートを計算し終えてから下書きへ反映します。
-      const updatedData = await recalculateWorkspaceInWorker({
-        ...data,
-        players: updatedPlayers,
-      });
-      setCommittedPlayers(updatedPlayers);
-      setPendingCredentials((current) => {
-        const syncedIds = new Set(unsyncedPlayerIds);
-        return current.filter((credential) => !syncedIds.has(credential["player-id"]));
-      });
-      setData(updatedData);
-    }, `${unsyncedPlayerIds.length}件の選手変更をFirestoreへ反映しました。`);
-  }
+  const { handleSavePlayerDraft, handleDeletePlayerDraft, handleApplyPlayers } = createWorkspacePlayerActions({
+    access, data, committedPlayers, protectedPlayerIds, unsyncedPlayerIds, pendingCredentials, isStaticWorkspace,
+    captureCurrent: refreshGate.capture, recalculateWorkspaceInWorker, runBusy, persistMasterDraft,
+    applyPlayersToFirebase: (...args) => applyPlayersToFirebase(...args),
+    handlePublishMasterDraft, setData, setPendingCredentials, setCommittedPlayers, setError, setStatus,
+  });
 
   /** 画面の非表示に依存せず、全更新経路で権限を強制します。 */
   function assertCanEditTournament(tournament: TournamentRecord): void {
