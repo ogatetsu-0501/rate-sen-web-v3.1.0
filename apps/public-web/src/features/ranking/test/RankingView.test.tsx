@@ -74,6 +74,10 @@ it("メニュー開閉で順位を作り直さず、レートや公開名を更�
   const namesAfterUpdate = new Map([["fixture-0", "更新後の公開名"]]);
   const rankingAfterUpdate = [{ ...ranking[0], rating: 2026 }, ...ranking.slice(1)];
   rerender(<Screen currentRanking={rankingAfterUpdate} currentNames={namesAfterUpdate} />);
-  const firstRow = screen.getByRole("row", { name: /更新後の公開名/ });
-  expect(within(firstRow).getByText("2026")).toBeInTheDocument();
+  const table = screen.getByRole<HTMLTableElement>("table");
+  const { rows } = table.tBodies[0];
+  expect(rows).toHaveLength(100);
+  expect(rows[0].cells[0]).toHaveTextContent(/^1$/);
+  expect(rows[0].cells[1]).toHaveTextContent("更新後の公開名");
+  expect(rows[0].cells[2]).toHaveTextContent(/^2026$/);
 });
