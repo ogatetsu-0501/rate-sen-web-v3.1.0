@@ -206,8 +206,10 @@ label:is(.check-field, .participant-option, .tournament-setting-option) { displa
 .tournament-record .record-button { padding-right: 58px; }
 .danger-link { position: absolute; right: 10px; top: 12px; border: 0; background: transparent; color: #ff8f8f; cursor: pointer; }
 
-.participant-fieldset { border: 1px solid #303744; border-radius: 12px; padding: 12px; }
-.participant-fieldset legend { padding: 0 6px; color: #cbd3df; }
+.participant-fieldset,
+.placement-fieldset { border: 1px solid #303744; border-radius: 12px; padding: 12px; }
+.participant-fieldset legend,
+.placement-fieldset legend { padding: 0 6px; color: #cbd3df; }
 .participant-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 330px; overflow: auto; }
 .participant-option { align-items: center; gap: 8px; padding: 9px; border-radius: 8px; background: #10141a; }
 .participant-option input { width: 18px; height: 18px; }

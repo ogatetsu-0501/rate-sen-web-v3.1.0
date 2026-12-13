@@ -33,17 +33,6 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.placement-fieldset {
-  border: 1px solid #303744;
-  border-radius: 12px;
-  padding: 12px;
-}
-
-.placement-fieldset legend {
-  padding: 0 6px;
-  color: #cbd3df;
-}
-
 .field-note {
   margin: 0;
   color: #8994a4;
