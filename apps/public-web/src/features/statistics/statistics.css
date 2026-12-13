@@ -1,4 +1,5 @@
 .statistics-page {
+  --statistics-secondary-font-size: 0.7rem;
   display: grid;
   gap: 28px;
   color-scheme: dark;
@@ -630,7 +631,7 @@
 .statistics-part-block__heading span,
 .statistics-part-block__note {
   color: var(--gray);
-  font-size: 0.7rem;
+  font-size: var(--statistics-secondary-font-size);
 }
 
 .statistics-part-block__note {
@@ -702,7 +703,7 @@
 .statistics-rating-range-custom label > span,
 .statistics-rating-range-control > span {
   color: var(--gray);
-  font-size: 0.7rem;
+  font-size: var(--statistics-secondary-font-size);
   font-weight: 800;
   letter-spacing: 0.06em;
 }
@@ -733,7 +734,7 @@
 
 .statistics-rating-range-heading > span {
   color: var(--gray);
-  font-size: 0.7rem;
+  font-size: var(--statistics-secondary-font-size);
   font-weight: 800;
   letter-spacing: 0.06em;
 }

@@ -3,8 +3,8 @@
    ロゴの黒・白・オレンジと、鋭角な外周ラインを共通のデザイン言語にします。
    -------------------------------------------------------------------------- */
 :root {
-  color: #f7f7f3;
-  background: #050505;
+  color: var(--white);
+  background: var(--black);
   font-family:
     "Noto Sans JP", "Yu Gothic UI", "Hiragino Kaku Gothic ProN", Meiryo,
     sans-serif;

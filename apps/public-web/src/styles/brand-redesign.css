@@ -40,8 +40,9 @@ body::after {
 }
 
 .site-header {
+  --site-header-gutter: clamp(14px, 4vw, 54px);
   height: 92px;
-  padding: 0 clamp(14px, 4vw, 54px);
+  padding: 0 var(--site-header-gutter);
   background: linear-gradient(180deg, rgb(5 5 5 / 0.98), rgb(5 5 5 / 0.86) 72%, transparent);
 }
 
@@ -59,7 +60,7 @@ body::after {
 
 .site-header::after {
   width: min(420px, 34vw);
-  right: clamp(14px, 4vw, 54px);
+  right: var(--site-header-gutter);
   bottom: 6px;
   background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.2) 50%, var(--orange));
 }
