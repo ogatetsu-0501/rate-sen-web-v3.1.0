@@ -60,6 +60,7 @@ import {
 import { generateWorkspaceStatisticsDraft } from "@workspace/features/statistics/generateWorkspaceStatisticsDraft";
 import {
   loadStatisticsDraft,
+  saveStatisticsDraft,
   statisticsSourceKey,
 } from "@workspace/features/statistics/statisticsStore";
 import { loadWorkspaceDraft } from "@workspace/lib/workspaceStore";
@@ -726,15 +727,19 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       setError("パーツマスターを読み込めていません。");
       return;
     }
+    const isCurrentCalculation = refreshGate.capture();
     setIsBusy(true);
     setError("");
     setStatus("");
     try {
-      // 統計算出中も画面操作を止めず、終了した結果だけを下書きへ保存します。
       const draft = await generateWorkspaceStatisticsDraft(data.tournaments, partsData, settings);
+      // 再読込やログアウト後は、古い計算で端末の下書きを上書きしません。
+      if (!isCurrentCalculation()) return;
+      saveStatisticsDraft(draft);
       setStatisticsDraft(draft);
       setStatus("公開用の統計データを生成しました。「公開」からHostingへ反映できます。");
     } catch (caughtError) {
+      if (!isCurrentCalculation()) return;
       setError(caughtError instanceof Error ? caughtError.message : "統計データを生成できませんでした。");
     } finally {
       setIsBusy(false);

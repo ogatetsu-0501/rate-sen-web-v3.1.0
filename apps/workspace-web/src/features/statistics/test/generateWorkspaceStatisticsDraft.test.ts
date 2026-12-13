@@ -24,7 +24,7 @@ describe("管理画面の公開統計下書き", () => {
   });
   afterEach(() => localStorage.clear());
 
-  it("計算が終わるまで既存下書きを保持し、成功後に計算元と結果を一緒に保存する", async () => {
+  it("計算元と結果を一緒に返し、端末への書込みは行わない", async () => {
     let complete!: (value: PublicStatisticsData) => void;
     vi.mocked(generateStatisticsInWorker).mockReturnValue(new Promise(resolve => { complete = resolve; }));
     const pending = generateWorkspaceStatisticsDraft([], parts, settings);
@@ -34,7 +34,7 @@ describe("管理画面の公開統計下書き", () => {
     complete(statistics);
     const result = await pending;
     expect(result).toEqual({ "source-key": "fixture-parts", data: statistics });
-    expect(loadStatisticsDraft()).toEqual(result);
+    expect(loadStatisticsDraft()).toEqual(previousDraft);
   });
 
   it("計算エラー時に以前の統計下書きを上書きしない", async () => {
@@ -58,15 +58,15 @@ describe("管理画面の公開統計下書き", () => {
     };
   }
 
-  it("保存した統計の計算元は大会の表示順や未確定大会だけが変わっても一致する", async () => {
+  it("算出した統計の計算元は大会の表示順や未確定大会だけが変わっても一致する", async () => {
     const first = fixtureBundle("demo-first");
     const second = fixtureBundle("demo-second");
     const unfinished = fixtureBundle("demo-unfinished", { "finalized-at": "" });
     vi.mocked(generateStatisticsInWorker).mockResolvedValueOnce(statistics);
 
-    await generateWorkspaceStatisticsDraft([first, second], parts, settings);
+    const result = await generateWorkspaceStatisticsDraft([first, second], parts, settings);
 
-    const storedKey = loadStatisticsDraft()?.["source-key"];
+    const storedKey = result["source-key"];
     expect(storedKey).toBe(statisticsSourceKey([second, unfinished, first], parts));
     expect(storedKey).toContain("demo-first");
     expect(storedKey).toContain("demo-second");
@@ -84,7 +84,7 @@ describe("管理画面の公開統計下書き", () => {
     const result = await generateWorkspaceStatisticsDraft([fixtureBundle("demo")], parts, settings);
 
     expect(statisticsSourceKey(changed, changedParts)).not.toBe(result["source-key"]);
-    expect(loadStatisticsDraft()).toEqual(result);
+    expect(loadStatisticsDraft()).toEqual(previousDraft);
   });
 
   it("壊れた端末内の統計下書きは読み込まず、保存値は消さない", () => {

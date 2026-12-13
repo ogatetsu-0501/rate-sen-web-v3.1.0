@@ -17,6 +17,22 @@ describe("管理画面で重なった再読込の結果", () => {
     expect(old()).toBe(false);
   });
 
+  it("現在の読込を妨げずに処理を追い、新しい読込と画面の終了で無効にする", () => {
+    const gate = createWorkspaceRefreshGate();
+    const reading = gate.begin();
+    const calculation = gate.capture();
+    expect(reading()).toBe(true);
+    expect(calculation()).toBe(true);
+
+    const reloading = gate.begin();
+    expect(calculation()).toBe(false);
+    const otherCalculation = gate.capture();
+    expect(reloading()).toBe(true);
+    expect(otherCalculation()).toBe(true);
+    gate.invalidate();
+    expect(otherCalculation()).toBe(false);
+  });
+
   it("画面を閉じた後の結果を無効にし、後で開始する読込は使える", () => {
     const gate = createWorkspaceRefreshGate();
     const current = gate.begin();
