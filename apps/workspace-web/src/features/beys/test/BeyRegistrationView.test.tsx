@@ -5,6 +5,8 @@ import type { PartsData, TournamentRecord } from "@shared/types";
 import { tournamentSelectionOptions } from "../../tournaments/tournamentSelectionOptions";
 import { tournamentPlayer } from "../../tournaments/test/fixtures/tournamentPlayer";
 import { BeyRegistrationView } from "../BeyRegistrationView";
+import { prepareBeyTournamentSubmission } from "../beyTournamentSubmission";
+import { createBeyAssemblyChecker } from "@core/beyAssembly";
 
 const players = [
   tournamentPlayer("player-a", "アルファ"),
@@ -299,4 +301,26 @@ it("未選択なら候補の順番と選択先を保ち、未選択の大会情�
   expect(options()).toEqual(["2026-08-08｜別大会", "2026-09-13｜テスト大会"]);
   expect(screen.getByLabelText("大会")).toHaveValue("tournament-2");
   expect(onSaveTournament).not.toHaveBeenCalled();
+});
+
+it("保存データは対象の3ベイだけを整列し、他選手の原本と入力を変更しない", () => {
+  const tournament = tournamentRecord();
+  const original = structuredClone(tournament);
+  const oldOther = tournament["bey-entries"]["player-b"];
+  const originalParts = tournament["bey-entries"]["player-a"];
+  const beys = originalParts.map(bey => ({ parts: [...bey.parts].reverse() }));
+  const entered = structuredClone(beys);
+  const isComplete = createBeyAssemblyChecker(partsData.parts).isComplete;
+
+  const saved = prepareBeyTournamentSubmission(tournament, "player-a", beys, partsData, isComplete);
+  expect(saved["bey-entries"]["player-a"]).toEqual(originalParts);
+  expect(saved["bey-entries"]["player-a"]).not.toBe(originalParts);
+  expect(saved["bey-entries"]["player-b"]).toBe(oldOther);
+  expect(tournament).toEqual(original);
+  expect(beys).toEqual(entered);
+
+  beys[1] = { parts: ["Bl-b"] };
+  expect(() => prepareBeyTournamentSubmission(tournament, "player-a", beys, partsData, isComplete))
+    .toThrow("ベイ2はブレード・ラチェット・ビットの構成を完成させてください。");
+  expect(tournament).toEqual(original);
 });

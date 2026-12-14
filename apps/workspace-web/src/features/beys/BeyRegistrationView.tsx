@@ -3,8 +3,9 @@ import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TOURNAMENT_BEY_COUNT } from "@shared/constants";
 import { beyEntryGroups } from "./beyEntryOrder";
+import { prepareBeyTournamentSubmission } from "./beyTournamentSubmission";
 import type { BeyDefinition, PartsData, PlayerRecord, TournamentRecord } from "@shared/types";
-import { canDuplicatePartAcrossBeys, sortPartIds, validateBeyDefinitions } from "@core/parts";
+import { canDuplicatePartAcrossBeys, sortPartIds } from "@core/parts";
 import { createBeyAssemblyChecker } from "@core/beyAssembly";
 import type { TournamentSelectionOption } from "@workspace/features/tournaments/tournamentSelectionOptions";
 
@@ -182,20 +183,8 @@ export function BeyRegistrationView({
     }
     setError("");
     try {
-      validateBeyDefinitions(beys, partsData.parts, TOURNAMENT_BEY_COUNT);
-      // 旧大会データは読み取り可能のまま、新規保存時にのみ完全な構成を要求します。
-      for (const [index, bey] of beys.entries()) {
-        if (!assembly.isComplete(bey)) {
-          throw new Error(`ベイ${index + 1}はブレード・ラチェット・ビットの構成を完成させてください。`);
-        }
-      }
-      await onSaveTournament({
-        ...tournament,
-        "bey-entries": {
-          ...tournament["bey-entries"],
-          [selectedPlayerId]: beys.map((bey) => ({ parts: sortPartIds(partsData, bey.parts) })),
-        },
-      });
+      const updatedTournament = prepareBeyTournamentSubmission(tournament, selectedPlayerId, beys, partsData, assembly.isComplete);
+      await onSaveTournament(updatedTournament);
       // 保存後は表示中の帳票順に従い、次リーグにも連続して進みます。
       const currentIndex = orderedPlayerIds.indexOf(selectedPlayerId);
       const nextPlayerId = orderedPlayerIds.at(currentIndex + 1);
