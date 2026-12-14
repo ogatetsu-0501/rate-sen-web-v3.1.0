@@ -27,6 +27,7 @@
     "lint:code": "eslint apps packages cloudflare-data scripts tests *.ts *.mjs",
     "format:check": "prettier --check apps packages cloudflare-data scripts tests docs *.json *.ts *.mjs .github/workflows",
     "audit:unused": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
+    "audit:public-startup": "node scripts/audit-public-startup.mjs",
     "audit:exports": "knip --include files,exports,types --include-entry-exports",
     "audit:dependencies": "depcruise --config .dependency-cruiser.cjs --output-type err-long apps packages cloudflare-data scripts",
     "audit:layout": "depcruise --config .dependency-cruiser.cjs --output-type json apps packages cloudflare-data scripts tests | node scripts/audit-source-layout.mjs",

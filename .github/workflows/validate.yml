@@ -97,6 +97,10 @@ jobs:
           PLAYER_AUTH_WRITER_PASSWORD: "beyrate-fixture-no-browser-writer-password"
           FIREBASE_SERVICE_ACCOUNT_JSON: "beyrate-fixture-no-browser-service-account"
         run: npm run build
+      - name: Audit static public entry JavaScript
+        env:
+          VITE_FIREBASE_MEASUREMENT_ID: "G-SYNTHETIC"
+        run: npm run audit:public-startup
       - name: Verify tracked source ZIP
         run: |
           check_dir="$(mktemp -d)"
