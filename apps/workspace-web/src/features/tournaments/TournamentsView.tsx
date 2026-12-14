@@ -96,7 +96,8 @@ export function TournamentsView({
     printBlankLeagueSheets,
     resetCreateDraft,
   } = createDraft;
-  const managers = useTournamentManagers(isSuperAdmin, onUpdateManagers, setError);
+  const controlledEditId = mode === "edit" ? selectedTournamentId : undefined;
+  const managers = useTournamentManagers(isSuperAdmin, onUpdateManagers, setError, `${mode}:${controlledEditId ?? ""}`);
   const editDraft = useTournamentEditDraft({
     tournaments, mode, selectedTournamentId, canEditTournament, onOpen, setError,
     resetManagers: managers.resetManagers,
@@ -134,7 +135,6 @@ export function TournamentsView({
   } = editDraft;
 
   const editSubmissionGeneration = useRef(0);
-  const controlledEditId = mode === "edit" ? selectedTournamentId : undefined;
   useLayoutEffect(() => () => {
     // 編集中の大会が変わった場合、古い応答を新しいフォームのエラーにしない。
     editSubmissionGeneration.current += 1;

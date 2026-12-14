@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { TournamentRecord } from "@shared/types";
 import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
 import { useTournamentManagers } from "../useTournamentManagers";
 
@@ -80,4 +81,56 @@ describe("大会管理者の割り当て", () => {
     expect(save).not.toHaveBeenCalled();
     expect(setError).toHaveBeenCalledWith("主担当・共同管理者は有効な管理者アカウントから選択してください。");
   });
+});
+
+it("別の大会へ切り替えたら古い保存失敗は表示せず、現在の空の失敗は案内する", async () => {
+  let rejectOld!: (error: Error) => void;
+  const old = new Promise<void>((_, reject) => { rejectOld = reject; });
+  const save = vi.fn(async () => {}).mockReturnValueOnce(old).mockRejectedValueOnce(new Error(" "));
+  const setError = vi.fn();
+  list.mockReset().mockResolvedValue([...admins]);
+  const { result } = renderHook(() => useTournamentManagers(true, save, setError));
+  await waitFor(() => expect(result.current.adminUsers).toHaveLength(3));
+  const fixture = (id: string) => ({
+    "tournament-id": id, "owner-uid": "owner", "manager-uids": ["helper"],
+  }) as TournamentRecord;
+  act(() => { result.current.resetManagers(fixture("old")); });
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.saveManagers("old"); });
+  expect(save).toHaveBeenCalledOnce();
+
+  act(() => { result.current.resetManagers(fixture("now")); });
+  setError.mockClear();
+  await act(async () => { rejectOld(new Error("以前の大会の失敗")); await pending; });
+  expect(setError).not.toHaveBeenCalled();
+  await act(async () => { await result.current.saveManagers("now"); });
+  expect(setError).toHaveBeenLastCalledWith("大会の管理者を変更できませんでした。");
+  expect(save).toHaveBeenLastCalledWith({ "tournament-id": "now", "owner-uid": "owner", "manager-uids": ["helper"] });
+});
+
+it("管理者一覧の失敗理由が空でも読み込みエラーを表示する", async () => {
+  list.mockReset().mockRejectedValue(new Error(""));
+  const { result } = renderHook(() => useTournamentManagers(true, vi.fn(), vi.fn()));
+  await waitFor(() => expect(result.current.adminUsersError).toBe("管理者アカウントを読み込めませんでした。"));
+});
+
+it("管理者欄から別画面へ移った後には、元の大会の失敗を表示しない", async () => {
+  let respond!: (error: Error) => void;
+  const wait = new Promise<void>((_, reject) => { respond = reject; });
+  const save = vi.fn(() => wait);
+  const setError = vi.fn();
+  list.mockReset().mockResolvedValue([...admins]);
+  const { result, rerender } = renderHook(
+    ({ scope }) => useTournamentManagers(true, save, setError, scope),
+    { initialProps: { scope: "edit:fixture" } },
+  );
+  await waitFor(() => expect(result.current.adminUsers).toHaveLength(3));
+  act(() => result.current.changeOwner("owner"));
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.saveManagers("fixture"); });
+  rerender({ scope: "create:" });
+  setError.mockClear();
+  await act(async () => { respond(new Error("元の画面の合成エラー")); await pending; });
+  expect(setError).not.toHaveBeenCalled();
+  expect(list).toHaveBeenCalledOnce();
 });

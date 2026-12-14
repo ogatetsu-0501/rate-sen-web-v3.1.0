@@ -1,20 +1,28 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { TournamentRecord } from "@shared/types";
 import type { AdminUserSummary } from "@workspace/features/admin-users/types";
 import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
+import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import type { TournamentManagersUpdateInput } from "./types";
 
 export function useTournamentManagers(
   isSuperAdmin: boolean,
   onUpdateManagers: ((input: TournamentManagersUpdateInput) => Promise<void>) | undefined,
   setError: (message: string) => void,
+  viewScope?: string,
 ) {
   const [adminUsers, setAdminUsers] = useState<AdminUserSummary[]>([]);
   const [adminUsersError, setAdminUsersError] = useState("");
   const [editOwnerUid, setEditOwnerUid] = useState("");
   const [editManagerUids, setEditManagerUids] = useState<string[]>([]);
 
+  const selectedManagerTournament = useRef<string | null>(null);
+  const saveGeneration = useRef(0);
   const canReadManagers = isSuperAdmin && !!onUpdateManagers;
+  useLayoutEffect(() => () => {
+    saveGeneration.current += 1;
+  }, [canReadManagers, viewScope]);
+
   /** 一覧の読取は表示可否の変更で行い、保存関数の作り直しでは繰り返しません。 */
   useEffect(() => {
     if (!canReadManagers) {
@@ -28,9 +36,7 @@ export function useTournamentManagers(
       }
     }).catch((caughtError: unknown) => {
       if (!cancelled) {
-        setAdminUsersError(caughtError instanceof Error
-          ? caughtError.message
-          : "管理者アカウントを読み込めませんでした。");
+        setAdminUsersError(formErrorMessage(caughtError, "管理者アカウントを読み込めませんでした。"));
       }
     });
     return () => {
@@ -39,6 +45,11 @@ export function useTournamentManagers(
   }, [canReadManagers]);
 
   const resetManagers = useCallback((tournament: TournamentRecord) => {
+    const id = tournament["tournament-id"];
+    if (selectedManagerTournament.current !== id) {
+      selectedManagerTournament.current = id;
+      saveGeneration.current += 1;
+    }
     setEditOwnerUid(tournament["owner-uid"] || tournament["created-by-uid"] || "");
     setEditManagerUids(tournament["manager-uids"] ?? []);
   }, []);
@@ -59,6 +70,7 @@ export function useTournamentManagers(
     if (tournamentId === undefined || !isSuperAdmin || !onUpdateManagers) {
       return;
     }
+    const generation = ++saveGeneration.current;
     setError("");
     const activeUids = new Set(adminUsers.filter((user) => user.enabled).map((user) => user.uid));
     const isValidOwner = activeUids.has(editOwnerUid);
@@ -74,9 +86,9 @@ export function useTournamentManagers(
         "manager-uids": editManagerUids.filter((uid) => uid !== editOwnerUid),
       });
     } catch (caughtError) {
-      setError(caughtError instanceof Error
-        ? caughtError.message
-        : "大会の管理者を変更できませんでした。");
+      // 保存側の成否は変えず、今開いている大会の画面にだけ失敗を出す。
+      if (saveGeneration.current !== generation) return;
+      setError(formErrorMessage(caughtError, "大会の管理者を変更できませんでした。"));
     }
   }
 
