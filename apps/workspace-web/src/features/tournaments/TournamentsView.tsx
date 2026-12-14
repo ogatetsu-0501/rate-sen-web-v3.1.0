@@ -244,19 +244,19 @@ export function TournamentsView({
     }
     setError("");
     const generation = ++editSubmissionGeneration.current;
-    const prepared = prepareTournamentUpdate({
-      currentTournament: editBundle.tournament, editTournamentId, editName, editHeldOn, editParticipantIds,
-      editTournamentFormat, editTournamentSeedPlayerIds, editLeagueCount, editMatchCount,
-      editMatchCountsByLeagueSize, editGroupAssignments, editFinalsMode, editFinalsCounts,
-      editFinalsThirdPlaceMatch, editCollectBeyData, editGrantsNextPlacementRatingProtection,
-      editPlacements, ratingStates,
-      previousTournaments: tournaments.map((bundle) => bundle.tournament),
-    });
-    if ("error" in prepared) {
-      setError(prepared.error);
-      return;
-    }
     try {
+      const prepared = prepareTournamentUpdate({
+        currentTournament: editBundle.tournament, editTournamentId, editName, editHeldOn, editParticipantIds,
+        editTournamentFormat, editTournamentSeedPlayerIds, editLeagueCount, editMatchCount,
+        editMatchCountsByLeagueSize, editGroupAssignments, editFinalsMode, editFinalsCounts,
+        editFinalsThirdPlaceMatch, editCollectBeyData, editGrantsNextPlacementRatingProtection,
+        editPlacements, ratingStates,
+        previousTournaments: tournaments.map((bundle) => bundle.tournament),
+      });
+      if ("error" in prepared) {
+        setError(prepared.error);
+        return;
+      }
       const submission = buildTournamentUpdateSubmission(editBundle.tournament, prepared);
       if (submission.structureChanged) {
         const shouldReset = window.confirm(
@@ -276,16 +276,16 @@ export function TournamentsView({
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    const timestamp = currentTimestamp();
-    const tournament = buildTournamentCreationRecord({
-      name, heldOn, participantIds, groupAssignments, tournamentFormat,
-      leagueCount, matchCount, matchCountsByLeagueSize, finalsMode, finalsCounts, finalsThirdPlaceMatch,
-      collectBeyData, grantsNextPlacementRatingProtection, ratingStates,
-      previousTournaments: tournaments.map((bundle) => bundle.tournament),
-      timestamp,
-    });
-
     try {
+      const timestamp = currentTimestamp();
+      const tournament = buildTournamentCreationRecord({
+        name, heldOn, participantIds, groupAssignments, tournamentFormat,
+        leagueCount, matchCount, matchCountsByLeagueSize, finalsMode, finalsCounts, finalsThirdPlaceMatch,
+        collectBeyData, grantsNextPlacementRatingProtection, ratingStates,
+        previousTournaments: tournaments.map((bundle) => bundle.tournament),
+        timestamp,
+      });
+
       validateTournament(tournament);
       const matches = createPreliminaryMatches(tournament, timestamp);
       await onCreate({ tournament, matches });
