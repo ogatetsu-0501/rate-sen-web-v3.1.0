@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TeamBuilder } from "../TeamBuilder";
 
 beforeEach(() => window.localStorage.clear());
@@ -104,4 +104,59 @@ it("12チームを選べるのは12人以上を選んだ場合だけ", () => {
   }
   expect(result.getByRole("heading", { name: "チームL" })).toBeInTheDocument();
   expect(screen.getByRole("status")).toHaveTextContent("第1回を記録しました。");
+});
+
+const copyPlayers = [
+  { "player-id": "01", "public-name": "テスト選手A", "is-active": true },
+  { "player-id": "02", "public-name": "テスト選手B", "is-active": true },
+];
+
+function stubClipboard(writeText: (value: string) => Promise<void>) {
+  const old = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  return () => {
+    if (old) Object.defineProperty(navigator, "clipboard", old);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  };
+}
+
+it.each(["success", "failure"] as const)(
+  "コピーの %s が遅れても、取り消し済みの組み分けを通知しない",
+  async (outcome) => {
+    let complete!: () => void;
+    const pending = new Promise<void>((resolve, reject) => {
+      complete = outcome === "success" ? resolve : () => reject(new Error("低速の合成コピー失敗"));
+    });
+    const write = vi.fn(() => pending);
+    const restore = stubClipboard(write);
+    try {
+      render(<TeamBuilder players={copyPlayers} />);
+      fireEvent.click(screen.getByRole("button", { name: "表示中を全選択" }));
+      fireEvent.click(screen.getByRole("button", { name: "ランダムにチーム分け" }));
+      fireEvent.click(screen.getByRole("button", { name: "結果をコピー" }));
+      expect(write).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("第1回"));
+      fireEvent.click(screen.getByRole("button", { name: "直前の結果を取り消す" }));
+      await act(async () => complete());
+      expect(screen.getByRole("status")).toHaveTextContent("直前のチーム分けを取り消しました。");
+      expect(screen.queryByRole("region", { name: "最新の組み分け結果" })).not.toBeInTheDocument();
+    } finally {
+      restore();
+    }
+  },
+);
+
+it("現在のコピー結果はこれまでどおり成功と失敗を伝える", async () => {
+  const restore = stubClipboard(vi.fn(async () => {}).mockRejectedValueOnce(new Error("合成エラー")));
+  try {
+    render(<TeamBuilder players={copyPlayers} />);
+    fireEvent.click(screen.getByRole("button", { name: "表示中を全選択" }));
+    fireEvent.click(screen.getByRole("button", { name: "ランダムにチーム分け" }));
+    const copy = screen.getByRole("button", { name: "結果をコピー" });
+    await act(async () => fireEvent.click(copy));
+    expect(screen.getByRole("status")).toHaveTextContent("コピーできませんでした。");
+    await act(async () => fireEvent.click(copy));
+    expect(screen.getByRole("status")).toHaveTextContent("チーム分け結果をコピーしました。");
+  } finally {
+    restore();
+  }
 });

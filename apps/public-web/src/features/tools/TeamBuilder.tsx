@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PublicPlayerEntry } from "@shared/types";
 import { canUseTeamCount, makeTeamGrouping, MAX_TEAM_COUNT, MIN_TEAM_COUNT } from "./teamGrouping";
 import type { TeamParticipant, TeamRound } from "./types";
@@ -73,6 +73,11 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
 
   const dayRounds = useMemo(() => rounds.filter((round) => round.date === date), [date, rounds]);
   const latest = dayRounds.at(-1) ?? null;
+  const copyGeneration = useRef(0);
+  useLayoutEffect(() => () => {
+    // 取り消しや日付切替後に、以前の組み分けの通知を出さない。
+    copyGeneration.current += 1;
+  }, [latest]);
   const canGroup = canUseTeamCount(teamCount, selected.length);
   const teamCountError = canGroup ? "" : "チーム数以上の参加者を選択してください。";
 
@@ -135,6 +140,7 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
 
   async function copyResult() {
     if (!latest) return;
+    const generation = ++copyGeneration.current;
     const text = [
       `BeyRate ランダムチーム分け / ${latest.date} / 第${dayRounds.length}回`,
       ...latest.teams.flatMap((team, index) => [
@@ -145,9 +151,13 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
     ].join("\n");
     try {
       await navigator.clipboard.writeText(text);
-      setMessage("チーム分け結果をコピーしました。");
+      if (copyGeneration.current === generation) {
+        setMessage("チーム分け結果をコピーしました。");
+      }
     } catch {
-      setMessage("コピーできませんでした。HTTPSまたはlocalhostでお試しください。");
+      if (copyGeneration.current === generation) {
+        setMessage("コピーできませんでした。HTTPSまたはlocalhostでお試しください。");
+      }
     }
   }
 
