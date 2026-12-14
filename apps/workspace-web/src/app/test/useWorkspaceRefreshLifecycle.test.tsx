@@ -1,13 +1,8 @@
+import { deferred } from "@shared/test/fixtures/deferred";
 import { act, renderHook } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { useWorkspaceRefreshLifecycle } from "../useWorkspaceRefreshLifecycle";
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<T>((ok, no) => { resolve = ok; reject = no; });
-  return { promise, resolve, reject };
-}
 
 it("先に始まった再読込の結果は最新の空データと通知を上書きしない", async () => {
   const older = deferred<{ revision: number }>();

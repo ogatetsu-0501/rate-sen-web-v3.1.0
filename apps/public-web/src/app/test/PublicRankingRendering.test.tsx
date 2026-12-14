@@ -1,8 +1,9 @@
+import { deferred } from "@shared/test/fixtures/deferred";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as rankings from "@public/lib/competitionRanking";
 import App from "../../App";
-import { makePublicDocumentFixtures } from "../../lib/test/fixtures/publicDocuments";
+import { makePublicDocumentFixtures, publicDocumentResponse } from "../../lib/test/fixtures/publicDocuments";
 
 vi.mock("@public/lib/firebase/auth", () => ({
   observePublicUser: () => () => {},
@@ -14,11 +15,6 @@ beforeEach(() => {
   fixtures = makePublicDocumentFixtures();
 });
 
-const whenResponse = () => {
-  let finish!: (value: Response) => void;
-  const pending = new Promise<Response>(resolve => { finish = resolve; });
-  return { finish, pending };
-};
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -35,11 +31,11 @@ it("公開ランキングはメニュー開閉と更新待ちで順位を再計�
   ratingDocument.players = Object.fromEntries(Array.from({ length: 200 }, (_, index) => [
     `fixture-${index}`, { rating: 2000 - index, deviation: 200, volatility: 0.06 },
   ]));
-  const ratingRefresh = whenResponse();
+  const ratingRefresh = deferred<Response>();
   let isRefreshingRatings = false;
   const fetcher = vi.fn(async (path: string) => {
-    if (isRefreshingRatings && path === "/data/rating-state.json") return ratingRefresh.pending;
-    return fixtures[path] ? Response.json(fixtures[path]) : new Response(null, { status: 404 });
+    if (isRefreshingRatings && path === "/data/rating-state.json") return ratingRefresh.promise;
+    return publicDocumentResponse(fixtures, path);
   });
   vi.stubGlobal("fetch", fetcher);
   render(<App />);
@@ -75,7 +71,7 @@ it("公開ランキングはメニュー開閉と更新待ちで順位を再計�
 
     const promoted = "fixture-199";
     await act(async () => {
-      ratingRefresh.finish(Response.json({
+      ratingRefresh.resolve(Response.json({
         ...ratingDocument,
         players: { ...ratingDocument.players, [promoted]: { ...ratingDocument.players[promoted], rating: 2200 } },
       }));
@@ -85,6 +81,6 @@ it("公開ランキングはメニュー開閉と更新待ちで順位を再計�
     expect(within(firstRow).getByRole("rowheader")).toHaveTextContent(promoted);
     expect(within(firstRow).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["1", "2200", "—"]);
   } finally {
-    await act(async () => { ratingRefresh.finish(new Response(null, { status: 503 })); });
+    await act(async () => { ratingRefresh.resolve(new Response(null, { status: 503 })); });
   }
 });

@@ -1,3 +1,4 @@
+import { deferred } from "@shared/test/fixtures/deferred";
 import { workspaceEmptyParts } from "@workspace/test/fixtures/workspaceParts";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -84,12 +85,6 @@ function snapshot(revision: number) {
   return { loadedData: data(revision), committed: [], currentPublishedRatingState: null, resolvedLoadState: "ready", allowInitialParts: false };
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: Error) => void;
-  const promise = new Promise<T>((ok, fail) => { resolve = ok; reject = fail; });
-  return { promise, resolve, reject };
-}
 
 beforeEach(() => {
   vi.resetAllMocks();

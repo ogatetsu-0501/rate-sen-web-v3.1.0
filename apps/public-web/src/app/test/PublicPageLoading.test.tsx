@@ -1,9 +1,10 @@
+import { deferred } from "@shared/test/fixtures/deferred";
 import { StrictMode } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as notices from "@shared/notices";
 import App from "../../App";
-import { makePublicDocumentFixtures } from "../../lib/test/fixtures/publicDocuments";
+import { makePublicDocumentFixtures, publicDocumentResponse } from "../../lib/test/fixtures/publicDocuments";
 
 vi.mock("@public/lib/firebase/auth", () => ({
   observePublicUser: () => () => {},
@@ -15,11 +16,6 @@ beforeEach(() => {
   fixtures = makePublicDocumentFixtures();
 });
 
-const whenResponse = () => {
-  let finish!: (value: Response) => void;
-  const pending = new Promise<Response>(resolve => { finish = resolve; });
-  return { finish, pending };
-};
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -30,10 +26,10 @@ afterEach(() => {
 
 it("お知らせの初回読込失敗は空の一覧と区別し、その場で再試行できる", async () => {
   window.history.replaceState(null, "", "/#news");
-  let current = whenResponse();
+  let current = deferred<Response>();
   const fetcher = vi.fn(async (path: string) => {
-    if (path === "/data/notices.json") return current.pending;
-    return fixtures[path] ? Response.json(fixtures[path]) : new Response(null, { status: 404 });
+    if (path === "/data/notices.json") return current.promise;
+    return publicDocumentResponse(fixtures, path);
   });
   vi.stubGlobal("fetch", fetcher);
   render(<App />);
@@ -41,20 +37,20 @@ it("お知らせの初回読込失敗は空の一覧と区別し、その場で�
     expect(screen.getByRole("status")).toHaveTextContent("公開データを読み込んでいます");
     expect(screen.queryByText("お知らせはまだありません。")).not.toBeInTheDocument();
 
-    await act(async () => { current.finish(new Response(null, { status: 503 })); });
+    await act(async () => { current.resolve(new Response(null, { status: 503 })); });
     expect(screen.getByRole("alert")).toHaveTextContent("503");
     expect(screen.queryByText("お知らせはまだありません。")).not.toBeInTheDocument();
 
-    current = whenResponse();
+    current = deferred<Response>();
     fireEvent.click(screen.getByRole("button", { name: "読み込みを再試行" }));
     expect(screen.getByRole("status")).toHaveTextContent("公開データを読み込んでいます");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    await act(async () => { current.finish(Response.json(fixtures["/data/notices.json"])); });
+    await act(async () => { current.resolve(Response.json(fixtures["/data/notices.json"])); });
     expect(await screen.findByText("お知らせはまだありません。")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(12);
   } finally {
-    await act(async () => { current.finish(new Response(null, { status: 503 })); });
+    await act(async () => { current.resolve(new Response(null, { status: 503 })); });
   }
 });
 
@@ -68,7 +64,7 @@ it("公開データを読込済みなら、手動更新が失敗しても以前�
       return fail ? new Response(null, { status: 503 })
         : Response.json({ version: 1, "generated-at": "", notices: [notice] });
     }
-    return fixtures[path] ? Response.json(fixtures[path]) : new Response(null, { status: 404 });
+    return publicDocumentResponse(fixtures, path);
   }));
   render(<App />);
   expect(await screen.findByText("合成のお知らせ")).toBeInTheDocument();
@@ -92,11 +88,11 @@ function homeNotices(count: number) {
 
 it("トップのメニュー開閉でお知らせを並べ直さず、通信後の内容には追従する", async () => {
   const sortNotices = vi.spyOn(notices, "sortNotices");
-  const response = whenResponse();
+  const response = deferred<Response>();
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
   vi.stubGlobal("fetch", vi.fn(async (path: string) => {
-    if (path === "/data/notices.json") return response.pending;
-    return fixtures[path] ? Response.json(fixtures[path]) : new Response(null, { status: 404 });
+    if (path === "/data/notices.json") return response.promise;
+    return publicDocumentResponse(fixtures, path);
   }));
 
   render(<App />);
@@ -111,7 +107,7 @@ it("トップのメニュー開閉でお知らせを並べ直さず、通信後�
     expect(sortNotices).toHaveBeenCalledTimes(initialSorts);
   } finally {
     await act(async () => {
-      response.finish(Response.json({ version: 1, "generated-at": "", notices: homeNotices(6) }));
+      response.resolve(Response.json({ version: 1, "generated-at": "", notices: homeNotices(6) }));
     });
   }
 
@@ -129,7 +125,7 @@ it("もっと見るとハッシュによるページ移動を維持し、トッ�
     if (path === "/data/notices.json") {
       return Response.json({ version: 1, "generated-at": "", notices: homeNotices(6) });
     }
-    return fixtures[path] ? Response.json(fixtures[path]) : new Response(null, { status: 404 });
+    return publicDocumentResponse(fixtures, path);
   }));
   const openingChecks = () => matchMedia.mock.calls.length;
   const hashChange = (hash: string) => act(() => {
@@ -187,11 +183,11 @@ it("最新大会の詳細だけが失敗しても順位を表示し、画面更�
     },
     "private-data": { "key-id": "fixture", iv: "", ciphertext: "" },
   };
-  const recovery = whenResponse();
+  const recovery = deferred<Response>();
   let recovering = false;
   const fetcher = vi.fn(async (path: string) => {
-    if (path === assetPath) return recovering ? recovery.pending : new Response(null, { status: 503 });
-    return fixtures[path] ? Response.json(fixtures[path]) : new Response(null, { status: 404 });
+    if (path === assetPath) return recovering ? recovery.promise : new Response(null, { status: 503 });
+    return publicDocumentResponse(fixtures, path);
   });
   vi.stubGlobal("fetch", fetcher);
 
@@ -215,7 +211,7 @@ it("最新大会の詳細だけが失敗しても順位を表示し、画面更�
     expect(standing()).toEqual(expectedStanding);
     expect(screen.getByRole("status")).toHaveTextContent("最新大会の前回比を取得できませんでした");
 
-    await act(async () => { recovery.finish(Response.json(detail)); });
+    await act(async () => { recovery.resolve(Response.json(detail)); });
     expect(standing()).toEqual(expectedStanding);
     expect(within(rows()[0]).getByText("↑ +20")).toBeInTheDocument();
     expect(within(rows()[1]).getByText("—")).toBeInTheDocument();
@@ -227,7 +223,7 @@ it("最新大会の詳細だけが失敗しても順位を表示し、画面更�
     const expectedBatch = [...Object.keys(fixtures), "/data/statistics.json", assetPath];
     expect(requestedPaths.toSorted()).toEqual([...expectedBatch, ...expectedBatch].sort());
   } finally {
-    await act(async () => { recovery.finish(new Response(null, { status: 503 })); });
+    await act(async () => { recovery.resolve(new Response(null, { status: 503 })); });
   }
 });
 
@@ -236,10 +232,10 @@ it.each(["league-guide", "terms", "privacy", "about", "contact"])(
   async (page) => {
     window.history.replaceState(null, "", "/#" + page);
     vi.stubGlobal("scrollTo", vi.fn());
-    const response = whenResponse();
+    const response = deferred<Response>();
     const fetcher = vi.fn(async (path: string) => {
-      if (path === "/data/players.json") return response.pending;
-      return fixtures[path] ? Response.json(fixtures[path]) : new Response(null, { status: 404 });
+      if (path === "/data/players.json") return response.promise;
+      return publicDocumentResponse(fixtures, path);
     });
     vi.stubGlobal("fetch", fetcher);
 
@@ -262,7 +258,7 @@ it.each(["league-guide", "terms", "privacy", "about", "contact"])(
       navigate("#" + page);
       navigate("#ranking");
       expect(screen.getByRole("status")).toHaveTextContent("公開データを読み込んでいます");
-      await act(async () => { response.finish(Response.json(fixtures["/data/players.json"])); });
+      await act(async () => { response.resolve(Response.json(fixtures["/data/players.json"])); });
       expect(screen.getByText("ランキングデータはまだありません。")).toBeInTheDocument();
 
       navigate("#" + page);
@@ -270,7 +266,7 @@ it.each(["league-guide", "terms", "privacy", "about", "contact"])(
       expect(screen.getByText("ランキングデータはまだありません。")).toBeInTheDocument();
       expect(fetcher.mock.calls.map(([path]) => path).sort()).toEqual(requested);
     } finally {
-      await act(async () => { response.finish(new Response(null, { status: 503 })); });
+      await act(async () => { response.resolve(new Response(null, { status: 503 })); });
     }
   },
 );

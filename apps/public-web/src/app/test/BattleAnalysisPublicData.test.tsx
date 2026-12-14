@@ -3,7 +3,7 @@ import type { User } from "firebase/auth";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "../../App";
 import { loadBattleAnalysisBatches } from "../../features/battle-analysis/battleAnalysisStore";
-import { makePublicDocumentFixtures } from "../../lib/test/fixtures/publicDocuments";
+import { makePublicDocumentFixtures, publicDocumentResponse } from "../../lib/test/fixtures/publicDocuments";
 
 const { observePublicUser } = vi.hoisted(() => ({
   observePublicUser: vi.fn((_listener: (user: User | null) => void) => () => {}),
@@ -35,7 +35,7 @@ function stubPublicResponses() {
   docs["/data/rating-state.json"].players["synthetic-battle-player"] = { rating: 1500, deviation: 350, volatility: 0.06 };
   docs["/data/parts.json"].categories.push({ "type-id": "Bl", name: "合成ブレード", enabled: true, "sort-order": 1 });
   const fetcher = vi.fn(async (path: string) => {
-    return docs[path] ? Response.json(docs[path]) : new Response(null, { status: 404 });
+    return publicDocumentResponse(docs, path);
   });
   vi.stubGlobal("fetch", fetcher);
   return fetcher;

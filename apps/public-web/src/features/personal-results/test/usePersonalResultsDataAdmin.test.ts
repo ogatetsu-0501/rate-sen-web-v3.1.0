@@ -1,3 +1,4 @@
+import { deferred } from "@shared/test/fixtures/deferred";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { User } from "firebase/auth";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,15 +46,6 @@ function player(id: string, name: string, firebaseUid = ""): PlayerRecord {
   };
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<T>((complete, fail) => {
-    resolve = complete;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
-}
 
 describe("usePersonalResultsData player scope", () => {
   it.each(["revision", "account", "tournaments"] as const)(

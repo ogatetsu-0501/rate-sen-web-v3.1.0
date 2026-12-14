@@ -18,3 +18,9 @@ export function makePublicDocumentFixtures(playersGeneratedAt = ""): PublicDocum
     "/data/notices.json": { version: 1, "generated-at": "", notices: [] },
   };
 }
+
+/** 同じ公開JSON群を、合成fetchの成功応答または未配信404に変換する。 */
+export function publicDocumentResponse(documents: Record<string, object | undefined>, path: string): Response {
+  const body = documents[path];
+  return body ? Response.json(body) : new Response(null, { status: 404 });
+}

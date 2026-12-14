@@ -1,7 +1,8 @@
+import { deferred } from "@shared/test/fixtures/deferred";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { readPublicDataCache } from "../../lib/publicData";
-import { makePublicDocumentFixtures } from "../../lib/test/fixtures/publicDocuments";
+import { makePublicDocumentFixtures, publicDocumentResponse } from "../../lib/test/fixtures/publicDocuments";
 import { usePublicPageData } from "../usePublicPageData";
 
 afterEach(() => {
@@ -13,14 +14,12 @@ afterEach(() => {
 
 it("期限切れの自動取得と手動更新は通信を共有し、失敗時も表示を保って取り直せる", async () => {
   localStorage.clear();
-  let respond!: (response: Response) => void;
-  const delayed = new Promise<Response>((resolve) => { respond = resolve; });
+  const delayed = deferred<Response>();
   let delayPlayers = false;
   const documents = makePublicDocumentFixtures("fixture-refresh");
   const fetchMock = vi.fn(async (path: string) => {
-    if (delayPlayers && path === "/data/players.json") return delayed;
-    const body = documents[path];
-    return body ? Response.json(body) : new Response(null, { status: 404 });
+    if (delayPlayers && path === "/data/players.json") return delayed.promise;
+    return publicDocumentResponse(documents, path);
   });
   vi.stubGlobal("fetch", fetchMock);
   const now = vi.spyOn(Date, "now").mockReturnValue(10_000);
@@ -45,7 +44,7 @@ it("期限切れの自動取得と手動更新は通信を共有し、失敗時�
   expect(new Set(requests).size).toBe(6);
 
   await act(async () => {
-    respond(new Response(null, { status: 503 }));
+    delayed.resolve(new Response(null, { status: 503 }));
     await manual;
   });
   expect(result.current.isRefreshing).toBe(false);
