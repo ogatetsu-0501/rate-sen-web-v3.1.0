@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PartsData } from "@shared/types";
 import type {
   BattleAnalysisBatch,
@@ -24,6 +24,8 @@ const EMPTY_STATE: ThreeBeyWorkerState = {
   error: "",
 };
 
+const WORKER_ERROR = "計算Workerでエラーが発生しました。構成を変更して再試行してください。";
+
 /**
  * Workerの生成・終了と計算結果の状態を管理するReactフックです。
  * ベイの構成や集計データが変わったら古いWorkerを終了し、結果の混入を防ぎます。
@@ -42,19 +44,27 @@ export function useThreeBeyAnalysisWorker(
   const basisWorkerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
 
-  useEffect(() => {
+  const stopWorker = useCallback((worker: Worker) => {
+    if (workerRef.current !== worker) return;
+    workerRef.current = null;
     basisWorkerRef.current = null;
+    worker.terminate();
+  }, []);
+
+  useEffect(() => {
     if (!canCalculate || targetPoints === null) {
-      workerRef.current?.terminate();
-      workerRef.current = null;
       setState(EMPTY_STATE);
       return;
     }
 
-    // Viteのmodule workerはビルド時に別JSとして出力されます。
-    const worker = new Worker(new URL("./threeBeyAnalysis.worker.ts", import.meta.url), {
-      type: "module",
-    });
+    let worker: Worker;
+    try {
+      // Viteのmodule workerはビルド時に別JSとして出力されます。
+      worker = new Worker(new URL("./threeBeyAnalysis.worker.ts", import.meta.url), { type: "module" });
+    } catch {
+      setState({ ...EMPTY_STATE, error: WORKER_ERROR });
+      return;
+    }
     workerRef.current = worker;
     requestIdRef.current += 1;
     setState({ ...EMPTY_STATE, "is-calculating": true });
@@ -87,34 +97,28 @@ export function useThreeBeyAnalysisWorker(
       }
     };
 
-    worker.onerror = () => {
-      if (workerRef.current === worker) {
-        setState({
-          ...EMPTY_STATE,
-          error: "計算Workerでエラーが発生しました。構成を変更して再試行してください。",
-        });
-      }
+    const reportFailure = () => {
+      if (workerRef.current !== worker) return;
+      stopWorker(worker);
+      setState({ ...EMPTY_STATE, error: WORKER_ERROR });
     };
+    worker.onerror = reportFailure;
 
-    worker.postMessage({
-      type: "calculate",
-      decks,
-      parts,
-      batches,
-      "target-points": targetPoints,
-    });
+    try {
+      worker.postMessage({
+        type: "calculate",
+        decks,
+        parts,
+        batches,
+        "target-points": targetPoints,
+      });
+    } catch {
+      reportFailure();
+    }
 
     // 中断時は実行中の計算も止めます。古いWorkerの応答は採用しません。
-    return () => {
-      worker.terminate();
-      if (basisWorkerRef.current === worker) {
-        basisWorkerRef.current = null;
-      }
-      if (workerRef.current === worker) {
-        workerRef.current = null;
-      }
-    };
-  }, [batches, canCalculate, decks, parts, targetPoints]);
+    return () => stopWorker(worker);
+  }, [batches, canCalculate, decks, parts, stopWorker, targetPoints]);
 
   useEffect(() => {
     const worker = workerRef.current;
@@ -137,12 +141,17 @@ export function useThreeBeyAnalysisWorker(
       return;
     }
 
-    worker.postMessage({
-      type: "change-top-count",
-      "request-id": requestIdRef.current,
-      count: opponentTopCount,
-    });
-  }, [opponentTopCount, state.basis]);
+    try {
+      worker.postMessage({
+        type: "change-top-count",
+        "request-id": requestIdRef.current,
+        count: opponentTopCount,
+      });
+    } catch {
+      stopWorker(worker);
+      setState({ ...EMPTY_STATE, error: WORKER_ERROR });
+    }
+  }, [opponentTopCount, state.basis, stopWorker]);
 
   return state;
 }

@@ -176,6 +176,53 @@ describe("useThreeBeyAnalysisWorker", () => {
     expect(worker.messages).toHaveLength(2);
   });
 
+  it("Workerが起動できなくても画面を残し、構成を変えれば再試行できる", () => {
+    class UnavailableWorker {
+      constructor() { throw new Error("synthetic startup failure"); }
+    }
+    vi.stubGlobal("Worker", UnavailableWorker);
+    const { result, rerender } = renderHook(
+      ({ points }) => useThreeBeyAnalysisWorker(decks, parts, batches, points, true, 1),
+      { initialProps: { points: 4 } },
+    );
+    expect(result.current.error).toContain("再試行");
+    expect(result.current["is-calculating"]).toBe(false);
+    vi.stubGlobal("Worker", FakeWorker);
+    rerender({ points: 5 });
+    expect(FakeWorker.instances[0].messages).toMatchObject([{ type: "calculate", "target-points": 5 }]);
+    expect(result.current.error).toBe("");
+    expect(result.current["is-calculating"]).toBe(true);
+  });
+
+  it("初回の送信に失敗したWorkerを止め、遅れて来た応答を無視する", () => {
+    class UnavailableWorker extends FakeWorker {
+      postMessage(): void { throw new Error("synthetic send failure"); }
+    }
+    vi.stubGlobal("Worker", UnavailableWorker);
+    const { result } = renderHook(() => useThreeBeyAnalysisWorker(decks, parts, batches, 4, true, 1));
+    const worker = FakeWorker.instances[0];
+    expect(worker.terminated).toBe(true);
+    act(() => worker.respond({ type: "calculated", analysis, comparison }));
+    expect(result.current.analysis).toBeNull();
+    expect(result.current.error).toContain("再試行");
+    expect(result.current["is-calculating"]).toBe(false);
+  });
+
+  it("上位mの送信に失敗した場合も止め、古い結果を残さない", () => {
+    const { result, rerender } = renderHook(
+      ({ count }) => useThreeBeyAnalysisWorker(decks, parts, batches, 4, true, count),
+      { initialProps: { count: 1 } },
+    );
+    const worker = FakeWorker.instances[0];
+    act(() => worker.respond({ type: "calculated", analysis, comparison }));
+    vi.spyOn(worker, "postMessage").mockImplementation(() => { throw new Error("synthetic send failure"); });
+    rerender({ count: 2 });
+    expect(worker.terminated).toBe(true);
+    expect(result.current.comparison).toBeNull();
+    expect(result.current.error).toContain("再試行");
+    expect(result.current["is-calculating"]).toBe(false);
+  });
+
   it("Worker例外はユーザーへ通知する", () => {
     const { result } = renderHook(() => {
       return useThreeBeyAnalysisWorker(decks, parts, batches, 4, true, 1);
