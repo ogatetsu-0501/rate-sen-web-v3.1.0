@@ -1,8 +1,4 @@
-import type { TournamentBracketMatchTemplate, TournamentBracketTemplate } from "../tournamentBracket";
-
-export interface TournamentBracketSheetProps {
-  template: TournamentBracketTemplate;
-}
+import type { TournamentBracketMatchTemplate } from "../types";
 
 interface BracketSlotProps {
   slotLabel: string;

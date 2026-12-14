@@ -23,8 +23,8 @@ import type {
   StandaloneLeagueConfig,
   StandaloneLeagueSheet,
   TournamentBracketSpec,
+  TournamentBracketTemplate,
 } from "./types";
-import type { TournamentBracketTemplate } from "./tournamentBracket";
 
 interface ExportViewProps {
   players: PlayerRecord[];

@@ -27,6 +27,18 @@ describe("TournamentBracketSheet", () => {
     expect(screen.getByText("決勝")).toBeInTheDocument();
   });
 
+  it.each([
+    { participants: 4, rounds: "2", layout: "bilateral" },
+    { participants: 8, rounds: "3", layout: "bilateral" },
+    { participants: 32, rounds: "5", layout: "standard" },
+  ])("シード式$participants人は従来どおり$layoutの用紙を使う", ({ participants, rounds, layout }) => {
+    const template = buildTournamentBracketTemplateForSpec("seeded", participants);
+    const { container } = render(<TournamentBracketSheet template={template} />);
+    expect(container.querySelector(`[data-layout="${layout}"]`)).toHaveAttribute("data-round-count", rounds);
+    expect(screen.getByText("名前・勝敗・得点を記入")).toBeInTheDocument();
+    expect(screen.getByText("決勝")).toBeInTheDocument();
+  });
+
   it("3リーグ通常方式は配置エディタ確定版レイアウトを表示する", () => {
     const template = buildTournamentBracketTemplateForSpec("three-league-standard", 16);
     const { container } = render(<TournamentBracketSheet template={template} />);

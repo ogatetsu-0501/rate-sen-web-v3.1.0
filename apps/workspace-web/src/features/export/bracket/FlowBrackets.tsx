@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
-import type { TournamentBracketMatchTemplate, TournamentBracketRoundTemplate } from "../tournamentBracket";
-import { BracketMatch, PlacementFields, type TournamentBracketSheetProps } from "./BracketFields";
+import type { TournamentBracketMatchTemplate, TournamentBracketRoundTemplate, TournamentBracketSheetProps } from "../types";
+import { BracketMatch, PlacementFields } from "./BracketFields";
 
 interface RoundColumnProps {
   round: TournamentBracketRoundTemplate;

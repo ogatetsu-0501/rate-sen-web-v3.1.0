@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
-import type { TournamentBracketMatchTemplate, TournamentBracketTemplate } from "../tournamentBracket";
-import { PlacementFields, type TournamentBracketSheetProps } from "./BracketFields";
+import type { TournamentBracketMatchTemplate, TournamentBracketTemplate, TournamentBracketSheetProps } from "../types";
+import { PlacementFields } from "./BracketFields";
 
 const THREE_LEAGUE_CANVAS_WIDTH = 1414;
 const THREE_LEAGUE_CANVAS_HEIGHT = 1000;

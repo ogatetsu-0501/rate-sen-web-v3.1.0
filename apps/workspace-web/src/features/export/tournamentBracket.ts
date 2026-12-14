@@ -4,7 +4,13 @@ import type {
   TournamentFormat,
   TournamentRecord,
 } from "@shared/types";
-import type { TournamentBracketSpec } from "./types";
+import type {
+  TournamentBracketLayoutKind,
+  TournamentBracketMatchTemplate,
+  TournamentBracketRoundTemplate,
+  TournamentBracketSpec,
+  TournamentBracketTemplate,
+} from "./types";
 import { customFinalsSeedLabels, hasCustomFinalsAdvanceCounts } from "@core/finalsSettings";
 
 export const TOURNAMENT_BRACKET_SPEC_LABELS: Record<TournamentBracketSpec, string> = {
@@ -15,26 +21,6 @@ export const TOURNAMENT_BRACKET_SPEC_LABELS: Record<TournamentBracketSpec, strin
   "three-league-balanced": "3リーグ・均等",
   seeded: "シード式（S1〜）",
 };
-
-export interface TournamentBracketMatchTemplate {
-  "match-label": string;
-  slots: [string, string];
-}
-
-export interface TournamentBracketRoundTemplate {
-  "round-label": string;
-  matches: TournamentBracketMatchTemplate[];
-}
-
-export type TournamentBracketLayoutKind =
-  | "eight-player-manual"
-  | "three-league-standard";
-
-export interface TournamentBracketTemplate {
-  rounds: TournamentBracketRoundTemplate[];
-  "third-place-slots": [string, string] | null;
-  "layout-kind"?: TournamentBracketLayoutKind;
-}
 
 function nextPowerOfTwo(value: number): number {
   let size = 2;

@@ -1,4 +1,4 @@
-import type { TournamentBracketSheetProps } from "./bracket/BracketFields";
+import type { TournamentBracketSheetProps } from "./types";
 import { BilateralBracket, StandardBracket } from "./bracket/FlowBrackets";
 import { EightPlayerManualBracket, isThreeLeagueStandardBracket, ThreeLeagueStandardBracket } from "./bracket/CanvasBrackets";
 import "./tournament-bracket-bilateral.css";
@@ -19,8 +19,9 @@ function bracketLayout(template: TournamentBracketSheetProps["template"]): keyof
   const { rounds } = template;
   const semifinalRound = rounds.at(-2);
   const finalRound = rounds.at(-1);
-  if (rounds.length >= 2 && rounds.length <= 4
-    && semifinalRound?.matches.length === 2 && finalRound?.matches.length === 1) return "bilateral";
+  const fitsBilateralSheet = rounds.length >= 2 && rounds.length <= 4;
+  const hasTwoSemifinalsAndOneFinal = semifinalRound?.matches.length === 2 && finalRound?.matches.length === 1;
+  if (fitsBilateralSheet && hasTwoSemifinalsAndOneFinal) return "bilateral";
   return "standard";
 }
 
