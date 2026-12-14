@@ -1,8 +1,7 @@
 import { WorkspaceLoadingPanel } from "@workspace/components/WorkspaceLoadingPanel";
 import type { User } from "firebase/auth";
-import type { PartsData } from "@shared/types";
 import { lazy, Suspense } from "react";
-import type { useWorkspaceController } from "./useWorkspaceController";
+import type { workspaceScreenInputs } from "./workspaceScreenInputs";
 import { TournamentDraftPicker } from "@workspace/features/tournament-drafts/TournamentDraftPicker";
 import type { workspaceScreens } from "@workspace/features/workspace-navigation/navigation";
 import type { MasterDraftCollection } from "@workspace/features/workspace-drafts/types";
@@ -68,15 +67,8 @@ const MASTER_DRAFT_LABELS = {
   "notice-drafts": "お知らせ",
 } satisfies Record<MasterDraftCollection, string>;
 
-type WorkspaceController = ReturnType<typeof useWorkspaceController>;
-type WorkspaceWithParts = WorkspaceController & { partsData: PartsData };
-
-export function workspaceHasParts(workspace: WorkspaceController): workspace is WorkspaceWithParts {
-  return !!workspace.partsData;
-}
-
 interface WorkspaceScreensProps {
-  workspace: WorkspaceWithParts;
+  workspace: ReturnType<typeof workspaceScreenInputs>;
   screens: ReturnType<typeof workspaceScreens>;
   currentUid: string;
   isStaticWorkspace: boolean;

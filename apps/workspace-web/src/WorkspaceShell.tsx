@@ -11,7 +11,8 @@ import { TournamentDraftPicker } from "@workspace/features/tournament-drafts/Tou
 import { signOutWorkspace } from "@workspace/lib/firebase";
 import { useWorkspaceController } from "@workspace/app/useWorkspaceController";
 import type { WorkspaceEditingConnection } from "@workspace/lib/workspaceConnection";
-import { WorkspaceScreens, workspaceHasParts } from "@workspace/app/WorkspaceScreens";
+import { WorkspaceScreens } from "@workspace/app/WorkspaceScreens";
+import { workspaceHasParts, workspaceScreenInputs } from "@workspace/app/workspaceScreenInputs";
 
 interface WorkspaceShellProps {
   user: User;
@@ -135,7 +136,7 @@ export function WorkspaceShell({ user, access, connection }: WorkspaceShellProps
             onRestore={workspace.handleRestoreTournamentDraft} />
         )}
 
-        <WorkspaceScreens workspace={workspace} screens={screens}
+        <WorkspaceScreens workspace={workspaceScreenInputs(workspace)} screens={screens}
           currentUid={currentAccess.uid} isStaticWorkspace={isStaticWorkspace} isSuperAdmin={isSuperAdmin}
           effectiveTournamentMode={effectiveTournamentMode} authSettings={authSettings}
           showTournamentPublication={showTournamentWorkflow && canSaveSelected && !canRecoverTournament}
