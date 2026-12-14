@@ -8,7 +8,8 @@ import type { ThreeBeyDecks } from "./types";
 import type { useThreeBeyAnalysisWorker } from "./useThreeBeyAnalysisWorker";
 
 type ThreeBeyWorkerState = ReturnType<typeof useThreeBeyAnalysisWorker>;
-const INITIAL_RANKING_COUNT = 10;
+const RANKING_PAGE_SIZE = 10;
+const NASH_PREVIEW_COUNT = 10;
 const ROWS_PER_PAGE = 100;
 
 function formatOrder(order: readonly number[], offset: number): string {
@@ -38,7 +39,7 @@ export function ThreeBeyOrderResults({
   analysis, nashBasis, strategyComparison, decks, beyText, ownOrderCount, combinationCount,
   opponentTopCount, opponentTopCountInput, setOpponentTopCountInput,
 }: ThreeBeyOrderResultsProps) {
-  const [rankingLimit, setRankingLimit] = useState(INITIAL_RANKING_COUNT);
+  const [rankingLimit, setRankingLimit] = useState(RANKING_PAGE_SIZE);
   const [showAllCombinations, setShowAllCombinations] = useState(false);
   const [combinationPage, setCombinationPage] = useState(0);
   const [showAllNashOrders, setShowAllNashOrders] = useState(false);
@@ -191,7 +192,7 @@ export function ThreeBeyOrderResults({
                     </thead>
                     <tbody>
                       {strategyComparison["own-nash-orders"]
-                        .slice(0, showAllNashOrders ? undefined : 10)
+                        .slice(0, showAllNashOrders ? undefined : NASH_PREVIEW_COUNT)
                         .map((entry) => (
                           <tr key={`own-${entry.order.join("-")}`}>
                             <th scope="row">自分</th>
@@ -200,7 +201,7 @@ export function ThreeBeyOrderResults({
                           </tr>
                         ))}
                       {strategyComparison["opponent-nash-orders"]
-                        .slice(0, showAllNashOrders ? undefined : 10)
+                        .slice(0, showAllNashOrders ? undefined : NASH_PREVIEW_COUNT)
                         .map((entry) => (
                           <tr key={`opponent-${entry.order.join("-")}`}>
                             <th scope="row">相手</th>
@@ -211,14 +212,14 @@ export function ThreeBeyOrderResults({
                     </tbody>
                   </table>
                 </div>
-                {(strategyComparison["own-nash-orders"].length > 10
-                  || strategyComparison["opponent-nash-orders"].length > 10) && (
+                {(strategyComparison["own-nash-orders"].length > NASH_PREVIEW_COUNT
+                  || strategyComparison["opponent-nash-orders"].length > NASH_PREVIEW_COUNT) && (
                   <button
                     type="button"
                     className="battle-analysis__more"
                     onClick={() => setShowAllNashOrders((current) => !current)}
                   >
-                    {showAllNashOrders ? "均衡出し順を上位10件に戻す" : "均衡出し順をすべて表示"}
+                    {showAllNashOrders ? `均衡出し順を上位${NASH_PREVIEW_COUNT}件に戻す` : "均衡出し順をすべて表示"}
                   </button>
                 )}
               </>
@@ -255,8 +256,8 @@ export function ThreeBeyOrderResults({
               <button
                 type="button"
                 className="battle-analysis__more"
-                onClick={() => setRankingLimit((current) => Math.min(current + 10, ownOrderCount))}
-              >さらに10通り表示（残り{ownOrderCount - rankingLimit}通り）</button>
+                onClick={() => setRankingLimit((current) => Math.min(current + RANKING_PAGE_SIZE, ownOrderCount))}
+              >さらに{RANKING_PAGE_SIZE}通り表示（残り{ownOrderCount - rankingLimit}通り）</button>
             )}
           </section>
 
