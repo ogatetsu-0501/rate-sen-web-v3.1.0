@@ -3,6 +3,7 @@ import type { RatingStateDocument } from "@shared/types/rating";
 import { createInitialRatingState } from "@core/glicko2";
 import { buildMatchRatingBasis, privateRatingChangesByMatch, recalculateRatings } from "@core/rating";
 import { replayRatings } from "@core/ratingReplay";
+import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 
 export type WorkspaceRatingInput = Pick<WorkspaceData,
@@ -14,14 +15,14 @@ export type WorkspaceRatingResult = Pick<WorkspaceData, "tournaments" | "rating-
 
 /** Cloudflare版は確定済み履歴を再利用し、変更位置からだけ計算します。 */
 export function recalculateWorkspaceRating(source: WorkspaceRatingInput): WorkspaceRatingResult {
-  const hasPreview = !!import.meta.env.VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL;
+  const usesStaticPublication = readWorkspaceConnection().mode !== "legacy-hosting";
   const history = source["rating-replay-history"];
   const hasFinalized = source.tournaments.some(bundle => !!bundle.tournament["finalized-at"]);
   // 移行済み大会を初期状態から再計算してはいけません。
-  if (hasPreview && !history && hasFinalized) {
+  if (usesStaticPublication && !history && hasFinalized) {
     throw new Error("確定済みレート履歴がありません。移行データを復元してください。");
   }
-  const replayHistory = history ?? (hasPreview ? { version: 1 as const, checkpoints: [], resets: [] } : undefined);
+  const replayHistory = history ?? (usesStaticPublication ? { version: 1 as const, checkpoints: [], resets: [] } : undefined);
   const prefix = source["rating-replay-prefix"];
   if (prefix?.length && !history) throw new Error("確定済みレート履歴がありません。");
   const replay = replayHistory ? replayRatings(source.players, source.tournaments, replayHistory, prefix) : undefined;

@@ -199,6 +199,25 @@ describe("Cloudflare差分計算", () => {
 
   });
 
+  it.each([
+    { description: "接続先未設定", endpoint: undefined, auth: "true", usesStatic: false },
+    { description: "接続先が空文字", endpoint: "", auth: "true", usesStatic: false },
+    { description: "接続先が空白のみ", endpoint: "  ", auth: "true", usesStatic: true },
+    { description: "静的な閲覧専用", endpoint: "https://fixture.invalid", auth: "false", usesStatic: true },
+    { description: "静的な編集可能", endpoint: "  https://fixture.invalid  ", auth: "true", usesStatic: true },
+  ])("$description では管理画面と同じ方式を使い、旧計算へ誤って切り替えない", ({ endpoint, auth, usesStatic }) => {
+    vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", endpoint);
+    vi.stubEnv("VITE_STATIC_PLAYER_AUTH_ENABLED", auth);
+    const source = workspace([bundle("fixture-mode", "2026-09-01")]);
+    if (usesStatic) {
+      expect(() => recalculateWorkspaceData(source)).toThrow("確定済みレート履歴");
+      expect(recalculateWorkspaceData(workspace([]))["rating-replay-history"]?.checkpoints).toEqual([]);
+    } else {
+      expect(recalculateWorkspaceData(source)["rating-state"]?.["last-tournament-id"]).toBe("fixture-mode");
+      expect(recalculateWorkspaceData(workspace([]))["rating-replay-history"]).toBeUndefined();
+    }
+  });
+
   it("既存大会の計算履歴がない場合は再計算を拒否する", () => {
     expect(() => calculate(workspace([bundle("legacy", "2026-09-01")]))).toThrow("確定済みレート履歴");
   });
