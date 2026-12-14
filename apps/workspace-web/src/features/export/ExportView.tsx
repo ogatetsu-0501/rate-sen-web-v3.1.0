@@ -1,12 +1,11 @@
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import type { PlayerRecord } from "@shared/types";
 import { LeagueSheet } from "./LeagueSheet";
 import { ParticipantRosterSheet } from "./ParticipantRosterSheet";
 import { TournamentBracketSheet } from "./TournamentBracketSheet";
-import {
-  buildSelectedRosterParticipants,
-  PARTICIPANT_ROSTER_ROW_COUNT,
-} from "./participantRoster";
+import { ExportRosterPanel } from "./ExportRosterPanel";
+import { printExportSheet } from "./exportPrint";
+import { useExportRoster } from "./useExportRoster";
 import {
   availableStandaloneLeagueMatchCounts,
   buildStandaloneLeagueSheet,
@@ -33,9 +32,6 @@ interface ExportViewProps {
   players: PlayerRecord[];
 }
 
-const PARTICIPANT_ROSTER_PAGE_STYLE_ID = "participant-roster-page-style";
-const PRINT_LEAGUE_CLASS = "print-league-sheets";
-const PRINT_BRACKET_CLASS = "print-tournament-bracket";
 const DEFAULT_BRACKET_SPEC: TournamentBracketSpec = "three-league-standard";
 
 function isTournamentBracketSpec(value: string): value is TournamentBracketSpec {
@@ -68,37 +64,8 @@ export const ExportView = memo(function ExportView({ players }: ExportViewProps)
   const [bracketSpec, setBracketSpec] = useState<TournamentBracketSpec>(DEFAULT_BRACKET_SPEC);
   const [seededParticipantCount, setSeededParticipantCount] = useState(DEFAULT_SEEDED_PARTICIPANT_COUNT);
   const [generatedBracket, setGeneratedBracket] = useState<TournamentBracketTemplate | null>(null);
-  const [selectedRosterParticipantIds, setSelectedRosterParticipantIds] = useState<string[]>([]);
-  const rosterParticipantIdSet = useMemo(() => {
-    return new Set(selectedRosterParticipantIds);
-  }, [selectedRosterParticipantIds]);
-  const rosterParticipants = useMemo(() => {
-    return buildSelectedRosterParticipants(players, rosterParticipantIdSet);
-  }, [players, rosterParticipantIdSet]);
-
-  function printLandscape(className: string) {
-    document.body.classList.add(className);
-    try {
-      window.print();
-    } finally {
-      document.body.classList.remove(className);
-    }
-  }
-
-  function printParticipantRoster() {
-    const pageStyle = document.createElement("style");
-    pageStyle.id = PARTICIPANT_ROSTER_PAGE_STYLE_ID;
-    pageStyle.textContent = "@page { size: A4 portrait; margin: 6mm; }";
-    document.head.appendChild(pageStyle);
-    document.body.classList.add("print-participant-roster");
-
-    try {
-      window.print();
-    } finally {
-      document.body.classList.remove("print-participant-roster");
-      pageStyle.remove();
-    }
-  }
+  const { rosterParticipantIdSet, rosterParticipants, selectedCount, toggleRosterParticipant, selectAllRosterParticipants, clearRosterParticipants } =
+    useExportRoster(players);
 
   function updateLeagueParticipantCount(configId: string, participantCount: number) {
     const nextMatchCount = defaultStandaloneLeagueMatchCount(participantCount);
@@ -159,29 +126,6 @@ export const ExportView = memo(function ExportView({ players }: ExportViewProps)
 
   function createTournamentBracket() {
     setGeneratedBracket(buildTournamentBracketTemplateForSpec(bracketSpec, seededParticipantCount));
-  }
-
-  function toggleRosterParticipant(playerId: string) {
-    setSelectedRosterParticipantIds((currentIds) => {
-      const hasPlayer = currentIds.includes(playerId);
-      if (hasPlayer) {
-        return currentIds.filter((candidateId) => candidateId !== playerId);
-      }
-      if (currentIds.length >= PARTICIPANT_ROSTER_ROW_COUNT) {
-        return currentIds;
-      }
-      return currentIds.concat(playerId);
-    });
-  }
-
-  function selectAllRosterParticipants() {
-    setSelectedRosterParticipantIds(players
-      .slice(0, PARTICIPANT_ROSTER_ROW_COUNT)
-      .map((player) => player["management-id"]));
-  }
-
-  function clearRosterParticipants() {
-    setSelectedRosterParticipantIds([]);
   }
 
   return (
@@ -257,7 +201,7 @@ export const ExportView = memo(function ExportView({ players }: ExportViewProps)
               総当たり表を作成
             </button>
             {!!generatedLeagueSheets.length && (
-              <button className="primary-action" type="button" onClick={() => printLandscape(PRINT_LEAGUE_CLASS)}>
+              <button className="primary-action" type="button" onClick={() => printExportSheet("league")}>
                 A4横で印刷・PDF保存
               </button>
             )}
@@ -300,58 +244,22 @@ export const ExportView = memo(function ExportView({ players }: ExportViewProps)
               トーナメント表を作成
             </button>
             {!!generatedBracket && (
-              <button className="primary-action" type="button" onClick={() => printLandscape(PRINT_BRACKET_CLASS)}>
+              <button className="primary-action" type="button" onClick={() => printExportSheet("bracket")}>
                 A4横で印刷・PDF保存
               </button>
             )}
           </div>
         </section>
 
-        <section className="export-tool-card export-tool-card--wide">
-          <div>
-            <h3>参加者名簿</h3>
-            <p>大会とは独立して参加者を選択し、受付用名簿をA4縦で作成します。</p>
-          </div>
-          <div className="export-roster-toolbar">
-            <p className="field-note">A4縦1枚に21名分の枠を固定で作成します。選択できる参加者は最大21名です。</p>
-            <div className="export-tool-actions">
-              {!!players.length && (
-                <button className="secondary-action" type="button" onClick={selectAllRosterParticipants}>
-                  全選択
-                </button>
-              )}
-              {!!selectedRosterParticipantIds.length && (
-                <button className="secondary-action" type="button" onClick={clearRosterParticipants}>
-                  すべて解除
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="export-roster-picker" aria-label="名簿参加者選択">
-            {players.map((player) => (
-              <label className="export-roster-player" key={player["management-id"]}>
-                <input
-                  type="checkbox"
-                  checked={rosterParticipantIdSet.has(player["management-id"])}
-                  disabled={
-                    selectedRosterParticipantIds.length >= PARTICIPANT_ROSTER_ROW_COUNT
-                    && !rosterParticipantIdSet.has(player["management-id"])
-                  }
-                  onChange={() => toggleRosterParticipant(player["management-id"])}
-                />
-                <span>{player["management-id"]}｜{player["player-name"]}</span>
-              </label>
-            ))}
-          </div>
-          <div className="export-tool-actions">
-            <span className="export-selected-count">選択中: {rosterParticipants.length}名</span>
-            {!!rosterParticipants.length && (
-              <button className="primary-action" type="button" onClick={printParticipantRoster}>
-                A4縦で印刷・PDF保存
-              </button>
-            )}
-          </div>
-        </section>
+        <ExportRosterPanel
+          players={players}
+          rosterParticipantIdSet={rosterParticipantIdSet}
+          selectedCount={selectedCount}
+          participantCount={rosterParticipants.length}
+          toggleRosterParticipant={toggleRosterParticipant}
+          selectAllRosterParticipants={selectAllRosterParticipants}
+          clearRosterParticipants={clearRosterParticipants}
+        />
       </div>
 
       {!!generatedLeagueSheets.length && (
