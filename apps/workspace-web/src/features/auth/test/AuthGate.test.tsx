@@ -77,3 +77,35 @@ describe("管理画面の認証表示", () => {
     expect(screen.getByRole("heading", { name: "認証が必要です" })).toBeInTheDocument();
   });
 });
+
+it("利用者が切り替わった後の拒否では、現在の表示やサインアウトに影響しない", async () => {
+  const next = { uid: "fixture-next" } as User;
+  let oldFailure!: (error: Error) => void;
+  loadAccess.mockReturnValueOnce(new Promise((_resolve, reject) => { oldFailure = reject; }))
+    .mockResolvedValueOnce({ uid: next.uid, role: "admin" });
+  render(<AuthGate>{(user, access) => <p>{user.uid} / {access.uid}</p>}</AuthGate>);
+  act(() => emitUser(fixtureUser));
+  expect(screen.getByRole("status")).toHaveTextContent("確認中");
+  await act(async () => emitUser(next));
+  expect(screen.getByText("fixture-next / fixture-next")).toBeInTheDocument();
+  await act(async () => oldFailure(new Error("合成の古い失敗")));
+  expect(screen.getByText("fixture-next / fixture-next")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(signOutWorkspace).not.toHaveBeenCalled();
+});
+
+it("現在の権限が確認できなければ、サインアウトが失敗しても編集画面を出さない", async () => {
+  loadAccess.mockResolvedValueOnce(null);
+  let rejectSignOut!: (error: Error) => void;
+  vi.mocked(signOutWorkspace).mockReturnValueOnce(new Promise((_resolve, reject) => { rejectSignOut = reject; }));
+  render(<AuthGate>{() => <p>合成の管理画面</p>}</AuthGate>);
+  await act(async () => emitUser(fixtureUser));
+  expect(screen.getByRole("status")).toHaveTextContent("確認中");
+  expect(screen.queryByText("合成の管理画面")).not.toBeInTheDocument();
+  expect(signOutWorkspace).toHaveBeenCalledOnce();
+  await act(async () => rejectSignOut(new Error("合成の内部エラー")));
+  expect(screen.getByRole("heading", { name: "認証が必要です" })).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("認証できませんでした。");
+  expect(screen.queryByText("合成の内部エラー")).not.toBeInTheDocument();
+  expect(screen.queryByText("合成の管理画面")).not.toBeInTheDocument();
+});

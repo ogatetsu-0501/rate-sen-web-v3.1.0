@@ -12,6 +12,10 @@ interface AuthGateProps {
   children: (user: User, access: WorkspaceAccess) => ReactNode;
 }
 
+type WorkspaceSession =
+  | { status: "waiting" | "signed-out" }
+  | { status: "ready"; user: User; access: WorkspaceAccess };
+
 function errorMessage(error: unknown): string {
   const errorCode = typeof error === "object" && error !== null && "code" in error
     ? String(error.code)
@@ -24,10 +28,7 @@ function errorMessage(error: unknown): string {
 
 /** 未認証時には用途を示さない最小限の認証画面だけを表示します。 */
 export function AuthGate({ children }: AuthGateProps) {
-  const [user, setUser] = useState<User | null>(null);
-  const [access, setAccess] = useState<WorkspaceAccess | null>(null);
-  const [isResolved, setIsResolved] = useState(false);
-  const [isCheckingAccess, setIsCheckingAccess] = useState(false);
+  const [session, setSession] = useState<WorkspaceSession>({ status: "waiting" });
   const [userId, setUserId] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -38,31 +39,24 @@ export function AuthGate({ children }: AuthGateProps) {
     const stop = observeWorkspaceUser((nextUser) => {
       const ownGeneration = ++generation;
       const isCurrent = () => ownGeneration === generation;
-      setUser(null);
-      setAccess(null);
-      setIsCheckingAccess(!!nextUser);
       if (!nextUser) {
-        setIsResolved(true);
+        setSession({ status: "signed-out" });
         return;
       }
+      setSession({ status: "waiting" });
 
       async function checkAccess(currentUser: User) {
         try {
           const nextAccess = await loadWorkspaceAccess(currentUser.uid);
           if (!isCurrent()) return;
           if (!nextAccess) throw new Error("管理画面の利用権限がありません。");
-          setAccess(nextAccess);
-          setUser(currentUser);
+          setSession({ status: "ready", user: currentUser, access: nextAccess });
         } catch {
           if (!isCurrent()) return;
           setError("認証できませんでした。");
           // サインアウトの結果にかかわらず、権限を確認できない画面は表示しません。
           await signOutWorkspace().catch(() => {});
-        } finally {
-          if (isCurrent()) {
-            setIsCheckingAccess(false);
-            setIsResolved(true);
-          }
+          if (isCurrent()) setSession({ status: "signed-out" });
         }
       }
       void checkAccess(nextUser);
@@ -87,11 +81,11 @@ export function AuthGate({ children }: AuthGateProps) {
     }
   }
 
-  if (!isResolved || isCheckingAccess) {
+  if (session.status === "waiting") {
     return <main className="gate-shell"><p role="status">確認中…</p></main>;
   }
-  if (user && access) {
-    return <>{children(user, access)}</>;
+  if (session.status === "ready") {
+    return <>{children(session.user, session.access)}</>;
   }
 
   return (
