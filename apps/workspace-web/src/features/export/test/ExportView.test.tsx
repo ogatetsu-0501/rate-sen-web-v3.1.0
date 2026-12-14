@@ -140,3 +140,19 @@ it.each(["人数", "対戦数"])("総当たり表で候補外の%sでは設定�
   expect(matches).toHaveValue("1");
   expect(screen.queryByText("LEAGUE PREVIEW")).not.toBeInTheDocument();
 });
+
+it("トーナメントの設定を変えても、作成済みの総当たり表と参加者名簿は維持する", () => {
+  render(<ExportView players={PLAYERS} />);
+  fireEvent.click(screen.getByRole("button", { name: "総当たり表を作成" }));
+  fireEvent.click(screen.getByLabelText("0001｜アルファ"));
+  fireEvent.click(screen.getByRole("button", { name: "トーナメント表を作成" }));
+  const league = screen.getByText("LEAGUE PREVIEW");
+  const roster = screen.getByText("ROSTER PREVIEW");
+  expect(screen.getByText("BRACKET PREVIEW")).toBeInTheDocument();
+
+  fireEvent.change(screen.getByRole("combobox", { name: "トーナメント仕様" }), { target: { value: "seeded" } });
+  expect(screen.queryByText("BRACKET PREVIEW")).not.toBeInTheDocument();
+  expect(screen.getByText("LEAGUE PREVIEW")).toBe(league);
+  expect(screen.getByText("ROSTER PREVIEW")).toBe(roster);
+  expect(screen.getByLabelText("0001｜アルファ")).toBeChecked();
+});
