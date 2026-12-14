@@ -1,5 +1,5 @@
 import { formErrorMessage } from "@shared/formErrorMessage";
-import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { currentTimestamp } from "@shared/date";
 import type {
   PlayerRecord,
@@ -16,7 +16,7 @@ import { TournamentManagersPanel } from "./TournamentManagersPanel";
 import { TournamentEditForm } from "./TournamentEditForm";
 import { createPreliminaryMatches } from "./tournamentEditingModel";
 import { buildTournamentCreationRecord } from "./tournamentCreationModel";
-import { buildTournamentUpdateSubmission, prepareTournamentUpdate } from "./tournamentUpdateModel";
+import { useTournamentEditSubmission } from "./useTournamentEditSubmission";
 import type { TournamentEditorMode, TournamentManagersUpdateInput, TournamentUpdateInput } from "./types";
 import { useTournamentManagers } from "./useTournamentManagers";
 import { useTournamentEditDraft } from "./useTournamentEditDraft";
@@ -96,25 +96,10 @@ export function TournamentsView({
     },
     ratingStates, tournaments, setError,
   });
-  const {
-    editTournamentId,
-    editName,
-    editHeldOn,
-    editParticipantIds,
-    editGroupAssignments,
-    editTournamentFormat,
-    editTournamentSeedPlayerIds,
-    editLeagueCount,
-    editMatchCount,
-    editMatchCountsByLeagueSize,
-    editFinalsMode,
-    editFinalsCounts,
-    editFinalsThirdPlaceMatch,
-    editCollectBeyData,
-    editGrantsNextPlacementRatingProtection,
-    editPlacements,
-    selectEditTournament,
-  } = editDraft;
+  const handleUpdate = useTournamentEditSubmission({
+    mode, controlledEditId, currentTournament: editBundle?.tournament,
+    draft: editDraft, ratingStates, tournaments, onUpdate, setError,
+  });
 
   // 編集フォームの大会選択には、対戦データを渡さず表示用の値だけを渡します。
   const tournamentOptions = useMemo(() => mode === "create" ? [] : tournamentSelectionOptions(tournaments), [mode, tournaments]);
@@ -127,48 +112,6 @@ export function TournamentsView({
     isFinalized: !!tournament["finalized-at"],
     isEditable: !canEditTournament || canEditTournament(tournament),
   }));
-  const editSubmissionGeneration = useRef(0);
-  useLayoutEffect(() => () => {
-    // 編集中の大会が変わった場合、古い応答を新しいフォームのエラーにしない。
-    editSubmissionGeneration.current += 1;
-  }, [mode, controlledEditId, editTournamentId]);
-
-  async function handleUpdate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!editBundle) {
-      return;
-    }
-    setError("");
-    const generation = ++editSubmissionGeneration.current;
-    try {
-      const prepared = prepareTournamentUpdate({
-        currentTournament: editBundle.tournament, editTournamentId, editName, editHeldOn, editParticipantIds,
-        editTournamentFormat, editTournamentSeedPlayerIds, editLeagueCount, editMatchCount,
-        editMatchCountsByLeagueSize, editGroupAssignments, editFinalsMode, editFinalsCounts,
-        editFinalsThirdPlaceMatch, editCollectBeyData, editGrantsNextPlacementRatingProtection,
-        editPlacements, ratingStates,
-        previousTournaments: tournaments.map((bundle) => bundle.tournament),
-      });
-      if ("error" in prepared) {
-        setError(prepared.error);
-        return;
-      }
-      const submission = buildTournamentUpdateSubmission(editBundle.tournament, prepared);
-      if (submission.structureChanged) {
-        const shouldReset = window.confirm(
-          "大会形式を変更すると対戦構造・入力済み結果・順位確定を再生成します。確定済み大会は一度未確定へ戻り、公開対象から外してレートを再計算します。続けますか？",
-        );
-        if (!shouldReset) {
-          return;
-        }
-      }
-      await onUpdate(submission.update);
-    } catch (caughtError) {
-      if (editSubmissionGeneration.current !== generation) return;
-      setError(formErrorMessage(caughtError, "大会情報を更新できませんでした。"));
-    }
-  }
-
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setCreateError("");
@@ -207,7 +150,7 @@ export function TournamentsView({
             items={tournamentListItems}
             isBusy={isBusy}
             onOpen={onOpen}
-            onEdit={selectEditTournament}
+            onEdit={editDraft.selectEditTournament}
             onDelete={async id => {
               const target = tournaments.find(({ tournament }) => tournament["tournament-id"] === id);
               if (target) await onDelete(target);

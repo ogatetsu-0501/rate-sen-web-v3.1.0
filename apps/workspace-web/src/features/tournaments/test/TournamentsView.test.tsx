@@ -169,9 +169,9 @@ describe("TournamentsView", () => {
       confirm.mockRestore();
     }
   });
-  it("修正で9人目を追加するとA/Bに再編し、変更を取り消せば保存しない", async () => {
+  it("修正で9人目を追加するとA/Bに再編し、明示確認をした場合だけ保存する", async () => {
     const onCreate = vi.fn(async (_bundle: TournamentBundle) => {});
-    const onUpdate = vi.fn(async () => {});
+    const onUpdate = vi.fn(async (_input: unknown) => {});
     const props = { players: players(9), ratingStates: {}, isBusy: false, onCreate, onUpdate,
       onOpen: vi.fn(), onDelete: vi.fn(async () => {}) };
     const { rerender } = render(<TournamentsView {...props} mode="create" tournaments={[]} />);
@@ -200,6 +200,17 @@ describe("TournamentsView", () => {
       expect(confirm).toHaveBeenCalledOnce();
       expect(onUpdate).not.toHaveBeenCalled();
       expect(screen.getByLabelText("予選リーグ数")).toHaveValue("2");
+
+      confirm.mockReturnValue(true);
+      fireEvent.click(screen.getByRole("button", { name: "大会設定の変更を反映" }));
+      expect(confirm).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(onUpdate).toHaveBeenCalledOnce());
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        "tournament-id": created.tournament["tournament-id"],
+        "participant-ids": props.players.map(player => player["management-id"]),
+        "preliminary-league-count": 2,
+        "preliminary-groups": { A: slots.slice(0, 5).map(slot => slot.value), B: slots.slice(5).map(slot => slot.value) },
+      }));
     } finally {
       confirm.mockRestore();
     }
