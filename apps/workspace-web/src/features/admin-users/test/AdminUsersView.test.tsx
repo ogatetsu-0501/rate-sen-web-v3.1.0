@@ -163,3 +163,24 @@ describe("AdminUsersView", () => {
     expect(screen.getByRole("option", { name: /選手A/ })).toBeInTheDocument();
   });
 });
+
+it("閲覧者を切り替えた時点で管理者候補を取り直し、前の一覧を使わない", async () => {
+  vi.clearAllMocks();
+  const source = [player("p1", "合成名簿", "", "")];
+  const old = [player("p1", "前の候補", "fixture-old", "fixture-old-login")];
+  const next = [player("p1", "現在の候補", "fixture-current", "fixture-current-login")];
+  let deliver!: (players: PlayerRecord[]) => void;
+  mocks.loadCurrentAdminPlayers.mockResolvedValueOnce(old)
+    .mockReturnValueOnce(new Promise(resolve => { deliver = resolve; }));
+  mocks.listAdminUsers.mockResolvedValue([]);
+  const { rerender } = render(<StaticAdminUsersView currentUid="fixture-viewer-a" players={source} />);
+  expect(await screen.findByRole("option", { name: /前の候補/ })).toBeInTheDocument();
+  rerender(<StaticAdminUsersView currentUid="fixture-viewer-b" players={source} />);
+  expect(screen.queryByRole("option", { name: /前の候補/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("現在の認証情報を取得しています");
+  expect(mocks.loadCurrentAdminPlayers).toHaveBeenCalledTimes(2);
+  await act(async () => deliver(next));
+  expect(await screen.findByRole("option", { name: /現在の候補/ })).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: /前の候補/ })).not.toBeInTheDocument();
+  expect(mocks.grantAdminRoleToPlayer).not.toHaveBeenCalled();
+});

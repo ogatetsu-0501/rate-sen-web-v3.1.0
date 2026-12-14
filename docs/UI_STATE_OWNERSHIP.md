@@ -14,6 +14,7 @@ rg -n 'useState\s*(<|\()' apps/{workspace-web,public-web}/src --glob '*.{ts,tsx}
 | [管理の読込](../apps/workspace-web/src/app/useWorkspaceRefreshLifecycle.ts) | **整理済み。** 画面全体の読込中は `loadState === "loading"` から求める。通常の更新・保存を表す画面の操作中フラグと、取得結果を採用する世代管理は別 (`7c057fd`)。 |
 | [公開の大会履歴](../apps/public-web/src/features/tournament-history/TournamentHistoryView.tsx) | **整理済み。** カードの詳細取得を未取得・取得中・失敗・取得済みの一つの状態にし、エラーと詳細が同時に残らない形にした。開閉はDOMが保持し、公開版の切替はカードのキーで引き続き区別する。 |
 | [既存大会を修正](../apps/workspace-web/src/features/tournaments/useTournamentEditDraft.ts) | **保持・要個別検証。** 画面が要求した大会と入力欄に適用済みの大会は切替時点が異なり、旧方式には別の選び方もある。人数別試合数が欠けた旧大会では [保存済みの代表値](../apps/workspace-web/src/features/tournaments/tournamentFormModel.ts) が入力の既定値となる。新規作成と同じ方法で消すと、既存設定や保存互換性が変わりうる。 |
+| [現行管理の候補名簿](../apps/workspace-web/src/features/admin-users/StaticAdminUsersView.tsx) | **整理済み。** 候補の取得と失敗を同一要求の結果として保持。閲覧者・元の名簿・再取得のいずれかが変わったら以前の候補や失敗を表示しない。認証原本・権限の読み書きは変更しない。 |
 | [大会の管理者候補](../apps/workspace-web/src/features/tournaments/useTournamentManagers.ts) | **整理済み。** 一覧か失敗かは同じ取得の排他的な結果。表示できなくなった後、表示を再開した直後は古い候補や案内を使わない。大会だけの切替では従来どおり一覧を再取得せず、未保存の担当者選択と取得結果は独立して保持する。 |
 | [試合の入力](../apps/workspace-web/src/features/matches/MatchEntryView.tsx) | **保持。** 入力中のスコア・不戦指定・じゃんけん順は、確定結果と別。送信の前後で異なり、保存失敗後は未保存の入力を残す。 |
 | [管理の選手・履歴](../apps/workspace-web/src/app/useWorkspaceController.ts) | **保持。** 端末で編集した選手と確定済み選手は同期前に異なり、比較して未反映を表示する。レートの公開基準や端末パーツの未反映情報も、表示のデータが存在するだけでは決まらない。 |
