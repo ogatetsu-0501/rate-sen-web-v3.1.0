@@ -1,3 +1,4 @@
+import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { WorkspaceNotice } from "@workspace/components/WorkspaceNotice";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -38,7 +39,7 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
     } catch (caughtError) {
       if (generation === listGeneration.current) setUserList({
         status: "failed",
-        message: caughtError instanceof Error ? caughtError.message : "管理者一覧を取得できませんでした。",
+        message: formErrorMessage(caughtError, "管理者一覧を取得できませんでした。"),
       });
     }
   }, []);
@@ -102,7 +103,7 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
       await refreshUsers();
       setStatus("選択した選手のログインアカウントに管理者権限を付与しました。");
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "選手に管理者権限を付与できませんでした。");
+      setError(formErrorMessage(caughtError, "選手に管理者権限を付与できませんでした。"));
     } finally {
       setIsBusy(false);
     }
@@ -127,7 +128,7 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
       await refreshUsers();
       setStatus("管理者権限を更新しました。");
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "管理者権限を変更できませんでした。");
+      setError(formErrorMessage(caughtError, "管理者権限を変更できませんでした。"));
     } finally {
       setIsBusy(false);
     }

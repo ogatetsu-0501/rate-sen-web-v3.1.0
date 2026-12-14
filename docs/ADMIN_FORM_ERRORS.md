@@ -13,4 +13,6 @@
 | 選手の一時保存と旧方式の削除 | 失敗時に同じ選手と編集中の名前を維持し、明示操作で再試行。別の選手を開いた後には古い結果を適用しない。 | [選手フォーム](../apps/workspace-web/src/features/players/test/PlayersView.test.tsx) |
 | 選手の独立ログイン設定 | 取得の失敗は再取得できる。保存の失敗は古い状態で自動再送せず、必ず再取得してから再開する。 | [ログイン設定フォーム](../apps/workspace-web/src/features/players/test/PlayerAuthSettings.test.tsx) |
 
+| 管理者一覧と候補情報・操作の失敗 | 一覧・候補の取得失敗は空表示や読込中と区別。候補が確認されるまで操作は開かない。付与の失敗では対象を維持し自動送信しない。 | [管理者画面](../apps/workspace-web/src/features/admin-users/test/AdminUsersView.test.tsx) |
+
 対象は上記フォームだけ。旧方式の説明文をアラートに変更しない。サインイン、認証情報や権限の仕組み、外部APIのエラー形式、実際の保存・公開は今回の変更に含めない。

@@ -3,16 +3,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StrictMode } from "react";
 import type { PlayerRecord } from "@shared/types";
 import { AdminUsersView } from "../AdminUsersView";
+import { StaticAdminUsersView } from "../StaticAdminUsersView";
 
 /** Firestoreへの実通信は行わず、選手アカウントへの権限付与要求を確認します。 */
 const mocks = vi.hoisted(() => ({
   listAdminUsers: vi.fn(),
+  loadCurrentAdminPlayers: vi.fn(),
   grantAdminRoleToPlayer: vi.fn(),
   updateAdminUser: vi.fn(),
 }));
 
 vi.mock("@workspace/lib/firebase/adminUsers", () => ({
   listAdminUsers: mocks.listAdminUsers,
+  loadCurrentAdminPlayers: mocks.loadCurrentAdminPlayers,
   grantAdminRoleToPlayer: mocks.grantAdminRoleToPlayer,
   updateAdminUser: mocks.updateAdminUser,
 }));
@@ -104,6 +107,49 @@ describe("AdminUsersView", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(mocks.grantAdminRoleToPlayer).not.toHaveBeenCalled();
   });
+  it("候補の元情報が空の理由で失敗したら読込中のままにせず、再取得まで操作を出さない", async () => {
+    const roster = [player("p1", "選手A", "uid-a", "login-a")];
+    mocks.loadCurrentAdminPlayers.mockRejectedValueOnce(new Error())
+      .mockResolvedValueOnce(roster);
+    render(<StaticAdminUsersView currentUid="super" players={roster} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("認証原本を取得できませんでした");
+    expect(screen.queryByText(/現在の認証情報を取得しています/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("管理者権限を付与する選手")).not.toBeInTheDocument();
+    expect(mocks.listAdminUsers).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "管理者候補の認証情報を再読み込み" }));
+    expect(await screen.findByRole("option", { name: /選手A/ })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(mocks.loadCurrentAdminPlayers).toHaveBeenCalledTimes(2);
+    expect(mocks.grantAdminRoleToPlayer).not.toHaveBeenCalled();
+  });
+
+  it("空白の理由で一覧が取得できなくても、失敗を明示し操作を閉じたままにする", async () => {
+    mocks.listAdminUsers.mockRejectedValueOnce(new Error("　"));
+    render(<AdminUsersView currentUid="super" players={[player("p1", "選手A", "uid-a", "login-a")]} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("管理者一覧を取得できませんでした");
+    expect(screen.getByLabelText("管理者権限を付与する選手")).toBeDisabled();
+    expect(screen.queryByRole("option", { name: /選手A/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "管理者一覧を再読み込み" }));
+    expect(await screen.findByRole("option", { name: /選手A/ })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(mocks.grantAdminRoleToPlayer).not.toHaveBeenCalled();
+  });
+
+  it("操作が空の理由で失敗しても選んだ対象を保ち、自動再送せず失敗を案内する", async () => {
+    mocks.grantAdminRoleToPlayer.mockRejectedValueOnce(new Error());
+    const eligible = player("p1", "選手A", "uid-a", "login-a");
+    render(<AdminUsersView currentUid="super" players={[eligible]} />);
+    await screen.findByRole("option", { name: /選手A/ });
+    const selector = screen.getByLabelText("管理者権限を付与する選手");
+    fireEvent.change(selector, { target: { value: "p1" } });
+    fireEvent.click(screen.getByRole("button", { name: "選手に管理者権限を付与" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("選手に管理者権限を付与できませんでした");
+    expect(selector).toHaveValue("p1");
+    expect(mocks.grantAdminRoleToPlayer).toHaveBeenCalledExactlyOnceWith(eligible, "admin");
+    expect(screen.queryByText(/管理者権限を付与しました/)).not.toBeInTheDocument();
+  });
+
   it("後から到着した古い一覧の取得エラーを表示しない", async () => {
     let failOldLoad!: (error: Error) => void;
     mocks.listAdminUsers.mockImplementationOnce(() => new Promise((_, reject) => {

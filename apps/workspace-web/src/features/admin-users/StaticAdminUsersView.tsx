@@ -1,3 +1,4 @@
+import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useEffect, useState } from "react";
 import type { PlayerRecord } from "@shared/types";
@@ -18,7 +19,7 @@ export function StaticAdminUsersView({ currentUid, players }: AdminUsersViewProp
     void loadCurrentAdminPlayers(players).then(result => {
       if (!cancelled) setLoaded({ source: players, players: result });
     }).catch((caughtError: unknown) => {
-      if (!cancelled) setError(caughtError instanceof Error ? caughtError.message : "認証原本を取得できませんでした。");
+      if (!cancelled) setError(formErrorMessage(caughtError, "認証原本を取得できませんでした。"));
     });
     return () => { cancelled = true; };
   }, [players, attempt]);
