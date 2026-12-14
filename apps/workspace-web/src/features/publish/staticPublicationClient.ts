@@ -1,3 +1,4 @@
+import { isPublishedRevisionNumber } from "@shared/publicationRevision";
 import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
 import { withReadDeadline } from "@shared/readDeadline";
 import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
@@ -85,7 +86,7 @@ export async function releaseStaticReservation(base: string, token: string, draf
 
 /** 確定版を読み込む3経路では同じ公開番号の形式を使います。 */
 function assertPublishedRevision(revision: number): void {
-  if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開番号が不正です。");
+  if (!isPublishedRevisionNumber(revision)) throw new Error("公開番号が不正です。");
 }
 
 export async function loadStaticRatingHistory(base: string, token: string, revision: number): Promise<RatingReplayHistory> {

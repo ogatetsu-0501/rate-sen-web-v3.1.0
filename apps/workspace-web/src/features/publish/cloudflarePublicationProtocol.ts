@@ -1,3 +1,4 @@
+import { isNonNegativePublicationRevision, isPublishedRevisionNumber } from "@shared/publicationRevision";
 import type { RatingReplayHistory, RatingState } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { CloudflarePreviewDeploymentStatus } from "@workspace/features/publish/types";
@@ -26,8 +27,8 @@ export function parseDeploymentStatus(value: unknown): CloudflarePreviewDeployme
   const state = value as Partial<CloudflarePreviewDeploymentStatus> | null;
   const revision = state?.revision;
   const published = state?.["published-revision"];
-  const hasValidRevision = typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 0
-    && typeof published === "number" && Number.isSafeInteger(published) && published >= 0 && published <= revision;
+  const hasValidRevision = isNonNegativePublicationRevision(revision)
+    && isNonNegativePublicationRevision(published) && published <= revision;
   const hasValidStatus = !!state?.status && ["empty", "staged", "publishing", "published", "failed", "activation-uncertain"].includes(state.status);
   if (!state || !hasValidRevision || !hasValidStatus || typeof state["updated-at"] !== "string"
     || typeof state["error-code"] !== "string") {
@@ -53,8 +54,7 @@ export function parseDeploymentStatus(value: unknown): CloudflarePreviewDeployme
 function hasValidPublicationReceipt(value: unknown, publishedRevision: number): boolean {
   if (!isRecord(value)) return false;
   const revision = value.revision;
-  const isPublishedRevision = typeof revision === "number" && Number.isSafeInteger(revision)
-    && revision >= 1 && revision <= publishedRevision;
+  const isPublishedRevision = isPublishedRevisionNumber(revision) && revision <= publishedRevision;
   if (!isPublishedRevision) return false;
   return typeof value["draft-token"] === "string" && !!value["draft-token"].trim()
     && typeof value["draft-target-id"] === "string" && !!value["draft-target-id"].trim();

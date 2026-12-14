@@ -1,3 +1,4 @@
+import { isPublishedRevisionNumber } from "@shared/publicationRevision";
 import { isConfirmedPublicationRevision } from "@workspace/features/publish/cloudflarePublicationProtocol";
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
 import { isPublicTournamentIndexEntry } from "@shared/publishedTournamentIndexValidation";
@@ -269,7 +270,7 @@ async function reconstructPublishedData(
   });
   const revision = indexData["publish-revision"];
   const hasRevision = indexData.version === 2
-    && typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 1;
+    && isPublishedRevisionNumber(revision);
   return {
     ...(hasRevision ? { "cloudflare-preview-revision": revision } : {}),
     tournaments,

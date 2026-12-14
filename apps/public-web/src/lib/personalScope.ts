@@ -1,3 +1,4 @@
+import { isPublishedRevisionNumber } from "@shared/publicationRevision";
 import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
 import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
 import type { User } from "firebase/auth";
@@ -46,7 +47,7 @@ function readStaticScopeResult(value: unknown, tournaments: PublicTournamentInde
 export async function loadStaticPersonalScope(base: string, user: User, tournaments: PublicTournamentIndexEntry[], revision?: number): Promise<PersonalScope> {
   const url = new URL(base);
   if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash
-    || typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) throw new Error("個人データの公開基準が不正です。");
+    || !isPublishedRevisionNumber(revision)) throw new Error("個人データの公開基準が不正です。");
   const token = await user.getIdToken();
   const body: unknown = await withPublicReadDeadline("個人データ", async signal => {
     const response = await fetchAuthenticatedJson(url.origin + PATHS.personalScope + "?revision=" + revision, token, { signal });
