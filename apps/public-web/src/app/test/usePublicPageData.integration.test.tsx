@@ -1,7 +1,7 @@
 import { deferred } from "@shared/test/fixtures/deferred";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { readPublicDataCache } from "../../lib/publicData";
+import { emptyStatisticsData, readPublicDataCache } from "../../lib/publicData";
 import { makePublicDocumentFixtures, publicDocumentResponse } from "../../lib/test/fixtures/publicDocuments";
 import { usePublicPageData } from "../usePublicPageData";
 
@@ -58,4 +58,37 @@ it("期限切れの自動取得と手動更新は通信を共有し、失敗時�
   expect(result.current.publicData.players["generated-at"]).toBe("fixture-retry");
   expect(readPublicDataCache()?.data.players["generated-at"]).toBe("fixture-retry");
   expect(fetchMock).toHaveBeenCalledTimes(12);
+});
+
+it.each([undefined, null])("旧キャッシュの統計が %s なら必須データを保持して統計だけを取り直す", async (oldStatistics) => {
+  const statsPath = "/data/statistics.json";
+  const documents = makePublicDocumentFixtures("legacy-rankings");
+  const fetchMock = vi.fn(async (path: string) => publicDocumentResponse(documents, path));
+  vi.stubGlobal("fetch", fetchMock);
+  vi.spyOn(Date, "now").mockReturnValue(40_000);
+  const first = renderHook(usePublicPageData);
+  await waitFor(() => expect(first.result.current.isLoadingData).toBe(false));
+  first.unmount();
+
+  const cache = readPublicDataCache();
+  const cacheKey = localStorage.key(0);
+  if (!cache || !cacheKey) throw new Error("合成の端末キャッシュを保存できませんでした。");
+  localStorage.setItem(cacheKey, JSON.stringify({ ...cache, data: { ...cache.data, statistics: oldStatistics } }));
+  const delayedStats = deferred<Response>();
+  fetchMock.mockClear();
+  fetchMock.mockImplementationOnce(() => delayedStats.promise);
+  const { result } = renderHook(usePublicPageData);
+  expect(result.current.publicData.players["generated-at"]).toBe("legacy-rankings");
+  expect(result.current.publicData.statisticsUnavailable).toBe(true);
+  expect(result.current.isRetryingStatistics).toBe(true);
+  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([statsPath]);
+
+  const newStatistics = { ...emptyStatisticsData(), "generated-at": "recovered-statistics" };
+  await act(async () => { delayedStats.resolve(Response.json(newStatistics)); });
+  await waitFor(() => expect(result.current.isRetryingStatistics).toBe(false));
+  expect(result.current.publicData.statisticsUnavailable).toBeUndefined();
+  expect(result.current.publicData.statistics).toEqual(newStatistics);
+  expect(readPublicDataCache()?.["cached-at"]).toBe(40_000);
+  expect(readPublicDataCache()?.data.statistics).toEqual(newStatistics);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 });

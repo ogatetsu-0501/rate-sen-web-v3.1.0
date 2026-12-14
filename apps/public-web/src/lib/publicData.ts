@@ -80,7 +80,13 @@ export function readPublicDataCache(): PublicDataCache | null {
     if (!hasValidCacheTimestamp || !hasPublicCacheContainers(parsed.data)) {
       return null;
     }
-    const data = { ...parsed.data, statistics: parsed.data.statistics ?? emptyStatisticsData() };
+    const { statistics, statisticsUnavailable, ...cachedData } = parsed.data;
+    // 古いキャッシュに統計がない場合は、配信済みの空統計と区別して統計だけを取得する。
+    const data: PublicDataBundle = {
+      ...cachedData,
+      statistics: statistics ?? emptyStatisticsData(),
+      ...(statistics == null || statisticsUnavailable === true ? { statisticsUnavailable: true } : {}),
+    };
     return { "cached-at": cachedAt, data };
   } catch {
     return null;
