@@ -82,17 +82,24 @@ export function parseRatingHistory(value: unknown, revision: number): RatingRepl
 
 /** 原本の版と、操作画面で使う試合行を照合してから公開版を置き換えます。 */
 export function parseEditableTournament(value: unknown, id: string, revision: number | undefined): TournamentBundle {
-  const tournament = isRecord(value) ? value.tournament : undefined;
   const invalid = () => new Error("管理用大会原本が一致しません。");
-  if (!isRecord(value) || value.version !== 2 || !isRecord(tournament)
-    || tournament["tournament-id"] !== id || revision === undefined || tournament.revision !== revision
-    || typeof tournament["tournament-name"] !== "string" || !tournament["tournament-name"].trim()
-    || typeof tournament["held-on"] !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(tournament["held-on"])
-    || typeof tournament["finalized-at"] !== "string" || !tournament["finalized-at"].trim()
-    || !Array.isArray(tournament["participant-ids"])
-    || !tournament["participant-ids"].every((player: unknown) => typeof player === "string")
-    || !Array.isArray(value.matches)) throw invalid();
-  const participants = new Set<unknown>(tournament["participant-ids"]);
+  // 入れ物の形式と、要求した大会・版が一致するかを先に照合します。
+  if (!isRecord(value) || value.version !== 2 || !isRecord(value.tournament)) throw invalid();
+  const { tournament } = value;
+  const isRequestedTournament = tournament["tournament-id"] === id
+    && revision !== undefined && tournament.revision === revision;
+  if (!isRequestedTournament) throw invalid();
+
+  const hasName = typeof tournament["tournament-name"] === "string" && !!tournament["tournament-name"].trim();
+  const hasHeldOn = typeof tournament["held-on"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(tournament["held-on"]);
+  const hasFinalizedAt = typeof tournament["finalized-at"] === "string" && !!tournament["finalized-at"].trim();
+  if (!(hasName && hasHeldOn && hasFinalizedAt)) throw invalid();
+
+  const participantIds = tournament["participant-ids"];
+  const hasParticipantIds = Array.isArray(participantIds)
+    && participantIds.every((player: unknown) => typeof player === "string");
+  if (!hasParticipantIds || !Array.isArray(value.matches)) throw invalid();
+  const participants = new Set<unknown>(participantIds);
   // 旧原本の未入力スコアは維持し、値があるときだけ数値型を要求します。
   const isScore = (score: unknown) => score === null || score === undefined || Number.isFinite(score);
   const validMatches = value.matches.every((match: unknown) => isRecord(match)

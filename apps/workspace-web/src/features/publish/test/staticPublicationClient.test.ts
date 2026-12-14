@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
   reconcileStaticPublication, releaseStaticReservation, reserveStaticDraft, loadStaticPlayers, loadStaticRatingHistory, loadStaticEditableTournaments } from "@workspace/features/publish/staticPublicationClient";
+import { parseEditableTournament } from "../cloudflarePublicationProtocol";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { StaticTournamentRequest, ScopedTournamentCommitInput } from "../types";
 
@@ -149,6 +150,26 @@ describe("編集用の大会原本の読み取り", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it("読取原本の補助項目と旧形式の未設定得点を置き換えない", () => {
+    const raw = original("a");
+    const source = { ...raw, "extra-field": "合成",
+      matches: [{ ...raw.matches[0], "player-2-score": undefined }] };
+    expect(parseEditableTournament(source, "a", 2)).toEqual({
+      tournament: source.tournament, matches: source.matches, "extra-field": "合成",
+    });
+    expect(source.version).toBe(2);
+  });
+
+  it.each([null, [], { ...original("a"), version: 1 }, { ...original("a"), tournament: {} }])(
+    "入れ物・版・大会識別の不一致を拒否する %#", raw => {
+      expect(() => parseEditableTournament(raw, "a", 2)).toThrow("管理用大会原本が一致しません。");
+    },
+  );
+
+  it("要求した版が未指定のときは内容が揃った原本も採用しない", () => {
+    expect(() => parseEditableTournament(original("a"), "a", undefined)).toThrow("管理用大会原本が一致しません。");
+  });
+
   const second = original("b");
   it.each([
     ["原本の版不一致", { ...second, tournament: { ...second.tournament, revision: 3 } }],
@@ -157,6 +178,9 @@ describe("編集用の大会原本の読み取り", () => {
     ["日付形式でない開催日", { ...second, tournament: { ...second.tournament, "held-on": "2026/09/12" } }],
     ["確定日時の欠損", { ...second, tournament: { ...second.tournament, "finalized-at": undefined } }],
     ["文字列の得点", { ...second, matches: [{ ...second.matches[0], "player-1-score": "3" }] }],
+    ["要求と異なる大会ID", { ...second, tournament: { ...second.tournament, "tournament-id": "other" } }],
+    ["試合一覧の形式不一致", { ...second, matches: {} }],
+    ["参加者ではない選手の試合", { ...second, matches: [{ ...second.matches[0], "player-2-management-id": "other" }] }],
     ["参加者一覧の欠損", { ...second, tournament: { ...second.tournament, "participant-ids": undefined } }],
   ])("%sのときは成功した原本も部分反映しない", async (_label, invalid) => {
     const input = [publicBundle("a"), publicBundle("b")];
