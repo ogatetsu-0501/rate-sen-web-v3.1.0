@@ -1,27 +1,19 @@
 import { formErrorMessage } from "@shared/formErrorMessage";
 import { PublicFormError } from "@public/components/PublicFormError";
 import { PublicLoadingPanel } from "@public/components/PublicLoadingPanel";
-import { personalDeltaClass } from "@public/lib/personalDeltaDisplay";
 import { useMemo, useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
-import { formatHeldOn } from "../../lib/date";
 import {
   signInWithLoginId,
   signOutCurrentUser,
   userIdFromEmail,
 } from "../../lib/firebase";
-import {
-  buildOwnPartUsage,
-  buildPersonalMatchRows,
-  buildPersonalRatingHistory,
-} from "./personalStats";
 import { setInitialPasswordForLoginId } from "./initialPassword";
 import { isParallelStaticPreview } from "@shared/staticPreview";
 import type {
   PersonalResultsViewProps,
 } from "./types";
-import { PersonalMatchHistory } from "./PersonalMatchHistory";
-import { ratingChangeText } from "./personalRatingChangeText";
+import { PersonalResultsSections } from "./PersonalResultsSections";
 import { usePersonalResultsData } from "./usePersonalResultsData";
 import "./personal-results.css";
 
@@ -105,23 +97,6 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
       setIsSettingInitialPassword(false);
     }
   }
-
-  const matchRows = useMemo(
-    () => personalData ? buildPersonalMatchRows(personalData) : [],
-    [personalData],
-  );
-  const ratingHistory = useMemo(
-    () => personalData
-      ? buildPersonalRatingHistory(personalData.tournaments, personalData.playerId)
-      : [],
-    [personalData],
-  );
-  const adoptionStats = useMemo(
-    () => personalData
-      ? buildOwnPartUsage(personalData.tournaments, personalData.playerId)
-      : [],
-    [personalData],
-  );
 
   // Auth作成直後はまだ認証紐付けが確定していないため、初回設定画面を維持します。
   if (!user || isSettingInitialPassword) {
@@ -293,60 +268,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
       <PublicFormError message={loadError} />
 
       {personalData && !isLoading && (
-        <>
-          <section className="personal-subsection">
-            <h2>レート推移</h2>
-            {!ratingHistory.length ? (
-              <div className="data-panel empty-state"><p>レート履歴はまだありません。</p></div>
-            ) : (
-              <div className="data-panel table-scroll">
-                <table className="ranking-table personal-rating-history-table">
-                  <thead><tr><th>開催日</th><th>大会</th><th>順位</th><th>大会後レート</th><th>変動</th></tr></thead>
-                  <tbody>{ratingHistory.map((row) => (
-                    <tr key={row.tournamentId}>
-                      <td>{formatHeldOn(row.heldOn)}</td>
-                      <th scope="row">{row.tournamentName}</th>
-                      <td>{row.placement ? `${row.placement}位` : "—"}</td>
-                      <td className="rating-number">{row.rating}</td>
-                      <td className={personalDeltaClass(row.ratingChange)}>
-                        {ratingChangeText(row.ratingChange)}
-                      </td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
-            )}
-          </section>
-
-          <PersonalMatchHistory
-            matches={matchRows}
-            tournaments={personalData.tournaments}
-            playerId={personalData.playerId}
-            playerNames={playerNames}
-            partNames={partNames}
-          />
-
-          <section className="personal-subsection">
-            <h2>自分の採用パーツ</h2>
-            <p className="personal-subsection-note">本人が大会で登録したベイだけを集計しています。</p>
-            {!adoptionStats.length ? (
-              <div className="data-panel empty-state"><p>ベイ登録データはまだありません。</p></div>
-            ) : (
-              <div className="data-panel table-scroll">
-                <table className="ranking-table">
-                  <thead><tr><th>パーツ</th><th>採用ベイ数</th><th>採用率</th></tr></thead>
-                  <tbody>{adoptionStats.map((stat) => (
-                    <tr key={stat.partId}>
-                      <th scope="row">{partNames.get(stat.partId) ?? stat.partId}</th>
-                      <td>{stat.count}</td>
-                      <td>{stat.rate}%</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        </>
+        <PersonalResultsSections data={personalData} playerNames={playerNames} partNames={partNames} />
       )}
     </section>
   );
