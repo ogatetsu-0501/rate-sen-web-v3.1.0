@@ -1,5 +1,5 @@
 import { competitionRanking } from "@public/lib/competitionRanking";
-import { memo } from "react";
+import { memo, type ReactElement } from "react";
 import type { RankingViewProps } from "./types";
 
 function RatingChange({ value }: { value: number | null }) {
@@ -20,8 +20,33 @@ function RatingChange({ value }: { value: number | null }) {
 
 /** rating-state.jsonを正本として組み立てた最新ランキングを表示します。 */
 export const RankingView = memo(function RankingView({ ranking, playerNames }: RankingViewProps) {
-  const entries = Array.from(competitionRanking(ranking), ([entry, rank]) => ({ ...entry, rank }));
-  const podium = entries.slice(0, 3);
+  const podium: ReactElement[] = [];
+  const rows: ReactElement[] = [];
+  let hasUnavailableChange = false;
+  for (const [entry, rank] of competitionRanking(ranking)) {
+    const playerId = entry["player-id"];
+    const playerName = playerNames.get(playerId) ?? playerId;
+    const change = entry["rating-change"];
+    if (change === null) hasUnavailableChange = true;
+
+    if (podium.length < 3) {
+      podium.push(
+        <article className={`podium-card podium-card--${rank}`} key={playerId}>
+          <span className="podium-rank">{rank}</span>
+          <div><p className="podium-name">{playerName}</p><p className="podium-rating">{entry.rating}</p></div>
+          <RatingChange value={change} />
+        </article>,
+      );
+    }
+    rows.push(
+      <tr key={playerId}>
+        <td><span className="rank-number">{rank}</span></td>
+        <th scope="row">{playerName}</th>
+        <td className="rating-number">{entry.rating}</td>
+        <td><RatingChange value={change} /></td>
+      </tr>,
+    );
+  }
   return (
     <section className="page-section" aria-labelledby="ranking-title">
       <header className="page-heading">
@@ -36,35 +61,22 @@ export const RankingView = memo(function RankingView({ ranking, playerNames }: R
         <p className="page-lead">大会結果をもとに算出した現在のレート順位です。</p>
       </header>
 
-      {entries.some(entry => entry["rating-change"] === null) && (
+      {hasUnavailableChange && (
         <p className="page-lead" role="status">最新大会の前回比を取得できませんでした。レートと順位は表示しています。</p>
       )}
 
-      {!!podium.length && (
+      {podium.length > 0 && (
         <div className="podium-grid" aria-label="上位3名">
-          {podium.map((entry) => (
-            <article className={`podium-card podium-card--${entry.rank}`} key={entry["player-id"]}>
-              <span className="podium-rank">{entry.rank}</span>
-              <div><p className="podium-name">{playerNames.get(entry["player-id"]) ?? entry["player-id"]}</p><p className="podium-rating">{entry.rating}</p></div>
-              <RatingChange value={entry["rating-change"]} />
-            </article>
-          ))}
+          {podium}
         </div>
       )}
 
       <div className="data-panel">
-        {!entries.length ? <div className="empty-state"><p>ランキングデータはまだありません。</p></div> : (
+        {rows.length === 0 ? <div className="empty-state"><p>ランキングデータはまだありません。</p></div> : (
           <div className="table-scroll">
             <table className="ranking-table">
               <thead><tr><th>順位</th><th>選手</th><th>レート</th><th>前回比</th></tr></thead>
-              <tbody>{entries.map((entry) => (
-                <tr key={entry["player-id"]}>
-                  <td><span className="rank-number">{entry.rank}</span></td>
-                  <th scope="row">{playerNames.get(entry["player-id"]) ?? entry["player-id"]}</th>
-                  <td className="rating-number">{entry.rating}</td>
-                  <td><RatingChange value={entry["rating-change"]} /></td>
-                </tr>
-              ))}</tbody>
+              <tbody>{rows}</tbody>
             </table>
           </div>
         )}

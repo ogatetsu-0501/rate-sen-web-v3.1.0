@@ -81,3 +81,27 @@ it("メニュー開閉で順位を作り直さず、レートや公開名を更�
   expect(rows[0].cells[1]).toHaveTextContent("更新後の公開名");
   expect(rows[0].cells[2]).toHaveTextContent(/^2026$/);
 });
+
+it("同順位を含む上位表示と、表の下方にある前回比エラーを一度の名簿照合で表示する", () => {
+  const ranking = Object.freeze([
+    { "player-id": "p-1", rating: 1600, "rating-change": 10 },
+    { "player-id": "p-2", rating: 1600, "rating-change": 5 },
+    { "player-id": "p-3", rating: 1500, "rating-change": 0 },
+    { "player-id": "p-4", rating: 1500, "rating-change": null },
+    { "player-id": "p-5", rating: 1400, "rating-change": -5 },
+  ].map(entry => Object.freeze(entry)));
+  const playerNames = new Map([["p-1", "合成選手1"], ["p-2", "合成選手2"], ["p-5", "合成選手5"]]);
+  const lookup = vi.spyOn(playerNames, "get");
+
+  render(<RankingView ranking={[...ranking]} playerNames={playerNames} />);
+
+  const podium = screen.getByLabelText("上位3名");
+  expect(within(podium).getAllByRole("article").map(card => card.querySelector(".podium-rank")?.textContent)).toEqual(["1", "1", "3"]);
+  expect(podium).toHaveTextContent("p-3");
+  expect(podium).not.toHaveTextContent("p-4");
+  const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+  expect(rows.map(row => row.querySelector(".rank-number")?.textContent)).toEqual(["1", "1", "3", "3", "5"]);
+  expect(within(rows[3]).getByText("未取得")).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("最新大会の前回比を取得できませんでした");
+  expect(lookup.mock.calls).toEqual(ranking.map(entry => [entry["player-id"]]));
+});
