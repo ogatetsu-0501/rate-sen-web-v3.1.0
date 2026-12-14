@@ -52,6 +52,7 @@ describe("大会の編集下書き", () => {
     const { result } = renderHook(() => useTournamentEditDraft(options));
     await waitFor(() => expect(result.current.editTournamentId).toBe("old"));
     expect(result.current.editTournamentFormat).toBe("league-and-tournament");
+    expect(result.current.editParticipantSelectionLimit).toBe(24);
     expect(result.current.editMatchCountsByLeagueSize).toEqual({ "size-2": 1 });
     expect(result.current.editFinalsThirdPlaceMatch).toBe(true);
     expect(result.current.editCollectBeyData).toBe(true);
@@ -62,6 +63,7 @@ describe("大会の編集下書き", () => {
     act(() => { result.current.selectEditTournament("modern"); });
     expect(result.current.editTournamentId).toBe("modern");
     expect(result.current.editTournamentFormat).toBe("tournament-only");
+    expect(result.current.editParticipantSelectionLimit).toBe(32);
     expect(result.current.editTournamentSeedPlayerIds).toEqual(["02", "01"]);
     expect(result.current.editTournamentSeedPlayerIds).not.toBe(modern.tournament["tournament-seed-player-ids"]);
     expect(result.current.editMatchCountsByLeagueSize).toEqual({ "size-2": 5 });

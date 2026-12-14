@@ -1,4 +1,4 @@
-import { PRELIMINARY_GROUPS } from "@shared/constants";
+import { MAX_TOURNAMENT_ONLY_PARTICIPANTS, PRELIMINARY_GROUPS } from "@shared/constants";
 import type {
   FinalsAdvanceMode,
   FinalsAdvanceCounts,
@@ -8,6 +8,7 @@ import type {
   TournamentRecord,
 } from "@shared/types";
 import { availablePreliminaryLeagueCounts, defaultPreliminaryMatchCountForLeagueSize, leagueCapacitiesFor, preliminaryLeagueSizeKey } from "@core/league";
+import { MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS } from "@core/tournament-plan";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import { defaultFinalsAdvanceCounts, finalsAdvanceCounts } from "@core/finalsSettings";
 
@@ -18,6 +19,13 @@ export const TOURNAMENT_FORMAT_LABELS: Record<TournamentFormat, string> = {
   "league-only": "総当たりのみ",
   "tournament-only": "トーナメントのみ",
 };
+
+/** 作成時と修正時で、同じ大会形式には同じ参加枠上限を使います。 */
+export function participantSelectionLimitForFormat(format: TournamentFormat): number {
+  return format === "tournament-only"
+    ? MAX_TOURNAMENT_ONLY_PARTICIPANTS
+    : MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS;
+}
 
 /**
  * 初期値と異なる進出枠のみ大会に保存します。

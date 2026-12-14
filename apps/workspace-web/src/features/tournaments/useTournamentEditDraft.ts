@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MAX_TOURNAMENT_ONLY_PARTICIPANTS } from "@shared/constants";
-import { MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS } from "@core/tournament-plan";
 import type { FinalsAdvanceMode, FinalsAdvanceCounts, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize, TournamentFormat, TournamentRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { createEmptyGroupAssignments } from "./blankTournamentTemplate";
-import { tournamentEditFormValues } from "./tournamentFormModel";
+import { participantSelectionLimitForFormat, tournamentEditFormValues } from "./tournamentFormModel";
 import type { TournamentEditorMode } from "./types";
 
 interface TournamentEditDraftOptions {
@@ -40,9 +38,7 @@ export function useTournamentEditDraft({
   const [editGrantsNextPlacementRatingProtection, setEditGrantsNextPlacementRatingProtection] = useState(false);
   const [editPlacements, setEditPlacements] = useState<string[]>(["", "", "", ""]);
 
-  const editParticipantSelectionLimit = editTournamentFormat === "tournament-only"
-    ? MAX_TOURNAMENT_ONLY_PARTICIPANTS
-    : MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS;
+  const editParticipantSelectionLimit = participantSelectionLimitForFormat(editTournamentFormat);
   const appliedTournament = useRef<TournamentRecord | null>(null);
   const editBundle = tournaments.find((bundle) => {
     return bundle.tournament["tournament-id"] === editTournamentId;

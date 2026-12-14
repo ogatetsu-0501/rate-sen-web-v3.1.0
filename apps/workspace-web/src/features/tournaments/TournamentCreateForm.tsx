@@ -1,5 +1,6 @@
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { memo, useMemo, type FormEvent } from "react";
+import { MAX_TOURNAMENT_ONLY_PARTICIPANTS, MIN_PARTICIPANTS } from "@shared/constants";
 import type { PlayerRecord } from "@shared/types";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
@@ -94,7 +95,7 @@ export function TournamentCreateForm({
     drawGroupAssignments,
   } = draft;
   const createDefaultFinalsCounts = defaultFinalsAdvanceCounts(leagueCount, finalsMode, participantCount);
-  const hasTooFewParticipants = participantCount < 2;
+  const hasTooFewParticipants = participantCount < MIN_PARTICIPANTS;
   const isOverParticipantLimit = participantCount > participantSelectionLimit;
   const hasReadyPreliminarySchedule = !hasPreliminary || hasValidMatchCounts;
   const canSubmit = !isBusy && !hasTooFewParticipants
@@ -184,7 +185,7 @@ export function TournamentCreateForm({
         </p>
       ) : (
         <p className="field-note">
-          参加者を組み分け用レートの高い順にシードし、1位と2位は決勝まで、1〜4位は準決勝まで当たらない配置にします。最大32名です。
+          参加者を組み分け用レートの高い順にシードし、1位と2位は決勝まで、1〜4位は準決勝まで当たらない配置にします。最大{MAX_TOURNAMENT_ONLY_PARTICIPANTS}名です。
         </p>
       )}
 
@@ -195,7 +196,7 @@ export function TournamentCreateForm({
         onToggle={toggleParticipant}
       />
 
-      {hasPreliminary && participantCount >= 2 && (
+      {hasPreliminary && participantCount >= MIN_PARTICIPANTS && (
         <GroupAssignmentEditor
           leagueCount={leagueCount}
           assignments={groupAssignments}

@@ -34,6 +34,26 @@ describe("新規大会の下書き", () => {
     }
   });
 
+  it.each([
+    ["league-and-tournament", 24],
+    ["league-only", 24],
+    ["tournament-only", 32],
+  ] as const)("%sの参加枠%dを超えて追加できず、上限からの解除はできる", (format, limit) => {
+    const { result } = renderHook(() => useTournamentCreateDraft({
+      ratingStates: {}, tournaments: [], setError: vi.fn(),
+    }));
+    act(() => { result.current.changeTournamentFormat(format); });
+    expect(result.current.participantSelectionLimit).toBe(limit);
+    for (let id = 1; id <= limit + 1; id++) {
+      act(() => { result.current.toggleParticipant(String(id)); });
+    }
+    expect(result.current.participantCount).toBe(limit);
+    expect(result.current.participantIds).not.toContain(String(limit + 1));
+    act(() => { result.current.toggleParticipant("1"); });
+    expect(result.current.participantCount).toBe(limit - 1);
+    expect(result.current.participantIds).not.toContain("1");
+  });
+
   it("作成後のリセットは日付を保ち、設定と参加者を既定値へ戻す", () => {
     const setError = vi.fn();
     const { result } = renderHook(() => useTournamentCreateDraft({ ratingStates: {}, tournaments: [], setError }));

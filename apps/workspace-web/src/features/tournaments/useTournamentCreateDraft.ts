@@ -1,13 +1,13 @@
 import { useCallback, useMemo, useState } from "react";
-import { MAX_TOURNAMENT_ONLY_PARTICIPANTS } from "@shared/constants";
+import { MIN_PARTICIPANTS } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import type { FinalsAdvanceCounts, FinalsAdvanceMode, PreliminaryGroupName, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize, RatingState, TournamentFormat } from "@shared/types";
-import { MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS, automaticTournamentPlan } from "@core/tournament-plan";
+import { automaticTournamentPlan } from "@core/tournament-plan";
 import { availablePreliminaryMatchCountsForLeagueSize } from "@core/league";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { createEmptyGroupAssignments } from "./blankTournamentTemplate";
 import { useBlankLeagueSheets } from "./useBlankLeagueSheets";
-import { defaultMatchCountsByLeagueSize, matchCountForSize, preliminaryFormOptions } from "./tournamentFormModel";
+import { defaultMatchCountsByLeagueSize, matchCountForSize, participantSelectionLimitForFormat, preliminaryFormOptions } from "./tournamentFormModel";
 import {
   drawTournamentGroups,
   nextTournamentParticipants,
@@ -39,9 +39,7 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
   const [collectBeyData, setCollectBeyData] = useState(true);
   const [grantsNextPlacementRatingProtection, setGrantsNextPlacementRatingProtection] = useState(false);
   const participantCount = participantIds.length;
-  const participantSelectionLimit = tournamentFormat === "tournament-only"
-    ? MAX_TOURNAMENT_ONLY_PARTICIPANTS
-    : MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS;
+  const participantSelectionLimit = participantSelectionLimitForFormat(tournamentFormat);
   const hasPreliminary = tournamentFormat !== "tournament-only";
   const hasFinalTournament = tournamentFormat !== "league-only";
   const { capacities: createLeagueCapacities, availableLeagueCounts, leagueSizes } = useMemo(
@@ -137,8 +135,8 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
    * ボタンを押した時だけ新しいseedを作るため、表示後に勝手に再抽選されません。
    */
   function drawGroupAssignments() {
-    if (participantCount < 2) {
-      setError("参加者を2名以上選択してから抽選してください。");
+    if (participantCount < MIN_PARTICIPANTS) {
+      setError(`参加者を${MIN_PARTICIPANTS}名以上選択してから抽選してください。`);
       return;
     }
     setGroupAssignments(drawTournamentGroups({
