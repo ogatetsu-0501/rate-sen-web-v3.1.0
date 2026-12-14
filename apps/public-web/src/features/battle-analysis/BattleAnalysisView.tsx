@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createBeyAssemblyChecker } from "@core/beyAssembly";
-import type { BattleAnalysisDraft, BattleAnalysisViewProps, BattleSide, FinishType, BattleAnalysisBatch, BattleBatchLoadState } from "./types";
+import type { BattleAnalysisDraft, BattleAnalysisViewProps, BattleSide, FinishType, BattleAnalysisBatch } from "./types";
 import {
   DEFAULT_TARGET_POINTS,
   FINISH_LABELS,
@@ -16,7 +16,8 @@ import {
   isValidBattleEvent,
   validateAnalysisBey,
 } from "./battleAnalysis";
-import { loadBattleAnalysisBatches, submitBattleAnalysisBatch } from "./battleAnalysisStore";
+import { submitBattleAnalysisBatch } from "./battleAnalysisStore";
+import { useBattleAnalysisBatches } from "./useBattleAnalysisBatches";
 import "./battle-analysis.css";
 import { ThreeBeyOrderView } from "./ThreeBeyOrderView";
 import { BattleAnalysisBatchList } from "./BattleAnalysisBatchList";
@@ -71,12 +72,6 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     && parsedTarget >= 1
     && parsedTarget <= MAX_TARGET_POINTS;
   const targetPoints = hasValidTarget ? parsedTarget : null;
-  const [batches, setBatches] = useState<BattleAnalysisBatch[]>([]);
-  const confirmedDuringLoad = useRef<Map<string, BattleAnalysisBatch> | null>(null);
-  const [batchLoadState, setBatchLoadState] = useState<BattleBatchLoadState>(
-    () => ({ status: user ? "loading" : "ready" }),
-  );
-  const [batchLoadAttempt, setBatchLoadAttempt] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -93,52 +88,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     }
   }, [draft, user?.uid]);
 
-  useEffect(() => {
-    if (!user) {
-      setBatches([]);
-      setBatchLoadState({ status: "ready" });
-      return;
-    }
-    let active = true;
-    const confirmed = new Map<string, BattleAnalysisBatch>();
-    confirmedDuringLoad.current = confirmed;
-    setBatchLoadState({ status: "loading" });
-    void loadBattleAnalysisBatches()
-      .then((items) => {
-        if (!active) return;
-        // 読み込み開始後に成功した投稿は、遅れて届いた一覧で消さない。
-        if (!confirmed.size) {
-          setBatches(items);
-        } else {
-          const loadedIds = new Set(items.map(item => item["batch-id"]));
-          const merged = [...items];
-          for (const [id, item] of confirmed) {
-            if (!loadedIds.has(id)) merged.push(item);
-          }
-          setBatches(merged);
-        }
-        setBatchLoadState({ status: "ready" });
-      })
-      .catch((caughtError: unknown) => {
-        if (active) {
-          setBatchLoadState({
-            status: "unavailable",
-            error: caughtError instanceof Error && caughtError.message.trim()
-              ? caughtError.message
-              : "サーバー記録を取得できませんでした。",
-          });
-        }
-      })
-      .finally(() => {
-        if (active) {
-          confirmedDuringLoad.current = null;
-        }
-      });
-    return () => {
-      active = false;
-      confirmedDuringLoad.current = null;
-    };
-  }, [user?.uid, batchLoadAttempt]);
+  const { batches, loadState, retryLoad, rememberSubmittedBatch } = useBattleAnalysisBatches(user?.uid);
 
   const categories = useMemo(
     () => parts.categories.filter((category) => category.enabled)
@@ -301,9 +251,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     };
     try {
       const saved = await submitBattleAnalysisBatch(batch);
-      const savedId = saved["batch-id"];
-      if (savedId) confirmedDuringLoad.current?.set(savedId, saved);
-      setBatches((current) => current.filter(item => item["batch-id"] !== saved["batch-id"]).concat(saved));
+      rememberSubmittedBatch(saved);
       setDraft((current) => ({ ...current, events: [] }));
       setMessage(`${batch.events.length}件を送信しました。大会データには反映されません。`);
     } catch (caughtError) {
@@ -439,8 +387,8 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
         batches={batches}
         parts={parts}
         targetPoints={targetPoints}
-        loadState={batchLoadState}
-        onRetry={() => setBatchLoadAttempt((attempt) => attempt + 1)}
+        loadState={loadState}
+        onRetry={retryLoad}
       />
 
       <BattlePredictionPanel
@@ -449,7 +397,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
         targetPointsInput={targetPointsInput} setTargetPointsInput={setTargetPointsInput}
         hasValidTarget={hasValidTarget} ownWinRate={ownWinRate}
         serverFinishDistribution={serverFinishDistribution} comparisons={comparisons}
-        serverStatus={batchLoadState.status}
+        serverStatus={loadState.status}
         hasServerRecords={batches.length > 0}
       />
 
