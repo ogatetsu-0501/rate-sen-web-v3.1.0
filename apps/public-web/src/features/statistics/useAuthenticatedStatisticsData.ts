@@ -39,17 +39,20 @@ export function useAuthenticatedStatisticsData(
     const request = { user, tournamentIndex, revision };
     setLoad(LOADING);
     setSelectedPlayerId("");
-    void Promise.all([loadPersonalScope(user, tournamentIndex, revision), loadPrivateDataKeys()])
-      .then(async ([{ role, visiblePlayers, managedTournaments }, keyDocument]) => {
+    void loadPersonalScope(user, tournamentIndex, revision)
+      .then(async ({ role, visiblePlayers, managedTournaments }) => {
         if (cancelled) {
           return;
         }
         if (!visiblePlayers.length) {
           throw new Error(noVisiblePlayersMessage(role));
         }
-        const loadedTournaments = await loadDecryptedTournamentData(managedTournaments, keyDocument);
-        if (cancelled) {
-          return;
+        let loadedTournaments = NO_TOURNAMENTS;
+        if (managedTournaments.length > 0) {
+          const keyDocument = await loadPrivateDataKeys();
+          if (cancelled) return;
+          loadedTournaments = await loadDecryptedTournamentData(managedTournaments, keyDocument);
+          if (cancelled) return;
         }
         setLoad({ kind: "ready", request, linkedPlayers: visiblePlayers, tournaments: loadedTournaments, role });
         setSelectedPlayerId((currentPlayerId) => {

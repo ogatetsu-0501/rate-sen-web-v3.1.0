@@ -73,6 +73,19 @@ describe("useAuthenticatedStatisticsData player scope", () => {
     expect(result.current.linkedPlayers).toEqual([]);
     expect(result.current.isLoading).toBe(false);
     expect(mocks.loadDecryptedTournamentData).not.toHaveBeenCalled();
+    expect(mocks.loadPrivateDataKeys).not.toHaveBeenCalled();
+  });
+
+  it("大会がないときは復号鍵がなくても選手と空の統計を表示する", async () => {
+    mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
+    mocks.loadAllPlayersForAdmin.mockResolvedValue([player("001", "A")]);
+    mocks.loadPrivateDataKeys.mockRejectedValue(new Error("復号鍵は未準備"));
+
+    const { result } = renderHook(() => useAuthenticatedStatisticsData(user, tournamentIndex));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current).toMatchObject({ role: "super-admin", selectedPlayerId: "001", tournaments: [], loadError: "" });
+    expect(mocks.loadPrivateDataKeys).not.toHaveBeenCalled();
+    expect(mocks.loadDecryptedTournamentData).not.toHaveBeenCalled();
   });
 
   it("管理者は統計でも全プレイヤーを選択できる", async () => {
@@ -194,7 +207,8 @@ describe("useAuthenticatedStatisticsData player scope", () => {
     mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
     mocks.loadAllPlayersForAdmin.mockResolvedValue([player("001", "A")]);
     mocks.loadPrivateDataKeys.mockRejectedValueOnce(new Error());
-    const { result } = renderHook(() => useAuthenticatedStatisticsData(user, tournamentIndex));
+    const index = [tournament.index];
+    const { result } = renderHook(() => useAuthenticatedStatisticsData(user, index));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.loadError).toBe("ログインユーザー向け統計を読み込めませんでした。");
     expect(result.current.linkedPlayers).toEqual([]);
@@ -239,7 +253,7 @@ describe("useAuthenticatedStatisticsData player scope", () => {
       mocks.loadAllPlayersForAdmin
         .mockReturnValueOnce(delayed === "scope" ? oldRoster.promise : Promise.resolve(oldPlayers))
         .mockResolvedValueOnce(nextPlayers);
-      mocks.loadPrivateDataKeys.mockReturnValueOnce(delayed === "key" ? oldKey.promise : Promise.resolve(key));
+      if (delayed === "key") mocks.loadPrivateDataKeys.mockReturnValueOnce(oldKey.promise);
       mocks.loadDecryptedTournamentData.mockImplementation(
         async (input: PublicTournamentIndexEntry[]) => input[0]?.["tournament-id"] === "asset-new"
           ? nextData
@@ -250,7 +264,12 @@ describe("useAuthenticatedStatisticsData player scope", () => {
         ({ index, revision }) => useAuthenticatedStatisticsData(user, index, revision),
         { initialProps: { index: oldIndex, revision: 1 } },
       );
-      await waitFor(() => expect(mocks.loadAllPlayersForAdmin).toHaveBeenCalledTimes(1));
+      if (delayed === "key") {
+        await waitFor(() => expect(mocks.loadPrivateDataKeys).toHaveBeenCalledTimes(1));
+      } else {
+        await waitFor(() => expect(mocks.loadAllPlayersForAdmin).toHaveBeenCalledTimes(1));
+        expect(mocks.loadPrivateDataKeys).not.toHaveBeenCalled();
+      }
       expect(mocks.loadDecryptedTournamentData).not.toHaveBeenCalled();
       rerender({ index: nextIndex, revision: 2 });
       await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -261,6 +280,7 @@ describe("useAuthenticatedStatisticsData player scope", () => {
         if (delayed === "scope") oldRoster.resolve(oldPlayers);
         else oldKey.resolve(key);
       });
+      expect(mocks.loadPrivateDataKeys).toHaveBeenCalledTimes(delayed === "key" ? 2 : 1);
       expect(mocks.loadDecryptedTournamentData).toHaveBeenCalledExactlyOnceWith(nextIndex, key);
       expect(result.current.tournaments).toEqual(nextData);
       expect(result.current.loadError).toBe("");
