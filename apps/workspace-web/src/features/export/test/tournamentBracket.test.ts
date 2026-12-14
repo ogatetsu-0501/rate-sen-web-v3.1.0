@@ -94,6 +94,16 @@ describe("buildTournamentBracketTemplateForSpec", () => {
     expect(twoLeague["layout-kind"]).toBe("eight-player-manual");
   });
 
+  it.each([[0, 2], [2, 2], [8.9, 8], [32, 32], [33, 32]] as const)(
+    "シード式の入力%sは%s人の帳票と一致する", (entered, expected) => {
+      const actual = buildTournamentBracketTemplateForSpec("seeded", entered);
+      expect(actual).toEqual(buildTournamentBracketTemplateForSpec("seeded", expected));
+      const seedCount = actual.rounds[0].matches.flatMap(match => match.slots)
+        .filter(label => /^S[0-9]+$/.test(label)).length;
+      expect(seedCount).toBe(expected);
+    },
+  );
+
   it("シード式は選択人数に合わせてS1から配置する", () => {
     const template = buildTournamentBracketTemplateForSpec("seeded", 8);
     const firstRoundSlots = template.rounds[0]?.matches.flatMap((match) => match.slots);

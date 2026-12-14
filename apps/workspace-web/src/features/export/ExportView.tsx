@@ -17,6 +17,9 @@ import {
 } from "./standaloneLeague";
 import {
   buildTournamentBracketTemplateForSpec,
+  MAX_SEEDED_BRACKET_PARTICIPANTS,
+  MIN_SEEDED_BRACKET_PARTICIPANTS,
+  normalizeSeededBracketParticipantCount,
   TOURNAMENT_BRACKET_SPEC_LABELS,
 } from "./tournamentBracket";
 import type {
@@ -149,7 +152,7 @@ export const ExportView = memo(function ExportView({ players }: ExportViewProps)
   }
 
   function changeSeededParticipantCount(participantCount: number) {
-    const normalizedParticipantCount = Math.min(32, Math.max(2, Math.floor(participantCount)));
+    const normalizedParticipantCount = normalizeSeededBracketParticipantCount(participantCount);
     setSeededParticipantCount(normalizedParticipantCount);
     setGeneratedBracket(null);
   }
@@ -284,8 +287,8 @@ export const ExportView = memo(function ExportView({ players }: ExportViewProps)
             <label className="export-tool-card__select">
               <span>参加人数</span>
               <input
-                min={2}
-                max={32}
+                min={MIN_SEEDED_BRACKET_PARTICIPANTS}
+                max={MAX_SEEDED_BRACKET_PARTICIPANTS}
                 type="number"
                 value={seededParticipantCount}
                 onChange={(event) => changeSeededParticipantCount(Number(event.target.value))}

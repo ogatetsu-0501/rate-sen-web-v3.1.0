@@ -13,6 +13,14 @@ import type {
 } from "./types";
 import { customFinalsSeedLabels, hasCustomFinalsAdvanceCounts } from "@core/finalsSettings";
 
+// 独立した帳票ツールの人数範囲。ラウンド名や大会の登録上限とは別に扱います。
+export const MIN_SEEDED_BRACKET_PARTICIPANTS = 2;
+export const MAX_SEEDED_BRACKET_PARTICIPANTS = 32;
+
+export function normalizeSeededBracketParticipantCount(participantCount: number): number {
+  return Math.min(MAX_SEEDED_BRACKET_PARTICIPANTS, Math.max(MIN_SEEDED_BRACKET_PARTICIPANTS, Math.floor(participantCount)));
+}
+
 export const TOURNAMENT_BRACKET_SPEC_LABELS: Record<TournamentBracketSpec, string> = {
   "one-league-standard": "1リーグ・上位4人（8人用紙）",
   "two-league-standard": "2リーグ・通常（8人用紙）",
@@ -222,7 +230,7 @@ export function buildTournamentBracketTemplateForSpec(
   seededParticipantCount: number,
 ): TournamentBracketTemplate {
   if (spec === "seeded") {
-    const normalizedParticipantCount = Math.min(32, Math.max(2, Math.floor(seededParticipantCount)));
+    const normalizedParticipantCount = normalizeSeededBracketParticipantCount(seededParticipantCount);
     return seededTournamentTemplate(normalizedParticipantCount);
   }
 

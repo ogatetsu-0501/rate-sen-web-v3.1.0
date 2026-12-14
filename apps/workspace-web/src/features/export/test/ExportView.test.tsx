@@ -46,6 +46,26 @@ describe("ExportView", () => {
     fireEvent.click(screen.getByRole("button", { name: "トーナメント表を作成" }));
     expect(screen.getByText("BRACKET PREVIEW")).toBeInTheDocument();
   });
+  it("シード式は2〜32人に補正し、人数入力を変更したら古いプレビューを消す", () => {
+    render(<ExportView players={PLAYERS} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "トーナメント仕様" }), { target: { value: "seeded" } });
+    const participants = screen.getByRole("spinbutton", { name: "参加人数" });
+    const create = screen.getByRole("button", { name: "トーナメント表を作成" });
+    expect(participants).toHaveAttribute("min", "2");
+    expect(participants).toHaveAttribute("max", "32");
+    expect(participants).toHaveValue(16);
+    fireEvent.click(create);
+    expect(screen.getByText("BRACKET PREVIEW")).toBeInTheDocument();
+    fireEvent.change(participants, { target: { value: "8.9" } });
+    expect(participants).toHaveValue(8);
+    expect(screen.queryByText("BRACKET PREVIEW")).not.toBeInTheDocument();
+    fireEvent.change(participants, { target: { value: "33" } });
+    expect(participants).toHaveValue(32);
+    fireEvent.change(participants, { target: { value: "0" } });
+    expect(participants).toHaveValue(2);
+    fireEvent.click(create);
+    expect(screen.getByText("BRACKET PREVIEW")).toBeInTheDocument();
+  });
   it("チェックした順に関係なく選手一覧順で印刷用名簿を作り、21枠を超えない", () => {
     const players = Array.from({ length: 22 }, (_, index) => ({
       ...PLAYERS[0],
