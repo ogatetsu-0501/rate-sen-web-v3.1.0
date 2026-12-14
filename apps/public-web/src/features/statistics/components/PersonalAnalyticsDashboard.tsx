@@ -1,6 +1,7 @@
 import { personalDeltaClass } from "@public/lib/personalDeltaDisplay";
 import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
+import { moveHorizontalTab } from "@public/components/horizontalTabs";
 import { PersonalAnalyticsOpponentSection } from "./PersonalAnalyticsOpponentSection";
 import {
   buildPersonalAnalyticsMatches,
@@ -116,6 +117,7 @@ export function PersonalAnalyticsDashboard({
   const [ratingMax, setRatingMax] = useState("");
   const [minimumSample, setMinimumSample] = useState(3);
   const [featureType, setFeatureType] = useState<PersonalAnalyticsFeatureType>("blade-ratchet-bit");
+  const featureTabId = useId();
 
   const allMatches = useMemo(
     () => buildPersonalAnalyticsMatches(personalData),
@@ -315,12 +317,15 @@ export function PersonalAnalyticsDashboard({
         </article>
       </div>
 
-      <div className="personal-analytics-feature-tabs" role="tablist" aria-label="構成分析の単位">
+      <div className="personal-analytics-feature-tabs" role="tablist" aria-label="構成分析の単位" onKeyDown={moveHorizontalTab}>
         {FEATURE_TYPES.map((type) => (
           <button
             type="button"
             role="tab"
+            id={`${featureTabId}-tab-${type}`}
+            aria-controls={`${featureTabId}-panel-${type}`}
             aria-selected={featureType === type}
+            tabIndex={featureType === type ? 0 : -1}
             onClick={() => setFeatureType(type)}
             key={type}
           >
@@ -329,37 +334,53 @@ export function PersonalAnalyticsDashboard({
         ))}
       </div>
 
-      <p className="personal-analytics-delta-note">
+      <p className="personal-analytics-delta-note" id={`${featureTabId}-note`}>
         傾向差 ＝ 該当する登録構成を含む試合の勝率 − 現在の絞り込み条件における自分の平均勝率。
         同じ特徴が3ベイ内に複数あっても1試合につき1回だけ数えます。
       </p>
 
-      <div className="personal-analytics-trend-grid">
-        <TrendTable
-          title="相手登録構成：得意傾向"
-          note="この特徴を相手の登録3ベイが含む試合で、自分の勝率が平均より高い順。"
-          rows={easyOpponentTrends}
-          tone="good"
-        />
-        <TrendTable
-          title="相手登録構成：苦手傾向"
-          note="この特徴を相手の登録3ベイが含む試合で、自分の勝率が平均より低い順。"
-          rows={hardOpponentTrends}
-          tone="bad"
-        />
-        <TrendTable
-          title="自分の登録構成：高調傾向"
-          note="自分の登録3ベイがこの特徴を含む大会で、自分の平均より勝率が高い順。"
-          rows={ownHighPerformingTrends}
-          tone="good"
-        />
-        <TrendTable
-          title="自分の登録構成：低調傾向"
-          note="自分の登録3ベイがこの特徴を含む大会で、自分の勝率が平均より低い順。"
-          rows={ownUnderperformingTrends}
-          tone="neutral"
-        />
-      </div>
+      {FEATURE_TYPES.map(type => {
+        const isActive = featureType === type;
+        return (
+          <div
+            key={type}
+            id={`${featureTabId}-panel-${type}`}
+            role="tabpanel"
+            aria-labelledby={`${featureTabId}-tab-${type}`}
+            aria-describedby={`${featureTabId}-note`}
+            hidden={!isActive}
+            tabIndex={isActive ? 0 : -1}
+            className={isActive ? "personal-analytics-trend-grid" : undefined}
+          >
+            {isActive && <>
+              <TrendTable
+                title="相手登録構成：得意傾向"
+                note="この特徴を相手の登録3ベイが含む試合で、自分の勝率が平均より高い順。"
+                rows={easyOpponentTrends}
+                tone="good"
+              />
+              <TrendTable
+                title="相手登録構成：苦手傾向"
+                note="この特徴を相手の登録3ベイが含む試合で、自分の勝率が平均より低い順。"
+                rows={hardOpponentTrends}
+                tone="bad"
+              />
+              <TrendTable
+                title="自分の登録構成：高調傾向"
+                note="自分の登録3ベイがこの特徴を含む大会で、自分の平均より勝率が高い順。"
+                rows={ownHighPerformingTrends}
+                tone="good"
+              />
+              <TrendTable
+                title="自分の登録構成：低調傾向"
+                note="自分の登録3ベイがこの特徴を含む大会で、自分の勝率が平均より低い順。"
+                rows={ownUnderperformingTrends}
+                tone="neutral"
+              />
+            </>}
+          </div>
+        );
+      })}
 
       <PersonalAnalyticsOpponentSection opponents={opponents} playerNames={playerNames} partNames={partNames} />
     </section>

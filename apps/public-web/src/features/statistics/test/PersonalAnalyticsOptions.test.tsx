@@ -62,3 +62,34 @@ it("絞り込みで消えた対戦相手の詳細は、条件リセット後に�
   expect(restored.querySelector("button")).toHaveAttribute("aria-pressed", "false");
   expect(screen.queryByRole("heading", { name: "合成の対戦相手" })).not.toBeInTheDocument();
 });
+
+it("構成分析のタブは左右・Home・Endで移動し、既存の集計領域を表示する", () => {
+  renderAnalytics();
+  const tabs = screen.getAllByRole("tab");
+  expect(tabs).toHaveLength(6);
+  const selected = tabs.find(tab => tab.getAttribute("aria-selected") === "true")!;
+  function confirmPanel(tab: HTMLElement) {
+    const panel = screen.getByRole("tabpanel", { name: tab.textContent ?? "" });
+    expect(tab).toHaveFocus();
+    expect(tab).toHaveAttribute("aria-selected", "true");
+    expect(tab).toHaveAttribute("tabindex", "0");
+    expect(tab).toHaveAttribute("aria-controls", panel.id);
+    expect(panel).toHaveAttribute("aria-labelledby", tab.id);
+    expect(panel).toHaveAttribute("tabindex", "0");
+    expect(panel.querySelectorAll(".personal-analytics-trend-card")).toHaveLength(4);
+  }
+
+  selected.focus();
+  expect(tabs.filter(tab => tab.tabIndex === 0)).toEqual([selected]);
+  fireEvent.keyDown(selected, { key: "Home" });
+  confirmPanel(tabs[0]);
+  fireEvent.keyDown(tabs[0], { key: "ArrowLeft" });
+  confirmPanel(tabs[5]);
+  fireEvent.keyDown(tabs[5], { key: "ArrowRight" });
+  confirmPanel(tabs[0]);
+  fireEvent.keyDown(tabs[0], { key: "End" });
+  confirmPanel(tabs[5]);
+  fireEvent.click(tabs[1]);
+  expect(screen.getByRole("tabpanel", { name: tabs[1].textContent ?? "" })).toBeInTheDocument();
+  expect(tabs.filter(tab => tab.tabIndex === 0)).toEqual([tabs[1]]);
+});
