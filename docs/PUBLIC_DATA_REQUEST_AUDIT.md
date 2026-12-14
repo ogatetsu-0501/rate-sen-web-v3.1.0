@@ -178,3 +178,16 @@ FirestoreまたはAnalyticsのSDKが静的入口へ戻った場合は失敗す�
 
 `VITE_FIREBASE_MEASUREMENT_ID=G-SYNTHETIC npm run audit:public-startup` で計測設定ありも
 確認できる。Validate CIでもこの合成設定で実行する。ビルドのみで、ブラウザを起動したり測定先にイベントを送ったりしない。
+
+## 詳細対戦分析の認証とFirestore処理の分離
+
+Cloudflare版の投稿では既存のFirebase Authからログイン情報を取得し、送信APIの
+接続先・リクエスト形式・応答の確認・再送IDと時刻の保持は変えない。Firestoreの
+読み書き処理は必要なときだけ別モジュールから読み込む。旧版の投稿と保留一覧、
+静的JSONの復号に使う既存の鍵文書は従来どおりFirestoreを使用する。
+
+合成の投稿応答喪失→再試行では、旧実装のFirestoreクライアント取得が2回、
+新実装では0回。どちらも同じ投稿IDと作成時刻を再利用し、Cloudflare経路では
+Firestoreへ書き込まない。旧版の保存先・返される文書ID、正常な静的JSONの取得と
+復号は既存と一致。これはクライアント初期化と処理の依存関係に関する検証であり、
+実配信の認証・FirebaseのHTTP通信・画面読み込み時間を計測したものではない。

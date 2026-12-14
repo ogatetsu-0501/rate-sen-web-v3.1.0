@@ -4,14 +4,18 @@ import type { BattleAnalysisBatch } from "../types";
 
 const mocks = vi.hoisted(() => ({
   addDoc: vi.fn(), getDocs: vi.fn(), getDoc: vi.fn(), getIdToken: vi.fn(async () => "token"),
+  getFirebaseClients: vi.fn(), getPublicFirebaseCore: vi.fn(), collection: vi.fn(),
 }));
 vi.mock("firebase/firestore", () => ({
   addDoc: mocks.addDoc, getDocs: mocks.getDocs, getDoc: mocks.getDoc,
-  collection: vi.fn(), doc: vi.fn(),
+  collection: mocks.collection, doc: vi.fn(),
 }));
-vi.mock("@public/lib/firebase", () => ({
-  getFirebaseClients: () => ({ database: {}, auth: { currentUser: { uid: "owner", getIdToken: mocks.getIdToken } } }),
-}));
+vi.mock("@public/lib/firebase", () => ({ getFirebaseClients: mocks.getFirebaseClients }));
+vi.mock("@public/lib/firebase/coreClients", () => ({ getPublicFirebaseCore: mocks.getPublicFirebaseCore }));
+const database = { projectId: "demo-synthetic" };
+const user = { uid: "owner", getIdToken: mocks.getIdToken };
+mocks.getFirebaseClients.mockReturnValue({ database, auth: { currentUser: user } });
+mocks.getPublicFirebaseCore.mockReturnValue({ auth: { currentUser: user } });
 const id = "00000000-0000-4000-8000-000000000001";
 const batch: BattleAnalysisBatch = {
   version: 1, "batch-id": id, "owner-id": "owner",
@@ -175,6 +179,21 @@ describe("Cloudflare版の静的対戦JSON", () => {
     }
   });
 
+  it("旧版の投稿では従来のFirestoreコレクションを使い文書IDを返す", async () => {
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "");
+    const fakeCollection = {};
+    mocks.collection.mockReturnValue(fakeCollection);
+    mocks.addDoc.mockResolvedValue({ id });
+    const { submitBattleAnalysisBatch } = await import("../battleAnalysisStore");
+    const input = { ...batch };
+    delete input["batch-id"];
+    await expect(submitBattleAnalysisBatch(input)).resolves.toEqual(batch);
+    expect(mocks.getFirebaseClients).toHaveBeenCalledOnce();
+    expect(mocks.collection).toHaveBeenCalledExactlyOnceWith(database, "battle-analysis-batches");
+    expect(mocks.addDoc).toHaveBeenCalledExactlyOnceWith(fakeCollection, input);
+    expect(mocks.getPublicFirebaseCore).not.toHaveBeenCalled();
+  });
+
   it("投稿応答の喪失後も同一ID・時刻で再送し、Firestoreに書き込まない", async () => {
     vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "https://write.example.com");
     vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");
@@ -183,12 +202,15 @@ describe("Cloudflare版の静的対戦JSON", () => {
       .mockImplementationOnce(async (_url, options) => Response.json(JSON.parse(String(options?.body)), { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
     const { submitBattleAnalysisBatch } = await import("../battleAnalysisStore");
-    const { "batch-id": oldId, ...input } = batch;
+    const input = { ...batch };
+    delete input["batch-id"];
     await expect(submitBattleAnalysisBatch(input)).rejects.toThrow("connection lost");
     const result = await submitBattleAnalysisBatch({ ...input, "created-at": "2026-11-26T01:00:00Z" });
     expect(result["batch-id"]).toBeTruthy();
     expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(fetchMock.mock.calls[0]?.[1]?.body);
     expect(fetchMock.mock.calls[0]?.[0]).toBe("https://write.example.com/api/preview/static/battle-analysis/batches");
+    expect(mocks.getIdToken).toHaveBeenCalledTimes(2);
+    expect(mocks.getFirebaseClients).not.toHaveBeenCalled();
     expect(mocks.addDoc).not.toHaveBeenCalled();
   });
 });
