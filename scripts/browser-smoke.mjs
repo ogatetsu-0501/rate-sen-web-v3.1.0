@@ -207,15 +207,26 @@ async function readBrowserDom(url, expectedMarker, { viewport, reducedMotion, ve
     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
     "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
     `--user-data-dir=${profile}`, "about:blank",
-  ], { stdio: "ignore" });
-  const exited = once(child, "exit").catch(() => []);
+  ], { stdio: ["ignore", "ignore", "pipe"] });
+  // Keep only the launch failure details. Chrome logs can be noisy and the fixture data is not needed here.
+  let exitReason = "";
+  let launchStderr = "";
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (chunk) => { launchStderr = (launchStderr + chunk).slice(-2048); });
+  const exited = once(child, "exit").then(([code, signal]) => {
+    exitReason = signal ? `signal ${signal}` : `exit code ${code}`;
+  }).catch((error) => {
+    exitReason = `spawn error ${error.code ?? error.name}`;
+  });
   let socket;
   try {
-    const port = await until(async () => {
-      const [candidate] = (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n");
-      return /^\d+$/.test(candidate) && candidate;
+    const launch = await until(async () => {
+      if (exitReason) return { exitReason };
+      const [port] = (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n");
+      return /^\d+$/.test(port) && { port };
     }, 12000);
-    assert.ok(port, "Chrome did not open a local debugging port.");
+    assert.ok(launch?.port, `Chrome did not open a local debugging port. ${launch?.exitReason ?? "startup timed out"}. ${launchStderr.trim()}`);
+    const { port } = launch;
     const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(4000) })).json();
     const target = tabs.find(tab => tab.type === "page");
     assert.ok(target?.webSocketDebuggerUrl, "Chrome did not expose the fixture tab.");
