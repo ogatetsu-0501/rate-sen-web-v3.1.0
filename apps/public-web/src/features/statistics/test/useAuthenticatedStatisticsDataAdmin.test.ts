@@ -197,6 +197,40 @@ describe("useAuthenticatedStatisticsData player scope", () => {
     },
   );
 
+  it("取得が空の理由で失敗しても状態は失敗になり、再読込が必要と分かる", async () => {
+    mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
+    mocks.loadAllPlayersForAdmin.mockResolvedValue([player("001", "A")]);
+    mocks.loadPrivateDataKeys.mockRejectedValueOnce(new Error());
+    const { result } = renderHook(() => useAuthenticatedStatisticsData(user, tournamentIndex));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.loadError).toBe("ログインユーザー向け統計を読み込めませんでした。");
+    expect(result.current.linkedPlayers).toEqual([]);
+    expect(mocks.loadDecryptedTournamentData).not.toHaveBeenCalled();
+  });
+
+  it("管理者として取得済みでも新しい公開版の待機・失敗中は旧役割や選手を残さない", async () => {
+    const oldIndex = [{ ...tournament.index, "tournament-id": "old" }];
+    const nextIndex = [{ ...tournament.index, "tournament-id": "next" }];
+    const newLoad = deferred<typeof oldIndex>();
+    mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
+    mocks.loadAllPlayersForAdmin.mockResolvedValue([player("001", "A")]);
+    mocks.loadDecryptedTournamentData
+      .mockResolvedValueOnce([tournament])
+      .mockReturnValueOnce(newLoad.promise);
+    const { result, rerender } = renderHook(
+      ({ index, revision }) => useAuthenticatedStatisticsData(user, index, revision),
+      { initialProps: { index: oldIndex, revision: 1 } },
+    );
+    await waitFor(() => expect(result.current.isAdmin).toBe(true));
+    expect(result.current.linkedPlayers).toHaveLength(1);
+    rerender({ index: nextIndex, revision: 2 });
+    await waitFor(() => expect(mocks.loadDecryptedTournamentData).toHaveBeenCalledTimes(2));
+    expect(result.current).toMatchObject({ isAdmin: false, isLoading: true, loadError: "", linkedPlayers: [], tournaments: [], selectedPlayerId: "" });
+    await act(async () => newLoad.reject(new Error("合成の新版読込エラー")));
+    expect(result.current).toMatchObject({ isAdmin: false, isLoading: false, loadError: "合成の新版読込エラー",
+      linkedPlayers: [], tournaments: [], selectedPlayerId: "" });
+  });
+
   it.each(["scope", "key"] as const)(
     "旧版が %s で待っている間に新版になれば、旧版の大会データ取得を始めない",
     async (delayed) => {

@@ -20,25 +20,33 @@ interface AuthenticatedStatisticsDataState {
   loadError: string;
 }
 
+type StatisticsRequest = {
+  user: User;
+  tournamentIndex: PublicTournamentIndexEntry[];
+  revision: number | undefined;
+};
+
+type StatisticsLoad =
+  | { kind: "loading" }
+  | { kind: "error"; request: StatisticsRequest; message: string }
+  | { kind: "ready"; request: StatisticsRequest; linkedPlayers: PersonalScopePlayer[]; tournaments: DecryptedTournamentData[]; isAdmin: boolean };
+
+const LOADING: StatisticsLoad = { kind: "loading" };
+const NO_PLAYERS: PersonalScopePlayer[] = [];
+const NO_TOURNAMENTS: DecryptedTournamentData[] = [];
+
 export function useAuthenticatedStatisticsData(
   user: User,
   tournamentIndex: PublicTournamentIndexEntry[],
   revision?: number,
 ): AuthenticatedStatisticsDataState {
-  const [linkedPlayers, setLinkedPlayers] = useState<PersonalScopePlayer[]>([]);
+  const [load, setLoad] = useState<StatisticsLoad>(LOADING);
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
-  const [tournaments, setTournaments] = useState<DecryptedTournamentData[]>([]);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    setIsLoading(true);
-    setLoadError("");
-    setTournaments([]);
-
-    setLinkedPlayers([]);
+    const request = { user, tournamentIndex, revision };
+    setLoad(LOADING);
     setSelectedPlayerId("");
     void Promise.all([loadPersonalScope(user, tournamentIndex, revision), loadPrivateDataKeys()])
       .then(async ([{ role, visiblePlayers, managedTournaments }, keyDocument]) => {
@@ -52,26 +60,18 @@ export function useAuthenticatedStatisticsData(
         if (cancelled) {
           return;
         }
-        setIsAdmin(!!role);
-        setLinkedPlayers(visiblePlayers);
+        setLoad({ kind: "ready", request, linkedPlayers: visiblePlayers, tournaments: loadedTournaments, isAdmin: !!role });
         setSelectedPlayerId((currentPlayerId) => {
           return visiblePlayers.some((player) => player["management-id"] === currentPlayerId)
             ? currentPlayerId
             : visiblePlayers[0]["management-id"];
         });
-        setTournaments(loadedTournaments);
       }).catch((caughtError: unknown) => {
-        if (!cancelled) {
-          setLoadError(
-            caughtError instanceof Error
-              ? caughtError.message
-              : "ログインユーザー向け統計を読み込めませんでした。",
-          );
-        }
-      }).finally(() => {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+        if (cancelled) return;
+        const message = caughtError instanceof Error && caughtError.message.trim()
+          ? caughtError.message
+          : "ログインユーザー向け統計を読み込めませんでした。";
+        setLoad({ kind: "error", request, message });
       });
 
     return () => {
@@ -79,13 +79,18 @@ export function useAuthenticatedStatisticsData(
     };
   }, [tournamentIndex, user, revision]);
 
+  // Effectより先に新しい入力で描画する場合も、旧利用者・旧公開版の状態は使わない。
+  const current = load.kind !== "loading"
+    && load.request.user === user && load.request.tournamentIndex === tournamentIndex
+    && Object.is(load.request.revision, revision) ? load : LOADING;
+  const isReady = current.kind === "ready";
   return {
-    linkedPlayers,
-    selectedPlayerId,
+    linkedPlayers: isReady ? current.linkedPlayers : NO_PLAYERS,
+    selectedPlayerId: isReady ? selectedPlayerId : "",
     setSelectedPlayerId,
-    tournaments,
-    isAdmin,
-    isLoading,
-    loadError,
+    tournaments: isReady ? current.tournaments : NO_TOURNAMENTS,
+    isAdmin: isReady && current.isAdmin,
+    isLoading: current.kind === "loading",
+    loadError: current.kind === "error" ? current.message : "",
   };
 }
