@@ -1,5 +1,5 @@
 import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operation-paths.mjs";
-import { printCliJson, runCliMain } from "./operations/cli-runtime.mjs";
+import { fetchCliPublicDocument, printCliJson, runCliMain } from "./operations/cli-runtime.mjs";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, basename, relative, resolve, isAbsolute, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,7 +45,7 @@ export async function backupStaticData(token, directory, fetcher = fetch) {
   const assets = { fetch(request) {
     const pathname = new URL(request.url).pathname;
     // カタログ検証済みのパスだけを固定オリジンから取得。認証ヘッダーは送信しません。
-    return fetcher(PREVIEW_ORIGIN + pathname, { method: "GET", cache: "no-store", redirect: "error" });
+    return fetchCliPublicDocument(PREVIEW_ORIGIN, pathname, fetcher);
   } };
   const prepared = await preserveStaticCatalog(assets, state);
   const output = await createBackupDirectory(directory);

@@ -15,3 +15,8 @@ export async function runCliMain(moduleUrl, main, onError, argv = process.argv) 
 export function printCliJson(result, write = console.log) {
   write(JSON.stringify(result, null, 2));
 }
+
+/** 照合・退避CLIの公開版読取。認証ヘッダーや転送は使わず、応答判定は呼出元に残します。 */
+export function fetchCliPublicDocument(origin, pathname, fetcher = fetch) {
+  return fetcher(origin + pathname, { method: "GET", cache: "no-store", redirect: "error" });
+}
