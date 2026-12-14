@@ -252,6 +252,35 @@ describe("StatisticsView", () => {
     expect(screen.getByRole("option", { name: "2026-10" })).toBeInTheDocument();
   });
 
+  it("累計だけでも表示し、選択した累計が消えたら月別へ切り替える", () => {
+    const base = { ...statistics.tournaments[0], parts: [], customs: [] };
+    const cumulative = { ...base, "scope-type": "cumulative" as const, "scope-key": "all", label: "合成累計" };
+    const month = { ...base, "scope-type": "month" as const, "scope-key": "2026-10", label: "合成月" };
+    const data = { ...statistics, tournaments: [], cumulative };
+    const view = (value: PublicStatisticsData) => <StatisticsView statistics={value} viewer={null} />;
+    const { rerender } = render(view(data));
+    const filters = () => within(screen.getByRole("group", { name: "集計期間" }));
+    expect(filters().getByRole("button", { name: "累計", pressed: true })).toBeEnabled();
+    expect(filters().getByRole("button", { name: "月別" })).toBeDisabled();
+    expect(screen.queryByRole("combobox", { name: /^(大会|月)$/ })).not.toBeInTheDocument();
+    expect(screen.getByText("合成累計", { exact: true })).toBeInTheDocument();
+
+    rerender(view({ ...data, months: [month] }));
+    fireEvent.click(filters().getByRole("button", { name: "累計" }));
+    rerender(view({ ...data, months: [month], cumulative: null }));
+    expect(filters().getByRole("button", { name: "累計" })).toBeDisabled();
+    expect(filters().getByRole("button", { name: "月別", pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "月" })).toHaveValue("2026-10");
+
+    rerender(view({ ...data, months: [month] }));
+    expect(filters().getByRole("button", { name: "累計", pressed: true })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /^(大会|月)$/ })).not.toBeInTheDocument();
+
+    rerender(view({ ...data, cumulative: null }));
+    expect(screen.getByRole("heading", { name: "統計データはまだ公開されていません。" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "集計期間" })).not.toBeInTheDocument();
+  });
+
   it("パーツ表を採用率優先で並べ、勝率順への切替と上位10件の折りたたみができる", () => {
     const rows = Array.from({ length: 12 }, (_, index) => ({
       key: `part-${index + 1}`,

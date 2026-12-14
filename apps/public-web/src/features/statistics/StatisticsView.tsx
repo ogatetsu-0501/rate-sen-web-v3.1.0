@@ -1,6 +1,5 @@
 import { memo, useMemo, useState } from "react";
 import type {
-  PublicStatisticsPeriod,
   StatisticsCustomType,
   StatisticsPartSection,
 } from "@shared/types";
@@ -21,28 +20,25 @@ const CUSTOM_TYPES: StatisticsCustomType[] = [
   "blade-ratchet-bit",
 ];
 
-function periodOptions(scope: PublicScope, statistics: StatisticsViewProps["statistics"]): PublicStatisticsPeriod[] {
-  if (scope === "tournament") {
-    return statistics.tournaments;
-  }
-  if (scope === "month") {
-    return statistics.months;
-  }
-  return statistics.cumulative ? [statistics.cumulative] : [];
-}
-
 export const StatisticsView = memo(function StatisticsView({ statistics, viewer }: StatisticsViewProps) {
   const [preferredScope, setScope] = useState<PublicScope>("tournament");
-  const scope = periodOptions(preferredScope, statistics).length
+  const { tournaments, months, cumulative } = statistics;
+  const hasPeriods = {
+    tournament: tournaments.length > 0,
+    month: months.length > 0,
+    cumulative: !!cumulative,
+  };
+  const scope = hasPeriods[preferredScope]
     ? preferredScope
-    : (PUBLIC_SCOPES.find((candidate) => !!periodOptions(candidate, statistics).length) ?? preferredScope);
+    : (PUBLIC_SCOPES.find((candidate) => hasPeriods[candidate]) ?? preferredScope);
   const [selectedPeriodKey, setSelectedPeriodKey] = useState("");
   const [customType, setCustomType] = useState<StatisticsCustomType>("blade-bit");
-  const options = useMemo(() => periodOptions(scope, statistics), [scope, statistics]);
-
-  const period = options.find((candidate) => candidate["scope-key"] === selectedPeriodKey)
-    ?? options.at(0)
-    ?? null;
+  const options = scope === "tournament" ? tournaments : months;
+  const period = scope === "cumulative"
+    ? (cumulative ?? null)
+    : (options.find((candidate) => candidate["scope-key"] === selectedPeriodKey)
+      ?? options.at(0)
+      ?? null);
   const resolvedPeriodKey = period?.["scope-key"] ?? "";
   if (selectedPeriodKey !== resolvedPeriodKey) {
     // 表示前に選択を確定し、消えた期間が復活しても勝手に戻らないようにする。
@@ -109,7 +105,7 @@ export const StatisticsView = memo(function StatisticsView({ statistics, viewer 
 
               aria-pressed={scope === candidate}
               key={candidate}
-              disabled={!periodOptions(candidate, statistics).length}
+              disabled={!hasPeriods[candidate]}
               onClick={() => setScope(candidate)}
             >
               {PUBLIC_SCOPE_LABELS[candidate]}
