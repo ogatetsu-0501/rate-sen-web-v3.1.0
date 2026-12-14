@@ -83,8 +83,12 @@ export function buildPublicStatisticsData(
   generatedAt = "",
 ): PublicStatisticsData {
   // 生試合・登録ベイの抽出は大会ごとに一度だけ行います。
-  const inputs = tournaments.filter(bundle => !!bundle.tournament["finalized-at"])
-    .map(bundle => collectTournamentStatisticsInput(bundle, TOURNAMENT_BEY_COUNT));
+  const inputs: TournamentStatisticsInput[] = [];
+  for (const bundle of tournaments) {
+    if (bundle.tournament["finalized-at"]) {
+      inputs.push(collectTournamentStatisticsInput(bundle, TOURNAMENT_BEY_COUNT));
+    }
+  }
   return buildStatisticsFromInputs({ inputs, parts: partsData, settings: settingsInput, generatedAt });
 }
 
@@ -99,10 +103,16 @@ export function buildStatisticsFromInputs(request: BuildStatisticsFromInputsRequ
   // 差分計算でも累計の母数は全大会とし、公開済みの丸め値を加減算しません。
   const selectedTournamentIds = request.selection ? new Set(request.selection["tournament-ids"]) : undefined;
   const selectedMonths = request.selection ? new Set(request.selection.months) : undefined;
-  const tournamentPeriods = finalized.filter(input => !selectedTournamentIds || selectedTournamentIds.has(input["tournament-id"])).map(input => buildPeriod(
-    "tournament", input["tournament-id"], input["held-on"] + "｜" + input["tournament-name"],
-    [input], partsData, settings,
-  )).toReversed();
+  const tournamentPeriods: PublicStatisticsPeriod[] = [];
+  for (const input of finalized) {
+    if (selectedTournamentIds && !selectedTournamentIds.has(input["tournament-id"])) continue;
+    tournamentPeriods.push(buildPeriod(
+      "tournament", input["tournament-id"], input["held-on"] + "｜" + input["tournament-name"],
+      [input], partsData, settings,
+    ));
+  }
+  // 集計は従来どおり古い順。自分で作った表示一覧だけ最新順に反転します。
+  tournamentPeriods.reverse();
 
   const inputsByMonth = new Map<string, TournamentStatisticsInput[]>();
   for (const input of finalized) {

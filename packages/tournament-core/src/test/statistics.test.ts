@@ -224,3 +224,36 @@ it("ブラウザ生成では変更大会だけ抽出し、全原本の集計と�
   expect(result.statistics).toEqual(buildPublicStatisticsData([first, next], partsData));
   expect(() => buildBrowserStatistics({ cached, bundles: [first], parts: partsData })).toThrow("重複");
 });
+
+it("同日同時刻の表示順を保ち、未確定を除いて対象大会だけを出しても累計は変えない", () => {
+  const make = (id: string, day: string, final = true) => ({
+    tournament: {
+      ...tournament(),
+      "tournament-id": id,
+      "held-on": day,
+      "created-at": day + "T00:00:00Z",
+      "finalized-at": final ? day + "T12:00:00Z" : "",
+    },
+    matches: [match("fixture-" + id, "p1", "p2", 4, 2)],
+  });
+  const bundles = [
+    make("new", "2026-11-11"), make("same-first", "2026-11-10"),
+    make("older", "2026-10-10"), make("same-second", "2026-11-10"),
+    make("draft", "2026-12-04", false),
+  ];
+  const inputs = bundles.map(bundle => collectTournamentStatisticsInput(bundle, TOURNAMENT_BEY_COUNT));
+  const original = structuredClone({ bundles, inputs });
+  const full = buildPublicStatisticsData(bundles, partsData);
+  expect(full.tournaments.map(period => period["scope-key"])).toEqual(["new", "same-second", "same-first", "older"]);
+  expect(full.months.map(period => period["scope-key"])).toEqual(["2026-11", "2026-10"]);
+  expect(full.cumulative?.["match-count"]).toBe(4);
+  expect(buildStatisticsFromInputs({ inputs, parts: partsData })).toEqual(full);
+  const delta = buildStatisticsFromInputs({
+    inputs, parts: partsData,
+    selection: { "tournament-ids": ["same-first", "draft", "same-second"], months: ["2026-11"] },
+  });
+  expect(delta.tournaments).toEqual(full.tournaments.slice(1, 3));
+  expect(delta.months).toEqual(full.months.slice(0, 1));
+  expect(delta.cumulative).toEqual(full.cumulative);
+  expect({ bundles, inputs }).toEqual(original);
+});
