@@ -1,5 +1,7 @@
 import { MIN_STATISTICS_TOP_LIMIT, MAX_STATISTICS_TOP_LIMIT } from "@shared/statistics-input.mjs";
 import { useEffect, useState } from "react";
+import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
+import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import type { StatisticsTopNSettings } from "@shared/types";
 import type { StatisticsAdminViewProps } from "@workspace/features/statistics/types";
 
@@ -18,6 +20,8 @@ export function StatisticsAdminView({
   onGenerate,
 }: StatisticsAdminViewProps) {
   const [settings, setSettings] = useState<StatisticsTopNSettings>(draft?.data.settings ?? DEFAULT_STATISTICS_SETTINGS);
+  const [error, setError] = useState("");
+  const [isGenerating, setIsGenerating] = useState(false);
   const isCurrent = !!draft && draft["source-key"] === currentSourceKey;
   let draftStatus = "未生成";
   if (isCurrent) draftStatus = "現在の大会・パーツに一致";
@@ -31,6 +35,20 @@ export function StatisticsAdminView({
 
   function updateSetting(key: keyof StatisticsTopNSettings, value: string) {
     setSettings((current) => ({ ...current, [key]: normalizeLimit(value) }));
+  }
+
+  async function generate() {
+    if (isBusy || isGenerating) return;
+    setError("");
+    setIsGenerating(true);
+    try {
+      await onGenerate(settings);
+    } catch (caught) {
+      // 開始前の拒否はこの欄に表示する。計算後の案内は既存の管理画面側で扱う。
+      setError(formErrorMessage(caught, "統計データの生成を開始できませんでした。"));
+    } finally {
+      setIsGenerating(false);
+    }
   }
 
   return (
@@ -95,11 +113,12 @@ export function StatisticsAdminView({
         <button
           className="primary-action"
           type="button"
-          disabled={isBusy}
-          onClick={() => onGenerate(settings)}
+          disabled={isBusy || isGenerating}
+          onClick={() => void generate()}
         >
           統計データを生成
         </button>
+        <WorkspaceFormError message={error} />
         <p className="field-note">生成後、「公開」からHostingへ反映すると一般ユーザーの統計ページで閲覧できます。</p>
       </div>
     </section>

@@ -15,4 +15,6 @@
 
 | 管理者一覧と候補情報・操作の失敗 | 一覧・候補の取得失敗は空表示や読込中と区別。候補が確認されるまで操作は開かない。付与の失敗では対象を維持し自動送信しない。 | [管理者画面](../apps/workspace-web/src/features/admin-users/test/AdminUsersView.test.tsx) |
 
+| 旧方式の統計生成 | 開始が拒否された場合は入力欄に通知。計算中の失敗は既存の画面側に通知し、下書きは変更しない。1〜100と未入力10の既存補正を維持。 | [統計フォーム](../apps/workspace-web/src/features/legacy-hosting/test/StatisticsAdminView.test.tsx)、[端末集計](../apps/workspace-web/src/features/statistics/test/useWorkspaceStatisticsDraft.test.tsx) |
+
 対象は上記フォームだけ。旧方式の説明文をアラートに変更しない。サインイン、認証情報や権限の仕組み、外部APIのエラー形式、実際の保存・公開は今回の変更に含めない。

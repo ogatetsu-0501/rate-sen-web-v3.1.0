@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { StatisticsAdminView } from "../StatisticsAdminView";
 
@@ -71,4 +71,23 @@ describe("StatisticsAdminView", () => {
     fireEvent.click(generate);
     expect(onGenerate).toHaveBeenCalledExactlyOnceWith(draft.data.settings);
   });
+});
+
+it("端末集計の開始が拒否されたら失敗を表示し、設定を保持して手動で再試行できる", async () => {
+  const onGenerate = vi.fn<() => Promise<void>>()
+    .mockImplementationOnce(async () => { throw new Error("合成の開始拒否"); })
+    .mockResolvedValueOnce(undefined);
+  render(<StatisticsAdminView draft={null} currentSourceKey="source" isBusy={false} onGenerate={onGenerate} />);
+  const count = screen.getByLabelText("大会別 カスタム表示件数");
+  const generate = screen.getByRole("button", { name: "統計データを生成" });
+  fireEvent.change(count, { target: { value: "7" } });
+  fireEvent.click(generate);
+  expect(await screen.findByRole("alert")).toHaveTextContent("合成の開始拒否");
+  expect(count).toHaveValue(7);
+  expect(onGenerate).toHaveBeenCalledExactlyOnceWith({ tournament: 7, month: 10, cumulative: 10 });
+
+  await act(async () => fireEvent.click(generate));
+  expect(onGenerate).toHaveBeenCalledTimes(2);
+  expect(onGenerate).toHaveBeenLastCalledWith({ tournament: 7, month: 10, cumulative: 10 });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });

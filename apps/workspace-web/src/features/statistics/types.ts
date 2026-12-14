@@ -9,5 +9,5 @@ export interface StatisticsAdminViewProps {
   draft: StatisticsDraftState | null;
   currentSourceKey: string;
   isBusy: boolean;
-  onGenerate: (settings: StatisticsTopNSettings) => void;
+  onGenerate: (settings: StatisticsTopNSettings) => void | Promise<void>;
 }

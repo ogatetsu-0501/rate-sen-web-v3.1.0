@@ -56,3 +56,16 @@ it("パーツ未取得のときは計算せず、取得後は保存を行い、�
   expect(result.current.currentStatisticsSourceKey).toBe("fixture-v2");
   expect(result.current.statisticsDraft?.["source-key"]).toBe("fixture-v1");
 });
+
+it("計算失敗の理由が空でも案内を表示し、端末下書きは変更しない", async () => {
+  const handlers = callbacks();
+  generate.mockRejectedValueOnce(new Error("　"));
+  const { result } = renderHook(() => useWorkspaceStatisticsDraft({
+    tournaments: [], partsData: baseParts, ...handlers,
+  }));
+  await act(async () => { await result.current.handleGenerateStatistics(settings); });
+  expect(handlers.setError).toHaveBeenLastCalledWith("統計データを生成できませんでした。");
+  expect(handlers.setIsBusy.mock.calls).toEqual([[true], [false]]);
+  expect(result.current.statisticsDraft).toBeNull();
+  expect(localStorage.getItem("rate-sen-statistics-draft-v1")).toBeNull();
+});

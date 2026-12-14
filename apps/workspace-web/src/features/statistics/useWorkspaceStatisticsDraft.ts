@@ -1,3 +1,4 @@
+import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { useMemo, useState } from "react";
 import type { PartsData, StatisticsTopNSettings } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
@@ -42,7 +43,7 @@ export function useWorkspaceStatisticsDraft({
       setStatus("公開用の統計データを生成しました。「公開」からHostingへ反映できます。");
     } catch (caughtError) {
       if (!isCurrentCalculation()) return;
-      setError(caughtError instanceof Error ? caughtError.message : "統計データを生成できませんでした。");
+      setError(formErrorMessage(caughtError, "統計データを生成できませんでした。"));
     } finally {
       setIsBusy(false);
     }
