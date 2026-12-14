@@ -1,7 +1,7 @@
+import { workspaceMatch } from "@workspace/test/fixtures/workspaceMatch";
 import type { Dispatch, SetStateAction } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { PRELIMINARY_ROUND } from "@shared/constants";
-import type { MatchRecord, TournamentRecord } from "@shared/types";
+import type { TournamentRecord } from "@shared/types";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 import { replaceTournamentBundle } from "../../../app/workspaceModel";
 import { createWorkspaceMatchActions } from "../createWorkspaceMatchActions";
@@ -12,12 +12,10 @@ vi.mock("../workspaceMatchChanges", () => ({
   finalizeWorkspacePreliminary: vi.fn(),
   finalizeWorkspaceTournament: vi.fn(),
 }));
-const match: MatchRecord = {
+const match = workspaceMatch({
   "match-id": "m1", "player-1-management-id": "p1", "player-2-management-id": "p2",
-  "player-1-score": 4, "player-2-score": 1, "round-name": PRELIMINARY_ROUND,
-  "group-name": "A", "is-forfeit": false, "match-order": 1, status: "completed",
-  "created-at": "", "updated-at": "",
-};
+  "player-1-score": 4, "player-2-score": 1, status: "completed",
+});
 const tournament: TournamentRecord = {
   "tournament-id": "fixture", "tournament-name": "合成大会", "held-on": "2026-12-08",
   "participant-ids": ["p1", "p2"], "preliminary-league-count": 1, "preliminary-match-count": 1,

@@ -1,7 +1,7 @@
+import { workspaceMatch } from "@workspace/test/fixtures/workspaceMatch";
 import { workspaceTournament } from "@workspace/test/fixtures/workspaceTournament";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { PRELIMINARY_ROUND } from "@shared/constants";
 import * as standingsCore from "@core/standings";
 import * as bracketCore from "@core/bracket";
 import type { MatchRecord, TournamentRecord } from "@shared/types";
@@ -35,28 +35,11 @@ function tournamentRecord(): TournamentRecord {
   });
 }
 
-function pendingMatch(): MatchRecord {
-  return {
-    "match-id": "match-1",
-    "player-1-management-id": "player-a",
-    "player-2-management-id": "player-b",
-    "player-1-score": null,
-    "player-2-score": null,
-    "round-name": PRELIMINARY_ROUND,
-    "group-name": "A",
-    "is-forfeit": false,
-    "match-order": 1,
-    status: "pending",
-    "created-at": "",
-    "updated-at": "",
-  };
-}
-
 describe("MatchEntryView", () => {
   it("得点の入力だけでは確定順位を再計算せず、選手名と保存済み結果の更新は反映する", () => {
     const tournament = { ...tournamentRecord(), "preliminary-finalized-at": "2026-10-08T10:00:00Z" };
-    const preliminary: MatchRecord = { ...pendingMatch(), status: "completed", "player-1-score": 4, "player-2-score": 0 };
-    const final: MatchRecord = { ...pendingMatch(), "match-id": "final", "round-name": "決勝", "group-name": "", "match-order": 2 };
+    const preliminary: MatchRecord = { ...workspaceMatch(), status: "completed", "player-1-score": 4, "player-2-score": 0 };
+    const final: MatchRecord = { ...workspaceMatch(), "match-id": "final", "round-name": "決勝", "group-name": "", "match-order": 2 };
     const initial = [preliminary, final];
     const changed = [{ ...preliminary, "player-1-score": 0, "player-2-score": 4 }, final];
     const view = (matches: MatchRecord[], currentPlayers = players) => (
@@ -97,7 +80,7 @@ describe("MatchEntryView", () => {
   });
 
   it("左右の得点ボタンを区別し、未入力ではなく明示的な0点として保存する", async () => {
-    const bundle = { tournament: tournamentRecord(), matches: [pendingMatch()] };
+    const bundle = { tournament: tournamentRecord(), matches: [workspaceMatch()] };
     const onSaveMatch = vi.fn(async () => {});
     render(<MatchEntryFixture players={players} tournaments={[bundle]} selectedTournamentId="tournament-1"
       isBusy={false} onSelectTournament={vi.fn()} onSaveMatch={onSaveMatch}
@@ -117,7 +100,7 @@ describe("MatchEntryView", () => {
   });
 
   it("予選と全試合の入力済み件数を分け、不戦試合も完了として数える", () => {
-    const pending = pendingMatch();
+    const pending = workspaceMatch();
     const bundle: TournamentBundle = {
       tournament: tournamentRecord(),
       matches: [
@@ -148,8 +131,8 @@ describe("MatchEntryView", () => {
   });
 
   it.each(["大会名", "別の試合結果"] as const)("%sが更新されても入力中のスコアを保持する", async change => {
-    const first = pendingMatch();
-    const second = { ...pendingMatch(), "match-id": "match-2", "match-order": 2 };
+    const first = workspaceMatch();
+    const second = { ...workspaceMatch(), "match-id": "match-2", "match-order": 2 };
     const bundle: TournamentBundle = { tournament: tournamentRecord(), matches: [first, second] };
     const onSaveMatch = vi.fn(async () => {});
     const view = (entry: TournamentBundle) => (
@@ -192,7 +175,7 @@ describe("MatchEntryView", () => {
   });
 
   it("未入力の試合を切り替えても前の試合のスコアと不戦フラグを引き継がない", () => {
-    const first: MatchRecord = { ...pendingMatch(), "round-name": "準決勝", "group-name": "" };
+    const first: MatchRecord = { ...workspaceMatch(), "round-name": "準決勝", "group-name": "" };
     const second: MatchRecord = { ...first, "match-id": "match-2", "round-name": "決勝", "match-order": 2 };
     const onSaveMatch = vi.fn(async () => {});
     render(
@@ -222,7 +205,7 @@ describe("MatchEntryView", () => {
   });
 
   it.each(["success", "error"] as const)("別の試合を選ぶと、前の保存の%sが選択・入力・エラーを変えない", async (outcome) => {
-    const first: MatchRecord = { ...pendingMatch(), "round-name": "準々決勝", "group-name": "" };
+    const first: MatchRecord = { ...workspaceMatch(), "round-name": "準々決勝", "group-name": "" };
     const second: MatchRecord = { ...first, "match-id": "match-2", "round-name": "準決勝", "match-order": 2 };
     const third: MatchRecord = { ...first, "match-id": "match-3", "round-name": "決勝", "match-order": 3 };
     const tournament = tournamentRecord();
@@ -258,7 +241,7 @@ describe("MatchEntryView", () => {
   });
 
   it("最後の試合の保存が反映されたら、先頭の未入力試合へ戻る", async () => {
-    const first: MatchRecord = { ...pendingMatch(), "round-name": "準決勝", "group-name": "" };
+    const first: MatchRecord = { ...workspaceMatch(), "round-name": "準決勝", "group-name": "" };
     const last: MatchRecord = { ...first, "match-id": "match-2", "round-name": "決勝", "match-order": 2 };
     const tournament = tournamentRecord();
     const onSaveMatch = vi.fn(async (_id: string, _updatedMatch: MatchRecord) => {});
@@ -286,10 +269,10 @@ describe("MatchEntryView", () => {
   });
 
   it.each([false, true])("保存失敗は保存した大会を表示中の場合だけ通知する (大会切替=%s)", async (switchTournament) => {
-    const first = { tournament: tournamentRecord(), matches: [pendingMatch()] };
+    const first = { tournament: tournamentRecord(), matches: [workspaceMatch()] };
     const second = {
       tournament: { ...tournamentRecord(), "tournament-id": "tournament-2", "tournament-name": "切替先の大会" },
-      matches: [{ ...pendingMatch(), "match-id": "match-other" }],
+      matches: [{ ...workspaceMatch(), "match-id": "match-other" }],
     };
     let rejectSave!: (reason: Error) => void;
     const onSaveMatch = vi.fn(() => new Promise<void>((_resolve, reject) => { rejectSave = reject; }));
@@ -317,7 +300,7 @@ describe("MatchEntryView", () => {
   it("ベイ登録が0件でも試合結果を入力できる", async () => {
     const bundle: TournamentBundle = {
       tournament: tournamentRecord(),
-      matches: [pendingMatch()],
+      matches: [workspaceMatch()],
     };
 
     render(
@@ -347,7 +330,7 @@ function makeTiedGroup(): TournamentBundle {
       "preliminary-match-count": 2,
     },
     matches: ids.map((id, index) => ({
-      ...pendingMatch(), "match-id": "tie-" + index,
+      ...workspaceMatch(), "match-id": "tie-" + index,
       "player-1-management-id": id, "player-2-management-id": ids[(index + 1) % ids.length],
       "player-1-score": 4, "player-2-score": 0, "match-order": index + 1, status: "completed",
     })),
@@ -459,7 +442,7 @@ it("理由のない試合結果保存の失敗も知らせ、同じカードと�
   const onSaveMatch = vi.fn(async (_tournamentId: string, _match: MatchRecord) => {})
     .mockRejectedValueOnce(new Error("   "));
   render(<MatchEntryFixture
-    players={players} tournaments={[{ tournament: tournamentRecord(), matches: [pendingMatch()] }]}
+    players={players} tournaments={[{ tournament: tournamentRecord(), matches: [workspaceMatch()] }]}
     selectedTournamentId="tournament-1" isBusy={false} onSelectTournament={vi.fn()}
     onSaveMatch={onSaveMatch} onFinalizePreliminary={vi.fn()} onFinalizeTournament={vi.fn()}
   />);
@@ -483,13 +466,13 @@ it("閲覧専用の結果画面で順位の確定操作は無効、確定済み�
     onFinalizePreliminary: vi.fn(async () => {}), onFinalizeTournament: vi.fn(async () => {}),
   };
   const pre = tournamentRecord();
-  const complete: MatchRecord = { ...pendingMatch(), status: "completed", "player-1-score": 4, "player-2-score": 0 };
+  const complete: MatchRecord = { ...workspaceMatch(), status: "completed", "player-1-score": 4, "player-2-score": 0 };
   function view(tournament: TournamentRecord, match: MatchRecord) {
     return <MatchEntryFixture players={players} tournaments={[{ tournament, matches: [match] }]}
       selectedTournamentId={pre["tournament-id"]} isBusy={false}
       canEditTournament={() => false} {...callbacks} />;
   }
-  const { rerender } = render(view(pre, pendingMatch()));
+  const { rerender } = render(view(pre, workspaceMatch()));
   const confirm = screen.getByRole("button", { name: /予選順位を確認・確定/ });
   expect(confirm).toBeDisabled();
   fireEvent.click(confirm);

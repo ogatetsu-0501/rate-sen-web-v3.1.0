@@ -1,3 +1,4 @@
+import { workspaceMatch } from "@workspace/test/fixtures/workspaceMatch";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { derivePlacements } from "@core/bracket";
 import { FINAL_ROUNDS, PRELIMINARY_ROUND } from "@shared/constants";
@@ -12,12 +13,9 @@ vi.mock("@core/bracket", async (importOriginal) => ({
 }));
 vi.mock("@workspace/lib/finalsProgression", () => ({ ensureNextFinalMatch: vi.fn() }));
 
-const match: MatchRecord = {
+const match = workspaceMatch({
   "match-id": "m1", "player-1-management-id": "p1", "player-2-management-id": "p2",
-  "player-1-score": null, "player-2-score": null, "round-name": PRELIMINARY_ROUND,
-  "group-name": "A", "is-forfeit": false, "match-order": 1, status: "pending",
-  "created-at": "", "updated-at": "",
-};
+});
 const initial: TournamentBundle = {
   tournament: {
     "tournament-id": "example", "tournament-name": "大会", "held-on": "2026-12-08",

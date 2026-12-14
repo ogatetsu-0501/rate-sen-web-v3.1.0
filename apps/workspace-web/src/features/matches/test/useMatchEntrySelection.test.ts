@@ -1,3 +1,4 @@
+import { workspaceMatch } from "@workspace/test/fixtures/workspaceMatch";
 import { act, renderHook } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { MatchRecord } from "@shared/types";
@@ -10,11 +11,10 @@ const tournament = workspaceTournament({
 });
 
 function match(id: string, order: number, status: MatchRecord["status"] = "pending"): MatchRecord {
-  return {
+  return workspaceMatch({
     "match-id": id, "player-1-management-id": "a", "player-2-management-id": "b",
-    "player-1-score": null, "player-2-score": null, "round-name": "決勝",
-    "group-name": "", "match-order": order, "is-forfeit": false, status, "created-at": "", "updated-at": "",
-  };
+    "round-name": "決勝", "group-name": "", "match-order": order, status,
+  });
 }
 
 it("保存処理を待つだけでは移動せず、完了が一覧に反映されてから次の未入力に進む", () => {
