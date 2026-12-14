@@ -72,3 +72,28 @@ it("画像が揃えば従来どおり演出を開始し、画面を離れたら�
   expect(cancelFrame).toHaveBeenCalledWith(17);
   expect(document.body).not.toHaveClass("top-opening-active");
 });
+
+it("一部の画像だけでは開始せず、読み込み表示・演出・終了を順に切り替える", async () => {
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false })));
+  vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(false);
+  const scheduleFrame = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(17);
+  const cancelFrame = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  const { container } = render(<TopOpeningAnimation />);
+  const images = Array.from(container.querySelectorAll<HTMLImageElement>(".top-opening__crop-image"));
+  expect(images.length).toBeGreaterThan(1);
+  expect(screen.getByText("0%")).toBeInTheDocument();
+  await act(async () => fireEvent.load(images[0]));
+  expect(screen.getByText(Math.round(100 / images.length) + "%")).toBeInTheDocument();
+  expect(container.querySelector(".top-opening")).not.toHaveClass("top-opening--ready");
+  expect(scheduleFrame).not.toHaveBeenCalled();
+
+  await act(async () => { for (const image of images.slice(1)) fireEvent.load(image); });
+  expect(container.querySelector(".top-opening")).toHaveClass("top-opening--ready");
+  expect(screen.getByText("100%")).toBeInTheDocument();
+  expect(scheduleFrame).toHaveBeenCalledTimes(1);
+
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(container.querySelector(".top-opening")).not.toBeInTheDocument();
+  expect(cancelFrame).toHaveBeenCalledWith(17);
+  expect(document.body).not.toHaveClass("top-opening-active");
+});

@@ -19,10 +19,12 @@ import {
 
 const OPENING_LOAD_TIMEOUT_MS = 4_000;
 
+type OpeningState =
+  | { status: "loading"; progress: number }
+  | { status: "ready" | "hidden" };
+
 export function useTopOpeningAnimation() {
-  const [isVisible, setIsVisible] = useState(true);
-  const [isOpeningReady, setIsOpeningReady] = useState(false);
-  const [loadingProgress, setLoadingProgress] = useState(0);
+  const [opening, setOpening] = useState<OpeningState>({ status: "loading", progress: 0 });
   const stageRef = useRef<HTMLDivElement>(null);
   const visualRef = useRef<HTMLDivElement>(null);
   const baseDropRef = useRef<HTMLDivElement>(null);
@@ -48,7 +50,7 @@ export function useTopOpeningAnimation() {
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (prefersReducedMotion) {
-      setIsVisible(false);
+      setOpening({ status: "hidden" });
       return undefined;
     }
 
@@ -179,13 +181,17 @@ export function useTopOpeningAnimation() {
      * タイムラインを0msとして開始します。読み込み時間はOPの尺に含めません。
      */
     async function prepareAndStartOpening(): Promise<void> {
-      await waitForOpeningImages(activeStageElement, imageWait.signal, setLoadingProgress);
+      await waitForOpeningImages(activeStageElement, imageWait.signal, (progress) => {
+        setOpening(current => current.status === "loading" && current.progress !== progress
+          ? { status: "loading", progress }
+          : current);
+      });
       if (isCancelled) {
         return;
       }
 
       window.clearTimeout(loadingTimeoutId);
-      setIsOpeningReady(true);
+      setOpening({ status: "ready" });
 
       animationFrameId = window.requestAnimationFrame(() => {
         if (isCancelled) {
@@ -208,7 +214,7 @@ export function useTopOpeningAnimation() {
 
     function finishOpening() {
       releaseOpening();
-      setIsVisible(false);
+      setOpening({ status: "hidden" });
     }
 
     function skipOnEscape(event: KeyboardEvent) {
@@ -223,9 +229,9 @@ export function useTopOpeningAnimation() {
   }, []);
 
   return {
-    isVisible,
-    isOpeningReady,
-    loadingProgress,
+    isVisible: opening.status !== "hidden",
+    isOpeningReady: opening.status === "ready",
+    loadingProgress: opening.status === "loading" ? opening.progress : 100,
     stageRef,
     visualRef,
     baseDropRef,

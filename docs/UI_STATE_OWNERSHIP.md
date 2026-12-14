@@ -23,6 +23,13 @@ rg -n 'useState\s*(<|\()' apps/{workspace-web,public-web}/src --glob '*.{ts,tsx}
 | [詳細対戦の入力下書き](../apps/public-web/src/features/battle-analysis/BattleAnalysisView.tsx) | **整理済み。** アカウント切替に伴う表示と読み込みを機能入口のキーで同時に初期化し、初期値の読込みを別のEffectで繰り返さない。公開アプリの従来の切替を機能内で保証。識別子が同じ再描画では入力を維持し、別の利用者の下書きへ以前の入力を書いたり、完了した古い送信通知を別の利用者へ出したりしない。 |
 | [ログイン後の統計](../apps/public-web/src/features/statistics/useAuthenticatedStatisticsData.ts) | **整理済み。** 読込中・取得済み・失敗を一つの状態にし、取得済みだけに名簿・大会結果・役割がある。利用者・一覧・公開番号のどれかが変わると、Effectで再取得を始める前の描画でも旧結果を使わない。選手選択はユーザー操作なので別で保持し、再取得時は従来どおり初期化する。空のエラーには共通の表示文を使う。 |
 | [3ベイ分析の表](../apps/public-web/src/features/battle-analysis/ThreeBeyOrderResults.tsx) | **保持。** 組み合わせ表を閉じたときも、再度開く位置としてページ番号は残る。開閉とページ番号を同じ情報とはみなさない。 |
+| [公開トップの冒頭演出](../apps/public-web/src/features/home/useTopOpeningAnimation.ts) | **整理済み。** 待機・開始済み・終了を一つの状態にし、画像待ちだけが進捗数値を持つ。読み込み途中はタイムラインを開始せず、開始時の100%、最大待機時間、Escape、動きを減らす設定、離脱時の後始末を保つ。 |
 | [公開の総当たり表](../apps/public-web/src/features/tools/ToolsView.tsx) | **保持。** 人数によって既定試合数は決まるが、同じ人数でユーザーが別の有効試合数を選べる。人数変更時に既定値へ戻る挙動を維持する。 |
 
 [大会履歴の合成回帰](../apps/public-web/src/features/tournament-history/test/TournamentHistoryView.test.tsx)では、失敗理由が空でも再試行が表示されること、再試行中に別の取得を始めないこと、同じ公開版では成功後に再取得しないこと、公開版が切り替わった場合は古い応答を使わないことを確認した。管理の取得と新規作成には [読込の合成回帰](../apps/workspace-web/src/app/test/useWorkspaceControllerRefresh.test.tsx)・[新規作成の合成回帰](../apps/workspace-web/src/features/tournaments/test/TournamentCreateForm.test.tsx)がある。記載対象以外のフォーム全項目・外部ストア・本番動作はこの確認に含めない。
+
+## 再抽出（2026-12-14 JST）
+
+同じ検索条件で現時点の実装は47ファイル・200行。前回とファイル構成が異なるため、件数差をそのまま今回の削減数とはみなさない。今回の3範囲では、詳細対戦のアカウント境界と初期化の二重実行、閲覧専用プレビューの読込フラグと結果、冒頭演出の3つの表示状態を整理した。
+
+選手の一時入力と保存済み情報、権限・開始条件と通信の進捗、要求した大会と反映済みのフォーム、集計対象や件数のユーザー選択は別々に変わるため保持する。また、旧大会の人数別試合数と代表値は、項目欠落時の動作だけでなく、異なる人数のリーグで最後に変更した代表値を保存してきた互換を含む。人数別設定の先頭を一律に使う変更は行わない。
