@@ -53,6 +53,38 @@ describe("personalStats", () => {
     });
   });
 
+  it("レートがない大会を省き、同日順・レート0・順位なしを区別する", () => {
+    const [latest, earlier] = personalData.tournaments;
+    const unrated = {
+      ...latest,
+      index: { ...latest.index, "tournament-id": "unrated", "held-on": "2026-12-01" },
+      publicData: {
+        ...latest.publicData,
+        ratings: [{ "player-id": "player-b", rating: 1600, "rating-change": 0 }],
+      },
+    };
+    const sameDay = {
+      ...latest,
+      index: { ...latest.index, "tournament-id": "same-day" },
+      publicData: {
+        ...latest.publicData,
+        ratings: [{ "player-id": "player-a", rating: 0, "rating-change": 0 }],
+        "placement-player-ids": ["player-b"],
+      },
+    };
+    const inputs = [earlier, sameDay, unrated, latest];
+    const before = structuredClone(inputs);
+    expect(buildPersonalRatingHistory(inputs, "player-a").map(row => ({
+      id: row.tournamentId, rating: row.rating, delta: row.ratingChange, place: row.placement,
+    }))).toEqual([
+      { id: "same-day", rating: 0, delta: 0, place: null },
+      { id: "t-2", rating: 1540, delta: 20, place: 1 },
+      { id: "t-1", rating: 1520, delta: 20, place: 2 },
+    ]);
+    expect(buildPersonalRatingHistory(inputs, "missing")).toEqual([]);
+    expect(inputs).toEqual(before);
+  });
+
   it("同レートを同順位にして現在順位とレート履歴を作る", () => {
     const publicData = {
       players: { version: 1, "generated-at": "", players: [] },

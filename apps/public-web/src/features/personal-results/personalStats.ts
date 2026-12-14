@@ -199,24 +199,23 @@ export function buildPersonalRatingHistory(
   tournaments: LoadedTournamentData[],
   playerId: string,
 ): PersonalRatingHistoryRow[] {
-  return [...tournaments]
-    .sort((left, right) => right.index["held-on"].localeCompare(left.index["held-on"]))
-    .flatMap((tournament) => {
-      const rating = tournament.publicData.ratings.find((entry) => entry["player-id"] === playerId);
-      if (!rating) {
-        return [];
-      }
+  const history: PersonalRatingHistoryRow[] = [];
+  for (const tournament of tournaments) {
+    const rating = tournament.publicData.ratings.find((entry) => entry["player-id"] === playerId);
+    if (!rating) continue;
 
-      const placementIndex = tournament.publicData["placement-player-ids"].indexOf(playerId);
-      return [{
-        tournamentId: tournament.index["tournament-id"],
-        tournamentName: tournament.index["tournament-name"],
-        heldOn: tournament.index["held-on"],
-        rating: rating.rating,
-        ratingChange: rating["rating-change"],
-        placement: placementIndex >= 0 ? placementIndex + 1 : null,
-      }];
+    const placementIndex = tournament.publicData["placement-player-ids"].indexOf(playerId);
+    history.push({
+      tournamentId: tournament.index["tournament-id"],
+      tournamentName: tournament.index["tournament-name"],
+      heldOn: tournament.index["held-on"],
+      rating: rating.rating,
+      ratingChange: rating["rating-change"],
+      placement: placementIndex >= 0 ? placementIndex + 1 : null,
     });
+  }
+  // 同日の大会は入力順を保持し、レートのある行だけを並べ替える。
+  return history.sort((left, right) => right.heldOn.localeCompare(left.heldOn));
 }
 
 /**
