@@ -184,6 +184,9 @@ describe("BattleAnalysisView", () => {
     // datalist付きの入力欄は、アクセシビリティ上はtextboxではなくcomboboxです。
     const leftInput = screen.getByRole("combobox", { name: "左ベイのパーツ名" });
     const rightInput = screen.getByRole("combobox", { name: "右ベイのパーツ名" });
+    expect(leftInput.getAttribute("list")).toBe("analysis-parts-left");
+    expect(rightInput.getAttribute("list")).toBe("analysis-parts-right");
+    expect(document.getElementById("analysis-parts-left")?.querySelector('option[value="ブレードA"]')).not.toBeNull();
     const addLeft = screen.getAllByRole("button", { name: "パーツを追加" })[0];
     const addRight = screen.getAllByRole("button", { name: "パーツを追加" }).at(-1);
 
@@ -202,6 +205,11 @@ describe("BattleAnalysisView", () => {
     expect(rightSpin).toBeEnabled();
     fireEvent.click(rightSpin);
     expect(screen.getByText("1 / 50 件")).toBeInTheDocument();
+    expect(leftInput).toBeDisabled();
+    expect(rightInput).toBeDisabled();
+    expect(addLeft).toBeDisabled();
+    expect(addRight).toBeDisabled();
+    expect(rightSpin).toBeEnabled();
     expect(screen.getByRole("button", { name: "1件をサーバーへ送信" })).toBeDisabled();
   });
 

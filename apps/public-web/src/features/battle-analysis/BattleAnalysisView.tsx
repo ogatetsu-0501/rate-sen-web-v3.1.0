@@ -4,10 +4,8 @@ import { createBeyAssemblyChecker } from "@core/beyAssembly";
 import type { BattleAnalysisDraft, BattleAnalysisViewProps, BattleSide, FinishType } from "./types";
 import {
   DEFAULT_TARGET_POINTS,
-  FINISH_LABELS,
   calculateFinishDistribution,
   swapAnalysisSides,
-  FINISH_POINTS,
   MAX_TARGET_POINTS,
   calculateFirstToNWinRate,
   compareBattleFeatures,
@@ -23,12 +21,12 @@ import { BattleAnalysisBatchList } from "./BattleAnalysisBatchList";
 import { BattleDraftHistory } from "./BattleDraftHistory";
 import { BattleLocalFinishDistribution } from "./BattleFinishDistribution";
 import { BattlePredictionPanel } from "./BattlePredictionPanel";
+import { BattleSideEditor } from "./BattleSideEditor";
+import { ALL_PART_TYPES, compatibleBattlePartOptions } from "./battleAnalysisPartOptions";
 import { SIDE_LABELS } from "./battleAnalysisDisplay";
 
 const STORAGE_PREFIX = "beyrate-battle-analysis-draft-v1:";
 const SIDES: BattleSide[] = ["left", "right"];
-const ALL_PART_TYPES = "all-parts";
-const FINISHES: FinishType[] = ["spin", "over", "burst", "extreme"];
 
 function blankDraft(): BattleAnalysisDraft {
   return { "left-bey": { parts: [] }, "right-bey": { parts: [] }, events: [] };
@@ -157,10 +155,9 @@ function BattleAnalysisWorkspace({ user, parts, onOpenLogin }: BattleAnalysisVie
     const field = side === "left" ? "left-bey" : "right-bey";
     const selectedTypeId = categoryBySide[side];
     const normalizedSearch = partSearchBySide[side].trim();
-    const candidates = parts.parts.filter((part) => {
-      const isTypeMatched = selectedTypeId === ALL_PART_TYPES || part["type-id"] === selectedTypeId;
-      return part.enabled && isTypeMatched && assembly.canAdd(draft[field], part);
-    });
+    const candidates = compatibleBattlePartOptions(
+      parts.parts, selectedTypeId, part => assembly.canAdd(draft[field], part),
+    );
     const part = candidates.find((candidate) => {
       return candidate["part-id"] === normalizedSearch || candidate.name === normalizedSearch;
     });
@@ -277,83 +274,27 @@ function BattleAnalysisWorkspace({ user, parts, onOpenLogin }: BattleAnalysisVie
         {SIDES.map((side) => {
           const field = side === "left" ? "left-bey" : "right-bey";
           const bey = draft[field];
-          const candidates = parts.parts.filter((part) => {
-            const isTypeMatched = categoryBySide[side] === ALL_PART_TYPES
-              || part["type-id"] === categoryBySide[side];
-            return part.enabled && isTypeMatched && assembly.canAdd(bey, part);
-          });
-          const dataListId = `analysis-parts-${side}`;
-          return (
-            <article className="data-panel battle-analysis__side" key={side}>
-              <h2>{SIDE_LABELS[side]}</h2>
-              <div className="battle-analysis__parts">
-                {bey.parts.map((partId) => (
-                  <button
-                    type="button"
-                    key={partId}
-                    disabled={isLocked}
-                    onClick={() => removePart(side, partId)}
-                    title="タップするとパーツを外します"
-                  >{assembly.partById(partId)?.name ?? partId} <span aria-hidden="true">×</span></button>
-                ))}
-                {!bey.parts.length && <small>パーツ未選択</small>}
-              </div>
-              <div className="battle-analysis__pickers">
-                <label>
-                  <span>種類</span>
-                  <select
-                    aria-label={`${SIDE_LABELS[side]}のパーツ種類`}
-                    disabled={isLocked}
-                    value={categoryBySide[side]}
-                    onChange={(event) => changeCategory(side, event.target.value)}
-                  >
-                    <option value={ALL_PART_TYPES}>すべて</option>
-                    {categories.map((category) => (
-                      <option key={category["type-id"]} value={category["type-id"]}>{category.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span>パーツ名</span>
-                  <input
-                    aria-label={`${SIDE_LABELS[side]}のパーツ名`}
-                    disabled={isLocked}
-                    list={dataListId}
-                    placeholder="パーツ名を検索"
-                    value={partSearchBySide[side]}
-                    onChange={(event) => updatePartSearch(side, event.target.value)}
-                  />
-                  <datalist id={dataListId}>
-                    {candidates.map((part) => (
-                      <option key={part["part-id"]} value={part.name}>{part["part-id"]}</option>
-                    ))}
-                  </datalist>
-                </label>
-                <button
-                  type="button"
-                  className="battle-analysis__add"
-                  disabled={isLocked || !partSearchBySide[side].trim()}
-                  onClick={() => addPart(side)}
-                >パーツを追加</button>
-              </div>
-
-              <h3>{SIDE_LABELS[side]}の勝ち方</h3>
-              <div className="battle-analysis__finishes">
-                {FINISHES.map((finish) => (
-                  <button
-                    key={finish}
-                    type="button"
-                    disabled={!canRecord}
-                    onClick={() => recordResult(side, finish)}
-                    aria-label={`${SIDE_LABELS[side]}の${FINISH_LABELS[finish]}フィニッシュ`}
-                  >
-                    <strong>{FINISH_LABELS[finish]}</strong>
-                    <small>{FINISH_POINTS[finish]}pt</small>
-                  </button>
-                ))}
-              </div>
-            </article>
+          const candidates = compatibleBattlePartOptions(
+            parts.parts, categoryBySide[side], part => assembly.canAdd(bey, part),
           );
+          const dataListId = `analysis-parts-${side}`;
+          return <BattleSideEditor
+            key={side}
+            label={SIDE_LABELS[side]}
+            dataListId={dataListId}
+            selectedParts={bey.parts.map(id => ({ id, name: assembly.partById(id)?.name ?? id }))}
+            candidates={candidates}
+            categories={categories}
+            categoryId={categoryBySide[side]}
+            partSearch={partSearchBySide[side]}
+            isLocked={isLocked}
+            canRecord={canRecord}
+            onRemovePart={partId => removePart(side, partId)}
+            onChangeCategory={categoryId => changeCategory(side, categoryId)}
+            onSearch={nextSearch => updatePartSearch(side, nextSearch)}
+            onAddPart={() => addPart(side)}
+            onRecordResult={finish => recordResult(side, finish)}
+          />;
         })}
       </div>
       {(!isLeftValid || !isRightValid) && (
