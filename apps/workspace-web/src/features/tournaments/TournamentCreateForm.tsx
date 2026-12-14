@@ -94,6 +94,12 @@ export function TournamentCreateForm({
     drawGroupAssignments,
   } = draft;
   const createDefaultFinalsCounts = defaultFinalsAdvanceCounts(leagueCount, finalsMode, participantCount);
+  const hasTooFewParticipants = participantCount < 2;
+  const isOverParticipantLimit = participantCount > participantSelectionLimit;
+  const hasReadyPreliminarySchedule = !hasPreliminary || hasValidMatchCounts;
+  const canSubmit = !isBusy && !hasTooFewParticipants
+    && !isOverParticipantLimit && hasReadyPreliminarySchedule;
+
   let submitLabel = "シードを確定して大会を作成";
   if (isBusy) submitLabel = "作成中…";
   else if (hasPreliminary) submitLabel = "配置を確定して大会を作成";
@@ -206,12 +212,7 @@ export function TournamentCreateForm({
       <button
         className="primary-action"
         type="submit"
-        disabled={
-          isBusy
-          || participantCount < 2
-          || participantCount > participantSelectionLimit
-          || (hasPreliminary && !hasValidMatchCounts)
-        }
+        disabled={!canSubmit}
       >
         {submitLabel}
       </button>

@@ -86,11 +86,12 @@ export function prepareTournamentUpdate({
   const hasValidCurrentSeeds = currentSeedPlayerIds.length === editParticipantIds.length
     && new Set(currentSeedPlayerIds).size === editParticipantIds.length
     && editParticipantIds.every((playerId) => currentSeedPlayerIds.includes(playerId));
-  const shouldReseedTournament = editTournamentFormat === "tournament-only"
-    && (formatChanged || participantsChanged || dateChanged || !hasValidCurrentSeeds);
+  const isTournamentOnly = editTournamentFormat === "tournament-only";
+  const hasChangedSeedInputs = formatChanged || participantsChanged || dateChanged;
+  const shouldReseedTournament = isTournamentOnly && (hasChangedSeedInputs || !hasValidCurrentSeeds);
 
   let nextTournamentSeedPlayerIds: string[] = [];
-  if (editTournamentFormat === "tournament-only") {
+  if (isTournamentOnly) {
     if (shouldReseedTournament) {
       const assignmentRatingStates = preliminaryAssignmentRatingStates(
         editParticipantIds,

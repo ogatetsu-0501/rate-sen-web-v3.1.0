@@ -36,6 +36,31 @@ it("作成フォームは参加者が揃うまで作成できず、入力を親�
   expect(onSubmit).toHaveBeenCalledOnce();
 });
 
+it.each([
+  { count: 1, limit: 32, preliminary: true, validMatchCounts: true, busy: false, disabled: true },
+  { count: 2, limit: 32, preliminary: true, validMatchCounts: true, busy: false, disabled: false },
+  { count: 32, limit: 32, preliminary: true, validMatchCounts: true, busy: false, disabled: false },
+  { count: 33, limit: 32, preliminary: true, validMatchCounts: true, busy: false, disabled: true },
+  { count: 2, limit: 32, preliminary: true, validMatchCounts: false, busy: false, disabled: true },
+  { count: 2, limit: 32, preliminary: false, validMatchCounts: false, busy: false, disabled: false },
+  { count: 2, limit: 32, preliminary: true, validMatchCounts: true, busy: true, disabled: true },
+])("参加$count人・上限$limit・予選$preliminary・予選試合数有効$validMatchCounts・処理中$busyの作成可否を維持", (
+  { count, limit, preliminary, validMatchCounts, busy, disabled },
+) => {
+  function Harness() {
+    const draft = useTournamentCreateDraft({ tournaments: [], ratingStates: {}, setError: vi.fn() });
+    return <TournamentCreateForm
+      draft={{ ...draft, participantCount: count, participantSelectionLimit: limit,
+        hasPreliminary: preliminary, hasValidMatchCounts: validMatchCounts }}
+      players={players} error="" isBusy={busy} onSubmit={vi.fn()}
+    />;
+  }
+  render(<Harness />);
+  const button = screen.getByRole("button", { name: /大会を作成|作成中/ });
+  if (disabled) expect(button).toBeDisabled();
+  else expect(button).toBeEnabled();
+});
+
 it("大会情報の入力では選手行を作り直さず、最新の参加順・上限・作成データを保つ", async () => {
   const readName = vi.fn();
   const roster = Array.from({ length: 200 }, (_, n) => {
