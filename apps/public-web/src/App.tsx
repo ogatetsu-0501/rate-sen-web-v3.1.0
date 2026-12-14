@@ -179,7 +179,6 @@ export default function App() {
       return (
         <Suspense fallback={<PublicLoadingPanel message="対戦分析を準備しています…" />}>
           <BattleAnalysisView
-            key={authUser?.uid ?? "guest"}
             user={authUser}
             parts={publicData.parts}
             onOpenLogin={() => handleNavigate("personal-results")}

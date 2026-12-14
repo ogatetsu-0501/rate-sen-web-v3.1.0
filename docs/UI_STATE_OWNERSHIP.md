@@ -19,6 +19,7 @@ rg -n 'useState\s*(<|\()' apps/{workspace-web,public-web}/src --glob '*.{ts,tsx}
 | [公開データの読込](../apps/public-web/src/app/usePublicPageData.ts) | **保持。** キャッシュがない初回取得、既存表示を維持する手動更新、統計だけの再試行で表示・復旧範囲が異なる。全てを同じフラグにしない。 |
 | [個人戦績](../apps/public-web/src/features/personal-results/usePersonalResultsData.ts) | **段階ごとに整理済み。** 選手を選べる範囲の取得と、選択済み選手の大会結果の取得は別段階として保持し、各段階の成功・失敗・待機を一つの状態で表す。利用者・公開一覧・版が変わった最初の描画で旧範囲と戦績を表示せず、選手を切り替えた時点で以前の戦績を隠す。読み込み中に別の利用者へ変わった場合も旧通信の結果を表示へ使わない。合成テストで確認。 |
 | [詳細対戦の投稿一覧](../apps/public-web/src/features/battle-analysis/BattleAnalysisView.tsx) | **整理済み。** 読込中・成功・失敗を一つの状態にし、失敗時のみ理由を持つ。投稿一覧と勝率比較が同じ状態を見る。再取得前に表示済みの記録、未送信の履歴、取得中の成功投稿は別の情報なので保持する。 |
+| [詳細対戦の入力下書き](../apps/public-web/src/features/battle-analysis/BattleAnalysisView.tsx) | **整理済み。** アカウント切替に伴う表示と読み込みを機能入口のキーで同時に初期化し、初期値の読込みを別のEffectで繰り返さない。公開アプリの従来の切替を機能内で保証。識別子が同じ再描画では入力を維持し、別の利用者の下書きへ以前の入力を書いたり、完了した古い送信通知を別の利用者へ出したりしない。 |
 | [ログイン後の統計](../apps/public-web/src/features/statistics/useAuthenticatedStatisticsData.ts) | **整理済み。** 読込中・取得済み・失敗を一つの状態にし、取得済みだけに名簿・大会結果・役割がある。利用者・一覧・公開番号のどれかが変わると、Effectで再取得を始める前の描画でも旧結果を使わない。選手選択はユーザー操作なので別で保持し、再取得時は従来どおり初期化する。空のエラーには共通の表示文を使う。 |
 | [3ベイ分析の表](../apps/public-web/src/features/battle-analysis/ThreeBeyOrderResults.tsx) | **保持。** 組み合わせ表を閉じたときも、再度開く位置としてページ番号は残る。開閉とページ番号を同じ情報とはみなさない。 |
 | [公開の総当たり表](../apps/public-web/src/features/tools/ToolsView.tsx) | **保持。** 人数によって既定試合数は決まるが、同じ人数でユーザーが別の有効試合数を選べる。人数変更時に既定値へ戻る挙動を維持する。 |

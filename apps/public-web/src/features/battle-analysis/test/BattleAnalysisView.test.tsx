@@ -433,3 +433,45 @@ it("詳細対戦の送信失敗に理由がなくても、合成50件を保持�
     localStorage.removeItem(key);
   }
 });
+
+it("利用者が切り替わっても別人の下書きを書かず、前の送信応答で新しい入力を消さない", async () => {
+  const first = { uid: "battle-analysis-draft-owner-a" } as User;
+  const second = { uid: "battle-analysis-draft-owner-b" } as User;
+  const key = (user: User) => "beyrate-battle-analysis-draft-v1:" + user.uid;
+  const fixture = (count: number) => ({
+    "left-bey": { parts: ["Bl-A", "Ra-A", "Bi-A"] },
+    "right-bey": { parts: ["RaBl-A", "Bi-LR"] },
+    events: Array.from({ length: count }, () => ({ side: "left" as const, finish: "spin" as const })),
+  });
+  const previous = fixture(50);
+  const next = fixture(2);
+  localStorage.setItem(key(first), JSON.stringify(previous));
+  localStorage.setItem(key(second), JSON.stringify(next));
+  const writes = vi.spyOn(Storage.prototype, "setItem");
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  let resolve!: (batch: BattleAnalysisBatch) => void;
+  vi.mocked(submitBattleAnalysisBatch).mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  try {
+    const login = vi.fn();
+    const { rerender } = render(<BattleAnalysisView user={first} parts={parts} onOpenLogin={login} />);
+    fireEvent.click(screen.getByRole("button", { name: "50件をサーバーへ送信" }));
+    rerender(<BattleAnalysisView user={second} parts={parts} onOpenLogin={login} />);
+    expect(screen.getByText("2 / 50 件")).toBeInTheDocument();
+
+    await act(async () => resolve({
+      ...previous, version: 1, "owner-id": first.uid, "created-at": "2026-12-14T00:00:00Z",
+      "batch-id": "fixture-previous-account",
+    }));
+    expect(screen.getByText("2 / 50 件")).toBeInTheDocument();
+    expect(screen.queryByText(/50件を送信しました/)).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(key(second)) || "null")).toEqual(next);
+    const secondWrites = writes.mock.calls.filter(([name]) => name === key(second));
+    expect(secondWrites.length).toBeGreaterThanOrEqual(1);
+    expect(secondWrites.map(([, value]) => JSON.parse(value))).toEqual(secondWrites.map(() => next));
+  } finally {
+    writes.mockRestore();
+    confirm.mockRestore();
+    localStorage.removeItem(key(first));
+    localStorage.removeItem(key(second));
+  }
+});

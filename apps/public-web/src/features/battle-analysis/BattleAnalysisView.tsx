@@ -60,7 +60,12 @@ function readDraft(uid: string): BattleAnalysisDraft {
  * 左右それぞれのベイを組み立て、勝った側の決まり手をタップして記録します。
  * 50件以上になるまでは端末内の下書きに保存し、送信後は専用データストアに追記します。
  */
-export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisViewProps) {
+export function BattleAnalysisView(props: BattleAnalysisViewProps) {
+  // 所有者の切替と画面状態の初期化を同じ描画で行い、古い入力や送信結果を移しません。
+  return <BattleAnalysisWorkspace key={props.user?.uid ?? "guest"} {...props} />;
+}
+
+function BattleAnalysisWorkspace({ user, parts, onOpenLogin }: BattleAnalysisViewProps) {
   const [draft, setDraft] = useState<BattleAnalysisDraft>(() => readDraft(user?.uid ?? ""));
   const [categoryBySide, setCategoryBySide] = useState<Record<BattleSide, string>>({ left: ALL_PART_TYPES, right: ALL_PART_TYPES });
   const [partSearchBySide, setPartSearchBySide] = useState<Record<BattleSide, string>>({ left: "", right: "" });
@@ -75,12 +80,6 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (user) {
-      setDraft(readDraft(user.uid));
-    }
-  }, [user?.uid]);
 
   useEffect(() => {
     if (user) {
