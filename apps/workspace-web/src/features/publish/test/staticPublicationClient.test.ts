@@ -210,6 +210,17 @@ describe("公開状態の応答境界", () => {
     const pending = { ...current, status: "activation-uncertain", "publication-reserved": true };
     await expect(read(pending)).resolves.toEqual(pending);
   });
+  it("最新候補と配信済みの番号が異なる場合、配信済みまでの記録だけを保持する", async () => {
+    const staged = { ...state, status: "staged", revision: 9, "published-revision": 7,
+      "published-draft-receipt": receipt };
+    await expect(read(staged)).resolves.toEqual(staged);
+    await expect(read({ ...staged, "published-draft-receipt": { ...receipt, revision: 8 } }))
+      .rejects.toThrow("公開状態の応答が不正です。");
+  });
+  it("公開済み番号の不一致を補助項目の異常より先に報告する", async () => {
+    await expect(read({ ...state, "published-revision": 7, "publication-reserved": null }))
+      .rejects.toThrow("公開済みリビジョンが一致しません。");
+  });
   it.each([
     { "publication-reserved": "false" },
     { "publication-reserved": null },
@@ -219,6 +230,8 @@ describe("公開状態の応答境界", () => {
     { "published-draft-receipt": { ...receipt, revision: "7" } },
     { "published-draft-receipt": { ...receipt, revision: 9 } },
     { "published-draft-receipt": { ...receipt, revision: 0 } },
+    { "published-draft-receipt": { ...receipt, revision: 1.5 } },
+    { "published-draft-receipt": { ...receipt, "draft-target-id": " " } },
     { "published-draft-receipt": { ...receipt, "draft-token": "" } },
     { "published-draft-receipt": { ...receipt, "draft-target-id": null } },
   ])("不正な補助項目を読み込み時に拒否する %#", async invalid => {

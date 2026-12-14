@@ -38,17 +38,26 @@ export function parseDeploymentStatus(value: unknown): CloudflarePreviewDeployme
   }
   const receipt = state["published-draft-receipt"];
   // 旧応答では各補助項目は任意。存在する場合は下書きの復旧で使う前に検証します。
-  if ((state["publication-reserved"] !== undefined && typeof state["publication-reserved"] !== "boolean")
-    || (state["draft-token"] !== undefined && typeof state["draft-token"] !== "string")
-    || (state["draft-target-id"] !== undefined && typeof state["draft-target-id"] !== "string")
-    || (receipt !== undefined && (!isRecord(receipt)
-      || typeof receipt.revision !== "number" || !Number.isSafeInteger(receipt.revision)
-      || receipt.revision < 1 || receipt.revision > published
-      || typeof receipt["draft-token"] !== "string" || !receipt["draft-token"].trim()
-      || typeof receipt["draft-target-id"] !== "string" || !receipt["draft-target-id"].trim()))) {
+  const reservation = state["publication-reserved"];
+  const draftToken = state["draft-token"];
+  const targetId = state["draft-target-id"];
+  const hasValidOptionalDraft = (reservation === undefined || typeof reservation === "boolean")
+    && (draftToken === undefined || typeof draftToken === "string")
+    && (targetId === undefined || typeof targetId === "string");
+  if (!hasValidOptionalDraft || (receipt !== undefined && !hasValidPublicationReceipt(receipt, published))) {
     throw new Error("公開状態の応答が不正です。");
   }
   return state as CloudflarePreviewDeploymentStatus;
+}
+
+function hasValidPublicationReceipt(value: unknown, publishedRevision: number): boolean {
+  if (!isRecord(value)) return false;
+  const revision = value.revision;
+  const isPublishedRevision = typeof revision === "number" && Number.isSafeInteger(revision)
+    && revision >= 1 && revision <= publishedRevision;
+  if (!isPublishedRevision) return false;
+  return typeof value["draft-token"] === "string" && !!value["draft-token"].trim()
+    && typeof value["draft-target-id"] === "string" && !!value["draft-target-id"].trim();
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
