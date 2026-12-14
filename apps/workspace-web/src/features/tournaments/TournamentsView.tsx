@@ -1,12 +1,9 @@
-import { formErrorMessage } from "@shared/formErrorMessage";
-import { useMemo, useState, type FormEvent } from "react";
-import { currentTimestamp } from "@shared/date";
+import { useMemo, useState } from "react";
 import type {
   PlayerRecord,
   RatingState,
   TournamentRecord,
 } from "@shared/types";
-import { validateTournament } from "@core/validation";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { BlankLeagueTemplatePanel } from "./BlankLeagueTemplatePanel";
 import { TournamentList } from "./TournamentList";
@@ -14,13 +11,11 @@ import { tournamentSelectionOptions } from "./tournamentSelectionOptions";
 import { TournamentCreateForm } from "./TournamentCreateForm";
 import { TournamentManagersPanel } from "./TournamentManagersPanel";
 import { TournamentEditForm } from "./TournamentEditForm";
-import { createPreliminaryMatches } from "./tournamentEditingModel";
-import { buildTournamentCreationRecord } from "./tournamentCreationModel";
 import { useTournamentEditSubmission } from "./useTournamentEditSubmission";
 import type { TournamentEditorMode, TournamentManagersUpdateInput, TournamentUpdateInput } from "./types";
 import { useTournamentManagers } from "./useTournamentManagers";
 import { useTournamentEditDraft } from "./useTournamentEditDraft";
-import { useTournamentCreateDraft } from "./useTournamentCreateDraft";
+import { useTournamentCreation } from "./useTournamentCreation";
 import { tournamentStructureLabel } from "./tournamentFormModel";
 import { createTournamentEditGroupControls } from "./tournamentEditGroupControls";
 
@@ -58,28 +53,6 @@ export function TournamentsView({
   selectedTournamentId,
 }: TournamentsViewProps) {
   const [error, setError] = useState("");
-  const [createError, setCreateError] = useState("");
-
-  const { formDraft: createDraft, blankLeagueTemplates, createBlankLeagueSheets, printBlankLeagueSheets, resetCreateDraft } =
-    useTournamentCreateDraft({ ratingStates, tournaments, setError: setCreateError });
-  const {
-    name,
-    heldOn,
-    participantIds,
-    groupAssignments,
-    tournamentFormat,
-    leagueCount,
-    matchCount,
-    matchCountsByLeagueSize,
-    finalsMode,
-    finalsCounts,
-    finalsThirdPlaceMatch,
-    collectBeyData,
-    grantsNextPlacementRatingProtection,
-    participantCount,
-    hasPreliminary,
-    hasValidMatchCounts,
-  } = createDraft;
   const controlledEditId = mode === "edit" ? selectedTournamentId : undefined;
   const managers = useTournamentManagers(isSuperAdmin, onUpdateManagers, setError, `${mode}:${controlledEditId ?? ""}`);
   const {
@@ -101,6 +74,10 @@ export function TournamentsView({
     draft: editDraft, ratingStates, tournaments, onUpdate, setError,
   });
 
+  const {
+    createDraft, createError, handleCreate, blankLeagueTemplates, createBlankLeagueSheets, printBlankLeagueSheets,
+  } = useTournamentCreation({ ratingStates, tournaments, onCreate, onCreated: setEditTournamentId });
+
   // 編集フォームの大会選択には、対戦データを渡さず表示用の値だけを渡します。
   const tournamentOptions = useMemo(() => mode === "create" ? [] : tournamentSelectionOptions(tournaments), [mode, tournaments]);
   const tournamentListItems = mode === "create" ? [] : tournaments.map(({ tournament }) => ({
@@ -112,29 +89,6 @@ export function TournamentsView({
     isFinalized: !!tournament["finalized-at"],
     isEditable: !canEditTournament || canEditTournament(tournament),
   }));
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setCreateError("");
-    try {
-      const timestamp = currentTimestamp();
-      const tournament = buildTournamentCreationRecord({
-        name, heldOn, participantIds, groupAssignments, tournamentFormat,
-        leagueCount, matchCount, matchCountsByLeagueSize, finalsMode, finalsCounts, finalsThirdPlaceMatch,
-        collectBeyData, grantsNextPlacementRatingProtection, ratingStates,
-        previousTournaments: tournaments.map((bundle) => bundle.tournament),
-        timestamp,
-      });
-
-      validateTournament(tournament);
-      const matches = createPreliminaryMatches(tournament, timestamp);
-      await onCreate({ tournament, matches });
-      setEditTournamentId(tournament["tournament-id"]);
-      resetCreateDraft();
-    } catch (caughtError) {
-      setCreateError(formErrorMessage(caughtError, "作成できませんでした。"));
-    }
-  }
-
   return (
     <section className="workspace-section" aria-labelledby="tournaments-title">
       <header className="section-heading">
@@ -166,10 +120,10 @@ export function TournamentsView({
         )}
       </div>
 
-      {mode === "all" && hasPreliminary && participantCount > 0 && (
+      {mode === "all" && createDraft.hasPreliminary && createDraft.participantCount > 0 && (
         <BlankLeagueTemplatePanel
           blankLeagueTemplates={blankLeagueTemplates}
-          hasValidMatchCounts={hasValidMatchCounts}
+          hasValidMatchCounts={createDraft.hasValidMatchCounts}
           createBlankLeagueSheets={createBlankLeagueSheets}
           printBlankLeagueSheets={printBlankLeagueSheets}
         />

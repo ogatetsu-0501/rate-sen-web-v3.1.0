@@ -286,6 +286,29 @@ describe("TournamentsView", () => {
 
 });
 
+it("新規作成の保存完了までは入力を保持し、成功後だけ日付以外をリセットする", async () => {
+  let finishSave!: () => void;
+  const pending = new Promise<void>(resolve => { finishSave = resolve; });
+  const onCreate = vi.fn((_bundle: TournamentBundle) => pending);
+  render(<TournamentsView mode="create" players={players(8)} ratingStates={{}} tournaments={[]}
+    isBusy={false} onCreate={onCreate} onOpen={vi.fn()} onDelete={vi.fn(async () => {})}
+    onUpdate={vi.fn(async () => {})} />);
+  const name = screen.getByLabelText("大会名");
+  const date = screen.getByLabelText("開催日");
+  fireEvent.change(name, { target: { value: "保存確認用の合成大会" } });
+  fireEvent.change(date, { target: { value: "2026-12-22" } });
+  selectParticipants(8);
+  fireEvent.click(screen.getByRole("button", { name: "配置を確定して大会を作成" }));
+  expect(onCreate).toHaveBeenCalledOnce();
+  expect(name).toHaveValue("保存確認用の合成大会");
+  expect(screen.getByText("参加者（8名）")).toBeInTheDocument();
+
+  await act(async () => finishSave());
+  expect(name).toHaveValue("");
+  expect(date).toHaveValue("2026-12-22");
+  expect(screen.getByText("参加者（0名）")).toBeInTheDocument();
+});
+
 it("大会作成に理由なく失敗しても、名前・日付・参加者を保ってやり直せる", async () => {
   const onCreate = vi.fn(async (_bundle: TournamentBundle) => {}).mockRejectedValueOnce(new Error());
   render(<TournamentsView mode="create" players={players(8)} ratingStates={{}} tournaments={[]} isBusy={false}
