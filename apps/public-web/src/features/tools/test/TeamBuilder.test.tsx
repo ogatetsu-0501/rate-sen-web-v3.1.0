@@ -26,6 +26,11 @@ it("空の結果通知欄を維持し、チーム分けと取り消しの結果�
   fireEvent.click(screen.getByRole("button", { name: "直前の結果を取り消す" }));
   expect(screen.getByRole("status")).toBe(status);
   expect(status).toHaveTextContent("直前のチーム分けを取り消しました。");
+  expect(screen.getByRole("button", { name: "本日の組み分け履歴（1回）" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "直前の結果を取り消す" }));
+  expect(screen.queryByRole("region", { name: "最新の組み分け結果" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /本日の組み分け履歴/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "ランダムにチーム分け" })).toBeEnabled();
 });
 
 it("検索結果の一括選択と、絞り込みを変えた後の選択状態を維持する", () => {
@@ -38,7 +43,7 @@ it("検索結果の一括選択と、絞り込みを変えた後の選択状態�
   expect(screen.queryByRole("checkbox", { name: /Beta/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "表示中を全選択" }));
   expect(screen.getByRole("checkbox", { name: /Alpha/ })).toBeChecked();
-  fireEvent.change(search, { target: { value: "" } });
+  fireEvent.change(search, { target: { value: " " } });
   expect(screen.getByRole("checkbox", { name: /Alpha/ })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: /Beta/ })).not.toBeChecked();
 });

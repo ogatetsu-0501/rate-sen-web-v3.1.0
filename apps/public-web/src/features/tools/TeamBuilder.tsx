@@ -21,10 +21,10 @@ function localDate(): string {
 function loadRounds(): TeamRound[] {
   try {
     const json = window.localStorage.getItem(HISTORY_STORAGE_KEY);
-    const parsed: unknown = json ? JSON.parse(json) : [];
+    const parsed: unknown = json === null || json === "" ? [] : JSON.parse(json);
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((item): item is TeamRound => {
-      if (!item || typeof item !== "object") return false;
+      if (item === null || typeof item !== "object") return false;
       const round = item as Partial<TeamRound>;
       return typeof round.id === "string" && typeof round.date === "string"
         && typeof round.createdAt === "string" && Array.isArray(round.teams)
@@ -63,16 +63,17 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
   const byId = useMemo(() => new Map(roster.map((p) => [p.id, p])), [roster]);
   const selected = useMemo<TeamParticipant[]>(() => selectedIds
     .map((id) => byId.get(id))
-    .filter((item): item is NonNullable<typeof item> => !!item), [byId, selectedIds]);
+    .filter((item): item is NonNullable<typeof item> => item !== undefined), [byId, selectedIds]);
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const available = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase();
     return roster.filter(player => (showInactive || player.active)
-      && (!normalizedQuery || player.name.toLocaleLowerCase().includes(normalizedQuery)));
+      && (normalizedQuery === "" || player.name.toLocaleLowerCase().includes(normalizedQuery)));
   }, [roster, query, showInactive]);
 
   const dayRounds = useMemo(() => rounds.filter((round) => round.date === date), [date, rounds]);
   const latest = dayRounds.at(-1) ?? null;
+  const hasDayRounds = dayRounds.length > 0;
   const copyGeneration = useRef(0);
   useLayoutEffect(() => () => {
     // 取り消しや日付切替後に、以前の組み分けの通知を出さない。
@@ -127,19 +128,19 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
   }
 
   function undoLast() {
-    if (!latest) return;
+    if (latest === null) return;
     setRounds((current) => current.filter((round) => round.id !== latest.id));
     setMessage("直前のチーム分けを取り消しました。");
   }
 
   function clearDay() {
-    if (!dayRounds.length || !window.confirm(`本日（${date}）の履歴 ${dayRounds.length} 回を消去しますか？`)) return;
+    if (!hasDayRounds || !window.confirm(`本日（${date}）の履歴 ${dayRounds.length} 回を消去しますか？`)) return;
     setRounds((current) => current.filter((round) => round.date !== date));
     setMessage("本日の履歴を消去しました。");
   }
 
   async function copyResult() {
-    if (!latest) return;
+    if (latest === null) return;
     const generation = ++copyGeneration.current;
     const text = [
       `BeyRate ランダムチーム分け / ${latest.date} / 第${dayRounds.length}回`,
@@ -200,7 +201,7 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
         <label><input type="checkbox" checked={showInactive} onChange={(event) => setShowInactive(event.target.checked)} />休止中の選手も表示</label>
       </div>
       <div className="team-builder__players" role="group" aria-label="参加者一覧">
-        {available.length ? available.map((player) => (
+        {available.length > 0 ? available.map((player) => (
           <label key={player.id} className={selectedIdSet.has(player.id) ? "team-builder__player team-builder__player--checked" : "team-builder__player"}>
             <input type="checkbox" checked={selectedIdSet.has(player.id)} onChange={(event) => setPlayerChecked(player.id, event.target.checked)} />
             <strong>{player.name}</strong>
@@ -210,13 +211,13 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
 
       <div className="team-builder__actions">
         <button className="primary-button" type="button" disabled={!canGroup} onClick={generate}>
-          {dayRounds.length ? `もう一度チーム分け（第${dayRounds.length + 1}回）` : "ランダムにチーム分け"}
+          {hasDayRounds ? `もう一度チーム分け（第${dayRounds.length + 1}回）` : "ランダムにチーム分け"}
         </button>
         <span>{teamCountError || "本日の履歴を考慮してランダムに組み分けます。"}</span>
       </div>
       <p className="team-builder__message" role="status" aria-atomic="true">{message}</p>
 
-      {latest && (
+      {latest !== null && (
         <section className="team-builder__output" aria-label="最新の組み分け結果">
           <div className="team-builder__result-header">
             <h3>第{dayRounds.length}回のチーム分け</h3>
@@ -236,7 +237,7 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
         </section>
       )}
 
-      {!!dayRounds.length && (
+      {hasDayRounds && (
         <div className="team-builder__history">
           <button type="button" className="secondary-button" aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}>
             {showHistory ? "履歴を閉じる" : `本日の組み分け履歴（${dayRounds.length}回）`}
