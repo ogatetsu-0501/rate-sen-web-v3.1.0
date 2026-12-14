@@ -59,6 +59,7 @@ import { publishWorkspaceMaster } from "@workspace/features/publish/publishWorks
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
 import { deleteMatchingWorkspaceDraft, loadMasterDrafts, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
 import { draftTargetKey } from "@workspace/features/workspace-drafts/draftModel";
+import { discardActiveWorkspaceDraft } from "@workspace/features/workspace-drafts/discardActiveWorkspaceDraft";
 import type { ActiveWorkspaceDraft, MasterDraftCollection, PublishedDraftBase, DraftCollection } from "@workspace/features/workspace-drafts/types";
 import type {
   WorkspaceData,
@@ -357,24 +358,15 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     return loadStaticPublicationStatus(session.apiBaseUrl, await session.getIdToken());
   }, [access.uid, access.role, apiBaseUrl]);
 
-  /** 破棄は取得時の内容に限定し、別端末の変更を消さないようにします。 */
-  async function handleDiscardActiveDraft() {
-    if (!isStaticWorkspace || !activeDraft) return;
-    if (activeDraft["is-publishing"]) { setError("公開処理中の一時保存は破棄できません。"); return; }
-    if (!window.confirm("一時保存を破棄し、公開済みデータに戻しますか？")) return;
-    setIsBusy(true);
-    setError("");
-    try {
-      const result = await deleteMatchingWorkspaceDraft({
-        uid: access.uid, collection: activeDraft["draft-kind"], id: activeDraft["target-id"], expected: activeDraft.document,
-      });
-      if (result === "changed") throw new Error("別端末で更新されています。再読み込みしてください。");
-      await refreshData();
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "一時保存を破棄できませんでした。");
-    } finally {
-      setIsBusy(false);
-    }
+  function handleDiscardActiveDraft() {
+    return discardActiveWorkspaceDraft({
+      scope: { isStaticWorkspace, activeDraft, uid: access.uid },
+      confirmDiscard: message => window.confirm(message),
+      deleteMatchingDraft: deleteMatchingWorkspaceDraft,
+      refreshData,
+      setIsBusy,
+      setError,
+    });
   }
 
   function openTournament(tournamentId: string) {
