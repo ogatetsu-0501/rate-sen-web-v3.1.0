@@ -1,32 +1,37 @@
-import {
-  initializeAnalytics,
-  isSupported,
-  logEvent,
-  type Analytics,
-} from "firebase/analytics";
+import type { Analytics } from "firebase/analytics";
 import { getPublicFirebaseCore } from "@public/lib/firebase/coreClients";
 
 export type StatisticsAnalyticsScope = "tournament" | "month" | "cumulative";
 
-let analyticsPromise: Promise<Analytics | null> | undefined;
+interface AnalyticsRuntime {
+  analytics: Analytics;
+  logEvent: typeof import("firebase/analytics").logEvent;
+}
 
-async function initializePublicAnalytics(): Promise<Analytics | null> {
+let analyticsPromise: Promise<AnalyticsRuntime | null> | undefined;
+
+async function initializePublicAnalytics(): Promise<AnalyticsRuntime | null> {
   if (!import.meta.env.PROD || !import.meta.env.VITE_FIREBASE_MEASUREMENT_ID) {
     return null;
   }
-  if (typeof window === "undefined" || !(await isSupported())) {
+  if (typeof window === "undefined") {
     return null;
   }
-  return initializeAnalytics(getPublicFirebaseCore().app, {
+  const { initializeAnalytics, isSupported, logEvent } = await import("firebase/analytics");
+  if (!(await isSupported())) {
+    return null;
+  }
+  const analytics = initializeAnalytics(getPublicFirebaseCore().app, {
     config: {
       send_page_view: false,
       allow_google_signals: false,
       allow_ad_personalization_signals: false,
     },
   });
+  return { analytics, logEvent };
 }
 
-async function publicAnalytics(): Promise<Analytics | null> {
+async function publicAnalytics(): Promise<AnalyticsRuntime | null> {
   analyticsPromise ??= initializePublicAnalytics().catch(() => null);
   return analyticsPromise;
 }
@@ -40,12 +45,12 @@ function pagePath(pageKey: string): string {
  * URLのクエリ文字列やログイン情報は送らず、公開ページ識別子だけを利用します。
  */
 export async function trackPageView(pageKey: string, pageTitle: string): Promise<void> {
-  const analytics = await publicAnalytics();
-  if (!analytics || typeof window === "undefined") {
+  const runtime = await publicAnalytics();
+  if (!runtime || typeof window === "undefined") {
     return;
   }
   const path = pagePath(pageKey);
-  logEvent(analytics, "page_view", {
+  runtime.logEvent(runtime.analytics, "page_view", {
     page_title: pageTitle,
     page_path: path,
     page_location: `${window.location.origin}${path}`,
@@ -54,11 +59,11 @@ export async function trackPageView(pageKey: string, pageTitle: string): Promise
 
 /** 統計画面の大会別・月別・累計の切替だけを匿名イベントとして記録します。 */
 export async function trackStatisticsScope(scope: StatisticsAnalyticsScope): Promise<void> {
-  const analytics = await publicAnalytics();
-  if (!analytics) {
+  const runtime = await publicAnalytics();
+  if (!runtime) {
     return;
   }
-  logEvent(analytics, "statistics_scope_change", {
+  runtime.logEvent(runtime.analytics, "statistics_scope_change", {
     statistics_scope: scope,
   });
 }
