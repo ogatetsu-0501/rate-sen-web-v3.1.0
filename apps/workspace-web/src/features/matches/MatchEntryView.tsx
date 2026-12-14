@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   PRELIMINARY_GROUPS,
   PRELIMINARY_ROUND,
-  MAX_MATCH_SCORE,
 } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import type {
@@ -20,6 +19,7 @@ import { validateCompletedMatch } from "@core/validation";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import { JankenOrderDialog } from "./JankenOrderDialog";
+import { MatchScoreButtons } from "./MatchScoreButtons";
 
 interface MatchEntryViewProps {
   players: PlayerRecord[];
@@ -426,37 +426,13 @@ function TournamentMatchEntry({
               <strong>{shortPlayerName(playersById, currentMatch["player-2-management-id"])}</strong>
             </div>
 
-            <div className="score-player">
-              <h3>{playerName(playersById, currentMatch["player-1-management-id"])}</h3>
-              <div className="score-buttons" aria-label="対戦者1のスコア">
-                {Array.from({ length: MAX_MATCH_SCORE + 1 }, (_, score) => (
-                  <button
-                    className={player1Score === score ? "score-button score-button--selected" : "score-button"}
-                    type="button"
-                    key={score}
-                    disabled={!isEditable}
-                    onClick={() => setPlayer1Score(score)}
-                  >{score}</button>
-                ))}
-              </div>
-            </div>
+            <MatchScoreButtons name={playerName(playersById, currentMatch["player-1-management-id"])}
+              side={1} selectedScore={player1Score} isEditable={isEditable} onSelect={setPlayer1Score} />
 
             <div className="versus-mark">VS</div>
 
-            <div className="score-player">
-              <h3>{playerName(playersById, currentMatch["player-2-management-id"])}</h3>
-              <div className="score-buttons" aria-label="対戦者2のスコア">
-                {Array.from({ length: MAX_MATCH_SCORE + 1 }, (_, score) => (
-                  <button
-                    className={player2Score === score ? "score-button score-button--selected" : "score-button"}
-                    type="button"
-                    key={score}
-                    disabled={!isEditable}
-                    onClick={() => setPlayer2Score(score)}
-                  >{score}</button>
-                ))}
-              </div>
-            </div>
+            <MatchScoreButtons name={playerName(playersById, currentMatch["player-2-management-id"])}
+              side={2} selectedScore={player2Score} isEditable={isEditable} onSelect={setPlayer2Score} />
 
             <label className="check-field">
               <input type="checkbox" checked={isForfeit} disabled={!isEditable} onChange={(event) => setIsForfeit(event.target.checked)} />

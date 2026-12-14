@@ -40,6 +40,26 @@ function pendingMatch(): MatchRecord {
 }
 
 describe("MatchEntryView", () => {
+  it("左右の得点ボタンを区別し、未入力ではなく明示的な0点として保存する", async () => {
+    const bundle = { tournament: tournamentRecord(), matches: [pendingMatch()] };
+    const onSaveMatch = vi.fn(async () => {});
+    render(<MatchEntryView players={players} tournaments={[bundle]} selectedTournamentId="tournament-1"
+      isBusy={false} onSelectTournament={vi.fn()} onSaveMatch={onSaveMatch}
+      onFinalizePreliminary={vi.fn(async () => {})} onFinalizeTournament={vi.fn(async () => {})} />);
+    const left = within(screen.getByLabelText("対戦者1のスコア"));
+    const right = within(screen.getByLabelText("対戦者2のスコア"));
+    expect(left.getByRole("button", { name: "0" })).not.toHaveClass("score-button--selected");
+    fireEvent.click(left.getByRole("button", { name: "0" }));
+    fireEvent.click(right.getByRole("button", { name: "4" }));
+    expect(left.getByRole("button", { name: "0" })).toHaveClass("score-button--selected");
+    expect(right.getByRole("button", { name: "0" })).not.toHaveClass("score-button--selected");
+    expect(right.getByRole("button", { name: "4" })).toHaveClass("score-button--selected");
+    fireEvent.click(screen.getByRole("button", { name: "結果を保存して次へ" }));
+    await waitFor(() => expect(onSaveMatch).toHaveBeenCalledWith("tournament-1", expect.objectContaining({
+      "player-1-score": 0, "player-2-score": 4, status: "completed",
+    })));
+  });
+
   it("予選と全試合の入力済み件数を分け、不戦試合も完了として数える", () => {
     const pending = pendingMatch();
     const bundle: TournamentBundle = {
