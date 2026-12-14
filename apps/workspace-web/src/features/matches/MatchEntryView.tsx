@@ -20,6 +20,7 @@ import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import { JankenOrderDialog } from "./JankenOrderDialog";
 import { MatchScoreButtons } from "./MatchScoreButtons";
 import { ConfirmedPreliminaryStandings } from "./ConfirmedPreliminaryStandings";
+import { useMatchEntryScoreDraft } from "./useMatchEntryScoreDraft";
 
 interface MatchEntryViewProps {
   players: PlayerRecord[];
@@ -73,9 +74,6 @@ function TournamentMatchEntry({
     return new Map(players.map((player) => [player["management-id"], player]));
   }, [players]);
   const [currentMatchId, setCurrentMatchId] = useState("");
-  const [player1Score, setPlayer1Score] = useState<number | null>(null);
-  const [player2Score, setPlayer2Score] = useState<number | null>(null);
-  const [isForfeit, setIsForfeit] = useState(false);
   const [error, setError] = useState("");
   const [jankenDrafts, setJankenDrafts] = useState<Partial<Record<PreliminaryGroupName, string[]>>>({});
   const [isJankenOpen, setIsJankenOpen] = useState(false);
@@ -150,24 +148,8 @@ function TournamentMatchEntry({
     shouldSelectFirstPending,
   ]);
 
-  const scoreSourceKey = currentMatch ? JSON.stringify([
-    currentMatch["match-id"],
-    currentMatch["player-1-management-id"],
-    currentMatch["player-2-management-id"],
-    currentMatch["round-name"],
-    currentMatch["group-name"],
-    currentMatch.status,
-  ]) : "";
-  const savedPlayer1Score = currentMatch?.["player-1-score"] ?? null;
-  const savedPlayer2Score = currentMatch?.["player-2-score"] ?? null;
-  const savedIsForfeit = currentMatch?.["is-forfeit"] ?? false;
-
-  useEffect(() => {
-    // 試合一覧だけが更新されても、表示中の試合と保存済み結果が同じなら編集中の値を保持します。
-    setPlayer1Score(savedPlayer1Score);
-    setPlayer2Score(savedPlayer2Score);
-    setIsForfeit(savedIsForfeit);
-  }, [scoreSourceKey, savedPlayer1Score, savedPlayer2Score, savedIsForfeit]);
+  const { player1Score, player2Score, isForfeit, setPlayer1Score, setPlayer2Score, setIsForfeit } =
+    useMatchEntryScoreDraft(currentMatch);
 
   async function handleSaveMatch() {
     if (!bundle || !currentMatch) {
