@@ -105,7 +105,7 @@ function stubPublishedFiles(files: Record<string, unknown>, responseStatus = 200
   const fetchMock = vi.fn(async (input: string | URL | Request) => {
     const path = new URL(String(input), "https://test.invalid").pathname;
     const value = files[path];
-    if (!value) {
+    if (!Object.hasOwn(files, path)) {
       return {
         ok: false,
         status: 404,
@@ -169,6 +169,13 @@ describe("公開済み大会の完全復元", () => {
     await expect(loadInitialPublishedWorkspaceData(getKeys)).resolves.toEqual({
       state: "empty",
     });
+    expect(getKeys).not.toHaveBeenCalled();
+  });
+
+  it.each([false, 0, "", null])("成功応答の不正な一覧 %j は未配信と区別する", async invalid => {
+    stubPublishedFiles({ "/data/tournaments/index.json": invalid });
+    const getKeys = vi.fn(async () => keyDocument);
+    await expect(loadInitialPublishedWorkspaceData(getKeys)).rejects.toThrow("の形式が不正です。");
     expect(getKeys).not.toHaveBeenCalled();
   });
 
@@ -510,6 +517,21 @@ describe("Cloudflare大会別JSONの復元", () => {
       .rejects.toThrow("公開パスが不正");
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
+});
+
+it("公開一覧が存在しない場合は通常の初期状態と明示復元の失敗を区別する", async () => {
+  const revision = 7;
+  const fetchMock = stubPublishedFiles({
+    [PATHS.status]: { revision, "published-revision": revision, status: "published", "updated-at": "", "error-code": "" },
+  });
+  const getKeys = vi.fn(async () => keyDocument);
+  await expect(loadInitialPublishedWorkspaceData(getKeys)).resolves.toEqual({ state: "empty" });
+  await expect(loadPublishedWorkspaceData(keyDocument)).rejects.toThrow("復元できる公開大会データがありません。");
+  await expect(loadConfirmedStaticWorkspace("https://fixture.invalid", "fixture-token", getKeys))
+    .rejects.toThrow("確定公開版が一致しません。");
+  expect(getKeys).not.toHaveBeenCalled();
+  expect(fetchMock.mock.calls.map(([url]) => new URL(String(url), "https://fixture.invalid").pathname))
+    .not.toContain(PATHS.editableTournaments);
 });
 
 it("確定版の空大会一覧は公開3ファイルと編集一覧を各1回読み、前後の版を照合する", async () => {

@@ -521,7 +521,7 @@ describe("公開データの同時再読込", () => {
     const overrides = {
       "/data/tournaments/index.json": { version: 1, "generated-at": "", tournaments: [index] },
       "/data/rating-state.json": { version: 1, "last-tournament-id": id, "updated-at": "",
-        players: { "0001": rate(1520), "0002": rate(1500) } },
+        players: { "0001": rate(1520), "0002": rate(1500), "0003": rate(1490) } },
     };
     const detail = {
       version: 2, revision: 1, "tournament-id": id, "tournament-name": index["tournament-name"], "held-on": heldOn,
@@ -542,10 +542,11 @@ describe("公開データの同時再読込", () => {
     expect(failedDetail.ranking).toEqual([
       { "player-id": "0001", rating: 1520, "rating-change": null },
       { "player-id": "0002", rating: 1500, "rating-change": null },
+      { "player-id": "0003", rating: 1490, "rating-change": null },
     ]);
     expect(readPublicDataCache()?.data.ranking).toEqual(failedDetail.ranking);
     fails = false;
-    expect((await refreshPublicData()).ranking.map(entry => entry["rating-change"])).toEqual([20, 0]);
+    expect((await refreshPublicData()).ranking.map(entry => entry["rating-change"])).toEqual([20, 0, 0]);
   });
 
   it("端末へキャッシュを保存できなくても取得した公開データを使える", async () => {

@@ -284,7 +284,7 @@ export async function loadInitialPublishedWorkspaceData(
   loadKeys: () => Promise<PrivateDataKeyDocument>,
 ): Promise<InitialPublishedWorkspaceResult> {
   const headers = await readPublishedHeaders();
-  if (headers.index === null) {
+  if (!headers.index) {
     return { state: "empty" };
   }
   return {
@@ -303,7 +303,7 @@ export async function loadPublishedWorkspaceData(
   keyDocument: PrivateDataKeyDocument,
 ): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">> {
   const headers = await readPublishedHeaders();
-  if (headers.index === null) {
+  if (!headers.index) {
     throw new Error("復元できる公開大会データがありません。");
   }
   return reconstructPublishedData(
@@ -334,7 +334,7 @@ export async function loadConfirmedStaticWorkspace(
   }
   const headers = await readPublishedHeaders();
   // 一覧の版が違う場合は大会別JSON・復号鍵を読む前に止めます。
-  if (headers.index === null || headers.index.version !== 2
+  if (!headers.index || headers.index.version !== 2
     || before.revision < 1 || headers.index["publish-revision"] !== before.revision) {
     throw new Error("確定公開版が一致しません。");
   }

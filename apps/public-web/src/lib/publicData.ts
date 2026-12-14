@@ -229,7 +229,7 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
     .map(([playerId, state]) => ({
       "player-id": playerId,
       rating: Math.round(state.rating * 10) / 10,
-      "rating-change": changes === null ? null : changes.get(playerId) ?? 0,
+      "rating-change": !changes ? null : changes.get(playerId) ?? 0,
     }));
 
   const data: PublicDataBundle = {

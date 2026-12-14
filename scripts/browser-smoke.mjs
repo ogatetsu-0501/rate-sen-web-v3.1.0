@@ -503,7 +503,7 @@ async function verifyLoginKeyboard({ evaluate, send }) {
   const login = await evaluate(`(() => {
     const username = document.querySelector('input[name="username"]');
     const password = username?.form?.querySelector('input[type="password"]');
-    const hasLabel = field => Boolean(field?.getAttribute("aria-label")?.trim() ||
+    const hasLabel = field => !!(field?.getAttribute("aria-label")?.trim() ||
       field?.getAttribute("aria-labelledby")?.trim().split(/\\s+/).some(id => document.getElementById(id)?.textContent?.trim()) ||
       Array.from(field?.labels ?? []).some(label => label.textContent?.trim()));
     username?.focus();
