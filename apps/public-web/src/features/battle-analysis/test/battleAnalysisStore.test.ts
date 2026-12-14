@@ -55,7 +55,13 @@ describe("Cloudflare版の静的対戦JSON", () => {
     expect(mocks.getIdToken).not.toHaveBeenCalled();
   });
 
-  it.each([null, { version: 1, batches: [null] }, { version: 2, batches: [] }])(
+  const entry = { "batch-id": id, "asset-path": "/data/battle-analysis/2026-11/" + id + ".json" };
+  it.each([
+    null,
+    { version: 1, batches: [null] },
+    { version: 2, batches: [] },
+    { version: 1, batches: [entry, entry] },
+  ])(
     "静的一覧の形が不正なら鍵・個別JSONを取得しない (%#)", async body => {
       vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "https://write.example.com");
       vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");

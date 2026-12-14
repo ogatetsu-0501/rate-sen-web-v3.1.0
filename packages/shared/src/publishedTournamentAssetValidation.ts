@@ -50,8 +50,11 @@ export function hasPublicTournamentAsset(
 }
 
 export function parseMonthlyTournamentData(value: unknown, month: string): MonthlyTournamentData {
-  if (!isRecord(value) || value.month !== month || !Number.isSafeInteger(value.version) || typeof value["generated-at"] !== "string"
-    || !isRecord(value.tournaments) || !hasEncryptedPayload(value["private-data"])) {
+  const hasMatchingMetadata = isRecord(value) && value.month === month
+    && Number.isSafeInteger(value.version) && typeof value["generated-at"] === "string";
+  const hasMonthlyContainers = hasMatchingMetadata
+    && isRecord(value.tournaments) && hasEncryptedPayload(value["private-data"]);
+  if (!hasMonthlyContainers) {
     throw new Error("公開月別大会データの形式を確認できませんでした。");
   }
   // 各大会の内容は利用するときに照合します。月内の全大会はここでは再検査しません。

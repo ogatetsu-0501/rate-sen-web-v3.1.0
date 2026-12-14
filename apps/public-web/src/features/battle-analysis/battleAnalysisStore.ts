@@ -34,12 +34,14 @@ function isStaticBatchEntry(value: unknown): value is { "batch-id": string; "ass
 }
 
 function readStaticIndex(value: unknown) {
-  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.batches)
-    || !value.batches.every(isStaticBatchEntry)
-    || new Set(value.batches.map(entry => entry["batch-id"])).size !== value.batches.length) {
+  const batches = isRecord(value) && value.version === 1 ? value.batches : undefined;
+  const hasValidEntries = Array.isArray(batches) && batches.every(isStaticBatchEntry);
+  const hasUniqueIds = hasValidEntries
+    && new Set(batches.map(entry => entry["batch-id"])).size === batches.length;
+  if (!hasUniqueIds) {
     throw new Error("詳細対戦一覧の形式が不正です。");
   }
-  return value.batches;
+  return batches;
 }
 
 function isPublishedAnalysisArchive(value: unknown): value is PublishedAnalysisArchive {
