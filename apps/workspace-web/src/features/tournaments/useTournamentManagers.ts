@@ -1,9 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { TournamentRecord } from "@shared/types";
 import type { AdminUserSummary } from "@workspace/features/admin-users/types";
 import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
 import { formErrorMessage } from "@shared/formErrorMessage";
 import type { TournamentManagersUpdateInput } from "./types";
+
+const EMPTY_ADMIN_USERS: AdminUserSummary[] = [];
+type AdminListRequest = { canRead: true };
+type AdminListResult =
+  | { request: AdminListRequest; status: "ready"; users: AdminUserSummary[] }
+  | { request: AdminListRequest; status: "failed"; error: string };
 
 export function useTournamentManagers(
   isSuperAdmin: boolean,
@@ -11,38 +17,38 @@ export function useTournamentManagers(
   setError: (message: string) => void,
   viewScope?: string,
 ) {
-  const [adminUsers, setAdminUsers] = useState<AdminUserSummary[]>([]);
-  const [adminUsersError, setAdminUsersError] = useState("");
+  const [adminListResult, setAdminListResult] = useState<AdminListResult | null>(null);
   const [editOwnerUid, setEditOwnerUid] = useState("");
   const [editManagerUids, setEditManagerUids] = useState<string[]>([]);
 
   const selectedManagerTournament = useRef<string | null>(null);
   const saveGeneration = useRef(0);
   const canReadManagers = isSuperAdmin && !!onUpdateManagers;
+  const adminListRequest = useMemo<AdminListRequest | null>(
+    () => canReadManagers ? { canRead: true } : null, [canReadManagers],
+  );
+  const adminList = adminListResult?.request === adminListRequest ? adminListResult : null;
+  const adminUsers = adminList?.status === "ready" ? adminList.users : EMPTY_ADMIN_USERS;
+  const adminUsersError = adminList?.status === "failed" ? adminList.error : "";
   useLayoutEffect(() => () => {
     saveGeneration.current += 1;
   }, [canReadManagers, viewScope]);
 
   /** 一覧の読取は表示可否の変更で行い、保存関数の作り直しでは繰り返しません。 */
   useEffect(() => {
-    if (!canReadManagers) {
-      return;
-    }
+    setAdminListResult(null);
+    if (!adminListRequest) return;
     let cancelled = false;
-    void listAdminUsers().then((users) => {
-      if (!cancelled) {
-        setAdminUsers(users);
-        setAdminUsersError("");
-      }
+    void listAdminUsers().then(users => {
+      if (!cancelled) setAdminListResult({ request: adminListRequest, status: "ready", users });
     }).catch((caughtError: unknown) => {
-      if (!cancelled) {
-        setAdminUsersError(formErrorMessage(caughtError, "管理者アカウントを読み込めませんでした。"));
-      }
+      if (!cancelled) setAdminListResult({
+        request: adminListRequest, status: "failed",
+        error: formErrorMessage(caughtError, "管理者アカウントを読み込めませんでした。"),
+      });
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [canReadManagers]);
+    return () => { cancelled = true; };
+  }, [adminListRequest]);
 
   const resetManagers = useCallback((tournament: TournamentRecord) => {
     const id = tournament["tournament-id"];
