@@ -1,3 +1,4 @@
+import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
 import { publicPlayerName } from "../../packages/shared/src/public-player-name.mjs";
 import { sealAdminAsset, openAdminAsset } from "../admin/static-admin-crypto.mjs";
 import { readCatalogAsset } from "../storage/static-data-catalog.mjs";
@@ -127,7 +128,7 @@ export async function loadMigrationPlayers(admin, token, projectId, fetcher = fe
 export async function loadStaticPlayerDraft(admin, token, projectId, id, draftToken, revision, fetcher = fetch) {
   const valid = typeof admin.uid === "string" && ID.test(admin.uid) && ["admin", "super-admin"].includes(admin.role)
     && typeof id === "string" && ID.test(id) && typeof draftToken === "string"
-    && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(draftToken)
+    && hasStandardUuid(draftToken)
     && Number.isSafeInteger(revision) && revision >= 1;
   if (!valid) throw new PublicationRequestError("選手の下書き取得条件が不正です。");
   const documentPath = "projects/" + projectId + "/databases/(default)/documents/workspace-drafts/" + admin.uid;

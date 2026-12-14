@@ -1,3 +1,4 @@
+import { sha256Hex } from "../../packages/shared/src/sha256-hex.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { inspectStaticAuthActivation } from "./static-auth-activation.mjs";
 import { loadPlayerAuthWriterToken } from "../auth/player-auth-writer.mjs";
@@ -16,8 +17,7 @@ async function codeDigest(version) {
   const main = version.modules?.find(module => module.name === version.main_module);
   if (typeof main?.content_base64 !== "string" || !main.content_base64) throw new Error("実配信コードを確認できません。");
   const bytes = Uint8Array.from(atob(main.content_base64), char => char.charCodeAt(0));
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
+  return sha256Hex(bytes);
 }
 
 /** 実配信の認証状態とR2接続だけを確認し、Secretやコード本体は返しません。 */

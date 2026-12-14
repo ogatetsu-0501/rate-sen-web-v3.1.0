@@ -1,3 +1,4 @@
+import { sha256Hex } from "../../packages/shared/src/sha256-hex.mjs";
 import { hasCanonicalSha256Hex } from "../../packages/shared/src/sha256-hex-format.mjs";
 import { encodeAsset, isManifestEntry } from "../../packages/shared/src/asset-manifest.mjs";
 import { isAdminAssetPath, validateAdminEnvelope } from "../admin/static-admin-crypto.mjs";
@@ -14,8 +15,7 @@ function isDataPath(path) {
 
 async function digest(text) {
   const bytes = new TextEncoder().encode(text);
-  const result = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return Array.from(result, byte => byte.toString(16).padStart(2, "0")).join("");
+  return sha256Hex(bytes);
 }
 
 /** 配信済み一覧はDOに保持したSHA-256とリビジョンの両方で照合します。 */

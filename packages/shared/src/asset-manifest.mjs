@@ -1,3 +1,4 @@
+import { sha256Hex } from "./sha256-hex.mjs";
 const MAX_ASSET_BYTES = 25 * 1024 * 1024;
 const HEALTH_PATH = "/data/health.json";
 const HEALTH_CONTENT = '{"status":"preview","schema-version":1,"note":"synthetic-assets-only"}\n';
@@ -31,8 +32,7 @@ export async function encodeAsset(content) {
   if (bytes.byteLength > MAX_ASSET_BYTES) throw new Error("公開ファイルが25MiBを超えています。");
   const base64 = toBase64(bytes);
   const source = new TextEncoder().encode(base64 + "json");
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", source));
-  const hash = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("").slice(0, 32);
+  const hash = (await sha256Hex(source)).slice(0, 32);
   return { entry: { hash, size: bytes.byteLength }, base64 };
 }
 

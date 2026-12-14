@@ -1,9 +1,9 @@
+import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
 import { callPublicationCoordinator } from "./static-publication-coordinator.mjs";
 import { PublicationRequestError } from "./publication-errors.mjs";
 import { reserveStaticPublication } from "./static-publication-runner.mjs";
 import { staticDeploymentConfig } from "./static-update.mjs";
 
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 /** 管理画面に必要な状態のみ返し、他人のUID・トークン・暗号化情報は返しません。 */
 export async function loadStaticPublicationStatus(env, admin) {
@@ -25,7 +25,7 @@ export async function loadStaticPublicationStatus(env, admin) {
 /** 計算中断時の予約だけを解除する。配信開始後は照合以外の操作を禁止する。 */
 export async function releaseStaticDraftReservation(env, admin, input) {
   const token = input?.token;
-  if (typeof token !== "string" || !UUID.test(token)) throw new PublicationRequestError("公開予約トークンが不正です。");
+  if (typeof token !== "string" || !hasStandardUuid(token)) throw new PublicationRequestError("公開予約トークンが不正です。");
   await callPublicationCoordinator(env.PUBLICATION_COORDINATOR, "release-reserved", { owner: admin.uid, token });
   return { status: "released" };
 }
@@ -34,7 +34,7 @@ export async function releaseStaticDraftReservation(env, admin, input) {
 export async function reserveStaticDraft(env, admin, input, operations) {
   const revision = input?.["expected-revision"];
   const token = input?.token;
-  const valid = Number.isSafeInteger(revision) && revision >= 1 && typeof token === "string" && UUID.test(token);
+  const valid = Number.isSafeInteger(revision) && revision >= 1 && typeof token === "string" && hasStandardUuid(token);
   if (!valid) throw new PublicationRequestError("公開予約の入力が不正です。");
   const current = await callPublicationCoordinator(env.PUBLICATION_COORDINATOR, "status");
   if (!current?.["catalog-digest"]) throw new PublicationRequestError("静的データの移行が完了していません。", 503);

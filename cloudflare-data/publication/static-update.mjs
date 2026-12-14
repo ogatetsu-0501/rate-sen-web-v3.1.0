@@ -1,10 +1,10 @@
+import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
 import { readStaticCatalog, readCatalogAsset, prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { reserveStaticPublication, runStaticPublication, reconcileStaticPublication } from "./static-publication-runner.mjs";
 import { PublicationRequestError } from "./publication-errors.mjs";
 
 const INDEX = "/data/tournaments/index.json";
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 export function staticDeploymentConfig(env) {
   return { accountId: env.CF_ACCOUNT_ID, apiToken: env.CF_API_TOKEN };
@@ -16,7 +16,7 @@ export async function readStaticJson(assets, catalog, path) {
 
 /** 既に公開済みの版を読み、変更だけを構築する。予約の時点で実配信版・revisionを再照合する。 */
 export async function publishStaticUpdate(env, owner, token, expectedRevision, buildChanges, operations, targetId) {
-  if (!owner || typeof token !== "string" || !UUID.test(token)) throw new PublicationRequestError("公開予約トークンが不正です。");
+  if (!owner || typeof token !== "string" || !hasStandardUuid(token)) throw new PublicationRequestError("公開予約トークンが不正です。");
   const namespace = env.PUBLICATION_COORDINATOR;
   const config = staticDeploymentConfig(env);
   const state = await callPublicationCoordinator(namespace, "status");

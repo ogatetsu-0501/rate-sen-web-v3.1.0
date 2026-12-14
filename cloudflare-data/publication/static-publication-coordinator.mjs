@@ -1,3 +1,4 @@
+import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
 import { hasCanonicalSha256Hex } from "../../packages/shared/src/sha256-hex-format.mjs";
 // Static Assetsの公開状態だけを保持します。大会・対戦原本・鍵は保存しません。
 const STATE_KEY = "publication-state";
@@ -5,7 +6,6 @@ const COORDINATOR_NAME = "static-assets-publication";
 const LEASE_MS = 15 * 60 * 1000;
 // Firestoreのトランザクション上限270秒より長い確定保護期間を設定します。
 const AUTH_COMMIT_LEASE_MS = 6 * 60 * 1000;
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 export class CoordinatorError extends Error {
   constructor(message, status = 409) {
@@ -15,8 +15,8 @@ export class CoordinatorError extends Error {
 }
 
 function validVersion(value) {
-  return typeof value?.versionId === "string" && UUID.test(value.versionId)
-    && typeof value.deploymentId === "string" && UUID.test(value.deploymentId);
+  return typeof value?.versionId === "string" && hasStandardUuid(value.versionId)
+    && typeof value.deploymentId === "string" && hasStandardUuid(value.deploymentId);
 }
 
 function sameVersion(left, right) {
@@ -57,7 +57,7 @@ function initialize(state, input) {
 
 /** 同一配信先に対する更新は、最新版と照合してから一つだけ予約します。 */
 function reserve(state, input, now, kind) {
-  const valid = validOwner(input.owner) && typeof input.token === "string" && UUID.test(input.token)
+  const valid = validOwner(input.owner) && typeof input.token === "string" && hasStandardUuid(input.token)
     && Number.isSafeInteger(input.revision) && input.revision >= 0 && validVersion(input.active);
   if (!valid) throw new CoordinatorError("公開予約の入力が不正です。", 400);
   if (state.revision !== input.revision || !sameVersion(state.active, input.active)) {
@@ -123,7 +123,7 @@ function advance(state, action, input, now) {
   }
   if (action === "prepare" && phase === "upload") {
     const prepared = input.prepared;
-    const valid = typeof prepared?.versionId === "string" && UUID.test(prepared.versionId)
+    const valid = typeof prepared?.versionId === "string" && hasStandardUuid(prepared.versionId)
       && prepared.versionId !== state.active.versionId
       && prepared.previousVersionId === state.active.versionId
       && prepared.previousDeploymentId === state.active.deploymentId

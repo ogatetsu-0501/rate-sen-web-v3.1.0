@@ -1,3 +1,5 @@
+import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
+import { sha256Hex } from "../../packages/shared/src/sha256-hex.mjs";
 import { mergeProposal, calculationRange } from "./tournament-proposal-validation.mjs";
 import { selectStates, readRatingUpdates, assertBrowserCommit, readBrowserStatisticsInputs } from "./tournament-commit-validation.mjs";
 import { readAdminJson, readMasterState, collectUsedPartIds } from "../masters/static-master-publication.mjs";
@@ -19,12 +21,10 @@ const STATISTICS = "/data/statistics.json";
 const STATE = "/data/admin/publication-state.json";
 const HISTORY = "/data/admin/rating-history.json";
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 /** 同じ申請だけを再送可能にするため、原本の代わりにハッシュを保持します。 */
 async function proposalDigest(payload) {
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(payload)));
-  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
+  return sha256Hex(new TextEncoder().encode(JSON.stringify(payload)));
 }
 
 function validateProposal(admin, payload) {
@@ -34,7 +34,7 @@ function validateProposal(admin, payload) {
   const id = payload?.tournament?.["tournament-id"];
   const valid = !!admin.uid && ["admin", "super-admin"].includes(admin.role)
     && Number.isSafeInteger(revision) && revision >= 1 && Number.isSafeInteger(targetRevision) && targetRevision >= 0
-    && typeof token === "string" && UUID.test(token) && typeof id === "string" && ID.test(id)
+    && typeof token === "string" && hasStandardUuid(token) && typeof id === "string" && ID.test(id)
     && payload.tournament.revision === targetRevision + 1
     && Object.keys(payload).every(field => ["expected-revision", "expected-tournament-revision", "draft-token", "tournament", "matches"].includes(field));
   if (!valid) throw new PublicationRequestError("大会変更申請が不正です。");
