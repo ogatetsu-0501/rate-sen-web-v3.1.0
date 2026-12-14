@@ -1,6 +1,6 @@
 import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   PRELIMINARY_ROUND,
 } from "@shared/constants";
@@ -13,7 +13,6 @@ import type {
 } from "@shared/types";
 import { buildConfirmedPreliminaryRankings, unresolvedJankenGroups, validatePreliminaryResultsComplete } from "@core/standings";
 import { derivePlacements, tournamentFormatOf, tournamentHasPreliminary } from "@core/bracket";
-import { nextPendingInResultOrder, sortMatchesForResultEntry } from "@core/schedule/resultEntry";
 import { validateCompletedMatch } from "@core/validation";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
@@ -21,6 +20,7 @@ import { JankenOrderDialog } from "./JankenOrderDialog";
 import { MatchScoreButtons } from "./MatchScoreButtons";
 import { ConfirmedPreliminaryStandings } from "./ConfirmedPreliminaryStandings";
 import { useMatchEntryScoreDraft } from "./useMatchEntryScoreDraft";
+import { useMatchEntrySelection } from "./useMatchEntrySelection";
 
 interface MatchEntryViewProps {
   players: PlayerRecord[];
@@ -73,7 +73,6 @@ function TournamentMatchEntry({
   const playersById = useMemo(() => {
     return new Map(players.map((player) => [player["management-id"], player]));
   }, [players]);
-  const [currentMatchId, setCurrentMatchId] = useState("");
   const [error, setError] = useState("");
   const [jankenDrafts, setJankenDrafts] = useState<Partial<Record<PreliminaryGroupName, string[]>>>({});
   const [isJankenOpen, setIsJankenOpen] = useState(false);
@@ -83,70 +82,8 @@ function TournamentMatchEntry({
   const jankenFinalizedRef = useRef(false);
   const movedJankenButtonRef = useRef<HTMLButtonElement | null>(null);
   const matchSaveGeneration = useRef(0);
-  const [advanceAfterMatchId, setAdvanceAfterMatchId] = useState("");
-  const [shouldSelectFirstPending, setShouldSelectFirstPending] = useState(false);
-
-  const inputOrderedMatches = useMemo(() => {
-    if (!bundle) {
-      return [];
-    }
-    return sortMatchesForResultEntry(bundle.tournament, bundle.matches);
-  }, [bundle]);
-  const currentMatch = inputOrderedMatches.find((match) => {
-    return match["match-id"] === currentMatchId;
-  }) ?? null;
-
-  useEffect(() => {
-    if (!bundle) {
-      setCurrentMatchId("");
-      setAdvanceAfterMatchId("");
-      setShouldSelectFirstPending(false);
-      return;
-    }
-
-    const firstPendingMatch = inputOrderedMatches.find((match) => {
-      return match.status === "pending";
-    }) ?? null;
-    const selectedMatch = inputOrderedMatches.find((match) => {
-      return match["match-id"] === currentMatchId;
-    }) ?? null;
-
-    if (advanceAfterMatchId) {
-      const savedMatchIndex = inputOrderedMatches.findIndex((match) => {
-        return match["match-id"] === advanceAfterMatchId;
-      });
-      const savedMatch = inputOrderedMatches[savedMatchIndex] ?? null;
-      const isSavedResultReflected = savedMatch?.status === "completed";
-      if (isSavedResultReflected) {
-        const nextPendingMatch = nextPendingInResultOrder(inputOrderedMatches, savedMatchIndex);
-        if (nextPendingMatch) {
-          setCurrentMatchId(nextPendingMatch["match-id"]);
-        }
-        setAdvanceAfterMatchId("");
-        return;
-      }
-    }
-
-    if (shouldSelectFirstPending && firstPendingMatch) {
-      setCurrentMatchId(firstPendingMatch["match-id"]);
-      setShouldSelectFirstPending(false);
-      return;
-    }
-
-    if (!selectedMatch) {
-      setCurrentMatchId(
-        firstPendingMatch?.["match-id"]
-          ?? inputOrderedMatches.at(0)?.["match-id"]
-          ?? "",
-      );
-    }
-  }, [
-    advanceAfterMatchId,
-    bundle,
-    currentMatchId,
-    inputOrderedMatches,
-    shouldSelectFirstPending,
-  ]);
+  const { inputOrderedMatches, currentMatch, currentMatchId, selectMatch, setAdvanceAfterMatchId, setShouldSelectFirstPending } =
+    useMatchEntrySelection(bundle);
 
   const { player1Score, player2Score, isForfeit, setPlayer1Score, setPlayer2Score, setIsForfeit } =
     useMatchEntryScoreDraft(currentMatch);
@@ -367,9 +304,7 @@ function TournamentMatchEntry({
                     matchSaveGeneration.current += 1;
                     setError("");
                   }
-                  setAdvanceAfterMatchId("");
-                  setShouldSelectFirstPending(false);
-                  setCurrentMatchId(match["match-id"]);
+                  selectMatch(match["match-id"]);
                 }}
               >
                 <span className="match-row__index">{index + 1}</span>
