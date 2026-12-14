@@ -2,7 +2,6 @@ import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  PRELIMINARY_ROUND,
 } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import type {
@@ -21,6 +20,7 @@ import { ConfirmedPreliminaryStandings } from "./ConfirmedPreliminaryStandings";
 import { useMatchEntryScoreDraft } from "./useMatchEntryScoreDraft";
 import { useMatchEntrySelection } from "./useMatchEntrySelection";
 import { summarizeMatchEntryProgress } from "./matchEntryProgress";
+import { MatchEntryCardList } from "./MatchEntryCardList";
 
 interface MatchEntryViewProps {
   players: PlayerRecord[];
@@ -271,47 +271,17 @@ function TournamentMatchEntry({
 
       {!isEditable && <p className="field-note">この大会は閲覧専用です。結果の変更はできません。</p>}
       <div className="result-layout">
-        <div className="match-list-panel">
-          {inputOrderedMatches.map((match, index) => {
-            const isPreliminary = match["round-name"] === PRELIMINARY_ROUND;
-            const groupName = match["group-name"];
-            const hasGroupName = !!groupName;
-            const contextLabel = isPreliminary && hasGroupName
-              ? preliminaryLeagueDisplayName(bundle.tournament["preliminary-league-count"], groupName)
-              : match["round-name"];
-            return (
-              <button
-                className={match["match-id"] === currentMatchId
-                  ? "match-row match-row--selected"
-                  : "match-row"}
-                type="button"
-                key={match["match-id"]}
-                onClick={() => {
-                  // 保存を取り消すのではなく、手動で選んだ試合を古い応答より優先します。
-                  if (match["match-id"] !== currentMatchId) {
-                    matchSaveGeneration.current += 1;
-                    setError("");
-                  }
-                  selectMatch(match["match-id"]);
-                }}
-              >
-                <span className="match-row__index">{index + 1}</span>
-                <span className="match-row__content">
-                  <strong>{contextLabel}</strong>
-                  <span className="match-row__players">
-                    {shortPlayerName(playersById, match["player-1-management-id"])}
-                    <b>vs</b>
-                    {shortPlayerName(playersById, match["player-2-management-id"])}
-                  </span>
-                </span>
-                <span className="match-row__state">
-                  {isPreliminary && <small>対戦順 #{match["match-order"]}</small>}
-                  <small>{match.status === "completed" ? "入力済み" : "未入力"}</small>
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <MatchEntryCardList matches={inputOrderedMatches} selectedMatchId={currentMatchId}
+          leagueCount={bundle.tournament["preliminary-league-count"]}
+          nameForPlayer={playerId => shortPlayerName(playersById, playerId)}
+          onSelectMatch={matchId => {
+            // 保存を取り消すのではなく、手動選択を古い応答より優先します。
+            if (matchId !== currentMatchId) {
+              matchSaveGeneration.current += 1;
+              setError("");
+            }
+            selectMatch(matchId);
+          }} />
 
         {currentMatch ? (
           <div className="score-card">
