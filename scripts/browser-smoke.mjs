@@ -1071,9 +1071,44 @@ async function verifyTeamBuilderKeyboard({ evaluate, send }) {
   await activateTeamButton("ランダムにチーム分け");
   assert.ok(await until(() => evaluate('document.querySelector(".team-builder [role=status]")?.textContent.includes("第1回を記録しました")'), 3000),
     "Team generation must announce its result.");
+  const readTeams = () => evaluate(`[...document.querySelectorAll(".team-builder__team")].map(
+    team => [...team.querySelectorAll("li")].map(player => player.textContent.trim())
+  )`);
+  const originalTeams = await readTeams();
+  assert.deepEqual(originalTeams.map(team => team.length), [1, 1],
+    "The first result must place one synthetic player on each team.");
+
+  async function reopen(label) {
+    const before = await evaluate("performance.timeOrigin");
+    const url = new URL(await evaluate("location.href"));
+    url.searchParams.set("team-history", label);
+    await waitForBrowserPaint(evaluate);
+    await send("Page.navigate", { url: url.href });
+    assert.ok(await until(() => evaluate(
+      `performance.timeOrigin !== ${before} && location.href === ${JSON.stringify(url.href)}
+        && !!document.querySelector("#team-builder-title")`,
+    ), 6000), "The team history check must use a fresh document on the same test origin.");
+  }
+
+  await reopen("saved");
+  assert.ok(await until(() => evaluate('document.querySelector(".team-builder__result-header h3")?.textContent.includes("第1回")'), 3000),
+    "The first result must be restored after reopening the page.");
+  assert.deepEqual(await readTeams(), originalTeams, "Reopening must restore the same team assignments.");
+  await activateTeamButton("本日の組み分け履歴（1回）");
+  assert.ok(await until(() => evaluate('document.querySelectorAll(".team-builder__history-panel li").length === 1'), 3000),
+    "The restored history must contain exactly one round.");
   await activateTeamButton("直前の結果を取り消す");
   assert.ok(await until(() => evaluate('document.querySelector(".team-builder [role=status]")?.textContent.includes("取り消しました")'), 3000),
     "Undo must announce its result.");
+  await reopen("undone");
+  assert.ok(await until(() => evaluate('document.querySelectorAll(".team-builder__players input[type=checkbox]").length === 2'), 3000),
+    "The synthetic roster must load after reopening the page.");
+  assert.equal(await evaluate('!!document.querySelector(".team-builder__output, .team-builder__history")'), false,
+    "An undone team assignment must not reappear after reopening.");
+  await activateTeamButton("表示中を全選択");
+  await activateTeamButton("ランダムにチーム分け");
+  assert.ok(await until(() => evaluate('document.querySelector(".team-builder [role=status]")?.textContent.includes("第1回を記録しました")'), 3000),
+    "Generating after undo and reopening must start again at the first round.");
 }
 
 async function verifyGuestLeaguePadding({ evaluate, send }) {
