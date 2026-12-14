@@ -8,7 +8,6 @@ import type {
   TournamentRecord,
 } from "@shared/types";
 import { unresolvedJankenGroups, validatePreliminaryResultsComplete } from "@core/standings";
-import { validateCompletedMatch } from "@core/validation";
 import type { TournamentSelectionOption } from "@workspace/features/tournaments/tournamentSelectionOptions";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
@@ -18,6 +17,7 @@ import { ConfirmedPreliminaryStandings } from "./ConfirmedPreliminaryStandings";
 import { MatchEntryWorkflowPanels } from "./MatchEntryWorkflowPanels";
 import { preparePreliminaryFinalization } from "./preparePreliminaryFinalization";
 import { useMatchEntryScoreDraft } from "./useMatchEntryScoreDraft";
+import { useMatchEntryScoreSubmission } from "./useMatchEntryScoreSubmission";
 import { useMatchEntrySelection } from "./useMatchEntrySelection";
 import { summarizeMatchEntryProgress } from "./matchEntryProgress";
 import { MatchEntryCardList } from "./MatchEntryCardList";
@@ -80,37 +80,16 @@ function TournamentMatchEntry({
   const jankenTriggerRef = useRef<HTMLButtonElement>(null);
   const jankenFinalizedRef = useRef(false);
   const movedJankenButtonRef = useRef<HTMLButtonElement | null>(null);
-  const matchSaveGeneration = useRef(0);
   const { inputOrderedMatches, currentMatch, currentMatchId, selectMatch, setAdvanceAfterMatchId, setShouldSelectFirstPending } =
     useMatchEntrySelection(bundle);
 
   const scoreDraft = useMatchEntryScoreDraft(currentMatch);
 
-  async function handleSaveMatch() {
-    if (!bundle || !currentMatch) {
-      return;
-    }
-    setError("");
-    const generation = ++matchSaveGeneration.current;
-    const updatedMatch: MatchRecord = {
-      ...currentMatch,
-      "player-1-score": scoreDraft.player1Score,
-      "player-2-score": scoreDraft.player2Score,
-      "is-forfeit": scoreDraft.isForfeit,
-      status: "completed",
-      "updated-at": currentTimestamp(),
-    };
-    try {
-      validateCompletedMatch(updatedMatch);
-      await onSaveMatch(bundle.tournament["tournament-id"], updatedMatch);
-      if (matchSaveGeneration.current !== generation) return;
-      setAdvanceAfterMatchId(updatedMatch["match-id"]);
-    } catch (caughtError) {
-      if (matchSaveGeneration.current !== generation) return;
-      setAdvanceAfterMatchId("");
-      setError(formErrorMessage(caughtError, "結果を保存できませんでした。"));
-    }
-  }
+  const scoreSubmission = useMatchEntryScoreSubmission({
+    onSaveMatch,
+    onError: setError,
+    onAdvanceAfter: setAdvanceAfterMatchId,
+  });
 
   function openPreliminaryFinalization() {
     if (!bundle) {
@@ -256,7 +235,7 @@ function TournamentMatchEntry({
           onSelectMatch={matchId => {
             // 保存を取り消すのではなく、手動選択を古い応答より優先します。
             if (matchId !== currentMatchId) {
-              matchSaveGeneration.current += 1;
+              scoreSubmission.invalidate();
               setError("");
             }
             selectMatch(matchId);
@@ -278,7 +257,8 @@ function TournamentMatchEntry({
               name: playerName(playersById, currentMatch["player-2-management-id"]),
             }}
             draft={scoreDraft} isEditable={isEditable} isBusy={isBusy}
-            errorMessage={isJankenOpen ? "" : error} onSave={() => void handleSaveMatch()}
+            errorMessage={isJankenOpen ? "" : error}
+            onSave={() => void scoreSubmission.submit(bundle.tournament["tournament-id"], currentMatch, scoreDraft)}
           />
         ) : (
           <div className="editor-card"><p className="empty-message">試合がありません。</p></div>
