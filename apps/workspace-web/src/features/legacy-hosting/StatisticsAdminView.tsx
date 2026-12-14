@@ -1,3 +1,4 @@
+import { MIN_STATISTICS_TOP_LIMIT, MAX_STATISTICS_TOP_LIMIT } from "@shared/statistics-input.mjs";
 import { useEffect, useState } from "react";
 import type { StatisticsTopNSettings } from "@shared/types";
 import type { StatisticsAdminViewProps } from "@workspace/features/statistics/types";
@@ -6,7 +7,7 @@ import { DEFAULT_STATISTICS_SETTINGS } from "@workspace/features/statistics/stat
 
 function normalizeLimit(value: string): number {
   const numeric = Number.parseInt(value, 10);
-  return Number.isFinite(numeric) ? Math.min(100, Math.max(1, numeric)) : 10;
+  return Number.isFinite(numeric) ? Math.min(MAX_STATISTICS_TOP_LIMIT, Math.max(MIN_STATISTICS_TOP_LIMIT, numeric)) : 10;
 }
 
 /** 公開用の集計済み統計JSONだけを生成し、生の採用ベイや試合結果は公開しません。 */
@@ -56,8 +57,8 @@ export function StatisticsAdminView({
             <span>大会別 カスタム表示件数</span>
             <input
               type="number"
-              min="1"
-              max="100"
+              min={MIN_STATISTICS_TOP_LIMIT}
+              max={MAX_STATISTICS_TOP_LIMIT}
               value={settings.tournament}
               onChange={(event) => updateSetting("tournament", event.target.value)}
             />
@@ -66,8 +67,8 @@ export function StatisticsAdminView({
             <span>月別 カスタム表示件数</span>
             <input
               type="number"
-              min="1"
-              max="100"
+              min={MIN_STATISTICS_TOP_LIMIT}
+              max={MAX_STATISTICS_TOP_LIMIT}
               value={settings.month}
               onChange={(event) => updateSetting("month", event.target.value)}
             />
@@ -76,8 +77,8 @@ export function StatisticsAdminView({
             <span>累計 カスタム表示件数</span>
             <input
               type="number"
-              min="1"
-              max="100"
+              min={MIN_STATISTICS_TOP_LIMIT}
+              max={MAX_STATISTICS_TOP_LIMIT}
               value={settings.cumulative}
               onChange={(event) => updateSetting("cumulative", event.target.value)}
             />

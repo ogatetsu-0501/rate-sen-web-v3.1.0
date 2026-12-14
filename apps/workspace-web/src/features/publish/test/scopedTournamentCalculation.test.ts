@@ -65,6 +65,11 @@ describe("大会計算に渡す原本の検証", () => {
     await expect(simulate({ ...input, "statistics-delta-plan": { ...validDelta, months: [] } })).rejects.toThrow("計算開始");
     expect(mocks.recalculate).toHaveBeenCalledTimes(3);
   });
+  it("差分設定の1件と100件は計算へ渡す", async () => {
+    const edge = { tournament: 1, month: 100, cumulative: 100 };
+    await expect(simulate({ ...input, "statistics-delta-plan": validDelta, settings: edge })).rejects.toThrow("計算開始");
+    expect(mocks.recalculate).toHaveBeenCalledOnce();
+  });
   it.each([
     { "statistics-delta-plan": null },
     { "statistics-delta-plan": { months: [] } },
@@ -73,6 +78,8 @@ describe("大会計算に渡す原本の検証", () => {
     { "statistics-delta-plan": { ...validDelta, months: ["2026-01", "2026-01"] } },
     { "statistics-delta-plan": validDelta, settings: undefined },
     { "statistics-delta-plan": validDelta, settings: { ...settings, month: 101 } },
+    { "statistics-delta-plan": validDelta, settings: { ...settings, cumulative: 0 } },
+    { "statistics-delta-plan": validDelta, settings: { ...settings, cumulative: 1.5 } },
     { "statistics-delta-plan": validDelta, settings: { ...settings, tournament: "3" } },
   ])("差分対象と設定が不正なら計算の前に停止する %#", async patch => {
     await expect(simulate({ ...input, ...patch })).rejects.toThrow("統計の差分計画または集計設定が不正です。");

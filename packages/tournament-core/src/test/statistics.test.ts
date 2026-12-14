@@ -142,6 +142,14 @@ describe("public statistics", () => {
     expect(period["registered-bey-count"]).toBe(0);
   });
 
+  it("カスタム上位件数は範囲内の整数へ揃え、欠けた設定は10件にする", () => {
+    const bundles = [{ tournament: tournament(), matches: [] }];
+    expect(buildPublicStatisticsData(bundles, partsData, { tournament: 0, month: 101, cumulative: 3.75 }).settings)
+      .toEqual({ tournament: 1, month: 100, cumulative: 3 });
+    expect(buildPublicStatisticsData(bundles, partsData, { tournament: Infinity }).settings)
+      .toEqual({ tournament: 10, month: 10, cumulative: 10 });
+  });
+
   it("カスタム上位件数を期間別設定し、散布図用に平均との差を生成する", () => {
     const data = buildPublicStatisticsData(
       [{ tournament: tournament(), matches: [match("m1", "p1", "p2", 4, 2)] }],

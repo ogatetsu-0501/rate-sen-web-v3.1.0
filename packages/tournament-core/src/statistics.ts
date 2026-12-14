@@ -3,7 +3,7 @@ import type {
   PartsData, PublicStatisticsData, PublicStatisticsPeriod, StatisticsScopeType, StatisticsTopNSettings,
   TournamentStatisticsInput, BuildStatisticsFromInputsRequest, BuildBrowserStatisticsRequest, BrowserStatisticsResult,
 } from "@shared/types";
-import { collectTournamentStatisticsInput } from "@shared/statistics-input.mjs";
+import { collectTournamentStatisticsInput, MIN_STATISTICS_TOP_LIMIT, MAX_STATISTICS_TOP_LIMIT } from "@shared/statistics-input.mjs";
 import type { TournamentWithMatches } from "./rating";
 import { buildCustomGroup } from "./statistics/customGroups";
 import { buildScopeContext, percentage } from "./statistics/metrics";
@@ -20,7 +20,7 @@ function normalizeSettings(settings?: Partial<StatisticsTopNSettings>): Statisti
     if (!Number.isFinite(value)) {
       return fallback;
     }
-    return Math.min(100, Math.max(1, Math.trunc(value ?? fallback)));
+    return Math.min(MAX_STATISTICS_TOP_LIMIT, Math.max(MIN_STATISTICS_TOP_LIMIT, Math.trunc(value ?? fallback)));
   }
   return {
     tournament: limit(settings?.tournament, DEFAULT_TOP_N_SETTINGS.tournament),

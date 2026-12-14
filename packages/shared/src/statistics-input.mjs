@@ -1,3 +1,7 @@
+// 大会別・月別・累計のカスタム統計に指定できる表示件数の範囲。
+export const MIN_STATISTICS_TOP_LIMIT = 1;
+export const MAX_STATISTICS_TOP_LIMIT = 100;
+
 /**
  * 大会の生試合を、統計計算に必要な参加者単位の勝敗・ベイ登録へ圧縮します。
  * パーツマスターに依存しないため、パーツ追加・修正後にも再集計できます。

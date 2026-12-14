@@ -22,6 +22,23 @@ describe("StatisticsAdminView", () => {
     expect(onGenerate).toHaveBeenCalledWith({ tournament: 5, month: 12, cumulative: 30 });
   });
 
+  it("表示件数を1〜100へ補正し、未入力では既定の10へ戻す", () => {
+    const onGenerate = vi.fn();
+    render(<StatisticsAdminView draft={null} currentSourceKey="source" isBusy={false} onGenerate={onGenerate} />);
+    const tournament = screen.getByLabelText("大会別 カスタム表示件数");
+    const month = screen.getByLabelText("月別 カスタム表示件数");
+    const cumulative = screen.getByLabelText("累計 カスタム表示件数");
+    for (const field of [tournament, month, cumulative]) {
+      expect(field).toHaveAttribute("min", "1");
+      expect(field).toHaveAttribute("max", "100");
+    }
+    fireEvent.change(tournament, { target: { value: "0" } });
+    fireEvent.change(month, { target: { value: "101" } });
+    fireEvent.change(cumulative, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "統計データを生成" }));
+    expect(onGenerate).toHaveBeenCalledExactlyOnceWith({ tournament: 1, month: 100, cumulative: 10 });
+  });
+
   it("集計中の再生成を受け付けず、計算元が変わった下書きは再生成が必要と表示する", () => {
     const onGenerate = vi.fn();
     const draft = {

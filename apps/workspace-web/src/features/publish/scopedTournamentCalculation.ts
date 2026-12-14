@@ -1,3 +1,4 @@
+import { MIN_STATISTICS_TOP_LIMIT, MAX_STATISTICS_TOP_LIMIT } from "@shared/statistics-input.mjs";
 import type { PlayerRecord, PrivateDataKeyDocument } from "@shared/types";
 import type { ScopedTournamentCalculationInput, ScopedTournamentCommitInput } from "./types";
 import { recalculateWorkspaceInWorker, buildBrowserStatisticsInWorker, buildPublicationAssetsInWorker } from "@workspace/lib/workspaceWorkerClient";
@@ -84,7 +85,7 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
       && new Set(selection.months).size === selection.months.length;
     const settings = input.settings;
     const validSettings = isRecord(settings) && ([settings.tournament, settings.month, settings.cumulative])
-      .every(limit => typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit <= 100);
+      .every(limit => typeof limit === "number" && Number.isInteger(limit) && limit >= MIN_STATISTICS_TOP_LIMIT && limit <= MAX_STATISTICS_TOP_LIMIT);
     if (!validSelection || !validSettings) throw new Error("統計の差分計画または集計設定が不正です。");
   }
 

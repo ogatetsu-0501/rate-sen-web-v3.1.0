@@ -1,3 +1,4 @@
+import { MIN_STATISTICS_TOP_LIMIT, MAX_STATISTICS_TOP_LIMIT } from "../../packages/shared/src/statistics-input.mjs";
 import { PublicationRequestError } from "../publication/publication-errors.mjs";
 
 const STATISTICS_PATH = "/data/statistics.json";
@@ -21,7 +22,7 @@ function validPeriod(period, scope, key) {
 }
 
 function validSettings(settings) {
-  return SCOPES.every(scope => Number.isSafeInteger(settings?.[scope]) && settings[scope] >= 1 && settings[scope] <= 100);
+  return SCOPES.every(scope => Number.isSafeInteger(settings?.[scope]) && settings[scope] >= MIN_STATISTICS_TOP_LIMIT && settings[scope] <= MAX_STATISTICS_TOP_LIMIT);
 }
 
 function periodMap(periods, scope, keys) {

@@ -56,6 +56,8 @@ for (const [label, mode, inputStatistics, updatePlan] of [
   ["未知の方式", "future", statistics, plan],
   ["差分元が再利用不可", "delta-v1", statistics, { ...plan, canReuse: false }],
   ["統計の版が不一致", "full-v1", { ...statistics, version: 2 }, plan],
+  ["表示件数が上限超過", "full-v1", { ...statistics, settings: { ...settings, month: 101 } }, plan],
+  ["表示件数が小数", "full-v1", { ...statistics, settings: { ...settings, month: 1.5 } }, plan],
   ["表示件数が範囲外", "full-v1", { ...statistics, settings: { ...settings, month: 0 } }, plan],
   ["累計の集計種別が不一致", "full-v1", { ...statistics, cumulative: valueOfPeriod("month", "all") }, plan],
   ["生成時刻が未設定", "full-v1", { ...statistics, "generated-at": null }, plan],
@@ -75,3 +77,9 @@ for (const [label, inputStatistics, message] of [
       { message, status: 400 });
   });
 }
+
+test("統計の表示件数は1件・100件を上下限として受け付ける", () => {
+  const adjusted = { ...statistics, settings: { tournament: 1, month: 100, cumulative: 100 } };
+  assert.deepEqual(resolveStatisticsUpdate({ "statistics-mode": "full-v1", statistics: adjusted },
+    { ...plan, previous: adjusted }), { statistics: adjusted, reusable: true });
+});
