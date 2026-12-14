@@ -1,18 +1,19 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { User } from "firebase/auth";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublicDataBundle } from "@public/lib/publicData";
+import type { LoadedPersonalData } from "../types";
 import { PersonalResultsView } from "../PersonalResultsView";
+import { personalResultsFixture } from "./fixtures/personalResults";
 
 // Firebaseへ接続せず、フォームと合成の読込表示を確認します。
-const dataState = vi.hoisted(() => ({ isLoading: false, loadError: "" }));
-beforeEach(() => { dataState.isLoading = false; dataState.loadError = ""; });
+const dataState = vi.hoisted(() => ({ isLoading: false, loadError: "", personalData: null as LoadedPersonalData | null }));
+beforeEach(() => { dataState.isLoading = false; dataState.loadError = ""; dataState.personalData = null; });
 vi.mock("../usePersonalResultsData", () => ({
   usePersonalResultsData: () => ({
     linkedPlayers: [],
     selectedPlayerId: "",
     setSelectedPlayerId: vi.fn(),
-    personalData: null,
     isAdmin: false,
     ...dataState,
   }),
@@ -72,4 +73,51 @@ it("戦績の確認中と読込失敗を別の表示として伝える", () => {
   rerender(<PersonalResultsView firebaseError="" publicData={publicData} user={user} />);
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
   expect(screen.getByRole("alert")).toHaveTextContent("合成通信エラー");
+});
+
+it("読込完了後の戦績は大会順・対戦順と0点／変動なし／未取得を区別する", () => {
+  const [latest, earlier] = personalResultsFixture.tournaments;
+  const recent: LoadedPersonalData["tournaments"][number] = {
+    ...latest,
+    privateData: {
+      ...latest.privateData,
+      results: { ...latest.privateData.results, "m-2f": [4, 0] },
+      "rating-changes-by-match": { "m-2q": { "player-a": 0, "player-b": -12 } },
+    },
+  };
+  const previous: LoadedPersonalData["tournaments"][number] = {
+    ...earlier,
+    privateData: { ...earlier.privateData, "bey-entries": {} },
+  };
+  const user = { uid: "fixture-viewer", email: "fixture@fixture.invalid" } as User;
+  const view = () => <PersonalResultsView firebaseError="" publicData={publicData} user={user} />;
+  dataState.personalData = { playerId: "player-a", tournaments: [previous, recent] };
+  dataState.isLoading = true;
+  const { rerender } = render(view());
+  expect(screen.queryByRole("heading", { name: "過去の戦績" })).not.toBeInTheDocument();
+
+  dataState.isLoading = false;
+  rerender(view());
+  const [first, second] = screen.getAllByRole("article");
+  expect(within(first).getByRole("heading", { name: "大会2" })).toBeInTheDocument();
+  expect(within(second).getByRole("heading", { name: "大会1" })).toBeInTheDocument();
+  expect(within(first).getByText("2試合 / 1勝1敗 / 1位")).toBeInTheDocument();
+  expect(within(first).getByText("#1 blade-a / ratchet-a / bit-a")).toBeInTheDocument();
+  expect(within(second).getByText("この大会ではベイ登録なし")).toBeInTheDocument();
+  const [, matchOne, matchTwo] = within(first).getAllByRole("row");
+  expect(within(matchOne).getByText("Aグループ・予選")).toBeInTheDocument();
+  expect(within(matchTwo).getByText("決勝")).toBeInTheDocument();
+  expect(within(matchOne).getByRole("rowheader", { name: "player-b" })).toBeInTheDocument();
+  expect(within(matchOne).getByText("勝ち")).toHaveClass("result-badge--win");
+  expect(within(matchOne).getByText("±0")).toBeInTheDocument();
+  expect(within(matchOne).getByText("-12").parentElement).toHaveClass("personal-value--down");
+  expect(within(matchOne).getByText("#1 opponent-only / ratchet-z / bit-z")).toBeInTheDocument();
+  expect(within(matchTwo).getByText("0 - 4")).toBeInTheDocument();
+  expect(within(matchTwo).getByText("負け")).toHaveClass("result-badge--loss");
+  expect(within(matchTwo).getAllByText("—")).toHaveLength(2);
+
+  dataState.personalData = { playerId: "player-a", tournaments: [] };
+  rerender(view());
+  expect(screen.getByText("戦績はまだありません。")).toBeInTheDocument();
+  expect(screen.queryByRole("article")).not.toBeInTheDocument();
 });
