@@ -1,3 +1,4 @@
+import { withReadDeadline } from "@shared/readDeadline";
 import { isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
 import { isConfirmedPublicationRevision } from "@workspace/features/publish/cloudflarePublicationProtocol";
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
@@ -29,20 +30,23 @@ export type InitialPublishedWorkspaceResult =
   };
 
 function fetchJson(path: string): Promise<unknown> {
-  return fetchRequiredPublishedJson(import.meta.env.VITE_DATA_SITE_BASE_URL, path, "公開済みデータ");
+  return withReadDeadline("公開済みデータ", signal =>
+    fetchRequiredPublishedJson(import.meta.env.VITE_DATA_SITE_BASE_URL, path, "公開済みデータ", signal));
 }
 
 
 async function fetchOptionalJson(path: string): Promise<unknown> {
-  const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, path);
-  if (response.status === 404) {
-    return null;
-  }
-  const parsed = await readPublishedJson(response, status => `公開済みデータを取得できませんでした (${status})。`);
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error(`公開データ ${path} の形式が不正です。`);
-  }
-  return parsed;
+  return withReadDeadline("公開済みデータ", async signal => {
+    const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, path, signal);
+    if (response.status === 404) {
+      return null;
+    }
+    const parsed = await readPublishedJson(response, status => `公開済みデータを取得できませんでした (${status})。`);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error(`公開データ ${path} の形式が不正です。`);
+    }
+    return parsed;
+  });
 }
 
 /** 選手画面の確認用に、公開中のrating-state.jsonだけをキャッシュ無しで取得します。 */
