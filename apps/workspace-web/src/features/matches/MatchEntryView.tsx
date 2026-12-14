@@ -1,6 +1,6 @@
 import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   PRELIMINARY_GROUPS,
   PRELIMINARY_ROUND,
@@ -19,6 +19,7 @@ import { nextPendingInResultOrder, sortMatchesForResultEntry } from "@core/sched
 import { validateCompletedMatch } from "@core/validation";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
+import { JankenOrderDialog } from "./JankenOrderDialog";
 
 interface MatchEntryViewProps {
   players: PlayerRecord[];
@@ -276,25 +277,6 @@ function TournamentMatchEntry({
     nextButton?.focus();
   }, [jankenDrafts]);
 
-  function handleJankenKeys(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      setIsJankenOpen(false);
-      return;
-    }
-    if (event.key !== "Tab") return;
-
-    // 操作できない並べ替えボタンは、移動先に含めない。
-    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"));
-    const current = buttons.findIndex(button => button === document.activeElement);
-    const next = event.shiftKey
-      ? buttons[(current <= 0 ? buttons.length : current) - 1]
-      : buttons[(current + 1) % buttons.length];
-    if (!next) return;
-    event.preventDefault();
-    next.focus();
-  }
-
   function moveJankenPlayer(
     groupName: PreliminaryGroupName,
     playerIndex: number,
@@ -549,40 +531,17 @@ function TournamentMatchEntry({
       )}
 
       {isJankenOpen && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="janken-title" onKeyDown={handleJankenKeys}>
-          <div className="modal-card">
-            <h2 id="janken-title" ref={jankenTitleRef} tabIndex={-1}>じゃんけん後の順</h2>
-            <p>同率になった選手を、紙で決めた上位順へ並べてください。</p>
-            {PRELIMINARY_GROUPS.map((groupName) => {
-              const playerIds = jankenDrafts[groupName] ?? [];
-              if (!playerIds.length) {
-                return null;
-              }
-              return (
-                <div className="janken-group" key={groupName}>
-                  <h3>{preliminaryLeagueDisplayName(bundle.tournament["preliminary-league-count"], groupName)}</h3>
-                  {playerIds.map((playerId, index) => (
-                    <div className="janken-row" key={playerId}>
-                      <span>{index + 1}</span>
-                      <strong>{playerName(playersById, playerId)}</strong>
-                      <button type="button" disabled={!index}
-                        aria-label={`${playerName(playersById, playerId)}を上へ`}
-                        onClick={(event) => moveJankenPlayer(groupName, index, -1, event.currentTarget)}>↑</button>
-                      <button type="button" disabled={index === playerIds.length - 1}
-                        aria-label={`${playerName(playersById, playerId)}を下へ`}
-                        onClick={(event) => moveJankenPlayer(groupName, index, 1, event.currentTarget)}>↓</button>
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
-            {<WorkspaceFormError message={error} />}
-            <div className="modal-actions">
-              <button className="secondary-action" type="button" onClick={() => setIsJankenOpen(false)}>戻る</button>
-              <button className="primary-action" type="button" disabled={isBusy || !isEditable} onClick={() => void finalizePreliminary(bundle.tournament)}>この順で確定</button>
-            </div>
-          </div>
-        </div>
+        <JankenOrderDialog
+          titleRef={jankenTitleRef}
+          leagueCount={bundle.tournament["preliminary-league-count"]}
+          orders={jankenDrafts}
+          nameForPlayer={playerId => playerName(playersById, playerId)}
+          errorMessage={error}
+          canConfirm={!isBusy && isEditable}
+          onClose={() => setIsJankenOpen(false)}
+          onConfirm={() => void finalizePreliminary(bundle.tournament)}
+          onMove={moveJankenPlayer}
+        />
       )}
     </section>
   );
