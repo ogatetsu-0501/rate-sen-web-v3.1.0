@@ -1,4 +1,4 @@
-import { formatDateWithSlashes } from "@shared/date";
+import { PublicNoticeItems } from "@public/components/PublicNoticeItems";
 import { sortNotices } from "@shared/notices";
 import type { NewsViewProps } from "./types";
 
@@ -15,20 +15,7 @@ export function NewsView({ notices }: NewsViewProps) {
       </header>
 
       <div className="news-list news-list--all">
-        {!sortedNotices.length && <p className="empty-state">お知らせはまだありません。</p>}
-        {sortedNotices.map((notice) => (
-          <article className="news-item" key={notice["notice-id"]}>
-            <time dateTime={notice["published-on"]}>{formatDateWithSlashes(notice["published-on"])}</time>
-            {notice.url ? (
-              <a href={notice.url} target="_blank" rel="noreferrer">
-                <strong>{notice.title}</strong>
-                <span aria-hidden="true">↗</span>
-              </a>
-            ) : (
-              <strong>{notice.title}</strong>
-            )}
-          </article>
-        ))}
+        <PublicNoticeItems notices={sortedNotices} />
       </div>
     </section>
   );
