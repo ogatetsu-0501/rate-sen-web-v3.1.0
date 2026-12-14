@@ -55,10 +55,13 @@ export function resolveStatisticsUpdate(input, plan) {
   // 旧ブラウザとの互換性を維持し、次回は全体生成から始めます。
   if (mode === undefined) return { statistics, reusable: false };
   const isDelta = mode === "delta-v1";
-  if (!plan || (!isDelta && mode !== "full-v1") || (isDelta && !plan.canReuse)
-    || statistics?.version !== 1 || !validSettings(statistics.settings)
-    || !validPeriod(statistics.cumulative, "cumulative", "all")
-    || typeof statistics["generated-at"] !== "string") {
+  const isKnownMode = isDelta || mode === "full-v1";
+  const hasUsablePlan = !!plan && isKnownMode && (!isDelta || plan.canReuse);
+  const hasValidStatistics = hasUsablePlan && statistics?.version === 1
+    && validSettings(statistics.settings)
+    && validPeriod(statistics.cumulative, "cumulative", "all")
+    && typeof statistics["generated-at"] === "string";
+  if (!hasValidStatistics) {
     throw new PublicationRequestError("統計の更新形式が不正です。");
   }
   const selected = isDelta ? plan.selection : plan.nextOrder;
