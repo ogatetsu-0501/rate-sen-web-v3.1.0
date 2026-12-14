@@ -17,6 +17,7 @@ import {
   ensurePrivateDataKeyDocument,
 } from "@workspace/lib/firebase";
 import { prepareWorkspaceRefresh } from "./prepareWorkspaceRefresh";
+import { applyPreparedWorkspaceRefresh } from "./applyPreparedWorkspaceRefresh";
 import { useWorkspaceRefreshLifecycle } from "./useWorkspaceRefreshLifecycle";
 import { loadTerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
 import { restoreTerminalWorkspace } from "./restoreTerminalWorkspace";
@@ -130,41 +131,13 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
         setMasterDraftTokens({});
       },
     }),
-    applyPrepared: (prepared) => {
-      const {
-        serverDraft, nextBase, didRebase, committed, currentPublishedRatingState, resolvedLoadState, loadedData, loadedParts, navigation,
-      } = prepared;
-      if (navigation) {
-        if (navigation.page === "matches") {
-          setDraftTokens({ [navigation.id]: navigation.token });
-          setSelectedTournamentId(navigation.id);
-        } else {
-          setMasterDraftTokens({ [navigation.key]: navigation.token });
-        }
-        setCurrentPage(navigation.page);
-      }
-      if (isStaticWorkspace) {
-        if (serverDraft?.["draft-kind"] === "parts-drafts") savePartsDraft(loadedParts, loadedParts["updated-at"]);
-        else replacePartsDraftFromPublished(loadedParts);
-        setPendingCredentials([]);
-      }
-      setCommittedPlayers(committed);
-      setPublishedRatingState(currentPublishedRatingState);
-      setPartsData(loadedParts);
-      setPartsDirty(isPartsDraftDirty());
-      setData(loadedData);
-      setSelectedTournamentId((current) => {
-        const isCurrentPresent = loadedData.tournaments.some((bundle) => {
-          return bundle.tournament["tournament-id"] === current;
-        });
-        return isCurrentPresent
-          ? current
-          : loadedData.tournaments.at(0)?.tournament["tournament-id"] ?? "";
-      });
-      if (isStaticWorkspace) publishedDraftBase.current = nextBase;
-      if (didRebase) setStatus("編集対象が変更されていないため、一時保存を最新の公開基準へ更新しました。「公開情報を更新」から再実行できます。");
-      return resolvedLoadState;
-    },
+    applyPrepared: prepared => applyPreparedWorkspaceRefresh(prepared, {
+      isStaticWorkspace, savePartsDraft, replacePartsDraftFromPublished, isPartsDraftDirty,
+      setDraftTokens, setMasterDraftTokens, setCurrentPage, setSelectedTournamentId,
+      setPendingCredentials, setCommittedPlayers, setPublishedRatingState,
+      setPartsData, setPartsDirty, setData, setStatus,
+      setPublishedDraftBase: base => { publishedDraftBase.current = base; },
+    }),
   });
 
   useWorkspaceDraftAutosave({ accountUid: access.uid, data, isLoading, loadState, setError });
