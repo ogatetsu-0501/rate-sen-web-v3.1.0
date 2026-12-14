@@ -75,7 +75,9 @@ export function readPublicDataCache(): PublicDataCache | null {
     const parsed: unknown = JSON.parse(serialized);
     if (!isRecord(parsed)) return null;
     const cachedAt = parsed["cached-at"];
-    if (typeof cachedAt !== "number" || !Number.isFinite(cachedAt) || cachedAt < 0 || !hasPublicCacheContainers(parsed.data)) {
+    const hasValidCacheTimestamp = typeof cachedAt === "number"
+      && Number.isFinite(cachedAt) && cachedAt >= 0;
+    if (!hasValidCacheTimestamp || !hasPublicCacheContainers(parsed.data)) {
       return null;
     }
     const data = { ...parsed.data, statistics: parsed.data.statistics ?? emptyStatisticsData() };

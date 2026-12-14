@@ -49,6 +49,26 @@ describe("publicData cache", () => {
     expect(cache?.data.statistics.tournaments).toEqual([]);
   });
 
+  it.each([0, -1, "0", null, false, undefined])(
+    "保存時刻 %j は有限の0以上の数値だけを受け付ける",
+    (cachedAt) => {
+      setCache(1000);
+      const stored = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "{}");
+      stored["cached-at"] = cachedAt;
+      localStorage.setItem(CACHE_KEY, JSON.stringify(stored));
+
+      if (cachedAt === 0) expect(readPublicDataCache()?.["cached-at"]).toBe(0);
+      else expect(readPublicDataCache()).toBeNull();
+    },
+  );
+
+  it("JSONを読めても保存時刻が有限値でなければ使用しない", () => {
+    setCache(0);
+    const stored = localStorage.getItem(CACHE_KEY)?.replace('"cached-at":0', '"cached-at":1e400') ?? "";
+    localStorage.setItem(CACHE_KEY, stored);
+    expect(readPublicDataCache()).toBeNull();
+  });
+
   it("不完全な保存データや配列になっていない大会一覧を使用しない", () => {
     localStorage.setItem(CACHE_KEY, JSON.stringify({ "cached-at": 1000, data: true }));
     expect(readPublicDataCache()).toBeNull();

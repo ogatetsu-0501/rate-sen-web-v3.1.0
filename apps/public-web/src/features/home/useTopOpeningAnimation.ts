@@ -58,13 +58,9 @@ export function useTopOpeningAnimation() {
     const effectsCanvas = effectsCanvasRef.current;
     const rightImpactFlashElement = rightImpactFlashRef.current;
 
-    if (
-      !stageElement ||
-      !visualElement ||
-      !baseDropElement ||
-      !effectsCanvas ||
-      !rightImpactFlashElement
-    ) {
+    const hasOpeningElements = !!stageElement && !!visualElement
+      && !!baseDropElement && !!effectsCanvas && !!rightImpactFlashElement;
+    if (!hasOpeningElements) {
       return undefined;
     }
 

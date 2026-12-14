@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TopOpeningAnimation } from "../TopOpeningAnimation";
+import { useTopOpeningAnimation } from "../useTopOpeningAnimation";
 
 afterEach(() => {
   cleanup();
@@ -16,6 +17,19 @@ it("動きを減らす設定では読み込み表示を残さず、ページ操�
   expect(matchMedia).toHaveBeenCalledWith("(prefers-reduced-motion: reduce)");
   expect(screen.queryByText("NOW LOADING...")).not.toBeInTheDocument();
   expect(document.body).not.toHaveClass("top-opening-active");
+});
+
+it("冒頭演出の描画要素が揃わないときはページをロックせずフレームも予約しない", () => {
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false })));
+  const scheduleFrame = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(17);
+  function IncompleteOpening() {
+    useTopOpeningAnimation();
+    return <main>公開ページ</main>;
+  }
+  render(<IncompleteOpening />);
+  expect(screen.getByRole("main")).toHaveTextContent("公開ページ");
+  expect(document.body).not.toHaveClass("top-opening-active");
+  expect(scheduleFrame).not.toHaveBeenCalled();
 });
 
 it("冒頭画像が読み込めなくても待機が上限に達するとページを操作できる", () => {
