@@ -1,5 +1,6 @@
+import { formErrorMessage } from "@shared/formErrorMessage";
 import { WorkspaceNotice } from "@workspace/components/WorkspaceNotice";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { signOutWorkspace } from "@workspace/lib/firebase";
 import { loadParallelPreview } from "./loadParallelPreview";
 import type { ParallelPreviewProps, ParallelPreviewData } from "./types";
@@ -11,26 +12,32 @@ const ExportView = lazy(async () => {
 
 /** 並行稼働中は読み取り専用の接続確認画面を表示し、通常の編集画面を起動しません。 */
 export function ParallelPreview({ user, access }: ParallelPreviewProps) {
-  const [snapshot, setSnapshot] = useState<ParallelPreviewData | null>(null);
-  const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const [showExport, setShowExport] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const request = useMemo(() => ({ user, access, reload }), [user, access, reload]);
+  const [result, setResult] = useState<
+    | { request: typeof request; status: "ready"; snapshot: ParallelPreviewData }
+    | { request: typeof request; status: "failed"; error: string }
+    | null
+  >(null);
+  // 表示対象が変わった描画では、読込開始前でも前の表示結果を使いません。
+  const current = result?.request === request ? result : null;
+  const snapshot = current?.status === "ready" ? current.snapshot : null;
+  const error = current?.status === "failed" ? current.error : "";
+  const isLoading = current === null;
 
   useEffect(() => {
     let cancelled = false;
-    setIsLoading(true);
-    setSnapshot(null);
-    setError("");
-    void loadParallelPreview({ user, access }).then(value => {
-      if (!cancelled) setSnapshot(value);
+    setResult(null);
+    void loadParallelPreview({ user: request.user, access: request.access }).then(snapshot => {
+      if (!cancelled) setResult({ request, status: "ready", snapshot });
     }).catch((caughtError: unknown) => {
-      if (!cancelled) setError(caughtError instanceof Error ? caughtError.message : "確定データを取得できませんでした。");
-    }).finally(() => {
-      if (!cancelled) setIsLoading(false);
+      if (!cancelled) setResult({
+        request, status: "failed", error: formErrorMessage(caughtError, "確定データを取得できませんでした。"),
+      });
     });
     return () => { cancelled = true; };
-  }, [user, access, reload]);
+  }, [request]);
 
   // 認証解除と再読み込みだけを用意し、保存・削除・公開の操作は持ちません。
   return (
