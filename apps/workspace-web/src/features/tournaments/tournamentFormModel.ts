@@ -78,8 +78,32 @@ export function formatCapacityPreview(
 }
 
 
+function sortedUniqueLeagueSizes(capacities: readonly number[]): number[] {
+  return [...new Set(capacities)].sort((left, right) => right - left);
+}
+
 export function uniqueLeagueSizes(participantCount: number, leagueCount: PreliminaryLeagueCount): number[] {
-  return [...new Set(leagueCapacitiesFor(participantCount, leagueCount))].sort((left, right) => right - left);
+  return sortedUniqueLeagueSizes(leagueCapacitiesFor(participantCount, leagueCount));
+}
+
+export function preliminaryFormOptions(
+  participantCount: number,
+  leagueCount: PreliminaryLeagueCount,
+  tournamentFormat: TournamentFormat,
+) {
+  const capacities = leagueCapacitiesFor(participantCount, leagueCount);
+  const hasPreliminary = tournamentFormat !== "tournament-only";
+  let availableLeagueCounts: PreliminaryLeagueCount[] = [];
+  if (tournamentFormat === "league-only") {
+    availableLeagueCounts = [1];
+  } else if (hasPreliminary) {
+    availableLeagueCounts = availablePreliminaryLeagueCounts(participantCount);
+  }
+  return {
+    capacities,
+    availableLeagueCounts,
+    leagueSizes: hasPreliminary ? sortedUniqueLeagueSizes(capacities) : [],
+  };
 }
 
 export function defaultMatchCountsByLeagueSize(

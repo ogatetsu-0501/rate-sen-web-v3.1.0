@@ -3,11 +3,11 @@ import { MAX_TOURNAMENT_ONLY_PARTICIPANTS } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import type { FinalsAdvanceCounts, FinalsAdvanceMode, PreliminaryGroupName, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize, RatingState, TournamentFormat } from "@shared/types";
 import { MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS, automaticTournamentPlan } from "@core/tournament-plan";
-import { availablePreliminaryLeagueCounts, availablePreliminaryMatchCountsForLeagueSize, leagueCapacitiesFor } from "@core/league";
+import { availablePreliminaryMatchCountsForLeagueSize } from "@core/league";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { createEmptyGroupAssignments } from "./blankTournamentTemplate";
 import { useBlankLeagueSheets } from "./useBlankLeagueSheets";
-import { defaultMatchCountsByLeagueSize, matchCountForSize, uniqueLeagueSizes } from "./tournamentFormModel";
+import { defaultMatchCountsByLeagueSize, matchCountForSize, preliminaryFormOptions } from "./tournamentFormModel";
 import {
   drawTournamentGroups,
   nextTournamentParticipants,
@@ -44,19 +44,10 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
     : MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS;
   const hasPreliminary = tournamentFormat !== "tournament-only";
   const hasFinalTournament = tournamentFormat !== "league-only";
-  const createLeagueCapacities = leagueCapacitiesFor(participantCount, leagueCount);
-  const availableLeagueCounts = useMemo<PreliminaryLeagueCount[]>(() => {
-    if (!hasPreliminary) {
-      return [];
-    }
-    if (tournamentFormat === "league-only") {
-      return [1];
-    }
-    return availablePreliminaryLeagueCounts(participantCount);
-  }, [hasPreliminary, participantCount, tournamentFormat]);
-  const leagueSizes = useMemo(() => {
-    return hasPreliminary ? uniqueLeagueSizes(participantCount, leagueCount) : [];
-  }, [hasPreliminary, participantCount, leagueCount]);
+  const { capacities: createLeagueCapacities, availableLeagueCounts, leagueSizes } = useMemo(
+    () => preliminaryFormOptions(participantCount, leagueCount, tournamentFormat),
+    [participantCount, leagueCount, tournamentFormat],
+  );
   const hasValidMatchCounts = !hasPreliminary || leagueSizes.every((leagueSize) => {
     const options = availablePreliminaryMatchCountsForLeagueSize(leagueSize);
     const selectedCount = matchCountForSize(matchCountsByLeagueSize, leagueSize, matchCount);

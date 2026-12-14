@@ -1,6 +1,5 @@
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useMemo, type FormEvent } from "react";
-import { leagueCapacitiesFor, availablePreliminaryLeagueCounts } from "@core/league";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import type { PlayerRecord, PreliminaryGroupName, PreliminaryLeagueCount, TournamentFormat } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
@@ -10,7 +9,7 @@ import { TournamentIdentityFields } from "./TournamentIdentityFields";
 import { TournamentManagersPanel } from "./TournamentManagersPanel";
 import { TournamentPreliminaryControls } from "./TournamentPreliminaryControls";
 import { TournamentTransferGuide } from "./TournamentTransferGuide";
-import { formatCapacityPreview, uniqueLeagueSizes } from "./tournamentFormModel";
+import { formatCapacityPreview, preliminaryFormOptions } from "./tournamentFormModel";
 import type { TournamentEditorMode } from "./types";
 import type { useTournamentEditDraft } from "./useTournamentEditDraft";
 import type { useTournamentManagers } from "./useTournamentManagers";
@@ -83,20 +82,15 @@ export function TournamentEditForm({
   const editDefaultFinalsCounts = defaultFinalsAdvanceCounts(
     editLeagueCount, editFinalsMode, editParticipantIds.length,
   );
-  const editLeagueCapacities = leagueCapacitiesFor(editParticipantIds.length, editLeagueCount);
-
-  const editAvailableLeagueCounts = useMemo<PreliminaryLeagueCount[]>(() => {
-    if (!editHasPreliminary) {
-      return [];
-    }
-    if (editTournamentFormat === "league-only") {
-      return [1];
-    }
-    return availablePreliminaryLeagueCounts(editParticipantIds.length);
-  }, [editHasPreliminary, editParticipantIds.length, editTournamentFormat]);
-  const editLeagueSizes = useMemo(() => {
-    return editHasPreliminary ? uniqueLeagueSizes(editParticipantIds.length, editLeagueCount) : [];
-  }, [editHasPreliminary, editParticipantIds.length, editLeagueCount]);
+  const editParticipantCount = editParticipantIds.length;
+  const {
+    capacities: editLeagueCapacities,
+    availableLeagueCounts: editAvailableLeagueCounts,
+    leagueSizes: editLeagueSizes,
+  } = useMemo(
+    () => preliminaryFormOptions(editParticipantCount, editLeagueCount, editTournamentFormat),
+    [editParticipantCount, editLeagueCount, editTournamentFormat],
+  );
   if (!editBundle) return null;
   return (
     <form className="editor-card tournament-edit-card" onSubmit={onSubmit}>
