@@ -1,17 +1,10 @@
 import { formatPercentValue } from "@shared/numberDisplay";
 import { useMemo } from "react";
 import type { ChartConfiguration } from "chart.js";
-import type {
-  PublicStatisticsPeriod,
-  StatisticsCustomGroup,
-} from "@shared/types";
+import type { StatisticsCustomGroup } from "@shared/types";
 import { ChartJsCanvas } from "./ChartJsCanvas";
 import { buildAdoptionOverviewRows } from "../adoptionOverview";
-
-interface PublicStatisticsDashboardProps {
-  period: PublicStatisticsPeriod;
-  customGroup: StatisticsCustomGroup | null;
-}
+import type { PublicStatisticsDashboardProps } from "../types";
 
 function adoptionChart(
   rows: ReturnType<typeof buildAdoptionOverviewRows>,

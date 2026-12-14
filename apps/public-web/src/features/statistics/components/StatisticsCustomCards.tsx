@@ -1,6 +1,7 @@
-import type { StatisticsCustomEntry, StatisticsCustomGroup } from "@shared/types";
+import type { StatisticsCustomEntry } from "@shared/types";
 import { percent } from "../statisticsDisplayFormat";
 import { StatisticsScatterPlot } from "./StatisticsScatterPlot";
+import type { StatisticsCustomCardsProps } from "../types";
 
 function sameCustomRank(left: StatisticsCustomEntry, right: StatisticsCustomEntry): boolean {
   return left["adoption-rate"] === right["adoption-rate"]
@@ -15,7 +16,7 @@ function customRank(entries: StatisticsCustomEntry[], index: number): number {
   return firstIndex + 1;
 }
 
-export function StatisticsCustomCards({ customGroup }: { customGroup: StatisticsCustomGroup }) {
+export function StatisticsCustomCards({ customGroup }: StatisticsCustomCardsProps) {
   return (
     <div className="statistics-custom-layout">
       <article className="statistics-card statistics-ranking-card">

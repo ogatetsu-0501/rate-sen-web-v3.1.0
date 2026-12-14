@@ -1,8 +1,9 @@
 import { useEffect, useId, useState } from "react";
 import type { StatisticsCustomEntry } from "@shared/types";
 import { percent, signedPercent } from "../statisticsDisplayFormat";
+import type { StatisticsScatterPlotProps } from "../types";
 
-export function StatisticsScatterPlot({ entries }: { entries: StatisticsCustomEntry[] }) {
+export function StatisticsScatterPlot({ entries }: StatisticsScatterPlotProps) {
   const plotted = entries.filter((entry) => entry["win-rate-delta"] !== null);
   const [selectedKey, setSelectedKey] = useState("");
   const pointIdPrefix = useId();

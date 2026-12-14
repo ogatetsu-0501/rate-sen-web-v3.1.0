@@ -3,15 +3,7 @@ import type { BeyDefinition } from "@shared/types";
 import { formatHeldOn } from "../../lib/date";
 import { summarizePersonalMatchRecord } from "./personalStats";
 import { ratingChangeText } from "./personalRatingChangeText";
-import type { LoadedTournamentData, PersonalMatchRow } from "./types";
-
-interface PersonalMatchHistoryProps {
-  matches: readonly PersonalMatchRow[];
-  tournaments: readonly LoadedTournamentData[];
-  playerId: string;
-  playerNames: ReadonlyMap<string, string>;
-  partNames: ReadonlyMap<string, string>;
-}
+import type { LoadedTournamentData, PersonalMatchHistoryProps, PersonalMatchRow } from "./types";
 
 function beyText(
   bey: BeyDefinition,

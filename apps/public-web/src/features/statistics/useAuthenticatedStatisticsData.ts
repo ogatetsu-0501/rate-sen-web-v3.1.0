@@ -9,16 +9,7 @@ import {
   loadDecryptedTournamentData,
   type DecryptedTournamentData,
 } from "@public/lib/privateTournamentData";
-
-interface AuthenticatedStatisticsDataState {
-  linkedPlayers: PersonalScopePlayer[];
-  selectedPlayerId: string;
-  setSelectedPlayerId: (playerId: string) => void;
-  tournaments: DecryptedTournamentData[];
-  role: PersonalScope["role"];
-  isLoading: boolean;
-  loadError: string;
-}
+import type { AuthenticatedStatisticsDataState } from "./types";
 
 type StatisticsRequest = {
   user: User;

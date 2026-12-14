@@ -2,10 +2,7 @@ import { PublicFormError } from "@public/components/PublicFormError";
 import { PublicLoadingPanel } from "@public/components/PublicLoadingPanel";
 import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
 import { useMemo, useState } from "react";
-import type { User } from "firebase/auth";
 import type { ChartConfiguration } from "chart.js";
-import type { PartsData, PublicTournamentIndexEntry } from "@shared/types";
-import type { DerivedRankingEntry } from "@public/lib/publicData";
 import { ChartJsCanvas } from "./ChartJsCanvas";
 import { PersonalAnalyticsDashboard } from "./PersonalAnalyticsDashboard";
 import { BEY_FEATURE_LABELS, type BeyFeatureType } from "@public/lib/beyFeatures";
@@ -18,17 +15,8 @@ import {
   filterReferenceMatches,
   summarizeComparisonMatches,
 } from "../authenticatedStatistics";
-import type { StatisticsComparisonSummary } from "../types";
+import type { StatisticsComparisonSummary, StatisticsViewerContext } from "../types";
 import { useAuthenticatedStatisticsData } from "../useAuthenticatedStatisticsData";
-
-interface AuthenticatedStatisticsDashboardProps {
-  user: User;
-  parts: PartsData;
-  ranking: DerivedRankingEntry[];
-  tournaments: PublicTournamentIndexEntry[];
-  revision?: number;
-  playerNames: ReadonlyMap<string, string>;
-}
 
 interface ComparisonCardProps {
   label: string;
@@ -171,7 +159,7 @@ export function AuthenticatedStatisticsDashboard({
   tournaments,
   revision,
   playerNames,
-}: AuthenticatedStatisticsDashboardProps) {
+}: StatisticsViewerContext) {
   const {
     linkedPlayers,
     selectedPlayerId,

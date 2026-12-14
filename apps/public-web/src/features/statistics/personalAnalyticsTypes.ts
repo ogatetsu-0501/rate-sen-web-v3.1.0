@@ -1,3 +1,4 @@
+import type { PartsData } from "@shared/types";
 import type { BeyDefinition } from "@shared/types";
 import type { BeyFeatureType } from "@public/lib/beyFeatures";
 import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
@@ -90,4 +91,11 @@ export interface PersonalOpponentSummary {
   pointsFor: number;
   pointsAgainst: number;
   meetings: PersonalOpponentMeeting[];
+}
+
+export interface PersonalAnalyticsDashboardProps {
+  personalData: PersonalAnalyticsData;
+  parts: PartsData;
+  playerNames: ReadonlyMap<string, string>;
+  partNames: ReadonlyMap<string, string>;
 }

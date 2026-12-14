@@ -1,10 +1,16 @@
+import type { ChartConfiguration, ChartType } from "chart.js";
 import type { User } from "firebase/auth";
 import type {
   BeyDefinition,
   PartsData,
   PublicStatisticsData,
+  PublicStatisticsPeriod,
+  StatisticsCustomEntry,
+  StatisticsCustomGroup,
   PublicTournamentIndexEntry,
 } from "@shared/types";
+import type { PersonalScope, PersonalScopePlayer } from "@public/lib/personalScopeTypes";
+import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
 import type { DerivedRankingEntry } from "@public/lib/publicData";
 
 export interface StatisticsViewerContext {
@@ -64,4 +70,33 @@ export interface AdoptionOverviewRow {
   key: string;
   name: string;
   adoptionRate: number;
+}
+
+export interface AuthenticatedStatisticsDataState {
+  linkedPlayers: PersonalScopePlayer[];
+  selectedPlayerId: string;
+  setSelectedPlayerId: (playerId: string) => void;
+  tournaments: DecryptedTournamentData[];
+  role: PersonalScope["role"];
+  isLoading: boolean;
+  loadError: string;
+}
+
+export interface ChartJsCanvasProps<TType extends ChartType> {
+  ariaLabel: string;
+  config: ChartConfiguration<TType>;
+  height?: number;
+}
+
+export interface PublicStatisticsDashboardProps {
+  period: PublicStatisticsPeriod;
+  customGroup: StatisticsCustomGroup | null;
+}
+
+export interface StatisticsScatterPlotProps {
+  entries: StatisticsCustomEntry[];
+}
+
+export interface StatisticsCustomCardsProps {
+  customGroup: StatisticsCustomGroup;
 }

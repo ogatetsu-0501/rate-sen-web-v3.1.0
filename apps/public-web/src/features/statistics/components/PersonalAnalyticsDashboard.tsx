@@ -1,7 +1,6 @@
 import { personalDeltaClass } from "@public/lib/personalDeltaDisplay";
 import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
 import { useEffect, useMemo, useState } from "react";
-import type { PartsData } from "@shared/types";
 import { formatHeldOn } from "../../../lib/date";
 import {
   buildPersonalAnalyticsMatches,
@@ -12,20 +11,13 @@ import {
   summarizePersonalAnalytics,
 } from "../personalAnalytics";
 import type {
-  PersonalAnalyticsData,
+  PersonalAnalyticsDashboardProps,
   PersonalAnalyticsFeatureType,
   PersonalAnalyticsFilters,
   PersonalAnalyticsRatingPreset,
   PersonalOpponentSummary,
 } from "../personalAnalyticsTypes";
 import "../personal-analytics.css";
-
-interface PersonalAnalyticsDashboardProps {
-  personalData: PersonalAnalyticsData;
-  parts: PartsData;
-  playerNames: ReadonlyMap<string, string>;
-  partNames: ReadonlyMap<string, string>;
-}
 
 const FEATURE_TYPES: PersonalAnalyticsFeatureType[] = [
   "blade",

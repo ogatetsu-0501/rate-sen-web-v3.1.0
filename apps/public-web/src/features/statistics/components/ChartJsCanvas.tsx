@@ -1,12 +1,7 @@
 import { useEffect, useRef } from "react";
-import type { ChartConfiguration, ChartType } from "chart.js";
+import type { ChartType } from "chart.js";
+import type { ChartJsCanvasProps } from "../types";
 import "./chart-js.css";
-
-interface ChartJsCanvasProps<TType extends ChartType> {
-  ariaLabel: string;
-  config: ChartConfiguration<TType>;
-  height?: number;
-}
 
 export function ChartJsCanvas<TType extends ChartType>({
   ariaLabel,

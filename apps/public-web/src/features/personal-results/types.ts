@@ -1,6 +1,7 @@
 import type { User } from "firebase/auth";
 import type { AccountRecord } from "@shared/types";
 import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
+import type { PersonalScope, PersonalScopePlayer } from "@public/lib/personalScopeTypes";
 import type { PublicDataBundle } from "@public/lib/publicData";
 
 export interface PersonalResultsViewProps {
@@ -91,4 +92,22 @@ export interface InitialPasswordLinkInput {
 export interface InitialPasswordLinkPlan {
   playerIdsToLink: string[];
   accountToCreate?: AccountRecord;
+}
+
+export interface PersonalResultsDataState {
+  linkedPlayers: PersonalScopePlayer[];
+  selectedPlayerId: string;
+  setSelectedPlayerId: (playerId: string) => void;
+  personalData: LoadedPersonalData | null;
+  role: PersonalScope["role"];
+  isLoading: boolean;
+  loadError: string;
+}
+
+export interface PersonalMatchHistoryProps {
+  matches: readonly PersonalMatchRow[];
+  tournaments: readonly LoadedTournamentData[];
+  playerId: string;
+  playerNames: ReadonlyMap<string, string>;
+  partNames: ReadonlyMap<string, string>;
 }

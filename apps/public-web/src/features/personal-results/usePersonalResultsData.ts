@@ -6,17 +6,7 @@ import { noVisiblePlayersMessage } from "@public/lib/personalScopeDisplay";
 import type { PersonalScope, PersonalScopePlayer } from "@public/lib/personalScopeTypes";
 import { loadPrivateDataKeys } from "@public/lib/firebase";
 import { loadPersonalTournamentData } from "./personalDataLoader";
-import type { LoadedPersonalData } from "./types";
-
-interface PersonalResultsDataState {
-  linkedPlayers: PersonalScopePlayer[];
-  selectedPlayerId: string;
-  setSelectedPlayerId: (playerId: string) => void;
-  personalData: LoadedPersonalData | null;
-  role: PersonalScope["role"];
-  isLoading: boolean;
-  loadError: string;
-}
+import type { LoadedPersonalData, PersonalResultsDataState } from "./types";
 
 type ScopeRequest = {
   user: User;
