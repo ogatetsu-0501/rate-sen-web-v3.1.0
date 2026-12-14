@@ -44,6 +44,22 @@ describe("二人ゼロサムゲームの混合ナッシュ均衡", () => {
     expect(equilibrium?.["own-win-rate"]).toBeCloseTo(80, 8);
   });
 
+  it("同率の矩形ゲームでは小さい基底番号を優先する既存結果を保つ", () => {
+    const equilibrium = solveZeroSumNash([[40, 40, 40], [40, 40, 40]]);
+    expect(equilibrium?.["own-probabilities"]).toEqual([1, 0]);
+    expect(equilibrium?.["opponent-probabilities"]).toEqual([1, 0, 0]);
+    expect(equilibrium?.["own-win-rate"]).toBe(40);
+    expect(equilibrium?.["exploitability-points"]).toBe(0);
+  });
+
+  it("同じ利得の候補同士で選択確率を勝手に分配しない", () => {
+    const equilibrium = solveZeroSumNash([[20, 80], [20, 80], [50, 30]]);
+    expect(equilibrium?.["own-probabilities"][0]).toBeCloseTo(0.25, 8);
+    expect(equilibrium?.["own-probabilities"][1]).toBe(0);
+    expect(equilibrium?.["own-probabilities"][2]).toBeCloseTo(0.75, 8);
+    expect(equilibrium?.["own-win-rate"]).toBeCloseTo(42.5, 8);
+  });
+
   it("108×108のゲームでも数値検証を通過し、確率和が1になる", () => {
     // 固定の擬似乱数を使い、テスト結果が実行環境に依存しないようにします。
     let seed = 7;

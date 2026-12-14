@@ -6,6 +6,59 @@ const MAX_NASH_GAP_POINTS = 1e-5;
 const PAYOFF_SCALE = 100;
 const POSITIVE_PAYOFF_OFFSET = 1;
 
+function chooseLeavingPackingRow(
+  tableau: readonly Float64Array[],
+  basis: readonly number[],
+  enteringColumn: number,
+  rightColumn: number,
+): number {
+  // 比率テストで基底から出す行を決定します。
+  let leavingRow = -1;
+  let smallestRatio = Infinity;
+  for (let row = 0; row < basis.length; row += 1) {
+    const coefficient = tableau[row][enteringColumn];
+    if (coefficient <= SIMPLEX_TOLERANCE) {
+      continue;
+    }
+    const ratio = tableau[row][rightColumn] / coefficient;
+    const isSmallerRatio = ratio < smallestRatio - SIMPLEX_TOLERANCE;
+    const isSameRatio = Math.abs(ratio - smallestRatio) <= SIMPLEX_TOLERANCE;
+    const hasLowerBasis = leavingRow < 0 || basis[row] < basis[leavingRow];
+    if (isSmallerRatio || (isSameRatio && hasLowerBasis)) {
+      leavingRow = row;
+      smallestRatio = ratio;
+    }
+  }
+  return leavingRow;
+}
+
+function applyPackingPivot(
+  tableau: readonly Float64Array[],
+  leavingRow: number,
+  enteringColumn: number,
+  rightColumn: number,
+): void {
+  // ピボット行を1に正規化して、ほかの行から入る変数を消去します。
+  const pivotRow = tableau[leavingRow];
+  const pivot = pivotRow[enteringColumn];
+  for (let column = 0; column <= rightColumn; column += 1) {
+    pivotRow[column] /= pivot;
+  }
+  for (let row = 0; row < tableau.length; row += 1) {
+    if (row === leavingRow) {
+      continue;
+    }
+    const targetRow = tableau[row];
+    const factor = targetRow[enteringColumn];
+    if (Math.abs(factor) <= SIMPLEX_TOLERANCE) {
+      continue;
+    }
+    for (let column = 0; column <= rightColumn; column += 1) {
+      targetRow[column] -= factor * pivotRow[column];
+    }
+  }
+}
+
 /**
  * 正の係数からなる線形計画
  *   maximize Σx[j]
@@ -68,44 +121,12 @@ function solvePositivePacking(coefficients: readonly (readonly number[])[]): num
       break;
     }
 
-    // 比率テストで基底から出す行を決定します。
-    let leavingRow = -1;
-    let smallestRatio = Infinity;
-    for (let row = 0; row < constraintCount; row += 1) {
-      const coefficient = tableau[row][enteringColumn];
-      if (coefficient <= SIMPLEX_TOLERANCE) {
-        continue;
-      }
-      const ratio = tableau[row][rightColumn] / coefficient;
-      const isSmallerRatio = ratio < smallestRatio - SIMPLEX_TOLERANCE;
-      const isSameRatio = Math.abs(ratio - smallestRatio) <= SIMPLEX_TOLERANCE;
-      const hasLowerBasis = leavingRow < 0 || basis[row] < basis[leavingRow];
-      if (isSmallerRatio || (isSameRatio && hasLowerBasis)) {
-        leavingRow = row;
-        smallestRatio = ratio;
-      }
-    }
+    const leavingRow = chooseLeavingPackingRow(tableau, basis, enteringColumn, rightColumn);
     if (leavingRow < 0) {
       return null;
     }
 
-    // ピボット行を1に正規化して、ほかの行から入る変数を消去します。
-    const pivot = tableau[leavingRow][enteringColumn];
-    for (let column = 0; column <= rightColumn; column += 1) {
-      tableau[leavingRow][column] /= pivot;
-    }
-    for (let row = 0; row <= objectiveRow; row += 1) {
-      if (row === leavingRow) {
-        continue;
-      }
-      const factor = tableau[row][enteringColumn];
-      if (Math.abs(factor) <= SIMPLEX_TOLERANCE) {
-        continue;
-      }
-      for (let column = 0; column <= rightColumn; column += 1) {
-        tableau[row][column] -= factor * tableau[leavingRow][column];
-      }
-    }
+    applyPackingPivot(tableau, leavingRow, enteringColumn, rightColumn);
     basis[leavingRow] = enteringColumn;
   }
 
