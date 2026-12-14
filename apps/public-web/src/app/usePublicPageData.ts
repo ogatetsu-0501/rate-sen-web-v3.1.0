@@ -1,3 +1,4 @@
+import { formErrorMessage } from "@shared/formErrorMessage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   emptyStatisticsData,
@@ -19,12 +20,16 @@ const EMPTY_PUBLIC_DATA: PublicDataBundle = {
   statistics: emptyStatisticsData(),
 };
 
+type PublicDataLoad =
+  | { status: "waiting" | "ready" }
+  | { status: "loading"; manual: boolean }
+  | { status: "failed"; error: string };
+
 interface PublicPageState {
   publicData: PublicDataBundle;
+  // 古い表示を残した再取得が可能なため、表示できるデータの有無は取得状態とは別に保持する。
   hasPublicData: boolean;
-  isLoadingData: boolean;
-  isRefreshing: boolean;
-  dataError: string;
+  load: PublicDataLoad;
   startupCachedAt: number | null;
 }
 
@@ -37,17 +42,15 @@ export function usePublicPageData(shouldLoad = true) {
     return {
       publicData: cache?.data ?? EMPTY_PUBLIC_DATA,
       hasPublicData: !!cache,
-      isLoadingData: !cache,
-      isRefreshing: false,
-      dataError: "",
+      load: { status: cache ? "ready" : "waiting" },
       startupCachedAt: cache?.["cached-at"] ?? null,
     };
   });
 
   const updatePublicData = useCallback(async (isManualRefresh: boolean): Promise<void> => {
     setState((current) => ({
-      ...current, dataError: "",
-      isLoadingData: !current.hasPublicData, isRefreshing: isManualRefresh || current.isRefreshing,
+      ...current,
+      load: { status: "loading", manual: isManualRefresh || (current.load.status === "loading" && current.load.manual) },
     }));
     try {
       const publicData = await refreshPublicData();
@@ -56,11 +59,12 @@ export function usePublicPageData(shouldLoad = true) {
         publicData: publicData.statisticsUnavailable === true && current.publicData.statistics["generated-at"]
           ? { ...publicData, statistics: current.publicData.statistics }
           : publicData,
-        hasPublicData: true, isLoadingData: false, isRefreshing: false,
+        hasPublicData: true,
+        load: { status: "ready" },
       }));
     } catch (error) {
-      const dataError = error instanceof Error ? error.message : "公開データを取得できませんでした。";
-      setState((current) => ({ ...current, dataError, isLoadingData: false, isRefreshing: false }));
+      const message = formErrorMessage(error, "公開データを取得できませんでした。");
+      setState((current) => ({ ...current, load: { status: "failed", error: message } }));
     }
   }, []);
 
@@ -76,7 +80,10 @@ export function usePublicPageData(shouldLoad = true) {
     }
   }, []);
 
-  const { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, startupCachedAt } = state;
+  const { publicData, hasPublicData, load, startupCachedAt } = state;
+  const isLoadingData = !hasPublicData && (load.status === "waiting" || load.status === "loading");
+  const isRefreshing = load.status === "loading" && load.manual;
+  const dataError = load.status === "failed" ? load.error : "";
   useEffect(() => {
     if (!shouldLoad || didStart.current) return;
     didStart.current = true;

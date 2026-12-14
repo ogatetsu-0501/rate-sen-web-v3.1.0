@@ -94,6 +94,38 @@ describe("公開画面の起動時読み込み", () => {
     }
   });
 
+  it("全体取得が空の理由で失敗しても、初回待機と失敗と手動再試行を区別する", async () => {
+    const failed = pendingResponse();
+    const recovery = pendingResponse();
+    let attempt = 0;
+    const fetchMock = vi.fn((url: string) => {
+      if (url !== "/data/players.json") return Promise.resolve(Response.json(documents.get(url)));
+      attempt += 1;
+      return attempt === 1 ? failed.promise.then(() => { throw new Error("　"); }) : recovery.promise;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => usePublicPageData());
+    expect(result.current.hasPublicData).toBe(false);
+    expect(result.current.isLoadingData).toBe(true);
+    expect(result.current.isRefreshing).toBe(false);
+    await act(async () => failed.resolve(Response.json(cached.players)));
+    expect(result.current.dataError).toBe("公開データを取得できませんでした。");
+    expect(result.current.isLoadingData).toBe(false);
+    expect(result.current.hasPublicData).toBe(false);
+
+    let retry!: Promise<void>;
+    act(() => { retry = result.current.updatePublicData(true); });
+    expect(result.current.isLoadingData).toBe(true);
+    expect(result.current.isRefreshing).toBe(true);
+    expect(result.current.dataError).toBe("");
+    await act(async () => { recovery.resolve(Response.json(cached.players)); await retry; });
+    expect(result.current.hasPublicData).toBe(true);
+    expect(result.current.isLoadingData).toBe(false);
+    expect(result.current.isRefreshing).toBe(false);
+    expect(result.current.dataError).toBe("");
+    expect(attempt).toBe(2);
+  });
+
   it("新しい必須キャッシュがあれば統計だけを取得し、時刻は延長しない", async () => {
     const timestamp = Date.now() - 1_000;
     save(timestamp);
