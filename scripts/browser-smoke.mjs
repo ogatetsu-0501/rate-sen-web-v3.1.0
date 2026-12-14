@@ -527,6 +527,34 @@ async function verifyLoginKeyboard({ evaluate, send }) {
   assert.equal(await evaluate("document.activeElement?.type"), "password", "Tab from username must reach the password field.");
 }
 
+async function verifyLeagueGuideBracketKeyboard({ evaluate, send }) {
+  assert.equal(await evaluate(`(() => {
+    const tab = document.querySelector(".league-guide-bracket-tabs [aria-selected='true']");
+    tab?.focus();
+    return document.activeElement === tab;
+  })()`), true, "The current bracket tab must be focusable.");
+  async function press(key, windowsVirtualKeyCode) {
+    const parameters = { key, code: key, windowsVirtualKeyCode };
+    await send("Input.dispatchKeyEvent", { ...parameters, type: "rawKeyDown" });
+    await send("Input.dispatchKeyEvent", { ...parameters, type: "keyUp" });
+  }
+  const focusedSelection = (label) => evaluate(`(() => {
+    const tab = document.activeElement;
+    const panel = document.getElementById(tab?.getAttribute("aria-controls") ?? "");
+    return tab?.textContent.trim() === ${JSON.stringify(label)} && tab.getAttribute("aria-selected") === "true" &&
+      panel?.getClientRects().length > 0 && panel.getAttribute("aria-labelledby") === tab.id;
+  })()`);
+  for (const [key, code, label] of [
+    ["ArrowLeft", 37, "12人トーナメント表"], ["ArrowRight", 39, "4人トーナメント表"], ["ArrowRight", 39, "8人トーナメント表"],
+  ]) {
+    await press(key, code);
+    assert.ok(await until(() => focusedSelection(label), 3000), `The bracket keyboard must activate and focus ${label}.`);
+  }
+  await press("Tab", 9);
+  assert.equal(await evaluate('document.activeElement?.getAttribute("role")'), "tabpanel",
+    "Tab should reach the open bracket, not the other bracket tabs.");
+}
+
 async function verifyMenuKeyboard({ evaluate, send }) {
   const trigger = ".menu-trigger";
   const menu = "#public-site-navigation";
@@ -1147,7 +1175,10 @@ try {
     verify: (browser) => verifyMobilePublicRefresh(browser, publicSite),
   });
   await readBrowserDom(publicSite.origin + "/#league-guide", 'id="league-guide-title"', {
-    viewport: mobileViewport, verify: verifyLeagueGuideLayout,
+    viewport: mobileViewport, verify: async (browser) => {
+      await verifyLeagueGuideLayout(browser);
+      await verifyLeagueGuideBracketKeyboard(browser);
+    },
   });
   await readBrowserDom(publicSite.origin + "/#tools", 'id="team-builder-title"', {
     viewport: mobileViewport, verify: async (browser) => {

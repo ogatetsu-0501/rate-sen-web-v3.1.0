@@ -1,7 +1,9 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useId, useMemo, useState, type CSSProperties } from "react";
+import { moveHorizontalTab } from "@public/components/horizontalTabs";
 import "./league-guide.css";
 
-type BracketKind = "4" | "8" | "12";
+const BRACKET_KINDS = ["4", "8", "12"] as const;
+type BracketKind = typeof BRACKET_KINDS[number];
 
 interface FormatRow {
   participantCount: number;
@@ -339,6 +341,7 @@ function BracketSample({ kind }: { kind: BracketKind }) {
 }
 
 export function LeagueGuideView() {
+  const bracketTabId = useId();
   const [currentCount, setCurrentCount] = useState<number | null>(null);
   const [nearOnly, setNearOnly] = useState(false);
   const [bracketKind, setBracketKind] = useState<BracketKind>("4");
@@ -483,12 +486,15 @@ export function LeagueGuideView() {
             <h2>BEYRate トーナメント表サンプル</h2>
           </div>
         </header>
-        <div className="league-guide-bracket-tabs" role="tablist" aria-label="トーナメント表を選択">
-          {(["4", "8", "12"] as BracketKind[]).map((kind) => (
+        <div className="league-guide-bracket-tabs" role="tablist" aria-label="トーナメント表を選択" onKeyDown={moveHorizontalTab}>
+          {BRACKET_KINDS.map((kind) => (
             <button
               type="button"
               role="tab"
+              id={`${bracketTabId}-tab-${kind}`}
+              aria-controls={`${bracketTabId}-panel-${kind}`}
               aria-selected={bracketKind === kind}
+              tabIndex={bracketKind === kind ? 0 : -1}
               className={bracketKind === kind ? "league-guide-bracket-tab league-guide-bracket-tab--active" : "league-guide-bracket-tab"}
               onClick={() => setBracketKind(kind)}
               key={kind}
@@ -497,9 +503,22 @@ export function LeagueGuideView() {
             </button>
           ))}
         </div>
-        <div className="league-guide-bracket-wrap">
-          <BracketSample kind={bracketKind} />
-        </div>
+        {BRACKET_KINDS.map(kind => {
+          const isActive = bracketKind === kind;
+          return (
+            <div
+              key={kind}
+              id={`${bracketTabId}-panel-${kind}`}
+              role="tabpanel"
+              aria-labelledby={`${bracketTabId}-tab-${kind}`}
+              tabIndex={isActive ? 0 : -1}
+              hidden={!isActive}
+              className={isActive ? "league-guide-bracket-wrap" : undefined}
+            >
+              {isActive && <BracketSample kind={kind} />}
+            </div>
+          );
+        })}
       </section>
     </section>
   );
