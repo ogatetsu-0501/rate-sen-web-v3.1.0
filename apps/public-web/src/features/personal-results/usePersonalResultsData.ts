@@ -87,10 +87,21 @@ export function usePersonalResultsData(
     setTournamentLoad(TOURNAMENT_IDLE);
     if (!scope || !selectedPlayerId) return;
 
+    const participatingTournaments = scope.managedTournaments.filter(
+      tournament => tournament["participant-ids"].includes(selectedPlayerId),
+    );
+    if (participatingTournaments.length === 0) {
+      setTournamentLoad({
+        kind: "ready", scope, playerId: selectedPlayerId,
+        data: { playerId: selectedPlayerId, tournaments: [] },
+      });
+      return;
+    }
+
     let cancelled = false;
     void loadPrivateDataKeys().then(async (keyDocument) => {
       if (cancelled) return;
-      const data = await loadPersonalTournamentData(scope.managedTournaments, selectedPlayerId, keyDocument);
+      const data = await loadPersonalTournamentData(participatingTournaments, selectedPlayerId, keyDocument);
       if (!cancelled) {
         setTournamentLoad({ kind: "ready", scope, playerId: selectedPlayerId, data });
       }

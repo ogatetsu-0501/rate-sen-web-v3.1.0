@@ -29,7 +29,16 @@ vi.mock("../personalDataLoader", () => ({
 import { usePersonalResultsData } from "../usePersonalResultsData";
 
 const user = { uid: "viewer-uid" } as User;
-const tournaments: PublicTournamentIndexEntry[] = [];
+const tournament: PublicTournamentIndexEntry = {
+  "tournament-id": "participated",
+  "tournament-name": "合成大会",
+  "held-on": "2026-11-11",
+  month: "2026-11",
+  "participant-ids": ["001", "002"],
+  "top-four": [],
+};
+const tournaments = [tournament];
+const otherTournament = { ...tournament, "tournament-id": "other", "participant-ids": ["003"] };
 
 function player(id: string, name: string, firebaseUid = ""): PlayerRecord {
   return {
@@ -130,6 +139,37 @@ describe("usePersonalResultsData player scope", () => {
     expect(result.current.linkedPlayers).toEqual([]);
     expect(result.current.isLoading).toBe(false);
     expect(mocks.loadPersonalTournamentData).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "公開大会なし", index: [] },
+    { name: "他の選手の大会のみ", index: [otherTournament] },
+  ])("$name なら、鍵が未準備でも空の戦績を表示する", async ({ index }) => {
+    mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
+    mocks.loadAllPlayersForAdmin.mockResolvedValue([player("001", "A")]);
+    mocks.loadPrivateDataKeys.mockRejectedValue(new Error("復号鍵は未準備"));
+    const { result } = renderHook(() => usePersonalResultsData(user, index));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.personalData).toEqual({ playerId: "001", tournaments: [] });
+    expect(result.current.loadError).toBe("");
+    expect(mocks.loadPrivateDataKeys).not.toHaveBeenCalled();
+    expect(mocks.loadPersonalTournamentData).not.toHaveBeenCalled();
+  });
+
+  it("参加大会だけを取得し、不参加の選手へ切り替えたら鍵を取り直さない", async () => {
+    mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
+    mocks.loadAllPlayersForAdmin.mockResolvedValue([player("001", "A"), player("004", "B")]);
+    const index = [otherTournament, ...tournaments];
+    const { result } = renderHook(() => usePersonalResultsData(user, index));
+
+    await waitFor(() => expect(result.current.personalData?.playerId).toBe("001"));
+    expect(mocks.loadPersonalTournamentData.mock.calls[0][0]).toEqual(tournaments);
+    expect(mocks.loadPrivateDataKeys).toHaveBeenCalledOnce();
+    act(() => result.current.setSelectedPlayerId("004"));
+    await waitFor(() => expect(result.current.personalData).toEqual({ playerId: "004", tournaments: [] }));
+    expect(mocks.loadPrivateDataKeys).toHaveBeenCalledOnce();
+    expect(mocks.loadPersonalTournamentData).toHaveBeenCalledOnce();
   });
 
   it("管理者は全プレイヤーを選択して個人戦績を閲覧できる", async () => {
