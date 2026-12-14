@@ -299,6 +299,24 @@ describe("BattleAnalysisView", () => {
     }
   });
 
+  it("3ベイの案内に現行の最大試合数と全組み合わせ数を表示する", () => {
+    const user = { uid: "fixture-three-bey-rule-display" } as User;
+    render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /オプション：3ベイの出し順・勝率分析/ }));
+    const target = screen.getByRole("spinbutton", { name: "先取ポイント" });
+    const scenarios = [
+      ["1", 1, "9"], ["2", 3, "36"], ["3", 5, "1,296"], ["4", 7, "11,664"],
+    ] as const;
+    for (const [value, maxMatches, count] of scenarios) {
+      fireEvent.change(target, { target: { value } });
+      expect(screen.getByText(new RegExp(`${value}pt先取は最大${maxMatches}試合`)))
+        .toHaveTextContent(`合計${count}通り`);
+    }
+    fireEvent.change(target, { target: { value: "5" } });
+    expect(screen.getByText(/3ベイ全探索は1〜4pt先取に対応/)).toBeInTheDocument();
+    expect(screen.queryByText(/5pt先取は最大/)).not.toBeInTheDocument();
+  });
+
   it("＋ボタンから3ベイの出し順分析を開ける", () => {
     const user = { uid: "battle-analysis-three-bey-test" } as User;
     localStorage.removeItem("beyrate-battle-analysis-draft-v1:" + user.uid);

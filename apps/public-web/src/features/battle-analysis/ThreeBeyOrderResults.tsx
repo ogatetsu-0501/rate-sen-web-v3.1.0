@@ -1,3 +1,4 @@
+import { THREE_BEY_DECK_SIZE, THREE_BEY_MATCHUP_COUNT } from "./threeBeyRules";
 import { PublicFormError } from "@public/components/PublicFormError";
 import { formatPercentValue } from "@shared/numberDisplay";
 import { useState } from "react";
@@ -13,8 +14,8 @@ const ROWS_PER_PAGE = 100;
 function formatOrder(order: readonly number[], offset: number): string {
   const labels = order.map((index) => String(index + offset + 1));
   const rounds: string[] = [];
-  for (let start = 0; start < labels.length; start += 3) {
-    rounds.push(labels.slice(start, start + 3).join("→"));
+  for (let start = 0; start < labels.length; start += THREE_BEY_DECK_SIZE) {
+    rounds.push(labels.slice(start, start + THREE_BEY_DECK_SIZE).join("→"));
   }
   return rounds.join(" ｜ ");
 }
@@ -58,7 +59,7 @@ export function ThreeBeyOrderResults({
   return (
     <>
       <section className="battle-analysis__matrix">
-        <h3>9通りの対戦ごとの得点分布</h3>
+        <h3>{THREE_BEY_MATCHUP_COUNT}通りの対戦ごとの得点分布</h3>
         <p>各列は1シュートで得点する確率です。2点はオーバーとバーストの合計です。分母は該当する2ベイの投稿済みシュート数です。</p>
         <div className="table-scroll">
           <table className="ranking-table">

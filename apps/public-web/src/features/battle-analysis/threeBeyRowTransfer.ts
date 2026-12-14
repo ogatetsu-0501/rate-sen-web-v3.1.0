@@ -1,3 +1,4 @@
+import { THREE_BEY_DECK_SIZE } from "./threeBeyRules";
 import type { ThreeBeyOrderAnalysis, ThreeBeyOrderRow } from "./types";
 
 interface PackedThreeBeyRows {
@@ -13,7 +14,7 @@ export type ThreeBeyDisplayAnalysis = Omit<ThreeBeyOrderAnalysis, "all-rows"> & 
 function encodeOrder(order: readonly number[]): number {
   let key = 0;
   for (const index of order) {
-    key = key * 3 + index;
+    key = key * THREE_BEY_DECK_SIZE + index;
   }
   return key;
 }
@@ -21,8 +22,8 @@ function encodeOrder(order: readonly number[]): number {
 function decodeOrder(key: number, length: number): number[] {
   const order = new Array<number>(length);
   for (let index = length - 1; index >= 0; index -= 1) {
-    order[index] = key % 3;
-    key = Math.floor(key / 3);
+    order[index] = key % THREE_BEY_DECK_SIZE;
+    key = Math.floor(key / THREE_BEY_DECK_SIZE);
   }
   return order;
 }

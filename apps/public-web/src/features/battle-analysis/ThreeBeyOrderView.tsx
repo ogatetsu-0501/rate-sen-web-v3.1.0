@@ -4,21 +4,25 @@ import { createBeyAssemblyChecker } from "@core/beyAssembly";
 import { canDuplicatePartAcrossBeys } from "@core/parts";
 import type { BeyDefinition } from "@shared/types";
 import type { ThreeBeyDecks, ThreeBeyOrderViewProps } from "./types";
+import { generateThreeBeyOrders } from "./threeBeyPrediction";
 import {
-  generateThreeBeyOrders,
   isSupportedThreeBeyTarget,
+  maxThreeBeyMatchCount,
   MAX_THREE_BEY_TARGET_POINTS,
-} from "./threeBeyPrediction";
+  MIN_THREE_BEY_TARGET_POINTS,
+  THREE_BEY_DECK_SIZE,
+  THREE_BEY_MATCHUP_COUNT,
+  THREE_BEY_PLAYER_SIDES,
+} from "./threeBeyRules";
 import { useThreeBeyAnalysisWorker } from "./useThreeBeyAnalysisWorker";
 import { ThreeBeyOrderResults } from "./ThreeBeyOrderResults";
 
-const PLAYER_SIDES = ["own", "opponent"] as const;
-type PlayerSide = (typeof PLAYER_SIDES)[number];
+type PlayerSide = (typeof THREE_BEY_PLAYER_SIDES)[number];
 
 function blankDecks(): ThreeBeyDecks {
   return {
-    own: Array.from({ length: 3 }, () => ({ parts: [] })),
-    opponent: Array.from({ length: 3 }, () => ({ parts: [] })),
+    own: Array.from({ length: THREE_BEY_DECK_SIZE }, () => ({ parts: [] })),
+    opponent: Array.from({ length: THREE_BEY_DECK_SIZE }, () => ({ parts: [] })),
   };
 }
 
@@ -33,9 +37,9 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
   const [opponentTopCountInput, setOpponentTopCountInput] = useState("1");
 
   const assembly = useMemo(() => createBeyAssemblyChecker(parts.parts), [parts.parts]);
-  const isDeckComplete = PLAYER_SIDES.every((side) => {
+  const isDeckComplete = THREE_BEY_PLAYER_SIDES.every((side) => {
     const beys = decks[side];
-    return beys.length === 3 && beys.every((bey) => {
+    return beys.length === THREE_BEY_DECK_SIZE && beys.every((bey) => {
       return assembly.isComplete(bey);
     });
   });
@@ -44,7 +48,7 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
   const hasValidTarget = isSupportedThreeBeyTarget(targetPoints);
   const canCalculate = isDeckComplete && hasValidTarget;
   const ownOrderCount = hasValidTarget ? generateThreeBeyOrders(targetPoints).length : 0;
-  const combinationCount = ownOrderCount ** 2;
+  const combinationCount = ownOrderCount ** THREE_BEY_PLAYER_SIDES.length;
 
 
   function candidateAvailable(side: PlayerSide, index: number, partId: string): boolean {
@@ -113,12 +117,12 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
     <div className="battle-analysis__three-bey-content">
       <p>自分の3ベイと相手の3ベイを設定してください。各ベイのデータは詳細対戦分析に投稿された<strong>人間対人間の記録だけ</strong>を使用します。大会データは使用しません。</p>
       <div className="battle-analysis__deck-grid">
-        {PLAYER_SIDES.map((side) => (
+        {THREE_BEY_PLAYER_SIDES.map((side) => (
           <section key={side} className="battle-analysis__deck">
             <h3>{side === "own" ? "自分の3ベイ（1～3）" : "相手の3ベイ（4～6）"}</h3>
             {decks[side].map((bey, index) => {
               const field = `${side}-${index}`;
-              const number = index + (side === "own" ? 1 : 4);
+              const number = index + (side === "own" ? 1 : THREE_BEY_DECK_SIZE + 1);
               const candidates = parts.parts.filter((part) => {
                 return candidateAvailable(side, index, part["part-id"]);
               });
@@ -174,17 +178,17 @@ export function ThreeBeyOrderView({ parts, batches, userUid, targetPoints }: Thr
 
       {!hasValidTarget && (
         <p className="battle-analysis__hint" role="status">
-          3ベイ全探索は1〜{MAX_THREE_BEY_TARGET_POINTS}pt先取に対応します。
+          3ベイ全探索は{MIN_THREE_BEY_TARGET_POINTS}〜{MAX_THREE_BEY_TARGET_POINTS}pt先取に対応します。
           上の「先取ポイント」を範囲内に設定してください。
         </p>
       )}
       {hasValidTarget && (
         <p className="battle-analysis__hint">
-          {targetPoints}pt先取は最大{targetPoints * 2 - 1}試合、
+          {targetPoints}pt先取は最大{maxThreeBeyMatchCount(targetPoints)}試合、
           自分と相手が各{ownOrderCount}通り、合計{combinationCount.toLocaleString("ja-JP")}通りを計算します。
         </p>
       )}
-      {!isDeckComplete && <p className="battle-analysis__hint">6ベイすべての構成が完成すると、9通りの対戦分布を表示します。</p>}
+      {!isDeckComplete && <p className="battle-analysis__hint">{THREE_BEY_DECK_SIZE * THREE_BEY_PLAYER_SIDES.length}ベイすべての構成が完成すると、{THREE_BEY_MATCHUP_COUNT}通りの対戦分布を表示します。</p>}
 
       <ThreeBeyOrderResults
         analysis={analysis} nashBasis={nashBasis} strategyComparison={strategyComparison}
