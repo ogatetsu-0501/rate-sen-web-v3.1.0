@@ -30,7 +30,7 @@ import { restoreSelectedMasterDraft } from "@workspace/features/workspace-drafts
 import { createWorkspaceTournamentActions } from "@workspace/features/tournaments/createWorkspaceTournamentActions";
 import { createWorkspaceMatchActions } from "@workspace/features/matches/createWorkspaceMatchActions";
 import { useWorkspaceRatingFallback } from "@workspace/features/rating/useWorkspaceRatingFallback";
-import { loadStaticPublicationStatus } from "@workspace/features/publish/staticPublicationClient";
+import { readWorkspacePublicationStatus } from "@workspace/features/publish/readWorkspacePublicationStatus";
 import { readWorkspacePublicationSession } from "@workspace/features/publish/workspacePublicationSession";
 import { publishWorkspaceTournament } from "@workspace/features/publish/publishWorkspaceTournament";
 import { recoverTournamentPublication } from "@workspace/features/publish/recoverTournamentPublication";
@@ -344,14 +344,10 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     },
   });
 
-  /** 公開状態の読込だけでは端末下書きの基準番号を変更しません。 */
-  const handleLoadCloudflarePreviewStatus = useCallback(async () => {
-    const session = readWorkspacePublicationSession(apiBaseUrl, access.uid);
-    if (!session) {
-      throw new Error("検証用APIの設定または管理者権限を確認してください。");
-    }
-    return loadStaticPublicationStatus(session.apiBaseUrl, await session.getIdToken());
-  }, [access.uid, access.role, apiBaseUrl]);
+  const handleLoadCloudflarePreviewStatus = useCallback(
+    () => readWorkspacePublicationStatus(apiBaseUrl, access.uid),
+    [access.uid, access.role, apiBaseUrl],
+  );
 
   function handleDiscardActiveDraft() {
     return discardActiveWorkspaceDraft({
