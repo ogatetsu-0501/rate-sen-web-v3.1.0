@@ -1,3 +1,4 @@
+import { isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { StoredTournamentDraft, TournamentDraftDocument } from "./types";
 
@@ -19,7 +20,7 @@ export function parseTournamentDraft(value: unknown, tournamentId: string): Stor
   const hasValidBundle = !!tournament && tournament["tournament-id"] === tournamentId
     && typeof tournament["tournament-name"] === "string"
     && Array.isArray(tournament["participant-ids"])
-    && Number.isSafeInteger(tournament.revision) && tournament.revision >= 1
+    && isPublishedRevisionNumber(tournament.revision)
     && Array.isArray(bundle.matches);
   if (!hasValidBundle) throw new Error("大会の一時保存内容が不正です。");
   return { document, bundle };

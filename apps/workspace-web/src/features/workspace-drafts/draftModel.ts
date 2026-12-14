@@ -1,3 +1,4 @@
+import { isNonNegativePublicationRevision } from "@shared/publicationRevision.mjs";
 import type { PlayerRecord } from "@shared/types";
 import type { DraftCleanupResult, DraftMetadata, MasterDraftCollection, MasterDraftDocument, MasterDraftValue, StoredMasterDraft, DraftTargetKeyInput, DraftRebaseInput } from "./types";
 
@@ -26,7 +27,7 @@ export function serializeDraft(value: unknown): string {
 export function isDraftMetadata(value: unknown, id: string): value is DraftMetadata {
   const document = value as DraftMetadata;
   return !!document && document.version === 1 && ID_PATTERN.test(id)
-    && Number.isSafeInteger(document["base-revision"]) && document["base-revision"] >= 0
+    && isNonNegativePublicationRevision(document["base-revision"])
     && (document["base-target-key"] === undefined || (typeof document["base-target-key"] === "string" && /^[a-f0-9]{64}$/.test(document["base-target-key"])))
     && typeof document["draft-token"] === "string" && !!document["draft-token"]
     && typeof document["saved-at"] === "string" && Number.isFinite(Date.parse(document["saved-at"]))

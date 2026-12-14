@@ -15,6 +15,12 @@ const doc: MasterDraftDocument = {
   payload: serializeDraft({ kind: "player", "base-player-key": "", player: draftPlayerRecord(player) }),
 };
 describe("共通一時保存", () => {
+  it("初期状態を表す基準版0を復元でき、数値形式は従来のまま", () => {
+    expect(parseMasterDraft({ ...doc, "base-revision": 0 }, "p1", "player-drafts").document["base-revision"]).toBe(0);
+    for (const revision of [-1, 1.5, "0", Number.MAX_SAFE_INTEGER + 1]) {
+      expect(() => parseMasterDraft({ ...doc, "base-revision": revision }, "p1", "player-drafts")).toThrow("一時保存情報が不正");
+    }
+  });
   it("許可項目だけ保存し資格情報を除外する", () => {
     expect(draftPlayerRecord({ ...player, password: "secret" } as PlayerRecord)).toEqual(player);
     expect(parseMasterDraft(doc, "p1", "player-drafts").value).toEqual({ kind: "player", "base-player-key": "", player });
