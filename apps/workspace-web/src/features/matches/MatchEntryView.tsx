@@ -9,13 +9,14 @@ import type {
   PreliminaryGroupName,
   TournamentRecord,
 } from "@shared/types";
-import { buildConfirmedPreliminaryRankings, unresolvedJankenGroups, validatePreliminaryResultsComplete } from "@core/standings";
+import { unresolvedJankenGroups, validatePreliminaryResultsComplete } from "@core/standings";
 import { validateCompletedMatch } from "@core/validation";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import { JankenOrderDialog } from "./JankenOrderDialog";
 import { MatchScoreEditor } from "./MatchScoreEditor";
 import { MatchEntryWorkflowPanels } from "./MatchEntryWorkflowPanels";
+import { preparePreliminaryFinalization } from "./preparePreliminaryFinalization";
 import { useMatchEntryScoreDraft } from "./useMatchEntryScoreDraft";
 import { useMatchEntrySelection } from "./useMatchEntrySelection";
 import { summarizeMatchEntryProgress } from "./matchEntryProgress";
@@ -138,25 +139,9 @@ function TournamentMatchEntry({
     }
     setError("");
     try {
-      const timestamp = currentTimestamp();
-      const tournamentWithJanken: TournamentRecord = {
-        ...baseTournament,
-        "group-janken-orders": {
-          ...baseTournament["group-janken-orders"],
-          ...jankenDrafts,
-        },
-      };
-      const rankings = buildConfirmedPreliminaryRankings(
-        tournamentWithJanken,
-        bundle.matches,
+      const finalizedTournament = preparePreliminaryFinalization(
+        baseTournament, bundle.matches, jankenDrafts, currentTimestamp(),
       );
-      const finalizedTournament: TournamentRecord = {
-        ...tournamentWithJanken,
-        "confirmed-preliminary-rankings": rankings,
-        "preliminary-finalized-at": timestamp,
-        "updated-at": timestamp,
-        revision: tournamentWithJanken.revision + 1,
-      };
       await onFinalizePreliminary(finalizedTournament, bundle.matches);
       if (isJankenOpen) jankenFinalizedRef.current = true;
       setShouldSelectFirstPending(true);
