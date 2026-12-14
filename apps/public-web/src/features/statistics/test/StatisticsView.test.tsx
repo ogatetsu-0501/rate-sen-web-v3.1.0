@@ -2,6 +2,8 @@ import { Profiler } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { PublicStatisticsData } from "@shared/types";
+import { StatisticsCustomCards } from "../components/StatisticsCustomCards";
+import { StatisticsPartCard } from "../components/StatisticsPartCard";
 import { StatisticsView } from "../StatisticsView";
 import * as displayFormat from "../statisticsDisplayFormat";
 
@@ -316,4 +318,39 @@ describe("StatisticsView", () => {
     bodyRows = within(table).getAllByRole("row").slice(1);
     expect(within(bodyRows[0]).getByText("テストパーツ12")).toBeInTheDocument();
   });
+});
+
+it("カスタム上位で100件の同率判定を一巡し、同率・勝率0・勝敗なしを区別する", () => {
+  const group = statistics.tournaments[0].customs[0];
+  const readAdoptionRate = vi.fn((value: number) => value);
+  const entries = Array.from({ length: 100 }, (_, index) => {
+    const fixture = {
+      ...group.ranking[0],
+      key: `fixture-${index}`,
+      name: `合成カスタム ${index}`,
+      "win-rate": index < 96 ? 100 : index < 98 ? null : 0,
+    };
+    return Object.defineProperty(fixture, "adoption-rate", { get: () => readAdoptionRate(50) });
+  });
+  const { container } = render(<StatisticsCustomCards customGroup={{ ...group, ranking: entries, scatter: [], "top-limit": 100 }} />);
+  const ranks = Array.from(container.querySelectorAll(".statistics-custom-rank"), node => node.textContent);
+  expect(ranks).toEqual([...Array.from({ length: 96 }, () => "01"), "97", "97", "99", "99"]);
+  const [missingResult, zeroWin] = [96, 98].map(index => screen.getByText(`合成カスタム ${index}`).closest("li")!);
+  expect(within(missingResult).getByText("—")).toBeInTheDocument();
+  expect(within(zeroWin).getByText("0.0%")).toBeInTheDocument();
+  // 各行の表示も含め、比較による同じ値の繰り返し取得がないことを確認する。
+  expect(readAdoptionRate).toHaveBeenCalledTimes(298);
+});
+
+it("使用シェア0は内訳だけにあっても列を表示し、未収録なら列を表示しない", () => {
+  const section = statistics.tournaments[0].parts[1];
+  const share = { ...section.rows[0], key: "detail", name: "合成内訳", "usage-share": 0 };
+  const view = (withShare: boolean) => <StatisticsPartCard label="合成" sections={withShare
+    ? [{ ...section, "sub-rows": [share] }]
+    : [section]} />;
+  const { rerender } = render(view(true));
+  expect(screen.getByRole("columnheader", { name: "使用シェア" })).toBeInTheDocument();
+  expect(within(screen.getByRole("row", { name: /合成内訳/ })).getByText("0.0%")).toBeInTheDocument();
+  rerender(view(false));
+  expect(screen.queryByRole("columnheader", { name: "使用シェア" })).not.toBeInTheDocument();
 });

@@ -89,8 +89,9 @@ function PartSectionTable({ section }: { section: StatisticsPartSection }) {
   const visibleSubRows = isSubRowsExpanded ? sortedSubRows : sortedSubRows.slice(0, PART_PREVIEW_LIMIT);
   const hiddenRowCount = sortedRows.length - visibleRows.length;
   const hiddenSubRowCount = sortedSubRows.length - visibleSubRows.length;
-  const showUsage = [...section.rows, ...(section["sub-rows"] ?? [])]
-    .some((row) => row["usage-share"] !== undefined);
+  const hasUsageShare = (row: StatisticsMetricEntry) => row["usage-share"] !== undefined;
+  const showUsage = section.rows.some(hasUsageShare)
+    || section["sub-rows"]?.some(hasUsageShare) === true;
   const columnCount = showUsage ? 5 : 4;
 
   return (

@@ -8,15 +8,22 @@ function sameCustomRank(left: StatisticsCustomEntry, right: StatisticsCustomEntr
     && left["win-rate"] === right["win-rate"];
 }
 
-function customRank(entries: StatisticsCustomEntry[], index: number): number {
-  let firstIndex = index;
-  while (firstIndex > 0 && sameCustomRank(entries[firstIndex - 1], entries[index])) {
-    firstIndex -= 1;
-  }
-  return firstIndex + 1;
-}
-
 export function StatisticsCustomCards({ customGroup }: StatisticsCustomCardsProps) {
+  let previousEntry: StatisticsCustomEntry | undefined;
+  let rank = 0;
+  // 同率は公開順を維持し、次の順位は同率の件数分だけ飛ばす。
+  const rows = customGroup.ranking.map((entry, index) => {
+    if (!previousEntry || !sameCustomRank(previousEntry, entry)) rank = index + 1;
+    previousEntry = entry;
+    return (
+      <li key={entry.key}>
+        <span className="statistics-custom-rank">{String(rank).padStart(2, "0")}</span>
+        <div><strong>{entry.name}</strong><small>{entry.wins}-{entry.losses} / {entry["match-count"]}試合</small></div>
+        <dl><div><dt>採用率</dt><dd>{percent(entry["adoption-rate"])}</dd></div><div><dt>勝率</dt><dd>{percent(entry["win-rate"])}</dd></div></dl>
+      </li>
+    );
+  });
+
   return (
     <div className="statistics-custom-layout">
       <article className="statistics-card statistics-ranking-card">
@@ -25,14 +32,8 @@ export function StatisticsCustomCards({ customGroup }: StatisticsCustomCardsProp
           <span>上位 {customGroup["top-limit"]}件 </span>
         </header>
         <ol className="statistics-custom-ranking">
-          {customGroup.ranking.map((entry, index) => (
-            <li key={entry.key}>
-              <span className="statistics-custom-rank">{String(customRank(customGroup.ranking, index)).padStart(2, "0")}</span>
-              <div><strong>{entry.name}</strong><small>{entry.wins}-{entry.losses} / {entry["match-count"]}試合</small></div>
-              <dl><div><dt>採用率</dt><dd>{percent(entry["adoption-rate"])}</dd></div><div><dt>勝率</dt><dd>{percent(entry["win-rate"])}</dd></div></dl>
-            </li>
-          ))}
-          {!customGroup.ranking.length && <li className="statistics-empty">対象カスタムがありません。</li>}
+          {rows}
+          {!rows.length && <li className="statistics-empty">対象カスタムがありません。</li>}
         </ol>
       </article>
 
