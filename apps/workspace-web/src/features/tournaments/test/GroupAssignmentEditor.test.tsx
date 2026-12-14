@@ -91,3 +91,28 @@ it("説明の更新だけでは200人の名簿を読み直さず、選手名と�
   expect(namesInFirstSlot()).toEqual(["未配置", "更新した合成選手1", "合成選手2"]);
   expect(screen.getAllByRole("combobox")[0]).toHaveValue("2");
 });
+
+it("複数の同名枠をリーグ名付きで読み上げ、配置の説明を正しいフォームに関連付ける", () => {
+  const onAssign = vi.fn();
+  const make = (description: string) => (
+    <GroupAssignmentEditor leagueCount={2} assignments={{ A: ["01"], B: [""] }}
+      participantIds={["01", "02"]} players={[]} description={description}
+      actionLabel="振り分け" onDraw={vi.fn()} onAssign={onAssign} />
+  );
+  render(<>{make("作成の説明")}{make("修正の説明")}</>);
+  const groups = screen.getAllByRole("group", { name: "グループ配置" });
+  expect(groups).toHaveLength(2);
+  expect(groups[0]).toHaveAccessibleDescription("作成の説明");
+  expect(groups[1]).toHaveAccessibleDescription("修正の説明");
+
+  const first = within(groups[0]);
+  const gradeSlot = first.getByRole("combobox", { name: "グレードリーグ A" });
+  const openSlot = first.getByRole("combobox", { name: "オープンリーグ A" });
+  const otherOpenSlot = within(groups[1]).getByRole("combobox", { name: "オープンリーグ A" });
+  expect(gradeSlot).toHaveValue("01");
+  expect(openSlot).toHaveValue("");
+  expect(openSlot.getAttribute("aria-labelledby")).not.toBe(otherOpenSlot.getAttribute("aria-labelledby"));
+  expect(within(openSlot).getByRole("option", { name: "01" })).toBeDisabled();
+  fireEvent.change(openSlot, { target: { value: "02" } });
+  expect(onAssign).toHaveBeenCalledExactlyOnceWith("B", 0, "02");
+});

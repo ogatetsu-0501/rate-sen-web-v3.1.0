@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import type {
   PlayerRecord,
@@ -30,6 +30,8 @@ export function GroupAssignmentEditor({
   onDraw,
   onAssign,
 }: GroupAssignmentEditorProps) {
+  const editorId = useId();
+  const descriptionId = `${editorId}-description`;
   const assignedIds = new Set(assignedTournamentPlayers(assignments));
   const isAssignedToAnotherSlot = (playerId: string, current: string) =>
     assignedIds.has(playerId) && current !== playerId;
@@ -42,10 +44,10 @@ export function GroupAssignmentEditor({
   })), [participantIds, playersById]);
 
   return (
-    <fieldset className="group-assignment-fieldset">
+    <fieldset className="group-assignment-fieldset" aria-describedby={descriptionId}>
       <legend>グループ配置</legend>
       <div className="group-assignment-heading">
-        <p className="field-note">{description}</p>
+        <p className="field-note" id={descriptionId}>{description}</p>
         <button className="secondary-action" type="button" onClick={onDraw}>{actionLabel}</button>
       </div>
       <div className="group-assignment-grid">
@@ -54,35 +56,40 @@ export function GroupAssignmentEditor({
           if (!slots.length) {
             return null;
           }
+          const leagueHeadingId = `${editorId}-league-${groupName}`;
           return (
             <div className="group-assignment-card" key={groupName}>
-              <h4>{preliminaryLeagueDisplayName(leagueCount, groupName)}</h4>
-              {slots.map((assignedPlayerId, slotIndex) => (
-                <label key={`${groupName}-${slotIndex + 1}`}>
-                  <span>{participantSlotLabel(slotIndex)}</span>
-                  <select
-                    value={assignedPlayerId}
-                    onChange={(event) => {
-                      const playerId = event.currentTarget.value;
-                      if (playerId === "" || (participantIds.includes(playerId)
-                        && !isAssignedToAnotherSlot(playerId, assignedPlayerId))) {
-                        onAssign(groupName, slotIndex, playerId);
-                      }
-                    }}
-                  >
-                    <option value="">未配置</option>
-                    {participantOptions.map(({ id: playerId, name }) => (
-                      <option
-                        value={playerId}
-                        disabled={isAssignedToAnotherSlot(playerId, assignedPlayerId)}
-                        key={playerId}
-                      >
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
+              <h4 id={leagueHeadingId}>{preliminaryLeagueDisplayName(leagueCount, groupName)}</h4>
+              {slots.map((assignedPlayerId, slotIndex) => {
+                const slotLabelId = `${leagueHeadingId}-slot-${slotIndex + 1}`;
+                return (
+                  <label key={slotLabelId}>
+                    <span id={slotLabelId}>{participantSlotLabel(slotIndex)}</span>
+                    <select
+                      aria-labelledby={`${leagueHeadingId} ${slotLabelId}`}
+                      value={assignedPlayerId}
+                      onChange={(event) => {
+                        const playerId = event.currentTarget.value;
+                        if (playerId === "" || (participantIds.includes(playerId)
+                          && !isAssignedToAnotherSlot(playerId, assignedPlayerId))) {
+                          onAssign(groupName, slotIndex, playerId);
+                        }
+                      }}
+                    >
+                      <option value="">未配置</option>
+                      {participantOptions.map(({ id: playerId, name }) => (
+                        <option
+                          value={playerId}
+                          disabled={isAssignedToAnotherSlot(playerId, assignedPlayerId)}
+                          key={playerId}
+                        >
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                );
+              })}
             </div>
           );
         })}
