@@ -56,10 +56,12 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
     selectedPlayerId,
     setSelectedPlayerId,
     personalData,
-    isAdmin,
+    role,
     isLoading,
     loadError,
   } = usePersonalResultsData(isSettingInitialPassword ? null : user, publicData.tournaments.tournaments, publicData.tournaments["publish-revision"]);
+
+  const isAdmin = !!role;
 
   async function handleSignIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -265,7 +267,9 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
           {isAdmin && (
             <p className="personal-admin-view-note">
               <strong>管理者閲覧モード</strong>
-              <span>全プレイヤーの個人戦績を閲覧できます。本人としてログインする機能ではありません。</span>
+              <span>{role === "admin"
+                ? "担当する公開大会の参加選手について、担当大会の戦績を閲覧できます。"
+                : "全プレイヤーの個人戦績を閲覧できます。"}本人としてログインする機能ではありません。</span>
             </p>
           )}
           {!!linkedPlayers.length && (

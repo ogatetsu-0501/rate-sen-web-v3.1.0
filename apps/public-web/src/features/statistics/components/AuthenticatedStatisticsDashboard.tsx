@@ -177,11 +177,13 @@ export function AuthenticatedStatisticsDashboard({
     selectedPlayerId,
     setSelectedPlayerId,
     tournaments: decryptedTournaments,
-    isAdmin,
+    role,
     isLoading,
     loadError,
   } = useAuthenticatedStatisticsData(user, tournaments, revision);
 
+  const isAdmin = !!role;
+  const isScopedAdmin = role === "admin";
   const [rangeMin, setRangeMin] = useState(DEFAULT_RANGE_MIN);
   const [rangeMax, setRangeMax] = useState(DEFAULT_RANGE_MAX);
   const [featureType, setFeatureType] = useState<BeyFeatureType>("blade-ratchet-bit");
@@ -277,6 +279,13 @@ export function AuthenticatedStatisticsDashboard({
     [allFeatureSummary, ownFeatureSummary, range.label, referenceFeatureSummary],
   );
 
+  let comparisonDescription = "自分の全戦績を、指定した大会開始時レート帯と全体で比較します。";
+  if (isScopedAdmin) {
+    comparisonDescription = "選択したプレイヤーの担当大会での戦績を、指定した大会開始時レート帯と担当大会全体で比較します。";
+  } else if (isAdmin) {
+    comparisonDescription = "選択したプレイヤーの全戦績を、指定した大会開始時レート帯と全体で比較します。";
+  }
+
   if (isLoading || loadError) {
     return (
       <section className="statistics-user-dashboard" aria-labelledby="statistics-user-title">
@@ -297,11 +306,11 @@ export function AuthenticatedStatisticsDashboard({
           <small>{isAdmin ? "ADMIN / PLAYER ANALYTICS" : "LOGIN / PERSONAL"}</small>
           <h2 id="statistics-user-title">{isAdmin ? "プレイヤー分析（管理者閲覧）" : "あなたの分析"}</h2>
         </div>
-        <p>{isAdmin ? "選択したプレイヤーの全戦績を、指定した大会開始時レート帯と全体で比較します。" : "自分の全戦績を、指定した大会開始時レート帯と全体で比較します。"} 復号データはブラウザのメモリ上だけで集計します。</p>
+        <p>{comparisonDescription} 復号データはブラウザのメモリ上だけで集計します。</p>
       </div>
 
       {isAdmin && (
-        <p className="statistics-admin-view-note"><strong>管理者閲覧モード：</strong> 全プレイヤーを切り替えて統計を確認できます。</p>
+        <p className="statistics-admin-view-note"><strong>管理者閲覧モード：</strong> {isScopedAdmin ? "担当する公開大会の参加選手を切り替えて統計を確認できます。" : "全プレイヤーを切り替えて統計を確認できます。"}</p>
       )}
 
       <div className="data-panel statistics-user-controls">

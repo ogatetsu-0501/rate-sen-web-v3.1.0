@@ -13,7 +13,7 @@ interface PersonalResultsDataState {
   selectedPlayerId: string;
   setSelectedPlayerId: (playerId: string) => void;
   personalData: LoadedPersonalData | null;
-  isAdmin: boolean;
+  role: PersonalScope["role"];
   isLoading: boolean;
   loadError: string;
 }
@@ -127,7 +127,7 @@ export function usePersonalResultsData(
     selectedPlayerId,
     setSelectedPlayerId,
     personalData: results.kind === "ready" ? results.data : null,
-    isAdmin: !!scope?.role,
+    role: scope?.role ?? null,
     isLoading: (!!user && account.kind === "idle") || (!!selectedPlayerId && results.kind === "idle"),
     loadError: account.kind === "error" ? account.message : results.kind === "error" ? results.message : "",
   };

@@ -66,7 +66,7 @@ describe("usePersonalResultsData player scope", () => {
       const seen: { isLoading: boolean; isAdmin: boolean; players: string[]; loaded: string | null }[] = [];
       const { result, rerender } = renderHook(({ viewer, index, revision }) => {
         const state = usePersonalResultsData(viewer, index, revision);
-        seen.push({ isLoading: state.isLoading, isAdmin: state.isAdmin, players: state.linkedPlayers.map(entry => entry["management-id"]), loaded: state.personalData?.playerId ?? null });
+        seen.push({ isLoading: state.isLoading, isAdmin: !!state.role, players: state.linkedPlayers.map(entry => entry["management-id"]), loaded: state.personalData?.playerId ?? null });
         return state;
       }, { initialProps: initialized });
       await waitFor(() => expect(result.current.personalData?.playerId).toBe("001"));
@@ -148,7 +148,7 @@ describe("usePersonalResultsData player scope", () => {
     const { result } = renderHook(() => usePersonalResultsData(user, tournaments));
 
     await waitFor(() => expect(result.current.linkedPlayers).toHaveLength(2));
-    expect(result.current.isAdmin).toBe(true);
+    expect(result.current.role).toBe("super-admin");
     expect(result.current.selectedPlayerId).toBe("001");
     expect(mocks.loadPersonalAccount).not.toHaveBeenCalled();
     expect(mocks.loadLinkedPlayers).not.toHaveBeenCalled();
@@ -277,7 +277,7 @@ describe("usePersonalResultsData player scope", () => {
     const { result } = renderHook(() => usePersonalResultsData(user, tournaments));
 
     await waitFor(() => expect(result.current.linkedPlayers).toHaveLength(2));
-    expect(result.current.isAdmin).toBe(false);
+    expect(result.current.role).toBeNull();
     expect(result.current.selectedPlayerId).toBe("001");
 
     act(() => result.current.setSelectedPlayerId("002"));
@@ -310,6 +310,7 @@ describe("usePersonalResultsData player scope", () => {
     await waitFor(() => expect(result.current.linkedPlayers).toHaveLength(2));
     await waitFor(() => expect(mocks.loadPersonalTournamentData).toHaveBeenCalled());
     expect(mocks.loadPersonalTournamentData.mock.calls[0][0]).toEqual([index[0]]);
+    expect(result.current.role).toBe("admin");
   });
 
 });

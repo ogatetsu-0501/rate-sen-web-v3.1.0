@@ -1,20 +1,20 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { User } from "firebase/auth";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { WorkspaceRole } from "@shared/types";
 import type { PublicDataBundle } from "@public/lib/publicData";
 import type { LoadedPersonalData } from "../types";
 import { PersonalResultsView } from "../PersonalResultsView";
 import { personalResultsFixture } from "./fixtures/personalResults";
 
 // Firebaseへ接続せず、フォームと合成の読込表示を確認します。
-const dataState = vi.hoisted(() => ({ isLoading: false, loadError: "", personalData: null as LoadedPersonalData | null }));
-beforeEach(() => { dataState.isLoading = false; dataState.loadError = ""; dataState.personalData = null; });
+const dataState = vi.hoisted(() => ({ role: null as WorkspaceRole | null, isLoading: false, loadError: "", personalData: null as LoadedPersonalData | null }));
+beforeEach(() => { dataState.role = null; dataState.isLoading = false; dataState.loadError = ""; dataState.personalData = null; });
 vi.mock("../usePersonalResultsData", () => ({
   usePersonalResultsData: () => ({
     linkedPlayers: [],
     selectedPlayerId: "",
     setSelectedPlayerId: vi.fn(),
-    isAdmin: false,
     ...dataState,
   }),
 }));
@@ -120,4 +120,15 @@ it("読込完了後の戦績は大会順・対戦順と0点／変動なし／未
   rerender(view());
   expect(screen.getByText("戦績はまだありません。")).toBeInTheDocument();
   expect(screen.queryByRole("article")).not.toBeInTheDocument();
+});
+
+it.each([
+  ["admin", "担当する公開大会の参加選手について、担当大会の戦績を閲覧できます。"],
+  ["super-admin", "全プレイヤーの個人戦績を閲覧できます。"],
+] as const)("個人戦績の閲覧案内は %s の取得範囲と一致する", (role, message) => {
+  const user = { uid: "fixture-role", email: "fixture@fixture.invalid" } as User;
+  dataState.role = role;
+  render(<PersonalResultsView firebaseError="" publicData={publicData} user={user} />);
+  expect(screen.getByRole("heading", { name: "個人戦績" })).toBeInTheDocument();
+  expect(screen.getByText(/本人としてログインする機能ではありません/)).toHaveTextContent(message);
 });

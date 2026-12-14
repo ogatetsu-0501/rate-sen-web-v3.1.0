@@ -3,7 +3,7 @@ import type { User } from "firebase/auth";
 import type { PublicTournamentIndexEntry } from "@shared/types";
 import { loadPersonalScope } from "@public/lib/personalScope";
 import { noVisiblePlayersMessage } from "@public/lib/personalScopeDisplay";
-import type { PersonalScopePlayer } from "@public/lib/personalScopeTypes";
+import type { PersonalScope, PersonalScopePlayer } from "@public/lib/personalScopeTypes";
 import { loadPrivateDataKeys } from "@public/lib/firebase";
 import {
   loadDecryptedTournamentData,
@@ -15,7 +15,7 @@ interface AuthenticatedStatisticsDataState {
   selectedPlayerId: string;
   setSelectedPlayerId: (playerId: string) => void;
   tournaments: DecryptedTournamentData[];
-  isAdmin: boolean;
+  role: PersonalScope["role"];
   isLoading: boolean;
   loadError: string;
 }
@@ -29,7 +29,7 @@ type StatisticsRequest = {
 type StatisticsLoad =
   | { kind: "loading" }
   | { kind: "error"; request: StatisticsRequest; message: string }
-  | { kind: "ready"; request: StatisticsRequest; linkedPlayers: PersonalScopePlayer[]; tournaments: DecryptedTournamentData[]; isAdmin: boolean };
+  | { kind: "ready"; request: StatisticsRequest; linkedPlayers: PersonalScopePlayer[]; tournaments: DecryptedTournamentData[]; role: PersonalScope["role"] };
 
 const LOADING: StatisticsLoad = { kind: "loading" };
 const NO_PLAYERS: PersonalScopePlayer[] = [];
@@ -60,7 +60,7 @@ export function useAuthenticatedStatisticsData(
         if (cancelled) {
           return;
         }
-        setLoad({ kind: "ready", request, linkedPlayers: visiblePlayers, tournaments: loadedTournaments, isAdmin: !!role });
+        setLoad({ kind: "ready", request, linkedPlayers: visiblePlayers, tournaments: loadedTournaments, role });
         setSelectedPlayerId((currentPlayerId) => {
           return visiblePlayers.some((player) => player["management-id"] === currentPlayerId)
             ? currentPlayerId
@@ -89,7 +89,7 @@ export function useAuthenticatedStatisticsData(
     selectedPlayerId: isReady ? selectedPlayerId : "",
     setSelectedPlayerId,
     tournaments: isReady ? current.tournaments : NO_TOURNAMENTS,
-    isAdmin: isReady && current.isAdmin,
+    role: isReady ? current.role : null,
     isLoading: current.kind === "loading",
     loadError: current.kind === "error" ? current.message : "",
   };

@@ -25,7 +25,7 @@ it("登録ベイ比較は切替先の選択だけを使い、分析対象が消�
     selectedPlayerId: "p1",
     setSelectedPlayerId: vi.fn(),
     tournaments: [fixture],
-    isAdmin: false,
+    role: null,
     isLoading: false,
     loadError: "",
   };
@@ -84,7 +84,7 @@ it("個人統計の領域は読込・取得失敗・復旧で同じ見出しを�
   const data = {
     linkedPlayers: [{ "management-id": "p1", "player-name": "合成選手" }],
     selectedPlayerId: "p1", setSelectedPlayerId: vi.fn(), tournaments: [tournament],
-    isAdmin: false, isLoading: true, loadError: "最初は表示しない合成エラー",
+    role: null, isLoading: true, loadError: "最初は表示しない合成エラー",
   };
   const view = (revision: number) => (
     <AuthenticatedStatisticsDashboard user={user} parts={parts} ranking={[]} revision={revision}
@@ -110,4 +110,21 @@ it("個人統計の領域は読込・取得失敗・復旧で同じ見出しを�
   expect(within(region).getByRole("heading", { name: "あなたの分析" })).toBe(heading);
   expect(within(region).getByRole("combobox", { name: "ブレーダー" })).toHaveValue("p1");
   expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it.each([
+  ["admin", "担当する公開大会の参加選手", "担当大会全体"],
+  ["super-admin", "全プレイヤー", "全戦績"],
+] as const)("個人向け統計で %s の対象選手と比較範囲を表示する", (role, players, comparisonRange) => {
+  const user = { uid: "fixture-role" } as User;
+  vi.mocked(useAuthenticatedStatisticsData).mockReturnValue({
+    linkedPlayers: [{ "management-id": "p1", "player-name": "合成選手" }],
+    selectedPlayerId: "p1", setSelectedPlayerId: vi.fn(), tournaments: [tournament],
+    role, isLoading: false, loadError: "",
+  });
+  render(<AuthenticatedStatisticsDashboard user={user} parts={parts} ranking={[]}
+    tournaments={[tournament.index]} playerNames={new Map([["p1", "合成選手"]])} />);
+  expect(screen.getByText("管理者閲覧モード：").parentElement).toHaveTextContent(players);
+  expect(screen.getByText(/指定した大会開始時レート帯/)).toHaveTextContent(comparisonRange);
+  expect(screen.getByRole("combobox", { name: "閲覧するプレイヤー" })).toHaveValue("p1");
 });

@@ -91,7 +91,7 @@ describe("useAuthenticatedStatisticsData player scope", () => {
     const { result } = renderHook(() => useAuthenticatedStatisticsData(user, tournamentIndex));
 
     await waitFor(() => expect(result.current.linkedPlayers).toHaveLength(2));
-    expect(result.current.isAdmin).toBe(true);
+    expect(result.current.role).toBe("super-admin");
     expect(result.current.selectedPlayerId).toBe("001");
     expect(mocks.loadPersonalAccount).not.toHaveBeenCalled();
     expect(mocks.loadLinkedPlayers).not.toHaveBeenCalled();
@@ -116,7 +116,7 @@ describe("useAuthenticatedStatisticsData player scope", () => {
     const { result } = renderHook(() => useAuthenticatedStatisticsData(user, tournamentIndex));
 
     await waitFor(() => expect(result.current.linkedPlayers).toHaveLength(2));
-    expect(result.current.isAdmin).toBe(false);
+    expect(result.current.role).toBeNull();
     expect(result.current.selectedPlayerId).toBe("001");
 
     act(() => result.current.setSelectedPlayerId("002"));
@@ -149,6 +149,7 @@ describe("useAuthenticatedStatisticsData player scope", () => {
     await waitFor(() => expect(result.current.linkedPlayers).toHaveLength(2));
     expect(result.current.linkedPlayers.map((item) => item["management-id"])).toEqual(["001", "002"]);
     expect(mocks.loadDecryptedTournamentData.mock.calls[0][0]).toEqual([index[0]]);
+    expect(result.current.role).toBe("admin");
   });
 
   it.each(["success", "error"] as const)(
@@ -221,13 +222,13 @@ describe("useAuthenticatedStatisticsData player scope", () => {
       ({ index, revision }) => useAuthenticatedStatisticsData(user, index, revision),
       { initialProps: { index: oldIndex, revision: 1 } },
     );
-    await waitFor(() => expect(result.current.isAdmin).toBe(true));
+    await waitFor(() => expect(result.current.role).toBe("super-admin"));
     expect(result.current.linkedPlayers).toHaveLength(1);
     rerender({ index: nextIndex, revision: 2 });
     await waitFor(() => expect(mocks.loadDecryptedTournamentData).toHaveBeenCalledTimes(2));
-    expect(result.current).toMatchObject({ isAdmin: false, isLoading: true, loadError: "", linkedPlayers: [], tournaments: [], selectedPlayerId: "" });
+    expect(result.current).toMatchObject({ role: null, isLoading: true, loadError: "", linkedPlayers: [], tournaments: [], selectedPlayerId: "" });
     await act(async () => newLoad.reject(new Error("合成の新版読込エラー")));
-    expect(result.current).toMatchObject({ isAdmin: false, isLoading: false, loadError: "合成の新版読込エラー",
+    expect(result.current).toMatchObject({ role: null, isLoading: false, loadError: "合成の新版読込エラー",
       linkedPlayers: [], tournaments: [], selectedPlayerId: "" });
   });
 
