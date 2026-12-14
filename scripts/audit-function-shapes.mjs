@@ -14,9 +14,14 @@ const controlKinds = new Set([
   ts.SyntaxKind.TryStatement,
   ts.SyntaxKind.ConditionalExpression,
 ]);
-const isSourceFile = (name) => /\.(ts|tsx|mjs)$/.test(name)
-  && !/(^|\/)(test|__tests__|node_modules|dist|\.wrangler)\/|\.test\.|\.d\.ts$/.test(name);
-const isFunctionWithBody = (node) => ts.isFunctionLike(node) && !!node.body;
+function isSourceFile(name) {
+  return /\.(ts|tsx|mjs)$/.test(name)
+    && !/(^|\/)(test|__tests__|node_modules|dist|\.wrangler)\/|\.test\.|\.d\.ts$/.test(name);
+}
+
+function isFunctionWithBody(node) {
+  return ts.isFunctionLike(node) && !!node.body;
+}
 
 function functionShape(node, source) {
   const start = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
