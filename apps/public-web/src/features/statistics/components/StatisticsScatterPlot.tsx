@@ -6,11 +6,20 @@ export function StatisticsScatterPlot({ entries }: { entries: StatisticsCustomEn
   const plotted = entries.filter((entry) => entry["win-rate-delta"] !== null);
   const [selectedKey, setSelectedKey] = useState("");
 
+  // 描画座標の範囲と選択行を、得点のある点だけから一度に求めます。
+  let maxAbsX = 5;
+  let maxAbsY = 5;
+  let selectedEntry: StatisticsCustomEntry | null = null;
+  for (const entry of plotted) {
+    maxAbsX = Math.max(maxAbsX, Math.abs(entry["adoption-delta"]));
+    maxAbsY = Math.max(maxAbsY, Math.abs(entry["win-rate-delta"] ?? 0));
+    if (selectedEntry === null && entry.key === selectedKey) selectedEntry = entry;
+  }
+
+  const hasSelectedEntry = selectedEntry !== null;
   useEffect(() => {
-    if (selectedKey && !plotted.some((entry) => entry.key === selectedKey)) {
-      setSelectedKey("");
-    }
-  }, [plotted, selectedKey]);
+    if (selectedKey && !hasSelectedEntry) setSelectedKey("");
+  }, [hasSelectedEntry, selectedKey]);
 
   if (!plotted.length) {
     return <p className="statistics-empty">勝敗データのあるカスタムがありません。</p>;
@@ -22,15 +31,12 @@ export function StatisticsScatterPlot({ entries }: { entries: StatisticsCustomEn
   const marginY = 62;
   const plotWidth = width - marginX * 2;
   const plotHeight = height - marginY * 2;
-  const maxAbsX = Math.max(5, ...plotted.map((entry) => Math.abs(entry["adoption-delta"])));
-  const maxAbsY = Math.max(5, ...plotted.map((entry) => Math.abs(entry["win-rate-delta"] ?? 0)));
   const xLimit = Math.ceil(maxAbsX / 5) * 5;
   const yLimit = Math.ceil(maxAbsY / 5) * 5;
   const centerX = marginX + plotWidth / 2;
   const centerY = marginY + plotHeight / 2;
   const xOf = (value: number) => centerX + (value / xLimit) * (plotWidth / 2);
   const yOf = (value: number) => centerY - (value / yLimit) * (plotHeight / 2);
-  const selectedEntry = plotted.find((entry) => entry.key === selectedKey) ?? null;
 
   function selectEntry(entryKey: string) {
     setSelectedKey(entryKey);
