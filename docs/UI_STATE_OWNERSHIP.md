@@ -17,7 +17,7 @@ rg -n 'useState\s*(<|\()' apps/{workspace-web,public-web}/src --glob '*.{ts,tsx}
 | [試合の入力](../apps/workspace-web/src/features/matches/MatchEntryView.tsx) | **保持。** 入力中のスコア・不戦指定・じゃんけん順は、確定結果と別。送信の前後で異なり、保存失敗後は未保存の入力を残す。 |
 | [管理の選手・履歴](../apps/workspace-web/src/app/useWorkspaceController.ts) | **保持。** 端末で編集した選手と確定済み選手は同期前に異なり、比較して未反映を表示する。レートの公開基準や端末パーツの未反映情報も、表示のデータが存在するだけでは決まらない。 |
 | [公開データの読込](../apps/public-web/src/app/usePublicPageData.ts) | **保持。** キャッシュがない初回取得、既存表示を維持する手動更新、統計だけの再試行で表示・復旧範囲が異なる。全てを同じフラグにしない。 |
-| [個人戦績](../apps/public-web/src/features/personal-results/usePersonalResultsData.ts) | **保持。** 選手を選べる状態を取得する処理と、選択済み選手に対する大会結果の取得は別段階。片方が終わっても他方が終わったとは限らない。 |
+| [個人戦績](../apps/public-web/src/features/personal-results/usePersonalResultsData.ts) | **段階ごとに整理済み。** 選手を選べる範囲の取得と、選択済み選手の大会結果の取得は別段階として保持し、各段階の成功・失敗・待機を一つの状態で表す。利用者・公開一覧・版が変わった最初の描画で旧範囲と戦績を表示せず、選手を切り替えた時点で以前の戦績を隠す。読み込み中に別の利用者へ変わった場合も旧通信の結果を表示へ使わない。合成テストで確認。 |
 | [詳細対戦の投稿一覧](../apps/public-web/src/features/battle-analysis/BattleAnalysisView.tsx) | **整理済み。** 読込中・成功・失敗を一つの状態にし、失敗時のみ理由を持つ。投稿一覧と勝率比較が同じ状態を見る。再取得前に表示済みの記録、未送信の履歴、取得中の成功投稿は別の情報なので保持する。 |
 | [ログイン後の統計](../apps/public-web/src/features/statistics/useAuthenticatedStatisticsData.ts) | **整理済み。** 読込中・取得済み・失敗を一つの状態にし、取得済みだけに名簿・大会結果・役割がある。利用者・一覧・公開番号のどれかが変わると、Effectで再取得を始める前の描画でも旧結果を使わない。選手選択はユーザー操作なので別で保持し、再取得時は従来どおり初期化する。空のエラーには共通の表示文を使う。 |
 | [3ベイ分析の表](../apps/public-web/src/features/battle-analysis/ThreeBeyOrderResults.tsx) | **保持。** 組み合わせ表を閉じたときも、再度開く位置としてページ番号は残る。開閉とページ番号を同じ情報とはみなさない。 |

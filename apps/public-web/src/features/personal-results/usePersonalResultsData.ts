@@ -3,7 +3,7 @@ import type { User } from "firebase/auth";
 import type { PublicTournamentIndexEntry } from "@shared/types";
 import { loadPersonalScope } from "@public/lib/personalScope";
 import { noVisiblePlayersMessage } from "@public/lib/personalScopeDisplay";
-import type { PersonalScopePlayer } from "@public/lib/personalScopeTypes";
+import type { PersonalScope, PersonalScopePlayer } from "@public/lib/personalScopeTypes";
 import { loadPrivateDataKeys } from "@public/lib/firebase";
 import { loadPersonalTournamentData } from "./personalDataLoader";
 import type { LoadedPersonalData } from "./types";
@@ -18,65 +18,58 @@ interface PersonalResultsDataState {
   loadError: string;
 }
 
+type ScopeRequest = {
+  user: User;
+  tournaments: PublicTournamentIndexEntry[];
+  revision: number | undefined;
+};
+
+type AccountLoad =
+  | { kind: "idle" }
+  | { kind: "error"; request: ScopeRequest; message: string }
+  | { kind: "ready"; request: ScopeRequest; scope: PersonalScope };
+
+type TournamentLoad =
+  | { kind: "idle" }
+  | { kind: "error"; scope: PersonalScope; playerId: string; message: string }
+  | { kind: "ready"; scope: PersonalScope; playerId: string; data: LoadedPersonalData };
+
+const ACCOUNT_IDLE: AccountLoad = { kind: "idle" };
+const TOURNAMENT_IDLE: TournamentLoad = { kind: "idle" };
+const NO_PLAYERS: PersonalScopePlayer[] = [];
+
+function readErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message.trim() ? error.message : fallback;
+}
+
 export function usePersonalResultsData(
   user: User | null,
   tournaments: PublicTournamentIndexEntry[],
   revision?: number,
 ): PersonalResultsDataState {
-  const [linkedPlayers, setLinkedPlayers] = useState<PersonalScopePlayer[]>([]);
-  const [visibleTournaments, setVisibleTournaments] = useState<PublicTournamentIndexEntry[]>([]);
-  const [selectedPlayerId, setSelectedPlayerId] = useState("");
-  const [personalData, setPersonalData] = useState<LoadedPersonalData | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [isLoadingAccount, setIsLoadingAccount] = useState(false);
-  const [isLoadingTournaments, setIsLoadingTournaments] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [accountLoad, setAccountLoad] = useState<AccountLoad>(ACCOUNT_IDLE);
+  const [selection, setSelection] = useState<{ scope: PersonalScope; playerId: string } | null>(null);
+  const [tournamentLoad, setTournamentLoad] = useState<TournamentLoad>(TOURNAMENT_IDLE);
 
   useEffect(() => {
-    if (!user) {
-      setLinkedPlayers([]);
-      setSelectedPlayerId("");
-      setPersonalData(null);
-      setVisibleTournaments([]);
-      setIsAdmin(false);
-      setIsLoadingAccount(false);
-      setLoadError("");
-      return;
-    }
+    setAccountLoad(ACCOUNT_IDLE);
+    setSelection(null);
+    if (!user) return;
 
     let cancelled = false;
-    setLinkedPlayers([]);
-    setSelectedPlayerId("");
-    setPersonalData(null);
-    setIsLoadingAccount(true);
-    setLoadError("");
-
-    void loadPersonalScope(user, tournaments, revision).then(({ role, managedTournaments, visiblePlayers }) => {
-      if (!visiblePlayers.length) {
-        throw new Error(noVisiblePlayersMessage(role));
+    const request = { user, tournaments, revision };
+    void loadPersonalScope(user, tournaments, revision).then((scope) => {
+      if (cancelled) return;
+      if (!scope.visiblePlayers.length) {
+        throw new Error(noVisiblePlayersMessage(scope.role));
       }
-      if (cancelled) {
-        return;
-      }
-      setIsAdmin(!!role);
-      setVisibleTournaments(managedTournaments);
-      setLinkedPlayers(visiblePlayers);
-      setSelectedPlayerId((currentPlayerId) => {
-        return visiblePlayers.some((player) => player["management-id"] === currentPlayerId)
-          ? currentPlayerId
-          : visiblePlayers[0]["management-id"];
-      });
-    }).catch((caughtError: unknown) => {
+      setAccountLoad({ kind: "ready", request, scope });
+    }).catch((error: unknown) => {
       if (!cancelled) {
-        setLoadError(
-          caughtError instanceof Error
-            ? caughtError.message
-            : "ログインアカウントを読み込めませんでした。",
-        );
-      }
-    }).finally(() => {
-      if (!cancelled) {
-        setIsLoadingAccount(false);
+        setAccountLoad({
+          kind: "error", request,
+          message: readErrorMessage(error, "ログインアカウントを読み込めませんでした。"),
+        });
       }
     });
 
@@ -85,50 +78,57 @@ export function usePersonalResultsData(
     };
   }, [user, tournaments, revision]);
 
-  useEffect(() => {
-    if (!user || !selectedPlayerId) {
-      setIsLoadingTournaments(false);
-      return;
+  // 新しい利用者・公開版の初回描画でも、直前の利用者の範囲は表示しない。
+  const account = accountLoad.kind !== "idle"
+    && accountLoad.request.user === user && accountLoad.request.tournaments === tournaments
+    && Object.is(accountLoad.request.revision, revision) ? accountLoad : ACCOUNT_IDLE;
+  const scope = account.kind === "ready" ? account.scope : null;
+  const selectedPlayerId = scope
+    ? (selection?.scope === scope ? selection.playerId : scope.visiblePlayers[0]["management-id"])
+    : "";
+
+  function setSelectedPlayerId(playerId: string) {
+    if (scope?.visiblePlayers.some((player) => player["management-id"] === playerId)) {
+      setSelection({ scope, playerId });
     }
+  }
+
+  useEffect(() => {
+    setTournamentLoad(TOURNAMENT_IDLE);
+    if (!scope || !selectedPlayerId) return;
 
     let cancelled = false;
-    setIsLoadingTournaments(true);
-    setLoadError("");
-    setPersonalData(null);
-
-    void loadPrivateDataKeys()
-      .then(async (keyDocument) => {
-        if (cancelled) {
-          return;
-        }
-        const loadedData = await loadPersonalTournamentData(visibleTournaments, selectedPlayerId, keyDocument);
-        if (!cancelled) {
-          setPersonalData(loadedData);
-        }
-      })
-      .catch((caughtError: unknown) => {
-        if (!cancelled) {
-          setLoadError(caughtError instanceof Error ? caughtError.message : "戦績を読み込めませんでした。");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsLoadingTournaments(false);
-        }
-      });
+    void loadPrivateDataKeys().then(async (keyDocument) => {
+      if (cancelled) return;
+      const data = await loadPersonalTournamentData(scope.managedTournaments, selectedPlayerId, keyDocument);
+      if (!cancelled) {
+        setTournamentLoad({ kind: "ready", scope, playerId: selectedPlayerId, data });
+      }
+    }).catch((error: unknown) => {
+      if (!cancelled) {
+        setTournamentLoad({
+          kind: "error", scope, playerId: selectedPlayerId,
+          message: readErrorMessage(error, "戦績を読み込めませんでした。"),
+        });
+      }
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [selectedPlayerId, visibleTournaments, user]);
+  }, [scope, selectedPlayerId]);
+
+  const results = tournamentLoad.kind !== "idle"
+    && tournamentLoad.scope === scope && tournamentLoad.playerId === selectedPlayerId
+    ? tournamentLoad : TOURNAMENT_IDLE;
 
   return {
-    linkedPlayers,
+    linkedPlayers: scope?.visiblePlayers ?? NO_PLAYERS,
     selectedPlayerId,
     setSelectedPlayerId,
-    personalData,
-    isAdmin,
-    isLoading: isLoadingAccount || isLoadingTournaments,
-    loadError,
+    personalData: results.kind === "ready" ? results.data : null,
+    isAdmin: !!scope?.role,
+    isLoading: (!!user && account.kind === "idle") || (!!selectedPlayerId && results.kind === "idle"),
+    loadError: account.kind === "error" ? account.message : results.kind === "error" ? results.message : "",
   };
 }

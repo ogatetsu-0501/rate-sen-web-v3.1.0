@@ -56,6 +56,60 @@ function deferred<T>() {
 }
 
 describe("usePersonalResultsData player scope", () => {
+  it.each(["revision", "account", "tournaments"] as const)(
+    "戦績取得後に %s が変わると、最初の再描画から旧戦績と旧役割を隠す",
+    async (change) => {
+      const nextAccount = deferred<PlayerRecord[]>();
+      mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
+      mocks.loadAllPlayersForAdmin.mockResolvedValueOnce([player("001", "以前の選手")]).mockReturnValueOnce(nextAccount.promise);
+      const initialized = { viewer: user, index: tournaments, revision: 7 };
+      const seen: { isLoading: boolean; isAdmin: boolean; players: string[]; loaded: string | null }[] = [];
+      const { result, rerender } = renderHook(({ viewer, index, revision }) => {
+        const state = usePersonalResultsData(viewer, index, revision);
+        seen.push({ isLoading: state.isLoading, isAdmin: state.isAdmin, players: state.linkedPlayers.map(entry => entry["management-id"]), loaded: state.personalData?.playerId ?? null });
+        return state;
+      }, { initialProps: initialized });
+      await waitFor(() => expect(result.current.personalData?.playerId).toBe("001"));
+
+      seen.length = 0;
+      rerender({
+        viewer: change === "account" ? { ...user, uid: "next-user" } : user,
+        index: change === "tournaments" ? [...tournaments] : tournaments,
+        revision: change === "revision" ? 8 : 7,
+      });
+      expect(seen[0]).toEqual({ isLoading: true, isAdmin: false, players: [], loaded: null });
+      expect(mocks.loadPersonalTournamentData).toHaveBeenCalledOnce();
+      await act(async () => { nextAccount.resolve([player("002", "新しい選手")]); });
+      await waitFor(() => expect(result.current.personalData?.playerId).toBe("002"));
+      expect(result.current.linkedPlayers.map(entry => entry["management-id"])).toEqual(["002"]);
+    },
+  );
+
+  it("選手を切り替えた最初の再描画から以前の戦績を表示しない", async () => {
+    const seen: { selected: string; loaded: string | null; isLoading: boolean }[] = [];
+    mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
+    mocks.loadAllPlayersForAdmin.mockResolvedValue([player("001", "A"), player("002", "B")]);
+    const { result } = renderHook(() => {
+      const state = usePersonalResultsData(user, tournaments);
+      seen.push({ selected: state.selectedPlayerId, loaded: state.personalData?.playerId ?? null, isLoading: state.isLoading });
+      return state;
+    });
+    await waitFor(() => expect(result.current.personalData?.playerId).toBe("001"));
+
+    seen.length = 0;
+    act(() => result.current.setSelectedPlayerId("002"));
+    expect(seen[0]).toEqual({ selected: "002", loaded: null, isLoading: true });
+    await waitFor(() => expect(result.current.personalData?.playerId).toBe("002"));
+  });
+
+  it("失敗理由が空のときは戦績の取得エラーを表示する", async () => {
+    mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
+    mocks.loadAllPlayersForAdmin.mockResolvedValue([player("001", "A")]);
+    mocks.loadPersonalTournamentData.mockRejectedValueOnce(new Error(""));
+    const { result } = renderHook(() => usePersonalResultsData(user, tournaments));
+    await waitFor(() => expect(result.current.loadError).toBe("戦績を読み込めませんでした。"));
+    expect(result.current.isLoading).toBe(false);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.loadPrivateDataKeys.mockResolvedValue({
