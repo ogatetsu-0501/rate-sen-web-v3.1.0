@@ -4,7 +4,7 @@ import * as rankings from "@public/lib/competitionRanking";
 import App from "../../App";
 import { makePublicDocumentFixtures } from "../../lib/test/fixtures/publicDocuments";
 
-vi.mock("@public/lib/firebase", () => ({
+vi.mock("@public/lib/firebase/auth", () => ({
   observePublicUser: () => () => {},
 }));
 

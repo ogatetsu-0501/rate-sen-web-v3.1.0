@@ -16,7 +16,7 @@ import type { PageKey } from "./features/navigation/types";
 import { RankingView } from "./features/ranking/RankingView";
 import type { StatisticsViewerContext } from "./features/statistics/types";
 import { TournamentHistoryView } from "./features/tournament-history/TournamentHistoryView";
-import { observePublicUser } from "./lib/firebase";
+import { observePublicUser } from "./lib/firebase/auth";
 import { usePublicPageData } from "./app/usePublicPageData";
 import { PublicErrorNotice } from "./components/PublicErrorNotice";
 import { PublicLoadingPanel } from "./components/PublicLoadingPanel";

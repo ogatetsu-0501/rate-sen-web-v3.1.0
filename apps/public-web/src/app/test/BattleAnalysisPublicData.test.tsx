@@ -9,7 +9,7 @@ const { observePublicUser } = vi.hoisted(() => ({
   observePublicUser: vi.fn((_listener: (user: User | null) => void) => () => {}),
 }));
 
-vi.mock("@public/lib/firebase", () => ({ observePublicUser }));
+vi.mock("@public/lib/firebase/auth", () => ({ observePublicUser }));
 vi.mock("../../features/battle-analysis/battleAnalysisStore", () => ({
   loadBattleAnalysisBatches: vi.fn(async () => []),
   submitBattleAnalysisBatch: vi.fn(),

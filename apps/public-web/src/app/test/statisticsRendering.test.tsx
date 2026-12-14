@@ -9,7 +9,7 @@ const fixture = vi.hoisted(() => ({
   chartRender: vi.fn(), viewerRender: vi.fn(), observe: vi.fn(), pageData: vi.fn(), loadPublicData: vi.fn(),
 }));
 
-vi.mock("../../lib/firebase", () => ({ observePublicUser: fixture.observe }));
+vi.mock("../../lib/firebase/auth", () => ({ observePublicUser: fixture.observe }));
 vi.mock("../usePublicPageData", () => ({ usePublicPageData: fixture.pageData }));
 vi.mock("../../features/statistics/components/ChartJsCanvas", () => ({
   ChartJsCanvas: ({ ariaLabel }: { ariaLabel: string }) => {

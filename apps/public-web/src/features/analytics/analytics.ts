@@ -4,7 +4,7 @@ import {
   logEvent,
   type Analytics,
 } from "firebase/analytics";
-import { getFirebaseClients } from "@public/lib/firebase";
+import { getPublicFirebaseCore } from "@public/lib/firebase/coreClients";
 
 export type StatisticsAnalyticsScope = "tournament" | "month" | "cumulative";
 
@@ -17,7 +17,7 @@ async function initializePublicAnalytics(): Promise<Analytics | null> {
   if (typeof window === "undefined" || !(await isSupported())) {
     return null;
   }
-  return initializeAnalytics(getFirebaseClients().app, {
+  return initializeAnalytics(getPublicFirebaseCore().app, {
     config: {
       send_page_view: false,
       allow_google_signals: false,

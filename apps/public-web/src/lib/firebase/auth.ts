@@ -6,16 +6,16 @@ import {
   type UserCredential,
 } from "firebase/auth";
 import { userIdToEmail } from "@shared/identity";
-import { getFirebaseClients } from "./clients";
+import { getPublicFirebaseCore } from "./coreClients";
 
 export function observePublicUser(listener: (user: User | null) => void): () => void {
-  return onAuthStateChanged(getFirebaseClients().auth, listener);
+  return onAuthStateChanged(getPublicFirebaseCore().auth, listener);
 }
 
 export function signInWithLoginId(userId: string, password: string): Promise<UserCredential> {
-  return signInWithEmailAndPassword(getFirebaseClients().auth, userIdToEmail(userId), password);
+  return signInWithEmailAndPassword(getPublicFirebaseCore().auth, userIdToEmail(userId), password);
 }
 
 export async function signOutCurrentUser(): Promise<void> {
-  await signOut(getFirebaseClients().auth);
+  await signOut(getPublicFirebaseCore().auth);
 }
