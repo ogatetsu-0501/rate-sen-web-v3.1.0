@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { calculateRatingFallbackInWorker, recalculateWorkspaceInWorker } from "../workspaceWorkerClient";
+import { calculateRatingFallbackInWorker, generateStatisticsInWorker, recalculateWorkspaceInWorker } from "../workspaceWorkerClient";
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import { calculateWorkspaceRequest } from "@workspace/workers/workspaceCalculations";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
-import type { WorkspaceCalculationRequest, WorkspaceCalculationResponse } from "@workspace/workers/workspaceCalculationTypes";
+import type { WorkspaceCalculationRequest } from "@workspace/workers/workspaceCalculationTypes";
 
 class WorkerFixture {
   static instances: WorkerFixture[] = [];
   static postError: Error | null = null;
-  onmessage: ((event: MessageEvent<WorkspaceCalculationResponse>) => void) | null = null;
+  onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
   onerror = null;
   onmessageerror = null;
   terminate = vi.fn();
@@ -166,4 +166,47 @@ describe("管理画面の端末計算Worker", () => {
     controller.abort();
     expect(worker.terminate).toHaveBeenCalledTimes(1);
   });
+});
+
+it.each([
+  null, 0, "broken", {}, { type: "rating-fallback-calculated" },
+  { type: "rating-fallback-calculated", "current-states": [] },
+])("結果の容器が不正な場合も待ち続けず、Workerを一度だけ止める (%j)", async (data) => {
+  vi.stubGlobal("Worker", WorkerFixture);
+  const controller = new AbortController();
+  const pending = calculateRatingFallbackInWorker([], [], controller.signal);
+  const worker = WorkerFixture.instances[0];
+  const deliver = worker.onmessage;
+  const failed = expect(pending).rejects.toThrow("Workerの計算結果を受信できませんでした");
+  deliver?.(new MessageEvent("message", { data }));
+  await failed;
+  expect(worker.onmessage).toBeNull();
+  controller.abort();
+  deliver?.(new MessageEvent("message", { data: { type: "rating-fallback-calculated", "current-states": {} } }));
+  expect(worker.terminate).toHaveBeenCalledTimes(1);
+});
+
+it("統計計算の応答で結果が未添付なら、成功として返さない", async () => {
+  vi.stubGlobal("Worker", WorkerFixture);
+  const parts = { version: 1, "updated-at": "", categories: [], parts: [] };
+  const pending = generateStatisticsInWorker([], parts, { tournament: 10, month: 10, cumulative: 10 }, "");
+  const worker = WorkerFixture.instances[0];
+  worker.onmessage?.(new MessageEvent("message", { data: { type: "statistics-generated", data: null } }));
+  await expect(pending).rejects.toThrow("Workerの計算結果を受信できませんでした");
+  expect(worker.terminate).toHaveBeenCalledOnce();
+});
+
+it("計算エラーの理由が空なら既定の案内を出し、正常な次の応答には影響しない", async () => {
+  vi.stubGlobal("Worker", WorkerFixture);
+  const first = calculateRatingFallbackInWorker([], []);
+  const worker = WorkerFixture.instances[0];
+  worker.onmessage?.(new MessageEvent("message", { data: { type: "calculation-error", message: " " } }));
+  await expect(first).rejects.toThrow("管理画面の計算を完了できませんでした");
+  expect(worker.terminate).toHaveBeenCalledOnce();
+
+  const second = calculateRatingFallbackInWorker([], []);
+  WorkerFixture.instances[1].onmessage?.(new MessageEvent("message", {
+    data: { type: "rating-fallback-calculated", "current-states": {} },
+  }));
+  await expect(second).resolves.toEqual({});
 });

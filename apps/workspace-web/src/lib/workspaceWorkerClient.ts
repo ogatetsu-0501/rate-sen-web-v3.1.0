@@ -73,8 +73,21 @@ function executeWorkspaceWorker(
 
     worker.onmessage = (event: MessageEvent<WorkspaceCalculationResponse>) => {
       const response = event.data;
+      if (!response || typeof response !== "object" || typeof response.type !== "string") {
+        finish(new Error("Workerの計算結果を受信できませんでした。"));
+        return;
+      }
       if (response.type === "calculation-error") {
-        finish(new Error(response.message));
+        const message = typeof response.message === "string" && response.message.trim()
+          ? response.message
+          : "管理画面の計算を完了できませんでした。";
+        finish(new Error(message));
+        return;
+      }
+      const payload = response.type === "rating-fallback-calculated"
+        ? response["current-states"] : response.data;
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+        finish(new Error("Workerの計算結果を受信できませんでした。"));
         return;
       }
       finish(undefined, response);
