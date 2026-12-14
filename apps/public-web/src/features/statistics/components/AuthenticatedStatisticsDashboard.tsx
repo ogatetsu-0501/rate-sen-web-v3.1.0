@@ -2,19 +2,11 @@ import { PublicFormError } from "@public/components/PublicFormError";
 import { PublicLoadingPanel } from "@public/components/PublicLoadingPanel";
 import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
 import { useMemo, useState } from "react";
-import { scoreComparisonChart, winRateComparisonChart } from "../statisticsComparisonCharts";
+import { useStatisticsComparisonModel } from "../useStatisticsComparisonModel";
 import { ChartJsCanvas } from "./ChartJsCanvas";
 import { PersonalAnalyticsDashboard } from "./PersonalAnalyticsDashboard";
 import { BEY_FEATURE_LABELS, type BeyFeatureType } from "@public/lib/beyFeatures";
-import {
-  FEATURE_TYPE_OPTIONS,
-  buildFeatureOptions,
-  buildRatingRange,
-  buildStatisticsPerspectiveMatches,
-  filterMatchesByFeature,
-  filterReferenceMatches,
-  summarizeComparisonMatches,
-} from "../authenticatedStatistics";
+import { FEATURE_TYPE_OPTIONS } from "../authenticatedStatistics";
 import type { StatisticsComparisonSummary, StatisticsViewerContext } from "../types";
 import { useAuthenticatedStatisticsData } from "../useAuthenticatedStatisticsData";
 
@@ -26,14 +18,6 @@ interface ComparisonCardProps {
 
 const DEFAULT_RANGE_MIN = "1500";
 const DEFAULT_RANGE_MAX = "";
-
-function optionalNumber(value: string): number | null {
-  if (!value.trim()) {
-    return null;
-  }
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : null;
-}
 
 function ComparisonCard({ label, summary, detail }: ComparisonCardProps) {
   return (
@@ -85,81 +69,16 @@ export function AuthenticatedStatisticsDashboard({
   } : null, [decryptedTournaments, selectedPlayerId]);
   const rankingEntry = ranking.find((entry) => entry["player-id"] === selectedPlayerId) ?? null;
   const currentRating = rankingEntry?.rating ?? null;
-  const range = useMemo(
-    () => buildRatingRange(optionalNumber(rangeMin), optionalNumber(rangeMax)),
-    [rangeMax, rangeMin],
-  );
-
-  const allMatches = useMemo(
-    () => buildStatisticsPerspectiveMatches(decryptedTournaments),
-    [decryptedTournaments],
-  );
-  const ownMatches = useMemo(
-    () => allMatches.filter((match) => match.actorId === selectedPlayerId),
-    [allMatches, selectedPlayerId],
-  );
-  const referenceMatches = useMemo(
-    () => filterReferenceMatches(allMatches, selectedPlayerId, range),
-    [allMatches, range, selectedPlayerId],
-  );
-  const allReferenceMatches = useMemo(
-    () => allMatches.filter((match) => match.actorId !== selectedPlayerId),
-    [allMatches, selectedPlayerId],
-  );
-
-  const ownSummary = useMemo(() => summarizeComparisonMatches(ownMatches), [ownMatches]);
-  const referenceSummary = useMemo(
-    () => summarizeComparisonMatches(referenceMatches),
-    [referenceMatches],
-  );
-  const allSummary = useMemo(
-    () => summarizeComparisonMatches(allReferenceMatches),
-    [allReferenceMatches],
-  );
-
-  const featureOptions = useMemo(
-    () => buildFeatureOptions(ownMatches, parts, featureType),
-    [featureType, ownMatches, parts],
-  );
-
-  const selectedFeature = featureOptions.find((feature) => feature.key === requestedFeatureKey)
-    ?? featureOptions.at(0)
-    ?? null;
-  const featureKey = selectedFeature?.key ?? "";
+  const {
+    range, featureOptions, selectedFeature, featureKey, ownSummary, referenceSummary, allSummary,
+    ownFeatureSummary, referenceFeatureSummary, allFeatureSummary, overallChart, scoreChart, featureChart,
+  } = useStatisticsComparisonModel({
+    decryptedTournaments, selectedPlayerId, parts, rangeMin, rangeMax, featureType, requestedFeatureKey,
+  });
   if (requestedFeatureKey !== featureKey) {
     // 比較の3集計は表示する候補と同じキーで計算する。
     setFeatureKey(featureKey);
   }
-  const ownFeatureSummary = useMemo(
-    () => summarizeComparisonMatches(filterMatchesByFeature(ownMatches, parts, featureType, featureKey)),
-    [featureKey, featureType, ownMatches, parts],
-  );
-  const referenceFeatureSummary = useMemo(
-    () => summarizeComparisonMatches(filterMatchesByFeature(referenceMatches, parts, featureType, featureKey)),
-    [featureKey, featureType, parts, referenceMatches],
-  );
-  const allFeatureSummary = useMemo(
-    () => summarizeComparisonMatches(filterMatchesByFeature(allReferenceMatches, parts, featureType, featureKey)),
-    [allReferenceMatches, featureKey, featureType, parts],
-  );
-
-  const overallChart = useMemo(
-    () => winRateComparisonChart(ownSummary, referenceSummary, allSummary, range.label),
-    [allSummary, ownSummary, range.label, referenceSummary],
-  );
-  const scoreChart = useMemo(
-    () => scoreComparisonChart(ownSummary, referenceSummary, allSummary, range.label),
-    [allSummary, ownSummary, range.label, referenceSummary],
-  );
-  const featureChart = useMemo(
-    () => winRateComparisonChart(
-      ownFeatureSummary,
-      referenceFeatureSummary,
-      allFeatureSummary,
-      range.label,
-    ),
-    [allFeatureSummary, ownFeatureSummary, range.label, referenceFeatureSummary],
-  );
 
   let comparisonDescription = "自分の全戦績を、指定した大会開始時レート帯と全体で比較します。";
   if (isScopedAdmin) {
