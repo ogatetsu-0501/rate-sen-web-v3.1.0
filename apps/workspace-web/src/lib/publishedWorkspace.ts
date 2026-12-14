@@ -1,3 +1,4 @@
+import { isConfirmedPublicationRevision } from "@workspace/features/publish/cloudflarePublicationProtocol";
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
 import { isPublicTournamentIndexEntry } from "@shared/publishedTournamentIndexValidation";
 import { hasPublicTournamentAsset, hasTournamentDetailContainers, parseMonthlyTournamentData } from "@shared/publishedTournamentAssetValidation";
@@ -329,7 +330,7 @@ export async function loadConfirmedStaticWorkspace(
   loadKeys: () => Promise<PrivateDataKeyDocument>,
 ): Promise<ConfirmedStaticWorkspaceResult> {
   const before = await loadStaticPublicationStatus(baseUrl, token);
-  if (before.status !== "published" || before["published-revision"] !== before.revision) {
+  if (!isConfirmedPublicationRevision(before, before.revision)) {
     throw new Error("公開状態を照合してください。");
   }
   const headers = await readPublishedHeaders();
@@ -341,9 +342,7 @@ export async function loadConfirmedStaticWorkspace(
   const data = await reconstructPublishedData(headers.index, headers.ratingState, headers.notices, loadKeys);
   const tournaments = await loadStaticEditableTournaments(baseUrl, token, before.revision, data.tournaments);
   const after = await loadStaticPublicationStatus(baseUrl, token);
-  const isSameRevision = after.status === "published" && after.revision === before.revision
-    && after["published-revision"] === before.revision;
-  if (!isSameRevision) throw new Error("公開版が変更されました。再読み込みしてください。");
+  if (!isConfirmedPublicationRevision(after, before.revision)) throw new Error("公開版が変更されました。再読み込みしてください。");
   return {
     state: "ready",
     data: { ...data, tournaments, "rating-state": headers.ratingState, "cloudflare-preview-revision": before.revision },

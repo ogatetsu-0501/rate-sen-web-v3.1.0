@@ -1,3 +1,4 @@
+import { isConfirmedPublicationRevision } from "@workspace/features/publish/cloudflarePublicationProtocol";
 import { canEditPlayer, canEditTournament } from "@shared/access";
 import type { PlayerRecord, WorkspaceAccess } from "@shared/types";
 import type { loadStaticPublicationStatus } from "@workspace/features/publish/staticPublicationClient";
@@ -25,7 +26,7 @@ export async function rebaseWorkspaceDraft({
   const id = draft["target-id"];
   // 配信中に異なる版の静的JSONが混ざった場合は基準を書き換えません。
   const state = await loadPublicationStatus();
-  if (state.status !== "published" || state.revision !== revision || state["published-revision"] !== revision || state["publication-reserved"]) {
+  if (!isConfirmedPublicationRevision(state, revision) || state["publication-reserved"]) {
     throw new Error("別の公開処理が進行中です。時間をおいて再読み込みしてください。");
   }
   const targetKey = kind === "player-drafts" ? undefined : await draftTargetKey({ kind, id, base: nextBase });

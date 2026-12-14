@@ -20,10 +20,10 @@ vi.mock("@workspace/features/publish/staticPublicationClient", () => ({
 const published: CloudflarePreviewDeploymentStatus = {
   status: "published", revision: 7, "published-revision": 7, "updated-at": "", "error-code": "",
 };
-function sources(isStaticWorkspace = true) {
+function sources(isStaticWorkspace = true, state = published) {
   return createWorkspacePublicationReads({
     access: { uid: "manager", role: "super-admin" }, apiBaseUrl: "https://fixture.invalid",
-    isStaticWorkspace, loadPublicationStatus: async () => published,
+    isStaticWorkspace, loadPublicationStatus: async () => state,
   });
 }
 
@@ -50,6 +50,19 @@ describe("管理画面が確定データを読む経路", () => {
     await expect(sources(false).loadConfirmedPlayers()).resolves.toEqual([]);
     expect(loadCommittedPlayers).toHaveBeenCalledOnce();
     expect(loadStaticPlayers).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { ...published, status: "publishing" as const },
+    { ...published, revision: 8 },
+    { ...published, "published-revision": 6 },
+  ])("公開状態・候補・配信済みの一つでも不一致なら確定と扱わない %#", async state => {
+    await expect(sources(true, state).assertConfirmedRevision(7)).rejects.toThrow("公開版が変更");
+  });
+
+  it("同一の確定公開版の読取は他の下書きの予約とは独立", async () => {
+    await expect(sources(true, { ...published, "publication-reserved": true }).assertConfirmedRevision(7))
+      .resolves.toBeUndefined();
   });
 
   it("読込中に公開基準が変わった場合は適用を止める", async () => {

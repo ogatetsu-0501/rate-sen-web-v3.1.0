@@ -1,3 +1,4 @@
+import { isConfirmedPublicationRevision } from "@workspace/features/publish/cloudflarePublicationProtocol";
 import type { PlayerRecord, WorkspaceAccess } from "@shared/types";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 import { loadStaticPlayers, loadStaticRatingHistory, loadStaticPublicationStatus } from "@workspace/features/publish/staticPublicationClient";
@@ -46,7 +47,7 @@ export function createWorkspacePublicationReads({
   async function assertConfirmedRevision(revision: number): Promise<void> {
     if (!isStaticWorkspace) return;
     const state = await loadPublicationStatus();
-    if (state.status !== "published" || state.revision !== revision || state["published-revision"] !== revision) {
+    if (!isConfirmedPublicationRevision(state, revision)) {
       throw new Error("読み込み中に公開版が変更されました。再読み込みしてください。");
     }
   }

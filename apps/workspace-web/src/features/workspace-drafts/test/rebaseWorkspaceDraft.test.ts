@@ -43,6 +43,18 @@ describe("一時保存の基準版を更新する", () => {
     expect(saveMasterDraft).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { ...confirmed, status: "publishing" as const },
+    { ...confirmed, revision: 8 },
+    { ...confirmed, "published-revision": 6 },
+  ])("状態・候補・配信済みが一致しない場合は下書きを保存しない %#", async state => {
+    await expect(rebaseWorkspaceDraft({
+      ...inputs, assertCanManageGlobal: vi.fn(), loadPublicationStatus: async () => state,
+    })).rejects.toThrow("別の公開処理が進行中");
+    expect(draftTargetKey).not.toHaveBeenCalled();
+    expect(saveMasterDraft).not.toHaveBeenCalled();
+  });
+
   it("公開版と編集対象を確認し、元のトークンで保存競合を防ぐ", async () => {
     const document = { ...inputs.draft.document, "record-id": "notice" };
     const updated = { ...document, "base-revision": 7, "draft-token": "new" };

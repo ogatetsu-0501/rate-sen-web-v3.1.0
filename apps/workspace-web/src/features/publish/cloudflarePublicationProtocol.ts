@@ -12,6 +12,15 @@ export function validateConnection(apiBaseUrl: string, idToken: string): string 
   return baseUrl;
 }
 
+/** 読取・復元が同じ確定版を参照しているか照合します。予約の可否は呼出側で判定します。 */
+export function isConfirmedPublicationRevision(
+  state: Pick<CloudflarePreviewDeploymentStatus, "status" | "revision" | "published-revision">,
+  expected: number,
+): boolean {
+  return state.status === "published" && state.revision === expected
+    && state["published-revision"] === expected;
+}
+
 /** 公開状態の形式と確定リビジョンを照合します。 */
 export function parseDeploymentStatus(value: unknown): CloudflarePreviewDeploymentStatus {
   const state = value as Partial<CloudflarePreviewDeploymentStatus> | null;
