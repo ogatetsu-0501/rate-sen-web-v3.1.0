@@ -14,15 +14,28 @@ import type {
   WorkspaceCalculationResponse,
 } from "@workspace/workers/workspaceCalculationTypes";
 
+const CALCULATION_ABORTED = "計算が中断されました。";
+
+function checkCalculationAbort(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new Error(CALCULATION_ABORTED);
+}
+
 /**
  * Workerを利用できない場合だけ、必要な計算コードを動的に読み込みます。
  * 通常の管理画面バンドルへ重い計算関数を含めないための構成です。
  */
 async function calculateWithoutWorker(
   request: WorkspaceCalculationRequest,
+  signal?: AbortSignal,
 ): Promise<WorkspaceCalculationResponse> {
   const { calculateWorkspaceRequest } = await import("@workspace/workers/workspaceCalculations");
-  return calculateWorkspaceRequest(request);
+  // Workerなしの計算は実行中の同期処理を中断できない。開始前と返却前に確認する。
+  checkCalculationAbort(signal);
+  try {
+    return await calculateWorkspaceRequest(request);
+  } finally {
+    checkCalculationAbort(signal);
+  }
 }
 
 /**
@@ -35,10 +48,10 @@ function executeWorkspaceWorker(
   signal?: AbortSignal,
 ): Promise<WorkspaceCalculationResponse> {
   if (signal?.aborted) {
-    return Promise.reject(new Error("計算が中断されました。"));
+    return Promise.reject(new Error(CALCULATION_ABORTED));
   }
   if (typeof Worker === "undefined") {
-    return calculateWithoutWorker(request);
+    return calculateWithoutWorker(request, signal);
   }
 
   return new Promise((resolve, reject) => {
@@ -54,7 +67,7 @@ function executeWorkspaceWorker(
     }
 
     let isFinished = false;
-    const onAbort = () => finish(new Error("計算が中断されました。"));
+    const onAbort = () => finish(new Error(CALCULATION_ABORTED));
 
     function finish(error?: Error, result?: WorkspaceCalculationResponse): void {
       if (isFinished) return;

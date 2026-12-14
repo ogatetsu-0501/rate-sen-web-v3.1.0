@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { calculateRatingFallbackInWorker, generateStatisticsInWorker, recalculateWorkspaceInWorker } from "../workspaceWorkerClient";
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import { calculateWorkspaceRequest } from "@workspace/workers/workspaceCalculations";
+import * as calculations from "@workspace/workers/workspaceCalculations";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 import type { WorkspaceCalculationRequest } from "@workspace/workers/workspaceCalculationTypes";
 
@@ -209,4 +210,43 @@ it("計算エラーの理由が空なら既定の案内を出し、正常な次�
     data: { type: "rating-fallback-calculated", "current-states": {} },
   }));
   await expect(second).resolves.toEqual({});
+});
+
+it("Workerなしで計算モジュールを待つ間に中止した操作は計算を始めない", async () => {
+  vi.stubGlobal("Worker", undefined);
+  const controller = new AbortController();
+  const calculate = vi.spyOn(calculations, "calculateWorkspaceRequest");
+  try {
+    const pending = calculateRatingFallbackInWorker([], [], controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toThrow("計算が中断されました");
+    expect(calculate).not.toHaveBeenCalled();
+  } finally {
+    calculate.mockRestore();
+  }
+});
+
+it("Workerなしで既に開始した処理は、中止後の結果を画面に返さない", async () => {
+  vi.stubGlobal("Worker", undefined);
+  const controller = new AbortController();
+  let start!: () => void;
+  let complete!: () => void;
+  const entered = new Promise<void>((resolve) => { start = resolve; });
+  const candidate = new Promise<{ type: "rating-fallback-calculated"; "current-states": Record<string, never> }>((resolve) => {
+    complete = () => resolve({ type: "rating-fallback-calculated", "current-states": {} });
+  });
+  const calculate = vi.spyOn(calculations, "calculateWorkspaceRequest").mockImplementationOnce(() => {
+    start();
+    return candidate;
+  });
+  try {
+    const pending = calculateRatingFallbackInWorker([], [], controller.signal);
+    await entered;
+    controller.abort();
+    complete();
+    await expect(pending).rejects.toThrow("計算が中断されました");
+    await expect(calculateRatingFallbackInWorker([], [])).resolves.toEqual({});
+  } finally {
+    calculate.mockRestore();
+  }
 });
