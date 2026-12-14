@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { derivePlacements } from "@core/bracket";
-import { PRELIMINARY_ROUND } from "@shared/constants";
+import { FINAL_ROUNDS, PRELIMINARY_ROUND } from "@shared/constants";
 import type { MatchRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { ensureNextFinalMatch } from "@workspace/lib/finalsProgression";
@@ -43,6 +43,34 @@ describe("管理画面の対戦結果・大会確定", () => {
     expect(initial.matches[0]).toBe(match);
     expect(ensureNextFinalMatch).not.toHaveBeenCalled();
     expect(derivePlacements).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [undefined, "", false],
+    [undefined, "confirmed", true],
+    ["league-and-tournament", "", false],
+    ["league-and-tournament", "confirmed", true],
+    ["tournament-only", "", true],
+    ["tournament-only", "confirmed", true],
+  ] as const)("保存時の決勝進行: 方式 %s・予選確定 %s → %s", (format, preliminaryFinalizedAt, shouldAdvanceFinal) => {
+    const existing = { ...initial, tournament: {
+      ...initial.tournament, "tournament-format": format, "preliminary-finalized-at": preliminaryFinalizedAt,
+    } };
+    for (const round of [PRELIMINARY_ROUND, FINAL_ROUNDS[0]] as const) {
+      vi.mocked(ensureNextFinalMatch).mockClear();
+      const editedMatch: MatchRecord = {
+        ...match, "round-name": round, "player-1-score": 4, "player-2-score": 1, status: "completed",
+      };
+      const result = applyWorkspaceMatchResult(existing, editedMatch);
+      expect(result.matches).toEqual([editedMatch]);
+      expect(result.tournament).toBe(existing.tournament);
+      if (round !== PRELIMINARY_ROUND && shouldAdvanceFinal) {
+        expect(ensureNextFinalMatch).toHaveBeenCalledExactlyOnceWith(result);
+      } else {
+        expect(ensureNextFinalMatch).not.toHaveBeenCalled();
+      }
+      expect(derivePlacements).not.toHaveBeenCalled();
+    }
   });
 
   it("確定後の結果更新で順位を再評価し、未確定へ戻さない", () => {

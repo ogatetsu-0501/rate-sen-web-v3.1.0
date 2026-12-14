@@ -35,12 +35,14 @@ export function applyWorkspaceMatchResult(targetBundle: TournamentBundle, match:
   }
 
   const tournamentFormat = updatedBundle.tournament["tournament-format"] ?? "league-and-tournament";
-  const canAdvanceFinalTournament = tournamentFormat === "tournament-only"
-    || !!updatedBundle.tournament["preliminary-finalized-at"];
-  if (canAdvanceFinalTournament && match["round-name"] !== PRELIMINARY_ROUND) {
-    updatedBundle = ensureNextFinalMatch(updatedBundle);
-  }
-  return updatedBundle;
+  const hasNoPreliminaryRound = tournamentFormat === "tournament-only";
+  const hasConfirmedPreliminary = Boolean(updatedBundle.tournament["preliminary-finalized-at"]);
+  const canAdvanceFinalTournament = hasNoPreliminaryRound || hasConfirmedPreliminary;
+  const isFinalMatchResult = match["round-name"] !== PRELIMINARY_ROUND;
+
+  return canAdvanceFinalTournament && isFinalMatchResult
+    ? ensureNextFinalMatch(updatedBundle)
+    : updatedBundle;
 }
 
 export function finalizeWorkspacePreliminary(

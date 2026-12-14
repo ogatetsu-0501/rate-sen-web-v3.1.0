@@ -382,6 +382,26 @@ it("同率ダイアログの中だけでTab移動し、Escで確定せず元の�
   expect(finalize).not.toHaveBeenCalled();
 });
 
+it("同率ダイアログを閉じるとき元のボタンが無効なら結果入力の見出しへ戻る", () => {
+  const bundle = makeTiedGroup();
+  const finalize = vi.fn(async () => {});
+  const view = (isBusy: boolean) => (
+    <MatchEntryFixture players={players} tournaments={[bundle]} selectedTournamentId="tournament-1"
+      isBusy={isBusy} onSelectTournament={vi.fn()} onSaveMatch={vi.fn()} onFinalizePreliminary={finalize}
+      onFinalizeTournament={vi.fn()} />
+  );
+  const { rerender } = render(view(false));
+  const trigger = screen.getByRole("button", { name: /順位を確認・確定/ });
+  fireEvent.click(trigger);
+  const modal = screen.getByRole("dialog");
+  rerender(view(true));
+  expect(trigger).toBeDisabled();
+  fireEvent.keyDown(modal, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "結果入力" })).toHaveFocus();
+  expect(finalize).not.toHaveBeenCalled();
+});
+
 it("同率の並べ替え操作が無効になったら同じ選手のもう一方へフォーカスし、表示順で確定する", async () => {
   const bundle = makeTiedGroup();
   const finalize = vi.fn(async (_tournament: TournamentRecord) => {});

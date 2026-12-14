@@ -139,7 +139,8 @@ function TournamentMatchEntry({
     const entryTitle = entryTitleRef.current;
     jankenTitleRef.current?.focus();
     return () => {
-      if (!jankenFinalizedRef.current && trigger?.isConnected && !trigger.disabled) {
+      const canRestoreTriggerFocus = !jankenFinalizedRef.current && trigger?.isConnected && !trigger.disabled;
+      if (canRestoreTriggerFocus) {
         trigger.focus();
       } else if (entryTitle?.isConnected) {
         entryTitle.focus();
