@@ -1,3 +1,4 @@
+import { MAX_PART_ADDITIONS_PER_PUBLICATION } from "@shared/part-addition-limit.mjs";
 import type { PartsData, PartCategory, PartEntry, PlayerRecord } from "@shared/types";
 import { canEditPlayer } from "@shared/access";
 import { playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
@@ -25,7 +26,7 @@ export function collectPartAdditions(previous: PartsData, draft: PartsData): Pic
     });
   if (!hasSameCategories || !hasSameExistingParts) throw new Error("既存種類・パーツの変更は独立追加では公開できません。");
   const additions = draft.parts.filter(part => !oldParts.has(part["part-id"]));
-  const validAdditions = !!additions.length && additions.length <= 100
+  const validAdditions = !!additions.length && additions.length <= MAX_PART_ADDITIONS_PER_PUBLICATION
     && additions.every(part => oldCategories.has(part["type-id"]) && !!part.enabled && !!part.name.trim());
   if (!validAdditions) throw new Error("公開可能な追加パーツを確認してください。");
   // 採番はサーバーの確定値を使用し、端末の仮IDを送信しません。

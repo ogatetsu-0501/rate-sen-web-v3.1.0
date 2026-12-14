@@ -1,12 +1,13 @@
+import { MAX_PART_ADDITIONS_PER_PUBLICATION } from "../../packages/shared/src/part-addition-limit.mjs";
 import { PublicationRequestError } from "../publication/publication-errors.mjs";
 
 const TYPE_ID = /^[a-zA-Z0-9_-]{1,32}$/;
 const NAME_ID = /^\d{4,10}$/;
-export const MAX_ADDITIONS = 100;
+export { MAX_PART_ADDITIONS_PER_PUBLICATION as MAX_ADDITIONS };
 
 /** 既存種類への追加だけを受け付けます。IDは現在の採番状態からサーバーで確定します。 */
 export function appendParts(previous, additions) {
-  if (!Array.isArray(additions) || !additions.length || additions.length > MAX_ADDITIONS) {
+  if (!Array.isArray(additions) || !additions.length || additions.length > MAX_PART_ADDITIONS_PER_PUBLICATION) {
     throw new PublicationRequestError("追加パーツが不正です。");
   }
   if (!Array.isArray(previous?.categories) || !Array.isArray(previous?.parts)) {
