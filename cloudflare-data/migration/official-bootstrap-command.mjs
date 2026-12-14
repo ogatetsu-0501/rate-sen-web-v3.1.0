@@ -1,3 +1,4 @@
+import { hasOperationDigest, hasOperationUuid } from "../operations/operation-plan-values.mjs";
 import { printCliJson } from "../operations/cli-runtime.mjs";
 import { OPERATION_SUFFIXES as OP_PATHS } from "../operations/operation-paths.mjs";
 import { readFile } from "node:fs/promises";
@@ -8,16 +9,14 @@ import { requestVersionUpdate } from "../static-code-cli.mjs";
 import { OFFICIAL_BOOTSTRAP_CONFIRMATION, officialBootstrapMessage } from "../operations/official-bootstrap-signature.mjs";
 
 const PATH = OP_PATHS.officialBootstrap;
-const DIGEST = /^[a-f0-9]{64}$/;
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 function validReport(report) {
   return report?.status === "prepared" && report.revision === 1
-    && DIGEST.test(report["catalog-digest"] ?? "") && Number.isSafeInteger(report["file-count"]) && report["file-count"] >= 1;
+    && hasOperationDigest(report["catalog-digest"] ?? "") && Number.isSafeInteger(report["file-count"]) && report["file-count"] >= 1;
 }
 
 function validActive(active) {
-  return UUID.test(active?.versionId ?? "") && UUID.test(active?.deploymentId ?? "");
+  return hasOperationUuid(active?.versionId ?? "") && hasOperationUuid(active?.deploymentId ?? "");
 }
 
 /** 実配信の照合結果がローカル生成時のレポートと一致することを確認します。 */

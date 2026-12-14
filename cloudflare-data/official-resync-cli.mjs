@@ -1,3 +1,4 @@
+import { hasOperationDigest } from "./operations/operation-plan-values.mjs";
 import { printCliJson, runCliMain } from "./operations/cli-runtime.mjs";
 import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operation-paths.mjs";
 import { createHmac, randomUUID } from "node:crypto";
@@ -9,7 +10,6 @@ import { preserveStaticCatalog, readCatalogAsset } from "./storage/static-data-c
 import { OFFICIAL_RESYNC_PATH, OFFICIAL_RESYNC_CONFIRMATION, MAX_RESYNC_REQUEST_BYTES, INDEX_PATH,
   validResyncProof, officialResyncMessage, prepareOfficialResync } from "./operations/official-resync-package.mjs";
 
-const DIGEST = /^[a-f0-9]{64}$/;
 const FRESH_MS = 10 * 60 * 1000;
 const BASE_PATH = OP_PATHS.codeUpdateBase;
 
@@ -20,8 +20,8 @@ async function readJson(path) {
 /** 完成済みレポートの全ファイルをディスクから再照合します。余分なファイルは配信しません。 */
 export async function loadResyncDirectory(directory, expectedStatus) {
   const report = await readJson(join(directory, "report.json"));
-  if (report.status !== expectedStatus || !DIGEST.test(report["catalog-digest"] ?? "")) throw new Error("同期元または退避レポートが不正です。");
-  if (expectedStatus === "prepared" && (report.revision !== 1 || !DIGEST.test(report["source-digest"] ?? ""))) throw new Error("正式版の生成レポートが不正です。");
+  if (report.status !== expectedStatus || !hasOperationDigest(report["catalog-digest"] ?? "")) throw new Error("同期元または退避レポートが不正です。");
+  if (expectedStatus === "prepared" && (report.revision !== 1 || !hasOperationDigest(report["source-digest"] ?? ""))) throw new Error("正式版の生成レポートが不正です。");
   const assets = { async fetch(request) {
     return new Response(await readFile(join(directory, "assets", new URL(request.url).pathname.slice(1)), "utf8"));
   } };
@@ -86,7 +86,7 @@ export async function planOfficialResync(token, backup, source, reference, fetch
 
 function assertPlan(plan) {
   if (plan?.version !== 1 || !["planned", "unchanged"].includes(plan.status) || !validResyncProof(plan)
-    || !DIGEST.test(plan["source-catalog-digest"] ?? "") || !Number.isFinite(Date.parse(plan["planned-at"] ?? ""))) throw new Error("同期計画が不正です。");
+    || !hasOperationDigest(plan["source-catalog-digest"] ?? "") || !Number.isFinite(Date.parse(plan["planned-at"] ?? ""))) throw new Error("同期計画が不正です。");
 }
 
 function assertReceipt(plan, receipt) {

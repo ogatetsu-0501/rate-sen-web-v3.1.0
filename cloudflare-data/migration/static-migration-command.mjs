@@ -1,3 +1,4 @@
+import { hasOperationDigest, hasOperationUuid } from "../operations/operation-plan-values.mjs";
 import { printCliJson } from "../operations/cli-runtime.mjs";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -7,8 +8,6 @@ import { requestVersionUpdate } from "../static-code-cli.mjs";
 import { MIGRATION_CONFIRMATION } from "../legacy/static-initial-publication.mjs";
 
 const PATH = "/static-migration";
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const DIGEST = /^[a-f0-9]{64}$/;
 const COUNTS = ["tournament-count", "player-count", "file-count", "battle-count", "battle-event-count", "battle-unindexed-count"];
 
 /** dry-run応答は必要な公開情報だけを取り出し、管理原本や認証情報は計画に保存しません。 */
@@ -23,8 +22,8 @@ function normalizeDryRun(value, revision) {
   const valid = value?.status === "dry-run" && value.revision === revision
     && Number.isSafeInteger(revision) && revision >= 1 && revision < Number.MAX_SAFE_INTEGER
     && value["target-revision"] === revision + 1 && value["legacy-frozen"] === true
-    && UUID.test(active?.versionId ?? "") && UUID.test(active?.deploymentId ?? "")
-    && DIGEST.test(value["source-digest"] ?? "") && validCounts && validArchives
+    && hasOperationUuid(active?.versionId ?? "") && hasOperationUuid(active?.deploymentId ?? "")
+    && hasOperationDigest(value["source-digest"] ?? "") && validCounts && validArchives
     && COUNTS.every(field => Number.isSafeInteger(value[field]) && value[field] >= 0)
     && value["file-count"] >= 1 && value["ready-for-cutover"] === false;
   if (!valid) throw new Error("移行前照合または旧経路の停止条件が不正です。");
@@ -42,7 +41,7 @@ export async function planStaticMigration(token, revision, fetcher = fetch) {
 }
 
 function assertPlan(plan) {
-  if (plan?.version !== 1 || !UUID.test(plan["migration-token"] ?? "")) throw new Error("初回静的移行計画が不正です。");
+  if (plan?.version !== 1 || !hasOperationUuid(plan["migration-token"] ?? "")) throw new Error("初回静的移行計画が不正です。");
   return normalizeDryRun(plan, plan.revision);
 }
 
@@ -59,7 +58,7 @@ export async function applyStaticMigration(token, plan, confirmation, fetcher = 
     }, fetcher);
     const valid = receipt?.status === "published" && receipt.revision === expected["target-revision"]
       && receipt["source-revision"] === expected.revision && receipt["file-count"] === expected["file-count"]
-      && DIGEST.test(receipt["catalog-digest"] ?? "");
+      && hasOperationDigest(receipt["catalog-digest"] ?? "");
     if (!valid) throw new Error("確定結果が不正です。");
     return { status: receipt.status, revision: receipt.revision, "source-revision": receipt["source-revision"],
       "file-count": receipt["file-count"], "catalog-digest": receipt["catalog-digest"] };

@@ -1,3 +1,4 @@
+import { hasOperationDigest } from "../operations/operation-plan-values.mjs";
 import { readFile } from "node:fs/promises";
 import { parsePlayerAuthMigrationArgs, loadVerifiedStaticPlayers, loadMigrationAuthUsers,
   withMigrationFirebase, readMigrationSource } from "./player-auth-migration-command.mjs";
@@ -11,7 +12,7 @@ export function parseApplyArguments(args) {
   if (args.length !== 12 || !args.every(Boolean) || args[11] !== MIGRATION_CONFIRMATION) throw new Error(USAGE);
   const base = parsePlayerAuthMigrationArgs(args.slice(0, 6));
   const [sourceDigest, targetDigest, writerUid, backupPath, backupKeyPath, confirmation] = args.slice(6);
-  if (![sourceDigest, targetDigest].every(value => /^[a-f0-9]{64}$/.test(value))
+  if (![sourceDigest, targetDigest].every(value => hasOperationDigest(value))
     || !/^[a-zA-Z0-9_-]{1,128}$/.test(writerUid)) throw new Error(USAGE);
   return { ...base, sourceDigest, targetDigest, writerUid, backupPath, backupKeyPath, confirmation };
 }

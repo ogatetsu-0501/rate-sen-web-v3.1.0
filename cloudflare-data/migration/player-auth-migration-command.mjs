@@ -1,3 +1,4 @@
+import { hasOperationDigest } from "../operations/operation-plan-values.mjs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
@@ -20,7 +21,7 @@ export function parsePlayerAuthMigrationArgs(args) {
   const [staticDir, revisionText, digest, adminKeysPath, serviceAccountPath, sdkDir] = args;
   const revision = Number(revisionText);
   const valid = args.length === 6 && args.every(Boolean) && /^\d+$/.test(revisionText)
-    && Number.isSafeInteger(revision) && revision >= 1 && /^[a-f0-9]{64}$/.test(digest);
+    && Number.isSafeInteger(revision) && revision >= 1 && hasOperationDigest(digest);
   if (!valid) throw new Error("Usage: node player-auth-migration-cli.mjs <static-dir> <revision> <catalog-digest> <admin-keys-json> <service-account-json> <firebase-admin-installed-dir>");
   return { staticDir, revision, digest, adminKeysPath, serviceAccountPath, sdkDir };
 }
