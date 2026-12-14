@@ -8,12 +8,12 @@ export function useMatchEntrySelection(bundle: TournamentBundle | null) {
   const [advanceAfterMatchId, setAdvanceAfterMatchId] = useState("");
   const [shouldSelectFirstPending, setShouldSelectFirstPending] = useState(false);
 
-  const inputOrderedMatches = useMemo(() => {
-    if (!bundle) {
-      return [];
-    }
-    return sortMatchesForResultEntry(bundle.tournament, bundle.matches);
-  }, [bundle]);
+  const tournament = bundle?.tournament;
+  const matches = bundle?.matches;
+  const inputOrderedMatches = useMemo(
+    () => tournament && matches ? sortMatchesForResultEntry(tournament, matches) : [],
+    [tournament, matches],
+  );
   const currentMatch = inputOrderedMatches.find((match) => {
     return match["match-id"] === currentMatchId;
   }) ?? null;

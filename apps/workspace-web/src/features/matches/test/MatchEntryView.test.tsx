@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { describe, expect, it, vi } from "vitest";
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import * as standingsCore from "@core/standings";
+import * as bracketCore from "@core/bracket";
 import type { MatchRecord, TournamentRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { tournamentPlayer } from "../../tournaments/test/fixtures/tournamentPlayer";
@@ -53,28 +54,34 @@ describe("MatchEntryView", () => {
         onFinalizePreliminary={vi.fn()} onFinalizeTournament={vi.fn()} />
     );
     const calculate = vi.spyOn(standingsCore, "calculateGroupStandings");
+    const placements = vi.spyOn(bracketCore, "derivePlacements");
     try {
       const { rerender } = render(view(initial));
       const rows = () => within(screen.getByRole("article")).getAllByRole("listitem");
       expect(rows()[0]).toHaveTextContent("アルファ");
       expect(calculate).toHaveBeenCalledTimes(1);
       calculate.mockClear();
+      placements.mockClear();
       const left = within(screen.getByLabelText("対戦者1のスコア"));
       const right = within(screen.getByLabelText("対戦者2のスコア"));
       fireEvent.click(left.getByRole("button", { name: "0" }));
       fireEvent.click(right.getByRole("button", { name: "4" }));
       fireEvent.click(left.getByRole("button", { name: "1" }));
       expect(calculate).not.toHaveBeenCalled();
+      expect(placements).not.toHaveBeenCalled();
       expect(rows()[0]).toHaveTextContent("アルファ");
       const renamed = [players[0], tournamentPlayer("player-b", "ベータ改")];
       rerender(view(initial, renamed));
       expect(calculate).not.toHaveBeenCalled();
+      expect(placements).not.toHaveBeenCalled();
       expect(rows()[1]).toHaveTextContent("ベータ改");
       rerender(view(changed, renamed));
       expect(calculate).toHaveBeenCalledTimes(1);
+      expect(placements).toHaveBeenCalledTimes(1);
       expect(rows()[0]).toHaveTextContent("ベータ改");
     } finally {
       calculate.mockRestore();
+      placements.mockRestore();
     }
   });
 

@@ -12,7 +12,6 @@ import type {
   TournamentRecord,
 } from "@shared/types";
 import { buildConfirmedPreliminaryRankings, unresolvedJankenGroups, validatePreliminaryResultsComplete } from "@core/standings";
-import { derivePlacements, tournamentFormatOf, tournamentHasPreliminary } from "@core/bracket";
 import { validateCompletedMatch } from "@core/validation";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
@@ -21,6 +20,7 @@ import { MatchScoreButtons } from "./MatchScoreButtons";
 import { ConfirmedPreliminaryStandings } from "./ConfirmedPreliminaryStandings";
 import { useMatchEntryScoreDraft } from "./useMatchEntryScoreDraft";
 import { useMatchEntrySelection } from "./useMatchEntrySelection";
+import { summarizeMatchEntryProgress } from "./matchEntryProgress";
 
 interface MatchEntryViewProps {
   players: PlayerRecord[];
@@ -215,7 +215,11 @@ function TournamentMatchEntry({
     setJankenDrafts({ ...jankenDrafts, [groupName]: values });
   }
 
-  if (!bundle) {
+  const tournament = bundle?.tournament;
+  const progress = useMemo(() => tournament ? summarizeMatchEntryProgress(tournament, inputOrderedMatches) : null,
+    [tournament, inputOrderedMatches]);
+
+  if (!bundle || !progress) {
     return (
       <section className="workspace-section">
         <header className="section-heading">
@@ -236,24 +240,8 @@ function TournamentMatchEntry({
     );
   }
 
-  const tournamentFormat = tournamentFormatOf(bundle.tournament);
-  const hasPreliminary = tournamentHasPreliminary(bundle.tournament);
-
-  let preliminaryCount = 0;
-  let completedPreliminaryCount = 0;
-  let completedCount = 0;
-  for (const match of inputOrderedMatches) {
-    const isCompleted = match.status === "completed";
-    if (isCompleted) completedCount += 1;
-    if (match["round-name"] === PRELIMINARY_ROUND) {
-      preliminaryCount += 1;
-      if (isCompleted) completedPreliminaryCount += 1;
-    }
-  }
-  const placements = derivePlacements(bundle.tournament, inputOrderedMatches);
-  const expectedPlacementCount = Math.min(4, bundle.tournament["participant-ids"].length);
-  const canFinalizeTournament = placements.length === expectedPlacementCount
-    && !bundle.tournament["finalized-at"];
+  const { tournamentFormat, hasPreliminary, preliminaryCount, completedPreliminaryCount,
+    completedCount, placements, canFinalizeTournament } = progress;
   const currentInputIndex = currentMatch
     ? inputOrderedMatches.findIndex((match) => match["match-id"] === currentMatch["match-id"])
     : -1;
