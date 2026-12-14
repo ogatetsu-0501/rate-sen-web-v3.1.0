@@ -1,9 +1,9 @@
+import { hasCanonicalSha256Hex } from "../../packages/shared/src/sha256-hex-format.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { planPlayerAuthMigration } from "./player-auth-migration.mjs";
 import { migrationDigest } from "./static-migration-digest.mjs";
 import { createPlayerAuthRegistry } from "../auth/player-auth-registry.mjs";
 
-const DIGEST = /^[a-f0-9]{64}$/;
 const UID = /^[a-zA-Z0-9_-]{1,128}$/;
 export const MIGRATION_CONFIRMATION = "REPLACE_VERIFIED_PLAYER_AUTH_RECORDS";
 export const MIGRATION_PHASE = "migration-pending";
@@ -43,8 +43,8 @@ export function assertSameMigrationAuth(actual, expected) {
 /** 更新前に検証した原本をバックアップし、同じ原本の場合だけ一括置換します。 */
 export async function applyPlayerAuthMigration(options, operations) {
   const valid = options?.confirmation === MIGRATION_CONFIRMATION && UID.test(options.writerUid ?? "")
-    && DIGEST.test(options.sourceDigest ?? "") && DIGEST.test(options.targetDigest ?? "")
-    && DIGEST.test(options.catalogDigest ?? "");
+    && hasCanonicalSha256Hex(options.sourceDigest ?? "") && hasCanonicalSha256Hex(options.targetDigest ?? "")
+    && hasCanonicalSha256Hex(options.catalogDigest ?? "");
   if (!valid) throw new Error("移行実行の確認情報が不正です。");
   const source = await operations.read();
   if (source.mode || source.registry) throw new Error("認証専用モードが既に存在します。再実行せず照合してください。");

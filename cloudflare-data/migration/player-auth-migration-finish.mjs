@@ -1,8 +1,8 @@
+import { hasCanonicalSha256Hex } from "../../packages/shared/src/sha256-hex-format.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { planPlayerAuthMigration } from "./player-auth-migration.mjs";
 import { assertMigratedRecords, assertSameMigrationAuth, orderMigrationRows, MIGRATION_PHASE } from "./player-auth-migration-apply.mjs";
 
-const DIGEST = /^[a-f0-9]{64}$/;
 const UID = /^[a-zA-Z0-9_-]{1,128}$/;
 const CONFIRMATIONS = { verify: "VERIFY_PENDING_PLAYER_AUTH", activate: "ACTIVATE_VERIFIED_PLAYER_AUTH",
   rollback: "RESTORE_VERIFIED_LEGACY_PLAYERS" };
@@ -21,7 +21,7 @@ async function validateBackup(backup, options) {
   const valid = backup?.version === 1 && backup.project === "beyrate-prod"
     && mode?.phase === MIGRATION_PHASE && typeof mode["writer-uid"] === "string" && UID.test(mode["writer-uid"])
     && Number.isSafeInteger(mode.revision) && mode.revision === options.revision
-    && typeof mode["catalog-digest"] === "string" && DIGEST.test(mode["catalog-digest"])
+    && typeof mode["catalog-digest"] === "string" && hasCanonicalSha256Hex(mode["catalog-digest"])
     && mode["catalog-digest"] === options.catalogDigest
     && source?.revision === options.revision
     && isDeepStrictEqual(source.staticPlayers, options.staticPlayers);

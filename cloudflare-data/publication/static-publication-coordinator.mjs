@@ -1,3 +1,4 @@
+import { hasCanonicalSha256Hex } from "../../packages/shared/src/sha256-hex-format.mjs";
 // Static Assetsの公開状態だけを保持します。大会・対戦原本・鍵は保存しません。
 const STATE_KEY = "publication-state";
 const COORDINATOR_NAME = "static-assets-publication";
@@ -5,7 +6,6 @@ const LEASE_MS = 15 * 60 * 1000;
 // Firestoreのトランザクション上限270秒より長い確定保護期間を設定します。
 const AUTH_COMMIT_LEASE_MS = 6 * 60 * 1000;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const DIGEST = /^[a-f0-9]{64}$/;
 
 export class CoordinatorError extends Error {
   constructor(message, status = 409) {
@@ -42,7 +42,7 @@ function assertReservation(state, input, now) {
 /** 配信済み版の初期登録は信頼済みWorkerからだけ実行し、既存状態の上書きを禁止します。 */
 function initialize(state, input) {
   const digest = input["catalog-digest"] ?? null;
-  const validDigest = digest === null || (typeof digest === "string" && DIGEST.test(digest));
+  const validDigest = digest === null || (typeof digest === "string" && hasCanonicalSha256Hex(digest));
   if (!Number.isSafeInteger(input.revision) || input.revision < 0 || !validVersion(input.active) || !validDigest) {
     throw new CoordinatorError("初期公開状態が不正です。", 400);
   }
@@ -66,7 +66,7 @@ function reserve(state, input, now, kind) {
   if (["code", "auth", "official-sync"].includes(kind) && (!state["catalog-digest"] || input["catalog-digest"] !== state["catalog-digest"])) {
     throw new CoordinatorError("更新の基準データが一致しません。");
   }
-  if (kind === "official-sync" && (!DIGEST.test(input["source-digest"] ?? "") || !DIGEST.test(input["next-catalog-digest"] ?? ""))) {
+  if (kind === "official-sync" && (!hasCanonicalSha256Hex(input["source-digest"] ?? "") || !hasCanonicalSha256Hex(input["next-catalog-digest"] ?? ""))) {
     throw new CoordinatorError("同期の照合値が不正です。", 400);
   }
   const current = state.reservation;
@@ -111,7 +111,7 @@ function advance(state, action, input, now) {
   }
   if (action === "bind-proposal" && phase === "reserved") {
     const digest = input["proposal-digest"];
-    if (typeof digest !== "string" || !DIGEST.test(digest)) throw new CoordinatorError("大会申請のハッシュが不正です。", 400);
+    if (typeof digest !== "string" || !hasCanonicalSha256Hex(digest)) throw new CoordinatorError("大会申請のハッシュが不正です。", 400);
     if (reservation["proposal-digest"]) {
       if (reservation["proposal-digest"] !== digest) throw new CoordinatorError("予約済み大会申請が変更されています。");
       return state;
@@ -127,7 +127,7 @@ function advance(state, action, input, now) {
       && prepared.versionId !== state.active.versionId
       && prepared.previousVersionId === state.active.versionId
       && prepared.previousDeploymentId === state.active.deploymentId
-      && typeof input["catalog-digest"] === "string" && DIGEST.test(input["catalog-digest"]);
+      && typeof input["catalog-digest"] === "string" && hasCanonicalSha256Hex(input["catalog-digest"]);
     const keepsCatalog = reservation.kind !== "code" || input["catalog-digest"] === state["catalog-digest"];
     const matchesSync = reservation.kind !== "official-sync" || input["catalog-digest"] === reservation["next-catalog-digest"];
     if (!valid || !keepsCatalog || !matchesSync) throw new CoordinatorError("準備済み配信版の基準が一致しません。");
@@ -168,7 +168,7 @@ export function transitionPublication(state, action, input, now = Date.now()) {
   // 正式Firebaseから直接配備した初回版は未登録の場合だけ確定します。
   if (action === "initialize-official") {
     if (state) throw new CoordinatorError("初回公開状態は既に登録済みです。");
-    if (input.revision !== 1 || !DIGEST.test(input["catalog-digest"] ?? "")) throw new CoordinatorError("初回公開状態が不正です。", 400);
+    if (input.revision !== 1 || !hasCanonicalSha256Hex(input["catalog-digest"] ?? "")) throw new CoordinatorError("初回公開状態が不正です。", 400);
     return initialize(state, input);
   }
   if (action === "status") return state ?? null;

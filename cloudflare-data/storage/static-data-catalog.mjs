@@ -1,3 +1,4 @@
+import { hasCanonicalSha256Hex } from "../../packages/shared/src/sha256-hex-format.mjs";
 import { encodeAsset, isManifestEntry } from "../../packages/shared/src/asset-manifest.mjs";
 import { isAdminAssetPath, validateAdminEnvelope } from "../admin/static-admin-crypto.mjs";
 
@@ -5,7 +6,6 @@ export const CATALOG_PATH = "/data/catalog.json";
 const HEALTH_PATH = "/data/health.json";
 const HEALTH_CONTENT = '{"status":"preview","schema-version":1,"note":"synthetic-assets-only"}\n';
 const PUBLIC_PATH = /^\/data\/(?:players|parts|notices|rating-state|statistics|health|tournaments\/index|tournaments\/\d{4}-\d{2}\/[a-zA-Z0-9_-]{1,128}|battle-analysis\/index|battle-analysis\/\d{4}-\d{2}\/[a-zA-Z0-9_-]{1,128})\.json$/;
-const DIGEST = /^[a-f0-9]{64}$/;
 const MAX_FILES = 20000;
 
 function isDataPath(path) {
@@ -40,7 +40,7 @@ async function readAsset(assets, path) {
 
 async function readVerifiedCatalogText(assets, state) {
   const expected = state?.["catalog-digest"];
-  if (typeof expected !== "string" || !DIGEST.test(expected)) throw new Error("静的データの移行が完了していません。");
+  if (typeof expected !== "string" || !hasCanonicalSha256Hex(expected)) throw new Error("静的データの移行が完了していません。");
   const text = await readAsset(assets, CATALOG_PATH);
   if (await digest(text) !== expected) throw new Error("確定済み静的データ一覧が一致しません。");
   return { catalog: validateCatalog(JSON.parse(text), state.revision), text };
