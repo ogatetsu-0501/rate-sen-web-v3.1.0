@@ -1,5 +1,5 @@
 import { formErrorMessage } from "@shared/formErrorMessage";
-import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { currentTimestamp } from "@shared/date";
 import type {
   PreliminaryGroupName,
@@ -15,6 +15,7 @@ import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { BlankLeagueTemplatePanel } from "./BlankLeagueTemplatePanel";
 import { TournamentList } from "./TournamentList";
 import { TournamentCreateForm } from "./TournamentCreateForm";
+import { TournamentManagersPanel } from "./TournamentManagersPanel";
 import { TournamentEditForm } from "./TournamentEditForm";
 import { createPreliminaryMatches } from "./tournamentEditingModel";
 import { buildTournamentCreationRecord } from "./tournamentCreationModel";
@@ -99,13 +100,12 @@ export function TournamentsView({
   } = createDraft;
   const controlledEditId = mode === "edit" ? selectedTournamentId : undefined;
   const managers = useTournamentManagers(isSuperAdmin, onUpdateManagers, setError, `${mode}:${controlledEditId ?? ""}`);
-  const editDraft = useTournamentEditDraft({
+  const { editBundle, setEditTournamentId, ...editDraft } = useTournamentEditDraft({
     tournaments, mode, selectedTournamentId, canEditTournament, onOpen, setError,
     resetManagers: managers.resetManagers,
   });
   const {
     editTournamentId,
-    setEditTournamentId,
     editName,
     editHeldOn,
     editParticipantIds,
@@ -130,11 +130,15 @@ export function TournamentsView({
     editCollectBeyData,
     editGrantsNextPlacementRatingProtection,
     editPlacements,
-    editBundle,
     editParticipantSelectionLimit,
     selectEditTournament,
   } = editDraft;
 
+  // 編集フォームの大会選択には、対戦データを渡さず表示用の値だけを渡します。
+  const tournamentOptions = useMemo(() => mode === "create" ? [] : tournaments.map(({ tournament }) => ({
+    id: tournament["tournament-id"],
+    label: `${tournament["held-on"]}｜${tournament["tournament-name"]}`,
+  })), [mode, tournaments]);
   const editSubmissionGeneration = useRef(0);
   useLayoutEffect(() => () => {
     // 編集中の大会が変わった場合、古い応答を新しいフォームのエラーにしない。
@@ -337,9 +341,22 @@ export function TournamentsView({
 
       {mode !== "create" && !!editBundle && (
         <TournamentEditForm
-          draft={editDraft} managers={managers}
-          canManageTournament={isSuperAdmin && !!onUpdateManagers}
-          players={players} tournaments={tournaments} mode={mode} error={error} isBusy={isBusy}
+          draft={editDraft}
+          managerControls={isSuperAdmin && onUpdateManagers ? (
+            <TournamentManagersPanel
+              createdByUid={editBundle.tournament["created-by-uid"]}
+              adminUsers={managers.adminUsers}
+              adminUsersError={managers.adminUsersError}
+              editOwnerUid={managers.editOwnerUid}
+              editManagerUids={managers.editManagerUids}
+              isBusy={isBusy}
+              onOwnerChange={managers.changeOwner}
+              onManagerChange={managers.changeManager}
+              onSave={() => managers.saveManagers(editBundle.tournament["tournament-id"])}
+            />
+          ) : undefined}
+          players={players} tournamentOptions={tournamentOptions} tournament={editBundle.tournament}
+          submitLabel={mode === "all" ? "大会情報を保存" : "大会設定の変更を反映"} error={error} isBusy={isBusy}
           changeEditTournamentFormat={changeEditTournamentFormat} changeEditLeagueCount={changeEditLeagueCount}
           toggleEditParticipant={toggleEditParticipant} drawEditGroupAssignments={drawEditGroupAssignments}
           assignEditPlayerToGroupSlot={assignEditPlayerToGroupSlot} onSubmit={handleUpdate}

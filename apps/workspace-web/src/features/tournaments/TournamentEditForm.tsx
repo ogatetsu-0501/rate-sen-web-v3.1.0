@@ -1,26 +1,22 @@
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
-import { useMemo, type FormEvent } from "react";
+import { useMemo, type FormEvent, type ReactNode } from "react";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
-import type { PlayerRecord, PreliminaryGroupName, PreliminaryLeagueCount, TournamentFormat } from "@shared/types";
-import type { TournamentBundle } from "@workspace/types/workspaceType";
+import type { PlayerRecord, PreliminaryGroupName, PreliminaryLeagueCount, TournamentFormat, TournamentRecord } from "@shared/types";
 import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
 import { TournamentFinalsControls } from "./TournamentFinalsControls";
 import { TournamentIdentityFields } from "./TournamentIdentityFields";
-import { TournamentManagersPanel } from "./TournamentManagersPanel";
 import { TournamentPreliminaryControls } from "./TournamentPreliminaryControls";
 import { TournamentTransferGuide } from "./TournamentTransferGuide";
 import { formatCapacityPreview, preliminaryFormOptions } from "./tournamentFormModel";
-import type { TournamentEditorMode } from "./types";
 import type { useTournamentEditDraft } from "./useTournamentEditDraft";
-import type { useTournamentManagers } from "./useTournamentManagers";
 
 interface TournamentEditFormProps {
-  draft: ReturnType<typeof useTournamentEditDraft>;
-  managers: ReturnType<typeof useTournamentManagers>;
-  canManageTournament: boolean;
+  draft: Omit<ReturnType<typeof useTournamentEditDraft>, "editBundle" | "setEditTournamentId">;
+  managerControls?: ReactNode;
   players: PlayerRecord[];
-  tournaments: TournamentBundle[];
-  mode: TournamentEditorMode;
+  tournament: TournamentRecord;
+  tournamentOptions: Array<{ id: string; label: string }>;
+  submitLabel: string;
   error: string;
   isBusy: boolean;
   changeEditTournamentFormat: (format: TournamentFormat) => void;
@@ -32,7 +28,7 @@ interface TournamentEditFormProps {
 }
 
 export function TournamentEditForm({
-  draft, managers, canManageTournament, players, tournaments, mode, error, isBusy,
+  draft, managerControls, players, tournament, tournamentOptions, submitLabel, error, isBusy,
   changeEditTournamentFormat, changeEditLeagueCount,
   toggleEditParticipant, drawEditGroupAssignments, assignEditPlayerToGroupSlot, onSubmit,
 }: TournamentEditFormProps) {
@@ -63,7 +59,6 @@ export function TournamentEditForm({
     setEditGrantsNextPlacementRatingProtection,
     editPlacements,
     setEditPlacements,
-    editBundle,
     editParticipantSelectionLimit,
     selectEditTournament,
   } = draft;
@@ -91,7 +86,6 @@ export function TournamentEditForm({
     () => preliminaryFormOptions(editParticipantCount, editLeagueCount, editTournamentFormat),
     [editParticipantCount, editLeagueCount, editTournamentFormat],
   );
-  if (!editBundle) return null;
   return (
     <form className="editor-card tournament-edit-card" onSubmit={onSubmit}>
       <div className="section-heading">
@@ -100,26 +94,12 @@ export function TournamentEditForm({
           <h3>大会情報を修正</h3>
         </div>
         <select aria-label="修正する大会" value={editTournamentId} onChange={(event) => selectEditTournament(event.target.value)}>
-          {tournaments.map((bundle) => (
-            <option key={bundle.tournament["tournament-id"]} value={bundle.tournament["tournament-id"]}>
-              {bundle.tournament["held-on"]}｜{bundle.tournament["tournament-name"]}
-            </option>
+          {tournamentOptions.map(({ id, label }) => (
+            <option key={id} value={id}>{label}</option>
           ))}
         </select>
       </div>
-      {canManageTournament && (
-        <TournamentManagersPanel
-          createdByUid={editBundle.tournament["created-by-uid"]}
-          adminUsers={managers.adminUsers}
-          adminUsersError={managers.adminUsersError}
-          editOwnerUid={managers.editOwnerUid}
-          editManagerUids={managers.editManagerUids}
-          isBusy={isBusy}
-          onOwnerChange={managers.changeOwner}
-          onManagerChange={managers.changeManager}
-          onSave={() => managers.saveManagers(editBundle.tournament["tournament-id"])}
-        />
-      )}
+      {managerControls}
       <div className="form-grid">
         <TournamentIdentityFields
           name={editName}
@@ -232,7 +212,7 @@ export function TournamentEditForm({
           onAssign={assignEditPlayerToGroupSlot}
         />
       )}
-      <TournamentTransferGuide tournament={editBundle.tournament} players={players} />
+      <TournamentTransferGuide tournament={tournament} players={players} />
       {!hasPreliminary && (
         <fieldset className="participant-fieldset">
           <legend>トーナメントシード</legend>
@@ -276,7 +256,7 @@ export function TournamentEditForm({
         大会形式・参加者・組み分け・試合数など対戦構造に関わる設定を変更すると、大会を未確定へ戻して対戦を再生成します。
       </p>
       {<WorkspaceFormError message={error} />}
-      <button className="primary-action" type="submit" disabled={isBusy}>{mode === "all" ? "大会情報を保存" : "大会設定の変更を反映"}</button>
+      <button className="primary-action" type="submit" disabled={isBusy}>{submitLabel}</button>
     </form>
   );
 }

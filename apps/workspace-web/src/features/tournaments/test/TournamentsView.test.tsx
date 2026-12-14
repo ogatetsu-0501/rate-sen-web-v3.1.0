@@ -394,3 +394,43 @@ it("作成に失敗しても、別大会の修正欄に出さず新規フォー�
   expect(screen.getByLabelText("大会名")).toHaveValue("編集中の新規大会");
   expect(screen.getByRole("button", { name: "シードを確定して大会を作成" })).toBeEnabled();
 });
+
+it("大会の選択肢を表示順のまま保ち、閲覧専用大会への切替と保存は既存どおり制限する", async () => {
+  const onCreate = vi.fn(async (_bundle: TournamentBundle) => {});
+  const onUpdate = vi.fn(async () => {});
+  const onOpen = vi.fn();
+  const canEditTournament = (value: TournamentBundle["tournament"]) => value["tournament-id"] !== "fixture-read-only";
+  const props = {
+    players: players(2), ratingStates: {}, isBusy: false,
+    onCreate, onUpdate, onOpen, onDelete: vi.fn(async () => {}), canEditTournament,
+  };
+  const { rerender } = render(<TournamentsView {...props} mode="create" tournaments={[]} />);
+  fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "編集可能大会" } });
+  fireEvent.change(screen.getByLabelText("開催日"), { target: { value: "2026-04-05" } });
+  fireEvent.change(screen.getByLabelText("大会形式"), { target: { value: "tournament-only" } });
+  selectParticipants(2);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "シードを確定して大会を作成" })));
+  const [created] = onCreate.mock.calls[0];
+  const readOnly = {
+    ...created,
+    tournament: { ...created.tournament,
+      "tournament-id": "fixture-read-only", "tournament-name": "閲覧専用大会", "held-on": "2026-04-06" },
+  };
+  rerender(<TournamentsView {...props} mode="edit" selectedTournamentId={created.tournament["tournament-id"]}
+    tournaments={[readOnly, created]} />);
+  const select = screen.getByRole("combobox", { name: "修正する大会" });
+  expect(within(select).getAllByRole("option").map(option => option.textContent))
+    .toEqual(["2026-04-06｜閲覧専用大会", "2026-04-05｜編集可能大会"]);
+  fireEvent.change(select, { target: { value: "fixture-read-only" } });
+  expect(screen.getByRole("alert")).toHaveTextContent("この大会は閲覧専用です。");
+  expect(select).toHaveValue(created.tournament["tournament-id"]);
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(onUpdate).not.toHaveBeenCalled();
+  expect(screen.queryByRole("heading", { name: "大会の管理者設定" })).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "編集可能大会の修正" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "大会設定の変更を反映" })));
+  expect(onUpdate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    "tournament-id": created.tournament["tournament-id"], "tournament-name": "編集可能大会の修正",
+  }));
+});
