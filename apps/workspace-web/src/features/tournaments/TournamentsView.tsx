@@ -2,14 +2,10 @@ import { formErrorMessage } from "@shared/formErrorMessage";
 import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { currentTimestamp } from "@shared/date";
 import type {
-  PreliminaryGroupName,
-  PreliminaryLeagueCount,
   PlayerRecord,
   RatingState,
-  TournamentFormat,
   TournamentRecord,
 } from "@shared/types";
-import { automaticTournamentPlan } from "@core/tournament-plan";
 import { validateTournament } from "@core/validation";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { BlankLeagueTemplatePanel } from "./BlankLeagueTemplatePanel";
@@ -21,25 +17,12 @@ import { TournamentEditForm } from "./TournamentEditForm";
 import { createPreliminaryMatches } from "./tournamentEditingModel";
 import { buildTournamentCreationRecord } from "./tournamentCreationModel";
 import { buildTournamentUpdateSubmission, prepareTournamentUpdate } from "./tournamentUpdateModel";
-import {
-  createEmptyGroupAssignments,
-} from "./blankTournamentTemplate";
 import type { TournamentEditorMode, TournamentManagersUpdateInput, TournamentUpdateInput } from "./types";
 import { useTournamentManagers } from "./useTournamentManagers";
 import { useTournamentEditDraft } from "./useTournamentEditDraft";
 import { useTournamentCreateDraft } from "./useTournamentCreateDraft";
-import {
-  defaultMatchCountsByLeagueSize,
-  nextLeagueCount,
-  normalizedFinalsMode,
-  tournamentStructureLabel,
-} from "./tournamentFormModel";
-import {
-  defaultTournamentLeagueDraft,
-  drawTournamentGroups,
-  nextTournamentParticipants,
-  setTournamentGroupSlot,
-} from "./tournamentGroupDraft";
+import { tournamentStructureLabel } from "./tournamentFormModel";
+import { createTournamentEditGroupControls } from "./tournamentEditGroupControls";
 
 interface TournamentsViewProps {
   players: PlayerRecord[];
@@ -106,6 +89,13 @@ export function TournamentsView({
     tournaments, mode, selectedTournamentId, canEditTournament, onOpen, setError,
     resetManagers: managers.resetManagers,
   });
+  const groupControls = createTournamentEditGroupControls({
+    editState: {
+      ...editDraft, editBundle, setEditParticipantIds, setEditGroupAssignments,
+      setEditTournamentFormat, setEditTournamentSeedPlayerIds, setEditLeagueCount,
+    },
+    ratingStates, tournaments, setError,
+  });
   const {
     editTournamentId,
     editName,
@@ -116,18 +106,13 @@ export function TournamentsView({
     editTournamentSeedPlayerIds,
     editLeagueCount,
     editMatchCount,
-    setEditMatchCount,
     editMatchCountsByLeagueSize,
-    setEditMatchCountsByLeagueSize,
     editFinalsMode,
-    setEditFinalsMode,
     editFinalsCounts,
-    setEditFinalsCounts,
     editFinalsThirdPlaceMatch,
     editCollectBeyData,
     editGrantsNextPlacementRatingProtection,
     editPlacements,
-    editParticipantSelectionLimit,
     selectEditTournament,
   } = editDraft;
 
@@ -147,103 +132,6 @@ export function TournamentsView({
     // 編集中の大会が変わった場合、古い応答を新しいフォームのエラーにしない。
     editSubmissionGeneration.current += 1;
   }, [mode, controlledEditId, editTournamentId]);
-
-  function updateEditFormat(
-    nextParticipantIds: string[],
-    requestedLeagueCount = editLeagueCount,
-    requestedFormat = editTournamentFormat,
-  ) {
-    if (requestedFormat === "tournament-only") {
-      setEditLeagueCount(1);
-      setEditMatchCount(0);
-      setEditMatchCountsByLeagueSize({});
-      setEditFinalsMode("standard");
-      setEditFinalsCounts({});
-      setEditGroupAssignments({});
-      return;
-    }
-
-    const selectedLeagueCount = requestedFormat === "league-only"
-      ? 1
-      : nextLeagueCount(nextParticipantIds.length, requestedLeagueCount);
-    setEditLeagueCount(selectedLeagueCount);
-    const nextMatchCounts = defaultMatchCountsByLeagueSize(
-      nextParticipantIds.length,
-      selectedLeagueCount,
-    );
-    setEditMatchCountsByLeagueSize(nextMatchCounts);
-    setEditMatchCount(Object.values(nextMatchCounts).at(0) ?? 0);
-    setEditFinalsMode((current) => normalizedFinalsMode(selectedLeagueCount, current));
-    setEditFinalsCounts({});
-    setEditGroupAssignments(createEmptyGroupAssignments(
-      nextParticipantIds.length,
-      selectedLeagueCount,
-    ));
-  }
-
-  function changeEditTournamentFormat(nextFormat: TournamentFormat) {
-    setEditTournamentFormat(nextFormat);
-    setEditTournamentSeedPlayerIds([]);
-    updateEditFormat(editParticipantIds, editLeagueCount, nextFormat);
-    setError("");
-  }
-
-  function toggleEditParticipant(playerId: string) {
-    const nextParticipantIds = nextTournamentParticipants(editParticipantIds, playerId, editParticipantSelectionLimit);
-    if (!nextParticipantIds) {
-      setError(`参加者は${editParticipantSelectionLimit}名までです。`);
-      return;
-    }
-    setEditParticipantIds(nextParticipantIds);
-    setEditTournamentSeedPlayerIds([]);
-
-    if (editTournamentFormat === "tournament-only") {
-      updateEditFormat(nextParticipantIds, 1, "tournament-only");
-      return;
-    }
-
-    const plan = automaticTournamentPlan(nextParticipantIds.length);
-    setEditTournamentFormat(plan["tournament-format"]);
-    updateEditFormat(
-      nextParticipantIds,
-      plan["league-count"],
-      plan["tournament-format"],
-    );
-  }
-
-  function changeEditLeagueCount(nextLeagueCount: PreliminaryLeagueCount) {
-    setEditLeagueCount(nextLeagueCount);
-    const nextLeague = defaultTournamentLeagueDraft(editParticipantIds.length, nextLeagueCount);
-    setEditMatchCountsByLeagueSize(nextLeague.matchCounts);
-    setEditMatchCount(nextLeague.matchCount);
-    setEditFinalsMode((current) => normalizedFinalsMode(nextLeagueCount, current));
-    setEditFinalsCounts({});
-    setEditGroupAssignments(nextLeague.assignments);
-  }
-
-  function assignEditPlayerToGroupSlot(
-    groupName: PreliminaryGroupName,
-    slotIndex: number,
-    playerId: string,
-  ) {
-    setEditGroupAssignments((current) => setTournamentGroupSlot(current, groupName, slotIndex, playerId));
-  }
-
-  /** 修正画面でも同じ境界抽選を使い、必要なら手動で各枠を微調整できます。 */
-  function drawEditGroupAssignments() {
-    if (!editParticipantIds.length) {
-      return;
-    }
-    if (!editBundle) {
-      return;
-    }
-    setEditGroupAssignments(drawTournamentGroups({
-      ids: editParticipantIds, ratingStates, tournaments, leagueCount: editLeagueCount,
-      target: { "tournament-id": editTournamentId, "held-on": editHeldOn, "created-at": editBundle.tournament["created-at"] },
-      seed: () => `edit-draw:${editTournamentId}:${crypto.randomUUID()}`,
-    }));
-    setError("");
-  }
 
   async function handleUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -362,9 +250,7 @@ export function TournamentsView({
           ) : undefined}
           players={players} tournamentOptions={tournamentOptions} tournament={editBundle.tournament}
           submitLabel={mode === "all" ? "大会情報を保存" : "大会設定の変更を反映"} error={error} isBusy={isBusy}
-          changeEditTournamentFormat={changeEditTournamentFormat} changeEditLeagueCount={changeEditLeagueCount}
-          toggleEditParticipant={toggleEditParticipant} drawEditGroupAssignments={drawEditGroupAssignments}
-          assignEditPlayerToGroupSlot={assignEditPlayerToGroupSlot} onSubmit={handleUpdate}
+          {...groupControls} onSubmit={handleUpdate}
         />
       )}
     </section>

@@ -169,6 +169,42 @@ describe("TournamentsView", () => {
       confirm.mockRestore();
     }
   });
+  it("修正で9人目を追加するとA/Bに再編し、変更を取り消せば保存しない", async () => {
+    const onCreate = vi.fn(async (_bundle: TournamentBundle) => {});
+    const onUpdate = vi.fn(async () => {});
+    const props = { players: players(9), ratingStates: {}, isBusy: false, onCreate, onUpdate,
+      onOpen: vi.fn(), onDelete: vi.fn(async () => {}) };
+    const { rerender } = render(<TournamentsView {...props} mode="create" tournaments={[]} />);
+    fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "合成の予選大会" } });
+    selectParticipants(8);
+    fireEvent.click(screen.getByRole("button", { name: "配置を確定して大会を作成" }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
+    const [created] = onCreate.mock.calls[0];
+    rerender(<TournamentsView {...props} mode="edit" tournaments={[created]}
+      selectedTournamentId={created.tournament["tournament-id"]} />);
+    expect(screen.getByLabelText("予選リーグ数")).toHaveValue("1");
+
+    fireEvent.click(screen.getByLabelText(/選手9$/));
+    expect(screen.getByLabelText("予選リーグ数")).toHaveValue("2");
+    expect(screen.getByRole("heading", { name: /^A$/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^B$/ })).toBeInTheDocument();
+    expect(screen.getAllByLabelText(/^Aリーグ .+枠$/)).toHaveLength(5);
+    expect(screen.getAllByLabelText(/^Bリーグ .+枠$/)).toHaveLength(4);
+    fireEvent.click(screen.getByRole("button", { name: "抽選して再配置" }));
+    const slots = screen.getAllByLabelText(/^[AB]リーグ .+枠$/) as HTMLSelectElement[];
+    expect(new Set(slots.map(slot => slot.value))).toEqual(new Set(props.players.map(player => player["management-id"])));
+
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "大会設定の変更を反映" }));
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(onUpdate).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("予選リーグ数")).toHaveValue("2");
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
   it("開催日を更新中に別大会を開くと前の失敗を別大会の入力欄に出さない", async () => {
     const onCreate = vi.fn(async (_bundle: TournamentBundle) => {});
     let rejectUpdate!: (error: Error) => void;
