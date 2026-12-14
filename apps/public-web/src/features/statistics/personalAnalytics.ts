@@ -218,6 +218,20 @@ export function buildPersonalFeatureTrends(
   });
 }
 
+const DISPLAYED_TRENDS_PER_SIDE = 8;
+
+/** 平均を上回る傾向は差と試合数順、下回る傾向は集計済みの順で表示する。 */
+export function splitPersonalFeatureTrends(rows: readonly PersonalFeatureTrend[]) {
+  const higher: PersonalFeatureTrend[] = [];
+  const lower: PersonalFeatureTrend[] = [];
+  for (const row of rows) {
+    if (row.delta > 0) higher.push(row);
+    else if (row.delta < 0 && lower.length < DISPLAYED_TRENDS_PER_SIDE) lower.push(row);
+  }
+  higher.sort((left, right) => right.delta - left.delta || right.matches - left.matches);
+  return { higher: higher.slice(0, DISPLAYED_TRENDS_PER_SIDE), lower };
+}
+
 export function buildPersonalOpponentSummaries(
   matches: PersonalAnalyticsMatch[],
 ): PersonalOpponentSummary[] {

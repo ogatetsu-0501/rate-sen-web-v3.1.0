@@ -9,6 +9,7 @@ import {
   filterPersonalAnalyticsMatches,
   PERSONAL_ANALYTICS_FEATURE_LABELS,
   summarizePersonalAnalytics,
+  splitPersonalFeatureTrends,
 } from "../personalAnalytics";
 import type {
   PersonalAnalyticsDashboardProps,
@@ -158,31 +159,11 @@ export function PersonalAnalyticsDashboard({
     summary.winRate,
   ), [featureType, filteredMatches, minimumSample, parts, summary.winRate]);
 
-  const easyOpponentTrends = useMemo(
-    () => opponentTrends
-      .filter((row) => row.delta > 0)
-      .sort((left, right) => right.delta - left.delta || right.matches - left.matches)
-      .slice(0, 8),
-    [opponentTrends],
+  const { higher: easyOpponentTrends, lower: hardOpponentTrends } = useMemo(
+    () => splitPersonalFeatureTrends(opponentTrends), [opponentTrends],
   );
-  const hardOpponentTrends = useMemo(
-    () => opponentTrends
-      .filter((row) => row.delta < 0)
-      .slice(0, 8),
-    [opponentTrends],
-  );
-  const ownHighPerformingTrends = useMemo(
-    () => ownTrends
-      .filter((row) => row.delta > 0)
-      .sort((left, right) => right.delta - left.delta || right.matches - left.matches)
-      .slice(0, 8),
-    [ownTrends],
-  );
-  const ownUnderperformingTrends = useMemo(
-    () => ownTrends
-      .filter((row) => row.delta < 0)
-      .slice(0, 8),
-    [ownTrends],
+  const { higher: ownHighPerformingTrends, lower: ownUnderperformingTrends } = useMemo(
+    () => splitPersonalFeatureTrends(ownTrends), [ownTrends],
   );
 
   const opponents = useMemo(

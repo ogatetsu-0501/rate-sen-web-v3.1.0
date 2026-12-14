@@ -1,3 +1,4 @@
+import type { PersonalFeatureTrend } from "../personalAnalyticsTypes";
 import { describe, expect, it } from "vitest";
 import type {
   PersonalAnalyticsData,
@@ -7,6 +8,7 @@ import type { PartsData } from "@shared/types";
 import {
   buildPersonalAnalyticsMatches,
   buildPersonalFeatureTrends,
+  splitPersonalFeatureTrends,
   buildPersonalOpponentSummaries,
   filterPersonalAnalyticsMatches,
   summarizePersonalAnalytics,
@@ -225,4 +227,24 @@ describe("personal analytics", () => {
     expect(opponent.meetings.map(match => match.matchId)).toEqual(["same-1", "same-2", "old"]);
     expect(fixtures.map(match => match.matchId)).toEqual(["old", "same-1", "same-2"]);
   });
+});
+
+it("傾向の上限・同点時の順序・未評価除外を従来の選び方と一致させる", () => {
+  for (const source of ["own", "opponent"] as const) {
+    for (let scenario = 0; scenario < 64; scenario++) {
+      const rows: PersonalFeatureTrend[] = Array.from({ length: scenario }, (_, i) => {
+        const matches = 1 + ((i * 13 + scenario) % 7);
+        const delta = i % 17 === 0 ? Number.NaN : ((i * 5 + scenario) % 13) - 6;
+        return { key: String(i), name: String(i), type: "blade", source, matches, wins: 1,
+          losses: matches - 1, winRate: 100 / matches, delta };
+      });
+      const snapshot = structuredClone(rows);
+      expect(splitPersonalFeatureTrends(rows)).toEqual({
+        higher: rows.filter(row => row.delta > 0)
+          .sort((left, right) => right.delta - left.delta || right.matches - left.matches).slice(0, 8),
+        lower: rows.filter(row => row.delta < 0).slice(0, 8),
+      });
+      expect(rows).toEqual(snapshot);
+    }
+  }
 });
