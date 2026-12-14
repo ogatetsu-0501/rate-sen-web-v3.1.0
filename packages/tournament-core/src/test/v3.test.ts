@@ -216,6 +216,44 @@ describe("v3.5 monthly static data", () => {
       .toBe(true);
   });
 
+  it("公開マスターの生成時刻は空欄を無視し、並び順と文字列としての最大を保持する", () => {
+    const values = ["2026-09-01T00:00:00Z", "", "2026-10-01T00:00:00Z", "2026-08-28T02:00:00Z"];
+    const players = values.map((stamp, index) => player({ "management-id": "000" + (index + 1), "updated-at": stamp }));
+    const initial = structuredClone(players);
+    const output = buildPublicPlayersData(players);
+    expect(output["generated-at"]).toBe("2026-10-01T00:00:00Z");
+    expect(output.players.map(player => player["player-id"])).toEqual(["0001", "0002", "0003", "0004"]);
+    expect(players).toEqual(initial);
+    expect(buildPublicPlayersData([])["generated-at"]).toBe("");
+    expect(buildPublicPlayersData([player({ "updated-at": "" })])["generated-at"]).toBe("");
+    const legacy = 20261210 as unknown as string;
+    const legacyValues = [player({ "updated-at": "2026-10-01T00:00:00Z" }), player({ "updated-at": legacy })];
+    expect(buildPublicPlayersData(legacyValues)["generated-at"]).toBe(legacy);
+  });
+
+  it("月別出力は完了した試合だけを元の順で保持し、一覧と月別の時刻は別に求める", async () => {
+    const earlier = { ...tournament(), "tournament-id": "first", "held-on": "2026-08-16",
+      "finalized-at": "2026-08-20T00:00:00Z", "updated-at": "" };
+    const later = { ...tournament(), "tournament-id": "second", "held-on": "2026-08-19",
+      "finalized-at": "2026-08-19T00:00:00Z", "updated-at": "2026-08-21T00:00:00Z" };
+    const completed = completedMatch(7, 4);
+    const unentered: MatchRecord = { ...completed, "match-id": "pending", status: "pending" as const,
+      "player-1-score": null, "player-2-score": null };
+    const laterMatch: MatchRecord = { ...completed, "match-id": "completed-final", "round-name": "決勝", "match-order": 2 };
+    const bundles = [{ tournament: earlier, matches: [completed, unentered, laterMatch] }, { tournament: later, matches: [] }];
+    const original = structuredClone(bundles);
+    const key: PrivateDataKeyDocument = { "active-key-id": "synthetic", keys: { synthetic: TEST_AES_KEY }, "updated-at": "" };
+    const index = buildTournamentIndexData(bundles);
+    const month = await buildMonthlyTournamentData("2026-08", bundles, key);
+    expect(index["generated-at"]).toBe(earlier["finalized-at"]);
+    expect(index.tournaments.map(item => item["tournament-id"])).toEqual(["second", "first"]);
+    expect(month["generated-at"]).toBe(later["updated-at"]);
+    expect(month.tournaments.first.matches.map(match => [match["match-id"], match.phase]))
+      .toEqual([["m-001", "qualifying"], ["completed-final", "final"]]);
+    expect(month.tournaments.first.matches[0]).not.toHaveProperty("player-1-score");
+    expect(bundles).toEqual(original);
+  });
+
   it("players.jsonには公開名と有効状態だけを出しログイン情報を含めない", () => {
     const data = buildPublicPlayersData([
       player({ "login-id": "secret-login", "firebase-uid": "secret-uid" }),
