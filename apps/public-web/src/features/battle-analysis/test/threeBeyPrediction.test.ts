@@ -87,6 +87,34 @@ describe("3ベイ4pt先取の出し順・勝率予測", () => {
       .toBeCloseTo(expected, 8);
   });
 
+  it.each([1, 2, 3, 4])("%ipt先取で6種類の得点分岐を直接列挙した勝率と一致する", (target) => {
+    const maxMatches = 2 * target - 1;
+    const ownOrder = [0, 1, 2, 1, 0, 2, 0].slice(0, maxMatches);
+    const opponentOrder = [2, 0, 1, 2, 1, 0, 1].slice(0, maxMatches);
+    const matrix = Array.from({ length: 3 }, (_, own) => Array.from({ length: 3 }, (_, opponent) => {
+      const w = (own * 2 + opponent + 1) / 64;
+      return [w, 2 * w, w, 0.5 - w, 0.375 - 2 * w, 0.125 - w] as PointOutcomeProbabilities;
+    }));
+    const visit = (round: number, ownScore: number, opponentScore: number, chance: number): number => {
+      if (ownScore >= target) return chance;
+      if (opponentScore >= target || round >= maxMatches) return 0;
+      return matrix[ownOrder[round]][opponentOrder[round]].reduce((sum, probability, outcome) => {
+        const points = outcome % 3 + 1;
+        return sum + visit(round + 1, ownScore + (outcome < 3 ? points : 0),
+          opponentScore + (outcome >= 3 ? points : 0), chance * probability);
+      }, 0);
+    };
+    expect(predictSevenMatchWinRate(ownOrder, opponentOrder, matrix, target)).toBe(visit(0, 0, 0, 1) * 100);
+  });
+
+  it("早い試合で決着する場合も、対戦順に未計測のカードがあれば推定を返さない", () => {
+    const first: PointOutcomeProbabilities = [0, 0, 1, 0, 0, 0];
+    const matrix: (PointOutcomeProbabilities | null)[][] = Array.from({ length: 3 },
+      () => Array.from({ length: 3 }, () => first));
+    matrix[2][2] = null;
+    expect(predictSevenMatchWinRate([0, 1, 2], [0, 1, 2], matrix, 2)).toBeNull();
+  });
+
   it("1点ずつ取り合った場合は7戦目まで計算し、最終的に勝敗が必ず確定する", () => {
     const first: PointOutcomeProbabilities = [0.5, 0, 0, 0.5, 0, 0];
     const matrix = Array.from({ length: 3 }, () => Array.from({ length: 3 }, () => first));

@@ -123,6 +123,42 @@ export function buildThreeBeyMatchups(
   });
 }
 
+// 決着しなかった状態は次の試合へ移し、先取した枝だけを勝率へ加えます。
+function advanceScoreDistribution(
+  scores: readonly (readonly number[])[],
+  next: number[][],
+  distribution: PointOutcomeProbabilities,
+  target: number,
+  winRate: number,
+): number {
+  for (let ownScore = 0; ownScore < target; ownScore += 1) {
+    for (let opponentScore = 0; opponentScore < target; opponentScore += 1) {
+      const stateChance = scores[ownScore][opponentScore];
+      if (!stateChance) {
+        continue;
+      }
+      for (let index = 0; index < distribution.length; index += 1) {
+        const outcomeChance = stateChance * distribution[index];
+        if (!outcomeChance) {
+          continue;
+        }
+        const isOwnWin = index < POINT_OUTCOMES_PER_SIDE;
+        const points = index % POINT_OUTCOMES_PER_SIDE + 1;
+        const nextOwnScore = ownScore + (isOwnWin ? points : 0);
+        const nextOpponentScore = opponentScore + (isOwnWin ? 0 : points);
+        if (nextOwnScore >= target) {
+          winRate += outcomeChance;
+          continue;
+        }
+        if (nextOpponentScore < target) {
+          next[nextOwnScore][nextOpponentScore] += outcomeChance;
+        }
+      }
+    }
+  }
+  return winRate;
+}
+
 /**
  * 得点状態を1〜4pt先取まで遷移させ、決着した試合以降を計算対象から除外します。
  * 1シュート1〜3点の実測分布を使用し、最大2N-1試合で必ず決着します。
@@ -154,29 +190,7 @@ export function predictSevenMatchWinRate(
       return null;
     }
     const next = Array.from({ length: target }, () => Array<number>(target).fill(0));
-    for (let ownScore = 0; ownScore < target; ownScore += 1) {
-      for (let opponentScore = 0; opponentScore < target; opponentScore += 1) {
-        const stateChance = scores[ownScore][opponentScore];
-        if (!stateChance) {
-          continue;
-        }
-        for (let index = 0; index < distribution.length; index += 1) {
-          const outcomeChance = stateChance * distribution[index];
-          if (!outcomeChance) {
-            continue;
-          }
-          const isOwnWin = index < POINT_OUTCOMES_PER_SIDE;
-          const points = index % POINT_OUTCOMES_PER_SIDE + 1;
-          const nextOwnScore = ownScore + (isOwnWin ? points : 0);
-          const nextOpponentScore = opponentScore + (isOwnWin ? 0 : points);
-          if (nextOwnScore >= target) {
-            winRate += outcomeChance;
-          } else if (nextOpponentScore < target) {
-            next[nextOwnScore][nextOpponentScore] += outcomeChance;
-          }
-        }
-      }
-    }
+    winRate = advanceScoreDistribution(scores, next, distribution, target, winRate);
     scores = next;
   }
   return Math.min(1, Math.max(0, winRate)) * 100;
