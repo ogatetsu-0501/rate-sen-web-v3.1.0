@@ -143,3 +143,23 @@ describe("選手操作が理由を返さずに失敗した場合", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
+
+it("空白の名前を保存せず、送信ボタンの明示がなければ公開しない", async () => {
+  const onSaveDraft = vi.fn(async () => {});
+  render(<PlayersView integrated players={[]} committedPlayers={[]} pendingCredentials={[]}
+    dirtyPlayerIds={[]} protectedPlayerIds={new Set()} publishedRatingState={null}
+    isBusy={false} onSaveDraft={onSaveDraft} onDeleteDraft={vi.fn(async () => {})}
+    onApply={vi.fn(async () => {})} />);
+  const name = screen.getByRole("textbox", { name: "ユーザー名" });
+  const form = name.closest("form")!;
+  fireEvent.change(name, { target: { value: "　 " } });
+  await act(async () => fireEvent.submit(form));
+  expect(screen.getByRole("alert")).toHaveTextContent("ユーザー名を入力してください。");
+  expect(onSaveDraft).not.toHaveBeenCalled();
+
+  fireEvent.change(name, { target: { value: "合成選手" } });
+  await act(async () => fireEvent.submit(form));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(onSaveDraft).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ "player-name": "合成選手" }), null, false);
+});

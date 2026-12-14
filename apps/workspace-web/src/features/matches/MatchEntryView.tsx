@@ -1,4 +1,4 @@
-import { formErrorMessage } from "@workspace/lib/formErrorMessage";
+import { formErrorMessage } from "@shared/formErrorMessage";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 } from "@shared/constants";

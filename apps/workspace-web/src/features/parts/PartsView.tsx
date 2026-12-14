@@ -1,4 +1,4 @@
-import { formErrorMessage } from "@workspace/lib/formErrorMessage";
+import { formErrorMessage } from "@shared/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { memo, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import type { PartCategory, PartEntry, PartsData } from "@shared/types";

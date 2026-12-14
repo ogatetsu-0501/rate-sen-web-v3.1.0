@@ -4,7 +4,7 @@ import {
   MAX_NOTICE_LINK_LENGTH,
   MAX_NOTICE_TITLE_LENGTH,
 } from "@shared/notice-publication-fields.mjs";
-import { formErrorMessage } from "@workspace/lib/formErrorMessage";
+import { formErrorMessage } from "@shared/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { formatDateWithSlashes } from "@shared/date";
 import { sortNotices } from "@shared/notices";

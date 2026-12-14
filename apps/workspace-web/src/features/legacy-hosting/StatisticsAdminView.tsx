@@ -1,7 +1,7 @@
 import { MIN_STATISTICS_TOP_LIMIT, MAX_STATISTICS_TOP_LIMIT } from "@shared/statistics-input.mjs";
 import { useEffect, useState } from "react";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
-import { formErrorMessage } from "@workspace/lib/formErrorMessage";
+import { formErrorMessage } from "@shared/formErrorMessage";
 import type { StatisticsTopNSettings } from "@shared/types";
 import type { StatisticsAdminViewProps } from "@workspace/features/statistics/types";
 

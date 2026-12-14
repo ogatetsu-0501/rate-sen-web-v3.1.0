@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { TournamentRecord } from "@shared/types";
 import type { AdminUserSummary } from "@workspace/features/admin-users/types";
 import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
-import { formErrorMessage } from "@workspace/lib/formErrorMessage";
+import { formErrorMessage } from "@shared/formErrorMessage";
 import type { TournamentManagersUpdateInput } from "./types";
 
 export function useTournamentManagers(

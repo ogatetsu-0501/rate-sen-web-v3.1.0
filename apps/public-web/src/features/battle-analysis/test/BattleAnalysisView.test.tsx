@@ -406,3 +406,30 @@ it("公開分析の先取ポイント変更と3ベイ検索で候補ごとのパ
   expect(read).not.toHaveBeenCalled();
   read.mockRestore();
 });
+
+it("詳細対戦の送信失敗に理由がなくても、合成50件を保持して案内する", async () => {
+  const user = { uid: "battle-analysis-blank-submit-error" } as User;
+  const events = Array.from({ length: 50 }, () => ({ side: "left", finish: "spin" }));
+  const key = "beyrate-battle-analysis-draft-v1:" + user.uid;
+  localStorage.setItem(key, JSON.stringify({
+    "left-bey": { parts: ["Bl-A", "Ra-A", "Bi-A"] },
+    "right-bey": { parts: ["RaBl-A", "Bi-LR"] },
+    events,
+  }));
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const submit = vi.mocked(submitBattleAnalysisBatch);
+  submit.mockClear().mockRejectedValueOnce(new Error(""));
+  try {
+    render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
+    const button = screen.getByRole("button", { name: "50件をサーバーへ送信" });
+    fireEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent("送信に失敗しました。");
+    expect(button).toBeEnabled();
+    expect(JSON.parse(localStorage.getItem(key) || "null").events).toHaveLength(50);
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(submit).toHaveBeenCalledOnce();
+  } finally {
+    confirm.mockRestore();
+    localStorage.removeItem(key);
+  }
+});

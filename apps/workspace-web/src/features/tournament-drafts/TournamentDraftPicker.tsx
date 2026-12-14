@@ -1,4 +1,4 @@
-import { formErrorMessage } from "@workspace/lib/formErrorMessage";
+import { formErrorMessage } from "@shared/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useState } from "react";
 import type { TournamentDraftSummary } from "./types";

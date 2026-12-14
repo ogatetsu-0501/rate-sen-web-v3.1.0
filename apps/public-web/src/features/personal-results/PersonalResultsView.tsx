@@ -1,3 +1,4 @@
+import { formErrorMessage } from "@shared/formErrorMessage";
 import { PublicFormError } from "@public/components/PublicFormError";
 import { PublicLoadingPanel } from "@public/components/PublicLoadingPanel";
 import { personalDeltaClass } from "@public/lib/personalDeltaDisplay";
@@ -99,11 +100,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
       setInitialPassword("");
       setInitialPasswordConfirmation("");
     } catch (caughtError) {
-      setInitialPasswordError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : "初回パスワードを設定できませんでした。",
-      );
+      setInitialPasswordError(formErrorMessage(caughtError, "初回パスワードを設定できませんでした。"));
     } finally {
       setIsSettingInitialPassword(false);
     }
@@ -182,7 +179,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
                 ログインIDだけ発行済みの方、または初回設定が中断した方が対象です。再試行時は前回と同じパスワードを入力してください。
               </p>
               {!!firebaseError && <p className="form-error">{firebaseError}</p>}
-              {!!initialPasswordError && <p className="form-error">{initialPasswordError}</p>}
+              <PublicFormError message={initialPasswordError} />
               <button
                 className="primary-button"
                 type="submit"
@@ -235,7 +232,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
                 />
               </label>
               {!!firebaseError && <p className="form-error">{firebaseError}</p>}
-              {!!loginError && <p className="form-error">{loginError}</p>}
+              <PublicFormError message={loginError} />
               <button className="primary-button" type="submit" disabled={isSigningIn || !loginId || !password}>{isSigningIn ? "ログイン中…" : "ログイン"}</button>
               {canSetInitialPassword ? (
                 <button

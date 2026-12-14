@@ -1,3 +1,4 @@
+import { formErrorMessage } from "@shared/formErrorMessage";
 import { MAX_SUBMISSION_EVENTS, MIN_SUBMISSION_EVENTS } from "@shared/battle-analysis-count.mjs";
 import { useEffect, useMemo, useState } from "react";
 import { createBeyAssemblyChecker } from "@core/beyAssembly";
@@ -254,7 +255,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
       setDraft((current) => ({ ...current, events: [] }));
       setMessage(`${batch.events.length}件を送信しました。大会データには反映されません。`);
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "送信に失敗しました。");
+      setError(formErrorMessage(caughtError, "送信に失敗しました。"));
     } finally {
       setIsSubmitting(false);
     }

@@ -1,4 +1,4 @@
-import { formErrorMessage } from "@workspace/lib/formErrorMessage";
+import { formErrorMessage } from "@shared/formErrorMessage";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { currentTimestamp } from "@shared/date";
 import type {

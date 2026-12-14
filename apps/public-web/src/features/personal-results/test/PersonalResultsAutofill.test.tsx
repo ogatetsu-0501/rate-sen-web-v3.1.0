@@ -8,6 +8,8 @@ import { PersonalResultsView } from "../PersonalResultsView";
 import { personalResultsFixture } from "./fixtures/personalResults";
 
 // Firebaseへ接続せず、フォームと合成の読込表示を確認します。
+const setInitialPassword = vi.hoisted(() => vi.fn());
+vi.mock("../initialPassword", () => ({ setInitialPasswordForLoginId: setInitialPassword }));
 const dataState = vi.hoisted(() => ({ role: null as WorkspaceRole | null, isLoading: false, loadError: "", personalData: null as LoadedPersonalData | null }));
 beforeEach(() => { dataState.role = null; dataState.isLoading = false; dataState.loadError = ""; dataState.personalData = null; });
 vi.mock("../usePersonalResultsData", () => ({
@@ -131,4 +133,23 @@ it.each([
   render(<PersonalResultsView firebaseError="" publicData={publicData} user={user} />);
   expect(screen.getByRole("heading", { name: "個人戦績" })).toBeInTheDocument();
   expect(screen.getByText(/本人としてログインする機能ではありません/)).toHaveTextContent(message);
+});
+
+it("初回設定の確認が違えば開始せず、応答に理由がない失敗も案内する", async () => {
+  setInitialPassword.mockReset().mockRejectedValueOnce(new Error("　"));
+  render(<PersonalResultsView firebaseError="" publicData={publicData} user={null} />);
+  fireEvent.click(screen.getByRole("button", { name: "パスワード未設定の方はこちら" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "ログインID" }), { target: { value: "fixture" } });
+  fireEvent.change(screen.getByLabelText("新しいパスワード", { exact: true }), { target: { value: "fixture-pass" } });
+  const confirmation = screen.getByLabelText("新しいパスワード確認");
+  fireEvent.change(confirmation, { target: { value: "other-fixture" } });
+  const submit = screen.getByRole("button", { name: "パスワードを設定してログイン" });
+  fireEvent.click(submit);
+  expect(screen.getByText("パスワード確認が一致していません。")).toBeInTheDocument();
+  expect(setInitialPassword).not.toHaveBeenCalled();
+  fireEvent.change(confirmation, { target: { value: "fixture-pass" } });
+  fireEvent.click(submit);
+  expect(await screen.findByRole("alert")).toHaveTextContent("初回パスワードを設定できませんでした。");
+  expect(confirmation).toHaveValue("fixture-pass");
+  expect(setInitialPassword).toHaveBeenCalledExactlyOnceWith("fixture", "fixture-pass");
 });
