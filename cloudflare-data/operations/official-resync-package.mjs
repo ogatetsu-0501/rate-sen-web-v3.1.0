@@ -1,3 +1,4 @@
+import { hasOperationDigest, hasOperationUuid } from "./operation-plan-values.mjs";
 import { OPERATION_SUFFIXES as OP_PATHS } from "./operation-paths.mjs";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 
@@ -10,22 +11,20 @@ const REQUIRED = [INDEX_PATH, "/data/players.json", "/data/parts.json", "/data/n
   "/data/rating-state.json", "/data/statistics.json", "/data/admin/players.json",
   "/data/admin/rating-history.json", "/data/admin/publication-state.json", "/data/battle-analysis/index.json"];
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
-const DIGEST = /^[a-f0-9]{64}$/;
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 function validResyncBase(value) {
   const active = value?.["expected-active"];
   return Number.isSafeInteger(value?.["expected-revision"]) && value["expected-revision"] >= 1
     && value["expected-revision"] < Number.MAX_SAFE_INTEGER
-    && typeof active?.versionId === "string" && UUID.test(active.versionId)
-    && typeof active?.deploymentId === "string" && UUID.test(active.deploymentId)
-    && typeof value["catalog-digest"] === "string" && DIGEST.test(value["catalog-digest"]);
+    && typeof active?.versionId === "string" && hasOperationUuid(active.versionId)
+    && typeof active?.deploymentId === "string" && hasOperationUuid(active.deploymentId)
+    && typeof value["catalog-digest"] === "string" && hasOperationDigest(value["catalog-digest"]);
 }
 
 export function validResyncProof(value) {
-  return validResyncBase(value) && typeof value["update-token"] === "string" && UUID.test(value["update-token"])
-    && typeof value["source-digest"] === "string" && DIGEST.test(value["source-digest"])
-    && typeof value["next-catalog-digest"] === "string" && DIGEST.test(value["next-catalog-digest"])
+  return validResyncBase(value) && typeof value["update-token"] === "string" && hasOperationUuid(value["update-token"])
+    && typeof value["source-digest"] === "string" && hasOperationDigest(value["source-digest"])
+    && typeof value["next-catalog-digest"] === "string" && hasOperationDigest(value["next-catalog-digest"])
     && Number.isSafeInteger(value["file-count"]) && value["file-count"] >= REQUIRED.length + 2;
 }
 

@@ -1,3 +1,4 @@
+import { hasOperationDigest, hasOperationUuid } from "./operation-plan-values.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "../publication/static-publication-coordinator.mjs";
 import { runStaticPublication } from "../publication/static-publication-runner.mjs";
@@ -5,8 +6,6 @@ import { createStaticCodeVersion, activatePreviewAssetVersion, readActivePreview
 import { preserveStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { staticDeploymentConfig } from "../publication/static-update.mjs";
 
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const DIGEST = /^[a-f0-9]{64}$/;
 import { MAX_CODE, codeUpdateMessage } from "./static-code-signature.mjs";
 export { codeUpdateMessage } from "./static-code-signature.mjs";
 const FIELDS = ["expected-revision", "expected-active", "catalog-digest", "update-token", "code", "signature"];
@@ -54,11 +53,11 @@ export async function publishSignedStaticCode(env, admin, input, operations, sig
   const active = input?.["expected-active"];
   const valid = !!input && Object.keys(input).length === FIELDS.length && FIELDS.every(field => Object.hasOwn(input, field))
     && Number.isSafeInteger(input["expected-revision"]) && input["expected-revision"] >= 1
-    && typeof active?.versionId === "string" && UUID.test(active.versionId)
-    && typeof active?.deploymentId === "string" && UUID.test(active.deploymentId)
-    && typeof input["catalog-digest"] === "string" && DIGEST.test(input["catalog-digest"])
-    && typeof input["update-token"] === "string" && UUID.test(input["update-token"])
-    && typeof input.signature === "string" && DIGEST.test(input.signature)
+    && typeof active?.versionId === "string" && hasOperationUuid(active.versionId)
+    && typeof active?.deploymentId === "string" && hasOperationUuid(active.deploymentId)
+    && typeof input["catalog-digest"] === "string" && hasOperationDigest(input["catalog-digest"])
+    && typeof input["update-token"] === "string" && hasOperationUuid(input["update-token"])
+    && typeof input.signature === "string" && hasOperationDigest(input.signature)
     && typeof input.code === "string" && !!input.code && input.code.length <= MAX_CODE
     && input.code.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(input.code);
   if (!valid) throw new PublicationRequestError("コード更新の入力が不正です。");
@@ -82,7 +81,7 @@ export async function publishSignedStaticCode(env, admin, input, operations, sig
 /** 直近のコード更新を本人のトークンで照合。コード、署名、他者の識別情報は返さない。 */
 export async function readStaticCodeReceipt(env, admin, token) {
   assertGlobalPublisher(admin);
-  if (typeof token !== "string" || !UUID.test(token)) throw new PublicationRequestError("コード更新トークンが不正です。");
+  if (typeof token !== "string" || !hasOperationUuid(token)) throw new PublicationRequestError("コード更新トークンが不正です。");
   const state = await callPublicationCoordinator(env.PUBLICATION_COORDINATOR, "status");
   const receipt = state?.["last-code-receipt"];
   if (receipt?.owner !== admin.uid || receipt.token !== token) throw new PublicationRequestError("このコード更新の確定記録を確認できません。", 404);
@@ -92,7 +91,7 @@ export async function readStaticCodeReceipt(env, admin, token) {
 /** コード更新の照合は、対象トークン・所有者・種別が一致した場合だけ行う。 */
 export async function reconcileStaticCode(env, admin, token, operations = DEFAULT_OPERATIONS) {
   assertGlobalPublisher(admin);
-  if (typeof token !== "string" || !UUID.test(token)) throw new PublicationRequestError("コード更新トークンが不正です。");
+  if (typeof token !== "string" || !hasOperationUuid(token)) throw new PublicationRequestError("コード更新トークンが不正です。");
   const namespace = env.PUBLICATION_COORDINATOR;
   const state = await callPublicationCoordinator(namespace, "status");
   const receipt = state?.["last-code-receipt"];

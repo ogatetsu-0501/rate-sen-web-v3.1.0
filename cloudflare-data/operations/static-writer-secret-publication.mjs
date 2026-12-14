@@ -1,3 +1,4 @@
+import { hasOperationDigest, hasOperationUuid } from "./operation-plan-values.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { validateWriterCredentials } from "../auth/player-auth-writer-credentials.mjs";
 import { signInPlayerAuthWriter } from "../auth/player-auth-writer.mjs";
@@ -9,8 +10,6 @@ import { createStaticWriterSecretVersion, activatePreviewAssetVersion, readActiv
 import { runStaticPublication } from "../publication/static-publication-runner.mjs";
 import { staticDeploymentConfig } from "../publication/static-update.mjs";
 
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const DIGEST = /^[a-f0-9]{64}$/;
 const FIELDS = ["expected-revision", "expected-active", "catalog-digest", "update-token", "credentials", "signature"];
 const DEFAULT_OPERATIONS = { create: createStaticWriterSecretVersion, activate: activatePreviewAssetVersion,
   active: readActivePreviewDeployment, verifyWriter: signInPlayerAuthWriter };
@@ -25,10 +24,10 @@ export async function publishStaticWriterSecrets(env, admin, input, operations =
   const active = input?.["expected-active"];
   const valid = !!input && Object.keys(input).length === FIELDS.length && FIELDS.every(field => Object.hasOwn(input, field))
     && Number.isSafeInteger(input["expected-revision"]) && input["expected-revision"] >= 1
-    && !!active && UUID.test(active.versionId ?? "") && UUID.test(active.deploymentId ?? "")
-    && typeof input["catalog-digest"] === "string" && DIGEST.test(input["catalog-digest"])
-    && typeof input["update-token"] === "string" && UUID.test(input["update-token"])
-    && typeof input.signature === "string" && DIGEST.test(input.signature);
+    && !!active && hasOperationUuid(active.versionId ?? "") && hasOperationUuid(active.deploymentId ?? "")
+    && typeof input["catalog-digest"] === "string" && hasOperationDigest(input["catalog-digest"])
+    && typeof input["update-token"] === "string" && hasOperationUuid(input["update-token"])
+    && typeof input.signature === "string" && hasOperationDigest(input.signature);
   if (!valid) throw new PublicationRequestError("認証Secret更新の入力が不正です。");
   try { validateWriterCredentials(input.credentials); }
   catch { throw new PublicationRequestError("専用資格情報の形式が不正です。"); }
