@@ -10,4 +10,7 @@
 | パーツとベイの保存 | パーツ名・ベイ構成を維持。ベイは同じ選手でやり直し、成功時だけ次の選手へ進む。 | [パーツ](../apps/workspace-web/src/features/parts/test/PartsView.test.tsx)、[ベイ](../apps/workspace-web/src/features/beys/test/BeyRegistrationView.test.tsx) |
 | 大会の作成・更新 | 作成の大会名・開催日・参加順、更新の対象大会・開催日を維持。大会形式等の変更に伴う既存の確認を省略しない。 | [大会フォーム](../apps/workspace-web/src/features/tournaments/test/TournamentsView.test.tsx) |
 
-対象は上記フォームだけ。旧方式の説明文をアラートに変更しない。サインイン、認証情報の更新、外部APIのエラー形式、実際の保存・公開は今回の確認に含めない。
+| 選手の一時保存と旧方式の削除 | 失敗時に同じ選手と編集中の名前を維持し、明示操作で再試行。別の選手を開いた後には古い結果を適用しない。 | [選手フォーム](../apps/workspace-web/src/features/players/test/PlayersView.test.tsx) |
+| 選手の独立ログイン設定 | 取得の失敗は再取得できる。保存の失敗は古い状態で自動再送せず、必ず再取得してから再開する。 | [ログイン設定フォーム](../apps/workspace-web/src/features/players/test/PlayerAuthSettings.test.tsx) |
+
+対象は上記フォームだけ。旧方式の説明文をアラートに変更しない。サインイン、認証情報や権限の仕組み、外部APIのエラー形式、実際の保存・公開は今回の変更に含めない。

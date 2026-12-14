@@ -1,3 +1,4 @@
+import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useState } from "react";
 import { requestPlayerAuth } from "./playerAuthClient";
@@ -28,7 +29,7 @@ export function PlayerAuthSettings({ context, playerId, isBusy }: PlayerAuthSett
       setLoginId(result.auth?.["login-id"] ?? "");
       setEnabled(result.auth?.["is-login-enabled"] ?? true);
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "認証設定を取得できませんでした。");
+      setError(formErrorMessage(caughtError, "認証設定を取得できませんでした。"));
     } finally {
       setIsSaving(false);
     }
@@ -51,7 +52,7 @@ export function PlayerAuthSettings({ context, playerId, isBusy }: PlayerAuthSett
     } catch (caughtError) {
       // 確定結果不明時は古い基準で再送せず、明示的な再読込を要求します。
       setAuth(undefined);
-      setError(caughtError instanceof Error ? caughtError.message : "認証設定を確認できませんでした。");
+      setError(formErrorMessage(caughtError, "認証設定を確認できませんでした。"));
     } finally {
       setIsSaving(false);
     }

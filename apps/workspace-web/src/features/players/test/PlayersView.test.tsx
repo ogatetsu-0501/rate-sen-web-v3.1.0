@@ -106,3 +106,40 @@ describe("選手を切り替えた後の古い保存・削除応答", () => {
     expect(screen.getByRole("textbox", { name: "ユーザー名" })).toHaveValue("テスト選手B");
   });
 });
+
+describe("選手操作が理由を返さずに失敗した場合", () => {
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+  it.each([
+    ["一時保存", "下書きを保存できませんでした。"],
+    ["選手を削除", "選手を削除できませんでした。"],
+  ] as const)("%sの失敗を表示し、選手と編集内容を保つ", async (operation, fallback) => {
+    const player: PlayerRecord = {
+      "management-id": "0011", "player-name": "テスト選手", "is-anonymous": false,
+      "is-active": true, "is-rating-participant": true, "login-id": "", "firebase-uid": "",
+      "is-login-enabled": false, "created-at": "2026-12-04T00:00:00Z", "updated-at": "2026-12-04T00:00:00Z",
+    };
+    const action = vi.fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error("　 ")).mockResolvedValueOnce(undefined);
+    const isDeleting = operation === "選手を削除";
+    const unused = vi.fn(async () => {});
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<PlayersView players={[player]} committedPlayers={[player]} pendingCredentials={[]}
+      dirtyPlayerIds={[]} protectedPlayerIds={new Set()} publishedRatingState={null}
+      integrated={!isDeleting} isBusy={false} onSaveDraft={isDeleting ? unused : action}
+      onDeleteDraft={isDeleting ? action : unused} onApply={unused} />);
+    fireEvent.click(screen.getByRole("button", { name: /テスト選手/ }));
+    const input = screen.getByRole("textbox", { name: "ユーザー名" });
+    fireEvent.change(input, { target: { value: "編集中の選手名" } });
+    const button = screen.getByRole("button", { name: operation });
+    fireEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent(fallback);
+    expect(input).toHaveValue("編集中の選手名");
+    expect(action).toHaveBeenCalledOnce();
+
+    await act(async () => { fireEvent.click(button); });
+    expect(action).toHaveBeenCalledTimes(2);
+    expect(unused).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});

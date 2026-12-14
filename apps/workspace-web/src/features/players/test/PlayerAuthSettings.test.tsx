@@ -44,6 +44,41 @@ describe("独立ログイン設定フォーム", () => {
     expect(screen.getByRole("button", { name: "ログイン設定を取得" })).toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
+  it("取得時に空の例外を受け取ってもエラーと再取得操作を表示する", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(new Error(""))
+      .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001", auth: null }));
+    vi.stubGlobal("fetch", fetcher);
+    render(<PlayerAuthSettings context={context} playerId="0001" isBusy={false} />);
+    const load = screen.getByRole("button", { name: "ログイン設定を取得" });
+    fireEvent.click(load);
+    expect(await screen.findByRole("alert")).toHaveTextContent("認証設定を取得できませんでした");
+    expect(screen.queryByRole("button", { name: "ログイン設定を保存" })).not.toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledOnce();
+    fireEvent.click(load);
+    expect(await screen.findByRole("textbox", { name: "ログインID" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("保存時に理由なしで失敗しても自動再送せず、再取得を案内する", async () => {
+    const getIdToken = vi.fn<() => Promise<string>>()
+      .mockResolvedValueOnce("token").mockRejectedValueOnce(new Error("  "));
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001", auth: null }));
+    vi.stubGlobal("fetch", fetcher);
+    render(<PlayerAuthSettings context={{ ...context, user: { ...context.user, getIdToken } }}
+      playerId="0001" isBusy={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "ログイン設定を取得" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "ログインID" }), { target: { value: "fixture" } });
+    fireEvent.click(screen.getByRole("button", { name: "ログイン設定を保存" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("認証設定を確認できませんでした");
+    expect(screen.queryByRole("button", { name: "ログイン設定を保存" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "ログイン設定を取得" })).toBeEnabled();
+    expect(getIdToken).toHaveBeenCalledTimes(2);
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
   it("保存応答が壊れていれば結果を確定せず、自動再送せずに再取得を求める", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001", auth: null }))

@@ -1,3 +1,4 @@
+import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { currentTimestamp } from "@shared/date";
@@ -164,7 +165,7 @@ export function PlayersView({
       if (version === selectionVersion.current) setSelectedPlayerId(player["management-id"]);
     } catch (caughtError) {
       if (version !== selectionVersion.current) return;
-      setError(caughtError instanceof Error ? caughtError.message : "下書きを保存できませんでした。");
+      setError(formErrorMessage(caughtError, "下書きを保存できませんでした。"));
     }
   }
 
@@ -228,7 +229,7 @@ export function PlayersView({
       if (version === selectionVersion.current) resetForNewPlayer();
     } catch (caughtError) {
       if (version !== selectionVersion.current) return;
-      setError(caughtError instanceof Error ? caughtError.message : "選手を削除できませんでした。");
+      setError(formErrorMessage(caughtError, "選手を削除できませんでした。"));
     }
   }
 
