@@ -1,3 +1,5 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { TournamentSelect } from "../TournamentSelect";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { TournamentIdentityFields } from "../TournamentIdentityFields";
@@ -42,4 +44,33 @@ it("予選の選択値は、選べるリーグ数とその人数で使える試�
   fireEvent.change(count, { target: { value: "範囲外" } });
   expect(change.mock.calls).toEqual([[2]]);
   expect(matches.mock.calls).toEqual([["size-4", 3]]);
+});
+
+it("大会選択の表示順・選択値・ラベルを保ち、未選択欄だけを必要な画面に出す", () => {
+  const actions = vi.fn();
+  const options = [{ id: "fixture-z", label: "合成大会Z" }, { id: "fixture-a", label: "合成大会A" }];
+  const { rerender } = render(<label className="wide-select"><span>大会</span>
+    <TournamentSelect value="" options={options} onChange={actions} includePlaceholder />
+  </label>);
+  expect(screen.getByRole("combobox", { name: "大会" })).toHaveValue("");
+  expect(screen.getAllByRole("option").map(option => option.textContent))
+    .toEqual(["選択してください", "合成大会Z", "合成大会A"]);
+  fireEvent.change(screen.getByRole("combobox", { name: "大会" }), { target: { value: "fixture-a" } });
+  expect(actions).toHaveBeenCalledExactlyOnceWith("fixture-a");
+  rerender(<TournamentSelect ariaLabel="修正する大会" value="fixture-z" options={options} onChange={actions} />);
+  expect(screen.getByRole("combobox", { name: "修正する大会" })).toHaveValue("fixture-z");
+  expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual(["合成大会Z", "合成大会A"]);
+});
+
+it.each([false, true])("大会の選択欄は既存の直接描画と同じHTMLになる (未選択欄 %s)", includePlaceholder => {
+  const options = [{ id: "fixture-one", label: "合成大会1" }, { id: "fixture-two", label: "合成大会2" }];
+  const value = includePlaceholder ? "" : "fixture-two";
+  const ariaLabel = includePlaceholder ? undefined : "修正する大会";
+  const onChange = vi.fn();
+  const original = <select aria-label={ariaLabel} value={value} onChange={onChange}>
+    {includePlaceholder && <option value="">選択してください</option>}
+    {options.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+  </select>;
+  expect(renderToStaticMarkup(<TournamentSelect value={value} options={options} onChange={onChange}
+    ariaLabel={ariaLabel} includePlaceholder={includePlaceholder} />)).toBe(renderToStaticMarkup(original));
 });

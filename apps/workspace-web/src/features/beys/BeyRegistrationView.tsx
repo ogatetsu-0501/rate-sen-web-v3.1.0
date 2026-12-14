@@ -1,3 +1,4 @@
+import { TournamentSelect } from "@workspace/features/tournaments/TournamentSelect";
 import { formErrorMessage } from "@shared/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -96,7 +97,10 @@ export function BeyRegistrationView({
   if (!tournament) {
     return (
       <section className="workspace-section">
-        <label className="wide-select"><span>大会</span><select value="" onChange={(event) => onSelectTournament(event.target.value)}><option value="">選択してください</option>{tournamentOptions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</select></label>
+        <label className="wide-select">
+          <span>大会</span>
+          <TournamentSelect value="" options={tournamentOptions} onChange={onSelectTournament} includePlaceholder />
+        </label>
       </section>
     );
   }
@@ -202,7 +206,10 @@ export function BeyRegistrationView({
         <div><p className="section-kicker">BEY ENTRY</p><h2 id="beys-title">採用ベイ登録</h2></div>
         <span className="status-chip">{completedPlayerIds.length}/{tournament["participant-ids"].length}名完了</span>
       </header>
-      <label className="wide-select"><span>大会</span><select value={selectedTournamentId} onChange={(event) => onSelectTournament(event.target.value)}>{tournamentOptions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</select></label>
+      <label className="wide-select">
+        <span>大会</span>
+        <TournamentSelect value={selectedTournamentId} options={tournamentOptions} onChange={onSelectTournament} />
+      </label>
 
       {!isEditable && <p className="field-note">この大会の採用ベイは閲覧専用です。</p>}
       <div className="bey-layout">

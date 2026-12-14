@@ -1,3 +1,4 @@
+import { TournamentSelect } from "./TournamentSelect";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useMemo, type FormEvent, type ReactNode } from "react";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
@@ -98,11 +99,8 @@ export function TournamentEditForm({
           <p className="section-kicker">EDIT TOURNAMENT</p>
           <h3>大会情報を修正</h3>
         </div>
-        <select aria-label="修正する大会" value={editTournamentId} onChange={(event) => selectEditTournament(event.target.value)}>
-          {tournamentOptions.map(({ id, label }) => (
-            <option key={id} value={id}>{label}</option>
-          ))}
-        </select>
+        <TournamentSelect ariaLabel="修正する大会" value={editTournamentId}
+          options={tournamentOptions} onChange={selectEditTournament} />
       </div>
       {managerControls}
       <div className="form-grid">

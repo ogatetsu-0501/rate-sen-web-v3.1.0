@@ -1,3 +1,4 @@
+import { TournamentSelect } from "@workspace/features/tournaments/TournamentSelect";
 import { formErrorMessage } from "@shared/formErrorMessage";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { currentTimestamp } from "@shared/date";
@@ -188,12 +189,8 @@ function TournamentMatchEntry({
         </header>
         <label className="wide-select">
           <span>大会</span>
-          <select value={selectedTournamentId} onChange={(event) => onSelectTournament(event.target.value)}>
-            <option value="">選択してください</option>
-            {tournamentOptions.map(({ id, label }) => (
-              <option value={id} key={id}>{label}</option>
-            ))}
-          </select>
+          <TournamentSelect value={selectedTournamentId} options={tournamentOptions}
+            onChange={onSelectTournament} includePlaceholder />
         </label>
       </section>
     );
@@ -220,11 +217,7 @@ function TournamentMatchEntry({
 
       <label className="wide-select">
         <span>大会</span>
-        <select value={selectedTournamentId} onChange={(event) => onSelectTournament(event.target.value)}>
-          {tournamentOptions.map(({ id, label }) => (
-            <option value={id} key={id}>{label}</option>
-          ))}
-        </select>
+        <TournamentSelect value={selectedTournamentId} options={tournamentOptions} onChange={onSelectTournament} />
       </label>
 
       {!isEditable && <p className="field-note">この大会は閲覧専用です。結果の変更はできません。</p>}
