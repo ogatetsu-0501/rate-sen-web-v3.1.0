@@ -1,20 +1,19 @@
 import { PublicFormError } from "@public/components/PublicFormError";
-import { formatPercentValue } from "@shared/numberDisplay";
 import { useMemo, useState } from "react";
 import type { PartsData } from "@shared/types";
-import type { BattleAnalysisBatch, BattleBatchLoadState, BattleSide } from "./types";
+import type { BattleAnalysisBatch, BattleBatchLoadState } from "./types";
 import {
   calculateFinishDistribution,
   calculateFirstToNWinRate,
   FINISH_LABELS,
   FINISH_POINTS,
+  MAX_TARGET_POINTS,
 } from "./battleAnalysis";
+import { BattleFinishDistributionTable } from "./BattleFinishDistribution";
+import { BattleWinRatePair } from "./BattleWinRatePair";
+import { SIDE_LABELS } from "./battleAnalysisDisplay";
 
 const PAGE_SIZE = 12;
-const SIDE_LABELS: Record<BattleSide, string> = {
-  left: "左ベイ",
-  right: "右ベイ",
-};
 
 /** JSON・Firestoreを統合した投稿は、投稿者を問わずカードで閲覧できます。 */
 interface BattleAnalysisBatchListProps {
@@ -125,36 +124,11 @@ export function BattleAnalysisBatchList({
           <p>登録日：{selectedBatch["created-at"].slice(0, 10)} / 記録数：{selectedBatch.events.length}件</p>
 
           <h4>{targetPoints ? `${targetPoints}ポイント先取の期待勝率` : "期待勝率"}</h4>
-          <div className="battle-analysis__prediction">
-            <div>
-              <small>左ベイの予測勝率</small>
-              <strong>{formatPercentValue(expectedLeftRate)}</strong>
-            </div>
-            <div>
-              <small>右ベイの予測勝率</small>
-              <strong>{formatPercentValue(expectedLeftRate === null ? null : 100 - expectedLeftRate)}</strong>
-            </div>
-          </div>
-          {!targetPoints && <small>期待勝率を表示するには、先取ポイントを1〜20に設定してください。</small>}
+          <BattleWinRatePair leftWinRate={expectedLeftRate} />
+          {!targetPoints && <small>期待勝率を表示するには、先取ポイントを1〜{MAX_TARGET_POINTS}に設定してください。</small>}
 
           <h4>フィニッシュ割合（全{selectedBatch.events.length}件）</h4>
-          <div className="table-scroll">
-            <table className="ranking-table">
-              <thead>
-                <tr><th>勝った側</th><th>決まり手</th><th>件数</th><th>割合</th></tr>
-              </thead>
-              <tbody>
-                {distribution.map((row) => (
-                  <tr key={`${row.side}-${row.finish}`}>
-                    <th scope="row">{SIDE_LABELS[row.side]}</th>
-                    <td>{FINISH_LABELS[row.finish]}</td>
-                    <td>{row.count}件</td>
-                    <td>{formatPercentValue(row["percent-of-all"])}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <BattleFinishDistributionTable rows={distribution} percentLabel="割合" />
           <small>割合の分母は、このカードに登録された全シュート数です。</small>
 
           {/* 元の50件以上も順番どおりに確認できるようにします。 */}

@@ -1,6 +1,7 @@
 import { PublicFormError } from "@public/components/PublicFormError";
 import { ANALYSIS_FEATURE_TYPES, BEY_FEATURE_LABELS, MAX_TARGET_POINTS, type calculateFinishDistribution, type compareBattleFeatures } from "./battleAnalysis";
-import { percentage, SIDE_LABELS, signedDifference } from "./battleAnalysisDisplay";
+import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
+import { BattleWinRatePair } from "./BattleWinRatePair";
 import { BattleFinishDistributionTable } from "./BattleFinishDistribution";
 import type { BattleBatchLoadState } from "./types";
 
@@ -41,10 +42,7 @@ export function BattlePredictionPanel({
         </label>
       </div>
       {!hasValidTarget && <PublicFormError message={`先取ポイントは1～${MAX_TARGET_POINTS}の整数を指定してください。`} />}
-      <div className="battle-analysis__prediction">
-        <div><small>{SIDE_LABELS.left}の予測勝率</small><strong>{percentage(ownWinRate)}</strong></div>
-        <div><small>{SIDE_LABELS.right}の予測勝率</small><strong>{percentage(ownWinRate === null ? null : 100 - ownWinRate)}</strong></div>
-      </div>
+      <BattleWinRatePair leftWinRate={ownWinRate} />
       <p>各シュートが独立に同じ確率で起こると仮定し、決まり手の得点差を考慮して計算します。標本数が少ない場合は参考値です。</p>
       {serverStatus === "loading" && <p>サーバー記録を取得しています…</p>}
       {serverStatus === "unavailable" && (
@@ -60,9 +58,9 @@ export function BattlePredictionPanel({
             {comparisons.map((comparison) => (
               <tr key={comparison.type}>
                 <th scope="row">{BEY_FEATURE_LABELS[comparison.type]}</th>
-                <td>{percentage(comparison["local-win-rate"])}</td>
-                <td>{percentage(comparison["server-win-rate"])}</td>
-                <td>{signedDifference(comparison["difference-points"])}</td>
+                <td>{formatPercentValue(comparison["local-win-rate"])}</td>
+                <td>{formatPercentValue(comparison["server-win-rate"])}</td>
+                <td>{formatSignedPoints(comparison["difference-points"])}</td>
                 <td>{showServerCounts ? comparison["sample-count"] : "未取得"}</td>
               </tr>
             ))}

@@ -102,6 +102,19 @@ describe("BattleAnalysisView", () => {
     expect(detail).toHaveTextContent("50件");
     expect(detail).toHaveTextContent("バースト");
     expect(screen.getByText("50件の対戦記録を表示")).toBeInTheDocument();
+    const view = within(detail);
+    expect(view.getByText("左ベイの予測勝率").parentElement).toHaveTextContent("0.0%");
+    expect(view.getByText("右ベイの予測勝率").parentElement).toHaveTextContent("100.0%");
+    const table = within(view.getByRole("table"));
+    expect(table.getByRole("columnheader", { name: "割合" })).toBeInTheDocument();
+    const burst = within(table.getByRole("row", { name: /^右ベイ バースト/ }));
+    expect(burst.getByRole("cell", { name: "50件" })).toBeInTheDocument();
+    expect(burst.getByRole("cell", { name: "100.0%" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("spinbutton", { name: "先取ポイント" }), { target: { value: "" } });
+    expect(view.getByText("左ベイの予測勝率").parentElement).toHaveTextContent("—");
+    expect(view.getByText("右ベイの予測勝率").parentElement).toHaveTextContent("—");
+    expect(burst.getByRole("cell", { name: "50件" })).toBeInTheDocument();
+    expect(burst.getByRole("cell", { name: "100.0%" })).toBeInTheDocument();
     expect(detail).not.toHaveTextContent("different-user");
   });
 
