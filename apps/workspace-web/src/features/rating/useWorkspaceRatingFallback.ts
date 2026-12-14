@@ -4,6 +4,10 @@ import { calculateRatingFallbackInWorker } from "@workspace/lib/workspaceWorkerC
 import type { WorkspaceData, WorkspaceLoadState } from "@workspace/types/workspaceType";
 
 type RatingFallbackInput = Pick<WorkspaceData, "players" | "tournaments" | "rating-state">;
+type RatingFallbackResult = Pick<RatingFallbackInput, "players" | "tournaments"> & {
+  states: Record<string, RatingState>;
+};
+const EMPTY_RATING_STATES: Record<string, RatingState> = {};
 
 /** 公開レートがない場合だけ、現在のデータから暫定レートを計算します。 */
 export function useWorkspaceRatingFallback(
@@ -11,19 +15,17 @@ export function useWorkspaceRatingFallback(
   loadState: WorkspaceLoadState,
   setError: (message: string) => void,
 ): Record<string, RatingState> {
-  const [fallbackRating, setFallbackRating] = useState<Record<string, RatingState>>({});
+  const [fallbackRating, setFallbackRating] = useState<RatingFallbackResult>();
+  const isDataReady = loadState === "ready" || loadState === "empty";
 
   useEffect(() => {
-    const isDataReady = loadState === "ready" || loadState === "empty";
-    if (!isDataReady || publishedRating) {
-      setFallbackRating({});
-      return;
-    }
+    setFallbackRating(undefined);
+    if (!isDataReady || publishedRating) return;
     const controller = new AbortController();
     void calculateRatingFallbackInWorker(players, tournaments, controller.signal)
       .then((states) => {
         if (!controller.signal.aborted) {
-          setFallbackRating(states);
+          setFallbackRating({ players, tournaments, states });
         }
       })
       .catch((error: unknown) => {
@@ -32,7 +34,9 @@ export function useWorkspaceRatingFallback(
         }
       });
     return () => controller.abort();
-  }, [players, tournaments, publishedRating, loadState, setError]);
+  }, [players, tournaments, publishedRating, isDataReady, setError]);
 
-  return publishedRating?.players ?? fallbackRating;
+  if (publishedRating) return publishedRating.players;
+  const isCurrent = isDataReady && fallbackRating?.players === players && fallbackRating.tournaments === tournaments;
+  return isCurrent ? fallbackRating.states : EMPTY_RATING_STATES;
 }

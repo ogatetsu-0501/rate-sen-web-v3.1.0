@@ -57,6 +57,37 @@ describe("管理画面の暫定レート", () => {
     expect(setError).not.toHaveBeenCalled();
   });
 
+  it("選手データを切り替えた直後から、再計算前の古い暫定レートを返さない", async () => {
+    calculate.mockResolvedValueOnce(result);
+    let resolveNext!: (value: Record<string, RatingState>) => void;
+    calculate.mockImplementationOnce(() => new Promise(resolve => { resolveNext = resolve; }));
+    const setError = vi.fn();
+    const { result: view, rerender } = renderHook(
+      ({ data }) => useWorkspaceRatingFallback(data, "ready", setError),
+      { initialProps: { data: emptyData } },
+    );
+    await waitFor(() => expect(view.current).toBe(result));
+    rerender({ data: { ...emptyData, players: [] } });
+    expect(view.current).toEqual({});
+    const next = { "0001": { rating: 1590, deviation: 330, volatility: 0.06 } };
+    await act(async () => { resolveNext(next); });
+    expect(view.current).toBe(next);
+    expect(setError).not.toHaveBeenCalled();
+  });
+
+  it("大会データを切り替えた次の計算が失敗しても、古い暫定レートは表示しない", async () => {
+    calculate.mockResolvedValueOnce(result).mockRejectedValueOnce(new Error("再計算エラー"));
+    const setError = vi.fn();
+    const { result: view, rerender } = renderHook(
+      ({ data }) => useWorkspaceRatingFallback(data, "ready", setError),
+      { initialProps: { data: emptyData } },
+    );
+    await waitFor(() => expect(view.current).toBe(result));
+    rerender({ data: { ...emptyData, tournaments: [] } });
+    await waitFor(() => expect(setError).toHaveBeenCalledWith("再計算エラー"));
+    expect(view.current).toEqual({});
+  });
+
   it("現在のレート計算が失敗したらエラーを表示する", async () => {
     calculate.mockRejectedValue(new Error("計算できません"));
     const setError = vi.fn();
