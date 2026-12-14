@@ -1,3 +1,4 @@
+import { MAX_SUBMISSION_EVENTS, MIN_SUBMISSION_EVENTS } from "@shared/battle-analysis-count.mjs";
 import { useEffect, useMemo, useState } from "react";
 import { createBeyAssemblyChecker } from "@core/beyAssembly";
 import type { BattleAnalysisDraft, BattleAnalysisViewProps, BattleSide, FinishType, BattleAnalysisBatch } from "./types";
@@ -7,9 +8,7 @@ import {
   calculateFinishDistribution,
   swapAnalysisSides,
   FINISH_POINTS,
-  MAX_SUBMISSION_EVENTS,
   MAX_TARGET_POINTS,
-  MIN_SUBMISSION_EVENTS,
   calculateFirstToNWinRate,
   compareBattleFeatures,
   createBattleFeatureMatcher,
@@ -234,7 +233,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     }
     // 送信前に、測定条件を満たす人間同士の実戦データであることを必ず確認します。
     const hasConfirmedHumanBattle = window.confirm(
-      "【対戦データ登録時の注意】\n\n記録できるのは、人間対人間の実際の対戦結果だけです。\n1人で2つのベイを打つ「1人2回打ち」の結果は、データが歪むため登録しないでください。\n\nこの50件以上の記録がすべて人間対人間の対戦であることを確認しましたか？",
+      `【対戦データ登録時の注意】\n\n記録できるのは、人間対人間の実際の対戦結果だけです。\n1人で2つのベイを打つ「1人2回打ち」の結果は、データが歪むため登録しないでください。\n\nこの${MIN_SUBMISSION_EVENTS}件以上の記録がすべて人間対人間の対戦であることを確認しましたか？`,
     );
     if (!hasConfirmedHumanBattle) {
       return;

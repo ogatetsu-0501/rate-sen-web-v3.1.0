@@ -1,3 +1,4 @@
+import { MAX_SUBMISSION_EVENTS, MIN_SUBMISSION_EVENTS } from "@shared/battle-analysis-count.mjs";
 import type { BeyDefinition, PartsData } from "@shared/types";
 import { BEY_FEATURE_LABELS, createBeyFeatureReader, type BeyFeatureType } from "@public/lib/beyFeatures";
 import { isCompleteBeyAssembly } from "@core/beyAssembly";
@@ -11,8 +12,6 @@ import type {
   FinishType,
 } from "./types";
 
-export const MIN_SUBMISSION_EVENTS = 50;
-export const MAX_SUBMISSION_EVENTS = 500;
 export const DEFAULT_TARGET_POINTS = 4;
 export const MAX_TARGET_POINTS = 20;
 

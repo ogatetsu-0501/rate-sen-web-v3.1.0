@@ -206,3 +206,11 @@ describe("独立した詳細対戦分析", () => {
   });
 
 });
+
+it.each([[49, false], [50, true], [500, true], [501, false]] as const)(
+  "詳細対戦の投稿対象は%s件の場合に%sとなる",
+  (count, valid) => {
+    const events = Array.from({ length: count }, (): BattleEvent => ({ side: "left", finish: "spin" }));
+    expect(isValidAnalysisBatch(batch(leftBey, rightBey, events))).toBe(valid);
+  },
+);

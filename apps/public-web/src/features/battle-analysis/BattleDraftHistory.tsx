@@ -1,6 +1,7 @@
+import { MAX_SUBMISSION_EVENTS, MIN_SUBMISSION_EVENTS } from "@shared/battle-analysis-count.mjs";
 import { PublicFormError } from "@public/components/PublicFormError";
 import type { BattleAnalysisDraft } from "./types";
-import { FINISH_LABELS, FINISH_POINTS, MAX_SUBMISSION_EVENTS } from "./battleAnalysis";
+import { FINISH_LABELS, FINISH_POINTS } from "./battleAnalysis";
 import { SIDE_LABELS } from "./battleAnalysisDisplay";
 
 interface BattleDraftHistoryProps {
@@ -46,7 +47,7 @@ export function BattleDraftHistory({
         disabled={!canSubmit}
         onClick={() => void submitResults()}
       >{isSubmitting ? "送信中…" : `${eventCount}件をサーバーへ送信`}</button>
-      <small>50件以上で送信可能（1回最大{MAX_SUBMISSION_EVENTS}件）。送信した記録は取り消せません。</small>
+      <small>{MIN_SUBMISSION_EVENTS}件以上で送信可能（1回最大{MAX_SUBMISSION_EVENTS}件）。送信した記録は取り消せません。</small>
       {!!message && <p role="status">{message}</p>}
       <PublicFormError message={error} />
     </section>

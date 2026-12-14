@@ -97,3 +97,16 @@ test("他人の所有者ID・後半の不正シュート・任意パスを拒否
   assert.throws(() => validateAnalysisBatch(invalid, "private-owner"), { status: 400 });
   assert.throws(() => validateAnalysisBatch(batch("../other"), "private-owner", true), { status: 400 });
 });
+
+test("詳細対戦の投稿・取込ともに記録数50〜500件の範囲を維持する", () => {
+  for (const isImport of [false, true]) {
+    for (const count of [49, 50, 500, 501]) {
+      const input = { ...batch(), events: Array.from({ length: count }, () => ({ side: "left", finish: "spin" })) };
+      if (count === 50 || count === 500) {
+        assert.deepEqual(validateAnalysisBatch(input, "private-owner", isImport), input);
+      } else {
+        assert.throws(() => validateAnalysisBatch(input, "private-owner", isImport), { status: 400 });
+      }
+    }
+  }
+});
