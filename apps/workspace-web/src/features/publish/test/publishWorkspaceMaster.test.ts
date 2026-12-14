@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { parseMasterDraft } from "@workspace/features/workspace-drafts/draftModel";
+import { draftTargetKey, parseMasterDraft } from "@workspace/features/workspace-drafts/draftModel";
 import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
 import type { ActiveWorkspaceDraft, MasterDraftDocument } from "@workspace/features/workspace-drafts/types";
 import { publishWorkspaceMaster } from "../publishWorkspaceMaster";
+import { buildMasterPublicationRequest } from "../masterPublication";
+import { loadPublishedPartsData } from "@workspace/features/parts/partsStore";
 import { loadStaticPublicationStatus, publishStaticMaster, reserveStaticDraft } from "../staticPublicationClient";
 
 vi.mock("@workspace/features/parts/partsStore", () => ({ loadPublishedPartsData: vi.fn() }));
@@ -73,4 +75,41 @@ describe("編集対象と公開基準を照合してからマスターを公開"
     expect(reserveStaticDraft).not.toHaveBeenCalled();
     expect(publishStaticMaster).not.toHaveBeenCalled();
   });
+  it.each(["changed", "matching"] as const)("公開復旧で対象の一致を照合してから予約へ進む: %s", async comparison => {
+    const config = setup();
+    const fixed = { ...document, "base-target-key": "saved-target" };
+    vi.mocked(loadActiveWorkspaceDraft).mockResolvedValue({
+      ...active, document: fixed, "is-publishing": true, "commit-started": true, "proposal-id": "current",
+    });
+    const draft = { document: fixed, value: { kind: "notice", notice: null } } as const;
+    vi.mocked(parseMasterDraft).mockReturnValue(draft);
+    vi.mocked(loadStaticPublicationStatus).mockResolvedValue({
+      status: "published", revision: 5, "published-revision": 5, "updated-at": "", "error-code": "",
+    });
+    const source = { tournaments: [], notices: [], "rating-state": null, "cloudflare-preview-revision": 5 };
+    const loadConfirmedWorkspace = vi.fn(async () => ({ state: "ready" as const, data: source }));
+    const parts = { version: 1 as const, "updated-at": "fixture", categories: [], parts: [] };
+    vi.mocked(loadPublishedPartsData).mockResolvedValue(parts);
+    vi.mocked(draftTargetKey).mockResolvedValue(comparison === "matching" ? "saved-target" : "changed-target");
+    vi.mocked(reserveStaticDraft).mockRejectedValue(new Error("合成の予約停止"));
+
+    await publishWorkspaceMaster({ ...config, loadConfirmedWorkspace });
+
+    expect(draftTargetKey).toHaveBeenCalledExactlyOnceWith({
+      kind: "notice-drafts", id: "n1", base: { revision: 5, data: source, parts },
+    });
+    if (comparison === "changed") {
+      expect(config.onError).toHaveBeenCalledWith(expect.stringContaining("同じ編集対象が変更"));
+      expect(buildMasterPublicationRequest).not.toHaveBeenCalled();
+      expect(reserveStaticDraft).not.toHaveBeenCalled();
+    } else {
+      expect(buildMasterPublicationRequest).toHaveBeenCalledExactlyOnceWith(draft, undefined);
+      expect(reserveStaticDraft).toHaveBeenCalledExactlyOnceWith(config.apiBaseUrl, "fixture", 5, "current");
+      expect(config.onError).toHaveBeenCalledWith("合成の予約停止");
+    }
+    expect(saveMasterDraft).not.toHaveBeenCalled();
+    expect(publishStaticMaster).not.toHaveBeenCalled();
+    expect(deleteMatchingWorkspaceDraft).not.toHaveBeenCalled();
+  });
+
 });

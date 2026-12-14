@@ -2,7 +2,7 @@ import { releaseUncommittedPublicationDraft, releasePublicationReservation } fro
 import { loadPublishedPartsData } from "@workspace/features/parts/partsStore";
 import { draftTargetKey, parseMasterDraft } from "@workspace/features/workspace-drafts/draftModel";
 import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft, saveMasterDraft, transitionPublicationLock } from "@workspace/features/workspace-drafts/firestoreDrafts";
-import type { ActiveWorkspaceDraft, DraftCleanupInput } from "@workspace/features/workspace-drafts/types";
+import type { ActiveWorkspaceDraft, DraftCleanupInput, MasterDraftCollection } from "@workspace/features/workspace-drafts/types";
 import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 import { buildMasterPublicationRequest, resolveMasterPublicationRevision } from "./masterPublication";
 import {
@@ -21,6 +21,39 @@ interface PublishWorkspaceMasterOptions {
   onDraftToken: (key: string, token: string) => void;
   onStatus: (message: string) => void;
   onError: (message: string) => void;
+}
+
+interface PrepareMasterPublicationOptions {
+  state: Awaited<ReturnType<typeof loadStaticPublicationStatus>>;
+  draft: ReturnType<typeof parseMasterDraft>;
+  kind: MasterDraftCollection;
+  id: string;
+  revision: number;
+  isRecovering: boolean;
+  loadConfirmedWorkspace: PublishWorkspaceMasterOptions["loadConfirmedWorkspace"];
+}
+
+/** 予約前に公開版と更新対象を照合し、送信する入力を準備します。 */
+async function prepareMasterPublication({
+  state, draft, kind, id, revision, isRecovering, loadConfirmedWorkspace,
+}: PrepareMasterPublicationOptions) {
+  const expectedRevision = isRecovering ? state.revision : revision;
+  if (expectedRevision < revision) throw new Error("公開基準が不正です。");
+  if (state.status !== "published") throw new Error("公開状態を確認してください。");
+  const previousParts = kind === "parts-drafts" ? await loadPublishedPartsData() : undefined;
+  // 確定開始後は下書きトークンを変更しません。別の公開が先行した場合も対象を照合します。
+  if (isRecovering && expectedRevision > revision && kind !== "player-drafts") {
+    const published = await loadConfirmedWorkspace();
+    if (published.state !== "ready" || published.data["cloudflare-preview-revision"] !== expectedRevision) {
+      throw new Error("最新の公開基準を確認できません。");
+    }
+    const parts = previousParts ?? await loadPublishedPartsData();
+    const targetKey = await draftTargetKey({ kind, id, base: { revision: expectedRevision, data: published.data, parts } });
+    if (targetKey !== draft.document["base-target-key"]) throw new Error("同じ編集対象が変更されています。一時保存は保持しています。");
+  }
+  // ロック取得前に独立公開の対象外の変更を拒否します。
+  const input = buildMasterPublicationRequest(draft, previousParts);
+  return { expectedRevision, input };
 }
 
 /** 編集中のマスター下書きだけを固定し、公開結果と同じトークンを照合後に下書きを整理します。 */
@@ -70,22 +103,9 @@ export async function publishWorkspaceMaster({
       // 先行公開中なら、固定下書きを変更せず停止します。
       reservationAuthToken = token;
       const isRecovering = !!active["is-publishing"] && !!active["commit-started"];
-      const expectedRevision = isRecovering ? state.revision : revision;
-      if (expectedRevision < revision) throw new Error("公開基準が不正です。");
-      if (state.status !== "published") throw new Error("公開状態を確認してください。");
-      const previousParts = kind === "parts-drafts" ? await loadPublishedPartsData() : undefined;
-      // 確定開始後は下書きトークンを変更しません。別の公開が先行した場合も対象を照合します。
-      if (isRecovering && expectedRevision > revision && kind !== "player-drafts") {
-        const published = await loadConfirmedWorkspace();
-        if (published.state !== "ready" || published.data["cloudflare-preview-revision"] !== expectedRevision) {
-          throw new Error("最新の公開基準を確認できません。");
-        }
-        const parts = previousParts ?? await loadPublishedPartsData();
-        const targetKey = await draftTargetKey({ kind, id, base: { revision: expectedRevision, data: published.data, parts } });
-        if (targetKey !== draft.document["base-target-key"]) throw new Error("同じ編集対象が変更されています。一時保存は保持しています。");
-      }
-      // ロック取得前に独立公開の対象外の変更を拒否します。
-      const input = buildMasterPublicationRequest(draft, previousParts);
+      const { expectedRevision, input } = await prepareMasterPublication({
+        state, draft, kind, id, revision, isRecovering, loadConfirmedWorkspace,
+      });
       if (active["is-publishing"]) {
         if (!active["commit-started"] || active["proposal-id"] !== draft.document["draft-token"]) {
           throw new Error("別端末で公開準備中です。再読み込みしてください。");
