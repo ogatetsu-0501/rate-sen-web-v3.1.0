@@ -156,3 +156,28 @@ it("トーナメントの設定を変えても、作成済みの総当たり表�
   expect(screen.getByText("ROSTER PREVIEW")).toBe(roster);
   expect(screen.getByLabelText("0001｜アルファ")).toBeChecked();
 });
+
+it("リーグの追加・削除では以前の総当たり表だけを解除し、他の帳票は保持する", () => {
+  render(<ExportView players={PLAYERS} />);
+  fireEvent.click(screen.getByRole("button", { name: "トーナメント表を作成" }));
+  fireEvent.click(screen.getByLabelText("0001｜アルファ"));
+  const bracket = screen.getByText("BRACKET PREVIEW");
+  const roster = screen.getByText("ROSTER PREVIEW");
+  const generate = screen.getByRole("button", { name: "総当たり表を作成" });
+  fireEvent.click(generate);
+  expect(screen.getByText("1枚")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "リーグを追加" }));
+  expect(screen.queryByText("LEAGUE PREVIEW")).not.toBeInTheDocument();
+  expect(screen.getByText("BRACKET PREVIEW")).toBe(bracket);
+  expect(screen.getByText("ROSTER PREVIEW")).toBe(roster);
+  fireEvent.click(generate);
+  expect(screen.getByText("2枚")).toBeInTheDocument();
+
+  fireEvent.click(screen.getAllByRole("button", { name: "削除" })[1]);
+  expect(screen.queryByText("LEAGUE PREVIEW")).not.toBeInTheDocument();
+  expect(screen.getByText("BRACKET PREVIEW")).toBe(bracket);
+  expect(screen.getByText("ROSTER PREVIEW")).toBe(roster);
+  fireEvent.click(generate);
+  expect(screen.getByText("1枚")).toBeInTheDocument();
+});

@@ -1,41 +1,17 @@
-import { memo, useRef, useState } from "react";
+import { memo } from "react";
 import type { PlayerRecord } from "@shared/types";
 import { LeagueSheet } from "./LeagueSheet";
 import { ParticipantRosterSheet } from "./ParticipantRosterSheet";
 import { TournamentBracketSheet } from "./TournamentBracketSheet";
 import { ExportRosterPanel } from "./ExportRosterPanel";
-import { printExportSheet } from "./exportPrint";
 import { useExportRoster } from "./useExportRoster";
-import {
-  availableStandaloneLeagueMatchCounts,
-  buildStandaloneLeagueSheet,
-  DEFAULT_STANDALONE_LEAGUE_PARTICIPANTS,
-  defaultStandaloneLeagueMatchCount,
-  MAX_STANDALONE_LEAGUE_PARTICIPANTS,
-  MIN_STANDALONE_LEAGUE_PARTICIPANTS,
-} from "./standaloneLeague";
 import { ExportBracketPanel } from "./ExportBracketPanel";
 import { useExportBracket } from "./useExportBracket";
-import type {
-  StandaloneLeagueConfig,
-  StandaloneLeagueSheet,
-} from "./types";
+import { ExportLeaguePanel } from "./ExportLeaguePanel";
+import { useExportLeague } from "./useExportLeague";
 
 interface ExportViewProps {
   players: PlayerRecord[];
-}
-
-const LEAGUE_PARTICIPANT_COUNT_OPTIONS = Array.from(
-  { length: MAX_STANDALONE_LEAGUE_PARTICIPANTS - MIN_STANDALONE_LEAGUE_PARTICIPANTS + 1 },
-  (_, index) => MIN_STANDALONE_LEAGUE_PARTICIPANTS + index,
-);
-
-function initialLeagueConfig(): StandaloneLeagueConfig {
-  return {
-    "config-id": "league-1",
-    "participant-count": DEFAULT_STANDALONE_LEAGUE_PARTICIPANTS,
-    "match-count": defaultStandaloneLeagueMatchCount(DEFAULT_STANDALONE_LEAGUE_PARTICIPANTS),
-  };
 }
 
 /**
@@ -43,59 +19,12 @@ function initialLeagueConfig(): StandaloneLeagueConfig {
  * 各帳票の設定とプレビューは独立させ、入力途中の値で大会データを変更しません。
  */
 export const ExportView = memo(function ExportView({ players }: ExportViewProps) {
-  const nextLeagueConfigNumber = useRef(2);
-  const [leagueConfigs, setLeagueConfigs] = useState<StandaloneLeagueConfig[]>([initialLeagueConfig()]);
-  const [generatedLeagueSheets, setGeneratedLeagueSheets] = useState<StandaloneLeagueSheet[]>([]);
+  const { leagueConfigs, generatedLeagueSheets, updateLeagueParticipantCount, updateLeagueMatchCount, addLeagueConfig, removeLeagueConfig, createLeagueSheets } =
+    useExportLeague();
   const { bracketSpec, seededParticipantCount, generatedBracket, changeBracketSpec, changeSeededParticipantCount, createTournamentBracket } =
     useExportBracket();
   const { rosterParticipantIdSet, rosterParticipants, selectedCount, toggleRosterParticipant, selectAllRosterParticipants, clearRosterParticipants } =
     useExportRoster(players);
-
-  function updateLeagueParticipantCount(configId: string, participantCount: number) {
-    const nextMatchCount = defaultStandaloneLeagueMatchCount(participantCount);
-    setLeagueConfigs((currentConfigs) => currentConfigs.map((config) => {
-      const isTargetConfig = config["config-id"] === configId;
-      if (!isTargetConfig) {
-        return config;
-      }
-      return {
-        ...config,
-        "participant-count": participantCount,
-        "match-count": nextMatchCount,
-      };
-    }));
-    setGeneratedLeagueSheets([]);
-  }
-
-  function updateLeagueMatchCount(configId: string, matchCount: number) {
-    setLeagueConfigs((currentConfigs) => currentConfigs.map((config) => {
-      const isTargetConfig = config["config-id"] === configId;
-      return isTargetConfig ? { ...config, "match-count": matchCount } : config;
-    }));
-    setGeneratedLeagueSheets([]);
-  }
-
-  function addLeagueConfig() {
-    const configNumber = nextLeagueConfigNumber.current;
-    nextLeagueConfigNumber.current += 1;
-    setLeagueConfigs((currentConfigs) => currentConfigs.concat({
-      "config-id": `league-${configNumber}`,
-      "participant-count": DEFAULT_STANDALONE_LEAGUE_PARTICIPANTS,
-      "match-count": defaultStandaloneLeagueMatchCount(DEFAULT_STANDALONE_LEAGUE_PARTICIPANTS),
-    }));
-    setGeneratedLeagueSheets([]);
-  }
-
-  function removeLeagueConfig(configId: string) {
-    setLeagueConfigs((currentConfigs) => currentConfigs.filter((config) => {
-      return config["config-id"] !== configId;
-    }));
-    setGeneratedLeagueSheets([]);
-  }
-
-  function createLeagueSheets() {
-    setGeneratedLeagueSheets(leagueConfigs.map(buildStandaloneLeagueSheet));
-  }
 
   return (
     <section className="workspace-section" aria-labelledby="export-title">
@@ -108,74 +37,11 @@ export const ExportView = memo(function ExportView({ players }: ExportViewProps)
       </header>
 
       <div className="export-independent-tools no-print">
-        <section className="export-tool-card export-tool-card--wide">
-          <div>
-            <h3>総当たり表</h3>
-            <p>リーグごとに参加人数と1人あたり対戦数を設定し、A4横1枚ずつ作成します。</p>
-          </div>
-
-          <div className="export-league-configs">
-            {leagueConfigs.map((config, configIndex) => {
-              const availableMatchCounts = availableStandaloneLeagueMatchCounts(config["participant-count"]);
-              return (
-                <div className="export-league-config" key={config["config-id"]}>
-                  <strong>リーグ{configIndex + 1}</strong>
-                  <label>
-                    <span>参加人数</span>
-                    <select
-                      value={config["participant-count"]}
-                      onChange={(event) => {
-                        const selected = LEAGUE_PARTICIPANT_COUNT_OPTIONS.find(count => String(count) === event.target.value);
-                        if (selected !== undefined) updateLeagueParticipantCount(config["config-id"], selected);
-                      }}
-                    >
-                      {LEAGUE_PARTICIPANT_COUNT_OPTIONS.map((participantCount) => (
-                        <option value={participantCount} key={participantCount}>{participantCount}人</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    <span>1人あたり対戦数</span>
-                    <select
-                      value={config["match-count"]}
-                      onChange={(event) => {
-                        const selected = availableMatchCounts.find(count => String(count) === event.target.value);
-                        if (selected !== undefined) updateLeagueMatchCount(config["config-id"], selected);
-                      }}
-                    >
-                      {availableMatchCounts.map((matchCount) => (
-                        <option value={matchCount} key={matchCount}>{matchCount}試合</option>
-                      ))}
-                    </select>
-                  </label>
-                  {leagueConfigs.length > 1 && (
-                    <button
-                      className="danger-button compact-action"
-                      type="button"
-                      onClick={() => removeLeagueConfig(config["config-id"])}
-                    >
-                      削除
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="export-tool-actions">
-            <button className="secondary-action" type="button" onClick={addLeagueConfig}>
-              リーグを追加
-            </button>
-            <button className="primary-action" type="button" onClick={createLeagueSheets}>
-              総当たり表を作成
-            </button>
-            {!!generatedLeagueSheets.length && (
-              <button className="primary-action" type="button" onClick={() => printExportSheet("league")}>
-                A4横で印刷・PDF保存
-              </button>
-            )}
-          </div>
-        </section>
+        <ExportLeaguePanel
+          leagueConfigs={leagueConfigs} hasGeneratedLeagueSheets={!!generatedLeagueSheets.length}
+          updateLeagueParticipantCount={updateLeagueParticipantCount} updateLeagueMatchCount={updateLeagueMatchCount}
+          addLeagueConfig={addLeagueConfig} removeLeagueConfig={removeLeagueConfig} createLeagueSheets={createLeagueSheets}
+        />
 
         <ExportBracketPanel
           bracketSpec={bracketSpec} seededParticipantCount={seededParticipantCount}
