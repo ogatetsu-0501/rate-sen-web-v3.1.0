@@ -1,6 +1,7 @@
 import { WorkspaceLoadingPanel } from "@workspace/components/WorkspaceLoadingPanel";
 import type { User } from "firebase/auth";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useMemo } from "react";
+import { tournamentSelectionOptions } from "@workspace/features/tournaments/tournamentSelectionOptions";
 import type { workspaceScreenInputs } from "./workspaceScreenInputs";
 import { TournamentDraftPicker } from "@workspace/features/tournament-drafts/TournamentDraftPicker";
 import type { workspaceScreens } from "@workspace/features/workspace-navigation/navigation";
@@ -84,7 +85,14 @@ export function WorkspaceScreens({
   workspace, screens, currentUid, isStaticWorkspace, isSuperAdmin,
   effectiveTournamentMode, authSettings, showTournamentPublication, openTournament, openTournamentEditing,
 }: WorkspaceScreensProps) {
-  const { partsData } = workspace;
+  const { partsData, data: { tournaments }, selectedTournamentId } = workspace;
+  const beyTournamentOptions = useMemo(
+    () => screens.beys ? tournamentSelectionOptions(tournaments) : [],
+    [screens.beys, tournaments],
+  );
+  const beyTournament = screens.beys
+    ? tournaments.find(({ tournament }) => tournament["tournament-id"] === selectedTournamentId)?.tournament ?? null
+    : null;
   const finalizedTournamentCount = screens.publish
     ? workspace.data.tournaments.reduce((count, bundle) => count + (bundle.tournament["finalized-at"] ? 1 : 0), 0)
     : 0;
@@ -166,7 +174,8 @@ export function WorkspaceScreens({
           integrated={isStaticWorkspace}
           key={isStaticWorkspace ? workspace.selectedTournamentId : "legacy-bey-registration"}
           players={workspace.data.players}
-          tournaments={workspace.data.tournaments}
+          tournamentOptions={beyTournamentOptions}
+          tournament={beyTournament}
           selectedTournamentId={workspace.selectedTournamentId}
           partsData={partsData}
           isBusy={workspace.isBusy}

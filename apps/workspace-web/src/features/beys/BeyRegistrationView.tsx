@@ -6,11 +6,12 @@ import { beyEntryGroups } from "./beyEntryOrder";
 import type { BeyDefinition, PartsData, PlayerRecord, TournamentRecord } from "@shared/types";
 import { canDuplicatePartAcrossBeys, sortPartIds, validateBeyDefinitions } from "@core/parts";
 import { createBeyAssemblyChecker } from "@core/beyAssembly";
-import type { TournamentBundle } from "@workspace/types/workspaceType";
+import type { TournamentSelectionOption } from "@workspace/features/tournaments/tournamentSelectionOptions";
 
 interface BeyRegistrationViewProps {
   players: PlayerRecord[];
-  tournaments: TournamentBundle[];
+  tournamentOptions: readonly TournamentSelectionOption[];
+  tournament: TournamentRecord | null;
   selectedTournamentId: string;
   partsData: PartsData;
   isBusy: boolean;
@@ -30,7 +31,8 @@ function blankBeys(): BeyDefinition[] {
 /** 大会参加者ごとの3ベイを登録します。大会結果の入力・確定後でも登録できます。 */
 export function BeyRegistrationView({
   players,
-  tournaments,
+  tournamentOptions,
+  tournament,
   selectedTournamentId,
   partsData,
   isBusy,
@@ -40,8 +42,7 @@ export function BeyRegistrationView({
   onOpenResults,
   integrated = false,
 }: BeyRegistrationViewProps) {
-  const bundle = tournaments.find((item) => item.tournament["tournament-id"] === selectedTournamentId) ?? null;
-  const isEditable = !bundle || !canEditTournament || canEditTournament(bundle.tournament);
+  const isEditable = !tournament || !canEditTournament || canEditTournament(tournament);
   const playersById = useMemo(() => new Map(players.map((player) => [player["management-id"], player])), [players]);
   const assembly = useMemo(() => createBeyAssemblyChecker(partsData.parts), [partsData.parts]);
   const categories = useMemo(() => partsData.categories
@@ -49,9 +50,9 @@ export function BeyRegistrationView({
     .sort((left, right) => left["sort-order"] - right["sort-order"]), [partsData]);
   // Cloudflare版は結果入力の帳票順（上位リーグ・参加者枠順）を使用します。
   const entryGroups = useMemo(() => {
-    if (!bundle) return [];
-    return beyEntryGroups(bundle.tournament, integrated);
-  }, [bundle, integrated]);
+    if (!tournament) return [];
+    return beyEntryGroups(tournament, integrated);
+  }, [tournament, integrated]);
   const orderedPlayerIds = useMemo(() => entryGroups.flatMap(group => group.playerIds), [entryGroups]);
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const [beys, setBeys] = useState<BeyDefinition[]>(blankBeys());
@@ -60,7 +61,7 @@ export function BeyRegistrationView({
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!bundle) {
+    if (!tournament) {
       setSelectedPlayerId("");
       return;
     }
@@ -68,10 +69,10 @@ export function BeyRegistrationView({
       ? selectedPlayerId
       : orderedPlayerIds.at(0) ?? "";
     setSelectedPlayerId(nextPlayerId);
-  }, [bundle, orderedPlayerIds, selectedPlayerId]);
+  }, [tournament, orderedPlayerIds, selectedPlayerId]);
 
-  const sourceTournamentId = bundle?.tournament["tournament-id"] ?? "";
-  const registeredBeys = selectedPlayerId ? bundle?.tournament["bey-entries"][selectedPlayerId] : undefined;
+  const sourceTournamentId = tournament?.["tournament-id"] ?? "";
+  const registeredBeys = selectedPlayerId ? tournament?.["bey-entries"][selectedPlayerId] : undefined;
   const loadedBeySource = useRef<{ tournamentId: string; playerId: string; contents: string } | null>(null);
 
   useEffect(() => {
@@ -88,19 +89,19 @@ export function BeyRegistrationView({
     setPartSearchByBey({});
   }, [sourceTournamentId, selectedPlayerId, registeredBeys]);
 
-  if (!tournaments.length) {
+  if (!tournamentOptions.length) {
     return <section className="workspace-section"><div className="editor-card"><p className="empty-message">先に大会を作成してください。</p></div></section>;
   }
-  if (!bundle) {
+  if (!tournament) {
     return (
       <section className="workspace-section">
-        <label className="wide-select"><span>大会</span><select value="" onChange={(event) => onSelectTournament(event.target.value)}><option value="">選択してください</option>{tournaments.map((item) => <option key={item.tournament["tournament-id"]} value={item.tournament["tournament-id"]}>{item.tournament["held-on"]}｜{item.tournament["tournament-name"]}</option>)}</select></label>
+        <label className="wide-select"><span>大会</span><select value="" onChange={(event) => onSelectTournament(event.target.value)}><option value="">選択してください</option>{tournamentOptions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</select></label>
       </section>
     );
   }
 
   // ベイ情報を取得しない大会では、登録UIを出さず結果入力だけを利用できます。
-  if (bundle.tournament["collect-bey-data"] === false) {
+  if (tournament["collect-bey-data"] === false) {
     return (
       <section className="workspace-section" aria-label="採用ベイ登録">
         <div className="editor-card">
@@ -114,8 +115,8 @@ export function BeyRegistrationView({
     );
   }
 
-  const completedPlayerIds = bundle.tournament["participant-ids"].filter((playerId) => {
-    const registered = bundle.tournament["bey-entries"][playerId];
+  const completedPlayerIds = tournament["participant-ids"].filter((playerId) => {
+    const registered = tournament["bey-entries"][playerId];
     return registered?.length === TOURNAMENT_BEY_COUNT
       && registered.every((bey) => assembly.isComplete(bey));
   });
@@ -176,7 +177,7 @@ export function BeyRegistrationView({
   }
 
   async function saveCurrentPlayer() {
-    if (!bundle || !selectedPlayerId) {
+    if (!tournament || !selectedPlayerId) {
       return;
     }
     setError("");
@@ -189,9 +190,9 @@ export function BeyRegistrationView({
         }
       }
       await onSaveTournament({
-        ...bundle.tournament,
+        ...tournament,
         "bey-entries": {
-          ...bundle.tournament["bey-entries"],
+          ...tournament["bey-entries"],
           [selectedPlayerId]: beys.map((bey) => ({ parts: sortPartIds(partsData, bey.parts) })),
         },
       });
@@ -210,9 +211,9 @@ export function BeyRegistrationView({
     <section className="workspace-section" aria-labelledby="beys-title">
       <header className="section-heading">
         <div><p className="section-kicker">BEY ENTRY</p><h2 id="beys-title">採用ベイ登録</h2></div>
-        <span className="status-chip">{completedPlayerIds.length}/{bundle.tournament["participant-ids"].length}名完了</span>
+        <span className="status-chip">{completedPlayerIds.length}/{tournament["participant-ids"].length}名完了</span>
       </header>
-      <label className="wide-select"><span>大会</span><select value={selectedTournamentId} onChange={(event) => onSelectTournament(event.target.value)}>{tournaments.map((item) => <option key={item.tournament["tournament-id"]} value={item.tournament["tournament-id"]}>{item.tournament["held-on"]}｜{item.tournament["tournament-name"]}</option>)}</select></label>
+      <label className="wide-select"><span>大会</span><select value={selectedTournamentId} onChange={(event) => onSelectTournament(event.target.value)}>{tournamentOptions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</select></label>
 
       {!isEditable && <p className="field-note">この大会の採用ベイは閲覧専用です。</p>}
       <div className="bey-layout">
@@ -223,9 +224,9 @@ export function BeyRegistrationView({
               {group.playerIds.map((playerId, index) => (
                 <button className={playerId === selectedPlayerId ? "record-button record-button--selected" : "record-button"}
                   type="button" key={playerId} disabled={isBusy} onClick={() => setSelectedPlayerId(playerId)}>
-                  <span>{integrated && group.label ? `${index + 1}｜` : ""}{bundle.tournament["bey-entries"][playerId] ? "✓" : "—"}</span>
+                  <span>{integrated && group.label ? `${index + 1}｜` : ""}{tournament["bey-entries"][playerId] ? "✓" : "—"}</span>
                   <strong>{playersById.get(playerId)?.["player-name"] ?? playerId}</strong>
-                  <small>{bundle.tournament["bey-entries"][playerId] ? "登録済み" : "未登録"}</small>
+                  <small>{tournament["bey-entries"][playerId] ? "登録済み" : "未登録"}</small>
                 </button>
               ))}
             </div>
@@ -291,7 +292,7 @@ export function BeyRegistrationView({
 
       {!integrated && <div className="workflow-panel">
         <div><strong>結果入力へ進む</strong><span>ベイ未登録でも結果入力できます。採用ベイは後から登録できます。</span></div>
-        <button className="primary-action" type="button" disabled={isBusy} onClick={() => onOpenResults(bundle.tournament["tournament-id"])}>結果入力を開始</button>
+        <button className="primary-action" type="button" disabled={isBusy} onClick={() => onOpenResults(tournament["tournament-id"])}>結果入力を開始</button>
       </div>}
     </section>
   );

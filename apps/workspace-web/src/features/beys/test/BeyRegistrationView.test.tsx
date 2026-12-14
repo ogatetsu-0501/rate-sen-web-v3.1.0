@@ -1,8 +1,8 @@
 import { workspaceTournament } from "@workspace/test/fixtures/workspaceTournament";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { PartsData, TournamentRecord } from "@shared/types";
-import type { TournamentBundle } from "@workspace/types/workspaceType";
+import { tournamentSelectionOptions } from "../../tournaments/tournamentSelectionOptions";
 import { tournamentPlayer } from "../../tournaments/test/fixtures/tournamentPlayer";
 import { BeyRegistrationView } from "../BeyRegistrationView";
 
@@ -54,15 +54,11 @@ function renderView(
   onOpenResults = vi.fn(),
   integrated = false,
 ) {
-  const bundle: TournamentBundle = {
-    tournament,
-    matches: [],
-  };
-
   const result = render(
     <BeyRegistrationView
       players={players}
-      tournaments={[bundle]}
+      tournament={tournament}
+      tournamentOptions={tournamentSelectionOptions([{ tournament }])}
       selectedTournamentId="tournament-1"
       partsData={partsData}
       isBusy={false}
@@ -157,7 +153,7 @@ describe("BeyRegistrationView", () => {
     const tournament = tournamentRecord();
     const onSaveTournament = vi.fn(async () => {});
     const makeView = (record: TournamentRecord) => (
-      <BeyRegistrationView players={players} tournaments={[{ tournament: record, matches: [] }]}
+      <BeyRegistrationView players={players} tournament={record} tournamentOptions={tournamentSelectionOptions([{ tournament: record }])}
         selectedTournamentId={record["tournament-id"]} partsData={partsData} isBusy={false}
         onSelectTournament={vi.fn()} onSaveTournament={onSaveTournament} onOpenResults={vi.fn()} />
     );
@@ -196,7 +192,7 @@ describe("BeyRegistrationView", () => {
   it("選手や大会を切り替えると編集中のベイと検索を引き継がない", async () => {
     const tournament = tournamentRecord();
     const makeView = (record: TournamentRecord) => (
-      <BeyRegistrationView players={players} tournaments={[{ tournament: record, matches: [] }]}
+      <BeyRegistrationView players={players} tournament={record} tournamentOptions={tournamentSelectionOptions([{ tournament: record }])}
         selectedTournamentId={record["tournament-id"]} partsData={partsData} isBusy={false}
         onSelectTournament={vi.fn()} onSaveTournament={vi.fn(async () => {})} onOpenResults={vi.fn()} />
     );
@@ -257,7 +253,7 @@ it("300点のパーツ一覧は検索入力では再索引せず、新しい名�
   const reads = vi.spyOn(catalog, "map");
   const tournament = tournamentRecord();
   const props = {
-    players, tournaments: [{ tournament, matches: [] }],
+    players, tournament, tournamentOptions: tournamentSelectionOptions([{ tournament }]),
     selectedTournamentId: tournament["tournament-id"], isBusy: false,
     onSelectTournament: vi.fn(), onSaveTournament: vi.fn(async () => {}), onOpenResults: vi.fn(),
   };
@@ -278,4 +274,29 @@ it("300点のパーツ一覧は検索入力では再索引せず、新しい名�
   expect(screen.getByRole("button", { name: /更新した合成ブレードA.*Bl-a/ })).toBeInTheDocument();
   expect(screen.getByText("2/2名完了")).toBeInTheDocument();
   reads.mockRestore();
+});
+
+it("未選択なら候補の順番と選択先を保ち、未選択の大会情報を表示しない", () => {
+  const current = tournamentRecord();
+  const other = {
+    ...current, "tournament-id": "tournament-2", "tournament-name": "別大会", "held-on": "2026-08-08",
+  };
+  const onSelectTournament = vi.fn();
+  const onSaveTournament = vi.fn(async () => {});
+  const renderSelection = (tournament: TournamentRecord | null) => (
+    <BeyRegistrationView players={players} tournament={tournament}
+      tournamentOptions={tournamentSelectionOptions([{ tournament: other }, { tournament: current }])}
+      selectedTournamentId={tournament?.["tournament-id"] ?? ""} partsData={partsData} isBusy={false}
+      onSelectTournament={onSelectTournament} onSaveTournament={onSaveTournament} onOpenResults={vi.fn()} />
+  );
+  const { rerender } = render(renderSelection(null));
+  const options = () => within(screen.getByLabelText("大会")).getAllByRole("option").map(x => x.textContent);
+  expect(options()).toEqual(["選択してください", "2026-08-08｜別大会", "2026-09-13｜テスト大会"]);
+  expect(screen.queryByRole("heading", { name: "採用ベイ登録" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("大会"), { target: { value: "tournament-2" } });
+  expect(onSelectTournament).toHaveBeenCalledExactlyOnceWith("tournament-2");
+  rerender(renderSelection(other));
+  expect(options()).toEqual(["2026-08-08｜別大会", "2026-09-13｜テスト大会"]);
+  expect(screen.getByLabelText("大会")).toHaveValue("tournament-2");
+  expect(onSaveTournament).not.toHaveBeenCalled();
 });
