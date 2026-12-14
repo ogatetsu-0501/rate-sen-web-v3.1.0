@@ -15,7 +15,7 @@ import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import { JankenOrderDialog } from "./JankenOrderDialog";
 import { MatchScoreEditor } from "./MatchScoreEditor";
-import { ConfirmedPreliminaryStandings } from "./ConfirmedPreliminaryStandings";
+import { MatchEntryWorkflowPanels } from "./MatchEntryWorkflowPanels";
 import { useMatchEntryScoreDraft } from "./useMatchEntryScoreDraft";
 import { useMatchEntrySelection } from "./useMatchEntrySelection";
 import { summarizeMatchEntryProgress } from "./matchEntryProgress";
@@ -238,8 +238,7 @@ function TournamentMatchEntry({
     );
   }
 
-  const { tournamentFormat, hasPreliminary, preliminaryCount, completedPreliminaryCount,
-    completedCount, placements, canFinalizeTournament } = progress;
+  const { completedCount } = progress;
   const currentInputIndex = currentMatch
     ? inputOrderedMatches.findIndex((match) => match["match-id"] === currentMatch["match-id"])
     : -1;
@@ -304,42 +303,11 @@ function TournamentMatchEntry({
         )}
       </div>
 
-      {hasPreliminary && (
-        <div className="workflow-panel">
-          <div>
-            <strong>{tournamentFormat === "league-only" ? "総当たり" : "予選"}</strong>
-            <span>{completedPreliminaryCount}/{preliminaryCount}試合</span>
-          </div>
-          {!bundle.tournament["preliminary-finalized-at"] ? (
-            <button className="secondary-action" type="button" disabled={isBusy || !isEditable} ref={jankenTriggerRef} onClick={openPreliminaryFinalization}>
-              {tournamentFormat === "league-only" ? "総当たり順位を確認・確定" : "予選順位を確認・確定"}
-            </button>
-          ) : (
-            <span className="complete-label">順位確定済み</span>
-          )}
-        </div>
-      )}
-
-      {hasPreliminary && !!bundle.tournament["preliminary-finalized-at"] && (
-        <ConfirmedPreliminaryStandings tournament={bundle.tournament} matches={bundle.matches}
-          nameForPlayer={playerId => playerName(playersById, playerId)} />
-      )}
-
-      {canFinalizeTournament && (
-        <div className="publish-panel">
-          <div>
-            <strong>1〜4位を自動確定できます</strong>
-            <p>{placements.map((playerId, index) => `${index + 1}位 ${playerName(playersById, playerId)}`).join(" / ")}</p>
-          </div>
-          <button className="primary-action" type="button" disabled={isBusy || !isEditable} onClick={() => void onFinalizeTournament(bundle)}>
-            大会を確定してレートを更新
-          </button>
-        </div>
-      )}
-
-      {!!bundle.tournament["finalized-at"] && (
-        <p className="published-message">この大会は確定済みです。</p>
-      )}
+      <MatchEntryWorkflowPanels bundle={bundle} progress={progress}
+        actionsDisabled={isBusy || !isEditable} preliminaryTriggerRef={jankenTriggerRef}
+        nameForPlayer={playerId => playerName(playersById, playerId)}
+        onConfirmPreliminary={openPreliminaryFinalization}
+        onFinalize={() => void onFinalizeTournament(bundle)} />
 
       {isJankenOpen && (
         <JankenOrderDialog
