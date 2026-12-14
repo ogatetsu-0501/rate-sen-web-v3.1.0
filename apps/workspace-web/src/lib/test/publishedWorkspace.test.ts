@@ -132,6 +132,44 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it.each([1, 2] as const)("公開形式 v%i では新しい開催日・作成日時の順に復元する", async version => {
+  const tournaments = [
+    { id: "older", heldOn: "2026-11-04", createdAt: "2026-11-06" },
+    { id: "newer", heldOn: "2026-11-11", createdAt: "2026-11-09" },
+    { id: "newer-created-later", heldOn: "2026-11-11", createdAt: "2026-11-10" },
+  ];
+  const bundles: TournamentBundle[] = tournaments.map(({ id, heldOn, createdAt }) => ({
+    tournament: { ...tournament(), "tournament-id": id, "held-on": heldOn, "created-at": createdAt },
+    matches: matches(),
+  }));
+  const monthly = await buildMonthlyTournamentData("2026-11", bundles, keyDocument);
+  const plaintext = JSON.parse(monthly["private-data"].ciphertext);
+  const files: Record<string, unknown> = {
+    "/data/rating-state.json": ratings,
+    "/data/tournaments/index.json": {
+      ...index, version, "publish-revision": 9,
+      tournaments: tournaments.map(({ id, heldOn }) => ({
+        ...index.tournaments[0], "tournament-id": id, "held-on": heldOn,
+        ...(version === 2 ? { "asset-path": `/data/tournaments/2026-11/${id}.json` } : {}),
+      })),
+    },
+  };
+  if (version === 1) files["/data/tournaments/2026-11.json"] = monthly;
+  else for (const { id, heldOn } of tournaments) {
+    files[`/data/tournaments/2026-11/${id}.json`] = {
+      version: 2, "tournament-id": id, "tournament-name": tournament()["tournament-name"], "held-on": heldOn,
+      revision: 2, "public-data": monthly.tournaments[id],
+      "private-data": { ...monthly["private-data"], ciphertext: JSON.stringify(plaintext.tournaments[id]) },
+    };
+  }
+  stubPublishedFiles(files);
+  const restored = await loadPublishedWorkspaceData(keyDocument);
+  expect(restored.tournaments.map(bundle => bundle.tournament["tournament-id"]))
+    .toEqual(["newer-created-later", "newer", "older"]);
+  expect(restored["cloudflare-preview-revision"]).toBe(version === 2 ? 9 : undefined);
+  expect(restored.tournaments.map(bundle => bundle.matches[0]["player-1-score"])).toEqual([4, 4, 4]);
+});
+
 describe("公開済み大会の完全復元", () => {
   it("公開JSONから進出数・3位決定戦・ベイ収集設定を欠落なく復元する", async () => {
     stubPublishedFiles(await publishedFiles());
