@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PublicPlayerEntry } from "@shared/types";
-import { makeTeamGrouping } from "./teamGrouping";
+import { canUseTeamCount, makeTeamGrouping, MAX_TEAM_COUNT, MIN_TEAM_COUNT } from "./teamGrouping";
 import type { TeamParticipant, TeamRound } from "./types";
 import "./team-builder.css";
 
 // v6.2.0旧版で保存した履歴も引き継ぎます。
 const HISTORY_STORAGE_KEY = "beyrate-team-builder-history-v1";
 const MAX_SAVED_ROUNDS = 200;
-const TEAM_COUNTS = Array.from({ length: 11 }, (_, index) => index + 2);
+const TEAM_COUNTS = Array.from(
+  { length: MAX_TEAM_COUNT - MIN_TEAM_COUNT + 1 },
+  (_, index) => MIN_TEAM_COUNT + index,
+);
 
 function localDate(): string {
   const now = new Date();
@@ -40,7 +43,7 @@ function teamName(index: number): string {
 /** 公開名簿に載っている選手だけを使います。レートの取得・計算・表示はしません。 */
 export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
   const [date, setDate] = useState(localDate);
-  const [teamCount, setTeamCount] = useState(2);
+  const [teamCount, setTeamCount] = useState(MIN_TEAM_COUNT);
   const [query, setQuery] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -70,7 +73,8 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
 
   const dayRounds = useMemo(() => rounds.filter((round) => round.date === date), [date, rounds]);
   const latest = dayRounds.at(-1) ?? null;
-  const teamCountError = selected.length < teamCount ? "チーム数以上の参加者を選択してください。" : "";
+  const canGroup = canUseTeamCount(teamCount, selected.length);
+  const teamCountError = canGroup ? "" : "チーム数以上の参加者を選択してください。";
 
   useEffect(() => {
     try {
@@ -95,7 +99,7 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
   }
 
   function generate() {
-    if (selected.length < 2 || teamCountError) return;
+    if (!canGroup) return;
     const today = localDate();
     setDate(today);
     try {
@@ -163,11 +167,11 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
             value={teamCount}
             onChange={(event) => {
               const count = TEAM_COUNTS.find((option) => String(option) === event.target.value);
-              if (count !== undefined && count <= selected.length) setTeamCount(count);
+              if (count !== undefined && canUseTeamCount(count, selected.length)) setTeamCount(count);
             }}
           >
             {TEAM_COUNTS.map((count) => (
-              <option key={count} value={count} disabled={count > selected.length}>{count}チーム</option>
+              <option key={count} value={count} disabled={!canUseTeamCount(count, selected.length)}>{count}チーム</option>
             ))}
           </select>
         </label>
@@ -195,7 +199,7 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
       </div>
 
       <div className="team-builder__actions">
-        <button className="primary-button" type="button" disabled={selected.length < 2 || !!teamCountError} onClick={generate}>
+        <button className="primary-button" type="button" disabled={!canGroup} onClick={generate}>
           {dayRounds.length ? `もう一度チーム分け（第${dayRounds.length + 1}回）` : "ランダムにチーム分け"}
         </button>
         <span>{teamCountError || "本日の履歴を考慮してランダムに組み分けます。"}</span>

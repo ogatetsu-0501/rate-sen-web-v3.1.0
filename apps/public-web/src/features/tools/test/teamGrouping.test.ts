@@ -65,6 +65,26 @@ describe("random team grouping with same-day pair avoidance", () => {
     expect(() => makeTeamGrouping([players[0], players[0]], 2, day, [])).toThrow();
   });
 
+  it("2〜12チームかつ参加者数以内だけを受け付け、不正な数では乱数を消費しない", () => {
+    for (let participantCount = 0; participantCount <= players.length; participantCount++) {
+      const participants = players.slice(0, participantCount);
+      for (const teamCount of [0, 1, 1.5, ...Array.from({ length: 12 }, (_, index) => index + 2), NaN, Infinity]) {
+        let draws = 0;
+        const draw = () => { draws++; return 0.25; };
+        if (Number.isInteger(teamCount) && teamCount >= 2 && teamCount <= 12 && teamCount <= participantCount) {
+          const result = makeTeamGrouping(participants, teamCount, day, [], draw);
+          expect(result.groups).toHaveLength(teamCount);
+          expect(result.groups.flat()).toHaveLength(participantCount);
+          expect(draws).toBe(participantCount - 1);
+        } else {
+          expect(() => makeTeamGrouping(participants, teamCount, day, [], draw))
+            .toThrow("チーム数は2〜12で、参加人数以下にしてください。");
+          expect(draws).toBe(0);
+        }
+      }
+    }
+  });
+
   it.each([
     {
       label: "履歴なし",

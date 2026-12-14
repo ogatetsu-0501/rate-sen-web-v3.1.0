@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { TeamBuilder } from "../TeamBuilder";
 
@@ -68,5 +68,40 @@ it("チーム数は有効な候補だけを反映し、参加者を減らして�
 
   fireEvent.change(teams, { target: { value: "2" } });
   fireEvent.click(screen.getByRole("button", { name: "ランダムにチーム分け" }));
+  expect(screen.getByRole("status")).toHaveTextContent("第1回を記録しました。");
+});
+
+it("12チームを選べるのは12人以上を選んだ場合だけ", () => {
+  render(<TeamBuilder players={Array.from({ length: 12 }, (_, index) => ({
+    "player-id": String(index + 1),
+    "public-name": `テスト選手${String(index + 1).padStart(2, "0")}`,
+    "is-active": true,
+  }))} />);
+  const teams = screen.getByRole("combobox", { name: "チーム数" });
+  expect(teams).toHaveValue("2");
+  expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual(
+    Array.from({ length: 11 }, (_, index) => `${index + 2}チーム`),
+  );
+  const max = screen.getByRole("option", { name: "12チーム" });
+  expect(max).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "表示中を全選択" }));
+  expect(max).toBeEnabled();
+  fireEvent.change(teams, { target: { value: "12" } });
+
+  fireEvent.click(screen.getByRole("checkbox", { name: "テスト選手12" }));
+  expect(teams).toHaveValue("12");
+  expect(max).toBeDisabled();
+  const submit = screen.getByRole("button", { name: "ランダムにチーム分け" });
+  expect(submit).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: "テスト選手12" }));
+  fireEvent.click(submit);
+  const result = within(screen.getByRole("region", { name: "最新の組み分け結果" }));
+  const groups = result.getAllByRole("article");
+  expect(groups).toHaveLength(12);
+  for (const group of groups) {
+    expect(within(group).getByText("1人")).toBeInTheDocument();
+    expect(within(group).getAllByRole("listitem")).toHaveLength(1);
+  }
+  expect(result.getByRole("heading", { name: "チームL" })).toBeInTheDocument();
   expect(screen.getByRole("status")).toHaveTextContent("第1回を記録しました。");
 });

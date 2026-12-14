@@ -1,5 +1,13 @@
 import type { TeamParticipant, TeamRound, TeamGroupingResult } from "./types";
 
+export const MIN_TEAM_COUNT = 2;
+export const MAX_TEAM_COUNT = 12;
+
+export function canUseTeamCount(teamCount: number, participantCount: number): boolean {
+  const isSupportedCount = Number.isInteger(teamCount) && teamCount >= MIN_TEAM_COUNT && teamCount <= MAX_TEAM_COUNT;
+  return isSupportedCount && teamCount <= participantCount;
+}
+
 function pairKey(a: string, b: string): string {
   return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
 }
@@ -183,8 +191,8 @@ export function makeTeamGrouping(
   history: readonly TeamRound[],
   random: () => number = Math.random,
 ): TeamGroupingResult {
-  if (!Number.isInteger(teamCount) || teamCount < 2 || teamCount > 12 || teamCount > participants.length) {
-    throw new Error("チーム数は2〜12で、参加人数以下にしてください。");
+  if (!canUseTeamCount(teamCount, participants.length)) {
+    throw new Error(`チーム数は${MIN_TEAM_COUNT}〜${MAX_TEAM_COUNT}で、参加人数以下にしてください。`);
   }
   if (!date) throw new Error("組み分け日が指定されていません。");
   if (new Set(participants.map((p) => p.id)).size !== participants.length || participants.some((p) => !p.id)) {
