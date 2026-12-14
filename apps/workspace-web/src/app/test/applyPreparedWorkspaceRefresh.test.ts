@@ -1,10 +1,11 @@
+import { workspaceEmptyParts } from "@workspace/test/fixtures/workspaceParts";
 import { expect, it, vi } from "vitest";
 import { workspaceTournament } from "@workspace/test/fixtures/workspaceTournament";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 import { applyPreparedWorkspaceRefresh } from "../applyPreparedWorkspaceRefresh";
 
 type Prepared = Parameters<typeof applyPreparedWorkspaceRefresh>[0];
-const loadedParts: Prepared["loadedParts"] = { version: 1, "updated-at": "fixture", categories: [], parts: [] };
+const loadedParts: Prepared["loadedParts"] = workspaceEmptyParts("fixture");
 const drafts = ["fixture-first", "fixture-selected"].map(id => ({
   tournament: workspaceTournament({
     "tournament-id": id, "tournament-name": "合成", "held-on": "2026-12-01", "participant-ids": [],

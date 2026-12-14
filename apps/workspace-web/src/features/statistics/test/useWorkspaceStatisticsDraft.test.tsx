@@ -1,3 +1,4 @@
+import { workspaceEmptyParts } from "@workspace/test/fixtures/workspaceParts";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { PartsData, PublicStatisticsData } from "@shared/types";
@@ -7,7 +8,7 @@ import { useWorkspaceStatisticsDraft } from "../useWorkspaceStatisticsDraft";
 vi.mock("../generateWorkspaceStatisticsDraft", () => ({ generateWorkspaceStatisticsDraft: vi.fn() }));
 const generate = vi.mocked(generateWorkspaceStatisticsDraft);
 const settings = { tournament: 1, month: 5, cumulative: 10 };
-const baseParts: PartsData = { version: 1, "updated-at": "fixture-v1", categories: [], parts: [] };
+const baseParts: PartsData = workspaceEmptyParts("fixture-v1");
 const draftData: PublicStatisticsData = {
   version: 1, "generated-at": "", settings, tournaments: [], months: [], cumulative: null,
 };

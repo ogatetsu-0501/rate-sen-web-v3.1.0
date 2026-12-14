@@ -1,3 +1,4 @@
+import { workspaceEmptyParts } from "@workspace/test/fixtures/workspaceParts";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PartsData, PublicStatisticsData, WorkspaceAccess } from "@shared/types";
@@ -83,10 +84,6 @@ function snapshot(revision: number) {
   return { loadedData: data(revision), committed: [], currentPublishedRatingState: null, resolvedLoadState: "ready", allowInitialParts: false };
 }
 
-function parts(revision: string): PartsData {
-  return { version: 1, "updated-at": revision, categories: [], parts: [] };
-}
-
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason: Error) => void;
@@ -97,7 +94,7 @@ function deferred<T>() {
 beforeEach(() => {
   vi.resetAllMocks();
   service.recalculate.mockImplementation(async (draft: WorkspaceData) => draft);
-  service.readParts.mockResolvedValue(parts("fixture-default"));
+  service.readParts.mockResolvedValue(workspaceEmptyParts("fixture-default"));
   service.confirmRevision.mockResolvedValue(undefined);
 });
 
@@ -148,7 +145,7 @@ describe("管理画面の再読み込み", () => {
 
     await act(async () => {
       if (oldResult === "success") first.resolve({
-        data: data(1), parts: { version: 1, "updated-at": "", categories: [], parts: [] },
+        data: data(1), parts: workspaceEmptyParts(),
         navigation: { page: "matches", id: "fixture-old", token: "old-fixture-token" },
       });
       else first.reject(new Error("古い読み込みエラー"));
@@ -174,8 +171,8 @@ describe("管理画面の再読み込み", () => {
 
   it("確定パーツだけの取得失敗では現在版を保持し、再試行の成功だけを端末へ反映する", async () => {
     service.readSnapshot.mockResolvedValueOnce(snapshot(1)).mockResolvedValueOnce(snapshot(2)).mockResolvedValueOnce(snapshot(3));
-    const approved = parts("fixture-1");
-    const recovered = parts("fixture-3");
+    const approved = workspaceEmptyParts("fixture-1");
+    const recovered = workspaceEmptyParts("fixture-3");
     service.readParts.mockResolvedValueOnce(approved)
       .mockRejectedValueOnce(new Error("パーツ取得の合成エラー"))
       .mockResolvedValueOnce(recovered);
@@ -202,7 +199,7 @@ describe("管理画面の再読み込み", () => {
 
   it.each(["success", "failure"] as const)("古いパーツ取得の完了は新しい表示や端末保存に影響しない (%s)", async (oldOutcome) => {
     const old = deferred<PartsData>();
-    const newest = parts("fixture-new");
+    const newest = workspaceEmptyParts("fixture-new");
     service.readSnapshot.mockResolvedValueOnce(snapshot(1)).mockResolvedValueOnce(snapshot(2));
     service.readParts.mockReturnValueOnce(old.promise).mockResolvedValueOnce(newest);
 
@@ -213,7 +210,7 @@ describe("管理画面の再読み込み", () => {
 
     await act(async () => { await result.current.refreshData(); });
     await act(async () => {
-      if (oldOutcome === "success") old.resolve(parts("fixture-old"));
+      if (oldOutcome === "success") old.resolve(workspaceEmptyParts("fixture-old"));
       else old.reject(new Error("古いパーツ取得の合成エラー"));
     });
     expect(result.current.loadState).toBe("ready");
@@ -226,8 +223,8 @@ describe("管理画面の再読み込み", () => {
 
   it("公開版の照合が失敗したとき下書きを未適用のまま保ち、再試行で復元する", async () => {
     const pendingCheck = deferred<void>();
-    const approved = parts("fixture-1");
-    const recovered = parts("fixture-3");
+    const approved = workspaceEmptyParts("fixture-1");
+    const recovered = workspaceEmptyParts("fixture-3");
     const id = "fixture-tournament";
     const opened: WorkspaceData = { ...data(3), tournaments: [{
       tournament: {
@@ -243,7 +240,7 @@ describe("管理画面の再読み込み", () => {
       .mockResolvedValueOnce({ "draft-kind": "tournament-drafts", document: { "base-revision": 2 } })
       .mockResolvedValueOnce({ "draft-kind": "tournament-drafts", document: { "base-revision": 3 } });
     service.readSnapshot.mockResolvedValueOnce(snapshot(1)).mockResolvedValueOnce(snapshot(2)).mockResolvedValueOnce(snapshot(3));
-    service.readParts.mockResolvedValueOnce(approved).mockResolvedValueOnce(parts("fixture-2")).mockResolvedValueOnce(recovered);
+    service.readParts.mockResolvedValueOnce(approved).mockResolvedValueOnce(workspaceEmptyParts("fixture-2")).mockResolvedValueOnce(recovered);
     service.confirmRevision.mockResolvedValueOnce(undefined).mockReturnValueOnce(pendingCheck.promise);
     service.restoreDraft.mockResolvedValueOnce({
       data: opened, parts: recovered, navigation: { page: "matches", id, token: "fixture-draft-token" },
@@ -307,8 +304,8 @@ describe("端末復元後の編集基準", () => {
     };
     const oldData = { ...data(7), notices: [notice] };
     const restoredData = { ...data(8), notices: [{ ...notice, title: "復元したお知らせ", "updated-at": "2026-12-02" }] };
-    const oldParts = parts("fixture-old");
-    const restoredParts = parts("fixture-restored");
+    const oldParts = workspaceEmptyParts("fixture-old");
+    const restoredParts = workspaceEmptyParts("fixture-restored");
     service.readSnapshot.mockResolvedValueOnce({ ...snapshot(7), loadedData: oldData });
     service.readConfirmed.mockResolvedValueOnce({ state: "ready", data: restoredData });
     service.readParts.mockResolvedValueOnce(oldParts).mockResolvedValueOnce(restoredParts);
@@ -361,9 +358,9 @@ describe("端末復元のセッション切替", () => {
     ["reload", "failure"],
   ] as const)("処理を離れた後の復元結果は端末へ書き込まない (%s, %s)", async (interruption, outcome) => {
     const late = deferred<void>();
-    const originalParts = parts("fixture-original");
-    const restoredParts = parts("fixture-stale");
-    const newestParts = parts("fixture-newest");
+    const originalParts = workspaceEmptyParts("fixture-original");
+    const restoredParts = workspaceEmptyParts("fixture-stale");
+    const newestParts = workspaceEmptyParts("fixture-newest");
     service.readSnapshot.mockResolvedValueOnce(snapshot(7)).mockResolvedValueOnce(snapshot(9));
     service.readConfirmed.mockResolvedValueOnce({ state: "ready", data: data(8) });
     service.readParts.mockResolvedValueOnce(originalParts).mockResolvedValueOnce(restoredParts).mockResolvedValueOnce(newestParts);
@@ -423,8 +420,8 @@ describe("統計計算と管理画面のセッション", () => {
     const previousDraft = { "source-key": "fixture-previous", data: { ...generated, "generated-at": "2026-12-12T00:00:00Z" } };
     const calculationError = "合成の統計計算エラー";
     service.readSnapshot.mockResolvedValueOnce(snapshot(7)).mockResolvedValueOnce(snapshot(9));
-    const sourceParts = parts("fixture-parts-7");
-    service.readParts.mockResolvedValueOnce(sourceParts).mockResolvedValueOnce(parts("fixture-parts-9"));
+    const sourceParts = workspaceEmptyParts("fixture-parts-7");
+    service.readParts.mockResolvedValueOnce(sourceParts).mockResolvedValueOnce(workspaceEmptyParts("fixture-parts-9"));
     service.generateStatistics.mockReturnValueOnce(pending.promise);
     saveStatisticsDraft(previousDraft);
 
@@ -477,7 +474,7 @@ describe("パーツ一時保存と管理画面のセッション", () => {
       const { result, unmount } = renderHook(() => useWorkspaceController(access, connection));
       await waitFor(() => expect(result.current.loadState).toBe("ready"));
       let saving!: Promise<void>;
-      act(() => { saving = result.current.handleSavePartsDraft(parts("fixture-edit"), true); });
+      act(() => { saving = result.current.handleSavePartsDraft(workspaceEmptyParts("fixture-edit"), true); });
       expect(digest).toHaveBeenCalledTimes(1);
       expect(service.saveMasterDraft).not.toHaveBeenCalled();
       unmount();
@@ -501,9 +498,9 @@ describe("パーツ一時保存と管理画面のセッション", () => {
     ["reload", "failure", true],
   ] as const)("使用中の画面だけパーツ下書きの結果を反映する (%s, %s, %s)", async (interruption, outcome, shouldPublish) => {
     const pending = deferred<{ "draft-token": string }>();
-    const originalParts = parts("fixture-original");
-    const editedParts = parts("fixture-edited");
-    const newestParts = parts("fixture-newest");
+    const originalParts = workspaceEmptyParts("fixture-original");
+    const editedParts = workspaceEmptyParts("fixture-edited");
+    const newestParts = workspaceEmptyParts("fixture-newest");
     service.readSnapshot.mockResolvedValueOnce(snapshot(7)).mockResolvedValueOnce(snapshot(9));
     service.readParts.mockResolvedValueOnce(originalParts).mockResolvedValueOnce(newestParts);
     service.saveMasterDraft.mockReturnValueOnce(pending.promise);
@@ -804,7 +801,7 @@ describe("管理画面の入口から下書きの読み込みを再試行する"
       },
       matches: [],
     }] };
-    const draftParts = parts("fixture-ui-parts");
+    const draftParts = workspaceEmptyParts("fixture-ui-parts");
     service.readSnapshot.mockResolvedValue(snapshot(7));
     service.readParts.mockResolvedValue(draftParts);
     service.loadActiveDraft.mockResolvedValue({

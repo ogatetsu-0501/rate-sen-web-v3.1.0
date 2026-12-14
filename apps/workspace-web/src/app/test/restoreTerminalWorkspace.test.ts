@@ -1,3 +1,4 @@
+import { workspaceEmptyParts } from "@workspace/test/fixtures/workspaceParts";
 import { expect, it, vi } from "vitest";
 import { restoreTerminalWorkspace } from "../restoreTerminalWorkspace";
 import type { loadTerminalRestoreSnapshot } from "../loadTerminalRestoreSnapshot";
@@ -5,7 +6,7 @@ import type { loadTerminalRestoreSnapshot } from "../loadTerminalRestoreSnapshot
 type Snapshot = Awaited<ReturnType<typeof loadTerminalRestoreSnapshot>>;
 const snapshot: Snapshot = {
   restoredData: { players: [], tournaments: [], notices: [], "rating-state": null, "cloudflare-preview-revision": 7 },
-  publishedParts: { version: 1, "updated-at": "fixture", categories: [], parts: [] },
+  publishedParts: workspaceEmptyParts("fixture"),
 };
 
 function setup() {

@@ -1,3 +1,4 @@
+import { workspaceEmptyParts } from "@workspace/test/fixtures/workspaceParts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { draftTargetKey, parseMasterDraft } from "@workspace/features/workspace-drafts/draftModel";
 import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
@@ -88,7 +89,7 @@ describe("編集対象と公開基準を照合してからマスターを公開"
     });
     const source = { tournaments: [], notices: [], "rating-state": null, "cloudflare-preview-revision": 5 };
     const loadConfirmedWorkspace = vi.fn(async () => ({ state: "ready" as const, data: source }));
-    const parts = { version: 1 as const, "updated-at": "fixture", categories: [], parts: [] };
+    const parts = workspaceEmptyParts("fixture");
     vi.mocked(loadPublishedPartsData).mockResolvedValue(parts);
     vi.mocked(draftTargetKey).mockResolvedValue(comparison === "matching" ? "saved-target" : "changed-target");
     vi.mocked(reserveStaticDraft).mockRejectedValue(new Error("合成の予約停止"));

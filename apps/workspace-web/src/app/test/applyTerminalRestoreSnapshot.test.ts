@@ -1,3 +1,4 @@
+import { workspaceEmptyParts } from "@workspace/test/fixtures/workspaceParts";
 import { expect, it, vi } from "vitest";
 import { workspaceTournament } from "@workspace/test/fixtures/workspaceTournament";
 import { applyTerminalRestoreSnapshot } from "../applyTerminalRestoreSnapshot";
@@ -16,7 +17,7 @@ function setup(isStaticWorkspace = true) {
 
 const first = workspaceTournament({ "tournament-id": "synthetic-first", "tournament-name": "合成大会1", "held-on": "2026-12-01", "participant-ids": [] });
 const second = workspaceTournament({ "tournament-id": "synthetic-second", "tournament-name": "合成大会2", "held-on": "2026-12-02", "participant-ids": [] });
-const publishedParts: Snapshot["publishedParts"] = { version: 1, "updated-at": "fixture", categories: [], parts: [] };
+const publishedParts: Snapshot["publishedParts"] = workspaceEmptyParts("fixture");
 const restoredData: Snapshot["restoredData"] = {
   players: [], tournaments: [{ tournament: first, matches: [] }, { tournament: second, matches: [] }],
   notices: [], "rating-state": null, "cloudflare-preview-revision": 7,

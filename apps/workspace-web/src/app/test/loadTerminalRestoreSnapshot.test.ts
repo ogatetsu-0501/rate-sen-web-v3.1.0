@@ -1,3 +1,4 @@
+import { workspaceEmptyParts } from "@workspace/test/fixtures/workspaceParts";
 import { describe, expect, it, vi } from "vitest";
 import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 import { loadTerminalRestoreSnapshot } from "../loadTerminalRestoreSnapshot";
@@ -11,7 +12,7 @@ function sources() {
     loadPublishedWorkspaceData: vi.fn(async () => ({ ...published, "cloudflare-preview-revision": undefined })),
     restorePreviewRatingHistory: vi.fn(async () => undefined),
     loadConfirmedPlayers: vi.fn(async () => []),
-    loadPublishedPartsData: vi.fn(async () => ({ version: 1, "updated-at": "", categories: [], parts: [] })),
+    loadPublishedPartsData: vi.fn(async () => (workspaceEmptyParts())),
     assertConfirmedRevision: vi.fn(async () => {}),
   };
 }

@@ -1,3 +1,4 @@
+import { workspaceEmptyParts } from "@workspace/test/fixtures/workspaceParts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PartsData, PublicStatisticsData, TournamentRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
@@ -8,7 +9,7 @@ import { loadStatisticsDraft, saveStatisticsDraft, statisticsSourceKey } from ".
 vi.mock("@workspace/lib/workspaceWorkerClient", () => ({ generateStatisticsInWorker: vi.fn() }));
 vi.mock("@shared/date", () => ({ currentTimestamp: () => "2026-12-08T00:00:00Z" }));
 
-const parts: PartsData = { version: 1, "updated-at": "fixture-parts", categories: [], parts: [] };
+const parts: PartsData = workspaceEmptyParts("fixture-parts");
 const settings = { tournament: 1, month: 5, cumulative: 10 };
 const statistics: PublicStatisticsData = {
   version: 1, "generated-at": "", settings, tournaments: [], months: [], cumulative: null,
