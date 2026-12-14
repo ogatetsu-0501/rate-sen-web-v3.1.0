@@ -20,6 +20,7 @@ import { prepareWorkspaceRefresh } from "./prepareWorkspaceRefresh";
 import { useWorkspaceRefreshLifecycle } from "./useWorkspaceRefreshLifecycle";
 import { loadTerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
 import { restoreTerminalWorkspace } from "./restoreTerminalWorkspace";
+import { applyTerminalRestoreSnapshot } from "./applyTerminalRestoreSnapshot";
 import { createWorkspacePublicationReads } from "./workspacePublicationReads";
 import { collectWorkspaceUsage } from "./workspaceUsage";
 import { useWorkspaceDraftAutosave } from "@workspace/features/workspace-drafts/useWorkspaceDraftAutosave";
@@ -310,24 +311,18 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
         ensurePrivateDataKeyDocument, loadConfirmedWorkspace, loadPublishedWorkspaceData, restorePreviewRatingHistory,
         loadConfirmedPlayers, loadPublishedPartsData, assertConfirmedRevision,
       }),
-      applySnapshot: ({ restoredData, publishedParts }) => {
-        replacePartsDraftFromPublished(publishedParts);
-        // 照合済みの復元結果を、画面と次の一時保存の両方で同じ公開基準として使います。
-        if (isStaticWorkspace) {
-          publishedDraftBase.current = {
-            revision: restoredData["cloudflare-preview-revision"] ?? 0,
-            data: restoredData,
-            parts: publishedParts,
-          };
-        }
-        setCommittedPlayers(restoredData.players);
-        setPublishedRatingState(restoredData["rating-state"]);
-        setPartsData(publishedParts);
-        setPartsDirty(false);
-        setPendingCredentials([]);
-        setData(restoredData);
-        setSelectedTournamentId(restoredData.tournaments.at(0)?.tournament["tournament-id"] ?? "");
-      },
+      applySnapshot: snapshot => applyTerminalRestoreSnapshot(snapshot, {
+        isStaticWorkspace,
+        replacePartsDraftFromPublished,
+        setPublishedDraftBase: base => { publishedDraftBase.current = base; },
+        setCommittedPlayers,
+        setPublishedRatingState,
+        setPartsData,
+        setPartsDirty,
+        setPendingCredentials,
+        setData,
+        setSelectedTournamentId,
+      }),
       runBusy,
     });
   }
