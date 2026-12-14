@@ -1,3 +1,4 @@
+import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
 import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
 import type { User } from "firebase/auth";
 import type { PublicTournamentIndexEntry } from "@shared/types";
@@ -48,9 +49,7 @@ export async function loadStaticPersonalScope(base: string, user: User, tourname
     || typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) throw new Error("個人データの公開基準が不正です。");
   const token = await user.getIdToken();
   const body: unknown = await withPublicReadDeadline("個人データ", async signal => {
-    const response = await fetch(url.origin + PATHS.personalScope + "?revision=" + revision, {
-      headers: { authorization: "Bearer " + token }, cache: "no-store", redirect: "error", signal,
-    });
+    const response = await fetchAuthenticatedJson(url.origin + PATHS.personalScope + "?revision=" + revision, token, { signal });
     if (!response.ok) throw new Error("確定済み個人データを取得できません。公開情報を再読み込みしてください。");
     return response.json().catch(() => {
       throw new Error("個人データの形式を確認できませんでした。");

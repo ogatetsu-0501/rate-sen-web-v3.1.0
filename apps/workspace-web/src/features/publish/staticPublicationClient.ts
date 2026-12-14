@@ -1,3 +1,4 @@
+import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
 import { withReadDeadline } from "@shared/readDeadline";
 import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
 import type { PlayerRecord, RatingReplayHistory, WorkspaceAccess } from "@shared/types";
@@ -22,12 +23,7 @@ async function request(base: string, token: string, path: string, body?: object)
 }
 
 async function requestOnce(url: string, token: string, body?: object, signal?: AbortSignal): Promise<unknown> {
-  const response = await fetch(url, {
-    method: body ? "POST" : "GET",
-    headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    cache: "no-store", redirect: "error", ...(signal ? { signal } : {}),
-  });
+  const response = await fetchAuthenticatedJson(url, token, { method: body ? "POST" : "GET", body, signal });
   if (!response.ok) {
     const message = response.status === 409 ? "公開処理が競合しています。最新の公開状態を確認してください。"
       : "Static Assetsの公開操作に失敗しました (HTTP " + response.status + ")。";

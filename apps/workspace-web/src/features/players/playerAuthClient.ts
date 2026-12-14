@@ -1,3 +1,4 @@
+import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
 import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
 import { validateConnection } from "@workspace/features/publish/cloudflarePublicationProtocol";
 import type { PlayerAuthChange, PlayerAuthResponse, PlayerAuthSettingsContext, PlayerAuthState } from "./types";
@@ -33,12 +34,7 @@ export async function requestPlayerAuth(
   const token = await context.user.getIdToken();
   const base = validateConnection(context.baseUrl, token);
   const url = base + PATHS.playerPrefix + playerId + "/auth?revision=" + context.revision;
-  const response = await fetch(url, {
-    method: change ? "POST" : "GET",
-    headers: { authorization: "Bearer " + token, ...(change ? { "content-type": "application/json" } : {}) },
-    ...(change ? { body: JSON.stringify(change) } : {}),
-    cache: "no-store", redirect: "error",
-  });
+  const response = await fetchAuthenticatedJson(url, token, { method: change ? "POST" : "GET", body: change });
   if (!response.ok) {
     const error: unknown = await response.json().catch(() => null);
     const message = isRecord(error) && typeof error.error === "string" && error.error.length <= 200

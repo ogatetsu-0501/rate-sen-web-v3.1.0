@@ -1,3 +1,4 @@
+import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
 import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
 import { getPublicFirebaseCore } from "@public/lib/firebase/coreClients";
 import { withPublicReadDeadline } from "@public/lib/publicReadDeadline";
@@ -60,10 +61,7 @@ async function analysisRequest(batch: BattleAnalysisBatch): Promise<Response> {
   const user = getPublicFirebaseCore().auth.currentUser;
   if (!user) throw new Error("ログインしてください。");
   const token = await user.getIdToken();
-  const response = await fetch(CLOUDFLARE_API + PATHS.battleBatches, {
-    method: "POST", body: JSON.stringify(batch), cache: "no-store", redirect: "error",
-    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-  });
+  const response = await fetchAuthenticatedJson(CLOUDFLARE_API + PATHS.battleBatches, token, { method: "POST", body: batch });
   if (!response.ok) throw new Error(`詳細対戦分析APIに失敗しました (HTTP ${response.status})。`);
   return response;
 }
