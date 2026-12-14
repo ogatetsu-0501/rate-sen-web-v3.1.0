@@ -3,14 +3,14 @@ import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { currentTimestamp } from "@shared/date";
 import type { PendingLoginCredential, PlayerRecord } from "@shared/types";
-import { nextManagementId, validatePlayer } from "@core/validation";
+import { nextManagementId } from "@core/validation";
 import type { PlayersViewProps } from "./types";
 import { PlayerAuthSettings } from "./PlayerAuthSettings";
 import { PlayerMasterList } from "./PlayerMasterList";
 import { LegacyPlayerLoginPanel } from "./LegacyPlayerLoginPanel";
 import { PlayerPublishedRatingCard } from "./PlayerPublishedRatingCard";
 
-const MIN_PASSWORD_LENGTH = 6;
+import { preparePlayerDraft } from "./preparePlayerDraft";
 
 function emptyPlayer(players: PlayerRecord[]): PlayerRecord {
   const timestamp = currentTimestamp();
@@ -123,45 +123,19 @@ export function PlayersView({
     setError("");
   }
 
-  function buildCredential(player: PlayerRecord): PendingLoginCredential | null {
-    if (!createLoginAccount || !!player["firebase-uid"] || !password) {
-      return null;
-    }
-    return {
-      "player-id": player["management-id"],
-      "login-id": player["login-id"],
-      password,
-    };
-  }
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     // Enterキーでの送信は一時保存とし、公開ボタンの明示操作だけで公開します。
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const shouldPublish = integrated && submitter instanceof HTMLButtonElement && submitter.value === "publish";
     setError("");
-    const hasIssuedAccount = !!draft["firebase-uid"];
-    const loginId = createLoginAccount || hasIssuedAccount
-      ? draft["login-id"].trim()
-      : "";
-    const player: PlayerRecord = {
-      ...draft,
-      "player-name": draft["player-name"].trim(),
-      "login-id": loginId,
-      "updated-at": currentTimestamp(),
-    };
+    const timestamp = currentTimestamp();
     const version = ++selectionVersion.current;
     try {
-      validatePlayer(player);
-      const needsNewLogin = createLoginAccount && !hasIssuedAccount;
-      const hasInitialPassword = !!password || !!passwordConfirmation;
-      if (needsNewLogin && hasInitialPassword && password.length < MIN_PASSWORD_LENGTH) {
-        throw new Error(`パスワードは${MIN_PASSWORD_LENGTH}文字以上で入力してください。`);
-      }
-      if (needsNewLogin && hasInitialPassword && password !== passwordConfirmation) {
-        throw new Error("パスワード確認が一致していません。");
-      }
-      await onSaveDraft(player, buildCredential(player), shouldPublish);
+      const { player, credential } = preparePlayerDraft({
+        draft, createLoginAccount, password, passwordConfirmation, timestamp,
+      });
+      await onSaveDraft(player, credential, shouldPublish);
       if (version === selectionVersion.current) setSelectedPlayerId(player["management-id"]);
     } catch (caughtError) {
       if (version !== selectionVersion.current) return;
