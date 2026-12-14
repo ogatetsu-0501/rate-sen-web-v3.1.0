@@ -43,31 +43,36 @@ export function buildTournamentCreationRecord({
     )
     : undefined;
   const hasIncompleteAssignments = hasPreliminary && !hasCompleteTournamentAssignments(participantIds, groupAssignments);
-  const assignmentRatingStates = preliminaryAssignmentRatingStates(
-    participantIds,
-    ratingStates,
-    previousTournaments,
-    {
-      "tournament-id": tournamentId,
-      "held-on": heldOn,
-      "created-at": timestamp,
-    },
-  );
-  const resolvedGroupAssignments = hasIncompleteAssignments
-    ? assignPreliminaryGroups(
+  const isTournamentOnly = tournamentFormat === "tournament-only";
+  let resolvedGroupAssignments = groupAssignments;
+  let tournamentSeedPlayerIds: string[] = [];
+  // 手動で全員を配置済みなら、レート履歴の参照は抽選ボタン側だけでよい。
+  if (hasIncompleteAssignments || isTournamentOnly) {
+    const assignmentRatingStates = preliminaryAssignmentRatingStates(
+      participantIds,
+      ratingStates,
+      previousTournaments,
+      {
+        "tournament-id": tournamentId,
+        "held-on": heldOn,
+        "created-at": timestamp,
+      },
+    );
+    if (hasIncompleteAssignments) {
+      resolvedGroupAssignments = assignPreliminaryGroups(
         participantIds,
         assignmentRatingStates,
         `create-auto:${heldOn}:${crypto.randomUUID()}`,
         leagueCount,
-      )
-    : groupAssignments;
-  const tournamentSeedPlayerIds = tournamentFormat === "tournament-only"
-    ? seedTournamentPlayers(
+      );
+    } else {
+      tournamentSeedPlayerIds = seedTournamentPlayers(
         participantIds,
         assignmentRatingStates,
         `tournament-seed:${tournamentId}:${crypto.randomUUID()}`,
-      )
-    : [];
+      );
+    }
+  }
 
   const tournament: TournamentRecord = {
     "tournament-id": tournamentId,

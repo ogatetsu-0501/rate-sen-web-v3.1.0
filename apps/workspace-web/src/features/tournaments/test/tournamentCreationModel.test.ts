@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildTournamentCreationRecord } from "../tournamentCreationModel";
 import { createPreliminaryMatches } from "../tournamentEditingModel";
 
@@ -41,4 +41,33 @@ it.each([["01", ""], ["01", "01"], ["01", "別の選手"]])("作成時に不完�
   const ordered = tournament["preliminary-groups"].A ?? [];
   expect(ordered).toHaveLength(input.participantIds.length);
   expect(new Set(ordered)).toEqual(new Set(input.participantIds));
+});
+
+it("配置済みの予選ではレート履歴を走査せず、自動配置と決勝のみでは今までどおり参照する", () => {
+  const fixture = buildTournamentCreationRecord(input);
+  const previousTournaments = Array.from({ length: 120 }, (_, index) => ({
+    ...fixture,
+    "tournament-id": `old-${index}`,
+    "held-on": "2026-11-01",
+    "created-at": "2026-11-01T01:00:00.000Z",
+  }));
+  const scan = vi.spyOn(previousTournaments, "filter");
+  const config = { ...input, previousTournaments };
+  const assigned = buildTournamentCreationRecord(config);
+  expect(assigned["preliminary-groups"]).toEqual({ A: ["02", "01"] });
+  expect(assigned["tournament-seed-player-ids"]).toEqual([]);
+  const leagueOnly = buildTournamentCreationRecord({ ...config, tournamentFormat: "league-only" });
+  expect(leagueOnly["preliminary-groups"]).toEqual({ A: ["02", "01"] });
+  expect(leagueOnly["tournament-seed-player-ids"]).toEqual([]);
+  expect(scan).not.toHaveBeenCalled();
+
+  const automatic = buildTournamentCreationRecord({ ...config, groupAssignments: { A: ["01", ""] } });
+  expect(automatic["preliminary-groups"].A).toHaveLength(2);
+  expect(new Set(automatic["preliminary-groups"].A)).toEqual(new Set(input.participantIds));
+  expect(scan).toHaveBeenCalledOnce();
+
+  const finalsOnly = buildTournamentCreationRecord({ ...config, tournamentFormat: "tournament-only" });
+  expect(finalsOnly["preliminary-groups"]).toEqual({});
+  expect(new Set(finalsOnly["tournament-seed-player-ids"])).toEqual(new Set(input.participantIds));
+  expect(scan).toHaveBeenCalledTimes(2);
 });
