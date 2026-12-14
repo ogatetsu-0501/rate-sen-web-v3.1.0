@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { FormEvent } from "react";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
@@ -53,9 +53,12 @@ it("大会情報の入力では選手行を作り直さず、最新の参加順�
   };
   const { rerender } = render(<TournamentsView {...props} players={roster} />);
   fireEvent.change(screen.getByRole("combobox", { name: "大会形式" }), { target: { value: "tournament-only" } });
-  const picker = () => within(screen.getByRole("group", { name: /^参加者/ }));
-  const slots = picker().getAllByRole("checkbox");
+  const group = screen.getByRole("group", { name: /^参加者/ });
+  const checkboxes = () => Array.from(group.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+  const slots = checkboxes();
   expect(slots).toHaveLength(200);
+  expect(slots[0]).toHaveAccessibleName(/選手p001/);
+  expect(slots[199]).toHaveAccessibleName(/選手p200/);
   for (const slot of slots.slice(0, 32)) fireEvent.click(slot);
   expect(slots[31]).toBeChecked();
   expect(slots[32]).toBeDisabled();
@@ -66,7 +69,9 @@ it("大会情報の入力では選手行を作り直さず、最新の参加順�
   fireEvent.change(screen.getByLabelText("開催日"), { target: { value: "2026-12-23" } });
   fireEvent.click(screen.getByLabelText("ベイのデータを収集する（採用3ベイ登録・パーツ統計）"));
   const unrelatedRowEvaluations = readName.mock.calls.length;
-  expect(picker().getAllByRole("checkbox").every((slot, i) => slot === slots[i])).toBe(true);
+  const updatedSlots = checkboxes();
+  expect(updatedSlots).toHaveLength(slots.length);
+  expect(updatedSlots.every((slot, i) => slot === slots[i])).toBe(true);
   fireEvent.click(slots[0]);
   expect(slots[32]).toBeEnabled();
   fireEvent.click(slots[32]);
@@ -76,7 +81,8 @@ it("大会情報の入力では選手行を作り直さず、最新の参加順�
   expect(slots[0]).toBeChecked();
   const hidden = { ...roster[199], "is-active": false };
   rerender(<TournamentsView {...props} players={[...roster.slice(0, 199), hidden]} />);
-  expect(picker().getAllByRole("checkbox")).toHaveLength(199);
+  expect(checkboxes()).toHaveLength(199);
+  expect(slots[199]).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "シードを確定して大会を作成" }));
   await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
   const expectedIds = [...roster.slice(1, 32), roster[0]].map(player => player["management-id"]);
