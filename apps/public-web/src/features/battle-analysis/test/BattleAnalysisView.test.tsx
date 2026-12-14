@@ -258,6 +258,12 @@ describe("BattleAnalysisView", () => {
       render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
       fireEvent.click(screen.getByRole("button", { name: "50件をサーバーへ送信" }));
       expect(await screen.findByText("50件を送信しました。大会データには反映されません。")).toBeInTheDocument();
+      expect(vi.mocked(submitBattleAnalysisBatch)).toHaveBeenLastCalledWith({
+        ...draft, version: 1, "owner-id": user.uid, "created-at": expect.any(String),
+      });
+      expect(JSON.parse(localStorage.getItem("beyrate-battle-analysis-draft-v1:" + user.uid)!)).toEqual({
+        ...draft, events: [],
+      });
       await act(async () => finishList(includesSaved ? [previous, stored] : [previous]));
       const saved = within(screen.getByRole("region", { name: "登録データ一覧" }));
       expect(saved.getAllByRole("button", { name: /^対戦カード：/ })).toHaveLength(2);

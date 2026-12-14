@@ -1,8 +1,7 @@
-import { formErrorMessage } from "@shared/formErrorMessage";
 import { MAX_SUBMISSION_EVENTS, MIN_SUBMISSION_EVENTS } from "@shared/battle-analysis-count.mjs";
 import { useEffect, useMemo, useState } from "react";
 import { createBeyAssemblyChecker } from "@core/beyAssembly";
-import type { BattleAnalysisDraft, BattleAnalysisViewProps, BattleSide, FinishType, BattleAnalysisBatch } from "./types";
+import type { BattleAnalysisDraft, BattleAnalysisViewProps, BattleSide, FinishType } from "./types";
 import {
   DEFAULT_TARGET_POINTS,
   FINISH_LABELS,
@@ -16,7 +15,7 @@ import {
   isValidBattleEvent,
   validateAnalysisBey,
 } from "./battleAnalysis";
-import { submitBattleAnalysisBatch } from "./battleAnalysisStore";
+import { useBattleAnalysisSubmission } from "./useBattleAnalysisSubmission";
 import { useBattleAnalysisBatches } from "./useBattleAnalysisBatches";
 import "./battle-analysis.css";
 import { ThreeBeyOrderView } from "./ThreeBeyOrderView";
@@ -77,7 +76,6 @@ function BattleAnalysisWorkspace({ user, parts, onOpenLogin }: BattleAnalysisVie
     && parsedTarget >= 1
     && parsedTarget <= MAX_TARGET_POINTS;
   const targetPoints = hasValidTarget ? parsedTarget : null;
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -88,6 +86,11 @@ function BattleAnalysisWorkspace({ user, parts, onOpenLogin }: BattleAnalysisVie
   }, [draft, user?.uid]);
 
   const { batches, loadState, retryLoad, rememberSubmittedBatch } = useBattleAnalysisBatches(user?.uid);
+  const { isSubmitting, submit } = useBattleAnalysisSubmission((saved, eventCount) => {
+    rememberSubmittedBatch(saved);
+    setDraft((current) => ({ ...current, events: [] }));
+    setMessage(`${eventCount}件を送信しました。大会データには反映されません。`);
+  }, setError);
 
   const categories = useMemo(
     () => parts.categories.filter((category) => category.enabled)
@@ -238,26 +241,7 @@ function BattleAnalysisWorkspace({ user, parts, onOpenLogin }: BattleAnalysisVie
     if (!hasConfirmedHumanBattle) {
       return;
     }
-    setIsSubmitting(true);
-    setError("");
-    const batch: BattleAnalysisBatch = {
-      version: 1,
-      "owner-id": user.uid,
-      "left-bey": draft["left-bey"],
-      "right-bey": draft["right-bey"],
-      events: draft.events,
-      "created-at": new Date().toISOString(),
-    };
-    try {
-      const saved = await submitBattleAnalysisBatch(batch);
-      rememberSubmittedBatch(saved);
-      setDraft((current) => ({ ...current, events: [] }));
-      setMessage(`${batch.events.length}件を送信しました。大会データには反映されません。`);
-    } catch (caughtError) {
-      setError(formErrorMessage(caughtError, "送信に失敗しました。"));
-    } finally {
-      setIsSubmitting(false);
-    }
+    await submit(user.uid, draft);
   }
 
   if (!user) {
