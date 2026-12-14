@@ -1,14 +1,27 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { workspacePlayer } from "@workspace/test/fixtures/workspacePlayer";
+import type { ComponentProps } from "react";
+import type { PlayerRecord } from "@shared/types";
 import { GroupAssignmentEditor } from "../GroupAssignmentEditor";
+import { useGroupParticipantOptions } from "../useGroupParticipantOptions";
+
+type GroupAssignmentFixtureProps = Omit<ComponentProps<typeof GroupAssignmentEditor>, "participantOptions"> & {
+  players: PlayerRecord[];
+  participantIds: string[];
+};
+
+function GroupAssignmentFixture({ players, participantIds, ...props }: GroupAssignmentFixtureProps) {
+  const options = useGroupParticipantOptions(players, participantIds, true);
+  return <GroupAssignmentEditor {...props} participantOptions={options} />;
+}
 
 afterEach(cleanup);
 
 it("配置済みの選手は他の枠では選べず、現在の枠と未配置の選手は選べる", () => {
   const onAssign = vi.fn();
   render(
-    <GroupAssignmentEditor
+    <GroupAssignmentFixture
       assignments={{ A: ["01", ""] }}
       participantIds={["01", "02"]}
       players={[]}
@@ -39,7 +52,7 @@ it("別リーグへ配置を移しても、毎回同じ枠の候補と参加者�
   const onAssign = vi.fn();
   const participantIds = ["02", "01", "03"];
   const view = (assignments: { A: string[]; B: string[] }) => (
-    <GroupAssignmentEditor assignments={assignments} participantIds={participantIds}
+    <GroupAssignmentFixture assignments={assignments} participantIds={participantIds}
       players={[]} description="合成配置" actionLabel="振り分け" onDraw={vi.fn()} onAssign={onAssign} />
   );
   const { rerender } = render(view({ A: ["01", ""], B: ["03"] }));
@@ -75,7 +88,7 @@ it("説明の更新だけでは200人の名簿を読み直さず、選手名と�
   const onDraw = vi.fn();
   const onAssign = vi.fn();
   const view = (description: string, roster = players, participantIds = initialParticipants) => (
-    <GroupAssignmentEditor assignments={assigned} participantIds={participantIds}
+    <GroupAssignmentFixture assignments={assigned} participantIds={participantIds}
       players={roster} description={description} actionLabel="振り分け" onDraw={onDraw} onAssign={onAssign} />
   );
   const namesInFirstSlot = () => within(screen.getAllByRole("combobox")[0]).getAllByRole("option").map(option => option.textContent);
@@ -94,7 +107,7 @@ it("説明の更新だけでは200人の名簿を読み直さず、選手名と�
 it("予選はA・B・Cの表示を用い、読み上げではリーグと枠を区別する", () => {
   const onAssign = vi.fn();
   const make = (description: string) => (
-    <GroupAssignmentEditor assignments={{ A: ["01"], B: [""], C: ["03"] }}
+    <GroupAssignmentFixture assignments={{ A: ["01"], B: [""], C: ["03"] }}
       participantIds={["01", "02", "03"]} players={[]} description={description}
       actionLabel="振り分け" onDraw={vi.fn()} onAssign={onAssign} />
   );
@@ -115,4 +128,30 @@ it("予選はA・B・Cの表示を用い、読み上げではリーグと枠を�
   expect(within(openSlot).getByRole("option", { name: "01" })).toBeDisabled();
   fireEvent.change(openSlot, { target: { value: "02" } });
   expect(onAssign).toHaveBeenCalledExactlyOnceWith("B", 0, "02");
+});
+
+it("非表示の配置欄では名簿を変換せず、表示したら選択したIDだけを順番に返す", () => {
+  const readId = vi.fn(() => "known");
+  const players = [
+    Object.defineProperty(workspacePlayer("unused", "対象選手"), "management-id", { get: readId }),
+    workspacePlayer("unselected", "未選択選手"),
+  ];
+  const ids = ["missing", "known"];
+  const { result, rerender } = renderHook(
+    ({ isVisible }) => useGroupParticipantOptions(players, ids, isVisible),
+    { initialProps: { isVisible: false } },
+  );
+  expect(result.current).toEqual([]);
+  expect(readId).not.toHaveBeenCalled();
+
+  rerender({ isVisible: true });
+  expect(result.current).toEqual([
+    { id: "missing", name: "missing" },
+    { id: "known", name: "対象選手" },
+  ]);
+  expect(readId).toHaveBeenCalledTimes(1);
+
+  rerender({ isVisible: false });
+  expect(result.current).toEqual([]);
+  expect(readId).toHaveBeenCalledTimes(1);
 });

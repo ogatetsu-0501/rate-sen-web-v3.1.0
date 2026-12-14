@@ -4,6 +4,7 @@ import { MAX_TOURNAMENT_ONLY_PARTICIPANTS, MIN_PARTICIPANTS } from "@shared/cons
 import type { PlayerRecord } from "@shared/types";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
+import { useGroupParticipantOptions } from "./useGroupParticipantOptions";
 import { TournamentFinalsControls } from "./TournamentFinalsControls";
 import { TournamentIdentityFields } from "./TournamentIdentityFields";
 import { TournamentPreliminaryControls } from "./TournamentPreliminaryControls";
@@ -96,6 +97,8 @@ export function TournamentCreateForm({
   } = draft;
   const createDefaultFinalsCounts = defaultFinalsAdvanceCounts(leagueCount, finalsMode, participantCount);
   const hasTooFewParticipants = participantCount < MIN_PARTICIPANTS;
+  const isGroupAssignmentVisible = hasPreliminary && !hasTooFewParticipants;
+  const groupParticipantOptions = useGroupParticipantOptions(players, participantIds, isGroupAssignmentVisible);
   const isOverParticipantLimit = participantCount > participantSelectionLimit;
   const hasReadyPreliminarySchedule = !hasPreliminary || hasValidMatchCounts;
   const canSubmit = !isBusy && !hasTooFewParticipants
@@ -196,11 +199,10 @@ export function TournamentCreateForm({
         onToggle={toggleParticipant}
       />
 
-      {hasPreliminary && participantCount >= MIN_PARTICIPANTS && (
+      {isGroupAssignmentVisible && (
         <GroupAssignmentEditor
           assignments={groupAssignments}
-          participantIds={participantIds}
-          players={players}
+          participantOptions={groupParticipantOptions}
           description="現在レートを基準に、保護対象者だけ次回組み分け用レートを適用し、同レートとリーグ境界だけを抽選してA/B/C…へ配置します。抽選後も各枠は手動変更できます。"
           actionLabel="抽選して配置"
           onDraw={drawGroupAssignments}

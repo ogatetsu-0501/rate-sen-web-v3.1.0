@@ -1,17 +1,14 @@
-import { useId, useMemo } from "react";
+import { useId } from "react";
 import { PRELIMINARY_GROUPS } from "@shared/constants";
-import type {
-  PlayerRecord,
-  PreliminaryGroupName,
-} from "@shared/types";
+import type { PreliminaryGroupName } from "@shared/types";
 import { participantSlotLabel } from "@shared/preliminary";
 
+import type { GroupParticipantOption } from "./useGroupParticipantOptions";
 import { assignedTournamentPlayers } from "./tournamentGroupDraft";
 
 interface GroupAssignmentEditorProps {
   assignments: Partial<Record<PreliminaryGroupName, string[]>>;
-  participantIds: string[];
-  players: PlayerRecord[];
+  participantOptions: readonly GroupParticipantOption[];
   description: string;
   actionLabel: string;
   onDraw: () => void;
@@ -20,8 +17,7 @@ interface GroupAssignmentEditorProps {
 
 export function GroupAssignmentEditor({
   assignments,
-  participantIds,
-  players,
+  participantOptions,
   description,
   actionLabel,
   onDraw,
@@ -32,13 +28,6 @@ export function GroupAssignmentEditor({
   const assignedIds = new Set(assignedTournamentPlayers(assignments));
   const isAssignedToAnotherSlot = (playerId: string, current: string) =>
     assignedIds.has(playerId) && current !== playerId;
-  const playersById = useMemo(() => new Map(
-    players.map(player => [player["management-id"], player["player-name"]]),
-  ), [players]);
-  const participantOptions = useMemo(() => participantIds.map(id => ({
-    id,
-    name: playersById.get(id) ?? id,
-  })), [participantIds, playersById]);
 
   return (
     <fieldset className="group-assignment-fieldset" aria-describedby={descriptionId}>
@@ -66,7 +55,7 @@ export function GroupAssignmentEditor({
                       value={assignedPlayerId}
                       onChange={(event) => {
                         const playerId = event.currentTarget.value;
-                        if (playerId === "" || (participantIds.includes(playerId)
+                        if (playerId === "" || (participantOptions.some(({ id }) => id === playerId)
                           && !isAssignedToAnotherSlot(playerId, assignedPlayerId))) {
                           onAssign(groupName, slotIndex, playerId);
                         }

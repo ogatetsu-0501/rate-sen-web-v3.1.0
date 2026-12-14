@@ -3,6 +3,7 @@ import { useMemo, type FormEvent, type ReactNode } from "react";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import type { PlayerRecord, PreliminaryGroupName, PreliminaryLeagueCount, TournamentFormat, TournamentRecord } from "@shared/types";
 import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
+import { useGroupParticipantOptions } from "./useGroupParticipantOptions";
 import { TournamentFinalsControls } from "./TournamentFinalsControls";
 import { TournamentIdentityFields } from "./TournamentIdentityFields";
 import { TournamentPreliminaryControls } from "./TournamentPreliminaryControls";
@@ -86,6 +87,7 @@ export function TournamentEditForm({
     () => preliminaryFormOptions(editParticipantCount, editLeagueCount, editTournamentFormat),
     [editParticipantCount, editLeagueCount, editTournamentFormat],
   );
+  const groupParticipantOptions = useGroupParticipantOptions(players, editParticipantIds, hasPreliminary);
   return (
     <form className="editor-card tournament-edit-card" onSubmit={onSubmit}>
       <div className="section-heading">
@@ -204,8 +206,7 @@ export function TournamentEditForm({
       {hasPreliminary && (
         <GroupAssignmentEditor
           assignments={editGroupAssignments}
-          participantIds={editParticipantIds}
-          players={players}
+          participantOptions={groupParticipantOptions}
           description="大会作成時と同じ組み分けレート・境界抽選でA/B/C…へ再配置できます。配置を変えると対戦構造を再生成します。"
           actionLabel="抽選して再配置"
           onDraw={drawEditGroupAssignments}
