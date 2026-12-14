@@ -198,7 +198,6 @@ export function TournamentCreateForm({
 
       {hasPreliminary && participantCount >= MIN_PARTICIPANTS && (
         <GroupAssignmentEditor
-          leagueCount={leagueCount}
           assignments={groupAssignments}
           participantIds={participantIds}
           players={players}

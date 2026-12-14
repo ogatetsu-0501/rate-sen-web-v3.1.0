@@ -223,7 +223,6 @@ export function TournamentEditForm({
       </fieldset>
       {editHasPreliminary && (
         <GroupAssignmentEditor
-          leagueCount={editLeagueCount}
           assignments={editGroupAssignments}
           participantIds={editParticipantIds}
           players={players}

@@ -3,14 +3,12 @@ import { PRELIMINARY_GROUPS } from "@shared/constants";
 import type {
   PlayerRecord,
   PreliminaryGroupName,
-  PreliminaryLeagueCount,
 } from "@shared/types";
-import { participantSlotLabel, preliminaryLeagueDisplayName } from "@shared/preliminary";
+import { participantSlotLabel } from "@shared/preliminary";
 
 import { assignedTournamentPlayers } from "./tournamentGroupDraft";
 
 interface GroupAssignmentEditorProps {
-  leagueCount: PreliminaryLeagueCount;
   assignments: Partial<Record<PreliminaryGroupName, string[]>>;
   participantIds: string[];
   players: PlayerRecord[];
@@ -21,7 +19,6 @@ interface GroupAssignmentEditorProps {
 }
 
 export function GroupAssignmentEditor({
-  leagueCount,
   assignments,
   participantIds,
   players,
@@ -56,17 +53,16 @@ export function GroupAssignmentEditor({
           if (!slots.length) {
             return null;
           }
-          const leagueHeadingId = `${editorId}-league-${groupName}`;
           return (
             <div className="group-assignment-card" key={groupName}>
-              <h4 id={leagueHeadingId}>{preliminaryLeagueDisplayName(leagueCount, groupName)}</h4>
+              <h4>{groupName}</h4>
               {slots.map((assignedPlayerId, slotIndex) => {
-                const slotLabelId = `${leagueHeadingId}-slot-${slotIndex + 1}`;
+                const slotLabel = participantSlotLabel(slotIndex);
                 return (
-                  <label key={slotLabelId}>
-                    <span id={slotLabelId}>{participantSlotLabel(slotIndex)}</span>
+                  <label key={slotLabel}>
+                    <span>{slotLabel}</span>
                     <select
-                      aria-labelledby={`${leagueHeadingId} ${slotLabelId}`}
+                      aria-label={`${groupName}リーグ ${slotLabel}枠`}
                       value={assignedPlayerId}
                       onChange={(event) => {
                         const playerId = event.currentTarget.value;

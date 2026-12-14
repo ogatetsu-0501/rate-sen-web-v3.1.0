@@ -9,7 +9,6 @@ it("配置済みの選手は他の枠では選べず、現在の枠と未配置�
   const onAssign = vi.fn();
   render(
     <GroupAssignmentEditor
-      leagueCount={3}
       assignments={{ A: ["01", ""] }}
       participantIds={["01", "02"]}
       players={[]}
@@ -40,7 +39,7 @@ it("別リーグへ配置を移しても、毎回同じ枠の候補と参加者�
   const onAssign = vi.fn();
   const participantIds = ["02", "01", "03"];
   const view = (assignments: { A: string[]; B: string[] }) => (
-    <GroupAssignmentEditor leagueCount={2} assignments={assignments} participantIds={participantIds}
+    <GroupAssignmentEditor assignments={assignments} participantIds={participantIds}
       players={[]} description="合成配置" actionLabel="振り分け" onDraw={vi.fn()} onAssign={onAssign} />
   );
   const { rerender } = render(view({ A: ["01", ""], B: ["03"] }));
@@ -76,7 +75,7 @@ it("説明の更新だけでは200人の名簿を読み直さず、選手名と�
   const onDraw = vi.fn();
   const onAssign = vi.fn();
   const view = (description: string, roster = players, participantIds = initialParticipants) => (
-    <GroupAssignmentEditor leagueCount={1} assignments={assigned} participantIds={participantIds}
+    <GroupAssignmentEditor assignments={assigned} participantIds={participantIds}
       players={roster} description={description} actionLabel="振り分け" onDraw={onDraw} onAssign={onAssign} />
   );
   const namesInFirstSlot = () => within(screen.getAllByRole("combobox")[0]).getAllByRole("option").map(option => option.textContent);
@@ -92,11 +91,11 @@ it("説明の更新だけでは200人の名簿を読み直さず、選手名と�
   expect(screen.getAllByRole("combobox")[0]).toHaveValue("2");
 });
 
-it("複数の同名枠をリーグ名付きで読み上げ、配置の説明を正しいフォームに関連付ける", () => {
+it("予選はA・B・Cの表示を用い、読み上げではリーグと枠を区別する", () => {
   const onAssign = vi.fn();
   const make = (description: string) => (
-    <GroupAssignmentEditor leagueCount={2} assignments={{ A: ["01"], B: [""] }}
-      participantIds={["01", "02"]} players={[]} description={description}
+    <GroupAssignmentEditor assignments={{ A: ["01"], B: [""], C: ["03"] }}
+      participantIds={["01", "02", "03"]} players={[]} description={description}
       actionLabel="振り分け" onDraw={vi.fn()} onAssign={onAssign} />
   );
   render(<>{make("作成の説明")}{make("修正の説明")}</>);
@@ -106,12 +105,13 @@ it("複数の同名枠をリーグ名付きで読み上げ、配置の説明を�
   expect(groups[1]).toHaveAccessibleDescription("修正の説明");
 
   const first = within(groups[0]);
-  const gradeSlot = first.getByRole("combobox", { name: "グレードリーグ A" });
-  const openSlot = first.getByRole("combobox", { name: "オープンリーグ A" });
-  const otherOpenSlot = within(groups[1]).getByRole("combobox", { name: "オープンリーグ A" });
+  expect(first.getAllByRole("heading").map(heading => heading.textContent)).toEqual(["A", "B", "C"]);
+  const gradeSlot = first.getByRole("combobox", { name: "Aリーグ A枠" });
+  const openSlot = first.getByRole("combobox", { name: "Bリーグ A枠" });
+  expect(first.getByRole("combobox", { name: "Cリーグ A枠" })).toHaveValue("03");
+  expect(within(groups[1]).getByRole("combobox", { name: "Bリーグ A枠" })).toHaveValue("");
   expect(gradeSlot).toHaveValue("01");
   expect(openSlot).toHaveValue("");
-  expect(openSlot.getAttribute("aria-labelledby")).not.toBe(otherOpenSlot.getAttribute("aria-labelledby"));
   expect(within(openSlot).getByRole("option", { name: "01" })).toBeDisabled();
   fireEvent.change(openSlot, { target: { value: "02" } });
   expect(onAssign).toHaveBeenCalledExactlyOnceWith("B", 0, "02");
