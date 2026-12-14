@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { User } from "firebase/auth";
 import type { BattleAnalysisBatch } from "../types";
@@ -269,8 +269,11 @@ describe("BattleAnalysisView", () => {
       expect(vi.mocked(submitBattleAnalysisBatch)).toHaveBeenLastCalledWith({
         ...draft, version: 1, "owner-id": user.uid, "created-at": expect.any(String),
       });
-      expect(JSON.parse(localStorage.getItem("beyrate-battle-analysis-draft-v1:" + user.uid)!)).toEqual({
-        ...draft, events: [],
+      // 成功表示とは別に、端末の下書き保存が完了したことを待つ。
+      await waitFor(() => {
+        expect(JSON.parse(localStorage.getItem("beyrate-battle-analysis-draft-v1:" + user.uid)!)).toEqual({
+          ...draft, events: [],
+        });
       });
       await act(async () => finishList(includesSaved ? [previous, stored] : [previous]));
       const saved = within(screen.getByRole("region", { name: "登録データ一覧" }));
