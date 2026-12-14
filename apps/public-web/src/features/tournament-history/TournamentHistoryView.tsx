@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import type { MonthlyTournamentEntry, PublicTournamentIndexEntry } from "@shared/types";
@@ -35,7 +35,12 @@ function TournamentCard({
   }
 
   const detail = detailState.status === "loaded" ? detailState.detail : null;
-  const participantIdSet = new Set(tournament["participant-ids"]);
+  const participantIds = tournament["participant-ids"];
+  const participantRatings = useMemo(() => {
+    if (!detail) return [];
+    const participantIdSet = new Set(participantIds);
+    return detail.ratings.filter((rating) => participantIdSet.has(rating["player-id"]));
+  }, [detail, participantIds]);
   // 公開詳細に予選順位がない場合も、利用できるレートの表示は続けます。
   const preliminaryRanks = detail ? PRELIMINARY_GROUPS.flatMap((groupName) => {
     const playerIds: unknown = detail["confirmed-preliminary-rankings"]?.[groupName];
@@ -102,9 +107,7 @@ function TournamentCard({
             <div className="table-scroll">
               <table className="rating-change-table">
                 <thead><tr><th>選手</th><th>大会終了時レート</th><th>変動</th></tr></thead>
-                <tbody>{detail.ratings
-                  .filter((rating) => participantIdSet.has(rating["player-id"]))
-                  .map((rating) => (
+                <tbody>{participantRatings.map((rating) => (
                     <tr key={rating["player-id"]}>
                       <th scope="row">{playerNames.get(rating["player-id"]) ?? rating["player-id"]}</th>
                       <td>{rating.rating}</td>

@@ -254,3 +254,36 @@ it.each(["未収録", "記録形式が異なる"] as const)("予選順位が%s�
     expect(within(container).queryByRole("region", { name: "予選順位" })).not.toBeInTheDocument();
   }
 });
+
+it("大会詳細を取得したカードだけレート照合を行い、選手名の変更では照合し直さない", async () => {
+  const tournaments = Array.from({ length: 24 }, (_, index) => ({
+    ...TOURNAMENT,
+    "tournament-id": `fixture-${index}`,
+    "participant-ids": [...TOURNAMENT["participant-ids"]],
+  }));
+  const checks = tournaments.map(entry => vi.spyOn(entry["participant-ids"], Symbol.iterator));
+  const countChecks = () => checks.reduce((total, check) => total + check.mock.calls.length, 0);
+  vi.mocked(loadTournamentDetail).mockReset().mockResolvedValue(DETAIL);
+  const show = (playerNames: Map<string, string>) => (
+    <TournamentHistoryView tournaments={tournaments} playerNames={playerNames} />
+  );
+  const { container, rerender } = render(show(PLAYER_NAMES));
+  expect(countChecks()).toBe(0);
+  expect(loadTournamentDetail).not.toHaveBeenCalled();
+
+  const openCard = container.querySelectorAll("details")[7];
+  expect(openCard).toBeInTheDocument();
+  openCard.open = true;
+  fireEvent(openCard, new Event("toggle"));
+  const table = await screen.findByRole("table");
+  expect(loadTournamentDetail).toHaveBeenCalledExactlyOnceWith(tournaments[7]);
+  expect(countChecks()).toBe(1);
+  expect(checks[7]).toHaveBeenCalledOnce();
+  expect(within(table).getAllByRole("rowheader").map(cell => cell.textContent))
+    .toEqual(["参加者1", "参加者2", "参加者3", "参加者4"]);
+
+  const renamed = new Map(PLAYER_NAMES).set("p-3", "更新した名前");
+  rerender(show(renamed));
+  expect(within(table).getByRole("rowheader", { name: "更新した名前" })).toBeInTheDocument();
+  expect(countChecks()).toBe(1);
+});
