@@ -15,6 +15,7 @@ import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import { JankenOrderDialog } from "./JankenOrderDialog";
 import { MatchScoreEditor } from "./MatchScoreEditor";
+import { ConfirmedPreliminaryStandings } from "./ConfirmedPreliminaryStandings";
 import { MatchEntryWorkflowPanels } from "./MatchEntryWorkflowPanels";
 import { preparePreliminaryFinalization } from "./preparePreliminaryFinalization";
 import { useMatchEntryScoreDraft } from "./useMatchEntryScoreDraft";
@@ -224,6 +225,8 @@ function TournamentMatchEntry({
   }
 
   const { completedCount } = progress;
+  const isPreliminaryFinalized = !!bundle.tournament["preliminary-finalized-at"];
+  const nameForPlayer = (playerId: string) => playerName(playersById, playerId);
   const currentInputIndex = currentMatch
     ? inputOrderedMatches.findIndex((match) => match["match-id"] === currentMatch["match-id"])
     : -1;
@@ -288,9 +291,21 @@ function TournamentMatchEntry({
         )}
       </div>
 
-      <MatchEntryWorkflowPanels bundle={bundle} progress={progress}
+      <MatchEntryWorkflowPanels
+        preliminary={progress.hasPreliminary ? {
+          label: progress.tournamentFormat === "league-only" ? "総当たり" : "予選",
+          completed: progress.completedPreliminaryCount,
+          total: progress.preliminaryCount,
+          isFinalized: isPreliminaryFinalized,
+          standings: isPreliminaryFinalized ? (
+            <ConfirmedPreliminaryStandings tournament={bundle.tournament} matches={bundle.matches} nameForPlayer={nameForPlayer} />
+          ) : undefined,
+        } : undefined}
+        finalPlacementLabel={progress.canFinalizeTournament
+          ? progress.placements.map((playerId, index) => `${index + 1}位 ${nameForPlayer(playerId)}`).join(" / ")
+          : undefined}
+        isTournamentFinalized={!!bundle.tournament["finalized-at"]}
         actionsDisabled={isBusy || !isEditable} preliminaryTriggerRef={jankenTriggerRef}
-        nameForPlayer={playerId => playerName(playersById, playerId)}
         onConfirmPreliminary={openPreliminaryFinalization}
         onFinalize={() => void onFinalizeTournament(bundle)} />
 

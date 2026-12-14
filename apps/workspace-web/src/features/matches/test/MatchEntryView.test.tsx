@@ -445,3 +445,30 @@ it("理由のない試合結果保存の失敗も知らせ、同じカードと�
   }));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+it("閲覧専用の結果画面で順位の確定操作は無効、確定済み順位・大会状態は閲覧できる", () => {
+  const callbacks = {
+    onSelectTournament: vi.fn(), onSaveMatch: vi.fn(async () => {}),
+    onFinalizePreliminary: vi.fn(async () => {}), onFinalizeTournament: vi.fn(async () => {}),
+  };
+  const pre = tournamentRecord();
+  const complete: MatchRecord = { ...pendingMatch(), status: "completed", "player-1-score": 4, "player-2-score": 0 };
+  function view(tournament: TournamentRecord, match: MatchRecord) {
+    return <MatchEntryView players={players} tournaments={[{ tournament, matches: [match] }]}
+      selectedTournamentId={pre["tournament-id"]} isBusy={false}
+      canEditTournament={() => false} {...callbacks} />;
+  }
+  const { rerender } = render(view(pre, pendingMatch()));
+  const confirm = screen.getByRole("button", { name: /予選順位を確認・確定/ });
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(callbacks.onFinalizePreliminary).not.toHaveBeenCalled();
+  expect(screen.queryByRole("article")).not.toBeInTheDocument();
+
+  rerender(view({ ...pre, "preliminary-finalized-at": "2026-10-08T10:00:00Z", "finalized-at": "2026-10-08T11:00:00Z" }, complete));
+  expect(screen.getByText("順位確定済み")).toBeInTheDocument();
+  expect(screen.getByText("この大会は確定済みです。")).toBeInTheDocument();
+  expect(within(screen.getByRole("article")).getAllByRole("listitem")[0]).toHaveTextContent("アルファ");
+  expect(screen.queryByRole("button", { name: "大会を確定してレートを更新" })).not.toBeInTheDocument();
+  expect(callbacks.onFinalizeTournament).not.toHaveBeenCalled();
+});
