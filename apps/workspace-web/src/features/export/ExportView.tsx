@@ -140,7 +140,7 @@ export const ExportView = memo(function ExportView({ players }: ExportViewProps)
   }
 
   function createLeagueSheets() {
-    setGeneratedLeagueSheets(leagueConfigs.map((config) => buildStandaloneLeagueSheet(config)));
+    setGeneratedLeagueSheets(leagueConfigs.map(buildStandaloneLeagueSheet));
   }
 
   function changeBracketSpec(nextSpec: TournamentBracketSpec) {

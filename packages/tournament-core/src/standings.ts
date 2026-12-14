@@ -4,7 +4,7 @@ import type {
   PreliminaryGroupName,
   TournamentRecord,
 } from "@shared/types";
-import { buildPreliminarySchedule } from "./league";
+import { buildPreliminarySchedule } from "./schedule";
 
 interface GroupStanding {
   "management-id": string;

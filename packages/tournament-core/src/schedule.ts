@@ -7,8 +7,8 @@ export { nextPendingResultMatch, sortMatchesForResultEntry, sortPreliminaryMatch
 export { excludedPreliminaryPairKeys } from "./schedule/roundRobinPairs";
 export { consecutiveMatchCount } from "./schedule/routeMetrics";
 
-/** 予選カードをグループごとに最適化し、各グループの対戦番号を1から振ります。 */
-export function buildOptimizedPreliminarySchedule(
+/** 連戦回避と消化試合数の均等化を優先し、グループごとの対戦番号を1から振ります。 */
+export function buildPreliminarySchedule(
   tournament: TournamentRecord,
 ): ScheduledMatch[] {
   const matches = buildMatches(tournament);

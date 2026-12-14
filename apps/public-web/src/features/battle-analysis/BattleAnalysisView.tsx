@@ -195,7 +195,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
 
   function swapSides() {
     // 入力済みの勝敗はベイと一緒に反転します。既に記録した勝敗を変えません。
-    setDraft((current) => swapAnalysisSides(current));
+    setDraft(swapAnalysisSides);
     setCategoryBySide((current) => ({ left: current.right, right: current.left }));
     setPartSearchBySide((current) => ({ left: current.right, right: current.left }));
     setMessage("");

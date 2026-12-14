@@ -9,11 +9,9 @@ import type {
   PreliminaryGroupName,
   PreliminaryLeagueCount,
   RatingState,
-  ScheduledMatch,
   TournamentRecord,
 } from "@shared/types";
 import { createInitialRatingState } from "./glicko2";
-import { buildOptimizedPreliminarySchedule } from "./schedule";
 
 function ratingFor(
   playerId: string,
@@ -291,11 +289,4 @@ export function assignPreliminaryGroups(
     groups[PRELIMINARY_GROUPS[leagueIndex]] = assignments[leagueIndex];
   }
   return groups;
-}
-
-/** 大会の全予選カードを、連戦回避を最優先し、その次に消化試合数が均等になる順序で返します。 */
-export function buildPreliminarySchedule(
-  tournament: TournamentRecord,
-): ScheduledMatch[] {
-  return buildOptimizedPreliminarySchedule(tournament);
 }

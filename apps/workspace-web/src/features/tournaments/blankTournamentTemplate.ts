@@ -8,7 +8,8 @@ import type {
   PreliminaryMatchCountsByLeagueSize,
   TournamentRecord,
 } from "@shared/types";
-import { buildPreliminarySchedule, leagueCapacitiesFor } from "@core/league";
+import { leagueCapacitiesFor } from "@core/league";
+import { buildPreliminarySchedule } from "@core/schedule";
 
 import type { BlankLeagueTemplate } from "./types";
 

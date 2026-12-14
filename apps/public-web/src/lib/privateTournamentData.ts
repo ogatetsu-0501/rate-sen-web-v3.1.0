@@ -93,7 +93,7 @@ export async function loadDecryptedTournamentData(
   const legacy = tournaments.filter((index) => !index["asset-path"]);
   const months = [...new Set(legacy.map((index) => index.month))];
   const monthlyFiles = await Promise.all(
-    months.map((month) => loadMonthlyTournamentData(month)),
+    months.map(loadMonthlyTournamentData),
   );
   const monthlyByMonth = new Map(monthlyFiles.map((data) => [data.month, data]));
   const privateFiles = await Promise.all(monthlyFiles.map(async (monthlyData) => [
