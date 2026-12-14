@@ -18,8 +18,8 @@ function isCalculationPlayer(value: unknown): boolean {
     && typeof value["is-rating-participant"] === "boolean";
 }
 
-/** R2から受け取った確定原本だけで計算し、後続大会の派生値だけを返します。 */
-export async function calculateScopedTournament(input: ScopedTournamentCalculationInput, keyDocument: PrivateDataKeyDocument): Promise<ScopedTournamentCommitInput> {
+/** Workerを呼ぶ前に、確定原本と集計設定が同じ更新範囲を指しているか確認します。 */
+function validateCalculationInput(input: ScopedTournamentCalculationInput) {
   const history = input["rating-replay-history"];
   const start = input["recalculation-start-index"];
   const keys = input["checkpoint-event-keys"];
@@ -95,6 +95,12 @@ export async function calculateScopedTournament(input: ScopedTournamentCalculati
     throw new Error("確定済み計算入力のパーツマスターが不正です。");
   }
 
+  return { history, start, keys, ids, prefix, statisticsInputs, selection, parts };
+}
+
+/** R2から受け取った確定原本だけで計算し、後続大会の派生値だけを返します。 */
+export async function calculateScopedTournament(input: ScopedTournamentCalculationInput, keyDocument: PrivateDataKeyDocument): Promise<ScopedTournamentCommitInput> {
+  const { history, start, keys, ids, prefix, statisticsInputs, selection, parts } = validateCalculationInput(input);
   // レート計算に必要な選手属性だけを使用し、ログイン情報や端末下書きは参照しません。
   const players: PlayerRecord[] = input["calculation-players"].map(player => ({
     "management-id": player["management-id"], "created-at": player["created-at"],

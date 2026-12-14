@@ -94,6 +94,16 @@ describe("大会計算に渡す原本の検証", () => {
     expect(mocks.statistics).not.toHaveBeenCalled();
     expect(mocks.assets).not.toHaveBeenCalled();
   });
+  it.each([
+    [{ "recalculation-start-index": -1, "statistics-input-mode": "old" }, "確定済み計算履歴または更新範囲が不正です。"],
+    [{ "statistics-input-mode": "old", bundles: [null] }, "新形式の計算入力が不足しています。"],
+    [{ "statistics-delta-plan": null, masters: null }, "統計の差分計画または集計設定が不正です。"],
+  ])("複数の不備が同時にあっても先に確認すべき原本エラーを返す %#", async (patch, message) => {
+    await expect(simulate({ ...input, ...patch })).rejects.toThrow(message);
+    expect(mocks.recalculate).not.toHaveBeenCalled();
+    expect(mocks.statistics).not.toHaveBeenCalled();
+    expect(mocks.assets).not.toHaveBeenCalled();
+  });
   const savedHistory = {
     version: 1,
     checkpoints: [{ "event-key": "saved-event", players: { demo: { rating: 1500, deviation: 60, volatility: 0.06 } } }],
