@@ -18,7 +18,7 @@ const noResult = point("none", "勝敗なし", 500, null);
 it("勝敗なしを除いて両軸の範囲を取り、描画順・座標・0差を保つ", () => {
   const zero = point("zero", "差ゼロ", 0, 0);
   render(<StatisticsScatterPlot entries={[alpha, noResult, beta, zero]} />);
-  const svg = screen.getByRole("img", { name: /平均との差を示す散布図/ });
+  const svg = screen.getByRole("group", { name: /平均との差を示す散布図/ });
   const buttons = within(svg).getAllByRole("button");
   expect(buttons.map(button => button.getAttribute("aria-label"))).toEqual(["合成Aを選択", "合成Bを選択", "差ゼロを選択"]);
   const coordinates = buttons.map(button => {
@@ -34,6 +34,7 @@ it("勝敗なしを除いて両軸の範囲を取り、描画順・座標・0差
 it("キーボードの選択を保持し、選択点が消えて再登場しても古い選択には戻らない", () => {
   const { rerender } = render(<StatisticsScatterPlot entries={[alpha, beta]} />);
   const button = screen.getByRole("button", { name: "合成Aを選択" });
+  expect(button).toHaveAccessibleDescription(/採用率.*勝率/);
   fireEvent.keyDown(button, { key: "Enter" });
   expect(button).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByLabelText("ポイントのカスタム")).toHaveValue("alpha");
@@ -43,6 +44,19 @@ it("キーボードの選択を保持し、選択点が消えて再登場して�
   expect(screen.getByLabelText("ポイントのカスタム")).toHaveValue("");
   rerender(<StatisticsScatterPlot entries={[beta, alpha]} />);
   expect(screen.getByRole("button", { name: "合成Aを選択" })).toHaveAttribute("aria-pressed", "false");
+  fireEvent.keyDown(screen.getByRole("button", { name: "合成Aを選択" }), { key: " " });
+  expect(screen.getByLabelText("ポイントのカスタム")).toHaveValue("alpha");
   rerender(<StatisticsScatterPlot entries={[noResult]} />);
   expect(screen.getByText("勝敗データのあるカスタムがありません。")).toBeInTheDocument();
+});
+
+
+it("複数の散布図を表示しても各点の説明が他の図と混ざらない", () => {
+  const other = point("alpha", "別の合成点", 20, 50);
+  render(<><StatisticsScatterPlot entries={[alpha]} /><StatisticsScatterPlot entries={[other]} /></>);
+  const first = screen.getByRole("button", { name: "合成Aを選択" });
+  const second = screen.getByRole("button", { name: "別の合成点を選択" });
+  expect(first.getAttribute("aria-describedby")).not.toBe(second.getAttribute("aria-describedby"));
+  expect(first).toHaveAccessibleDescription(/採用率.*勝率.*-20/);
+  expect(second).toHaveAccessibleDescription(/採用率.*勝率.*\+50/);
 });

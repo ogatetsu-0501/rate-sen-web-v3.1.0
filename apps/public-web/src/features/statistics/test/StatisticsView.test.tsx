@@ -130,7 +130,7 @@ describe("StatisticsView", () => {
     expect(screen.getByText("プラロックチップ")).toBeInTheDocument();
     expect(screen.getByText("66.7%")).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "プラロックチップ / ブレードA / R" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "カスタム採用率と勝率の平均との差を示す散布図" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "カスタム採用率と勝率の平均との差を示す散布図" })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("ポイントのカスタム"), { target: { value: "custom-1" } });
     expect(screen.getByRole("button", { name: "プラロックチップ / ブレードA / Rを選択" })).toHaveAttribute("aria-pressed", "true");

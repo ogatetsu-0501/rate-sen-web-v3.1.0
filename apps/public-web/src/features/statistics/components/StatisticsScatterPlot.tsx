@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { StatisticsCustomEntry } from "@shared/types";
 import { percent, signedPercent } from "../statisticsDisplayFormat";
 
 export function StatisticsScatterPlot({ entries }: { entries: StatisticsCustomEntry[] }) {
   const plotted = entries.filter((entry) => entry["win-rate-delta"] !== null);
   const [selectedKey, setSelectedKey] = useState("");
+  const pointIdPrefix = useId();
 
   // 描画座標の範囲と選択行を、得点のある点だけから一度に求めます。
   let maxAbsX = 5;
@@ -44,7 +45,7 @@ export function StatisticsScatterPlot({ entries }: { entries: StatisticsCustomEn
 
   return (
     <div className="statistics-scatter-wrap">
-      <svg className="statistics-scatter" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="カスタム採用率と勝率の平均との差を示す散布図">
+      <svg className="statistics-scatter" viewBox={`0 0 ${width} ${height}`} role="group" aria-label="カスタム採用率と勝率の平均との差を示す散布図">
         <line className="statistics-scatter__axis" x1={marginX} y1={centerY} x2={width - marginX} y2={centerY} />
         <line className="statistics-scatter__axis" x1={centerX} y1={marginY} x2={centerX} y2={height - marginY} />
         <text className="statistics-scatter__axis-label" x={width - marginX} y={centerY - 10} textAnchor="end">人気 →</text>
@@ -52,16 +53,19 @@ export function StatisticsScatterPlot({ entries }: { entries: StatisticsCustomEn
         <text className="statistics-scatter__axis-label" x={centerX + 10} y={marginY + 12}>勝率高</text>
         <text className="statistics-scatter__axis-label" x={centerX + 10} y={height - marginY - 6}>勝率低</text>
         <text className="statistics-scatter__zero" x={centerX + 8} y={centerY + 18}>0,0</text>
-        {plotted.map((entry) => {
+        {plotted.map((entry, index) => {
           const x = xOf(entry["adoption-delta"]);
           const y = yOf(entry["win-rate-delta"] ?? 0);
           const isSelected = entry.key === selectedKey;
+          const descriptionId = `${pointIdPrefix}-point-${index}`;
+          const summary = `採用率 ${percent(entry["adoption-rate"])} (${signedPercent(entry["adoption-delta"])})｜勝率 ${percent(entry["win-rate"])} (${signedPercent(entry["win-rate-delta"])})`;
           return (
             <g
               className={isSelected ? "statistics-scatter__point statistics-scatter__point--selected" : "statistics-scatter__point"}
               role="button"
               tabIndex={0}
               aria-label={`${entry.name}を選択`}
+              aria-describedby={descriptionId}
               aria-pressed={isSelected}
               key={entry.key}
               onClick={() => selectEntry(entry.key)}
@@ -72,8 +76,9 @@ export function StatisticsScatterPlot({ entries }: { entries: StatisticsCustomEn
                 }
               }}
             >
+              <desc id={descriptionId}>{summary}</desc>
               <circle className="statistics-scatter__dot" cx={x} cy={y} r={isSelected ? 10 : 7}>
-                <title>{`${entry.name}｜採用率 ${percent(entry["adoption-rate"])} (${signedPercent(entry["adoption-delta"])})｜勝率 ${percent(entry["win-rate"])} (${signedPercent(entry["win-rate-delta"])})`}</title>
+                <title>{`${entry.name}｜${summary}`}</title>
               </circle>
             </g>
           );
