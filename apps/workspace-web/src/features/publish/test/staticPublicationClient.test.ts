@@ -28,6 +28,8 @@ describe("Static Assets公開クライアント", () => {
     expect(fetcher.mock.calls.map(call => call[0])).toEqual([base + "/api/preview/static/tournament-calculation", base + "/api/preview/static/tournament-commit"]);
     expect(JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body))).toEqual({ proposal, commit });
     expect(fetcher.mock.calls[0]?.[1]?.headers).toMatchObject({ authorization: "Bearer token" });
+    expect(fetcher.mock.calls[0]?.[1]?.signal).toBeUndefined();
+    expect(fetcher.mock.calls[1]?.[1]?.signal).toBeUndefined();
   });
 
   it("マスターの確定応答を検証し、競合時は別経路へ送らない", async () => {
@@ -48,6 +50,39 @@ describe("Static Assets公開クライアント", () => {
     await releaseStaticReservation(base, "token", draftToken);
     expect(fetcher.mock.calls.map(call => call[0])).toEqual([base + "/api/preview/static/reconcile", base + "/api/preview/static/status", base + "/api/preview/static/release"]);
     expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body))).toEqual({ token: draftToken });
+  });
+
+  it.each(["headers", "body"] as const)("GETの%sが停止した場合に同じ30秒で中断し、手動で再取得できる", async phase => {
+    vi.useFakeTimers();
+    try {
+      const fetcher = vi.fn<typeof fetch>().mockImplementationOnce((_url, options) => {
+        const signal = options?.signal;
+        const awaitAbort = () => new Promise<never>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(new DOMException("読み込み中断", "AbortError")), { once: true });
+        });
+        if (phase === "headers") return awaitAbort();
+        return new Promise(resolve => setTimeout(() => {
+          resolve({ ok: true, json: awaitAbort } as unknown as Response);
+        }, 20_000));
+      }).mockResolvedValueOnce(Response.json(state));
+      vi.stubGlobal("fetch", fetcher);
+
+      const request = loadStaticPublicationStatus(base, "token");
+      const outcome = expect(request).rejects.toThrow("公開APIの読み込みがタイムアウト");
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await outcome;
+      expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+
+      await expect(loadStaticPublicationStatus(base, "token")).resolves.toEqual(state);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      expect(fetcher.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("未移行時に旧R2の状態を取得しない", async () => {

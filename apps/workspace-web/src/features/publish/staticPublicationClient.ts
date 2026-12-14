@@ -1,3 +1,4 @@
+import { withReadDeadline } from "@shared/readDeadline";
 import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
 import type { PlayerRecord, RatingReplayHistory, WorkspaceAccess } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
@@ -15,11 +16,17 @@ const MASTER_PATHS = {
 /** 新形式専用の固定API。失敗してもR2へフォールバックしない。 */
 async function request(base: string, token: string, path: string, body?: object): Promise<unknown> {
   const url = validateConnection(base, token) + path;
+  // 送信結果が不明な公開操作には、読取り期限や自動再試行を適用しません。
+  return body ? requestOnce(url, token, body)
+    : withReadDeadline("公開API", signal => requestOnce(url, token, undefined, signal));
+}
+
+async function requestOnce(url: string, token: string, body?: object, signal?: AbortSignal): Promise<unknown> {
   const response = await fetch(url, {
     method: body ? "POST" : "GET",
     headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
-    cache: "no-store", redirect: "error",
+    cache: "no-store", redirect: "error", ...(signal ? { signal } : {}),
   });
   if (!response.ok) {
     const message = response.status === 409 ? "公開処理が競合しています。最新の公開状態を確認してください。"
