@@ -7,37 +7,37 @@ import type { TournamentUpdateInput } from "./types";
 
 /** 画面の確認と適用側で、同じ条件から試合を再生成するかを判断します。 */
 export function tournamentStructureChanged(current: TournamentRecord, input: TournamentUpdateInput): boolean {
-  const participantsChanged = participantKey(current["participant-ids"])
+  const hasChangedParticipants = participantKey(current["participant-ids"])
     !== participantKey(input["participant-ids"]);
   const currentTournamentFormat = current["tournament-format"] ?? "league-and-tournament";
-  const formatChanged = currentTournamentFormat !== input["tournament-format"];
-  const seedChanged = (current["tournament-seed-player-ids"] ?? []).join(":")
+  const hasChangedFormat = currentTournamentFormat !== input["tournament-format"];
+  const hasChangedSeed = (current["tournament-seed-player-ids"] ?? []).join(":")
     !== input["tournament-seed-player-ids"].join(":");
-  const leagueCountChanged = current["preliminary-league-count"]
+  const hasChangedLeagueCount = current["preliminary-league-count"]
     !== input["preliminary-league-count"];
-  const matchCountChanged = current["preliminary-match-count"]
+  const hasChangedMatchCount = current["preliminary-match-count"]
     !== input["preliminary-match-count"]
     || JSON.stringify(current["preliminary-match-counts-by-league-size"] ?? {})
       !== JSON.stringify(input["preliminary-match-counts-by-league-size"]);
-  const finalsModeChanged = current["finals-advance-mode"]
+  const hasChangedFinalsMode = current["finals-advance-mode"]
     !== input["finals-advance-mode"];
-  const finalsAdvanceCountsChanged = JSON.stringify(current["finals-advance-counts"] ?? {})
+  const hasChangedFinalsAdvanceCounts = JSON.stringify(current["finals-advance-counts"] ?? {})
     !== JSON.stringify(input["finals-advance-counts"] ?? {});
-  const thirdPlaceChanged = (current["finals-third-place-match"] !== false)
+  const hasChangedThirdPlace = (current["finals-third-place-match"] !== false)
     !== input["finals-third-place-match"];
-  const groupAssignmentsChanged = PRELIMINARY_GROUPS.some((groupName) => {
+  const hasChangedGroupAssignments = PRELIMINARY_GROUPS.some((groupName) => {
     return (current["preliminary-groups"][groupName] ?? []).join(":")
       !== (input["preliminary-groups"][groupName] ?? []).join(":");
   });
-  return formatChanged
-    || seedChanged
-    || participantsChanged
-    || leagueCountChanged
-    || matchCountChanged
-    || finalsModeChanged
-    || finalsAdvanceCountsChanged
-    || thirdPlaceChanged
-    || groupAssignmentsChanged;
+  return hasChangedFormat
+    || hasChangedSeed
+    || hasChangedParticipants
+    || hasChangedLeagueCount
+    || hasChangedMatchCount
+    || hasChangedFinalsMode
+    || hasChangedFinalsAdvanceCounts
+    || hasChangedThirdPlace
+    || hasChangedGroupAssignments;
 }
 
 export function buildEditedTournamentBundle(

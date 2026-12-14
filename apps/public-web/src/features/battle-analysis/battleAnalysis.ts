@@ -90,10 +90,10 @@ export function isValidBattleEvent(event: unknown): event is BattleEvent {
     return false;
   }
   const candidate = event as Partial<BattleEvent>;
-  const validSide = candidate.side === "left" || candidate.side === "right";
-  const validFinish = candidate.finish === "spin" || candidate.finish === "over"
+  const isValidSide = candidate.side === "left" || candidate.side === "right";
+  const isValidFinish = candidate.finish === "spin" || candidate.finish === "over"
     || candidate.finish === "burst" || candidate.finish === "extreme";
-  return validSide && validFinish;
+  return isValidSide && isValidFinish;
 }
 
 /**

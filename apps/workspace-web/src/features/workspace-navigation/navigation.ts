@@ -34,14 +34,14 @@ export function workspaceScreens(
   showTournamentWorkflow: boolean,
 ) {
   const canShowAdminPage = isSuperAdmin && SUPER_ADMIN_PAGES.has(page);
-  const tournaments = workspaceActivePage(page, isCloudflare) === "tournaments";
-  const integratedWorkflow = isCloudflare && tournaments && showTournamentWorkflow;
+  const isTournamentsPage = workspaceActivePage(page, isCloudflare) === "tournaments";
+  const hasIntegratedWorkflow = isCloudflare && isTournamentsPage && showTournamentWorkflow;
   return {
     players: page === "players",
     parts: canShowAdminPage && page === "parts",
-    tournaments,
-    matches: integratedWorkflow || (!isCloudflare && page === "matches"),
-    beys: integratedWorkflow || (!isCloudflare && page === "beys"),
+    tournaments: isTournamentsPage,
+    matches: hasIntegratedWorkflow || (!isCloudflare && page === "matches"),
+    beys: hasIntegratedWorkflow || (!isCloudflare && page === "beys"),
     export: page === "export",
     notices: canShowAdminPage && page === "notices",
     statistics: canShowAdminPage && !isCloudflare && page === "statistics",

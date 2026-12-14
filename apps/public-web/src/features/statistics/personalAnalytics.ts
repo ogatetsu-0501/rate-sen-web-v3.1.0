@@ -117,17 +117,17 @@ export function filterPersonalAnalyticsMatches(
   filters: PersonalAnalyticsFilters,
 ): PersonalAnalyticsMatch[] {
   return matches.filter((row) => {
-    const tournamentMatches = !filters.tournamentId
+    const isInTournament = !filters.tournamentId
       || row.tournamentId === filters.tournamentId;
-    const phaseMatches = filters.phase === "all"
+    const isInPhase = filters.phase === "all"
       || row.phase === filters.phase;
-    const fromMatches = !filters.from || row.heldOn >= filters.from;
-    const toMatches = !filters.to || row.heldOn <= filters.to;
+    const isOnOrAfterStart = !filters.from || row.heldOn >= filters.from;
+    const isOnOrBeforeEnd = !filters.to || row.heldOn <= filters.to;
 
-    return tournamentMatches
-      && phaseMatches
-      && fromMatches
-      && toMatches
+    return isInTournament
+      && isInPhase
+      && isOnOrAfterStart
+      && isOnOrBeforeEnd
       && matchesRatingPreset(row, filters);
   });
 }

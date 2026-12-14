@@ -141,9 +141,9 @@ function filterMatchesByRatingRange(
     if (match.actorStartRating === null) {
       return false;
     }
-    const belowMinimum = range.min !== null && match.actorStartRating < range.min;
-    const aboveMaximum = range.max !== null && match.actorStartRating > range.max;
-    return !belowMinimum && !aboveMaximum;
+    const isBelowMinimum = range.min !== null && match.actorStartRating < range.min;
+    const isAboveMaximum = range.max !== null && match.actorStartRating > range.max;
+    return !isBelowMinimum && !isAboveMaximum;
   });
 }
 

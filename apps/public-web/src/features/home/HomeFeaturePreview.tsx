@@ -104,11 +104,11 @@ function RoundRobinSample() {
               <tr key={rowLabel}>
                 <th>{rowLabel}</th>
                 {SAMPLE_LABELS.map((columnLabel) => {
-                  const disabled = rowLabel === columnLabel
+                  const isSampleMatchupDisabled = rowLabel === columnLabel
                     || SAMPLE_OMITTED_MATCHUPS.has(pairKey(rowLabel, columnLabel));
                   return (
-                    <td className={disabled ? "home-round-robin-preview__disabled" : undefined} key={columnLabel}>
-                      {disabled && (
+                    <td className={isSampleMatchupDisabled ? "home-round-robin-preview__disabled" : undefined} key={columnLabel}>
+                      {isSampleMatchupDisabled && (
                         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                           <line x1="0" y1="0" x2="100" y2="100" />
                         </svg>

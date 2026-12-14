@@ -95,14 +95,14 @@ export function buildThreeBeyMatchups(
     for (const event of batch.events) {
       if (!isValidBattleEvent(event)) continue;
       const pointIndex = FINISH_POINTS[event.finish] - 1;
-      const fromLeft = event.side === "left";
+      const isFromLeft = event.side === "left";
       if (direct) {
         direct.count += 1;
-        direct.outcomes[pointIndex + (fromLeft ? 0 : POINT_OUTCOMES_PER_SIDE)] += 1;
+        direct.outcomes[pointIndex + (isFromLeft ? 0 : POINT_OUTCOMES_PER_SIDE)] += 1;
       }
       if (reversed) {
         reversed.count += 1;
-        reversed.outcomes[pointIndex + (fromLeft ? POINT_OUTCOMES_PER_SIDE : 0)] += 1;
+        reversed.outcomes[pointIndex + (isFromLeft ? POINT_OUTCOMES_PER_SIDE : 0)] += 1;
       }
     }
   }

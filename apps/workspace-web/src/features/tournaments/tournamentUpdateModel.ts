@@ -48,8 +48,8 @@ export function prepareTournamentUpdate({
   editFinalsThirdPlaceMatch, editCollectBeyData, editGrantsNextPlacementRatingProtection,
   editPlacements, ratingStates, previousTournaments,
 }: TournamentUpdateDraft): PreparedTournamentUpdate | { error: string } {
-  const editHasPreliminary = editTournamentFormat !== "tournament-only";
-  const editHasFinalTournament = editTournamentFormat !== "league-only";
+  const hasPreliminary = editTournamentFormat !== "tournament-only";
+  const hasFinalTournament = editTournamentFormat !== "league-only";
   const placementPlayerIds = editPlacements.filter((playerId) => !!playerId);
   const hasDuplicatePlacement = new Set(placementPlayerIds).size !== placementPlayerIds.length;
   if (hasDuplicatePlacement) {
@@ -62,22 +62,22 @@ export function prepareTournamentUpdate({
     return { error: "ベスト4は大会参加者から選択してください。" };
   }
 
-  const hasIncompleteEditAssignments = editHasPreliminary && !hasCompleteTournamentAssignments(editParticipantIds, editGroupAssignments);
+  const hasIncompleteEditAssignments = hasPreliminary && !hasCompleteTournamentAssignments(editParticipantIds, editGroupAssignments);
   if (hasIncompleteEditAssignments) {
     return { error: "参加者をA/B/C…の全ての枠へ1人ずつ配置してください。" };
   }
 
   const oldParticipantKey = participantKey(currentTournament["participant-ids"]);
   const nextParticipantKey = participantKey(editParticipantIds);
-  const participantsChanged = oldParticipantKey !== nextParticipantKey;
+  const hasChangedParticipants = oldParticipantKey !== nextParticipantKey;
   const currentTournamentFormat = currentTournament["tournament-format"] ?? "league-and-tournament";
-  const formatChanged = currentTournamentFormat !== editTournamentFormat;
-  const dateChanged = currentTournament["held-on"] !== editHeldOn;
+  const hasChangedFormat = currentTournamentFormat !== editTournamentFormat;
+  const hasChangedDate = currentTournament["held-on"] !== editHeldOn;
 
-  const nextFinalsMode = editHasFinalTournament
+  const nextFinalsMode = hasFinalTournament
     ? normalizedFinalsMode(editLeagueCount, editFinalsMode)
     : "standard";
-  const nextFinalsCounts = editHasPreliminary && editHasFinalTournament
+  const nextFinalsCounts = hasPreliminary && hasFinalTournament
     ? configuredFinalsAdvanceCounts(
       editLeagueCount, nextFinalsMode, editParticipantIds.length, editFinalsCounts,
     )
@@ -87,7 +87,7 @@ export function prepareTournamentUpdate({
     && new Set(currentSeedPlayerIds).size === editParticipantIds.length
     && editParticipantIds.every((playerId) => currentSeedPlayerIds.includes(playerId));
   const isTournamentOnly = editTournamentFormat === "tournament-only";
-  const hasChangedSeedInputs = formatChanged || participantsChanged || dateChanged;
+  const hasChangedSeedInputs = hasChangedFormat || hasChangedParticipants || hasChangedDate;
   const shouldReseedTournament = isTournamentOnly && (hasChangedSeedInputs || !hasValidCurrentSeeds);
 
   let nextTournamentSeedPlayerIds: string[] = [];
@@ -121,10 +121,10 @@ export function prepareTournamentUpdate({
     "tournament-format": editTournamentFormat,
     "tournament-seed-player-ids": nextTournamentSeedPlayerIds,
     "preliminary-league-count": editLeagueCount,
-    "preliminary-match-count": editHasPreliminary ? editMatchCount : 0,
-    "preliminary-match-counts-by-league-size": editHasPreliminary ? editMatchCountsByLeagueSize : {},
+    "preliminary-match-count": hasPreliminary ? editMatchCount : 0,
+    "preliminary-match-counts-by-league-size": hasPreliminary ? editMatchCountsByLeagueSize : {},
     "grants-next-placement-rating-protection": editGrantsNextPlacementRatingProtection,
-    "preliminary-groups": editHasPreliminary ? editGroupAssignments : {},
+    "preliminary-groups": hasPreliminary ? editGroupAssignments : {},
     "finals-advance-mode": nextFinalsMode,
     "finals-advance-counts": nextFinalsCounts,
     "finals-third-place-match": editFinalsThirdPlaceMatch,

@@ -72,8 +72,8 @@ function buildPersonalMatchRow(
   const opponentScore = isPlayer1 ? score[1] : score[0];
   // 同点時の寄与度は、既存計算と同じ選手2勝ちとして扱います。
   const isPlayer1Winner = score[0] > score[1];
-  const ownWon = isPlayer1 ? isPlayer1Winner : !isPlayer1Winner;
-  const changes = resolvePersonalMatchRatingChanges(tournament.privateData, match, playerId, opponentId, ownWon);
+  const isOwnWin = isPlayer1 ? isPlayer1Winner : !isPlayer1Winner;
+  const changes = resolvePersonalMatchRatingChanges(tournament.privateData, match, playerId, opponentId, isOwnWin);
 
   return {
     tournamentId: tournament.index["tournament-id"],

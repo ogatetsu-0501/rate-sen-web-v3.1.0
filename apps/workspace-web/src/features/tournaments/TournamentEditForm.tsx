@@ -77,8 +77,8 @@ export function TournamentEditForm({
     }
     return names;
   }, [players]);
-  const editHasPreliminary = editTournamentFormat !== "tournament-only";
-  const editHasFinalTournament = editTournamentFormat !== "league-only";
+  const hasPreliminary = editTournamentFormat !== "tournament-only";
+  const hasFinalTournament = editTournamentFormat !== "league-only";
   const editDefaultFinalsCounts = defaultFinalsAdvanceCounts(
     editLeagueCount, editFinalsMode, editParticipantIds.length,
   );
@@ -129,7 +129,7 @@ export function TournamentEditForm({
           onHeldOnChange={setEditHeldOn}
           onFormatChange={changeEditTournamentFormat}
         />
-        {editHasPreliminary && (
+        {hasPreliminary && (
           <TournamentPreliminaryControls
             leagueCount={editLeagueCount}
             availableLeagueCounts={editAvailableLeagueCounts}
@@ -144,7 +144,7 @@ export function TournamentEditForm({
             }}
           />
         )}
-        {editHasPreliminary && editHasFinalTournament && (
+        {hasPreliminary && hasFinalTournament && (
           <TournamentFinalsControls
             leagueCount={editLeagueCount}
             finalsMode={editFinalsMode}
@@ -162,7 +162,7 @@ export function TournamentEditForm({
           />
         )}
       </div>
-      {editHasFinalTournament && (
+      {hasFinalTournament && (
         <label className="tournament-setting-option">
           <input
             type="checkbox"
@@ -191,7 +191,7 @@ export function TournamentEditForm({
       <p className="field-note">
         ONの場合、この大会で開催前よりレートが下がった参加者は、次に参加する大会の自動組み分けで1回だけ開催前レートを使います。実レート・総当たり表・印刷物には表示しません。
       </p>
-      {editHasPreliminary ? (
+      {hasPreliminary ? (
         <p className="field-note">
           {formatCapacityPreview(editParticipantIds.length, editLeagueCount)}。大会形式を変えると対戦構造を再生成します。
           {editTournamentFormat === "league-only" ? " 総当たり順位をそのまま最終順位にします。" : ""}
@@ -221,7 +221,7 @@ export function TournamentEditForm({
           })}
         </div>
       </fieldset>
-      {editHasPreliminary && (
+      {hasPreliminary && (
         <GroupAssignmentEditor
           assignments={editGroupAssignments}
           participantIds={editParticipantIds}
@@ -233,7 +233,7 @@ export function TournamentEditForm({
         />
       )}
       <TournamentTransferGuide tournament={editBundle.tournament} players={players} />
-      {!editHasPreliminary && (
+      {!hasPreliminary && (
         <fieldset className="participant-fieldset">
           <legend>トーナメントシード</legend>
           {!!editTournamentSeedPlayerIds.length ? (

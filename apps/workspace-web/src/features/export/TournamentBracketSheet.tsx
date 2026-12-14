@@ -19,9 +19,9 @@ function bracketLayout(template: TournamentBracketSheetProps["template"]): keyof
   const { rounds } = template;
   const semifinalRound = rounds.at(-2);
   const finalRound = rounds.at(-1);
-  const fitsBilateralSheet = rounds.length >= 2 && rounds.length <= 4;
+  const canUseBilateralSheet = rounds.length >= 2 && rounds.length <= 4;
   const hasTwoSemifinalsAndOneFinal = semifinalRound?.matches.length === 2 && finalRound?.matches.length === 1;
-  if (fitsBilateralSheet && hasTwoSemifinalsAndOneFinal) return "bilateral";
+  if (canUseBilateralSheet && hasTwoSemifinalsAndOneFinal) return "bilateral";
   return "standard";
 }
 
