@@ -1,7 +1,5 @@
 import { formErrorMessage } from "@shared/formErrorMessage";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-} from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import type {
   MatchRecord,
@@ -11,6 +9,7 @@ import type {
 } from "@shared/types";
 import { unresolvedJankenGroups, validatePreliminaryResultsComplete } from "@core/standings";
 import { validateCompletedMatch } from "@core/validation";
+import type { TournamentSelectionOption } from "@workspace/features/tournaments/tournamentSelectionOptions";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import { JankenOrderDialog } from "./JankenOrderDialog";
@@ -25,7 +24,8 @@ import { MatchEntryCardList } from "./MatchEntryCardList";
 
 interface MatchEntryViewProps {
   players: PlayerRecord[];
-  tournaments: TournamentBundle[];
+  tournamentOptions: readonly TournamentSelectionOption[];
+  bundle: TournamentBundle | null;
   selectedTournamentId: string;
   isBusy: boolean;
   canEditTournament?: (tournament: TournamentRecord) => boolean;
@@ -58,7 +58,8 @@ export function MatchEntryView(props: MatchEntryViewProps) {
 
 function TournamentMatchEntry({
   players,
-  tournaments,
+  tournamentOptions,
+  bundle,
   selectedTournamentId,
   isBusy,
   canEditTournament,
@@ -67,9 +68,6 @@ function TournamentMatchEntry({
   onFinalizePreliminary,
   onFinalizeTournament,
 }: MatchEntryViewProps) {
-  const bundle = tournaments.find((item) => {
-    return item.tournament["tournament-id"] === selectedTournamentId;
-  }) ?? null;
   const isEditable = !bundle || !canEditTournament || canEditTournament(bundle.tournament);
   const playersById = useMemo(() => {
     return new Map(players.map((player) => [player["management-id"], player]));
@@ -213,10 +211,8 @@ function TournamentMatchEntry({
           <span>大会</span>
           <select value={selectedTournamentId} onChange={(event) => onSelectTournament(event.target.value)}>
             <option value="">選択してください</option>
-            {tournaments.map((item) => (
-              <option value={item.tournament["tournament-id"]} key={item.tournament["tournament-id"]}>
-                {item.tournament["held-on"]}｜{item.tournament["tournament-name"]}
-              </option>
+            {tournamentOptions.map(({ id, label }) => (
+              <option value={id} key={id}>{label}</option>
             ))}
           </select>
         </label>
@@ -246,10 +242,8 @@ function TournamentMatchEntry({
       <label className="wide-select">
         <span>大会</span>
         <select value={selectedTournamentId} onChange={(event) => onSelectTournament(event.target.value)}>
-          {tournaments.map((item) => (
-            <option value={item.tournament["tournament-id"]} key={item.tournament["tournament-id"]}>
-              {item.tournament["held-on"]}｜{item.tournament["tournament-name"]}
-            </option>
+          {tournamentOptions.map(({ id, label }) => (
+            <option value={id} key={id}>{label}</option>
           ))}
         </select>
       </label>

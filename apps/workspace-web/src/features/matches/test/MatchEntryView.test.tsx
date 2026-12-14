@@ -7,7 +7,18 @@ import * as bracketCore from "@core/bracket";
 import type { MatchRecord, TournamentRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { tournamentPlayer } from "../../tournaments/test/fixtures/tournamentPlayer";
+import type { ComponentProps } from "react";
+import { tournamentSelectionOptions } from "../../tournaments/tournamentSelectionOptions";
 import { MatchEntryView } from "../MatchEntryView";
+
+type MatchEntryFixtureProps = Omit<ComponentProps<typeof MatchEntryView>, "bundle" | "tournamentOptions"> & {
+  tournaments: readonly NonNullable<ComponentProps<typeof MatchEntryView>["bundle"]>[];
+};
+
+function MatchEntryFixture({ tournaments, ...props }: MatchEntryFixtureProps) {
+  const bundle = tournaments.find(({ tournament }) => tournament["tournament-id"] === props.selectedTournamentId) ?? null;
+  return <MatchEntryView {...props} bundle={bundle} tournamentOptions={tournamentSelectionOptions(tournaments)} />;
+}
 
 const players = [
   tournamentPlayer("player-a", "アルファ"),
@@ -49,7 +60,7 @@ describe("MatchEntryView", () => {
     const initial = [preliminary, final];
     const changed = [{ ...preliminary, "player-1-score": 0, "player-2-score": 4 }, final];
     const view = (matches: MatchRecord[], currentPlayers = players) => (
-      <MatchEntryView players={currentPlayers} tournaments={[{ tournament, matches }]}
+      <MatchEntryFixture players={currentPlayers} tournaments={[{ tournament, matches }]}
         selectedTournamentId="tournament-1" isBusy={false} onSelectTournament={vi.fn()} onSaveMatch={vi.fn()}
         onFinalizePreliminary={vi.fn()} onFinalizeTournament={vi.fn()} />
     );
@@ -88,7 +99,7 @@ describe("MatchEntryView", () => {
   it("左右の得点ボタンを区別し、未入力ではなく明示的な0点として保存する", async () => {
     const bundle = { tournament: tournamentRecord(), matches: [pendingMatch()] };
     const onSaveMatch = vi.fn(async () => {});
-    render(<MatchEntryView players={players} tournaments={[bundle]} selectedTournamentId="tournament-1"
+    render(<MatchEntryFixture players={players} tournaments={[bundle]} selectedTournamentId="tournament-1"
       isBusy={false} onSelectTournament={vi.fn()} onSaveMatch={onSaveMatch}
       onFinalizePreliminary={vi.fn(async () => {})} onFinalizeTournament={vi.fn(async () => {})} />);
     const left = within(screen.getByLabelText("対戦者1のスコア"));
@@ -120,7 +131,7 @@ describe("MatchEntryView", () => {
     };
 
     render(
-      <MatchEntryView
+      <MatchEntryFixture
         players={players}
         tournaments={[bundle]}
         selectedTournamentId="tournament-1"
@@ -142,7 +153,7 @@ describe("MatchEntryView", () => {
     const bundle: TournamentBundle = { tournament: tournamentRecord(), matches: [first, second] };
     const onSaveMatch = vi.fn(async () => {});
     const view = (entry: TournamentBundle) => (
-      <MatchEntryView players={players} tournaments={[entry]} selectedTournamentId={entry.tournament["tournament-id"]}
+      <MatchEntryFixture players={players} tournaments={[entry]} selectedTournamentId={entry.tournament["tournament-id"]}
         isBusy={false} onSelectTournament={vi.fn()} onSaveMatch={onSaveMatch}
         onFinalizePreliminary={vi.fn(async () => {})} onFinalizeTournament={vi.fn(async () => {})} />
     );
@@ -185,7 +196,7 @@ describe("MatchEntryView", () => {
     const second: MatchRecord = { ...first, "match-id": "match-2", "round-name": "決勝", "match-order": 2 };
     const onSaveMatch = vi.fn(async () => {});
     render(
-      <MatchEntryView players={players} tournaments={[{ tournament: tournamentRecord(), matches: [first, second] }]}
+      <MatchEntryFixture players={players} tournaments={[{ tournament: tournamentRecord(), matches: [first, second] }]}
         selectedTournamentId="tournament-1" isBusy={false} onSelectTournament={vi.fn()}
         onSaveMatch={onSaveMatch} onFinalizePreliminary={vi.fn(async () => {})}
         onFinalizeTournament={vi.fn(async () => {})} />,
@@ -220,7 +231,7 @@ describe("MatchEntryView", () => {
     const deferred = new Promise<void>((resolve, reject) => { resolveSave = resolve; rejectSave = reject; });
     const onSaveMatch = vi.fn((_id: string, _match: MatchRecord) => deferred);
     const view = (matches: MatchRecord[], isBusy: boolean) => (
-      <MatchEntryView players={players} tournaments={[{ tournament, matches }]} selectedTournamentId="tournament-1"
+      <MatchEntryFixture players={players} tournaments={[{ tournament, matches }]} selectedTournamentId="tournament-1"
         isBusy={isBusy} onSelectTournament={vi.fn()} onSaveMatch={onSaveMatch}
         onFinalizePreliminary={vi.fn(async () => {})} onFinalizeTournament={vi.fn(async () => {})} />
     );
@@ -252,7 +263,7 @@ describe("MatchEntryView", () => {
     const tournament = tournamentRecord();
     const onSaveMatch = vi.fn(async (_id: string, _updatedMatch: MatchRecord) => {});
     const renderView = (matches: MatchRecord[]) => (
-      <MatchEntryView
+      <MatchEntryFixture
         players={players}
         tournaments={[{ tournament, matches }]}
         selectedTournamentId="tournament-1"
@@ -283,7 +294,7 @@ describe("MatchEntryView", () => {
     let rejectSave!: (reason: Error) => void;
     const onSaveMatch = vi.fn(() => new Promise<void>((_resolve, reject) => { rejectSave = reject; }));
     const view = (id: string) => (
-      <MatchEntryView players={players} tournaments={[first, second]} selectedTournamentId={id}
+      <MatchEntryFixture players={players} tournaments={[first, second]} selectedTournamentId={id}
         isBusy={false} onSelectTournament={vi.fn()} onSaveMatch={onSaveMatch}
         onFinalizePreliminary={vi.fn(async () => {})} onFinalizeTournament={vi.fn(async () => {})} />
     );
@@ -310,7 +321,7 @@ describe("MatchEntryView", () => {
     };
 
     render(
-      <MatchEntryView
+      <MatchEntryFixture
         players={players}
         tournaments={[bundle]}
         selectedTournamentId="tournament-1"
@@ -347,7 +358,7 @@ it("同率ダイアログの中だけでTab移動し、Escで確定せず元の�
   const bundle = makeTiedGroup();
   const finalize = vi.fn(async () => {});
   render(
-    <MatchEntryView players={players} tournaments={[bundle]} selectedTournamentId="tournament-1"
+    <MatchEntryFixture players={players} tournaments={[bundle]} selectedTournamentId="tournament-1"
       isBusy={false} onSelectTournament={vi.fn()} onSaveMatch={vi.fn()} onFinalizePreliminary={finalize}
       onFinalizeTournament={vi.fn()} />,
   );
@@ -375,7 +386,7 @@ it("同率の並べ替え操作が無効になったら同じ選手のもう一�
   const bundle = makeTiedGroup();
   const finalize = vi.fn(async (_tournament: TournamentRecord) => {});
   const view = (current: TournamentBundle) => (
-    <MatchEntryView players={players} tournaments={[current]} selectedTournamentId="tournament-1"
+    <MatchEntryFixture players={players} tournaments={[current]} selectedTournamentId="tournament-1"
       isBusy={false} onSelectTournament={vi.fn()} onSaveMatch={vi.fn()} onFinalizePreliminary={finalize}
       onFinalizeTournament={vi.fn()} />
   );
@@ -401,7 +412,7 @@ it("じゃんけん順位の保存エラーをダイアログ内に表示し、�
   const finalize = vi.fn(async (_tournament: TournamentRecord) => {})
     .mockRejectedValueOnce(new Error("合成の確定エラー"));
   render(
-    <MatchEntryView players={players} tournaments={[bundle]} selectedTournamentId="tournament-1"
+    <MatchEntryFixture players={players} tournaments={[bundle]} selectedTournamentId="tournament-1"
       isBusy={false} onSelectTournament={vi.fn()} onSaveMatch={vi.fn()} onFinalizePreliminary={finalize}
       onFinalizeTournament={vi.fn()} />,
   );
@@ -427,7 +438,7 @@ it("じゃんけん順位の保存エラーをダイアログ内に表示し、�
 it("理由のない試合結果保存の失敗も知らせ、同じカードと得点で再試行できる", async () => {
   const onSaveMatch = vi.fn(async (_tournamentId: string, _match: MatchRecord) => {})
     .mockRejectedValueOnce(new Error("   "));
-  render(<MatchEntryView
+  render(<MatchEntryFixture
     players={players} tournaments={[{ tournament: tournamentRecord(), matches: [pendingMatch()] }]}
     selectedTournamentId="tournament-1" isBusy={false} onSelectTournament={vi.fn()}
     onSaveMatch={onSaveMatch} onFinalizePreliminary={vi.fn()} onFinalizeTournament={vi.fn()}
@@ -454,7 +465,7 @@ it("閲覧専用の結果画面で順位の確定操作は無効、確定済み�
   const pre = tournamentRecord();
   const complete: MatchRecord = { ...pendingMatch(), status: "completed", "player-1-score": 4, "player-2-score": 0 };
   function view(tournament: TournamentRecord, match: MatchRecord) {
-    return <MatchEntryView players={players} tournaments={[{ tournament, matches: [match] }]}
+    return <MatchEntryFixture players={players} tournaments={[{ tournament, matches: [match] }]}
       selectedTournamentId={pre["tournament-id"]} isBusy={false}
       canEditTournament={() => false} {...callbacks} />;
   }

@@ -2,6 +2,7 @@ import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useMemo, type FormEvent, type ReactNode } from "react";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import type { PlayerRecord, PreliminaryGroupName, PreliminaryLeagueCount, TournamentFormat, TournamentRecord } from "@shared/types";
+import type { TournamentSelectionOption } from "./tournamentSelectionOptions";
 import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
 import { useGroupParticipantOptions } from "./useGroupParticipantOptions";
 import { TournamentFinalsControls } from "./TournamentFinalsControls";
@@ -16,7 +17,7 @@ interface TournamentEditFormProps {
   managerControls?: ReactNode;
   players: PlayerRecord[];
   tournament: TournamentRecord;
-  tournamentOptions: Array<{ id: string; label: string }>;
+  tournamentOptions: readonly TournamentSelectionOption[];
   submitLabel: string;
   error: string;
   isBusy: boolean;

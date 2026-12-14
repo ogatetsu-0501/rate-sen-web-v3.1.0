@@ -14,6 +14,7 @@ import { validateTournament } from "@core/validation";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { BlankLeagueTemplatePanel } from "./BlankLeagueTemplatePanel";
 import { TournamentList } from "./TournamentList";
+import { tournamentSelectionOptions } from "./tournamentSelectionOptions";
 import { TournamentCreateForm } from "./TournamentCreateForm";
 import { TournamentManagersPanel } from "./TournamentManagersPanel";
 import { TournamentEditForm } from "./TournamentEditForm";
@@ -135,10 +136,7 @@ export function TournamentsView({
   } = editDraft;
 
   // 編集フォームの大会選択には、対戦データを渡さず表示用の値だけを渡します。
-  const tournamentOptions = useMemo(() => mode === "create" ? [] : tournaments.map(({ tournament }) => ({
-    id: tournament["tournament-id"],
-    label: `${tournament["held-on"]}｜${tournament["tournament-name"]}`,
-  })), [mode, tournaments]);
+  const tournamentOptions = useMemo(() => mode === "create" ? [] : tournamentSelectionOptions(tournaments), [mode, tournaments]);
   const editSubmissionGeneration = useRef(0);
   useLayoutEffect(() => () => {
     // 編集中の大会が変わった場合、古い応答を新しいフォームのエラーにしない。

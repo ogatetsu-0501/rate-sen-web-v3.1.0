@@ -86,12 +86,13 @@ export function WorkspaceScreens({
   effectiveTournamentMode, authSettings, showTournamentPublication, openTournament, openTournamentEditing,
 }: WorkspaceScreensProps) {
   const { partsData, data: { tournaments }, selectedTournamentId } = workspace;
-  const beyTournamentOptions = useMemo(
-    () => screens.beys ? tournamentSelectionOptions(tournaments) : [],
-    [screens.beys, tournaments],
+  const hasTournamentSelection = screens.beys || screens.matches;
+  const tournamentOptions = useMemo(
+    () => hasTournamentSelection ? tournamentSelectionOptions(tournaments) : [],
+    [hasTournamentSelection, tournaments],
   );
-  const beyTournament = screens.beys
-    ? tournaments.find(({ tournament }) => tournament["tournament-id"] === selectedTournamentId)?.tournament ?? null
+  const selectedBundle = hasTournamentSelection
+    ? tournaments.find(({ tournament }) => tournament["tournament-id"] === selectedTournamentId) ?? null
     : null;
   const finalizedTournamentCount = screens.publish
     ? workspace.data.tournaments.reduce((count, bundle) => count + (bundle.tournament["finalized-at"] ? 1 : 0), 0)
@@ -159,7 +160,8 @@ export function WorkspaceScreens({
       {screens.matches && (
         <MatchEntryView
           players={workspace.data.players}
-          tournaments={workspace.data.tournaments}
+          tournamentOptions={tournamentOptions}
+          bundle={selectedBundle}
           selectedTournamentId={workspace.selectedTournamentId}
           isBusy={workspace.isBusy}
           canEditTournament={workspace.canEditTournament}
@@ -174,8 +176,8 @@ export function WorkspaceScreens({
           integrated={isStaticWorkspace}
           key={isStaticWorkspace ? workspace.selectedTournamentId : "legacy-bey-registration"}
           players={workspace.data.players}
-          tournamentOptions={beyTournamentOptions}
-          tournament={beyTournament}
+          tournamentOptions={tournamentOptions}
+          tournament={selectedBundle?.tournament ?? null}
           selectedTournamentId={workspace.selectedTournamentId}
           partsData={partsData}
           isBusy={workspace.isBusy}
