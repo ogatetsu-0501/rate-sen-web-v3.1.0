@@ -34,14 +34,19 @@ export function isDraftMetadata(value: unknown, id: string): value is DraftMetad
     && typeof document.payload === "string";
 }
 
-/** 同じ内容は再保存不要。別端末による更新や削除を上書きしません。 */
-export function resolveDraftWrite<T extends DraftMetadata>(existing: T | undefined, next: T, expectedToken?: string): T {
+/** 通常保存は同じ内容なら再書込せず、公開予約では現行トークンを照合して更新します。 */
+export function resolveDraftWrite<T extends DraftMetadata>(
+  existing: T | undefined, next: T, expectedToken?: string, intent: "save" | "reserve-publication" = "save",
+): T {
   if (existing) {
     const isSame = existing.payload === next.payload && existing["base-revision"] === next["base-revision"]
       && existing["base-target-key"] === next["base-target-key"];
-    if (isSame) return existing;
-    const canReplace = !!expectedToken && existing["draft-token"] === expectedToken;
-    if (!canReplace) throw new Error("別端末の一時保存があります。復元してから再度保存してください。");
+    if (isSame && intent === "save") return existing;
+    const hasCurrentToken = !!expectedToken && existing["draft-token"] === expectedToken;
+    if (!hasCurrentToken) {
+      throw new Error(isSame ? "一時保存が更新されています。再読み込みしてください。"
+        : "別端末の一時保存があります。復元してから再度保存してください。");
+    }
   } else if (expectedToken) {
     throw new Error("一時保存が削除されています。最新の公開情報を確認してください。");
   }

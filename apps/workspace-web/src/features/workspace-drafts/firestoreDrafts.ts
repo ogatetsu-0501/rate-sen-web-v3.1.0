@@ -44,10 +44,9 @@ export async function writeWorkspaceDraft<T extends DraftMetadata>(
     const existing = active ? parse(active.document) : undefined;
     // 公開ロックは一つの処理だけが取得できます。同一内容でも別端末には渡しません。
     if (active?.["is-publishing"]) throw new Error("公開処理中です。公開状態を確認してください。");
-    // 取得済みの下書きからだけ新しい基準を設定できるようにします。
-    const result = resolveDraftWrite(existing, next, expectedToken);
+    const intent = isPublishing ? "reserve-publication" : "save";
+    const result = resolveDraftWrite(existing, next, expectedToken, intent);
     if (isPublishing) {
-      if (existing && existing["draft-token"] !== expectedToken) throw new Error("一時保存が更新されています。再読み込みしてください。");
       // 内容が同じ場合も新しいトークンを発行し、以前の処理によるロック操作を防ぎます。
       transaction.set(reference, {
         "draft-kind": kind, "target-id": id, document: next, "is-publishing": true, "commit-started": false,
