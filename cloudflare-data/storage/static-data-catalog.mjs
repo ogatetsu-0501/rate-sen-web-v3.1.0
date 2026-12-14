@@ -1,3 +1,4 @@
+import { isPublishedRevisionNumber } from "../../packages/shared/src/publicationRevision.mjs";
 import { sha256Hex } from "../../packages/shared/src/sha256-hex.mjs";
 import { hasCanonicalSha256Hex } from "../../packages/shared/src/sha256-hex-format.mjs";
 import { encodeAsset, isManifestEntry } from "../../packages/shared/src/asset-manifest.mjs";
@@ -22,7 +23,7 @@ async function digest(text) {
 function validateCatalog(value, revision) {
   const manifest = value?.manifest;
   const valid = value?.version === 1 && value.revision === revision
-    && Number.isSafeInteger(revision) && revision >= 1
+    && isPublishedRevisionNumber(revision)
     && !!manifest && typeof manifest === "object" && !Array.isArray(manifest)
     && Object.keys(manifest).length < MAX_FILES && Object.hasOwn(manifest, HEALTH_PATH)
     && Object.entries(manifest).every(([path, entry]) => isDataPath(path) && isManifestEntry(entry));
@@ -82,7 +83,7 @@ export async function readCatalogAsset(assets, catalog, path) {
  * 既存パスは明示削除以外すべて維持し、Cloudflareから要求された場合だけ旧本体を取得します。
  */
 export async function prepareStaticCatalog(assets, previous, revision, changes, removed = []) {
-  if (!Number.isSafeInteger(revision) || revision < 1 || (previous && revision !== previous.revision + 1)
+  if (!isPublishedRevisionNumber(revision) || (previous && revision !== previous.revision + 1)
     || !changes || typeof changes !== "object" || Array.isArray(changes) || !Array.isArray(removed)) {
     throw new Error("静的データ更新の入力が不正です。");
   }

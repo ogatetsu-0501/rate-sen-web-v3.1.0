@@ -1,4 +1,4 @@
-import { isNonNegativePublicationRevision, isPublishedRevisionNumber } from "@shared/publicationRevision";
+import { isNonNegativePublicationRevision, isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
 import type { RatingReplayHistory, RatingState } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { CloudflarePreviewDeploymentStatus } from "@workspace/features/publish/types";

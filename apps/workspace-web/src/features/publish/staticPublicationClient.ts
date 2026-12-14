@@ -1,4 +1,4 @@
-import { isPublishedRevisionNumber } from "@shared/publicationRevision";
+import { isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
 import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
 import { withReadDeadline } from "@shared/readDeadline";
 import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";

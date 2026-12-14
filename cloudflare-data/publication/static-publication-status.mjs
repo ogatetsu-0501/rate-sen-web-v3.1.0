@@ -1,3 +1,4 @@
+import { isPublishedRevisionNumber } from "../../packages/shared/src/publicationRevision.mjs";
 import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
 import { callPublicationCoordinator } from "./static-publication-coordinator.mjs";
 import { PublicationRequestError } from "./publication-errors.mjs";
@@ -34,7 +35,7 @@ export async function releaseStaticDraftReservation(env, admin, input) {
 export async function reserveStaticDraft(env, admin, input, operations) {
   const revision = input?.["expected-revision"];
   const token = input?.token;
-  const valid = Number.isSafeInteger(revision) && revision >= 1 && typeof token === "string" && hasStandardUuid(token);
+  const valid = isPublishedRevisionNumber(revision) && typeof token === "string" && hasStandardUuid(token);
   if (!valid) throw new PublicationRequestError("公開予約の入力が不正です。");
   const current = await callPublicationCoordinator(env.PUBLICATION_COORDINATOR, "status");
   if (!current?.["catalog-digest"]) throw new PublicationRequestError("静的データの移行が完了していません。", 503);

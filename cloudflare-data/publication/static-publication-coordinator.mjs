@@ -1,3 +1,4 @@
+import { isNonNegativePublicationRevision } from "../../packages/shared/src/publicationRevision.mjs";
 import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
 import { hasCanonicalSha256Hex } from "../../packages/shared/src/sha256-hex-format.mjs";
 // Static Assetsの公開状態だけを保持します。大会・対戦原本・鍵は保存しません。
@@ -43,7 +44,7 @@ function assertReservation(state, input, now) {
 function initialize(state, input) {
   const digest = input["catalog-digest"] ?? null;
   const validDigest = digest === null || (typeof digest === "string" && hasCanonicalSha256Hex(digest));
-  if (!Number.isSafeInteger(input.revision) || input.revision < 0 || !validVersion(input.active) || !validDigest) {
+  if (!isNonNegativePublicationRevision(input.revision) || !validVersion(input.active) || !validDigest) {
     throw new CoordinatorError("初期公開状態が不正です。", 400);
   }
   if (state) {
@@ -58,7 +59,7 @@ function initialize(state, input) {
 /** 同一配信先に対する更新は、最新版と照合してから一つだけ予約します。 */
 function reserve(state, input, now, kind) {
   const valid = validOwner(input.owner) && typeof input.token === "string" && hasStandardUuid(input.token)
-    && Number.isSafeInteger(input.revision) && input.revision >= 0 && validVersion(input.active);
+    && isNonNegativePublicationRevision(input.revision) && validVersion(input.active);
   if (!valid) throw new CoordinatorError("公開予約の入力が不正です。", 400);
   if (state.revision !== input.revision || !sameVersion(state.active, input.active)) {
     throw new CoordinatorError("最新の配信版から計算し直してください。");

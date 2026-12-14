@@ -1,4 +1,4 @@
-import { isPublishedRevisionNumber } from "@shared/publicationRevision";
+import { isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
 import { isConfirmedPublicationRevision } from "@workspace/features/publish/cloudflarePublicationProtocol";
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
 import { isPublicTournamentIndexEntry } from "@shared/publishedTournamentIndexValidation";
