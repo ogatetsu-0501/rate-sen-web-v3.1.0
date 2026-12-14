@@ -1,3 +1,9 @@
+import {
+  isNoticePublicationDate,
+  isOptionalNoticeLink,
+  MAX_NOTICE_LINK_LENGTH,
+  MAX_NOTICE_TITLE_LENGTH,
+} from "@shared/notice-publication-fields.mjs";
 import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { formatDateWithSlashes } from "@shared/date";
@@ -11,18 +17,6 @@ const EMPTY_DRAFT: NoticeDraftInput = {
   title: "",
   url: "",
 };
-
-function isValidOptionalUrl(value: string): boolean {
-  if (!value.trim()) {
-    return true;
-  }
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
 
 /** TOPとお知らせ一覧へ公開する記事を端末内で追加・編集します。 */
 export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = false }: NoticesViewProps) {
@@ -68,9 +62,20 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
       setFormError("掲載日とお知らせ本文を入力してください。");
       return;
     }
-    if (!isValidOptionalUrl(url)) {
+    if (!isOptionalNoticeLink(url)) {
       setFormError("リンクは http:// または https:// で始まるURLを入力してください。");
       return;
+    }
+    // 公開できない内容も、下書きとして保存し後から直すことはできます。
+    if (integrated && shouldPublish) {
+      if (!isNoticePublicationDate(publishedOn)) {
+        setFormError("実在する掲載日を入力してください。");
+        return;
+      }
+      if (title.length > MAX_NOTICE_TITLE_LENGTH || url.length > MAX_NOTICE_LINK_LENGTH) {
+        setFormError(`公開する本文は${MAX_NOTICE_TITLE_LENGTH.toLocaleString("ja-JP")}文字以内、リンクは${MAX_NOTICE_LINK_LENGTH.toLocaleString("ja-JP")}文字以内にしてください。`);
+        return;
+      }
     }
     setFormError("");
     // 新規下書きのIDを先に保持し、通信応答を失っても別のレコードを作りません。

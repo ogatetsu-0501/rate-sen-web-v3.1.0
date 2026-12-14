@@ -32,6 +32,35 @@ describe("お知らせの保存・公開", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it.each(["本文", "リンク"] as const)("上限超過の%sでは公開だけを止め、一時保存して修正できる", async field => {
+    const onSave = vi.fn(async (_input: NoticeDraftInput, _shouldPublish?: boolean) => {});
+    const prefix = "https://fixture.invalid/";
+    const maxLink = prefix + "a".repeat(4000 - prefix.length);
+    const maxTitle = "あ".repeat(20000);
+    render(<NoticesView integrated notices={[]} isBusy={false} onSave={onSave} onDelete={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("掲載日"), { target: { value: "2024-02-29" } });
+    const title = screen.getByRole("textbox", { name: "お知らせ本文" });
+    const url = screen.getByLabelText("リンク（任意）");
+    fireEvent.change(title, { target: { value: field === "本文" ? maxTitle + "あ" : maxTitle } });
+    fireEvent.change(url, { target: { value: field === "リンク" ? maxLink + "a" : maxLink } });
+    const publish = screen.getByRole("button", { name: "公開" });
+    fireEvent.click(publish);
+    expect(onSave.mock.calls.length).toBe(0);
+    expect(screen.getByRole("alert")).toHaveTextContent("本文は20,000文字以内、リンクは4,000文字以内");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "一時保存" })));
+    expect(onSave.mock.calls.length).toBe(1);
+    expect(onSave.mock.calls[0]?.[1]).toBe(false);
+    const initialId = onSave.mock.calls[0]?.[0]["notice-id"];
+    fireEvent.change(title, { target: { value: " " + maxTitle + " " } });
+    fireEvent.change(url, { target: { value: maxLink } });
+    await act(async () => fireEvent.click(publish));
+    expect(onSave.mock.calls.length).toBe(2);
+    expect(onSave.mock.calls[1]?.[1]).toBe(true);
+    expect(onSave.mock.calls[1]?.[0]["notice-id"]).toBe(initialId);
+    expect(onSave.mock.calls[1]?.[0].title.length).toBe(20000);
+    expect(onSave.mock.calls[1]?.[0].url.length).toBe(4000);
+  });
+
   it("旧Hostingでは新規と編集で保存ボタンを区別する", () => {
     const notices = [{ "notice-id": "fixture", "published-on": "2026-12-04", title: "合成のお知らせ", url: "", "created-at": "", "updated-at": "" }];
     render(<NoticesView notices={notices} isBusy={false} onSave={vi.fn()} onDelete={vi.fn()} />);
