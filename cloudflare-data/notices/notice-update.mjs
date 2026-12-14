@@ -2,6 +2,8 @@ import { PublicationRequestError } from "../publication/publication-errors.mjs";
 
 export const NOTICE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 const NOTICE_FIELDS = ["published-on", "title", "url"];
+const MAX_NOTICE_TITLE_LENGTH = 20_000;
+const MAX_NOTICE_LINK_LENGTH = 4_000;
 
 /** 日付とリンクを検証し、公開可能な項目だけを取り出します。 */
 function normalizeNotice(value, id, existing, timestamp) {
@@ -15,7 +17,9 @@ function normalizeNotice(value, id, existing, timestamp) {
   const parsedDate = new Date(date);
   const isValidDate = /^\d{4}-\d{2}-\d{2}$/.test(date)
     && Number.isFinite(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === date;
-  if (!isValidDate || !title || title.length > 20000 || url.length > 4000) {
+  const hasValidTitle = !!title && title.length <= MAX_NOTICE_TITLE_LENGTH;
+  const hasValidLinkLength = url.length <= MAX_NOTICE_LINK_LENGTH;
+  if (!(isValidDate && hasValidTitle && hasValidLinkLength)) {
     throw new PublicationRequestError("掲載日・本文・リンクを確認してください。");
   }
   if (url) {
