@@ -1,6 +1,7 @@
 ﻿import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
+import { workspaceTournament } from "@workspace/test/fixtures/workspaceTournament";
 import { TournamentsView } from "../TournamentsView";
 import * as creationModel from "../tournamentCreationModel";
 import * as updateModel from "../tournamentUpdateModel";
@@ -433,4 +434,43 @@ it("大会の選択肢を表示順のまま保ち、閲覧専用大会への切�
   expect(onUpdate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     "tournament-id": created.tournament["tournament-id"], "tournament-name": "編集可能大会の修正",
   }));
+});
+
+it("一覧の削除確認を取り消せて、了承時は対象大会の原本だけを親に渡す", () => {
+  const first = {
+    tournament: workspaceTournament({
+      "tournament-id": "read-only", "tournament-name": "閲覧専用大会", "held-on": "2026-12-03",
+      "participant-ids": ["p1", "p2"],
+    }),
+    matches: [],
+  };
+  const second = {
+    tournament: workspaceTournament({
+      "tournament-id": "owned", "tournament-name": "編集できる大会", "held-on": "2026-12-02",
+      "participant-ids": ["p1", "p2"],
+    }),
+    matches: [],
+  };
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  const onOpen = vi.fn();
+  const onDelete = vi.fn(async (_bundle: TournamentBundle) => {});
+  try {
+    render(<TournamentsView mode="all" players={players(2)} ratingStates={{}} tournaments={[first, second]}
+      isBusy={false} canEditTournament={tournament => tournament["tournament-id"] === "owned"}
+      onCreate={vi.fn()} onUpdate={vi.fn()} onOpen={onOpen} onDelete={onDelete} />);
+    const readonly = screen.getByRole("button", { name: /閲覧専用大会/ }).closest("article")!;
+    const owned = screen.getByRole("button", { name: /編集できる大会/ }).closest("article")!;
+    expect(within(readonly).queryByRole("button", { name: "削除" })).not.toBeInTheDocument();
+    fireEvent.click(within(readonly).getByRole("button", { name: /閲覧専用大会/ }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("read-only");
+    const remove = within(owned).getByRole("button", { name: "削除" });
+    fireEvent.click(remove);
+    expect(confirm).toHaveBeenCalledWith("編集できる大会を削除しますか？");
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.click(remove);
+    expect(onDelete).toHaveBeenCalledExactlyOnceWith(second);
+    expect(onDelete.mock.calls[0]?.[0]).toBe(second);
+  } finally {
+    confirm.mockRestore();
+  }
 });

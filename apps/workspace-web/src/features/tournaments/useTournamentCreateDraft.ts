@@ -147,6 +147,12 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
     setError("");
   }
 
+  function changeFinalsMode(nextMode: FinalsAdvanceMode) {
+    setFinalsMode(nextMode);
+    setFinalsCounts({});
+    setBlankLeagueTemplates([]);
+  }
+
   function resetCreateDraft() {
     setName("");
     setParticipantIds([]);
@@ -163,42 +169,43 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
   }
 
   return {
-    name,
-    setName,
-    heldOn,
-    setHeldOn,
-    participantIds,
-    groupAssignments,
-    tournamentFormat,
-    leagueCount,
-    matchCount,
-    matchCountsByLeagueSize,
-    finalsMode,
-    setFinalsMode,
-    finalsCounts,
-    setFinalsCounts,
-    finalsThirdPlaceMatch,
-    setFinalsThirdPlaceMatch,
-    collectBeyData,
-    setCollectBeyData,
-    grantsNextPlacementRatingProtection,
-    setGrantsNextPlacementRatingProtection,
     blankLeagueTemplates,
-    setBlankLeagueTemplates,
-    participantCount,
-    participantSelectionLimit,
-    hasPreliminary,
-    hasFinalTournament,
-    createLeagueCapacities,
-    availableLeagueCounts,
-    leagueSizes,
-    hasValidMatchCounts,
-    changeTournamentFormat,
-    toggleParticipant,
-    assignPlayerToGroupSlot,
-    drawGroupAssignments,
     createBlankLeagueSheets,
     printBlankLeagueSheets,
     resetCreateDraft,
+    formDraft: {
+      name,
+      setName,
+      heldOn,
+      setHeldOn,
+      participantIds,
+      groupAssignments,
+      tournamentFormat,
+      leagueCount,
+      matchCount,
+      matchCountsByLeagueSize,
+      finalsMode,
+      changeFinalsMode,
+      finalsCounts,
+      setFinalsCounts,
+      finalsThirdPlaceMatch,
+      setFinalsThirdPlaceMatch,
+      collectBeyData,
+      setCollectBeyData,
+      grantsNextPlacementRatingProtection,
+      setGrantsNextPlacementRatingProtection,
+      participantCount,
+      participantSelectionLimit,
+      hasPreliminary,
+      hasFinalTournament,
+      createLeagueCapacities,
+      availableLeagueCounts,
+      leagueSizes,
+      hasValidMatchCounts,
+      changeTournamentFormat,
+      toggleParticipant,
+      assignPlayerToGroupSlot,
+      drawGroupAssignments,
+    },
   };
 }

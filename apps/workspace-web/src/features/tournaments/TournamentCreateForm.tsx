@@ -12,7 +12,7 @@ import { formatCapacityPreview } from "./tournamentFormModel";
 import type { useTournamentCreateDraft } from "./useTournamentCreateDraft";
 
 interface TournamentCreateFormProps {
-  draft: ReturnType<typeof useTournamentCreateDraft>;
+  draft: ReturnType<typeof useTournamentCreateDraft>["formDraft"];
   players: PlayerRecord[];
   error: string;
   isBusy: boolean;
@@ -72,7 +72,7 @@ export function TournamentCreateForm({
     matchCount,
     matchCountsByLeagueSize,
     finalsMode,
-    setFinalsMode,
+    changeFinalsMode,
     finalsCounts,
     setFinalsCounts,
     finalsThirdPlaceMatch,
@@ -81,7 +81,6 @@ export function TournamentCreateForm({
     setCollectBeyData,
     grantsNextPlacementRatingProtection,
     setGrantsNextPlacementRatingProtection,
-    setBlankLeagueTemplates,
     participantCount,
     participantSelectionLimit,
     hasPreliminary,
@@ -135,11 +134,7 @@ export function TournamentCreateForm({
             finalsCounts={finalsCounts}
             leagueCapacities={createLeagueCapacities}
             defaultFinalsCounts={createDefaultFinalsCounts}
-            onModeChange={(nextMode) => {
-              setFinalsMode(nextMode);
-              setFinalsCounts({});
-              setBlankLeagueTemplates([]);
-            }}
+            onModeChange={changeFinalsMode}
             onAdvancingChange={(groupName, count) => {
               setFinalsCounts((current) => ({ ...current, [groupName]: count }));
             }}

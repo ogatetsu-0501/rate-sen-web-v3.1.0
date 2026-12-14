@@ -15,7 +15,7 @@ it("作成フォームは参加者が揃うまで作成できず、入力を親�
   const onSubmit = vi.fn((event: FormEvent<HTMLFormElement>) => { event.preventDefault(); });
   const setError = vi.fn();
   function Harness({ isBusy = false }: { isBusy?: boolean }) {
-    const draft = useTournamentCreateDraft({ tournaments: [], ratingStates: {}, setError });
+    const { formDraft: draft } = useTournamentCreateDraft({ tournaments: [], ratingStates: {}, setError });
     return <TournamentCreateForm draft={draft}
       players={[...players, { ...tournamentPlayer("03", "休止選手"), "is-active": false }]}
       error="" isBusy={isBusy} onSubmit={onSubmit} />;
@@ -48,7 +48,7 @@ it.each([
   { count, limit, preliminary, validMatchCounts, busy, disabled },
 ) => {
   function Harness() {
-    const draft = useTournamentCreateDraft({ tournaments: [], ratingStates: {}, setError: vi.fn() });
+    const { formDraft: draft } = useTournamentCreateDraft({ tournaments: [], ratingStates: {}, setError: vi.fn() });
     return <TournamentCreateForm
       draft={{ ...draft, participantCount: count, participantSelectionLimit: limit,
         hasPreliminary: preliminary, hasValidMatchCounts: validMatchCounts }}

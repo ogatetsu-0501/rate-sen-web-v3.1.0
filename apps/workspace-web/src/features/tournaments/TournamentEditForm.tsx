@@ -13,7 +13,9 @@ import { formatCapacityPreview, preliminaryFormOptions } from "./tournamentFormM
 import type { useTournamentEditDraft } from "./useTournamentEditDraft";
 
 interface TournamentEditFormProps {
-  draft: Omit<ReturnType<typeof useTournamentEditDraft>, "editBundle" | "setEditTournamentId">;
+  draft: Omit<ReturnType<typeof useTournamentEditDraft>,
+    "editBundle" | "setEditTournamentId" | "setEditParticipantIds" | "setEditGroupAssignments" |
+    "setEditTournamentFormat" | "setEditTournamentSeedPlayerIds" | "setEditLeagueCount">;
   managerControls?: ReactNode;
   players: PlayerRecord[];
   tournament: TournamentRecord;

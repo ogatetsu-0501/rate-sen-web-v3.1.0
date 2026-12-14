@@ -32,6 +32,7 @@ import {
   defaultMatchCountsByLeagueSize,
   nextLeagueCount,
   normalizedFinalsMode,
+  tournamentStructureLabel,
 } from "./tournamentFormModel";
 import {
   defaultTournamentLeagueDraft,
@@ -76,7 +77,8 @@ export function TournamentsView({
   const [error, setError] = useState("");
   const [createError, setCreateError] = useState("");
 
-  const createDraft = useTournamentCreateDraft({ ratingStates, tournaments, setError: setCreateError });
+  const { formDraft: createDraft, blankLeagueTemplates, createBlankLeagueSheets, printBlankLeagueSheets, resetCreateDraft } =
+    useTournamentCreateDraft({ ratingStates, tournaments, setError: setCreateError });
   const {
     name,
     heldOn,
@@ -91,17 +93,16 @@ export function TournamentsView({
     finalsThirdPlaceMatch,
     collectBeyData,
     grantsNextPlacementRatingProtection,
-    blankLeagueTemplates,
     participantCount,
     hasPreliminary,
     hasValidMatchCounts,
-    createBlankLeagueSheets,
-    printBlankLeagueSheets,
-    resetCreateDraft,
   } = createDraft;
   const controlledEditId = mode === "edit" ? selectedTournamentId : undefined;
   const managers = useTournamentManagers(isSuperAdmin, onUpdateManagers, setError, `${mode}:${controlledEditId ?? ""}`);
-  const { editBundle, setEditTournamentId, ...editDraft } = useTournamentEditDraft({
+  const {
+    editBundle, setEditTournamentId, setEditParticipantIds, setEditGroupAssignments,
+    setEditTournamentFormat, setEditTournamentSeedPlayerIds, setEditLeagueCount, ...editDraft
+  } = useTournamentEditDraft({
     tournaments, mode, selectedTournamentId, canEditTournament, onOpen, setError,
     resetManagers: managers.resetManagers,
   });
@@ -110,15 +111,10 @@ export function TournamentsView({
     editName,
     editHeldOn,
     editParticipantIds,
-    setEditParticipantIds,
     editGroupAssignments,
-    setEditGroupAssignments,
     editTournamentFormat,
-    setEditTournamentFormat,
     editTournamentSeedPlayerIds,
-    setEditTournamentSeedPlayerIds,
     editLeagueCount,
-    setEditLeagueCount,
     editMatchCount,
     setEditMatchCount,
     editMatchCountsByLeagueSize,
@@ -137,6 +133,15 @@ export function TournamentsView({
 
   // 編集フォームの大会選択には、対戦データを渡さず表示用の値だけを渡します。
   const tournamentOptions = useMemo(() => mode === "create" ? [] : tournamentSelectionOptions(tournaments), [mode, tournaments]);
+  const tournamentListItems = mode === "create" ? [] : tournaments.map(({ tournament }) => ({
+    id: tournament["tournament-id"],
+    heldOn: tournament["held-on"],
+    name: tournament["tournament-name"],
+    participantCount: tournament["participant-ids"].length,
+    structureLabel: tournamentStructureLabel(tournament),
+    isFinalized: !!tournament["finalized-at"],
+    isEditable: !canEditTournament || canEditTournament(tournament),
+  }));
   const editSubmissionGeneration = useRef(0);
   useLayoutEffect(() => () => {
     // 編集中の大会が変わった場合、古い応答を新しいフォームのエラーにしない。
@@ -311,12 +316,14 @@ export function TournamentsView({
       <div className={mode === "all" ? "split-layout" : "integrated-tournament-fields"}>
         {mode !== "create" && <div className="list-panel">
           <TournamentList
-            tournaments={tournaments}
+            items={tournamentListItems}
             isBusy={isBusy}
-            canEditTournament={canEditTournament}
             onOpen={onOpen}
             onEdit={selectEditTournament}
-            onDelete={onDelete}
+            onDelete={async id => {
+              const target = tournaments.find(({ tournament }) => tournament["tournament-id"] === id);
+              if (target) await onDelete(target);
+            }}
           />
         </div>}
 
