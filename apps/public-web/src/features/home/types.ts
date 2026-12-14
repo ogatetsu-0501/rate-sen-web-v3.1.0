@@ -13,6 +13,5 @@ export interface HomeViewProps {
   tournaments: PublicTournamentIndexEntry[];
   statistics: PublicStatisticsData;
   playerNames: Map<string, string>;
-  onOpenNews: () => void;
   onNavigate: (page: PageKey) => void;
 }

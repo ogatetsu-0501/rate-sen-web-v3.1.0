@@ -117,7 +117,6 @@ export default function App() {
     window.location.hash = page === "home" ? "" : page;
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [changePage]);
-  const openNews = useCallback(() => handleNavigate("news"), [handleNavigate]);
 
   function renderCurrentPage() {
     if (currentPage === "home") {
@@ -129,7 +128,6 @@ export default function App() {
           tournaments={publicData.tournaments.tournaments}
           statistics={publicData.statistics}
           playerNames={playerNames}
-          onOpenNews={openNews}
           onNavigate={handleNavigate}
         />
       );

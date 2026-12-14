@@ -29,7 +29,6 @@ export const HomeView = memo(function HomeView({
   tournaments,
   statistics,
   playerNames,
-  onOpenNews,
   onNavigate,
 }: HomeViewProps) {
   const sortedNotices = sortNotices(notices);
@@ -81,7 +80,7 @@ export const HomeView = memo(function HomeView({
           ))}
         </div>
         {hasMoreNotices && (
-          <button className="home-more-button" type="button" onClick={onOpenNews}>
+          <button className="home-more-button" type="button" onClick={() => onNavigate("news")}>
             <span>MORE NEWS</span>
             <strong>もっと見る</strong>
             <span aria-hidden="true">↗</span>
