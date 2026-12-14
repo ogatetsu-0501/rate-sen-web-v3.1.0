@@ -1,5 +1,4 @@
 import { formErrorMessage } from "@workspace/lib/formErrorMessage";
-import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 } from "@shared/constants";
@@ -15,7 +14,7 @@ import { validateCompletedMatch } from "@core/validation";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import { JankenOrderDialog } from "./JankenOrderDialog";
-import { MatchScoreButtons } from "./MatchScoreButtons";
+import { MatchScoreEditor } from "./MatchScoreEditor";
 import { ConfirmedPreliminaryStandings } from "./ConfirmedPreliminaryStandings";
 import { useMatchEntryScoreDraft } from "./useMatchEntryScoreDraft";
 import { useMatchEntrySelection } from "./useMatchEntrySelection";
@@ -85,8 +84,7 @@ function TournamentMatchEntry({
   const { inputOrderedMatches, currentMatch, currentMatchId, selectMatch, setAdvanceAfterMatchId, setShouldSelectFirstPending } =
     useMatchEntrySelection(bundle);
 
-  const { player1Score, player2Score, isForfeit, setPlayer1Score, setPlayer2Score, setIsForfeit } =
-    useMatchEntryScoreDraft(currentMatch);
+  const scoreDraft = useMatchEntryScoreDraft(currentMatch);
 
   async function handleSaveMatch() {
     if (!bundle || !currentMatch) {
@@ -96,9 +94,9 @@ function TournamentMatchEntry({
     const generation = ++matchSaveGeneration.current;
     const updatedMatch: MatchRecord = {
       ...currentMatch,
-      "player-1-score": player1Score,
-      "player-2-score": player2Score,
-      "is-forfeit": isForfeit,
+      "player-1-score": scoreDraft.player1Score,
+      "player-2-score": scoreDraft.player2Score,
+      "is-forfeit": scoreDraft.isForfeit,
       status: "completed",
       "updated-at": currentTimestamp(),
     };
@@ -284,40 +282,23 @@ function TournamentMatchEntry({
           }} />
 
         {currentMatch ? (
-          <div className="score-card">
-            <div className="score-card__meta">
-              <span>入力 {currentInputIndex + 1}/{inputOrderedMatches.length}</span>
-              <strong>{currentMatch["group-name"]
-                ? `${preliminaryLeagueDisplayName(
-                    bundle.tournament["preliminary-league-count"],
-                    currentMatch["group-name"],
-                  )}・対戦順 #${currentMatch["match-order"]}`
-                : currentMatch["round-name"]}</strong>
-            </div>
-
-            <div className="score-matchup-label">
-              <strong>{shortPlayerName(playersById, currentMatch["player-1-management-id"])}</strong>
-              <span>vs</span>
-              <strong>{shortPlayerName(playersById, currentMatch["player-2-management-id"])}</strong>
-            </div>
-
-            <MatchScoreButtons name={playerName(playersById, currentMatch["player-1-management-id"])}
-              side={1} selectedScore={player1Score} isEditable={isEditable} onSelect={setPlayer1Score} />
-
-            <div className="versus-mark">VS</div>
-
-            <MatchScoreButtons name={playerName(playersById, currentMatch["player-2-management-id"])}
-              side={2} selectedScore={player2Score} isEditable={isEditable} onSelect={setPlayer2Score} />
-
-            <label className="check-field">
-              <input type="checkbox" checked={isForfeit} disabled={!isEditable} onChange={(event) => setIsForfeit(event.target.checked)} />
-              <span>不戦試合（予選順位には含め、レート計算から除外）</span>
-            </label>
-            {!isJankenOpen && <WorkspaceFormError message={error} />}
-            <button className="primary-action" type="button" disabled={isBusy || !isEditable} onClick={() => void handleSaveMatch()}>
-              {isBusy ? "保存中…" : "結果を保存して次へ"}
-            </button>
-          </div>
+          <MatchScoreEditor
+            position={currentInputIndex + 1}
+            matchCount={inputOrderedMatches.length}
+            contextLabel={currentMatch["group-name"]
+              ? `${preliminaryLeagueDisplayName(bundle.tournament["preliminary-league-count"], currentMatch["group-name"])}・対戦順 #${currentMatch["match-order"]}`
+              : currentMatch["round-name"]}
+            left={{
+              shortName: shortPlayerName(playersById, currentMatch["player-1-management-id"]),
+              name: playerName(playersById, currentMatch["player-1-management-id"]),
+            }}
+            right={{
+              shortName: shortPlayerName(playersById, currentMatch["player-2-management-id"]),
+              name: playerName(playersById, currentMatch["player-2-management-id"]),
+            }}
+            draft={scoreDraft} isEditable={isEditable} isBusy={isBusy}
+            errorMessage={isJankenOpen ? "" : error} onSave={() => void handleSaveMatch()}
+          />
         ) : (
           <div className="editor-card"><p className="empty-message">試合がありません。</p></div>
         )}
