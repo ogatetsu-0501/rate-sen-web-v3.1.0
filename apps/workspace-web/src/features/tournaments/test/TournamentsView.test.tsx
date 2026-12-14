@@ -359,3 +359,38 @@ it("修正データの準備で例外が起きても保存を呼ばず、同じ�
     prepare.mockRestore();
   }
 });
+
+it("作成に失敗しても、別大会の修正欄に出さず新規フォームにだけ案内する", async () => {
+  let rejectCreate!: (error: Error) => void;
+  const pending = new Promise<void>((_resolve, reject) => { rejectCreate = reject; });
+  const onCreate = vi.fn(async (_bundle: TournamentBundle) => {}).mockImplementationOnce(async () => {})
+    .mockImplementationOnce(() => pending);
+  const props = {
+    players: players(2), ratingStates: {}, isBusy: false, onCreate,
+    onOpen: vi.fn(), onDelete: vi.fn(async () => {}), onUpdate: vi.fn(async () => {}),
+  };
+  const prepare = (name: string) => {
+    fireEvent.change(screen.getByLabelText("大会名"), { target: { value: name } });
+    fireEvent.change(screen.getByLabelText("開催日"), { target: { value: "2026-04-05" } });
+    fireEvent.change(screen.getByLabelText("大会形式"), { target: { value: "tournament-only" } });
+    selectParticipants(2);
+    return screen.getByRole("button", { name: "シードを確定して大会を作成" });
+  };
+  const { rerender } = render(<TournamentsView {...props} mode="create" tournaments={[]} />);
+  await act(async () => fireEvent.click(prepare("保存済みの大会")));
+  const [saved] = onCreate.mock.calls[0];
+
+  fireEvent.click(prepare("編集中の新規大会"));
+  expect(onCreate).toHaveBeenCalledTimes(2);
+  rerender(<TournamentsView {...props} mode="edit" tournaments={[saved]}
+    selectedTournamentId={saved.tournament["tournament-id"]} />);
+  fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "保存済み大会の修正中" } });
+  await act(async () => rejectCreate(new Error("新規大会の作成に失敗")));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("大会名")).toHaveValue("保存済み大会の修正中");
+
+  rerender(<TournamentsView {...props} mode="create" tournaments={[saved]} />);
+  expect(screen.getByRole("alert")).toHaveTextContent("新規大会の作成に失敗");
+  expect(screen.getByLabelText("大会名")).toHaveValue("編集中の新規大会");
+  expect(screen.getByRole("button", { name: "シードを確定して大会を作成" })).toBeEnabled();
+});

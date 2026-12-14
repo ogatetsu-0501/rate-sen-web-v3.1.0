@@ -72,8 +72,9 @@ export function TournamentsView({
   selectedTournamentId,
 }: TournamentsViewProps) {
   const [error, setError] = useState("");
+  const [createError, setCreateError] = useState("");
 
-  const createDraft = useTournamentCreateDraft({ ratingStates, tournaments, setError });
+  const createDraft = useTournamentCreateDraft({ ratingStates, tournaments, setError: setCreateError });
   const {
     name,
     heldOn,
@@ -275,7 +276,7 @@ export function TournamentsView({
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError("");
+    setCreateError("");
     try {
       const timestamp = currentTimestamp();
       const tournament = buildTournamentCreationRecord({
@@ -292,7 +293,7 @@ export function TournamentsView({
       setEditTournamentId(tournament["tournament-id"]);
       resetCreateDraft();
     } catch (caughtError) {
-      setError(formErrorMessage(caughtError, "作成できませんでした。"));
+      setCreateError(formErrorMessage(caughtError, "作成できませんでした。"));
     }
   }
 
@@ -320,7 +321,7 @@ export function TournamentsView({
         {mode !== "edit" && (
           <TournamentCreateForm
             draft={createDraft} players={players}
-            isBusy={isBusy} error={error} onSubmit={handleCreate}
+            isBusy={isBusy} error={createError} onSubmit={handleCreate}
           />
         )}
       </div>
