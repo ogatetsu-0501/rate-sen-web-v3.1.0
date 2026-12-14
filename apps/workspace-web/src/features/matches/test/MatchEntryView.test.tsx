@@ -2,6 +2,7 @@ import { workspaceTournament } from "@workspace/test/fixtures/workspaceTournamen
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PRELIMINARY_ROUND } from "@shared/constants";
+import * as standingsCore from "@core/standings";
 import type { MatchRecord, TournamentRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { tournamentPlayer } from "../../tournaments/test/fixtures/tournamentPlayer";
@@ -40,6 +41,43 @@ function pendingMatch(): MatchRecord {
 }
 
 describe("MatchEntryView", () => {
+  it("得点の入力だけでは確定順位を再計算せず、選手名と保存済み結果の更新は反映する", () => {
+    const tournament = { ...tournamentRecord(), "preliminary-finalized-at": "2026-10-08T10:00:00Z" };
+    const preliminary: MatchRecord = { ...pendingMatch(), status: "completed", "player-1-score": 4, "player-2-score": 0 };
+    const final: MatchRecord = { ...pendingMatch(), "match-id": "final", "round-name": "決勝", "group-name": "", "match-order": 2 };
+    const initial = [preliminary, final];
+    const changed = [{ ...preliminary, "player-1-score": 0, "player-2-score": 4 }, final];
+    const view = (matches: MatchRecord[], currentPlayers = players) => (
+      <MatchEntryView players={currentPlayers} tournaments={[{ tournament, matches }]}
+        selectedTournamentId="tournament-1" isBusy={false} onSelectTournament={vi.fn()} onSaveMatch={vi.fn()}
+        onFinalizePreliminary={vi.fn()} onFinalizeTournament={vi.fn()} />
+    );
+    const calculate = vi.spyOn(standingsCore, "calculateGroupStandings");
+    try {
+      const { rerender } = render(view(initial));
+      const rows = () => within(screen.getByRole("article")).getAllByRole("listitem");
+      expect(rows()[0]).toHaveTextContent("アルファ");
+      expect(calculate).toHaveBeenCalledTimes(1);
+      calculate.mockClear();
+      const left = within(screen.getByLabelText("対戦者1のスコア"));
+      const right = within(screen.getByLabelText("対戦者2のスコア"));
+      fireEvent.click(left.getByRole("button", { name: "0" }));
+      fireEvent.click(right.getByRole("button", { name: "4" }));
+      fireEvent.click(left.getByRole("button", { name: "1" }));
+      expect(calculate).not.toHaveBeenCalled();
+      expect(rows()[0]).toHaveTextContent("アルファ");
+      const renamed = [players[0], tournamentPlayer("player-b", "ベータ改")];
+      rerender(view(initial, renamed));
+      expect(calculate).not.toHaveBeenCalled();
+      expect(rows()[1]).toHaveTextContent("ベータ改");
+      rerender(view(changed, renamed));
+      expect(calculate).toHaveBeenCalledTimes(1);
+      expect(rows()[0]).toHaveTextContent("ベータ改");
+    } finally {
+      calculate.mockRestore();
+    }
+  });
+
   it("左右の得点ボタンを区別し、未入力ではなく明示的な0点として保存する", async () => {
     const bundle = { tournament: tournamentRecord(), matches: [pendingMatch()] };
     const onSaveMatch = vi.fn(async () => {});

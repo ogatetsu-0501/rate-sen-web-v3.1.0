@@ -2,7 +2,6 @@ import { formErrorMessage } from "@workspace/lib/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  PRELIMINARY_GROUPS,
   PRELIMINARY_ROUND,
 } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
@@ -12,7 +11,7 @@ import type {
   PreliminaryGroupName,
   TournamentRecord,
 } from "@shared/types";
-import { buildConfirmedPreliminaryRankings, calculateGroupStandings, unresolvedJankenGroups, validatePreliminaryResultsComplete } from "@core/standings";
+import { buildConfirmedPreliminaryRankings, unresolvedJankenGroups, validatePreliminaryResultsComplete } from "@core/standings";
 import { derivePlacements, tournamentFormatOf, tournamentHasPreliminary } from "@core/bracket";
 import { nextPendingInResultOrder, sortMatchesForResultEntry } from "@core/schedule/resultEntry";
 import { validateCompletedMatch } from "@core/validation";
@@ -20,6 +19,7 @@ import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import { JankenOrderDialog } from "./JankenOrderDialog";
 import { MatchScoreButtons } from "./MatchScoreButtons";
+import { ConfirmedPreliminaryStandings } from "./ConfirmedPreliminaryStandings";
 
 interface MatchEntryViewProps {
   players: PlayerRecord[];
@@ -465,29 +465,8 @@ function TournamentMatchEntry({
       )}
 
       {hasPreliminary && !!bundle.tournament["preliminary-finalized-at"] && (
-        <div className="standings-grid">
-          {PRELIMINARY_GROUPS.map((groupName) => {
-            const groupPlayers = bundle.tournament["preliminary-groups"][groupName] ?? [];
-            if (!groupPlayers.length) {
-              return null;
-            }
-            const standings = calculateGroupStandings(bundle.tournament, bundle.matches, groupName);
-            return (
-              <article className="standings-card" key={groupName}>
-                <h3>{preliminaryLeagueDisplayName(bundle.tournament["preliminary-league-count"], groupName)}</h3>
-                <ol>
-                  {standings.map((standing) => (
-                    <li key={standing["management-id"]}>
-                      <span>{standing.rank}</span>
-                      <strong>{playerName(playersById, standing["management-id"])}</strong>
-                      <small>{standing.wins}勝 / 得失点{standing["point-difference"] >= 0 ? "+" : ""}{standing["point-difference"]}</small>
-                    </li>
-                  ))}
-                </ol>
-              </article>
-            );
-          })}
-        </div>
+        <ConfirmedPreliminaryStandings tournament={bundle.tournament} matches={bundle.matches}
+          nameForPlayer={playerId => playerName(playersById, playerId)} />
       )}
 
       {canFinalizeTournament && (
