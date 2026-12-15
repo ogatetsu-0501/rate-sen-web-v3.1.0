@@ -9,8 +9,8 @@ import {
   refreshPublicData,
   retryPublicStatistics,
   withPublicStatistics,
-  type PublicDataBundle,
 } from "../lib/publicData";
+import type { PublicDataBundle } from "../lib/publicData";
 
 const PUBLIC_DATA_LOAD_ERROR = "公開データを取得できませんでした。";
 

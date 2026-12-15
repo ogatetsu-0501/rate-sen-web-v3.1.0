@@ -2,7 +2,8 @@ import { formErrorMessage } from "@shared/formErrorMessage";
 import { PAGE_LABELS } from "@public/constants";
 import { PublicFormError } from "@public/components/PublicFormError";
 import { PublicLoadingPanel } from "@public/components/PublicLoadingPanel";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import type { User } from "firebase/auth";
 import {
   signInWithLoginId,

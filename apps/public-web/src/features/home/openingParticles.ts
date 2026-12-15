@@ -1,9 +1,5 @@
-import {
-  LIGHTNING_IMPACT_POINT,
-  SPLIT_Y_FEET_Y,
-  type EffectParticle,
-  type NormalizedPoint,
-} from "./openingTimeline";
+import { LIGHTNING_IMPACT_POINT, SPLIT_Y_FEET_Y } from "./openingTimeline";
+import type { EffectParticle, NormalizedPoint } from "./openingTimeline";
 
 /** 1回の演出だけが持つ火花・煙の状態と描画。時間の進行は呼び出し元が管理する。 */
 export function createOpeningParticles(activeStageElement: HTMLElement) {

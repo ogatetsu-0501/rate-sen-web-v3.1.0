@@ -1,10 +1,5 @@
-import {
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  signOut,
-  type User,
-  type UserCredential,
-} from "firebase/auth";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "firebase/auth";
+import type { User, UserCredential } from "firebase/auth";
 import { userIdToEmail } from "@shared/identity";
 import { getPublicFirebaseCore } from "./coreClients";
 

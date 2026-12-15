@@ -14,8 +14,8 @@ import {
   LIGHTNING_IMPACT_POINT,
   LIGHTNING_LAND_MS,
   OPENING_DURATION_MS,
-  type PinnedLetterKey,
 } from "./openingTimeline";
+import type { PinnedLetterKey } from "./openingTimeline";
 
 const OPENING_LOAD_TIMEOUT_MS = 4_000;
 

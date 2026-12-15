@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent, ReactNode } from "react";
 import type { User } from "firebase/auth";
 import type { WorkspaceAccess } from "@shared/types";
 import {

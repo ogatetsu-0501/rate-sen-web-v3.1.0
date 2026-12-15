@@ -1,8 +1,14 @@
 import type { CandidateMatch } from "./roundRobinPairs";
 import {
-  areDisjoint, compareRouteEvaluations, currentProgressState, playerIdsInMatches,
-  progressMetricsAfterMatch, routeKey, updatePlayedCounts, type RouteEvaluation,
+  areDisjoint,
+  compareRouteEvaluations,
+  currentProgressState,
+  playerIdsInMatches,
+  progressMetricsAfterMatch,
+  routeKey,
+  updatePlayedCounts,
 } from "./routeMetrics";
+import type { RouteEvaluation } from "./routeMetrics";
 
 const IDEAL_BALANCE_SEARCH_TIME_LIMIT_MS = 100;
 const ZERO_PATH_TIME_LIMIT_MS = 500;

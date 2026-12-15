@@ -1,4 +1,5 @@
-import { evenDeletionLayers, indexPairKey, type CandidateMatch } from "./roundRobinPairs";
+import { evenDeletionLayers, indexPairKey } from "./roundRobinPairs";
+import type { CandidateMatch } from "./roundRobinPairs";
 import { areDisjoint, compareRouteEvaluations, currentProgressState, evaluateRoute, playerIdsInMatches, progressMetricsAfterMatch, updatePlayedCounts } from "./routeMetrics";
 import { exactBestRoute, findIdealBalancedZeroRoute, findZeroCostRoute } from "./searchRoutes";
 

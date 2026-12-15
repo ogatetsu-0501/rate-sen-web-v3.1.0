@@ -19,7 +19,8 @@ import type {
   TournamentRatingResult,
   TournamentRecord,
 } from "@shared/types";
-import { privateRatingChangesByMatch, recalculateRatings, type TournamentWithMatches } from "./rating";
+import { privateRatingChangesByMatch, recalculateRatings } from "./rating";
+import type { TournamentWithMatches } from "./rating";
 
 export { privateRatingChangesByMatch } from "./rating";
 

@@ -1,4 +1,5 @@
-import { useId, useMemo, useState, type CSSProperties } from "react";
+import { useId, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
 import { PAGE_LABELS } from "@public/constants";
 import { moveHorizontalTab } from "@public/components/horizontalTabs";
 import "./league-guide.css";

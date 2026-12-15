@@ -1,6 +1,9 @@
-import { getApps, initializeApp, type FirebaseApp, type FirebaseOptions } from "firebase/app";
-import { initializeAppCheck, ReCaptchaV3Provider, type AppCheck } from "firebase/app-check";
-import { getAuth, type Auth } from "firebase/auth";
+import { getApps, initializeApp } from "firebase/app";
+import type { FirebaseApp, FirebaseOptions } from "firebase/app";
+import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
+import type { AppCheck } from "firebase/app-check";
+import { getAuth } from "firebase/auth";
+import type { Auth } from "firebase/auth";
 
 interface FirebaseCoreClients {
   app: FirebaseApp;

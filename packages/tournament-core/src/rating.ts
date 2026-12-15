@@ -10,11 +10,8 @@ import type {
   TournamentRecord,
   TournamentRatingResult,
 } from "@shared/types";
-import {
-  createInitialRatingState,
-  type OpponentResult,
-  updateRating,
-} from "./glicko2";
+import { createInitialRatingState, updateRating } from "./glicko2";
+import type { OpponentResult } from "./glicko2";
 
 /** 大会日が2027年3月31日までは従来のシーズン方式、同年4月1日以降は4月始まりのシーズン方式を適用します。 */
 const FIRST_APRIL_SEASON = "2027-04-01";

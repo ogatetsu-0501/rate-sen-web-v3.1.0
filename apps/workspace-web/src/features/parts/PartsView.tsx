@@ -1,6 +1,7 @@
 import { formErrorMessage } from "@shared/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
-import { memo, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import type { PartCategory, PartEntry, PartsData } from "@shared/types";
 import { nextPartNameId, validatePartRegistration } from "@core/parts";
 

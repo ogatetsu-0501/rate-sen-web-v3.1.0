@@ -1,6 +1,7 @@
 import { compareRatingEvents, ratingResetEventOrder, ratingTournamentEventOrder } from "@shared/rating-event-order.mjs";
 import type { PlayerRecord, RatingReplayHistory, RatingReplayResult, RatingState, RatingResetEvent, RatingReplayPrefixTournament } from "@shared/types";
-import { applyInactivityDeviation, calculateTournamentRatingPeriod, type TournamentWithMatches } from "./rating";
+import { applyInactivityDeviation, calculateTournamentRatingPeriod } from "./rating";
+import type { TournamentWithMatches } from "./rating";
 import { createInitialRatingState } from "./glicko2";
 
 type Event = ({ bundle: TournamentWithMatches } | { reset: RatingResetEvent }) & ReturnType<typeof ratingTournamentEventOrder>;

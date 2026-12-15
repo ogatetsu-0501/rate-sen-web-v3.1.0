@@ -1,6 +1,7 @@
 import { MAX_SUBMISSION_EVENTS, MIN_SUBMISSION_EVENTS } from "@shared/battle-analysis-count.mjs";
 import type { BeyDefinition, PartsData } from "@shared/types";
-import { BEY_FEATURE_LABELS, createBeyFeatureReader, type BeyFeatureType } from "@public/lib/beyFeatures";
+import { BEY_FEATURE_LABELS, createBeyFeatureReader } from "@public/lib/beyFeatures";
+import type { BeyFeatureType } from "@public/lib/beyFeatures";
 import { isCompleteBeyAssembly } from "@core/beyAssembly";
 import type {
   BattleAnalysisBatch,

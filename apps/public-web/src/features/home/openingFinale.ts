@@ -8,8 +8,8 @@ import {
   LIGHTNING_FLICKER_SEQUENCE,
   WHITE_TEXT_FLICKER_SEQUENCE,
   YELLOW_ACCESSORY_FLICKER_SEQUENCE,
-  type FlickerStep,
 } from "./openingTimeline";
+import type { FlickerStep } from "./openingTimeline";
 
 import type { PinnedLetters } from "./types";
 

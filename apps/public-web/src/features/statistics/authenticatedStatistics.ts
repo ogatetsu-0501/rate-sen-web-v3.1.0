@@ -1,9 +1,6 @@
 import type { PartsData } from "@shared/types";
-import {
-  BEY_FEATURE_LABELS,
-  createDeckFeatureReader,
-  type BeyFeatureType,
-} from "@public/lib/beyFeatures";
+import { BEY_FEATURE_LABELS, createDeckFeatureReader } from "@public/lib/beyFeatures";
+import type { BeyFeatureType } from "@public/lib/beyFeatures";
 import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
 
 import type {

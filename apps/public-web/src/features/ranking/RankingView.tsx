@@ -1,6 +1,7 @@
 import { competitionRanking, RANKING_PODIUM_LIMIT } from "@public/lib/competitionRanking";
 import { EMPTY_RANKING_MESSAGE, PAGE_LABELS } from "@public/constants";
-import { memo, type ReactElement } from "react";
+import { memo } from "react";
+import type { ReactElement } from "react";
 import type { RankingViewProps } from "./types";
 
 function RatingChange({ value }: { value: number | null }) {

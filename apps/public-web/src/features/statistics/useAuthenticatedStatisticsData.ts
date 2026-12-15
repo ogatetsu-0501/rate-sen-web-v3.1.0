@@ -5,10 +5,8 @@ import { loadPersonalScope } from "@public/lib/personalScope";
 import { noVisiblePlayersMessage } from "@public/lib/personalScopeDisplay";
 import type { PersonalScope, PersonalScopePlayer } from "@public/lib/personalScopeTypes";
 import { loadPrivateDataKeys } from "@public/lib/firebase";
-import {
-  loadDecryptedTournamentData,
-  type DecryptedTournamentData,
-} from "@public/lib/privateTournamentData";
+import { loadDecryptedTournamentData } from "@public/lib/privateTournamentData";
+import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
 import type { AuthenticatedStatisticsDataState } from "./types";
 
 type StatisticsRequest = {
