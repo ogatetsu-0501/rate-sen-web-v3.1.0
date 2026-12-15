@@ -1,24 +1,5 @@
-import type { Dispatch, SetStateAction } from "react";
-import type { PartsData, PendingLoginCredential } from "@shared/types";
-import type { WorkspaceData } from "@workspace/types/workspaceType";
-import type { savePartsDraft } from "@workspace/features/parts/partsStore";
 import { applyWorkspaceNoticeDraft } from "@workspace/features/notices/noticeDraftChanges";
-import type { restoreSelectedMasterDraft } from "./restoreSelectedMasterDraft";
-import type { RestoreSelectedMasterDraftInput } from "./types";
-
-type MasterDraftRestoreOptions = RestoreSelectedMasterDraftInput & {
-  isStaticWorkspace: boolean;
-  assertCanManageGlobal: () => void;
-  captureCurrent: () => () => boolean;
-  runBusy: (action: () => Promise<void>, message: string, isCurrent: () => boolean) => Promise<void>;
-  restoreSelectedMasterDraft: typeof restoreSelectedMasterDraft;
-  savePartsDraft: typeof savePartsDraft;
-  setData: Dispatch<SetStateAction<WorkspaceData>>;
-  setPendingCredentials: Dispatch<SetStateAction<PendingLoginCredential[]>>;
-  setPartsData: Dispatch<SetStateAction<PartsData | null>>;
-  setPartsDirty: Dispatch<SetStateAction<boolean>>;
-  setMasterDraftTokens: Dispatch<SetStateAction<Record<string, string>>>;
-};
+import type { MasterDraftRestoreOptions } from "./types";
 
 /** 選んだ1件だけを復元します。基準版や権限が変わっていれば上書きしません。 */
 export async function applySelectedMasterDraftRestore({

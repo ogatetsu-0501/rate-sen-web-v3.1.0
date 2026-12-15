@@ -12,6 +12,11 @@ import { MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS } from "@core/tournament-plan";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import { defaultFinalsAdvanceCounts, finalsAdvanceCounts } from "@core/finalsSettings";
 
+export const PLACEMENT_RATING_PROTECTION_TEXT = {
+  label: "次回組み分けレート保護",
+  note: "ONの場合、この大会で開催前よりレートが下がった参加者は、次に参加する大会の自動組み分けで1回だけ開催前レートを使います。実レート・総当たり表・印刷物には表示しません。",
+} as const;
+
 export const LEAGUE_COUNT_OPTIONS: PreliminaryLeagueCount[] = [1, 2, 3];
 
 export const TOURNAMENT_FORMAT_LABELS: Record<TournamentFormat, string> = {

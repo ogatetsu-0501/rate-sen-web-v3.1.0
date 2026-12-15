@@ -1,31 +1,7 @@
-import type { Dispatch, SetStateAction } from "react";
-import type { PendingLoginCredential, PlayerRecord, WorkspaceAccess } from "@shared/types";
-import type { applyPlayersToFirebase as applyLegacyPlayers } from "@workspace/lib/firebase";
-import type { WorkspaceData } from "@workspace/types/workspaceType";
+import type { PendingLoginCredential, PlayerRecord } from "@shared/types";
 import { draftPlayerRecord, playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
-import type { MasterDraftValue } from "@workspace/features/workspace-drafts/types";
 import { applyPlayerDraftEdit, assertCanApplyPlayerChanges, prepareOwnedPlayerDraft, preparePlayerDraftDeletion } from "./playerDraftChanges";
-
-interface WorkspacePlayerActionsOptions {
-  access: WorkspaceAccess;
-  data: WorkspaceData;
-  committedPlayers: PlayerRecord[];
-  protectedPlayerIds: Set<string>;
-  unsyncedPlayerIds: string[];
-  pendingCredentials: PendingLoginCredential[];
-  isStaticWorkspace: boolean;
-  captureCurrent: () => () => boolean;
-  recalculateWorkspaceInWorker: (data: WorkspaceData) => Promise<WorkspaceData>;
-  applyPlayersToFirebase: typeof applyLegacyPlayers;
-  runBusy: (action: () => Promise<void>, message: string, isCurrent?: () => boolean) => Promise<void>;
-  persistMasterDraft: (id: string, value: Extract<MasterDraftValue, {kind: "player"}>, isCurrent: () => boolean) => Promise<string>;
-  handlePublishMasterDraft: (token: string) => Promise<void>;
-  setData: Dispatch<SetStateAction<WorkspaceData>>;
-  setPendingCredentials: Dispatch<SetStateAction<PendingLoginCredential[]>>;
-  setCommittedPlayers: (players: PlayerRecord[]) => void;
-  setError: (message: string) => void;
-  setStatus: (message: string) => void;
-}
+import type { WorkspacePlayerActionsOptions } from "./types";
 
 /** 選手の編集・削除・旧方式の反映だけを組み立てる。保存の境界は呼び出し元と共用する。 */
 export function createWorkspacePlayerActions({

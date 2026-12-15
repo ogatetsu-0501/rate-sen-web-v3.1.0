@@ -2,7 +2,9 @@ import { withReadDeadline } from "@shared/readDeadline";
 import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
 import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
 import { validateConnection } from "@workspace/features/publish/cloudflarePublicationProtocol";
-import type { PlayerAuthChange, PlayerAuthResponse, PlayerAuthSettingsContext, PlayerAuthState } from "./types";
+import type {
+  PlayerAuthChange, PlayerAuthReadResponse, PlayerAuthSettingsContext, PlayerAuthState, PlayerAuthWriteResponse,
+} from "./types";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -13,12 +15,6 @@ function isPlayerAuthState(value: unknown): value is PlayerAuthState {
     && typeof value["login-id"] === "string" && typeof value["firebase-uid"] === "string"
     && typeof value["is-login-enabled"] === "boolean";
 }
-
-type PlayerAuthReadResponse = Omit<PlayerAuthResponse, "changed">;
-type PlayerAuthWriteResponse = Omit<PlayerAuthReadResponse, "auth"> & {
-  auth: PlayerAuthState;
-  changed: boolean;
-};
 
 async function requestOnce(url: string, token: string, change?: PlayerAuthChange, signal?: AbortSignal): Promise<unknown> {
   const response = await fetchAuthenticatedJson(url, token, { method: change ? "POST" : "GET", body: change, signal });

@@ -25,6 +25,7 @@ interface BeyRegistrationViewProps {
 }
 
 const ALL_PART_TYPES = "all-parts";
+const BEY_REGISTRATION_LABEL = "採用ベイ登録";
 
 function blankBeys(): BeyDefinition[] {
   return Array.from({ length: TOURNAMENT_BEY_COUNT }, () => ({ parts: [] }));
@@ -108,7 +109,7 @@ export function BeyRegistrationView({
   // ベイ情報を取得しない大会では、登録UIを出さず結果入力だけを利用できます。
   if (tournament["collect-bey-data"] === false) {
     return (
-      <section className="workspace-section" aria-label="採用ベイ登録">
+      <section className="workspace-section" aria-label={BEY_REGISTRATION_LABEL}>
         <div className="editor-card">
           <h2>この大会はベイデータを収集しません</h2>
           <p>大会作成時にベイのデータ収集がOFFに設定されています。対戦結果とレートの記録は通常どおり行えます。</p>
@@ -208,7 +209,7 @@ export function BeyRegistrationView({
   return (
     <section className="workspace-section" aria-labelledby="beys-title">
       <header className="section-heading">
-        <div><p className="section-kicker">BEY ENTRY</p><h2 id="beys-title">採用ベイ登録</h2></div>
+        <div><p className="section-kicker">BEY ENTRY</p><h2 id="beys-title">{BEY_REGISTRATION_LABEL}</h2></div>
         <span className="status-chip">{completedPlayerIds.size}/{tournament["participant-ids"].length}名完了</span>
       </header>
       <label className="wide-select">

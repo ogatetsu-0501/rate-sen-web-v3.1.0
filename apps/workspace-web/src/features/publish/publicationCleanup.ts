@@ -1,16 +1,11 @@
 import { loadActiveWorkspaceDraft, transitionPublicationLock } from "@workspace/features/workspace-drafts/firestoreDrafts";
-import type { ActiveWorkspaceDraft, DraftCleanupInput } from "@workspace/features/workspace-drafts/types";
 import { releaseStaticReservation } from "./staticPublicationClient";
+import type { ReleaseUncommittedPublicationDraftOptions } from "./types";
 
 /** 確定開始済み、または固定していない下書きのロックには触れません。 */
 export async function releaseUncommittedPublicationDraft({
   lock, hasCommitStarted, onActiveDraft, onStatus,
-}: {
-  lock: DraftCleanupInput | undefined;
-  hasCommitStarted: boolean;
-  onActiveDraft: (draft: ActiveWorkspaceDraft | undefined) => void;
-  onStatus: (status: string) => void;
-}): Promise<void> {
+}: ReleaseUncommittedPublicationDraftOptions): Promise<void> {
   if (!lock || hasCommitStarted) return;
   try {
     await transitionPublicationLock(lock, "release");

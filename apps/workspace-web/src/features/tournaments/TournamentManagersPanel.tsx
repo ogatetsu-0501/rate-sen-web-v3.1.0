@@ -1,13 +1,18 @@
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import type { TournamentManagersPanelProps } from "./types";
 
+const MANAGER_LABELS = {
+  section: "大会の管理者設定",
+  owner: "主担当の管理者",
+} as const;
+
 export function TournamentManagersPanel({
   createdByUid, adminUsers, adminUsersError, editOwnerUid, editManagerUids, isBusy,
   onOwnerChange, onManagerChange, onSave,
 }: TournamentManagersPanelProps) {
   return (
-    <section className="editor-card" aria-label="大会の管理者設定">
-      <h4>大会の管理者設定</h4>
+    <section className="editor-card" aria-label={MANAGER_LABELS.section}>
+      <h4>{MANAGER_LABELS.section}</h4>
       <p className="field-note">
         実際の登録者は履歴として保持します。主担当を変更した場合、以前の主担当は
         共同管理者に追加しない限り編集できなくなります。
@@ -16,9 +21,9 @@ export function TournamentManagersPanel({
       {<WorkspaceFormError message={adminUsersError} />}
       <div className="form-grid">
         <label>
-          <span>主担当の管理者</span>
+          <span>{MANAGER_LABELS.owner}</span>
           <select
-            aria-label="主担当の管理者"
+            aria-label={MANAGER_LABELS.owner}
             value={editOwnerUid}
             onChange={(event) => onOwnerChange(event.target.value)}
           >

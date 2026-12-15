@@ -1,5 +1,5 @@
 import type { MatchRatingBasis, MatchRecord, NoticesData, PartsData, PublicPlayersData, PublicStatisticsData, RatingStateDocument, RatingReplayHistory, TournamentRecord, RatingReplayPrefixTournament, TournamentStatisticsInput, StatisticsDeltaPlan } from "@shared/types";
-import type { ActiveWorkspaceDraft } from "@workspace/features/workspace-drafts/types";
+import type { ActiveWorkspaceDraft, DraftCleanupInput } from "@workspace/features/workspace-drafts/types";
 import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 import type { publishWorkspaceMaster } from "./publishWorkspaceMaster";
@@ -200,4 +200,20 @@ export interface WorkspacePublicationActionsOptions {
   setActiveDraft: PublishWorkspaceMasterOptions["onActiveDraft"];
   setDraftTokens: (value: Record<string, string>) => void;
   setMasterDraftTokens: (value: Record<string, string>) => void;
+}
+
+export interface ReleaseUncommittedPublicationDraftOptions {
+  lock: DraftCleanupInput | undefined;
+  hasCommitStarted: boolean;
+  onActiveDraft: (draft: ActiveWorkspaceDraft | undefined) => void;
+  onStatus: (status: string) => void;
+}
+
+export interface RecoverTournamentPublicationOptions {
+  apiBaseUrl: string;
+  uid: string;
+  getIdToken: () => Promise<string>;
+  loadConfirmedWorkspace: () => Promise<InitialPublishedWorkspaceResult>;
+  refreshData: () => Promise<void>;
+  onProgress: (message: string) => void;
 }

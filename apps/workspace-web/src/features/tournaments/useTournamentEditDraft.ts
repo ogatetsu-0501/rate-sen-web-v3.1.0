@@ -3,17 +3,7 @@ import type { FinalsAdvanceMode, FinalsAdvanceCounts, PreliminaryLeagueCount, Pr
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { createEmptyGroupAssignments } from "./blankTournamentTemplate";
 import { participantSelectionLimitForFormat, tournamentEditFormValues } from "./tournamentFormModel";
-import type { TournamentEditorMode } from "./types";
-
-interface TournamentEditDraftOptions {
-  tournaments: TournamentBundle[];
-  mode: TournamentEditorMode;
-  selectedTournamentId: string | undefined;
-  canEditTournament: ((tournament: TournamentRecord) => boolean) | undefined;
-  onOpen: (tournamentId: string) => void;
-  setError: (message: string) => void;
-  resetManagers: (tournament: TournamentRecord) => void;
-}
+import type { TournamentEditDraftOptions } from "./types";
 
 /** 編集対象の選択と、大会データを編集フォームへ読み込む処理を管理します。 */
 export function useTournamentEditDraft({

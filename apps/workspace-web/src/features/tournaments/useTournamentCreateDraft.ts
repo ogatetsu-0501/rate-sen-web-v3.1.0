@@ -1,10 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
 import { MIN_PARTICIPANTS } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
-import type { FinalsAdvanceCounts, FinalsAdvanceMode, PreliminaryGroupName, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize, RatingState, TournamentFormat } from "@shared/types";
+import type { FinalsAdvanceCounts, FinalsAdvanceMode, PreliminaryGroupName, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize, TournamentFormat } from "@shared/types";
 import { automaticTournamentPlan } from "@core/tournament-plan";
 import { availablePreliminaryMatchCountsForLeagueSize } from "@core/league";
-import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { createEmptyGroupAssignments } from "./blankTournamentTemplate";
 import { useBlankLeagueSheets } from "./useBlankLeagueSheets";
 import { defaultMatchCountsByLeagueSize, matchCountForSize, participantSelectionLimitForFormat, preliminaryFormOptions } from "./tournamentFormModel";
@@ -13,12 +12,7 @@ import {
   nextTournamentParticipants,
   setTournamentGroupSlot,
 } from "./tournamentGroupDraft";
-
-interface TournamentCreateDraftOptions {
-  ratingStates: Record<string, RatingState>;
-  tournaments: TournamentBundle[];
-  setError: (message: string) => void;
-}
+import type { TournamentCreateDraftOptions } from "./types";
 
 /** 新規大会の入力、参加者の配置、空欄表の準備を管理します。 */
 export function useTournamentCreateDraft({ ratingStates, tournaments, setError }: TournamentCreateDraftOptions) {

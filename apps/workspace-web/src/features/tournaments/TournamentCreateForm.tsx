@@ -9,7 +9,7 @@ import { useGroupParticipantOptions } from "./useGroupParticipantOptions";
 import { TournamentFinalsControls } from "./TournamentFinalsControls";
 import { TournamentIdentityFields } from "./TournamentIdentityFields";
 import { TournamentPreliminaryControls } from "./TournamentPreliminaryControls";
-import { formatCapacityPreview, ROUND_ROBIN_FINAL_RESULT_NOTE } from "./tournamentFormModel";
+import { formatCapacityPreview, PLACEMENT_RATING_PROTECTION_TEXT, ROUND_ROBIN_FINAL_RESULT_NOTE } from "./tournamentFormModel";
 import type { useTournamentCreateDraft } from "./useTournamentCreateDraft";
 
 interface TournamentCreateFormProps {
@@ -172,10 +172,10 @@ export function TournamentCreateForm({
           checked={grantsNextPlacementRatingProtection}
           onChange={(event) => setGrantsNextPlacementRatingProtection(event.target.checked)}
         />
-        <span>次回組み分けレート保護</span>
+        <span>{PLACEMENT_RATING_PROTECTION_TEXT.label}</span>
       </label>
       <p className="field-note">
-        ONの場合、この大会で開催前よりレートが下がった参加者は、次に参加する大会の自動組み分けで1回だけ開催前レートを使います。実レート・総当たり表・印刷物には表示しません。
+        {PLACEMENT_RATING_PROTECTION_TEXT.note}
       </p>
       {hasPreliminary ? (
         <p className="field-note">

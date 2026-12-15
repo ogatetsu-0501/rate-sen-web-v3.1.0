@@ -4,25 +4,18 @@ import { loadPublishedPartsData } from "@workspace/features/parts/partsStore";
 import { parseTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
 import { draftTargetKey } from "@workspace/features/workspace-drafts/draftModel";
 import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
-import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 import { resolveMasterPublicationRevision } from "./masterPublication";
 import { calculateScopedTournament } from "./scopedTournamentCalculation";
 import { staticTournamentProposal } from "./staticTournamentProposal";
 import {
   commitStaticTournament, loadStaticPublicationStatus, loadStaticTournamentCalculation,
   reconcileStaticPublication, } from "./staticPublicationClient";
+import type { RecoverTournamentPublicationOptions } from "./types";
 
 /** 保存済みの大会申請だけを使い、確定状態を確認してから必要な場合に再試行します。 */
 export async function recoverTournamentPublication({
   apiBaseUrl, uid, getIdToken, loadConfirmedWorkspace, refreshData, onProgress,
-}: {
-  apiBaseUrl: string;
-  uid: string;
-  getIdToken: () => Promise<string>;
-  loadConfirmedWorkspace: () => Promise<InitialPublishedWorkspaceResult>;
-  refreshData: () => Promise<void>;
-  onProgress: (message: string) => void;
-}): Promise<void> {
+}: RecoverTournamentPublicationOptions): Promise<void> {
   let reservationToken: string | undefined;
   let authToken: string | undefined;
   try {

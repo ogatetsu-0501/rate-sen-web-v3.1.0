@@ -8,6 +8,7 @@ import type { ThreeBeyOrderResultsProps } from "./types";
 const RANKING_PAGE_SIZE = 10;
 const NASH_PREVIEW_COUNT = 10;
 const ROWS_PER_PAGE = 100;
+const OWN_ORDER_COLUMN_LABEL = "自分の出し順";
 
 function formatOrder(order: readonly number[], offset: number): string {
   const labels = order.map((index) => String(index + offset + 1));
@@ -40,6 +41,7 @@ export function ThreeBeyOrderResults({
     : [];
 
   if (!analysis) return null;
+  const uniformDrawDescription = `全${ownOrderCount}通りを均等抽選`;
 
   return (
     <>
@@ -145,12 +147,12 @@ export function ThreeBeyOrderResults({
                       <tr>
                         <th scope="row">自分：ナッシュ均衡／相手：完全ランダム</th>
                         <td>自分の均衡混合戦略</td>
-                        <td>全{ownOrderCount}通りを均等抽選</td>
+                        <td>{uniformDrawDescription}</td>
                         <td>{formatPercentValue(strategyComparison["own-nash-vs-random"]["own-win-rate"])}</td>
                       </tr>
                       <tr>
                         <th scope="row">自分：完全ランダム／相手：ナッシュ均衡</th>
-                        <td>全{ownOrderCount}通りを均等抽選</td>
+                        <td>{uniformDrawDescription}</td>
                         <td>相手の均衡混合戦略</td>
                         <td>{formatPercentValue(strategyComparison["random-vs-opponent-nash"]["own-win-rate"])}</td>
                       </tr>
@@ -219,7 +221,7 @@ export function ThreeBeyOrderResults({
             <div className="table-scroll">
               <table className="ranking-table">
                 <thead>
-                  <tr><th>順位</th><th>自分の出し順</th><th>平均勝率</th><th>最低勝率</th><th>最高勝率</th><th>最低となる相手順</th><th>最高となる相手順</th></tr>
+                  <tr><th>順位</th><th>{OWN_ORDER_COLUMN_LABEL}</th><th>平均勝率</th><th>最低勝率</th><th>最高勝率</th><th>最低となる相手順</th><th>最高となる相手順</th></tr>
                 </thead>
                 <tbody>
                   {analysis["own-rankings"].slice(0, rankingLimit).map((row, index) => (
@@ -260,7 +262,7 @@ export function ThreeBeyOrderResults({
                 <p>自分{ownOrderCount}通り×相手{ownOrderCount}通りを全件計算し、自分の勝率が高い順に表示します。1ページ{ROWS_PER_PAGE}通りです。</p>
                 <div className="table-scroll">
                   <table className="ranking-table">
-                    <thead><tr><th>順位</th><th>自分の出し順</th><th>相手の出し順</th><th>自分の勝率</th></tr></thead>
+                    <thead><tr><th>順位</th><th>{OWN_ORDER_COLUMN_LABEL}</th><th>相手の出し順</th><th>自分の勝率</th></tr></thead>
                     <tbody>
                       {shownRows.map((row, index) => (
                         <tr key={`${row["own-order"].join("")}-${row["opponent-order"].join("")}`}>

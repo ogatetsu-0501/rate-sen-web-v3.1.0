@@ -1,22 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 import type { FormEvent } from "react";
 import { formErrorMessage } from "@shared/formErrorMessage";
-import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { buildTournamentUpdateSubmission, prepareTournamentUpdate } from "./tournamentUpdateModel";
-import type { TournamentEditorMode, TournamentUpdateInput } from "./types";
-
-type UpdateInput = Parameters<typeof prepareTournamentUpdate>[0];
-
-interface TournamentEditSubmissionOptions {
-  mode: TournamentEditorMode;
-  controlledEditId: string | undefined;
-  currentTournament: UpdateInput["currentTournament"] | undefined;
-  draft: Omit<UpdateInput, "currentTournament" | "ratingStates" | "previousTournaments">;
-  ratingStates: UpdateInput["ratingStates"];
-  tournaments: TournamentBundle[];
-  onUpdate: (input: TournamentUpdateInput) => Promise<void>;
-  setError: (message: string) => void;
-}
+import type { TournamentEditSubmissionOptions } from "./types";
 
 /** 編集対象ごとに入力を送信し、対戦構造を変える前は明示確認を取ります。 */
 export function useTournamentEditSubmission({

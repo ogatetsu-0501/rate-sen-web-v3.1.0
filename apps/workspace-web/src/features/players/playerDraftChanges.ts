@@ -1,6 +1,6 @@
 import { canEditPlayer } from "@shared/access";
 import type { PlayerRecord, WorkspaceAccess } from "@shared/types";
-import type { PlayerDraftDeletionResult } from "./types";
+import type { PlayerDraftDeletionResult, PreparePlayerDraftDeletionOptions } from "./types";
 
 export const PLAYER_DELETE_ERRORS = {
   history: "過去大会への参加履歴がある選手は削除できません。大会参加候補から外す設定で対応してください。",
@@ -44,13 +44,7 @@ export function applyPlayerDraftEdit(current: PlayerRecord[], ownedPlayer: Playe
 
 export function preparePlayerDraftDeletion({
   access, playerId, players, committedPlayers, protectedPlayerIds,
-}: {
-  access: WorkspaceAccess;
-  playerId: string;
-  players: PlayerRecord[];
-  committedPlayers: PlayerRecord[];
-  protectedPlayerIds: ReadonlySet<string>;
-}): PlayerDraftDeletionResult {
+}: PreparePlayerDraftDeletionOptions): PlayerDraftDeletionResult {
   if (protectedPlayerIds.has(playerId)) return { error: PLAYER_DELETE_ERRORS.history };
   const target = players.find((player) => player["management-id"] === playerId);
   if (!target) return undefined;

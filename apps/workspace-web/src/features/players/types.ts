@@ -1,10 +1,15 @@
 import type { User } from "firebase/auth";
+import type { Dispatch, SetStateAction } from "react";
 import type {
   PendingLoginCredential,
   PlayerRecord,
   RatingState,
   RatingStateDocument,
+  WorkspaceAccess,
 } from "@shared/types";
+import type { applyPlayersToFirebase as applyLegacyPlayers } from "@workspace/lib/firebase";
+import type { WorkspaceData } from "@workspace/types/workspaceType";
+import type { MasterDraftValue } from "@workspace/features/workspace-drafts/types";
 
 export interface PlayersViewProps {
   players: PlayerRecord[];
@@ -86,4 +91,39 @@ export interface PlayerDraftInput {
 export interface PlayerDraftResult {
   player: PlayerRecord;
   credential: PendingLoginCredential | null;
+}
+
+export interface WorkspacePlayerActionsOptions {
+  access: WorkspaceAccess;
+  data: WorkspaceData;
+  committedPlayers: PlayerRecord[];
+  protectedPlayerIds: Set<string>;
+  unsyncedPlayerIds: string[];
+  pendingCredentials: PendingLoginCredential[];
+  isStaticWorkspace: boolean;
+  captureCurrent: () => () => boolean;
+  recalculateWorkspaceInWorker: (data: WorkspaceData) => Promise<WorkspaceData>;
+  applyPlayersToFirebase: typeof applyLegacyPlayers;
+  runBusy: (action: () => Promise<void>, message: string, isCurrent?: () => boolean) => Promise<void>;
+  persistMasterDraft: (id: string, value: Extract<MasterDraftValue, {kind: "player"}>, isCurrent: () => boolean) => Promise<string>;
+  handlePublishMasterDraft: (token: string) => Promise<void>;
+  setData: Dispatch<SetStateAction<WorkspaceData>>;
+  setPendingCredentials: Dispatch<SetStateAction<PendingLoginCredential[]>>;
+  setCommittedPlayers: (players: PlayerRecord[]) => void;
+  setError: (message: string) => void;
+  setStatus: (message: string) => void;
+}
+
+export type PlayerAuthReadResponse = Omit<PlayerAuthResponse, "changed">;
+export type PlayerAuthWriteResponse = Omit<PlayerAuthReadResponse, "auth"> & {
+  auth: PlayerAuthState;
+  changed: boolean;
+};
+
+export interface PreparePlayerDraftDeletionOptions {
+  access: WorkspaceAccess;
+  playerId: string;
+  players: PlayerRecord[];
+  committedPlayers: PlayerRecord[];
+  protectedPlayerIds: ReadonlySet<string>;
 }

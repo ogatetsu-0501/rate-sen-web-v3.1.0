@@ -34,6 +34,16 @@ function view(own: number, opponent: number) {
     opponentTopCount={1} opponentTopCountInput="1" setOpponentTopCountInput={vi.fn()} />);
 }
 
+it("自分と相手の完全ランダムを同じ候補数で示し、上位の確率比とは区別する", () => {
+  view(11, 11);
+  const ownNash = screen.getByRole("row", { name: /自分：ナッシュ均衡／相手：完全ランダム/ });
+  const ownRandom = screen.getByRole("row", { name: /自分：完全ランダム／相手：ナッシュ均衡/ });
+  const bestResponse = screen.getByRole("row", { name: /自分：最適応答／相手：均衡上位/ });
+  expect(within(ownNash).getAllByRole("cell")[1]).toHaveTextContent("全21通りを均等抽選");
+  expect(within(ownRandom).getAllByRole("cell")[0]).toHaveTextContent("全21通りを均等抽選");
+  expect(within(bestResponse).getAllByRole("cell")[1]).toHaveTextContent("上位1通りを均衡確率の比率で選択");
+});
+
 it("均衡出し順は双方10件なら展開ボタンを出さない", () => {
   view(10, 10);
   expect(screen.queryByRole("button", { name: "均衡出し順をすべて表示" })).not.toBeInTheDocument();

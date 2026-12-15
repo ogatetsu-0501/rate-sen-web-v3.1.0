@@ -1,19 +1,11 @@
 import { useEffect } from "react";
 import { saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
-import type { WorkspaceData, WorkspaceLoadState } from "@workspace/types/workspaceType";
-
-interface Options {
-  accountUid: string;
-  data: WorkspaceData;
-  isLoading: boolean;
-  loadState: WorkspaceLoadState;
-  setError: (message: string) => void;
-}
+import type { WorkspaceDraftAutosaveOptions } from "./types";
 
 /** 端末内へ自動保存し、前の画面状態に対する失敗は現在の表示に出さない。 */
 export function useWorkspaceDraftAutosave({
   accountUid, data, isLoading, loadState, setError,
-}: Options) {
+}: WorkspaceDraftAutosaveOptions) {
   useEffect(() => {
     if (isLoading || (loadState !== "ready" && loadState !== "empty")) return;
 

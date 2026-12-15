@@ -1,23 +1,12 @@
 import { useState } from "react";
-import type { FinalsAdvanceMode, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize } from "@shared/types";
 import { buildBlankLeagueTemplates } from "./blankTournamentTemplate";
 import { normalizedFinalsMode } from "./tournamentFormModel";
-
-interface Options {
-  hasPreliminary: boolean;
-  participantCount: number;
-  hasValidMatchCounts: boolean;
-  leagueCount: PreliminaryLeagueCount;
-  matchCount: number;
-  matchCountsByLeagueSize: PreliminaryMatchCountsByLeagueSize;
-  finalsMode: FinalsAdvanceMode;
-  setError: (message: string) => void;
-}
+import type { BlankLeagueSheetsOptions } from "./types";
 
 export function useBlankLeagueSheets({
   hasPreliminary, participantCount, hasValidMatchCounts, leagueCount,
   matchCount, matchCountsByLeagueSize, finalsMode, setError,
-}: Options) {
+}: BlankLeagueSheetsOptions) {
   const [blankLeagueTemplates, setBlankLeagueTemplates] = useState<
     ReturnType<typeof buildBlankLeagueTemplates>
   >([]);

@@ -1,16 +1,7 @@
-import type { loadStaticPublicationStatus } from "@workspace/features/publish/staticPublicationClient";
 import { resolveMasterPublicationRevision } from "@workspace/features/publish/masterPublication";
 import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft, transitionPublicationLock } from "./firestoreDrafts";
 import { PUBLICATION_IN_PROGRESS_RELOAD_MESSAGE } from "./messages";
-import type { ActiveWorkspaceDraft } from "./types";
-
-interface RecoverWorkspaceDraftOnLoadOptions {
-  isStaticWorkspace: boolean;
-  initialServerDraft: ActiveWorkspaceDraft | undefined;
-  uid: string;
-  loadPublicationStatus: () => ReturnType<typeof loadStaticPublicationStatus>;
-  onActiveDraft: (draft: ActiveWorkspaceDraft | undefined) => void;
-}
+import type { ActiveWorkspaceDraft, RecoverWorkspaceDraftOnLoadOptions } from "./types";
 
 /** 再読込時に公開が済んだ下書きだけを照合し、別端末の更新は保持します。 */
 export async function recoverWorkspaceDraftOnLoad({

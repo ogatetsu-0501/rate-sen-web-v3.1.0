@@ -1,23 +1,7 @@
-import type { Dispatch, SetStateAction } from "react";
 import type { TournamentDraftSummary } from "@workspace/features/tournament-drafts/types";
 import { masterDraftCollectionFor } from "./draftModel";
 import { summarizeMasterDraft } from "./draftListPresentation";
-import type { loadMasterDrafts, saveMasterDraft } from "./firestoreDrafts";
-import type { ActiveWorkspaceDraft, MasterDraftCollection, MasterDraftValue } from "./types";
-
-interface WorkspaceMasterDraftStorageOptions {
-  uid: string;
-  isStaticWorkspace: boolean;
-  activeDraft?: ActiveWorkspaceDraft;
-  baseRevision: number;
-  masterDraftTokens: Record<string, string>;
-  assertCanManageGlobal: () => void;
-  currentDraftTargetKey: (kind: MasterDraftCollection, id: string, revision: number) => Promise<string | undefined>;
-  saveMasterDraft: typeof saveMasterDraft;
-  loadMasterDrafts: typeof loadMasterDrafts;
-  setMasterDraftTokens: Dispatch<SetStateAction<Record<string, string>>>;
-  setActiveDraft: Dispatch<SetStateAction<ActiveWorkspaceDraft | undefined>>;
-}
+import type { MasterDraftCollection, MasterDraftValue, WorkspaceMasterDraftStorageOptions } from "./types";
 
 export function createWorkspaceMasterDraftStorage({
   uid, isStaticWorkspace, activeDraft, baseRevision, masterDraftTokens, assertCanManageGlobal,

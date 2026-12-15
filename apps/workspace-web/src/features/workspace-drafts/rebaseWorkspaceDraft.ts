@@ -1,22 +1,11 @@
 import { isConfirmedPublicationRevision } from "@workspace/features/publish/cloudflarePublicationProtocol";
 import { canEditPlayer, canEditTournament } from "@shared/access";
-import type { PlayerRecord, WorkspaceAccess } from "@shared/types";
-import type { loadStaticPublicationStatus } from "@workspace/features/publish/staticPublicationClient";
 import { parseTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
 import { saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
 import { assertDraftRebase, draftTargetKey, parseMasterDraft, playerDraftBaseKey } from "./draftModel";
 import { saveMasterDraft } from "./firestoreDrafts";
 import { PUBLICATION_IN_PROGRESS_RELOAD_MESSAGE } from "./messages";
-import type { ActiveWorkspaceDraft, PublishedDraftBase } from "./types";
-
-interface RebaseWorkspaceDraftOptions {
-  access: WorkspaceAccess;
-  draft: ActiveWorkspaceDraft;
-  nextBase: PublishedDraftBase;
-  committed: PlayerRecord[];
-  loadPublicationStatus: () => ReturnType<typeof loadStaticPublicationStatus>;
-  assertCanManageGlobal: () => void;
-}
+import type { ActiveWorkspaceDraft, RebaseWorkspaceDraftOptions } from "./types";
 
 /** 公開版と編集対象が一致している場合にだけ下書きの基準を更新します。 */
 export async function rebaseWorkspaceDraft({

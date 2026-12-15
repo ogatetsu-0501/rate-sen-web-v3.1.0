@@ -1,31 +1,5 @@
-import type { Dispatch, SetStateAction } from "react";
-import type { TournamentRecord } from "@shared/types";
-import type { WorkspaceData } from "@workspace/types/workspaceType";
 import { summarizeTournamentDraft } from "@workspace/features/workspace-drafts/draftListPresentation";
-import type { ActiveWorkspaceDraft } from "@workspace/features/workspace-drafts/types";
-import type { loadTournamentDrafts, saveTournamentDraft } from "./firestoreDrafts";
-import type { restoreSelectedTournamentDraft } from "./restoreSelectedTournamentDraft";
-import type { TournamentDraftSummary } from "./types";
-
-interface WorkspaceTournamentDraftStorageOptions {
-  uid: string;
-  data: WorkspaceData;
-  selectedTournamentId: string;
-  draftTokens: Record<string, string>;
-  assertCanEditTournament: (tournament: TournamentRecord) => void;
-  currentDraftTargetKey: (id: string, revision: number) => Promise<string | undefined>;
-  captureCurrent: () => () => boolean;
-  runBusy: (action: () => Promise<void>, message: string, isCurrent?: () => boolean) => Promise<void>;
-  loadTournamentDrafts: typeof loadTournamentDrafts;
-  saveTournamentDraft: typeof saveTournamentDraft;
-  restoreSelectedTournamentDraft: typeof restoreSelectedTournamentDraft;
-  replaceTournamentBundle: Parameters<typeof restoreSelectedTournamentDraft>[0]["replaceTournamentBundle"];
-  setData: Dispatch<SetStateAction<WorkspaceData>>;
-  setDraftTokens: Dispatch<SetStateAction<Record<string, string>>>;
-  setActiveDraft: Dispatch<SetStateAction<ActiveWorkspaceDraft | undefined>>;
-  setSelectedTournamentId: (id: string) => void;
-  setError: (message: string) => void;
-}
+import type { TournamentDraftSummary, WorkspaceTournamentDraftStorageOptions } from "./types";
 
 export function createWorkspaceTournamentDraftStorage({
   uid, data, selectedTournamentId, draftTokens, assertCanEditTournament, currentDraftTargetKey, captureCurrent, runBusy,

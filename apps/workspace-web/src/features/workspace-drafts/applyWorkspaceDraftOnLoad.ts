@@ -1,14 +1,8 @@
 import { canEditPlayer, canEditTournament, canManageGlobalData } from "@shared/access";
 import { applyWorkspaceNoticeDraft } from "@workspace/features/notices/noticeDraftChanges";
-import type { PartsData, PlayerRecord, WorkspaceAccess } from "@shared/types";
 import { parseTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
-import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 import { draftPlayerRecord, parseMasterDraft, playerDraftBaseKey } from "./draftModel";
-import type { ActiveWorkspaceDraft, MasterDraftValue } from "./types";
-
-type DraftNavigation =
-  | { page: "matches"; id: string; token: string }
-  | { page: "players" | "parts" | "notices"; key: string; token: string };
+import type { ApplyWorkspaceDraftOnLoadOptions, DraftNavigation, MasterDraftValue, WorkspaceDraftLoadResult } from "./types";
 
 const MASTER_DRAFT_PAGES = {
   player: "players",
@@ -16,25 +10,11 @@ const MASTER_DRAFT_PAGES = {
   notice: "notices",
 } as const satisfies Record<MasterDraftValue["kind"], Exclude<DraftNavigation["page"], "matches">>;
 
-interface RestoredDraft {
-  data: WorkspaceData;
-  parts: PartsData;
-  navigation?: DraftNavigation;
-}
-
 /** 公開済み基準を変更せず、権限と版が一致する一時保存だけを画面用データへ合成します。 */
 export async function applyWorkspaceDraftOnLoad({
   access, serverDraft, committed, loadedData, loadedParts,
   replaceTournamentBundle, recalculateWorkspaceInWorker,
-}: {
-  access: WorkspaceAccess;
-  serverDraft: ActiveWorkspaceDraft | undefined;
-  committed: PlayerRecord[];
-  loadedData: WorkspaceData;
-  loadedParts: PartsData;
-  replaceTournamentBundle: (data: WorkspaceData, replacement: TournamentBundle) => WorkspaceData;
-  recalculateWorkspaceInWorker: (data: WorkspaceData) => Promise<WorkspaceData>;
-}): Promise<RestoredDraft> {
+}: ApplyWorkspaceDraftOnLoadOptions): Promise<WorkspaceDraftLoadResult> {
   const revision = loadedData["cloudflare-preview-revision"] ?? 0;
   if (!serverDraft) return { data: loadedData, parts: loadedParts };
   if (serverDraft["draft-kind"] === "tournament-drafts") {

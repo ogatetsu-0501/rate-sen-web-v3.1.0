@@ -5,6 +5,8 @@ import { requestPlayerAuth } from "./playerAuthClient";
 import type { PlayerAuthSettingsProps, PlayerAuthState } from "./types";
 
 /** 公開用選手編集とは別のフォーム。現在の認証原本を取得してから保存します。 */
+const PLAYER_AUTH_SETTINGS_LABEL = "ログイン設定";
+
 export function PlayerAuthSettings({ context, playerId, isBusy }: PlayerAuthSettingsProps) {
   const [auth, setAuth] = useState<PlayerAuthState | null | undefined>(undefined);
   const [loginId, setLoginId] = useState("");
@@ -59,9 +61,9 @@ export function PlayerAuthSettings({ context, playerId, isBusy }: PlayerAuthSett
   }
 
   return (
-    <form className="editor-card" aria-label="ログイン設定" onSubmit={event => { event.preventDefault(); void save(); }}>
+    <form className="editor-card" aria-label={PLAYER_AUTH_SETTINGS_LABEL} onSubmit={event => { event.preventDefault(); void save(); }}>
       <section className="login-account-card">
-        <h3>ログイン設定</h3>
+        <h3>{PLAYER_AUTH_SETTINGS_LABEL}</h3>
         <p className="field-note">選手ID：{playerId}。選手マスターとは独立して保存します。初回パスワードは本人が公開サイトで設定します。</p>
         <button type="button" className="secondary-action" disabled={isLocked} onClick={() => void load()}>
           {isSaving ? "処理中…" : loadLabel}

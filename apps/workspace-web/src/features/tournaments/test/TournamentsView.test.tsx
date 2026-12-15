@@ -550,6 +550,8 @@ it("総当たりのみの最終順位の案内を作成・修正の両フォー�
   const props = { players: players(4), ratingStates: {}, isBusy: false,
     onCreate: vi.fn(), onUpdate: vi.fn(), onOpen: vi.fn(), onDelete: vi.fn() };
   const { rerender } = render(<TournamentsView {...props} mode="create" tournaments={[]} />);
+  expect(screen.getByRole("checkbox", { name: "次回組み分けレート保護" })).toBeInTheDocument();
+  expect(screen.getByText("ONの場合、この大会で開催前よりレートが下がった参加者は、次に参加する大会の自動組み分けで1回だけ開催前レートを使います。実レート・総当たり表・印刷物には表示しません。")).toBeInTheDocument();
   expect(screen.queryByText(note)).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("大会形式"), { target: { value: "league-only" } });
   expect(screen.getByText(note)).toBeInTheDocument();
@@ -562,5 +564,7 @@ it("総当たりのみの最終順位の案内を作成・修正の両フォー�
     selectedTournamentId={tournament["tournament-id"]} />);
   expect(screen.getByText(note)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("大会形式"), { target: { value: "league-and-tournament" } });
+  expect(screen.getByRole("checkbox", { name: "次回組み分けレート保護" })).toBeInTheDocument();
+  expect(screen.getByText("ONの場合、この大会で開催前よりレートが下がった参加者は、次に参加する大会の自動組み分けで1回だけ開催前レートを使います。実レート・総当たり表・印刷物には表示しません。")).toBeInTheDocument();
   expect(screen.queryByText(note)).not.toBeInTheDocument();
 });

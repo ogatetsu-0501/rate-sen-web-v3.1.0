@@ -1,5 +1,8 @@
+import type { Dispatch, SetStateAction } from "react";
 import type { AdminUserSummary } from "@workspace/features/admin-users/types";
-import type { TournamentBundle } from "@workspace/types/workspaceType";
+import type { WorkspacePageKey } from "@workspace/features/workspace-navigation/navigation";
+import type { listAdminUsers as loadAdminUsers } from "@workspace/lib/firebase/adminUsers";
+import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 import type { preliminaryAssignmentRatingStates, preliminaryLeagueSizeKey } from "@core/league";
 import type {
   FinalsAdvanceMode,
@@ -11,6 +14,7 @@ import type {
   ScheduledMatch,
   RatingState,
   TournamentRecord,
+  WorkspaceAccess,
 } from "@shared/types";
 import type { useTournamentEditDraft } from "./useTournamentEditDraft";
 
@@ -182,4 +186,67 @@ export interface TournamentLeagueDraft {
   matchCounts: PreliminaryMatchCountsByLeagueSize;
   matchCount: number;
   assignments: GroupAssignments;
+}
+
+export interface WorkspaceTournamentActionsOptions {
+  access: WorkspaceAccess;
+  isStaticWorkspace: boolean;
+  hasActiveDraft: boolean;
+  data: WorkspaceData;
+  selectedTournamentId: string;
+  setData: Dispatch<SetStateAction<WorkspaceData>>;
+  setSelectedTournamentId: (id: string) => void;
+  setCurrentPage: (page: WorkspacePageKey) => void;
+  assertCanManageGlobal: () => void;
+  assertCanEditTournament: (tournament: TournamentRecord) => void;
+  captureCurrent: () => () => boolean;
+  runBusy: (action: () => Promise<void>, message: string, isCurrent?: () => boolean) => Promise<void>;
+  replaceTournamentBundle: (data: WorkspaceData, bundle: TournamentBundle) => WorkspaceData;
+  recalculateWorkspaceInWorker: (data: WorkspaceData) => Promise<WorkspaceData>;
+  listAdminUsers: typeof loadAdminUsers;
+}
+
+export interface BlankLeagueSheetsOptions {
+  hasPreliminary: boolean;
+  participantCount: number;
+  hasValidMatchCounts: boolean;
+  leagueCount: PreliminaryLeagueCount;
+  matchCount: number;
+  matchCountsByLeagueSize: PreliminaryMatchCountsByLeagueSize;
+  finalsMode: FinalsAdvanceMode;
+  setError: (message: string) => void;
+}
+
+export interface TournamentCreateDraftOptions {
+  ratingStates: Record<string, RatingState>;
+  tournaments: TournamentBundle[];
+  setError: (message: string) => void;
+}
+
+export interface TournamentCreationOptions {
+  ratingStates: Record<string, RatingState>;
+  tournaments: TournamentBundle[];
+  onCreate: (bundle: TournamentBundle) => Promise<void>;
+  onCreated: (tournamentId: string) => void;
+}
+
+export interface TournamentEditDraftOptions {
+  tournaments: TournamentBundle[];
+  mode: TournamentEditorMode;
+  selectedTournamentId: string | undefined;
+  canEditTournament: ((tournament: TournamentRecord) => boolean) | undefined;
+  onOpen: (tournamentId: string) => void;
+  setError: (message: string) => void;
+  resetManagers: (tournament: TournamentRecord) => void;
+}
+
+export interface TournamentEditSubmissionOptions {
+  mode: TournamentEditorMode;
+  controlledEditId: string | undefined;
+  currentTournament: TournamentUpdateDraft["currentTournament"] | undefined;
+  draft: Omit<TournamentUpdateDraft, "currentTournament" | "ratingStates" | "previousTournaments">;
+  ratingStates: TournamentUpdateDraft["ratingStates"];
+  tournaments: TournamentBundle[];
+  onUpdate: (input: TournamentUpdateInput) => Promise<void>;
+  setError: (message: string) => void;
 }

@@ -1,30 +1,9 @@
-import type { Dispatch, SetStateAction } from "react";
-import type { WorkspacePageKey } from "@workspace/features/workspace-navigation/navigation";
 import { currentTimestamp } from "@shared/date";
-import type { TournamentRecord, WorkspaceAccess } from "@shared/types";
-import type { listAdminUsers as loadAdminUsers } from "@workspace/lib/firebase/adminUsers";
+import type { TournamentRecord } from "@shared/types";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
-import type { TournamentManagersUpdateInput, TournamentUpdateInput } from "./types";
+import type { TournamentManagersUpdateInput, TournamentUpdateInput, WorkspaceTournamentActionsOptions } from "./types";
 import { buildEditedTournamentBundle, tournamentStructureChanged } from "./tournamentEditApplication";
 import { assertTournamentManagerSelection, buildOwnedTournamentDraft, buildTournamentBeyEdit, buildTournamentManagersEdit } from "./workspaceTournamentChanges";
-
-interface WorkspaceTournamentActionsOptions {
-  access: WorkspaceAccess;
-  isStaticWorkspace: boolean;
-  hasActiveDraft: boolean;
-  data: WorkspaceData;
-  selectedTournamentId: string;
-  setData: Dispatch<SetStateAction<WorkspaceData>>;
-  setSelectedTournamentId: (id: string) => void;
-  setCurrentPage: (page: WorkspacePageKey) => void;
-  assertCanManageGlobal: () => void;
-  assertCanEditTournament: (tournament: TournamentRecord) => void;
-  captureCurrent: () => () => boolean;
-  runBusy: (action: () => Promise<void>, message: string, isCurrent?: () => boolean) => Promise<void>;
-  replaceTournamentBundle: (data: WorkspaceData, bundle: TournamentBundle) => WorkspaceData;
-  recalculateWorkspaceInWorker: (data: WorkspaceData) => Promise<WorkspaceData>;
-  listAdminUsers: typeof loadAdminUsers;
-}
 
 /** 大会の作成・編集・削除。試合入力、保存先、公開経路はここでは扱わない。 */
 export function createWorkspaceTournamentActions({

@@ -1,17 +1,4 @@
-import type { ActiveWorkspaceDraft, DraftCleanupInput, DraftCleanupResult } from "./types";
-
-interface DiscardActiveDraftOptions {
-  scope: {
-    isStaticWorkspace: boolean;
-    activeDraft: ActiveWorkspaceDraft | undefined;
-    uid: string;
-  };
-  confirmDiscard: (message: string) => boolean;
-  deleteMatchingDraft: (input: DraftCleanupInput) => Promise<DraftCleanupResult>;
-  refreshData: () => Promise<void>;
-  setIsBusy: (isBusy: boolean) => void;
-  setError: (message: string) => void;
-}
+import type { DiscardActiveDraftOptions } from "./types";
 
 /** 確認で許可されたときだけ取得時の下書きに限定して破棄します。 */
 export async function discardActiveWorkspaceDraft({

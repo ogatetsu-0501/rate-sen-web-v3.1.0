@@ -21,6 +21,13 @@ const EMPTY_DRAFT: AdminUserCreateDraft = {
   role: "admin",
 };
 
+const ADMIN_USER_LABELS = {
+  admin: "管理者",
+  superAdmin: "スーパー管理者",
+  grant: "選手に管理者権限を付与",
+  roleToGrant: "付与する権限",
+} as const;
+
 /** スーパー管理者が既存選手へ管理者権限を付与する画面です。 */
 export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
   const [userList, setUserList] = useState<AdminUserList>({ status: "loading" });
@@ -163,7 +170,7 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
                 <strong>{displayName}</strong>
                 <p className="field-note">
                   {user["login-id"] || linkedPlayers[0]?.["login-id"] || "旧管理者アカウント"}
-                  {" / "}{user.role === "super-admin" ? "スーパー管理者" : "管理者"}
+                  {" / "}{user.role === "super-admin" ? ADMIN_USER_LABELS.superAdmin : ADMIN_USER_LABELS.admin}
                   {" / "}{user.enabled ? "有効" : "停止中"}
                 </p>
                 {isSelf ? (
@@ -178,8 +185,8 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
                         disabled={isBusy}
                         onChange={(event) => void handleUpdate(user, event.target.value as WorkspaceRole, user.enabled)}
                       >
-                        <option value="admin">管理者</option>
-                        <option value="super-admin">スーパー管理者</option>
+                        <option value="admin">{ADMIN_USER_LABELS.admin}</option>
+                        <option value="super-admin">{ADMIN_USER_LABELS.superAdmin}</option>
                       </select>
                     </label>
                     <label className="check-field">
@@ -198,7 +205,7 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
           }) : <p className="empty-message">管理者アカウントがありません。</p>)}
         </div>
         <form className="editor-card" onSubmit={(event) => void handleCreate(event)}>
-          <h3>選手に管理者権限を付与</h3>
+          <h3>{ADMIN_USER_LABELS.grant}</h3>
           <p className="field-note">
             選手マスターでログインIDを発行済みの選手から選択します。
             新しいパスワードは作成しません。
@@ -221,15 +228,15 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
               </select>
             </label>
             <label>
-              <span>付与する権限</span>
+              <span>{ADMIN_USER_LABELS.roleToGrant}</span>
               <select
-                aria-label="付与する権限"
+                aria-label={ADMIN_USER_LABELS.roleToGrant}
                 value={draft.role}
                 disabled={isBusy || userList.status !== "ready"}
                 onChange={(event) => setDraft((current) => ({ ...current, role: event.target.value as WorkspaceRole }))}
               >
-                <option value="admin">管理者</option>
-                <option value="super-admin">スーパー管理者</option>
+                <option value="admin">{ADMIN_USER_LABELS.admin}</option>
+                <option value="super-admin">{ADMIN_USER_LABELS.superAdmin}</option>
               </select>
             </label>
           </div>
@@ -245,7 +252,7 @@ export function AdminUsersView({ currentUid, players }: AdminUsersViewProps) {
             </p>
           )}
           <button type="submit" className="primary-action" disabled={isBusy || userList.status !== "ready" || !selectedPlayer}>
-            選手に管理者権限を付与
+            {ADMIN_USER_LABELS.grant}
           </button>
           {<WorkspaceFormError message={error} />}
           {!!status && <WorkspaceNotice kind="status" message={status} />}

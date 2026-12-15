@@ -85,6 +85,7 @@ describe("BeyRegistrationView", () => {
       onOpenResults,
     );
     expect(screen.getByText("この大会はベイデータを収集しません")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "採用ベイ登録" })).toBeInTheDocument();
     expect(screen.queryByLabelText("ベイ1のパーツ名")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "結果入力へ進む" }));
     expect(onOpenResults).toHaveBeenCalledWith("tournament-1");
@@ -99,6 +100,7 @@ describe("BeyRegistrationView", () => {
     };
     renderView(vi.fn(async () => {}), tournament, onOpenResults);
 
+    expect(screen.getByRole("region", { name: "採用ベイ登録" })).toBeInTheDocument();
     const openResultsButton = await screen.findByRole("button", { name: "結果入力を開始" });
     expect(openResultsButton).toBeEnabled();
 
