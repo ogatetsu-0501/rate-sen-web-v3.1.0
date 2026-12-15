@@ -78,3 +78,9 @@ CIの合成サーバー設定5種は、公開・管理のWeb成果物を全拡�
 
 - 管理画面のレート確認・公開済みデータの初回判定・大会復元で、公開画面と同じ30秒の読取期限を共用。ヘッダー待ちからJSON本文の読取りまでを1回として扱い、停止を空データや初回利用と区別する。意図して許す404、既存エラーメッセージ、保存・公開の書込みには触れない。
 - タイムアウトした読取を自動送信せず、画面からの手動再試行で取り直せることを合成で検証。Firestore SDKや運用CLIの待ち時間は別の範囲。
+
+## 公開画面の出力型と旧形式の読取型（Phase 6 / No.70・部分調査）
+
+- [公開用の型](../packages/shared/src/types/public-data.ts)：選手行は公開ID・公開名・有効状態のみ。新規配信用の `StaticPublicTournamentIndexEntry` と `StaticPublicTournamentAssetV2` の公開部分では、管理者UIDなどの管理属性を型で禁止する。暗号化する大会別の情報は `MonthlyTournamentPrivateEntry` で扱う。
+- [旧形式との互換](../apps/public-web/src/lib/personalScope.ts)：一覧の `PublicTournamentIndexEntry` と詳細の `MonthlyTournamentEntry` は管理属性を任意で許す。旧Firebase経路では一覧の管理属性を担当大会の絞り込みに使うため、新規配信用の型とは区別する。
+- 型宣言や必須項目の検証だけでは、余分な項目は取り除かれない。[端末キャッシュへの保存と大会詳細の読取](../apps/public-web/src/lib/publicData.ts)はコードのみ調査し、実配信や端末保存に管理属性が混入しているかどうかは確認していない。

@@ -1,17 +1,9 @@
 import type { TournamentFormat } from "@shared/types";
 import { TOURNAMENT_FORMAT_LABELS } from "./tournamentFormModel";
+import type { TournamentIdentityFieldsProps } from "./types";
 
 function isTournamentFormat(value: string): value is TournamentFormat {
   return Object.hasOwn(TOURNAMENT_FORMAT_LABELS, value);
-}
-
-interface TournamentIdentityFieldsProps {
-  name: string;
-  heldOn: string;
-  format: TournamentFormat;
-  onNameChange: (value: string) => void;
-  onHeldOnChange: (value: string) => void;
-  onFormatChange: (value: TournamentFormat) => void;
 }
 
 export function TournamentIdentityFields({

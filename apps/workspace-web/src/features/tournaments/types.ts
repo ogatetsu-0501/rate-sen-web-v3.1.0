@@ -1,3 +1,4 @@
+import type { AdminUserSummary } from "@workspace/features/admin-users/types";
 import type { preliminaryLeagueSizeKey } from "@core/league";
 import type {
   FinalsAdvanceMode,
@@ -65,4 +66,25 @@ export interface TournamentFinalsControlsProps {
   isEditing?: boolean;
   onModeChange: (mode: FinalsAdvanceMode) => void;
   onAdvancingChange: (group: PreliminaryGroupName, count: number) => void;
+}
+
+export interface TournamentIdentityFieldsProps {
+  name: string;
+  heldOn: string;
+  format: TournamentFormat;
+  onNameChange: (value: string) => void;
+  onHeldOnChange: (value: string) => void;
+  onFormatChange: (value: TournamentFormat) => void;
+}
+
+export interface TournamentManagersPanelProps {
+  createdByUid: string | undefined;
+  adminUsers: AdminUserSummary[];
+  adminUsersError: string;
+  editOwnerUid: string;
+  editManagerUids: string[];
+  isBusy: boolean;
+  onOwnerChange: (uid: string) => void;
+  onManagerChange: (uid: string, checked: boolean) => void;
+  onSave: () => Promise<void>;
 }

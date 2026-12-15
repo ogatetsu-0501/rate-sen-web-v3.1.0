@@ -17,3 +17,19 @@ export interface MatchEntryScoreSubmission {
   onError: (message: string) => void;
   onAdvanceAfter: (matchId: string) => void;
 }
+
+export interface MatchEntryCardListProps {
+  matches: readonly MatchRecord[];
+  selectedMatchId: string;
+  leagueCount: TournamentRecord["preliminary-league-count"];
+  nameForPlayer: (id: string) => string;
+  onSelectMatch: (id: string) => void;
+}
+
+export interface MatchScoreButtonsProps {
+  name: string;
+  side: 1 | 2;
+  selectedScore: number | null;
+  isEditable: boolean;
+  onSelect: (score: number) => void;
+}

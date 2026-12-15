@@ -1,14 +1,6 @@
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
-import type { MatchRecord, TournamentRecord } from "@shared/types";
-
-interface MatchEntryCardListProps {
-  matches: readonly MatchRecord[];
-  selectedMatchId: string;
-  leagueCount: TournamentRecord["preliminary-league-count"];
-  nameForPlayer: (id: string) => string;
-  onSelectMatch: (id: string) => void;
-}
+import type { MatchEntryCardListProps } from "./types";
 
 /** 入力順を変えず、対戦カードの名前・入力状態・選択状態を表示する。 */
 export function MatchEntryCardList({ matches, selectedMatchId, leagueCount, nameForPlayer, onSelectMatch }: MatchEntryCardListProps) {

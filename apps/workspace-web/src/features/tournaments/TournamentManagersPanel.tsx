@@ -1,17 +1,5 @@
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
-import type { AdminUserSummary } from "@workspace/features/admin-users/types";
-
-interface TournamentManagersPanelProps {
-  createdByUid: string | undefined;
-  adminUsers: AdminUserSummary[];
-  adminUsersError: string;
-  editOwnerUid: string;
-  editManagerUids: string[];
-  isBusy: boolean;
-  onOwnerChange: (uid: string) => void;
-  onManagerChange: (uid: string, checked: boolean) => void;
-  onSave: () => Promise<void>;
-}
+import type { TournamentManagersPanelProps } from "./types";
 
 export function TournamentManagersPanel({
   createdByUid, adminUsers, adminUsersError, editOwnerUid, editManagerUids, isBusy,
