@@ -185,3 +185,23 @@ it("リーグの追加・削除では以前の総当たり表だけを解除し�
   fireEvent.click(generate);
   expect(screen.getByText("1枚")).toBeInTheDocument();
 });
+
+it("名簿の選択上限は選手一覧から外れた選手を除いて判定する", () => {
+  const players = Array.from({ length: 22 }, (_, index) =>
+    workspacePlayer(String(index + 1).padStart(4, "0"), `合成選手${index + 1}`));
+  const { rerender } = render(<ExportView players={players} />);
+  fireEvent.click(screen.getByRole("button", { name: "全選択" }));
+  expect(screen.getByLabelText("0022｜合成選手22")).toBeDisabled();
+
+  rerender(<ExportView players={players.slice(1)} />);
+  expect(screen.getByText("選択中: 20名")).toBeInTheDocument();
+  const replacement = screen.getByLabelText("0022｜合成選手22");
+  expect(replacement).toBeEnabled();
+  fireEvent.click(replacement);
+  expect(screen.getByText("選択中: 21名")).toBeInTheDocument();
+  expect(screen.getByText("合成選手22")).toBeInTheDocument();
+
+  rerender(<ExportView players={players} />);
+  expect(screen.getByLabelText("0001｜合成選手1")).not.toBeChecked();
+  expect(screen.getByLabelText("0022｜合成選手22")).toBeChecked();
+});

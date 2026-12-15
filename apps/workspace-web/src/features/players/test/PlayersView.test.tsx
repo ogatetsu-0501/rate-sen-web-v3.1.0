@@ -163,3 +163,30 @@ it("空白の名前を保存せず、送信ボタンの明示がなければ公�
   expect(onSaveDraft).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ "player-name": "合成選手" }), null, false);
 });
+
+
+it("同じ選手の入力エラーは維持し、別選手に切り替えたら表示しない", async () => {
+  const players: PlayerRecord[] = ["合成選手A", "合成選手B"].map((name, index) => ({
+    "management-id": "000" + (index + 1), "player-name": name, "is-anonymous": false,
+    "is-active": true, "is-rating-participant": true, "login-id": "", "firebase-uid": "",
+    "is-login-enabled": false, "created-at": "2026-12-04T00:00:00Z", "updated-at": "2026-12-04T00:00:00Z",
+  }));
+  const onSaveDraft = vi.fn(async () => {});
+  render(<PlayersView integrated players={players} committedPlayers={players} pendingCredentials={[]}
+    dirtyPlayerIds={[]} protectedPlayerIds={new Set()} publishedRatingState={null}
+    isBusy={false} onSaveDraft={onSaveDraft} onDeleteDraft={vi.fn(async () => {})}
+    onApply={vi.fn(async () => {})} />);
+  const a = screen.getByRole("button", { name: /合成選手A/ });
+  fireEvent.click(a);
+  const name = screen.getByRole("textbox", { name: "ユーザー名" });
+  fireEvent.change(name, { target: { value: "　 " } });
+  await act(async () => fireEvent.submit(name.closest("form")!));
+  expect(screen.getByRole("alert")).toHaveTextContent("ユーザー名を入力してください。");
+  fireEvent.click(a);
+  expect(screen.getByRole("alert")).toHaveTextContent("ユーザー名を入力してください。");
+  fireEvent.click(screen.getByRole("button", { name: /合成選手B/ }));
+  expect(name).toHaveValue("合成選手B");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(onSaveDraft).not.toHaveBeenCalled();
+  cleanup();
+});

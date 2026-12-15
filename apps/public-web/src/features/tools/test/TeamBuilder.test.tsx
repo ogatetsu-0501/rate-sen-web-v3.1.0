@@ -165,3 +165,37 @@ it("現在のコピー結果はこれまでどおり成功と失敗を伝える"
     restore();
   }
 });
+
+it("最後の取り消しと履歴消去で操作ボタンが消えるときだけ次の操作にフォーカスを戻す", () => {
+  render(<TeamBuilder players={[
+    { "player-id": "01", "public-name": "合成A", "is-active": true },
+    { "player-id": "02", "public-name": "合成B", "is-active": true },
+  ]} />);
+  const generate = screen.getByRole("button", { name: "ランダムにチーム分け" });
+  fireEvent.click(screen.getByRole("button", { name: "表示中を全選択" }));
+  fireEvent.click(generate);
+  fireEvent.click(generate);
+  const undo = screen.getByRole("button", { name: "直前の結果を取り消す" });
+  undo.focus();
+  fireEvent.click(undo);
+  expect(undo).toHaveFocus();
+  fireEvent.click(undo);
+  expect(generate).toHaveFocus();
+
+  fireEvent.click(generate);
+  fireEvent.click(screen.getByRole("button", { name: "選択解除" }));
+  expect(generate).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "本日の組み分け履歴（1回）" }));
+  const clear = screen.getByRole("button", { name: "本日の履歴を消去" });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    clear.focus();
+    fireEvent.click(clear);
+    expect(clear).toHaveFocus();
+    fireEvent.click(clear);
+    expect(screen.getByRole("textbox", { name: "選手を検索" })).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("本日の履歴を消去しました。");
+  } finally {
+    confirm.mockRestore();
+  }
+});

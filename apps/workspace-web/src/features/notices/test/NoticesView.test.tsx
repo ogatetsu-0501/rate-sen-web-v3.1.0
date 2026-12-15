@@ -32,6 +32,31 @@ describe("お知らせの保存・公開", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it.each(["一時保存", "公開"])("%sで不備のある欄にフォーカスを戻し、修正中の入力を保つ", label => {
+    const onSave = vi.fn();
+    render(<NoticesView integrated notices={[]} isBusy={false} onSave={onSave} onDelete={vi.fn()} />);
+    const date = screen.getByLabelText("掲載日");
+    const title = screen.getByRole("textbox", { name: "お知らせ本文" });
+    const url = screen.getByLabelText("リンク（任意）");
+    const submit = screen.getByRole("button", { name: label });
+    submit.focus();
+    fireEvent.click(submit);
+    expect(date).toHaveFocus();
+    fireEvent.change(date, { target: { value: "2026-12-04" } });
+    fireEvent.change(title, { target: { value: "　 " } });
+    submit.focus();
+    fireEvent.click(submit);
+    expect(title).toHaveFocus();
+    fireEvent.change(title, { target: { value: "修正中の本文" } });
+    fireEvent.change(url, { target: { value: "リンク未完成" } });
+    submit.focus();
+    fireEvent.click(submit);
+    expect(url).toHaveFocus();
+    expect(title).toHaveValue("修正中の本文");
+    expect(date).toHaveValue("2026-12-04");
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it.each(["本文", "リンク"] as const)("上限超過の%sでは公開だけを止め、一時保存して修正できる", async field => {
     const onSave = vi.fn(async (_input: NoticeDraftInput, _shouldPublish?: boolean) => {});
     const prefix = "https://fixture.invalid/";
@@ -45,6 +70,7 @@ describe("お知らせの保存・公開", () => {
     fireEvent.change(url, { target: { value: field === "リンク" ? maxLink + "a" : maxLink } });
     const publish = screen.getByRole("button", { name: "公開" });
     fireEvent.click(publish);
+    expect(field === "本文" ? title : url).toHaveFocus();
     expect(onSave.mock.calls.length).toBe(0);
     expect(screen.getByRole("alert")).toHaveTextContent("本文は20,000文字以内、リンクは4,000文字以内");
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "一時保存" })));

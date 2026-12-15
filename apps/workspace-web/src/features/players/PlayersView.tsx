@@ -110,6 +110,7 @@ export function PlayersView({
   }, [players, selectedPlayerId, pendingCredentials, integrated]);
 
   function selectPlayer(id: string) {
+    if (id !== selectedPlayerId) setError("");
     selectionVersion.current += 1;
     setSelectedPlayerId(id);
   }

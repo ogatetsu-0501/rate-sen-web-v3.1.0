@@ -74,6 +74,17 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
   const dayRounds = useMemo(() => rounds.filter((round) => round.date === date), [date, rounds]);
   const latest = dayRounds.at(-1) ?? null;
   const hasDayRounds = dayRounds.length > 0;
+  const generateButton = useRef<HTMLButtonElement>(null);
+  const playerSearch = useRef<HTMLInputElement>(null);
+  const restoreFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!restoreFocus.current) return;
+    restoreFocus.current = false;
+    if (hasDayRounds) return;
+    const target = generateButton.current?.disabled ? playerSearch.current : generateButton.current;
+    target?.focus();
+  }, [rounds, hasDayRounds]);
+
   const copyGeneration = useRef(0);
   useLayoutEffect(() => () => {
     // 取り消しや日付切替後に、以前の組み分けの通知を出さない。
@@ -129,12 +140,14 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
 
   function undoLast() {
     if (latest === null) return;
+    restoreFocus.current = true;
     setRounds((current) => current.filter((round) => round.id !== latest.id));
     setMessage("直前のチーム分けを取り消しました。");
   }
 
   function clearDay() {
     if (!hasDayRounds || !window.confirm(`本日（${date}）の履歴 ${dayRounds.length} 回を消去しますか？`)) return;
+    restoreFocus.current = true;
     setRounds((current) => current.filter((round) => round.date !== date));
     setMessage("本日の履歴を消去しました。");
   }
@@ -197,7 +210,7 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
         </div>
       </div>
       <div className="team-builder__search">
-        <input aria-label="選手を検索" value={query} placeholder="ブレーダーネームで検索" onChange={(event) => setQuery(event.target.value)} />
+        <input ref={playerSearch} aria-label="選手を検索" value={query} placeholder="ブレーダーネームで検索" onChange={(event) => setQuery(event.target.value)} />
         <label><input type="checkbox" checked={showInactive} onChange={(event) => setShowInactive(event.target.checked)} />休止中の選手も表示</label>
       </div>
       <div className="team-builder__players" role="group" aria-label="参加者一覧">
@@ -210,7 +223,7 @@ export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
       </div>
 
       <div className="team-builder__actions">
-        <button className="primary-button" type="button" disabled={!canGroup} onClick={generate}>
+        <button ref={generateButton} className="primary-button" type="button" disabled={!canGroup} onClick={generate}>
           {hasDayRounds ? `もう一度チーム分け（第${dayRounds.length + 1}回）` : "ランダムにチーム分け"}
         </button>
         <span>{teamCountError || "本日の履歴を考慮してランダムに組み分けます。"}</span>

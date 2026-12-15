@@ -12,7 +12,9 @@ export function useExportRoster(players: PlayerRecord[]) {
   }, [players, rosterParticipantIdSet]);
 
   function toggleRosterParticipant(playerId: string) {
-    setSelectedRosterParticipantIds((currentIds) => {
+    const availableIds = new Set(players.map(player => player["management-id"]));
+    setSelectedRosterParticipantIds((previousIds) => {
+      const currentIds = previousIds.filter(id => availableIds.has(id));
       const hasPlayer = currentIds.includes(playerId);
       if (hasPlayer) {
         return currentIds.filter((candidateId) => candidateId !== playerId);
@@ -35,7 +37,7 @@ export function useExportRoster(players: PlayerRecord[]) {
   }
 
   return {
-    rosterParticipantIdSet, rosterParticipants, selectedCount: selectedRosterParticipantIds.length,
+    rosterParticipantIdSet, rosterParticipants, selectedCount: rosterParticipants.length,
     toggleRosterParticipant, selectAllRosterParticipants, clearRosterParticipants,
   };
 }

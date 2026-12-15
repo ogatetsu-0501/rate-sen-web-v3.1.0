@@ -23,6 +23,9 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
   const [draft, setDraft] = useState<NoticeDraftInput>(EMPTY_DRAFT);
   const [formError, setFormError] = useState("");
   const [isEditing, setIsEditing] = useState(false);
+  const dateInput = useRef<HTMLInputElement>(null);
+  const linkInput = useRef<HTMLInputElement>(null);
+  const titleInput = useRef<HTMLTextAreaElement>(null);
   // 操作中に入力や選択が変わったら、その前に送った応答でフォームを戻しません。
   const editVersion = useRef(0);
   const sortedNotices = useMemo(() => sortNotices(notices), [notices]);
@@ -59,20 +62,24 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
     const title = draft.title.trim();
     const url = draft.url.trim();
     if (!publishedOn || !title) {
+      (publishedOn ? titleInput : dateInput).current?.focus();
       setFormError("掲載日とお知らせ本文を入力してください。");
       return;
     }
     if (!isOptionalNoticeLink(url)) {
+      linkInput.current?.focus();
       setFormError("リンクは http:// または https:// で始まるURLを入力してください。");
       return;
     }
     // 公開できない内容も、下書きとして保存し後から直すことはできます。
     if (integrated && shouldPublish) {
       if (!isNoticePublicationDate(publishedOn)) {
+        dateInput.current?.focus();
         setFormError("実在する掲載日を入力してください。");
         return;
       }
       if (title.length > MAX_NOTICE_TITLE_LENGTH || url.length > MAX_NOTICE_LINK_LENGTH) {
+        (url.length > MAX_NOTICE_LINK_LENGTH ? linkInput : titleInput).current?.focus();
         setFormError(`公開する本文は${MAX_NOTICE_TITLE_LENGTH.toLocaleString("ja-JP")}文字以内、リンクは${MAX_NOTICE_LINK_LENGTH.toLocaleString("ja-JP")}文字以内にしてください。`);
         return;
       }
@@ -169,6 +176,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
             <label>
               掲載日
               <input
+                ref={dateInput}
                 type="date"
                 value={draft["published-on"]}
                 onChange={(event) => editDraftField("published-on", event.target.value)}
@@ -177,6 +185,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
             <label>
               リンク（任意）
               <input
+                ref={linkInput}
                 type="url"
                 placeholder="https://..."
                 value={draft.url}
@@ -187,6 +196,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
           <label className="notice-title-field">
             お知らせ本文
             <textarea
+              ref={titleInput}
               rows={5}
               value={draft.title}
               onChange={(event) => editDraftField("title", event.target.value)}

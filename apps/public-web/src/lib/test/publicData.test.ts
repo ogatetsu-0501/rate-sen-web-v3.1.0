@@ -623,6 +623,32 @@ describe("公開データを再読込した後の大会キャッシュ", () => {
     },
   ];
 
+  it("全体更新前に共有した月別JSONが遅れて一覧とずれても、更新後の同月キャッシュを消さない", async () => {
+    const { "asset-path": path, ...monthlyIndex } = index;
+    const monthlyPath = path.slice(0, path.lastIndexOf("/")) + ".json";
+    const detail = { "held-on": index["held-on"], "participant-ids": [], matches: [], ratings: [] };
+    const response = (tournaments: object) => Response.json({
+      version: 1, month, "generated-at": "", tournaments, "private-data": envelope,
+    });
+    let finishOld!: (response: Response) => void;
+    const oldResponse = new Promise<Response>(resolve => { finishOld = resolve; });
+    let requests = 0;
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (url !== monthlyPath) return Promise.resolve(publicDocumentFixture(url));
+      requests += 1;
+      return requests === 1 ? oldResponse : Promise.resolve(response({ [index["tournament-id"]]: detail }));
+    }));
+    await refreshPublicData();
+    const oldReaders = [loadTournamentDetail(monthlyIndex), loadTournamentDetail(monthlyIndex)];
+    await refreshPublicData();
+    const latest = loadMonthlyTournamentData(month);
+    await expect(loadTournamentDetail(monthlyIndex)).resolves.toMatchObject(detail);
+    finishOld(response({}));
+    await Promise.all(oldReaders.map(reader => expect(reader).rejects.toThrow("月別データに見つかりません")));
+    expect(loadMonthlyTournamentData(month)).toBe(latest);
+    expect(requests).toBe(2);
+  });
+
   it.each(cases)("$type: 必須JSONの再読込が失敗した場合は大会キャッシュを保ち、成功時だけ入れ替える", async ({ load, path, body }) => {
     let playersResponse: Promise<Response> | undefined;
     let failStatistics = false;
