@@ -3,7 +3,7 @@ import {
   MAX_TOURNAMENT_ONLY_PARTICIPANTS,
   MIN_PARTICIPANTS,
 } from "@shared/constants";
-import type { MatchRecord, PlayerRecord, TournamentRecord } from "@shared/types";
+import type { MatchRecord, PlayerRecord, PreliminaryGroupName, TournamentRecord } from "@shared/types";
 import { finalsAdvanceCounts } from "./finalsSettings";
 import {
   availablePreliminaryMatchCounts,
@@ -108,7 +108,7 @@ export function validateTournament(tournament: TournamentRecord): void {
     const counts = finalsAdvanceCounts(tournament);
     let advancingCount = 0;
     for (let index = 0; index < capacities.length; index += 1) {
-      const group = ["A", "B", "C"][index] as "A" | "B" | "C";
+      const group = (["A", "B", "C"] satisfies PreliminaryGroupName[])[index];
       const count = counts[group] ?? 0;
       const isValidCount = Number.isInteger(count) && count >= 0 && count <= capacities[index];
       if (!isValidCount) {

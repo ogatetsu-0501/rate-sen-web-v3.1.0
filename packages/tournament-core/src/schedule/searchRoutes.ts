@@ -8,7 +8,7 @@ const IDEAL_BALANCE_SEARCH_TIME_LIMIT_MS = 100;
 const ZERO_PATH_TIME_LIMIT_MS = 500;
 
 export function exactBestRoute(matches: CandidateMatch[]): number[] {
-  const used = new Array(matches.length).fill(false) as boolean[];
+  const used = new Array<boolean>(matches.length).fill(false);
   const playerIds = playerIdsInMatches(matches);
   const counts = new Map(playerIds.map((playerId) => [playerId, 0]));
   let bestRoute: number[] = [];
@@ -123,7 +123,7 @@ export function exactBestRoute(matches: CandidateMatch[]): number[] {
 export function findIdealBalancedZeroRoute(matches: CandidateMatch[]): number[] | null {
   const deadline = Date.now() + IDEAL_BALANCE_SEARCH_TIME_LIMIT_MS;
   const allIndexes = matches.map((_, index) => index);
-  const used = new Array(matches.length).fill(false) as boolean[];
+  const used = new Array<boolean>(matches.length).fill(false);
   const playerIds = playerIdsInMatches(matches);
   const counts = new Map(playerIds.map((playerId) => [playerId, 0]));
   const route: number[] = [];
@@ -177,7 +177,7 @@ export function findIdealBalancedZeroRoute(matches: CandidateMatch[]): number[] 
 export function findZeroCostRoute(matches: CandidateMatch[]): number[] | null {
   const deadline = Date.now() + ZERO_PATH_TIME_LIMIT_MS;
   const allIndexes = matches.map((_, index) => index);
-  const used = new Array(matches.length).fill(false) as boolean[];
+  const used = new Array<boolean>(matches.length).fill(false);
   const playerIds = playerIdsInMatches(matches);
   const counts = new Map(playerIds.map((playerId) => [playerId, 0]));
 

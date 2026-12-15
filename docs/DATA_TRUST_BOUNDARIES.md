@@ -4,7 +4,7 @@
 
 | 入り口 | 信頼してよいもの・照合すべきもの | 主な実装 |
 | --- | --- | --- |
-| 公開JSON → 公開画面 | HTTP成功だけでは形式を保証しない。主要文書の構造を先に検証し、個別大会は一覧と対象・日付を照合。壊れた必須文書を確定データとして保存しない。任意の統計が使えない場合は統計だけを空にする | [publicData.ts](../apps/public-web/src/lib/publicData.ts)、[合成テスト](../apps/public-web/src/lib/test/publicData.test.ts) |
+| 公開JSON → 公開画面 | HTTP成功だけでは形式を保証しない。主要文書の構造を先に検証し、個別大会は一覧と対象・日付を照合。壊れた必須文書を確定データとして保存しない。全体更新で統計だけ取得できない場合は、読取可能なキャッシュの統計を保持し、なければ空の統計を使う。どちらも `statisticsUnavailable` を立てる | [publicData.ts](../apps/public-web/src/lib/publicData.ts)、[合成テスト](../apps/public-web/src/lib/test/publicData.test.ts) |
 | 公開レートJSON → 管理画面 | 単独読込・初期読込のどちらも、版と選手ごとのレート・RD・ボラティリティを検証してから適用。最終参加日のない旧データと、両ファイルが未公開の初期状態は維持する | [レートJSONの検証](../apps/workspace-web/src/features/rating/parsePublishedRatingState.ts)、[管理側の合成テスト](../apps/workspace-web/src/lib/test/publishedWorkspace.test.ts) |
 | お知らせJSON → 公開・管理画面 | 同じ検証関数で版・生成時刻と一覧の各項目を照合する。管理側は404だけを未公開のお知らせとして扱う | [共通の検証](../packages/shared/src/publishedNoticesValidation.ts) |
 | 大会一覧JSON → 公開・管理画面 | 大会ID・開催日・参加者一覧等の行の形式は共通で検証。管理ではv1/v2を読み、v2の公開資産パスは個別取得前に照合する | [一覧行の検証](../packages/shared/src/publishedTournamentIndexValidation.ts)、[管理側の復元](../apps/workspace-web/src/lib/publishedWorkspace.ts) |
@@ -33,6 +33,12 @@
 | ログイン後のJSON | 本人向け照会では公開版・選手行・対象大会一覧を検証。管理の確定配信照合と選手ログイン設定の対象・版・保存応答にも個別検証がある | 詳細対戦では一覧・個別・旧アーカイブを検証済み。各ルートの版照合・全レスポンスの棚卸しは別途 |
 | 端末保存・Firestore下書き／運用CLI | 外部HTTPの戻り値とは別の信頼境界。公開ファイルの検証結果で代用しない | 各経路の形式・復旧・互換を別途検証 |
 
+
+### 公開統計の件数と互換性（No.69、部分）
+
+[新規集計の入力](../packages/shared/src/statistics-input.mjs)では参加枠と試合数を件数として数え、[各期間の集計](../packages/tournament-core/src/statistics/metrics.ts)で合計する。一方、[差分更新](../cloudflare-data/statistics/statistics-delta.mjs)は未更新の大会・月を前回の公開統計から引き継ぐ。その際の期間検査は非負の有限数までで、整数性までは確認しない。
+
+[公開画面](../apps/public-web/src/lib/publicDataValidation.ts)は登録枠・登録ベイ数に非負の安全整数を要求する。参加枠・試合数は従来の期間との互換性を確認してから判定を見直す。割合は件数とは区別し、小数を許容する。
 
 ## 公開JSONの非公開情報混入チェック（No.101）
 

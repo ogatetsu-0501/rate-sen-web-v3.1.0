@@ -6,11 +6,11 @@ export function sortPreliminaryMatchesForEntry(
   tournament: TournamentRecord,
   matches: MatchRecord[],
 ): MatchRecord[] {
-  const groupIndexByName = new Map(
+  const groupIndexByName = new Map<MatchRecord["group-name"], number>(
     PRELIMINARY_GROUPS.map((groupName, index) => [groupName, index]),
   );
 
-  const playerIndexesByGroup = new Map<PreliminaryGroupName, Map<string, number>>();
+  const playerIndexesByGroup = new Map<MatchRecord["group-name"], Map<string, number>>();
   function indexesFor(groupName: PreliminaryGroupName): Map<string, number> {
     const existing = playerIndexesByGroup.get(groupName);
     if (existing) return existing;
@@ -27,8 +27,8 @@ export function sortPreliminaryMatchesForEntry(
   return matches
     .filter((match) => match["round-name"] === PRELIMINARY_ROUND)
     .sort((left, right) => {
-      const leftGroupIndex = groupIndexByName.get(left["group-name"] as PreliminaryGroupName) ?? Number.MAX_SAFE_INTEGER;
-      const rightGroupIndex = groupIndexByName.get(right["group-name"] as PreliminaryGroupName) ?? Number.MAX_SAFE_INTEGER;
+      const leftGroupIndex = groupIndexByName.get(left["group-name"]) ?? Number.MAX_SAFE_INTEGER;
+      const rightGroupIndex = groupIndexByName.get(right["group-name"]) ?? Number.MAX_SAFE_INTEGER;
       const groupDifference = leftGroupIndex - rightGroupIndex;
       if (groupDifference) {
         return groupDifference;
