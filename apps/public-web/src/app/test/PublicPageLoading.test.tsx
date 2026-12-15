@@ -113,6 +113,47 @@ it.each(siteLinks)("サイト情報 %s はリンクと同じ見出しを通信�
   expect(fetcher).not.toHaveBeenCalled();
 });
 
+it.each(["元の履歴", "別のトップ履歴", "直接ハッシュ", "APIなし"])(
+  "お知らせから元の履歴に戻った場合だけボタンへ戻る（%s）",
+  async (mode) => {
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
+    vi.stubGlobal("scrollTo", vi.fn());
+    let entryKey = "origin";
+    if (mode !== "APIなし") {
+      vi.stubGlobal("navigation", { get currentEntry() { return { key: entryKey }; } });
+    }
+    window.history.replaceState({ existing: "keep" }, "", "/");
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => path === "/data/notices.json"
+      ? Response.json({ version: 1, "generated-at": "", notices: homeNotices(6) })
+      : publicDocumentResponse(fixtures, path)));
+    render(<App />);
+    const source = await screen.findByRole("button", { name: /もっと見る/ });
+    if (mode === "直接ハッシュ") {
+      await act(async () => { window.location.hash = "#news"; });
+    } else {
+      source.focus();
+      fireEvent.click(source, { detail: 0 });
+    }
+    entryKey = "news";
+    await screen.findByRole("heading", { name: "お知らせ", level: 1 });
+    entryKey = mode === "別のトップ履歴" ? "different-home" : "origin";
+    window.history.back();
+    const returned = await screen.findByRole("button", { name: /もっと見る/ });
+    if (mode === "元の履歴") expect(returned).toHaveFocus();
+    else expect(returned).not.toHaveFocus();
+    expect(window.history.state).toEqual({ existing: "keep" });
+
+    if (mode === "元の履歴") {
+      entryKey = "news";
+      window.history.forward();
+      await screen.findByRole("heading", { name: "お知らせ", level: 1 });
+      entryKey = "origin";
+      window.history.back();
+      expect(await screen.findByRole("button", { name: /もっと見る/ })).not.toHaveFocus();
+    }
+  },
+);
+
 it("トップのメニュー開閉でお知らせを並べ直さず、通信後の内容には追従する", async () => {
   const sortNotices = vi.spyOn(notices, "sortNotices");
   const response = deferred<Response>();

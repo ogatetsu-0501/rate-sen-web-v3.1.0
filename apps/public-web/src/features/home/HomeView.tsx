@@ -31,6 +31,8 @@ export const HomeView = memo(function HomeView({
   statistics,
   playerNames,
   onNavigate,
+  onOpenNews,
+  newsMoreButtonRef,
 }: HomeViewProps) {
   const sortedNotices = sortNotices(notices);
   const latestNotices = sortedNotices.slice(0, HOME_NOTICE_LIMIT);
@@ -68,7 +70,7 @@ export const HomeView = memo(function HomeView({
           <PublicNoticeItems notices={latestNotices} />
         </div>
         {hasMoreNotices && (
-          <button className="home-more-button" type="button" onClick={() => onNavigate("news")}>
+          <button className="home-more-button" type="button" ref={newsMoreButtonRef} onClick={onOpenNews ?? (() => onNavigate("news"))}>
             <span>MORE NEWS</span>
             <strong>もっと見る</strong>
             <span aria-hidden="true">↗</span>

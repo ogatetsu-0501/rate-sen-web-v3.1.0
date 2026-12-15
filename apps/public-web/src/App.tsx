@@ -47,6 +47,14 @@ function initialPage(): PageKey {
   return ALL_PAGE_KEYS.find((page) => page === hashValue) ?? "home";
 }
 
+function currentHistoryEntryKey(): string | undefined {
+  const navigation = "navigation" in window ? window.navigation : undefined;
+  if (!navigation || typeof navigation !== "object" || !("currentEntry" in navigation)) return undefined;
+  const entry = navigation.currentEntry;
+  if (!entry || typeof entry !== "object" || !("key" in entry)) return undefined;
+  return typeof entry.key === "string" && entry.key ? entry.key : undefined;
+}
+
 export default function App() {
   const [currentPage, setCurrentPage] = useState<PageKey>(initialPage);
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
@@ -65,6 +73,9 @@ export default function App() {
   const [firebaseError, setFirebaseError] = useState("");
   const [homeAnimationKey, setHomeAnimationKey] = useState(0);
   const previousPageRef = useRef<PageKey>(currentPage);
+  const newsMoreButtonRef = useRef<HTMLButtonElement>(null);
+  const newsReturnEntryKey = useRef<string | undefined>(undefined);
+  const shouldRestoreNewsFocus = useRef(false);
   const navigationTriggerRef = useRef<HTMLButtonElement>(null);
   const closeNavigation = useCallback(() => {
     setIsNavigationOpen(false);
@@ -106,7 +117,14 @@ export default function App() {
   useEffect(() => {
     // ブラウザの戻る・進むでも画面表示とURLを同期します。
     function handleHashChange() {
-      changePage(initialPage());
+      const nextPage = initialPage();
+      const precedingPage = previousPageRef.current;
+      if (nextPage === "home" && precedingPage === "news" && newsReturnEntryKey.current !== undefined
+        && currentHistoryEntryKey() === newsReturnEntryKey.current) {
+        shouldRestoreNewsFocus.current = true;
+      }
+      if (nextPage !== "news") newsReturnEntryKey.current = undefined;
+      changePage(nextPage);
       setIsNavigationOpen(false);
       window.scrollTo({ top: 0, behavior: "auto" });
     }
@@ -116,10 +134,24 @@ export default function App() {
   }, [changePage]);
 
   const handleNavigate = useCallback((page: PageKey) => {
+    newsReturnEntryKey.current = undefined;
     changePage(page);
     window.location.hash = page === "home" ? "" : page;
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [changePage]);
+
+  const handleOpenNewsFromHome = useCallback(() => {
+    const homeEntryKey = currentHistoryEntryKey();
+    handleNavigate("news");
+    newsReturnEntryKey.current = homeEntryKey;
+  }, [handleNavigate]);
+
+  useEffect(() => {
+    if (currentPage !== "home" || !shouldRestoreNewsFocus.current) return;
+    shouldRestoreNewsFocus.current = false;
+    const button = newsMoreButtonRef.current;
+    if (button && !button.disabled) button.focus({ preventScroll: true });
+  }, [currentPage]);
 
   function renderCurrentPage() {
     if (currentPage === "home") {
@@ -132,6 +164,8 @@ export default function App() {
           statistics={publicData.statistics}
           playerNames={playerNames}
           onNavigate={handleNavigate}
+          onOpenNews={handleOpenNewsFromHome}
+          newsMoreButtonRef={newsMoreButtonRef}
         />
       );
     }

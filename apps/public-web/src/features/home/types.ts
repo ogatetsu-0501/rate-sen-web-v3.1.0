@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import type {
   NoticeEntry,
   PublicStatisticsData,
@@ -16,6 +17,8 @@ export interface HomeViewProps {
   statistics: PublicStatisticsData;
   playerNames: Map<string, string>;
   onNavigate: (page: PageKey) => void;
+  onOpenNews?: () => void;
+  newsMoreButtonRef?: Ref<HTMLButtonElement>;
 }
 
 /** 固定点を持つ文字の回転状態です。角度と角速度だけを保持し、平行移動はさせません。 */

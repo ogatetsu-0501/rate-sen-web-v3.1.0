@@ -1028,6 +1028,7 @@ async function verifyHomeNewsHistory({ evaluate, send }, jsonRequests) {
     assert.deepEqual(jsonRequests, initialRequests, "Changing the news view must not request extra public JSON.");
   };
   await waitForPage(home, "Home must render the five latest notices.");
+  const canIdentifyHistoryEntry = await evaluate('typeof window.navigation?.currentEntry?.key === "string"');
 
   assert.ok(await evaluate(`(() => {
     const button = document.querySelector(".home-more-button");
@@ -1041,6 +1042,10 @@ async function verifyHomeNewsHistory({ evaluate, send }, jsonRequests) {
 
   await evaluate("history.back()");
   await waitForPage(home, "Browser Back must restore the home preview.");
+  if (canIdentifyHistoryEntry) {
+    assert.ok(await until(() => evaluate('document.activeElement === document.querySelector(".home-more-button")'), 3000),
+      "Browser Back must restore focus to the home button that opened the news list.");
+  }
   await evaluate("history.forward()");
   await waitForPage(news, "Browser Forward must restore the news list.");
 }
