@@ -204,3 +204,5 @@ export function tournamentEditFormValues(tournament: TournamentRecord) {
     placements: Array.from({ length: 4 }, (_, index) => tournament["placement-player-ids"][index] ?? ""),
   };
 }
+
+export const ROUND_ROBIN_FINAL_RESULT_NOTE = " 総当たり順位をそのまま最終順位にします。";

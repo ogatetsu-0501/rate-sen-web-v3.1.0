@@ -11,7 +11,7 @@ import { TournamentFinalsControls } from "./TournamentFinalsControls";
 import { TournamentIdentityFields } from "./TournamentIdentityFields";
 import { TournamentPreliminaryControls } from "./TournamentPreliminaryControls";
 import { TournamentTransferGuide } from "./TournamentTransferGuide";
-import { formatCapacityPreview, preliminaryFormOptions } from "./tournamentFormModel";
+import { formatCapacityPreview, ROUND_ROBIN_FINAL_RESULT_NOTE, preliminaryFormOptions } from "./tournamentFormModel";
 import type { useTournamentEditDraft } from "./useTournamentEditDraft";
 
 interface TournamentEditFormProps {
@@ -178,7 +178,7 @@ export function TournamentEditForm({
       {hasPreliminary ? (
         <p className="field-note">
           {formatCapacityPreview(editParticipantIds.length, editLeagueCount)}。大会形式を変えると対戦構造を再生成します。
-          {editTournamentFormat === "league-only" ? " 総当たり順位をそのまま最終順位にします。" : ""}
+          {editTournamentFormat === "league-only" ? ROUND_ROBIN_FINAL_RESULT_NOTE : ""}
         </p>
       ) : (
         <p className="field-note">

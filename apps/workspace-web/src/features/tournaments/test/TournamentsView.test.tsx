@@ -544,3 +544,23 @@ it("一覧の削除確認を取り消せて、了承時は対象大会の原本�
     confirm.mockRestore();
   }
 });
+
+it("総当たりのみの最終順位の案内を作成・修正の両フォームで表示する", () => {
+  const note = /総当たり順位をそのまま最終順位にします。/;
+  const props = { players: players(4), ratingStates: {}, isBusy: false,
+    onCreate: vi.fn(), onUpdate: vi.fn(), onOpen: vi.fn(), onDelete: vi.fn() };
+  const { rerender } = render(<TournamentsView {...props} mode="create" tournaments={[]} />);
+  expect(screen.queryByText(note)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("大会形式"), { target: { value: "league-only" } });
+  expect(screen.getByText(note)).toBeInTheDocument();
+
+  const tournament = workspaceTournament({
+    "tournament-id": "league-only-fixture", "tournament-name": "合成総当たり大会", "held-on": "2026-12-03",
+    "participant-ids": ["p1", "p2", "p3", "p4"], "tournament-format": "league-only",
+  });
+  rerender(<TournamentsView {...props} mode="edit" tournaments={[{ tournament, matches: [] }]}
+    selectedTournamentId={tournament["tournament-id"]} />);
+  expect(screen.getByText(note)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("大会形式"), { target: { value: "league-and-tournament" } });
+  expect(screen.queryByText(note)).not.toBeInTheDocument();
+});

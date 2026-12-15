@@ -319,6 +319,39 @@ describe("公開大会一覧の受け取り", () => {
     expect(fetchMock.mock.calls.filter(([path]) => path.includes("/tournaments/"))).toEqual([["/data/tournaments/index.json", { cache: "no-store", signal: expect.any(AbortSignal) }]]);
   });
 
+  it("選手の取得失敗後も保留中のお知らせを再試行で共有し、完了後は取り直す", async () => {
+    const noticesPath = "/data/notices.json";
+    const playersPath = "/data/players.json";
+    let failPlayers = true;
+    let finishNotices!: (value: Response) => void;
+    const pendingNotices = new Promise<Response>(resolve => { finishNotices = resolve; });
+    let noticeReads = 0;
+    const fetchMock = vi.fn(async (path: string) => {
+      if (path === playersPath && failPlayers) return new Response(null, { status: 503 });
+      if (path === noticesPath && ++noticeReads === 1) return pendingNotices;
+      return publicDocumentFixture(path);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(refreshPublicData()).rejects.toThrow();
+    expect(noticeReads).toBe(1);
+    failPlayers = false;
+    const retry = refreshPublicData();
+    try {
+      await vi.waitFor(() => {
+        expect(fetchMock.mock.calls.filter(([path]) => path === playersPath)).toHaveLength(2);
+      });
+      expect(noticeReads).toBe(1);
+    } finally {
+      finishNotices(publicDocumentFixture(noticesPath));
+      await retry;
+    }
+    expect(noticeReads).toBe(1);
+
+    await refreshPublicData();
+    expect(noticeReads).toBe(2);
+  });
+
   it("旧版互換の空一覧を保存し、統計未配信なら空にする", async () => {
     vi.stubGlobal("fetch", vi.fn(async (path: string) => {
       return publicDocumentFixture(path);

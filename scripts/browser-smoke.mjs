@@ -493,12 +493,23 @@ async function verifyMobilePublicRefresh({ evaluate, send }, { jsonRequests, fai
   assert.ok(await until(() => evaluate(`(${alertText}).includes("503")`), 4000),
     "A failed required request must expose the error in the ranking page.");
   assert.equal(await evaluate(keepsRanking), true, "The previous ranking must remain visible during the error.");
+  assert.ok(await until(() => Object.keys(fixtures).every((path) => jsonRequests.get(path) >= previous.get(path) + 2), 4000),
+    "The failed refresh must still start every public JSON request.");
+  for (const path of Object.keys(fixtures)) {
+    assert.equal(jsonRequests.get(path), previous.get(path) + 2, `Expected one request before retry for ${path}.`);
+  }
   await retryFromKeyboard();
   assert.ok(await until(() => evaluate(`!(${alertText}) && !document.querySelector(".refresh-button")?.disabled`), 4000),
     "A successful retry must remove the alert and leave refresh available.");
   assert.equal(await evaluate(keepsRanking), true, "The ranking must remain visible after recovery.");
   for (const path of Object.keys(fixtures)) {
-    assert.equal(jsonRequests.get(path), previous.get(path) + 3, `Expected one request per refresh attempt for ${path}.`);
+    const requests = jsonRequests.get(path) - previous.get(path);
+    // An in-flight notices read can be shared across the failed refresh and its retry.
+    if (path === "/data/notices.json") {
+      assert.ok(requests === 2 || requests === 3, "Retry must share or start exactly one notices read.");
+    } else {
+      assert.equal(requests, 3, `Expected one request per refresh attempt for ${path}.`);
+    }
   }
 
 }

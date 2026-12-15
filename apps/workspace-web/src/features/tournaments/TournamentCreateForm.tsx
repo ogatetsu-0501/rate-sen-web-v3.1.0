@@ -9,7 +9,7 @@ import { useGroupParticipantOptions } from "./useGroupParticipantOptions";
 import { TournamentFinalsControls } from "./TournamentFinalsControls";
 import { TournamentIdentityFields } from "./TournamentIdentityFields";
 import { TournamentPreliminaryControls } from "./TournamentPreliminaryControls";
-import { formatCapacityPreview } from "./tournamentFormModel";
+import { formatCapacityPreview, ROUND_ROBIN_FINAL_RESULT_NOTE } from "./tournamentFormModel";
 import type { useTournamentCreateDraft } from "./useTournamentCreateDraft";
 
 interface TournamentCreateFormProps {
@@ -180,7 +180,7 @@ export function TournamentCreateForm({
       {hasPreliminary ? (
         <p className="field-note">
           {formatCapacityPreview(participantCount, leagueCount)}。リーグ数と試合数は参加者のチェック人数から自動設定します。
-          {tournamentFormat === "league-only" ? " 総当たり順位をそのまま最終順位にします。" : ""}
+          {tournamentFormat === "league-only" ? ROUND_ROBIN_FINAL_RESULT_NOTE : ""}
         </p>
       ) : (
         <p className="field-note">
