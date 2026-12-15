@@ -1,4 +1,5 @@
 import { STATIC_DATA_PATHS } from "@shared/constants";
+import { withReadDeadline } from "@shared/readDeadline";
 import type { StaticDataFiles } from "@shared/types";
 
 const TOURNAMENT_DATA_PREFIX = "/data/tournaments/";
@@ -20,14 +21,16 @@ function dataSiteBaseUrl(): string {
 }
 
 async function loadPublishedStaticFile(path: string): Promise<string> {
-  const response = await fetch(
-    `${dataSiteBaseUrl()}${path}?republish=${Date.now()}`,
-    { cache: "no-store" },
-  );
-  if (!response.ok) {
-    throw new Error(`現在公開中の ${path} を取得できませんでした (${response.status})。`);
-  }
-  return response.text();
+  return withReadDeadline("公開済みデータ", async signal => {
+    const response = await fetch(
+      `${dataSiteBaseUrl()}${path}?republish=${Date.now()}`,
+      { cache: "no-store", signal },
+    );
+    if (!response.ok) {
+      throw new Error(`現在公開中の ${path} を取得できませんでした (${response.status})。`);
+    }
+    return response.text();
+  });
 }
 
 /**

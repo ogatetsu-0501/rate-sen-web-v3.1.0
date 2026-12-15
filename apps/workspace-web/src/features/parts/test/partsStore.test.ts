@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { deferred } from "@shared/test/fixtures/deferred";
 import { loadPartsDraft, loadPublishedPartsData } from "../partsStore";
 
 /** 端末のローカル保存とHTTP応答を分離して初期化判定を検証します。 */
@@ -13,6 +14,7 @@ describe("loadPartsDraft", () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => {
     localStorage.clear();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -59,6 +61,49 @@ describe("loadPartsDraft", () => {
     categories: [{ "type-id": "blade", name: "ブレード", "sort-order": 1, enabled: true }],
     parts: [{ "part-id": "blade-5", "type-id": "blade", "part-name-id": "5", name: "合成パーツ", enabled: true }],
   };
+
+  it.each([
+    ["公開版", loadPublishedPartsData, "ヘッダー"],
+    ["公開版", loadPublishedPartsData, "本文"],
+    ["初回下書き", () => loadPartsDraft(true), "ヘッダー"],
+    ["初回下書き", () => loadPartsDraft(true), "本文"],
+  ] as const)("%sの読取は30秒で終了し、遅れて届いた%sで再取得結果を上書きしない", async (_, load, phase) => {
+    vi.useFakeTimers();
+    const header = deferred<Response>();
+    const body = deferred<unknown>();
+    const fetchMock = vi.fn<typeof fetch>().mockReturnValueOnce(header.promise).mockResolvedValueOnce(Response.json(published));
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = load();
+    const signal = fetchMock.mock.calls[0]?.[1]?.signal;
+    const failed = expect(pending).rejects.toThrow("タイムアウト");
+    await vi.advanceTimersByTimeAsync(20_000);
+    if (phase === "本文") {
+      const response = Response.json({});
+      vi.spyOn(response, "json").mockReturnValue(body.promise);
+      header.resolve(response);
+    }
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await failed;
+    expect(signal?.aborted).toBe(true);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(localStorage.getItem("rate-sen-parts-draft-v1")).toBeNull();
+    expect(localStorage.getItem("rate-sen-parts-dirty-v1")).toBeNull();
+
+    const fresh = await load();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const saved = localStorage.getItem("rate-sen-parts-draft-v1");
+    const dirty = localStorage.getItem("rate-sen-parts-dirty-v1");
+    expect(fresh.categories[0]["next-part-number"]).toBe(6);
+    // 中断を無視する通信でも、遅い初期化用404や旧本文を保存してはいけません。
+    if (phase === "ヘッダー") header.resolve(new Response(null, { status: 404 }));
+    else body.resolve({ ...published, "updated-at": "old" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(localStorage.getItem("rate-sen-parts-draft-v1")).toBe(saved);
+    expect(localStorage.getItem("rate-sen-parts-dirty-v1")).toBe(dirty);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 
   it("旧公開パーツの未設定の採番を補い、公開読込自体は端末へ書き込まない", async () => {
     const { fetchMock, json } = response(200, published);

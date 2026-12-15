@@ -70,3 +70,51 @@ describe("認証専用クライアント", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("認証設定の表示用GETの期限", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it.each(["通信", "成功本文", "エラー本文"])("%sが止まっても30秒で中止し自動再送しない", async stage => {
+    vi.useFakeTimers();
+    const response = new Response(null, { status: stage === "エラー本文" ? 409 : 200 });
+    const json = vi.spyOn(response, "json").mockImplementation(() => new Promise<never>(() => {}));
+    const fetcher = vi.fn<typeof fetch>(() => stage === "通信"
+      ? new Promise<Response>(() => {})
+      : new Promise(resolve => setTimeout(() => resolve(response), 20_000)));
+    vi.stubGlobal("fetch", fetcher);
+    const pending = expect(requestPlayerAuth(context, "0001")).rejects.toThrow("認証設定の読み込みがタイムアウト");
+    await vi.advanceTimersByTimeAsync(29_999);
+    const signal = fetcher.mock.calls[0]?.[1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    expect(json).toHaveBeenCalledTimes(stage === "通信" ? 0 : 1);
+    await vi.advanceTimersByTimeAsync(1);
+    await pending;
+    expect(signal?.aborted).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("トークン取得中や変更POSTに表示用の期限を設定しない", async () => {
+    vi.useFakeTimers();
+    const delayed = { ...context, user: { getIdToken: () => new Promise<string>(resolve => setTimeout(() => resolve("token"), 31_000)) } as User };
+    const updated = { ...auth, "is-login-enabled": false };
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ error: "合成エラー" }, { status: 409 }))
+      .mockImplementationOnce(() => new Promise<Response>(resolve => setTimeout(() => resolve(
+        Response.json({ revision: 7, "player-id": "0001", auth: updated, changed: true }),
+      ), 31_000)));
+    vi.stubGlobal("fetch", fetcher);
+    const read = expect(requestPlayerAuth(delayed, "0001")).rejects.toThrow("合成エラー");
+    await vi.advanceTimersByTimeAsync(31_000);
+    await read;
+    expect(vi.getTimerCount()).toBe(0);
+    const write = requestPlayerAuth(context, "0001", change);
+    await vi.advanceTimersByTimeAsync(31_000);
+    await expect(write).resolves.toMatchObject({ changed: true });
+    expect(fetcher.mock.calls[1]?.[1]).not.toHaveProperty("signal");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});

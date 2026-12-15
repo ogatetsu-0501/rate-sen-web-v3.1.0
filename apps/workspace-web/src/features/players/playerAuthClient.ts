@@ -1,3 +1,4 @@
+import { withReadDeadline } from "@shared/readDeadline";
 import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
 import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
 import { validateConnection } from "@workspace/features/publish/cloudflarePublicationProtocol";
@@ -19,6 +20,17 @@ type PlayerAuthWriteResponse = Omit<PlayerAuthReadResponse, "auth"> & {
   changed: boolean;
 };
 
+async function requestOnce(url: string, token: string, change?: PlayerAuthChange, signal?: AbortSignal): Promise<unknown> {
+  const response = await fetchAuthenticatedJson(url, token, { method: change ? "POST" : "GET", body: change, signal });
+  if (!response.ok) {
+    const error: unknown = await response.json().catch(() => null);
+    const message = isRecord(error) && typeof error.error === "string" && error.error.length <= 200
+      ? error.error : "認証設定を確認できません。";
+    throw new Error(message);
+  }
+  return response.json().catch(() => null);
+}
+
 /** 認証専用APIだけを使用し、旧公開経路への再送は行いません。 */
 export function requestPlayerAuth(context: PlayerAuthSettingsContext, playerId: string): Promise<PlayerAuthReadResponse>;
 export function requestPlayerAuth(context: PlayerAuthSettingsContext, playerId: string, change: PlayerAuthChange): Promise<PlayerAuthWriteResponse>;
@@ -34,16 +46,11 @@ export async function requestPlayerAuth(
   const token = await context.user.getIdToken();
   const base = validateConnection(context.baseUrl, token);
   const url = base + PATHS.playerPrefix + playerId + "/auth?revision=" + context.revision;
-  const response = await fetchAuthenticatedJson(url, token, { method: change ? "POST" : "GET", body: change });
-  if (!response.ok) {
-    const error: unknown = await response.json().catch(() => null);
-    const message = isRecord(error) && typeof error.error === "string" && error.error.length <= 200
-      ? error.error : "認証設定を確認できません。";
-    throw new Error(message);
-  }
+  const body = change
+    ? await requestOnce(url, token, change)
+    : await withReadDeadline("認証設定", signal => requestOnce(url, token, undefined, signal));
 
   // 別選手・別リビジョンや入力と異なる確定応答は受け入れません。
-  const body: unknown = await response.json().catch(() => null);
   const mismatch = "認証設定の応答が一致しません。再読み込みしてください。";
   if (!isRecord(body) || body.revision !== context.revision || body["player-id"] !== playerId
     || (body.auth !== null && !isPlayerAuthState(body.auth))) {

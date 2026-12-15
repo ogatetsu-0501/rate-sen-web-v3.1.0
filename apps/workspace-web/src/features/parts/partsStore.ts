@@ -1,3 +1,4 @@
+import { withReadDeadline } from "@shared/readDeadline";
 import { isPublishedParts } from "@shared/publishedPartsValidation";
 import { fetchPublishedDataResponse, fetchRequiredPublishedJson, readPublishedJson } from "@shared/publishedDataFetch";
 import { createInitialPartsData } from "@core/parts";
@@ -60,15 +61,21 @@ export async function loadPartsDraft(allowMissingPublished = false): Promise<Par
     return normalizePartsData(parsed);
   }
 
-  const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, "/data/parts.json");
-  if (response.status === 404 && allowMissingPublished) {
+  // 期限後に応答が届いても端末へ書き込まないよう、期限内は読取だけにします。
+  const result = await withReadDeadline("パーツマスター", async signal => {
+    const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, "/data/parts.json", signal);
+    if (response.status === 404 && allowMissingPublished) return { missing: true } as const;
+    const parsed = await readPublishedJson(response, status => `パーツマスターを読み込めませんでした (${status})。再読み込みしてください。`);
+    return { missing: false, parsed } as const;
+  });
+  if (result.missing) {
     // 公開データが存在しない初回セットアップだけ初期値を作ります。
     const initial = createInitialPartsData(currentTimestamp());
     localStorage.setItem(PARTS_DRAFT_KEY, JSON.stringify(initial));
     localStorage.setItem(PARTS_DIRTY_KEY, "true");
     return initial;
   }
-  const parsed = await readPublishedJson(response, status => `パーツマスターを読み込めませんでした (${status})。再読み込みしてください。`);
+  const { parsed } = result;
   if (!isPublishedParts(parsed)) {
     throw new Error("公開パーツマスターの形式が不正です。");
   }
@@ -89,7 +96,8 @@ export function savePartsDraft(partsData: PartsData, updatedAt = currentTimestam
 
 /** 公開中のparts.jsonだけをキャッシュ無しで取得します。端末復旧時に使用します。 */
 export async function loadPublishedPartsData(): Promise<PartsData> {
-  const parsed = await fetchRequiredPublishedJson(import.meta.env.VITE_DATA_SITE_BASE_URL, "/data/parts.json", "公開済みパーツデータ");
+  const parsed = await withReadDeadline("公開済みパーツデータ", signal =>
+    fetchRequiredPublishedJson(import.meta.env.VITE_DATA_SITE_BASE_URL, "/data/parts.json", "公開済みパーツデータ", signal));
   if (!isPublishedParts(parsed)) {
     throw new Error("公開済みパーツデータの形式が不正です。");
   }

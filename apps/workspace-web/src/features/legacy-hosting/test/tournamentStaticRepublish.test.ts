@@ -1,5 +1,6 @@
 import { STATIC_DATA_PATHS } from "@shared/constants";
-import { describe, expect, it, vi } from "vitest";
+import { deferred } from "@shared/test/fixtures/deferred";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { prepareTournamentStaticRepublishFiles } from "../tournamentStaticRepublish";
 
 describe("prepareTournamentStaticRepublishFiles", () => {
@@ -30,5 +31,56 @@ describe("prepareTournamentStaticRepublishFiles", () => {
       { "/data/tournaments/2026-10.json": "month" },
       async () => "published",
     )).rejects.toThrow("大会一覧JSON");
+  });
+});
+
+describe("旧Hostingの大会再公開前の保全用読取", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it.each(["ヘッダー", "本文"])("保全用GETの%sが遅れたら30秒で中止し、再取得に旧結果を混ぜない", async phase => {
+    vi.useFakeTimers();
+    vi.stubEnv("VITE_DATA_SITE_BASE_URL", "https://fixture.invalid/");
+    const header = deferred<Response>();
+    const body = deferred<string>();
+    const fetchMock = vi.fn<typeof fetch>(async input => new Response("current:" + new URL(String(input)).pathname))
+      .mockReturnValueOnce(header.promise);
+    vi.stubGlobal("fetch", fetchMock);
+    const generated = { [STATIC_DATA_PATHS.tournamentIndex]: "index" };
+    const onPrepared = vi.fn();
+    const pending = prepareTournamentStaticRepublishFiles(generated).then(onPrepared);
+    const failed = expect(pending).rejects.toThrow("タイムアウト");
+    const signal = fetchMock.mock.calls[0]?.[1]?.signal;
+    await vi.advanceTimersByTimeAsync(20_000);
+    if (phase === "本文") {
+      const response = new Response("");
+      vi.spyOn(response, "text").mockReturnValue(body.promise);
+      header.resolve(response);
+    }
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await failed;
+    expect(signal?.aborted).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(onPrepared).not.toHaveBeenCalled();
+
+    const files = await prepareTournamentStaticRepublishFiles(generated);
+    if (phase === "本文") body.resolve("old");
+    else header.resolve(new Response("old"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onPrepared).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(10);
+    for (const [url, options] of fetchMock.mock.calls) {
+      const { pathname, searchParams } = new URL(String(url));
+      expect(options?.method ?? "GET").toBe("GET");
+      expect(options?.cache).toBe("no-store");
+      expect(searchParams.has("republish")).toBe(true);
+      expect(files[pathname]).toBe("current:" + pathname);
+    }
+    expect(files[STATIC_DATA_PATHS.tournamentIndex]).toBe("index");
   });
 });
