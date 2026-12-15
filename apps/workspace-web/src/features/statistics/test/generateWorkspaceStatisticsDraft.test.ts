@@ -5,15 +5,14 @@ import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { generateStatisticsInWorker } from "@workspace/lib/workspaceWorkerClient";
 import { generateWorkspaceStatisticsDraft } from "../generateWorkspaceStatisticsDraft";
 import { loadStatisticsDraft, saveStatisticsDraft, statisticsSourceKey } from "../statisticsStore";
+import { emptyStatisticsDraftData } from "./fixtures/emptyStatisticsDraftData";
 
 vi.mock("@workspace/lib/workspaceWorkerClient", () => ({ generateStatisticsInWorker: vi.fn() }));
 vi.mock("@shared/date", () => ({ currentTimestamp: () => "2026-12-08T00:00:00Z" }));
 
 const parts: PartsData = workspaceEmptyParts("fixture-parts");
-const settings = { tournament: 1, month: 5, cumulative: 10 };
-const statistics: PublicStatisticsData = {
-  version: 1, "generated-at": "", settings, tournaments: [], months: [], cumulative: null,
-};
+const statistics = emptyStatisticsDraftData();
+const { settings } = statistics;
 
 describe("管理画面の公開統計下書き", () => {
   const previousDraft = { "source-key": "earlier-parts", data: { ...statistics, "generated-at": "before" } };

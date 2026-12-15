@@ -92,3 +92,28 @@ it.each([undefined, null])("旧キャッシュの統計が %s なら必須デー
   expect(readPublicDataCache()?.data.statistics).toEqual(newStatistics);
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
+
+it("端末キャッシュの読取拒否中も取得結果を表示し、読取再開後の手動更新で保存を再開する", async () => {
+  const documents = makePublicDocumentFixtures("memory-only");
+  const fetchMock = vi.fn(async (path: string) => publicDocumentResponse(documents, path));
+  vi.stubGlobal("fetch", fetchMock);
+  const read = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    throw new DOMException("合成の読取拒否", "SecurityError");
+  });
+  const write = vi.spyOn(Storage.prototype, "setItem");
+  const { result } = renderHook(usePublicPageData);
+  await waitFor(() => expect(result.current.hasPublicData).toBe(true));
+  expect(result.current.publicData.players["generated-at"]).toBe("memory-only");
+  expect(result.current.dataError).toBe("");
+  expect(fetchMock).toHaveBeenCalledTimes(6);
+  expect(read).toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+
+  read.mockRestore();
+  expect(readPublicDataCache()).toBeNull();
+  documents["/data/players.json"] = { version: 1, "generated-at": "saved-again", players: [] };
+  await act(() => result.current.updatePublicData(true));
+  expect(result.current.publicData.players["generated-at"]).toBe("saved-again");
+  expect(readPublicDataCache()?.data.players["generated-at"]).toBe("saved-again");
+  expect(fetchMock).toHaveBeenCalledTimes(12);
+});
