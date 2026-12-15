@@ -21,6 +21,11 @@
 - `features/publish/test/staticPublicationClient.test.ts` は計算と確定を個別に呼ぶ合成ケースで fetch 先が tournament-calculation と tournament-commit の順に各1回。事前の照合や後処理を含む公開全体が2通信という意味ではない。
 - `features/publish/test/publishWorkspaceMaster.test.ts` は別端末更新時にトークン取得・保存なし。公開基準の進行時は refreshData 1回、予約・公開とも0回。利用者の再確認を必要とする更新であり、削減のために省かない。
 
+## 初回読込と名簿切替の合成確認
+
+- `lib/test/publishedWorkspace.test.ts`：同月の2大会を `loadInitialPublishedWorkspaceData` で復元。一覧・レート・お知らせ（404）は各1回。旧形式 v1 は月別1回で計4回、v2 は大会別に各1回で計5回の fetch。両形式とも鍵取得関数は1回で、2大会とも復元した。鍵取得はモックのため fetch 件数には含まない。
+- `features/admin-users/test/AdminUsersView.test.tsx`：旧名簿の原本が新名簿より後に届いても、原本取得は新旧各1回、管理者一覧は計1回。新候補だけを表示し、権限付与・管理者更新は各0回。旧通信自体は開始済み。
+
 ## 未計測の扱い
 
 合成認証で初期読込が完了したあと、通常5タブを8回切り替えても、現行下書き・スナップショット・パーツ・版照合の4サービスは各追加0回。明示的な再読込では各1回追加し、新しい公開版に切り替わることを確認した（`app/test/useWorkspaceControllerRefresh.test.tsx`）。管理者画面は、認証原本と管理者一覧が初回は各1回、同じ閲覧者・同じ名簿参照での再描画は各追加0回、離れて再入場すると各1回追加（`features/admin-users/test/AdminUsersView.test.tsx`）。別端末での管理者更新を反映できるよう、再入場時の取得は維持する。

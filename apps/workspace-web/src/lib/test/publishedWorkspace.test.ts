@@ -132,12 +132,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each([1, 2] as const)("公開形式 v%i では新しい開催日・作成日時の順に復元する", async version => {
-  const tournaments = [
-    { id: "older", heldOn: "2026-11-04", createdAt: "2026-11-06" },
-    { id: "newer", heldOn: "2026-11-11", createdAt: "2026-11-09" },
-    { id: "newer-created-later", heldOn: "2026-11-11", createdAt: "2026-11-10" },
-  ];
+async function sameMonthFiles(
+  version: 1 | 2,
+  tournaments: { id: string; heldOn: string; createdAt: string }[],
+) {
   const bundles: TournamentBundle[] = tournaments.map(({ id, heldOn, createdAt }) => ({
     tournament: { ...tournament(), "tournament-id": id, "held-on": heldOn, "created-at": createdAt },
     matches: matches(),
@@ -162,6 +160,41 @@ it.each([1, 2] as const)("公開形式 v%i では新しい開催日・作成日�
       "private-data": { ...monthly["private-data"], ciphertext: JSON.stringify(plaintext.tournaments[id]) },
     };
   }
+  return files;
+}
+
+it.each([1, 2] as const)("公開形式 v%i の初回読込は同月2大会の詳細をファイル単位で一度だけ取得する", async version => {
+  const files = await sameMonthFiles(version, [
+    { id: "first", heldOn: "2026-11-04", createdAt: "2026-11-03" },
+    { id: "second", heldOn: "2026-11-11", createdAt: "2026-11-10" },
+  ]);
+  const fetchMock = stubPublishedFiles(files);
+  const loadKeys = vi.fn(async () => keyDocument);
+  const result = await loadInitialPublishedWorkspaceData(loadKeys);
+  expect(result).toMatchObject({
+    state: "ready",
+    data: { tournaments: [
+      { tournament: { "tournament-id": "second" } },
+      { tournament: { "tournament-id": "first" } },
+    ] },
+  });
+  expect(loadKeys).toHaveBeenCalledTimes(1);
+  const paths = fetchMock.mock.calls.map(([url]) => new URL(String(url), "https://fixture.invalid").pathname);
+  const details = version === 1
+    ? ["/data/tournaments/2026-11.json"]
+    : ["/data/tournaments/2026-11/first.json", "/data/tournaments/2026-11/second.json"];
+  expect(paths.sort()).toEqual([
+    "/data/tournaments/index.json", "/data/rating-state.json", "/data/notices.json", ...details,
+  ].sort());
+});
+
+it.each([1, 2] as const)("公開形式 v%i では新しい開催日・作成日時の順に復元する", async version => {
+  const tournaments = [
+    { id: "older", heldOn: "2026-11-04", createdAt: "2026-11-06" },
+    { id: "newer", heldOn: "2026-11-11", createdAt: "2026-11-09" },
+    { id: "newer-created-later", heldOn: "2026-11-11", createdAt: "2026-11-10" },
+  ];
+  const files = await sameMonthFiles(version, tournaments);
   stubPublishedFiles(files);
   const restored = await loadPublishedWorkspaceData(keyDocument);
   expect(restored.tournaments.map(bundle => bundle.tournament["tournament-id"]))
