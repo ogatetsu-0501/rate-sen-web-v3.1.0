@@ -85,8 +85,12 @@ CIの合成サーバー設定5種は、公開・管理のWeb成果物を全拡�
 - 管理画面のレート確認・公開済みデータの初回判定・大会復元で、公開画面と同じ30秒の読取期限を共用。ヘッダー待ちからJSON本文の読取りまでを1回として扱い、停止を空データや初回利用と区別する。意図して許す404、既存エラーメッセージ、保存・公開の書込みには触れない。
 - タイムアウトした読取を自動送信せず、画面からの手動再試行で取り直せることを合成で検証。Firestore SDKや運用CLIの待ち時間は別の範囲。
 
-## 公開画面の出力型と旧形式の読取型（Phase 6 / No.70・部分調査）
+## 公開画面の出力型と旧形式の読取型（Phase 6 / No.70・型契約）
 
 - [公開用の型](../packages/shared/src/types/public-data.ts)：選手行は公開ID・公開名・有効状態のみ。新規配信用の `StaticPublicTournamentIndexEntry` と `StaticPublicTournamentAssetV2` の公開部分では、管理者UIDなどの管理属性を型で禁止する。暗号化する大会別の情報は `MonthlyTournamentPrivateEntry` で扱う。
 - [旧形式との互換](../apps/public-web/src/lib/personalScope.ts)：一覧の `PublicTournamentIndexEntry` と詳細の `MonthlyTournamentEntry` は管理属性を任意で許す。旧Firebase経路では一覧の管理属性を担当大会の絞り込みに使うため、新規配信用の型とは区別する。
+- [大会生成関数の戻り型](../packages/shared/src/test/tournament-asset-types.test.ts)：新規一覧・詳細の管理4属性は値を持てない。試合得点は公開試合行になく、結果・登録ベイ・試合別変動・復元基準は非公開入力側。大会別の `private-data` は鍵ID・IV・暗号文の3項目だけを宣言する。
+- [選手・レート](../packages/tournament-core/src/test/v3.test.ts)：大会別の公開レートは公開ID・レート・変動のみ。レート状態は計算側と同じ型で最終参加日の省略を許し、公開対象者は値で絞る。[統計](../packages/tournament-core/src/test/statistics.test.ts)は大会・月・累計の集計と、参加者別入力の更新分を分ける。
+- [閲覧用データ](../apps/public-web/src/lib/publicDataTypes.ts)のパーツ・お知らせは管理側と共有するマスター型で、下書き文書ではない。[本人向け選手行](../apps/public-web/src/lib/personalScopeTypes.ts)の管理ID・選手名は認証後の表示用で、公開選手行とは別。
+- ここで確認するのは宣言上の分離。外部入力の実行時検証（No.69）や、実際の出力・配信内容の照合（No.101）とは区別する。
 - 型宣言や必須項目の検証だけでは、余分な項目は取り除かれない。[端末キャッシュへの保存と大会詳細の読取](../apps/public-web/src/lib/publicData.ts)はコードのみ調査し、実配信や端末保存に管理属性が混入しているかどうかは確認していない。

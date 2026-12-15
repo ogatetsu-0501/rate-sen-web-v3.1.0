@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PublicationCoordinator, callPublicationCoordinator, transitionPublication } from "../publication/static-publication-coordinator.mjs";
+import { CoordinatorError, PublicationCoordinator, callPublicationCoordinator, transitionPublication } from "../publication/static-publication-coordinator.mjs";
 import { reserveStaticPublication, runStaticPublication, reconcileStaticPublication } from "../publication/static-publication-runner.mjs";
 import { MIGRATION_CONFIRMATION, publishInitialStaticMigration } from "../legacy/static-initial-publication.mjs";
 import { verifyConfirmedStaticAssets } from "../publication/static-asset-verification.mjs";
@@ -42,8 +42,32 @@ function setup() {
     get() { return { fetch(url, options) { return new PublicationCoordinator({ storage }).fetch(new Request(url, options)); } }; },
   };
   const call = (action, input) => callPublicationCoordinator(namespace, action, input);
-  return { namespace, call, data };
+  return { namespace, call, data, storage };
 }
+
+test("内部の状態照会は一時的な保存先の停止を503で返し、復旧後は同じ状態を読める", async () => {
+  const { call, storage } = setup();
+  const initial = await call("initialize", { revision: 7, active: base });
+  const coordinator = new PublicationCoordinator({ storage });
+  const read = () => coordinator.fetch(new Request("https://local.example.test/transition", {
+    method: "POST", body: JSON.stringify({ action: "status" }),
+  }));
+  const ready = await read();
+  assert.equal(ready.status, 200);
+  assert.deepEqual(await ready.json(), initial);
+
+  const transaction = storage.transaction;
+  storage.transaction = async () => { throw new Error("合成の一時停止"); };
+  const message = "公開状態を更新できません。";
+  const unavailable = await read();
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(await unavailable.json(), { error: message });
+  await assert.rejects(call("status"), error =>
+    error instanceof CoordinatorError && error.status === 503 && error.message === message);
+
+  storage.transaction = transaction;
+  assert.deepEqual(await call("status"), initial);
+});
 
 test("異なる利用者の同時予約は一方だけ成功する", async () => {
   const { call } = setup();

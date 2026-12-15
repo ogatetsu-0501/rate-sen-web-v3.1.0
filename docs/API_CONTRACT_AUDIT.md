@@ -24,3 +24,17 @@
 [受信側](../apps/public-web/src/lib/personalScope.ts)は引き続き `unknown` から検証し、
 公開版と対象を照合して、画面用の `visiblePlayers` と公開一覧順の `managedTournaments` に変換する。
 合成テストの型照合は実際の応答検証を代替しない。
+
+## HTTPステータスとエラー本文の区分（No.106、部分）
+
+業務上の確定可否と HTTP の成功は別に判断する。下表はローカルの合成テストとソースの照合であり、実配信先を呼び出していない。
+
+| 境界 | 維持する違い | 根拠 |
+| --- | --- | --- |
+| 現行・旧 Worker の外向き応答 | 共通変換は JSON の `{error: string}` と no-store を使う。競合は409、要求・制御例外は指定ステータスを保持。構文エラーは400。 | [共通変換テスト](../cloudflare-data/routes/test/worker-http.test.mjs) |
+| 内部の状態照会 | 通常は200と状態。保存先の予期しない停止は503と固定のエラー本文。呼出側はステータスを保持し、復旧後に同じ状態を照会できる。外向きのヘッダーは内部通信の契約に含めない。 | [メモリ内の状態照会テスト](../cloudflare-data/test/static-publication-coordinator.test.mjs) |
+| 管理画面の公開操作 | 409は競合を案内し、503はHTTP番号を表示する。HTTP成功でも要照合は確定成功とせず、自動再送しない。 | [管理クライアントテスト](../apps/workspace-web/src/features/publish/test/staticPublicationClient.test.ts) |
+| 旧経路と現行経路 | 現行入口の廃止済みAPIは410。旧入口の公開停止409とは区別する。 | [現行入口のテスト](../cloudflare-data/test/static-worker.test.mjs)、[旧入口の判定](../cloudflare-data/legacy/worker.mjs) |
+| 詳細対戦投稿 | 新規は201、同一投稿の再利用は200。返すのは投稿本体。 | [応答分岐](../cloudflare-data/routes/public-routes.mjs)、[新規・再利用の合成テスト](../cloudflare-data/test/static-update.test.mjs) |
+
+詳細対戦の再利用判定とHTTP変換は別。上記の新規・再利用テストだけでは両ステータスの変換を直接検証していない。運用処理の結果不明時の個別案内も、共通変換のテストだけで検証済みとはしない。

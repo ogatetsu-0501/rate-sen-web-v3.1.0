@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { decryptJson } from "@shared/crypto";
+import type { calculateTournamentRatingPeriod } from "@core/rating";
 import type {
   MatchRecord,
   MonthlyTournamentPrivateData,
@@ -281,6 +282,22 @@ describe("v3.5 monthly static data", () => {
       player({ "management-id": "0001", "is-anonymous": true }),
     ]);
     expect(data.players.at(0)?.["public-name"]).toBe("ユーザー001");
+  });
+
+  it("公開大会のレート行を3項目に限定し、公開状態では旧形式の最終参加日省略を許す", () => {
+    type TournamentRow = ReturnType<typeof calculateTournamentRatingPeriod>["public-ratings"][number];
+    type StateRow = ReturnType<typeof buildPublicRatingStateData>["players"][string];
+    expectTypeOf<TournamentRow>().toEqualTypeOf<{
+      "player-id": string;
+      rating: number;
+      "rating-change": number;
+    }>();
+    expectTypeOf<StateRow>().toEqualTypeOf<{
+      rating: number;
+      deviation: number;
+      volatility: number;
+      "last-participated-on"?: string;
+    }>();
   });
 
   it("レーティング公開対象外の選手はrating-state.json用データから除外する", () => {
