@@ -9,6 +9,11 @@ import { loadLinkedPlayerIds, readStaticPersonalScope } from "../players/static-
 import { reconcileStaticUpdate } from "../publication/static-update.mjs";
 import { readRequestTextWithLimit, respond, authenticateUser } from "./worker-http.mjs";
 
+/** 詳細対戦投稿の受理結果から、HTTPステータスと公開応答本文を決めます。 */
+export function battleBatchHttpOutcome(result) {
+  return { status: result.reused ? 200 : 201, body: result.value };
+}
+
 /** 一般利用者の投稿・本人スコープ・認可済み復旧を担当します。該当しなければ管理者認証へ進みます。 */
 export async function handlePublicRoutes(request, env, url) {
   // 一般利用者の対戦投稿だけを処理します。閲覧は静的JSONから直接取得します。
@@ -28,7 +33,8 @@ export async function handlePublicRoutes(request, env, url) {
     const source = await readRequestTextWithLimit(request, 64 * 1024, "詳細対戦投稿が大きすぎます。");
     const keys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
     const result = await publishStaticBattleBatch(env, uid, JSON.parse(source), keys);
-    return respond(request, env, result.value, result.reused ? 200 : 201);
+    const { status, body } = battleBatchHttpOutcome(result);
+    return respond(request, env, body, status);
   }
   // 個人戦績・統計はログイン本人または認可済み管理者だけに表示名と対象大会IDを返します。
   if (url.pathname === PATHS.personalScope && request.method === "GET") {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { battleBatchHttpOutcome } from "../public-routes.mjs";
 import { readRequestTextWithLimit, respond, respondWorkerError } from "../worker-http.mjs";
 import { PublicationConflictError, PublicationRequestError } from "../../publication/publication-errors.mjs";
 import { CoordinatorError } from "../../publication/static-publication-coordinator.mjs";
@@ -83,4 +84,24 @@ test("入力上限は文字数ではなくUTF-8バイトで照合し、境界に
   }
   assert.equal(response.status, 413);
   assert.deepEqual(await response.json(), { error: message });
+});
+
+test("詳細対戦は新規受理で201、同じ投稿の再利用で200を返し、本文は同じ投稿本体にする", async () => {
+  const batch = {
+    version: 1,
+    "batch-id": "00000000-0000-4000-8000-000000000101",
+    "owner-id": "fixture-owner",
+    "left-bey": { parts: ["Bl-A", "Ra-A", "Bi-A"] },
+    "right-bey": { parts: ["Bl-B", "Ra-B", "Bi-B"] },
+    events: Array.from({ length: 50 }, () => ({ side: "left", finish: "spin" })),
+    "created-at": "2026-11-26T00:00:00Z",
+  };
+  const request = new Request("https://local.example.test/api/synthetic", { method: "POST" });
+
+  for (const [reused, expectedStatus] of [[false, 201], [true, 200]]) {
+    const { status, body } = battleBatchHttpOutcome({ reused, value: batch, revision: 8 });
+    const response = respond(request, env, body, status);
+    assert.equal(response.status, expectedStatus);
+    assert.deepEqual(await response.json(), batch);
+  }
 });

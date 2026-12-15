@@ -14,6 +14,12 @@ import type { WorkspaceEditingConnection } from "@workspace/lib/workspaceConnect
 import { WorkspaceScreens } from "@workspace/app/WorkspaceScreens";
 import { workspaceHasParts, workspaceScreenInputs } from "@workspace/app/workspaceScreenInputs";
 
+const WORKSPACE_OPERATION_LABELS = {
+  discardDraft: "一時保存を破棄",
+  recoverTournament: "大会の公開を再試行",
+  reload: "再読み込み",
+} as const;
+
 interface WorkspaceShellProps {
   user: User;
   access?: WorkspaceAccess;
@@ -42,15 +48,15 @@ export function WorkspaceShell({ user, access, connection }: WorkspaceShellProps
           <strong>管理データを読み込めませんでした。</strong>
           <span>{workspace.error || "データの整合性を確認できませんでした。"}</span>
           <p>データ保護のため操作・公開・自動保存を停止しています。読み込みを再試行してください。</p>
-          {!!workspace.activeDraft && <button type="button" className="secondary-action" disabled={workspace.isBusy || !!workspace.activeDraft?.["is-publishing"]} onClick={() => void workspace.handleDiscardActiveDraft()}>一時保存を破棄</button>}
+          {!!workspace.activeDraft && <button type="button" className="secondary-action" disabled={workspace.isBusy || !!workspace.activeDraft?.["is-publishing"]} onClick={() => void workspace.handleDiscardActiveDraft()}>{WORKSPACE_OPERATION_LABELS.discardDraft}</button>}
           {canPublishMaster && workspace.activeDraft?.["is-publishing"] && (
             <button type="button" className="primary-action" disabled={workspace.isBusy} onClick={() => void workspace.handlePublishMasterDraft()}>公開情報を更新（再試行）</button>
           )}
           {canRecoverTournament && (
-            <button type="button" className="primary-action" disabled={workspace.isBusy} onClick={() => void workspace.handleRecoverTournamentPublication()}>大会の公開を再試行</button>
+            <button type="button" className="primary-action" disabled={workspace.isBusy} onClick={() => void workspace.handleRecoverTournamentPublication()}>{WORKSPACE_OPERATION_LABELS.recoverTournament}</button>
           )}
           <button className="secondary-action" type="button" disabled={workspace.isBusy} onClick={() => void workspace.refreshData()}>
-            再読み込み
+            {WORKSPACE_OPERATION_LABELS.reload}
           </button>
         </div>
       </main>
@@ -90,7 +96,7 @@ export function WorkspaceShell({ user, access, connection }: WorkspaceShellProps
           {isSuperAdmin && !activeDraft && (
             <button type="button" disabled={workspace.isBusy} onClick={() => void workspace.handleRestoreTerminalDataFromCloud()}>クラウドから端末復元</button>
           )}
-          <button type="button" disabled={workspace.isBusy} onClick={() => void workspace.refreshData()}>再読み込み</button>
+          <button type="button" disabled={workspace.isBusy} onClick={() => void workspace.refreshData()}>{WORKSPACE_OPERATION_LABELS.reload}</button>
           <button type="button" onClick={() => void signOutWorkspace()}>ログアウト</button>
         </div>
       </header>
@@ -116,8 +122,8 @@ export function WorkspaceShell({ user, access, connection }: WorkspaceShellProps
           {showMasterRecovery && <button type="button" className="primary-action" disabled={workspace.isBusy}
             onClick={() => void workspace.handlePublishMasterDraft()}>{activeDraft["is-publishing"] ? "公開を再試行" : "公開"}</button>}
           {canRecoverTournament && <button type="button" className="primary-action" disabled={workspace.isBusy}
-            onClick={() => void workspace.handleRecoverTournamentPublication()}>大会の公開を再試行</button>}
-          <button type="button" className="secondary-action" disabled={workspace.isBusy || !!workspace.activeDraft?.["is-publishing"]} onClick={() => void workspace.handleDiscardActiveDraft()}>一時保存を破棄</button>
+            onClick={() => void workspace.handleRecoverTournamentPublication()}>{WORKSPACE_OPERATION_LABELS.recoverTournament}</button>}
+          <button type="button" className="secondary-action" disabled={workspace.isBusy || !!workspace.activeDraft?.["is-publishing"]} onClick={() => void workspace.handleDiscardActiveDraft()}>{WORKSPACE_OPERATION_LABELS.discardDraft}</button>
         </section>}
         {isLockedPage && <p className="field-note">別のデータを編集中のため、この画面の編集操作は停止しています。</p>}
         <fieldset className="workspace-editor-fieldset" disabled={isLockedPage || canRecoverTournament || (canPublishMaster && !!activeDraft?.["is-publishing"])}>

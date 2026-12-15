@@ -1,19 +1,4 @@
-import type { PartsData } from "@shared/types";
-import type { WorkspaceData } from "@workspace/types/workspaceType";
-import type { StatisticsDraftState } from "@workspace/features/statistics/types";
-import type { HostingWorkspacePublicationResult } from "./types";
-
-interface LegacyHostingActionsOptions {
-  data: WorkspaceData;
-  partsData: PartsData | null;
-  unsyncedPlayerIds: readonly string[];
-  statisticsDraft: StatisticsDraftState | null;
-  currentStatisticsSourceKey: string;
-  assertCanManageGlobal: () => void;
-  setIsBusy: (value: boolean) => void;
-  setError: (message: string) => void;
-  onPublished: (result: HostingWorkspacePublicationResult) => void;
-}
+import type { LegacyHostingActionsOptions } from "./types";
 
 /** 旧Hostingの操作だけを扱います。現行方式の接続や公開処理には関与しません。 */
 export function createLegacyHostingActions({

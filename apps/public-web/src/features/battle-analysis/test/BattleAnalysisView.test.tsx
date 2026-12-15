@@ -47,6 +47,7 @@ describe("BattleAnalysisView", () => {
     expect(prediction.queryByRole("heading", { name: /サーバー全0件/ })).not.toBeInTheDocument();
     expect(prediction.getByText("左ベイの予測勝率").parentElement).toHaveTextContent("100.0%");
     expect(saved.getByRole("status")).toHaveTextContent("登録データを読み込んでいます");
+    expect(saved.getByRole("heading", { level: 2, name: "登録データ一覧" })).toBeInTheDocument();
     expect(await saved.findByRole("alert")).toHaveTextContent("合成の取得エラー");
     expect(unsent.queryByRole("alert")).not.toBeInTheDocument();
     expect(prediction.getByText(/登録データ一覧.*から再読み込み/)).toBeInTheDocument();
@@ -55,6 +56,7 @@ describe("BattleAnalysisView", () => {
     expect(saved.queryByText("登録済みの対戦記録はありません。")).not.toBeInTheDocument();
     fireEvent.click(saved.getByRole("button", { name: "登録データを再読み込み" }));
     expect(await saved.findByText("登録済みの対戦記録はありません。")).toBeInTheDocument();
+    expect(saved.getByRole("heading", { level: 2, name: "登録データ一覧（0件）" })).toBeInTheDocument();
     expect(saved.queryByRole("alert")).not.toBeInTheDocument();
     expect(prediction.getByRole("heading", { name: /サーバー全0件/ })).toBeInTheDocument();
     expect(prediction.queryByRole("cell", { name: "未取得" })).not.toBeInTheDocument();

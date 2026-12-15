@@ -12,6 +12,7 @@ import { BattleFinishDistributionTable } from "./BattleFinishDistribution";
 import { BattleWinRatePair } from "./BattleWinRatePair";
 import { SIDE_LABELS } from "./battleAnalysisDisplay";
 
+const SAVED_BATCH_LIST_LABEL = "登録データ一覧";
 const PAGE_SIZE = 12;
 const BATCH_DATE_LENGTH = 10;
 
@@ -61,8 +62,8 @@ export function BattleAnalysisBatchList({
   const hasMore = visibleCount < entries.length;
 
   return (
-    <section className="data-panel battle-analysis__sent-history" aria-label="登録データ一覧">
-      <h2>登録データ一覧{entries.length || loadState.status === "ready" ? `（${entries.length}件）` : ""}</h2>
+    <section className="data-panel battle-analysis__sent-history" aria-label={SAVED_BATCH_LIST_LABEL}>
+      <h2>{SAVED_BATCH_LIST_LABEL}{entries.length || loadState.status === "ready" ? `（${entries.length}件）` : ""}</h2>
       <p>自分や他のユーザーが送信した対戦記録です。カードを押すと、その投稿の期待勝率とフィニッシュ割合を確認できます。</p>
       {loadState.status === "loading" && <p role="status">登録データを読み込んでいます…</p>}
       {loadState.status === "unavailable" && (

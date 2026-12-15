@@ -37,4 +37,4 @@
 | 旧経路と現行経路 | 現行入口の廃止済みAPIは410。旧入口の公開停止409とは区別する。 | [現行入口のテスト](../cloudflare-data/test/static-worker.test.mjs)、[旧入口の判定](../cloudflare-data/legacy/worker.mjs) |
 | 詳細対戦投稿 | 新規は201、同一投稿の再利用は200。返すのは投稿本体。 | [応答分岐](../cloudflare-data/routes/public-routes.mjs)、[新規・再利用の合成テスト](../cloudflare-data/test/static-update.test.mjs) |
 
-詳細対戦の再利用判定とHTTP変換は別。上記の新規・再利用テストだけでは両ステータスの変換を直接検証していない。運用処理の結果不明時の個別案内も、共通変換のテストだけで検証済みとはしない。
+詳細対戦の再利用判定とHTTP変換は別。新規と再利用の受理結果は、ルートが実際に使う応答変換に合成入力を渡し、HTTP 201／200と投稿本体のJSONが一致することを[HTTP構築テスト](../cloudflare-data/routes/test/worker-http.test.mjs)でも確認する。認証・認可・実配信を含む通し試験ではない。運用処理の結果不明時の個別案内も、共通変換のテストだけで検証済みとはしない。
