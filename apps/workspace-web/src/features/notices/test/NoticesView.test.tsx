@@ -156,3 +156,15 @@ it("空の理由でお知らせの一時保存に失敗しても、同じ新規I
   expect(onSave.mock.calls[1]).toEqual(onSave.mock.calls[0]);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+it.each(["修正", "元の記事"])("%sを再選択しても未保存の編集を破棄しない", label => {
+  const notice = { "notice-id": "n1", "published-on": "2026-12-04", title: "元の記事", url: "", "updated-at": "", "created-at": "" };
+  const onSave = vi.fn();
+  render(<NoticesView integrated notices={[notice]} isBusy={false} onSave={onSave} onDelete={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "修正" }));
+  fireEvent.click(screen.getByRole("button", { name: /元の記事/ }));
+  fireEvent.change(screen.getByLabelText("お知らせ本文"), { target: { value: "編集途中" } });
+  fireEvent.click(screen.getByRole("button", { name: new RegExp(label) }));
+  expect(screen.getByLabelText("お知らせ本文")).toHaveValue("編集途中");
+  expect(onSave).not.toHaveBeenCalled();
+});

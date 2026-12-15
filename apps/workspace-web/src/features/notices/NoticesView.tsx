@@ -32,7 +32,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
 
   function selectNotice(noticeId: string) {
     const notice = notices.find((candidate) => candidate["notice-id"] === noticeId);
-    if (!notice) {
+    if (!notice || noticeId === draft["notice-id"]) {
       return;
     }
     editVersion.current += 1;
@@ -147,7 +147,7 @@ export function NoticesView({ notices, isBusy, onSave, onDelete, integrated = fa
           <button type="button" className="secondary-action" aria-pressed={!isEditing}
             onClick={() => { createNewNotice(); setIsEditing(false); }}>新規作成</button>
           <button type="button" className="secondary-action" aria-pressed={isEditing}
-            onClick={() => { createNewNotice(); setIsEditing(true); }}>修正</button>
+            onClick={() => { if (!isEditing) { createNewNotice(); setIsEditing(true); } }}>修正</button>
         </div>
       )}
       <div className={integrated ? "integrated-tournament-fields" : "split-layout"}>

@@ -86,28 +86,28 @@ function StatisticsRows({ rows }: {
 
 function RoundRobinSample() {
   return (
-    <div className="home-round-robin-preview" aria-label="8人6戦総当たり表サンプル">
+    <div className="home-round-robin-preview">
       <div className="home-round-robin-preview__caption">
         <strong>8人 / 1人6試合</strong>
         <span>斜線 = 対戦なし</span>
       </div>
       <div className="home-round-robin-preview__scroll">
-        <table>
+        <table aria-label="8人6戦総当たり表サンプル">
           <thead>
             <tr>
               <th aria-label="参加者" />
-              {SAMPLE_LABELS.map((label) => <th key={label}>{label}</th>)}
+              {SAMPLE_LABELS.map((label) => <th scope="col" key={label}>{label}</th>)}
             </tr>
           </thead>
           <tbody>
             {SAMPLE_LABELS.map((rowLabel) => (
               <tr key={rowLabel}>
-                <th>{rowLabel}</th>
+                <th scope="row">{rowLabel}</th>
                 {SAMPLE_LABELS.map((columnLabel) => {
                   const isSampleMatchupDisabled = rowLabel === columnLabel
                     || SAMPLE_OMITTED_MATCHUPS.has(pairKey(rowLabel, columnLabel));
                   return (
-                    <td className={isSampleMatchupDisabled ? "home-round-robin-preview__disabled" : undefined} key={columnLabel}>
+                    <td aria-label={isSampleMatchupDisabled ? "対戦なし" : "対戦あり"} className={isSampleMatchupDisabled ? "home-round-robin-preview__disabled" : undefined} key={columnLabel}>
                       {isSampleMatchupDisabled && (
                         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                           <line x1="0" y1="0" x2="100" y2="100" />

@@ -90,7 +90,10 @@ describe("HomeFeaturePreview", () => {
     expect(screen.getByText("ブレードA")).toBeInTheDocument();
     expect(screen.queryByText("プラロックチップ")).not.toBeInTheDocument();
     expect(screen.getByText("A × X")).toBeInTheDocument();
-    expect(screen.getByLabelText("8人6戦総当たり表サンプル")).toBeInTheDocument();
+    const sample = within(screen.getByRole("table", { name: "8人6戦総当たり表サンプル" }));
+    expect(sample.getAllByRole("cell", { name: "対戦なし" })).toHaveLength(16);
+    expect(sample.getAllByRole("cell", { name: "対戦あり" })).toHaveLength(48);
+    expect(sample.getAllByRole("rowheader")).toHaveLength(8);
 
     fireEvent.click(screen.getByRole("button", { name: /ランキングを詳しく見る/ }));
     fireEvent.click(screen.getByRole("button", { name: /総当たり表の作成はこちら/ }));

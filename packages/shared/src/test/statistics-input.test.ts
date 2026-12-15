@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFile } from "node:fs/promises";
-import { expect, it } from "vitest";
+import { expect, expectTypeOf, it } from "vitest";
+import type { MatchRecord } from "../types";
 import { collectTournamentStatisticsInput } from "../statistics-input.mjs";
 
 const snapshot = await readFile(new URL("../../../../cloudflare-data/fixtures/sample-snapshot.json", import.meta.url), "utf8");
@@ -22,4 +23,14 @@ it.each([
   const input = collectTournamentStatisticsInput(bundle);
   expect(input["match-count"]).toBe(count);
   expect(input.entries.map(entry => entry.result)).toEqual([{ wins, losses }, { wins: losses, losses: wins }]);
+});
+
+
+it("集計に読み取り専用の試合一覧を渡せる", () => {
+  type InputMatches = Parameters<typeof collectTournamentStatisticsInput>[0]["matches"];
+  expectTypeOf<InputMatches>().toEqualTypeOf<readonly MatchRecord[]>();
+  const bundle = JSON.parse(snapshot);
+  const matches = Object.freeze(bundle.matches.map((match: MatchRecord) => Object.freeze({ ...match })));
+  expect(collectTournamentStatisticsInput({ tournament: bundle.tournament, matches }))
+    .toEqual(collectTournamentStatisticsInput(bundle));
 });

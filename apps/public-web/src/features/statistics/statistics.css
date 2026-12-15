@@ -604,7 +604,8 @@
 .statistics-user-controls label > span,
 .statistics-feature-controls label > span,
 .statistics-rating-range-custom label > span,
-.statistics-rating-range-control > span {
+.statistics-rating-range-control > span,
+.statistics-rating-range-heading > span {
   color: var(--gray);
   font-size: var(--statistics-secondary-font-size);
   font-weight: 800;
@@ -633,13 +634,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-
-.statistics-rating-range-heading > span {
-  color: var(--gray);
-  font-size: var(--statistics-secondary-font-size);
-  font-weight: 800;
-  letter-spacing: 0.06em;
 }
 
 .statistics-rating-range-heading button {
