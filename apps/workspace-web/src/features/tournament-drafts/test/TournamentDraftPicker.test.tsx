@@ -60,3 +60,30 @@ it("取消では復元せず、復元に失敗しても一覧から確認して�
   expect(restore).toHaveBeenCalledTimes(2);
   expect(restore).toHaveBeenLastCalledWith(draft);
 });
+
+it.each([false, true])("復元で選択ボタンが消えた後のフォーカスを処理する (別の操作へ移動: %s)", async movedFocus => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  let finish!: () => void;
+  const onRestore = () => new Promise<void>(resolve => { finish = resolve; });
+  const onLoad = async () => [draft];
+  const view = (isBusy: boolean) => (
+    <>
+      <TournamentDraftPicker isBusy={isBusy} onLoad={onLoad} onRestore={onRestore} />
+      <button type="button">別の操作</button>
+    </>
+  );
+  const { rerender } = render(view(false));
+  fireEvent.click(listButton());
+  const card = await screen.findByRole("button", { name: /合成大会/ });
+  card.focus();
+  expect(card).toHaveFocus();
+  fireEvent.click(card);
+  rerender(view(true));
+  const other = screen.getByRole("button", { name: "別の操作" });
+  if (movedFocus) other.focus();
+  await act(async () => finish());
+  expect(card).not.toBeInTheDocument();
+  expect(listButton()).toBeDisabled();
+  rerender(view(false));
+  expect(movedFocus ? other : listButton()).toHaveFocus();
+});
