@@ -43,7 +43,11 @@ it("0件は両画面で同じ案内を表示し、5件までトップの『も�
   const props = homeProps([]);
   const { rerender } = render(<><HomeView {...props} /><NewsView notices={[]} /></>);
   expect(screen.getAllByText("お知らせはまだありません。")).toHaveLength(2);
+  rerender(<HomeView {...homeProps([1, 2, 3, 4].map(day => notice(day)))} />);
+  expect(screen.getAllByRole("article")).toHaveLength(4);
+  expect(screen.queryByRole("button", { name: /もっと見る/ })).not.toBeInTheDocument();
   rerender(<HomeView {...homeProps([1, 2, 3, 4, 5].map(day => notice(day)))} />);
+  expect(screen.getAllByRole("article")).toHaveLength(5);
   expect(screen.queryByRole("button", { name: /もっと見る/ })).not.toBeInTheDocument();
 });
 

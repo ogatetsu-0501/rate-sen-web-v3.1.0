@@ -18,6 +18,11 @@ export interface DecryptedTournamentData {
   privateData: MonthlyTournamentPrivateEntry;
 }
 
+export interface PersonalTournamentData {
+  playerId: string;
+  tournaments: DecryptedTournamentData[];
+}
+
 function decryptMonthlyData(
   monthlyData: MonthlyTournamentData,
   keyDocument: PrivateDataKeyDocument,

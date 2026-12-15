@@ -93,3 +93,11 @@ it("構成分析のタブは左右・Home・Endで移動し、既存の集計領
   expect(screen.getByRole("tabpanel", { name: tabs[1].textContent ?? "" })).toBeInTheDocument();
   expect(tabs.filter(tab => tab.tabIndex === 0)).toEqual([tabs[1]]);
 });
+
+it.each([[98, 98], [99, 99], [100, 99]])("最低試合数に%dを入力すると%dになる", (input, expected) => {
+  renderAnalytics();
+  const field = screen.getByRole("spinbutton", { name: "傾向の最低試合数" });
+  expect(field).toHaveAttribute("max", "99");
+  fireEvent.change(field, { target: { value: String(input) } });
+  expect(field).toHaveValue(expected);
+});

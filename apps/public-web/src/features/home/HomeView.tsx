@@ -6,6 +6,7 @@ import { TopOpeningAnimation } from "./TopOpeningAnimation";
 import { HomeFeaturePreview } from "./HomeFeaturePreview";
 import type { HomeViewProps } from "./types";
 
+const HOME_NOTICE_LIMIT = 5;
 const LINK_ITEMS = [
   {
     index: "01",
@@ -32,8 +33,8 @@ export const HomeView = memo(function HomeView({
   onNavigate,
 }: HomeViewProps) {
   const sortedNotices = sortNotices(notices);
-  const latestNotices = sortedNotices.slice(0, 5);
-  const hasMoreNotices = sortedNotices.length > 5;
+  const latestNotices = sortedNotices.slice(0, HOME_NOTICE_LIMIT);
+  const hasMoreNotices = sortedNotices.length > HOME_NOTICE_LIMIT;
 
   return (
     <section className="home-page" aria-labelledby="home-title">

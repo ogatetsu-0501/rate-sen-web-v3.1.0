@@ -20,6 +20,8 @@ import type {
 } from "../personalAnalyticsTypes";
 import "../personal-analytics.css";
 
+const MINIMUM_SAMPLE_UPPER_LIMIT = 99;
+
 const FEATURE_TYPES: PersonalAnalyticsFeatureType[] = [
   "blade",
   "blade-ratchet",
@@ -280,11 +282,11 @@ export function PersonalAnalyticsDashboard({
             <input
               type="number"
               min={1}
-              max={99}
+              max={MINIMUM_SAMPLE_UPPER_LIMIT}
               value={minimumSample}
               onChange={(event) => {
                 const next = Number.parseInt(event.target.value, 10);
-                setMinimumSample(Number.isNaN(next) ? 1 : Math.min(99, Math.max(1, next)));
+                setMinimumSample(Number.isNaN(next) ? 1 : Math.min(MINIMUM_SAMPLE_UPPER_LIMIT, Math.max(1, next)));
               }}
             />
           </label>

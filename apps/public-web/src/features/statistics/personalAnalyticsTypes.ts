@@ -1,12 +1,9 @@
 import type { PartsData } from "@shared/types";
 import type { BeyDefinition } from "@shared/types";
 import type { BeyFeatureType } from "@public/lib/beyFeatures";
-import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
+import type { PersonalTournamentData } from "@public/lib/privateTournamentData";
 
-export interface PersonalAnalyticsData {
-  playerId: string;
-  tournaments: DecryptedTournamentData[];
-}
+export type PersonalAnalyticsData = PersonalTournamentData;
 
 export type PersonalAnalyticsFeatureType = BeyFeatureType;
 

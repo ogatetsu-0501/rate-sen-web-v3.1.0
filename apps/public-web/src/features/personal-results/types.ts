@@ -1,6 +1,6 @@
 import type { User } from "firebase/auth";
 import type { AccountRecord } from "@shared/types";
-import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
+import type { DecryptedTournamentData, PersonalTournamentData } from "@public/lib/privateTournamentData";
 import type { PersonalScope, PersonalScopePlayer } from "@public/lib/personalScopeTypes";
 import type { PublicDataBundle } from "@public/lib/publicData";
 
@@ -12,10 +12,7 @@ export interface PersonalResultsViewProps {
 
 export type LoadedTournamentData = DecryptedTournamentData;
 
-export interface LoadedPersonalData {
-  playerId: string;
-  tournaments: LoadedTournamentData[];
-}
+export type LoadedPersonalData = PersonalTournamentData;
 
 export interface PersonalMatchRow {
   tournamentId: string;
