@@ -270,3 +270,19 @@ it.each(["league-guide", "terms", "privacy", "about", "contact"])(
     }
   },
 );
+
+it("全画面メニューを開いた間だけ本文とフッターを操作対象から外す", () => {
+  window.history.replaceState(null, "", "/#terms");
+  vi.stubGlobal("fetch", vi.fn());
+  render(<App />);
+  const main = screen.getByRole("main");
+  const footer = screen.getByRole("contentinfo");
+  const trigger = screen.getByRole("button", { name: "メニューを開く" });
+  for (const element of [main, footer]) expect(element).not.toHaveAttribute("inert");
+  fireEvent.click(trigger);
+  for (const element of [main, footer]) expect(element).toHaveAttribute("inert");
+  expect(trigger.closest("[inert]")).toBeNull();
+  fireEvent.keyDown(window, { key: "Escape" });
+  for (const element of [main, footer]) expect(element).not.toHaveAttribute("inert");
+  expect(trigger).toHaveFocus();
+});

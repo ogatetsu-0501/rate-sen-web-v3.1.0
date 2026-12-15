@@ -15,12 +15,13 @@ export function MatchScoreButtons({ name, side, selectedScore, isEditable, onSel
   return (
     <div className="score-player">
       <h3>{name}</h3>
-      <div className="score-buttons" aria-label={`対戦者${side}のスコア`}>
+      <div className="score-buttons" role="group" aria-label={`対戦者${side}のスコア`}>
         {SCORE_OPTIONS.map(score => (
           <button
             className={selectedScore === score ? "score-button score-button--selected" : "score-button"}
             type="button"
             key={score}
+            aria-pressed={selectedScore === score}
             disabled={!isEditable}
             onClick={() => onSelect(score)}
           >{score}</button>

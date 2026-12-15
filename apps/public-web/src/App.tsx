@@ -285,12 +285,12 @@ export default function App() {
         onNavigate={handleNavigate}
       />
 
-      <main className="main-content">
+      <main className="main-content" inert={isNavigationOpen}>
         {renderMainContent()}
       </main>
 
       {currentPage !== "home" && (
-        <footer className="site-footer">
+        <footer className="site-footer" inert={isNavigationOpen}>
           <div className="site-footer__brand">
             <strong>{APP_NAME}</strong>
             <span>RATING BATTLE</span>

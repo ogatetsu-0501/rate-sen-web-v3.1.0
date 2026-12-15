@@ -577,6 +577,13 @@ async function verifyMenuKeyboard({ evaluate, send }) {
   assert.ok(await until(() => evaluate(`document.querySelector('${trigger}')?.getAttribute("aria-expanded") === "true"`), 3000), "Enter did not open menu.");
   await press("Tab", 9);
   assert.equal(await evaluate(`document.activeElement?.closest('${menu}')?.id`), "public-site-navigation", "Tab must reach a menu item.");
+  assert.ok(await evaluate(`(() => {
+    const focusedItem = document.activeElement;
+    const footerLink = document.querySelector(".site-footer__links a");
+    if (!footerLink) return false;
+    footerLink.focus();
+    return document.activeElement === focusedItem;
+  })()`), "Background footer must not take focus while the menu is open.");
   await press("Escape", 27);
   assert.ok(await until(() => evaluate(`(() => {
     const button = document.querySelector('${trigger}');
