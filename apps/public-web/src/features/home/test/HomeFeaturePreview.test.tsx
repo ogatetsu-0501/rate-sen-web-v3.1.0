@@ -114,6 +114,7 @@ describe("HomeFeaturePreview", () => {
     custom.ranking = source;
 
     render(<HomeFeaturePreview ranking={[]} tournaments={[]} statistics={data} playerNames={new Map()} onNavigate={vi.fn()} />);
+    expect(screen.getByText("ランキングデータはまだありません。")).toBeInTheDocument();
 
     const high = screen.getByText("A × X");
     const low = screen.getByText("C × Z");

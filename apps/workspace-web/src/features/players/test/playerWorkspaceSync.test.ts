@@ -25,6 +25,14 @@ describe("端末の選手下書きと確定情報の照合", () => {
     expect(draft["created-by-uid"]).toBe("local");
   });
 
+  it("確定選手のログインが有効でも端末下書きで明示した無効を維持し、変更として検出する", () => {
+    const committed = player("01", { "is-login-enabled": true });
+    const draft = { ...committed, "is-login-enabled": false };
+    const merged = mergeCommittedAuthFields([draft], [committed]);
+    expect(merged).toEqual([draft]);
+    expect(dirtyPlayerIds(merged, [committed])).toEqual(["01"]);
+  });
+
   it("旧端末下書きの未指定フラグと明示的な無効化を区別する", () => {
     const legacyNew = player("01");
     const legacyExisting = player("02");

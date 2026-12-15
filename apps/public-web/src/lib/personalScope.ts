@@ -8,6 +8,8 @@ import { loadPublicWorkspaceRole, loadAllPlayersForAdmin, loadPersonalAccount, l
 import { withPublicReadDeadline } from "./publicReadDeadline";
 import type { PersonalScope, PersonalScopePlayer } from "./personalScopeTypes";
 
+const PERSONAL_SCOPE_MISMATCH_MESSAGE = "個人データと公開大会一覧が一致しません。";
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
@@ -31,7 +33,7 @@ function readStaticScopeResult(value: unknown, tournaments: PublicTournamentInde
   if (!isRecord(value) || value.revision !== revision || !isScopeRole(value.role)
     || !Array.isArray(value.players) || !value.players.every(isScopePlayer)
     || !isStringList(value["tournament-ids"])) {
-    throw new Error("個人データと公開大会一覧が一致しません。");
+    throw new Error(PERSONAL_SCOPE_MISMATCH_MESSAGE);
   }
   const { players, role, "tournament-ids": ids } = value;
   const tournamentIds = new Set(tournaments.map(entry => entry["tournament-id"]));
@@ -39,7 +41,7 @@ function readStaticScopeResult(value: unknown, tournaments: PublicTournamentInde
     || new Set(ids).size !== ids.length;
   if (hasDuplicateResponseIds || ids.some(id => !tournamentIds.has(id))
     || tournamentIds.size !== tournaments.length) {
-    throw new Error("個人データと公開大会一覧が一致しません。");
+    throw new Error(PERSONAL_SCOPE_MISMATCH_MESSAGE);
   }
   return { role, players, ids };
 }

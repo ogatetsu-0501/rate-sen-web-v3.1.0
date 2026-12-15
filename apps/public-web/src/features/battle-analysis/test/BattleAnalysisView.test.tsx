@@ -166,6 +166,40 @@ describe("BattleAnalysisView", () => {
     expect(onOpenLogin).toHaveBeenCalledTimes(1);
   });
 
+  it.each([true, false])("0件では保存済み構成だけを復元する（保存あり: %s）", async (saved) => {
+    const user = { uid: "fixture-draft-zero-events" } as User;
+    const key = "beyrate-battle-analysis-draft-v1:" + user.uid;
+    const submitCalls = vi.mocked(submitBattleAnalysisBatch).mock.calls.length;
+    try {
+      if (saved) {
+        localStorage.setItem(key, JSON.stringify({
+          "left-bey": { parts: ["Bl-A", "Ra-A", "Bi-A"] },
+          "right-bey": { parts: ["RaBl-A", "Bi-LR"] },
+          events: [],
+        }));
+      } else {
+        localStorage.removeItem(key);
+      }
+      await act(async () => {
+        render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
+      });
+
+      if (saved) {
+        expect(screen.getByRole("button", { name: /ブレードA/ })).toBeEnabled();
+        expect(screen.getByRole("button", { name: /グローリーワルキューレ/ })).toBeEnabled();
+        expect(screen.queryByText("パーツ未選択")).not.toBeInTheDocument();
+      } else {
+        expect(screen.queryByRole("button", { name: /ブレードA|グローリーワルキューレ/ })).not.toBeInTheDocument();
+        expect(screen.getAllByText("パーツ未選択")).toHaveLength(2);
+      }
+      expect(screen.getByLabelText("左ベイのパーツ名")).toBeEnabled();
+      expect(screen.getByRole("button", { name: "0件をサーバーへ送信" })).toBeDisabled();
+      expect(submitBattleAnalysisBatch).toHaveBeenCalledTimes(submitCalls);
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
   it("左右に4種類の決まり手を表示し、50件未満では送信できない", () => {
     const user = { uid: "battle-analysis-test-user" } as User;
     localStorage.removeItem("beyrate-battle-analysis-draft-v1:" + user.uid);

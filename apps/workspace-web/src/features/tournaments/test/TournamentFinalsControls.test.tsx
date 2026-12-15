@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
+import { configuredFinalsAdvanceCounts } from "../tournamentFormModel";
 import { TournamentFinalsControls } from "../TournamentFinalsControls";
 
 afterEach(cleanup);
@@ -20,6 +22,31 @@ describe("大会の決勝設定", () => {
     expect(onAdvancingChange).toHaveBeenCalledWith("A", 3);
     fireEvent.change(screen.getByRole("combobox", { name: "決勝トーナメント方式" }), { target: { value: "balanced" } });
     expect(onModeChange).toHaveBeenCalledWith("balanced");
+  });
+
+  it("Aの進出枠0名を未指定と区別し、Bの2名と一緒に保存用設定に残す", () => {
+    const participantCount = 8;
+    const defaults = defaultFinalsAdvanceCounts(2, "standard", participantCount);
+    const onAdvancingChange = vi.fn();
+    const props = {
+      leagueCount: 2 as const, finalsMode: "standard" as const,
+      leagueCapacities: [4, 4], defaultFinalsCounts: defaults,
+      onModeChange: vi.fn(), onAdvancingChange,
+    };
+    const { rerender } = render(<TournamentFinalsControls {...props} finalsCounts={{ B: 2 }} />);
+    const groupA = screen.getByRole("combobox", { name: "Aリーグ：決勝進出数" });
+    const groupB = screen.getByRole("combobox", { name: "Bリーグ：決勝進出数" });
+    expect(groupA).toHaveValue("4");
+    expect(groupB).toHaveValue("2");
+    fireEvent.change(groupA, { target: { value: "0" } });
+    expect(onAdvancingChange).toHaveBeenCalledExactlyOnceWith("A", 0);
+
+    const selections = { A: 0, B: 2 };
+    rerender(<TournamentFinalsControls {...props} finalsCounts={selections} />);
+    expect(groupA).toHaveValue("0");
+    expect(groupB).toHaveValue("2");
+    expect(configuredFinalsAdvanceCounts(2, "standard", participantCount, selections)).toEqual({ A: 0, B: 2 });
+    expect(configuredFinalsAdvanceCounts(2, "standard", participantCount, { B: 2 })).toEqual({ A: 4, B: 2 });
   });
 
   it("1リーグでは決勝方式を通常配置に固定する", () => {

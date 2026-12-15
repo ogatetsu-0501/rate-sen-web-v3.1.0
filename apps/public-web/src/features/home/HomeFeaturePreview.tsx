@@ -1,5 +1,5 @@
 import { competitionRanking, RANKING_PODIUM_LIMIT } from "@public/lib/competitionRanking";
-import { PAGE_LABELS } from "@public/constants";
+import { EMPTY_RANKING_MESSAGE, PAGE_LABELS } from "@public/constants";
 import { formatPercentValue } from "@shared/numberDisplay";
 import { formatDateWithSlashes } from "@shared/date";
 import type {
@@ -153,7 +153,7 @@ export function HomeFeaturePreview({
         <article className="home-feature-card home-feature-card--ranking">
           <header><small>RANKING</small><h3>レートランキング</h3></header>
           {!podium.length ? (
-            <p className="home-feature-card__empty">ランキングデータはまだありません。</p>
+            <p className="home-feature-card__empty">{EMPTY_RANKING_MESSAGE}</p>
           ) : (
             <ol className="home-feature-ranking-list">
               {podium.map((entry) => (

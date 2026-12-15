@@ -22,6 +22,8 @@ export const PAGE_LABELS: Record<PageKey, string> = {
   contact: "お問い合わせ",
 };
 
+export const EMPTY_RANKING_MESSAGE = "ランキングデータはまだありません。";
+
 export const PAGE_ENGLISH_LABELS: Record<PageKey, string> = {
   home: "TOP",
   "league-guide": "LEAGUE GUIDE",

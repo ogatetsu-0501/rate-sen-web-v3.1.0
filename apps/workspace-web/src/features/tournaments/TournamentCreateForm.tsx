@@ -1,5 +1,6 @@
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
-import { memo, useMemo, type FormEvent } from "react";
+import { memo, useMemo } from "react";
+import type { FormEvent } from "react";
 import { MAX_TOURNAMENT_ONLY_PARTICIPANTS, MIN_PARTICIPANTS } from "@shared/constants";
 import type { PlayerRecord } from "@shared/types";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";

@@ -1,5 +1,5 @@
 import { competitionRanking, RANKING_PODIUM_LIMIT } from "@public/lib/competitionRanking";
-import { PAGE_LABELS } from "@public/constants";
+import { EMPTY_RANKING_MESSAGE, PAGE_LABELS } from "@public/constants";
 import { memo, type ReactElement } from "react";
 import type { RankingViewProps } from "./types";
 
@@ -73,7 +73,7 @@ export const RankingView = memo(function RankingView({ ranking, playerNames }: R
       )}
 
       <div className="data-panel">
-        {rows.length === 0 ? <div className="empty-state"><p>ランキングデータはまだありません。</p></div> : (
+        {rows.length === 0 ? <div className="empty-state"><p>{EMPTY_RANKING_MESSAGE}</p></div> : (
           <div className="table-scroll">
             <table className="ranking-table">
               <thead><tr><th>順位</th><th>選手</th><th>レート</th><th>前回比</th></tr></thead>

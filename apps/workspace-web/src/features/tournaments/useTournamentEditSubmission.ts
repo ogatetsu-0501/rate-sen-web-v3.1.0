@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, type FormEvent } from "react";
+import { useLayoutEffect, useRef } from "react";
+import type { FormEvent } from "react";
 import { formErrorMessage } from "@shared/formErrorMessage";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { buildTournamentUpdateSubmission, prepareTournamentUpdate } from "./tournamentUpdateModel";

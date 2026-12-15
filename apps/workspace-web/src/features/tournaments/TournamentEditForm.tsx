@@ -1,6 +1,7 @@
 import { TournamentSelect } from "./TournamentSelect";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
-import { useMemo, type FormEvent, type ReactNode } from "react";
+import { useMemo } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import type { PlayerRecord, PreliminaryGroupName, PreliminaryLeagueCount, TournamentFormat, TournamentRecord } from "@shared/types";
 import type { TournamentSelectionOption } from "./types";
