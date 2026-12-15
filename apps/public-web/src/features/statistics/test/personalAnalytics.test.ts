@@ -1,10 +1,10 @@
-import type { PersonalFeatureTrend } from "../types/personalAnalyticsType";
 import { describe, expect, it } from "vitest";
+import type { PartsData } from "@shared/types";
 import type {
   PersonalAnalyticsData,
   PersonalAnalyticsFilters,
+  PersonalFeatureTrend,
 } from "../types/personalAnalyticsType";
-import type { PartsData } from "@shared/types";
 import {
   buildPersonalAnalyticsMatches,
   buildPersonalFeatureTrends,

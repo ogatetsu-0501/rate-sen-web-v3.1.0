@@ -53,3 +53,26 @@ it("同じ入力で戦績表を再構築せず、公開名とパーツ名の変�
   expect(container).toHaveTextContent("変更後のパーツ");
   expect(container).not.toHaveTextContent("合成パーツ");
 });
+
+it("順位なしと変動ゼロを区別し、パーツ名は未登録の場合だけ部品IDで補う", () => {
+  const data = structuredClone(personalResultsFixture);
+  const tournament = data.tournaments[0];
+  tournament.index["top-four"] = [];
+  tournament.publicData["placement-player-ids"] = [];
+  tournament.publicData.ratings[0]["rating-change"] = 0;
+  const playerNames = new Map<string, string>();
+  const view = (partNames: Map<string, string>) =>
+    <PersonalResultsSections data={data} playerNames={playerNames} partNames={partNames} />;
+
+  const { rerender } = render(view(new Map()));
+  const rating = screen.getByRole("heading", { name: "レート推移" }).closest("section")!;
+  const row = within(rating).getByRole("rowheader", { name: "大会2" }).closest("tr")!;
+  expect(within(row).getByText("—")).toBeInTheDocument();
+  expect(within(row).getByText("±0")).toBeInTheDocument();
+
+  const parts = screen.getByRole("heading", { name: "自分の採用パーツ" }).closest("section")!;
+  expect(within(parts).getByRole("rowheader", { name: "blade-a" })).toBeInTheDocument();
+  rerender(view(new Map([["blade-a", ""]])));
+  expect(within(parts).getByRole("rowheader", { name: "" })).toBeEmptyDOMElement();
+  expect(within(parts).queryByText("blade-a")).not.toBeInTheDocument();
+});

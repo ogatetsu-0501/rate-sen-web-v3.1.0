@@ -2,6 +2,7 @@ import type { User } from "firebase/auth";
 import type {
   PendingLoginCredential,
   PlayerRecord,
+  RatingState,
   RatingStateDocument,
 } from "@shared/types";
 
@@ -56,4 +57,18 @@ export interface PlayerAuthResponse {
   "player-id": string;
   auth: PlayerAuthState | null;
   changed?: boolean;
+}
+
+export interface PlayerMasterListProps {
+  players: PlayerRecord[];
+  selectedPlayerId: string;
+  dirtyIdSet: ReadonlySet<string>;
+  integrated: boolean;
+  publishedRatingState: RatingStateDocument | null;
+  onSelect: (playerId: string) => void;
+}
+
+export interface PlayerPublishedRatingCardProps {
+  publishedRating: RatingState | undefined;
+  publishedRank: number | undefined;
 }

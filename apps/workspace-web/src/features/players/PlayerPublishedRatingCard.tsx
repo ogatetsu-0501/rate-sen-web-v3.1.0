@@ -1,10 +1,5 @@
 import { formatDateWithSlashes } from "@shared/date";
-import type { RatingState } from "@shared/types";
-
-interface PlayerPublishedRatingCardProps {
-  publishedRating: RatingState | undefined;
-  publishedRank: number | undefined;
-}
+import type { PlayerPublishedRatingCardProps } from "./types";
 
 // リセット後の未設定と空の日付は、公開レート自体がない場合とは区別して表示する。
 function lastParticipationLabel(date: string | null | undefined): string {

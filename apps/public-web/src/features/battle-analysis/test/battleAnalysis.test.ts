@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { BattleAnalysisBatch, BattleEvent } from "../types";
 import type { PartsData } from "@shared/types";
+import type { BattleAnalysisBatch, BattleEvent } from "../types";
 import {
   calculateFirstToNWinRate,
   calculateFinishDistribution,

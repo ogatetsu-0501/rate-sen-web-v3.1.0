@@ -1,14 +1,6 @@
 import { memo } from "react";
-import type { PlayerRecord, RatingStateDocument } from "@shared/types";
-
-interface PlayerMasterListProps {
-  players: PlayerRecord[];
-  selectedPlayerId: string;
-  dirtyIdSet: ReadonlySet<string>;
-  integrated: boolean;
-  publishedRatingState: RatingStateDocument | null;
-  onSelect: (playerId: string) => void;
-}
+import type { PlayerRecord } from "@shared/types";
+import type { PlayerMasterListProps } from "./types";
 
 function loginStatusLabel(player: PlayerRecord): string {
   if (player["firebase-uid"]) return player["is-login-enabled"] ? " / ログイン有効" : " / ログイン無効";

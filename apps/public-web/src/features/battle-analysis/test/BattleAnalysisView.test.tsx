@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { User } from "firebase/auth";
-import type { BattleAnalysisBatch } from "../types";
 import type { PartsData } from "@shared/types";
+import type { BattleAnalysisBatch } from "../types";
 import { BattleAnalysisView } from "../BattleAnalysisView";
 import { loadBattleAnalysisBatches, submitBattleAnalysisBatch } from "../battleAnalysisStore";
 
