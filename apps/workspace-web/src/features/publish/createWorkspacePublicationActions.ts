@@ -1,37 +1,4 @@
-import type { WorkspaceData } from "@workspace/types/workspaceType";
-import type { ActiveWorkspaceDraft } from "@workspace/features/workspace-drafts/types";
-import type { publishWorkspaceMaster } from "./publishWorkspaceMaster";
-import type { publishWorkspaceTournament } from "./publishWorkspaceTournament";
-import type { recoverTournamentPublication } from "./recoverTournamentPublication";
-import type { readWorkspacePublicationSession } from "./workspacePublicationSession";
-
-type MasterPublication = Parameters<typeof publishWorkspaceMaster>[0];
-type TournamentPublication = Parameters<typeof publishWorkspaceTournament>[0];
-
-interface WorkspacePublicationActionsOptions {
-  uid: string;
-  apiBaseUrl: string;
-  data: WorkspaceData;
-  activeDraft?: ActiveWorkspaceDraft;
-  selectedTournamentId: string;
-  draftTokens: Record<string, string>;
-  currentDraftTargetKey: (id: string, revision: number) => Promise<string | undefined>;
-  assertCanManageGlobal: MasterPublication["assertCanManageGlobal"];
-  assertCanEditTournament: TournamentPublication["assertCanEditTournament"];
-  loadConfirmedWorkspace: MasterPublication["loadConfirmedWorkspace"];
-  refreshData: MasterPublication["refreshData"];
-  handleSaveTournamentDraft: () => Promise<void>;
-  publishWorkspaceMaster: typeof publishWorkspaceMaster;
-  publishWorkspaceTournament: typeof publishWorkspaceTournament;
-  recoverTournamentPublication: typeof recoverTournamentPublication;
-  readWorkspacePublicationSession: typeof readWorkspacePublicationSession;
-  setIsBusy: (value: boolean) => void;
-  setError: (value: string) => void;
-  setStatus: (value: string) => void;
-  setActiveDraft: MasterPublication["onActiveDraft"];
-  setDraftTokens: (value: Record<string, string>) => void;
-  setMasterDraftTokens: (value: Record<string, string>) => void;
-}
+import type { WorkspacePublicationActionsOptions } from "./types";
 
 export function createWorkspacePublicationActions({
   uid, apiBaseUrl, data, activeDraft, selectedTournamentId, draftTokens,

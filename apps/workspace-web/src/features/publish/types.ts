@@ -1,4 +1,11 @@
 import type { MatchRatingBasis, MatchRecord, NoticesData, PartsData, PublicPlayersData, PublicStatisticsData, RatingStateDocument, RatingReplayHistory, TournamentRecord, RatingReplayPrefixTournament, TournamentStatisticsInput, StatisticsDeltaPlan } from "@shared/types";
+import type { ActiveWorkspaceDraft } from "@workspace/features/workspace-drafts/types";
+import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
+import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
+import type { publishWorkspaceMaster } from "./publishWorkspaceMaster";
+import type { publishWorkspaceTournament } from "./publishWorkspaceTournament";
+import type { recoverTournamentPublication } from "./recoverTournamentPublication";
+import type { readWorkspacePublicationSession } from "./workspacePublicationSession";
 
 /** 管理者端末で計算済みの大会を、検証用Workerへ渡す単位です。 */
 export interface CloudflarePreviewSnapshot {
@@ -135,4 +142,62 @@ export interface StaticTournamentCommitRequest {
 export interface ResolvedMasterPublicationRevision {
   revision: number;
   isPublished: boolean;
+}
+
+export interface PublishWorkspaceMasterOptions {
+  apiBaseUrl: string;
+  uid: string;
+  expectedDraftToken?: string;
+  getIdToken: () => Promise<string>;
+  assertCanManageGlobal: () => void;
+  loadConfirmedWorkspace: () => Promise<InitialPublishedWorkspaceResult>;
+  refreshData: () => Promise<void>;
+  onActiveDraft: (draft: ActiveWorkspaceDraft | undefined) => void;
+  onDraftToken: (key: string, token: string) => void;
+  onStatus: (message: string) => void;
+  onError: (message: string) => void;
+}
+
+export interface PublishWorkspaceTournamentOptions {
+  apiBaseUrl: string;
+  uid: string;
+  bundle: TournamentBundle;
+  revision: number;
+  draftToken?: string;
+  getIdToken: () => Promise<string>;
+  assertCanEditTournament: (tournament: TournamentBundle["tournament"]) => void;
+  currentDraftTargetKey: () => Promise<string | undefined>;
+  loadConfirmedWorkspace: () => Promise<InitialPublishedWorkspaceResult>;
+  refreshData: () => Promise<void>;
+  recover: (onProgress: (message: string) => void) => Promise<void>;
+  onActiveDraft: (draft: ActiveWorkspaceDraft | undefined) => void;
+  onDraftToken: (token: string) => void;
+  onError: (message: string) => void;
+  onStatus: (message: string) => void;
+  onProgress: (message: string) => void;
+}
+
+export interface WorkspacePublicationActionsOptions {
+  uid: string;
+  apiBaseUrl: string;
+  data: WorkspaceData;
+  activeDraft?: ActiveWorkspaceDraft;
+  selectedTournamentId: string;
+  draftTokens: Record<string, string>;
+  currentDraftTargetKey: (id: string, revision: number) => Promise<string | undefined>;
+  assertCanManageGlobal: PublishWorkspaceMasterOptions["assertCanManageGlobal"];
+  assertCanEditTournament: PublishWorkspaceTournamentOptions["assertCanEditTournament"];
+  loadConfirmedWorkspace: PublishWorkspaceMasterOptions["loadConfirmedWorkspace"];
+  refreshData: PublishWorkspaceMasterOptions["refreshData"];
+  handleSaveTournamentDraft: () => Promise<void>;
+  publishWorkspaceMaster: typeof publishWorkspaceMaster;
+  publishWorkspaceTournament: typeof publishWorkspaceTournament;
+  recoverTournamentPublication: typeof recoverTournamentPublication;
+  readWorkspacePublicationSession: typeof readWorkspacePublicationSession;
+  setIsBusy: (value: boolean) => void;
+  setError: (value: string) => void;
+  setStatus: (value: string) => void;
+  setActiveDraft: PublishWorkspaceMasterOptions["onActiveDraft"];
+  setDraftTokens: (value: Record<string, string>) => void;
+  setMasterDraftTokens: (value: Record<string, string>) => void;
 }

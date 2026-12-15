@@ -3,31 +3,11 @@ import { ensurePrivateDataKeyDocument } from "@workspace/lib/firebase";
 import { parseTournamentDraft } from "@workspace/features/tournament-drafts/draftModel";
 import { saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
 import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft, transitionPublicationLock } from "@workspace/features/workspace-drafts/firestoreDrafts";
-import type { ActiveWorkspaceDraft, DraftCleanupInput } from "@workspace/features/workspace-drafts/types";
-import type { TournamentBundle } from "@workspace/types/workspaceType";
-import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
+import type { DraftCleanupInput } from "@workspace/features/workspace-drafts/types";
 import { calculateScopedTournament } from "./scopedTournamentCalculation";
 import { staticTournamentProposal } from "./staticTournamentProposal";
 import { commitStaticTournament, loadStaticPublicationStatus, loadStaticTournamentCalculation } from "./staticPublicationClient";
-
-interface PublishWorkspaceTournamentOptions {
-  apiBaseUrl: string;
-  uid: string;
-  bundle: TournamentBundle;
-  revision: number;
-  draftToken?: string;
-  getIdToken: () => Promise<string>;
-  assertCanEditTournament: (tournament: TournamentBundle["tournament"]) => void;
-  currentDraftTargetKey: () => Promise<string | undefined>;
-  loadConfirmedWorkspace: () => Promise<InitialPublishedWorkspaceResult>;
-  refreshData: () => Promise<void>;
-  recover: (onProgress: (message: string) => void) => Promise<void>;
-  onActiveDraft: (draft: ActiveWorkspaceDraft | undefined) => void;
-  onDraftToken: (token: string) => void;
-  onError: (message: string) => void;
-  onStatus: (message: string) => void;
-  onProgress: (message: string) => void;
-}
+import type { PublishWorkspaceTournamentOptions } from "./types";
 
 /** 画面の編集内容を下書きに固定し、計算と確定を同一申請で実行します。 */
 export async function publishWorkspaceTournament({

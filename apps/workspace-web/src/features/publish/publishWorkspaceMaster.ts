@@ -2,26 +2,12 @@ import { releaseUncommittedPublicationDraft, releasePublicationReservation } fro
 import { loadPublishedPartsData } from "@workspace/features/parts/partsStore";
 import { draftTargetKey, parseMasterDraft } from "@workspace/features/workspace-drafts/draftModel";
 import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft, saveMasterDraft, transitionPublicationLock } from "@workspace/features/workspace-drafts/firestoreDrafts";
-import type { ActiveWorkspaceDraft, DraftCleanupInput, MasterDraftCollection } from "@workspace/features/workspace-drafts/types";
-import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
+import type { DraftCleanupInput, MasterDraftCollection } from "@workspace/features/workspace-drafts/types";
 import { buildMasterPublicationRequest, resolveMasterPublicationRevision } from "./masterPublication";
 import {
   loadStaticPublicationStatus, publishStaticMaster, reconcileStaticPublication, reserveStaticDraft,
 } from "./staticPublicationClient";
-
-interface PublishWorkspaceMasterOptions {
-  apiBaseUrl: string;
-  uid: string;
-  expectedDraftToken?: string;
-  getIdToken: () => Promise<string>;
-  assertCanManageGlobal: () => void;
-  loadConfirmedWorkspace: () => Promise<InitialPublishedWorkspaceResult>;
-  refreshData: () => Promise<void>;
-  onActiveDraft: (draft: ActiveWorkspaceDraft | undefined) => void;
-  onDraftToken: (key: string, token: string) => void;
-  onStatus: (message: string) => void;
-  onError: (message: string) => void;
-}
+import type { PublishWorkspaceMasterOptions } from "./types";
 
 interface PrepareMasterPublicationOptions {
   state: Awaited<ReturnType<typeof loadStaticPublicationStatus>>;
