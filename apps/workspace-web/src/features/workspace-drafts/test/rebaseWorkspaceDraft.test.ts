@@ -38,7 +38,7 @@ describe("一時保存の基準版を更新する", () => {
     await expect(rebaseWorkspaceDraft({
       ...inputs, assertCanManageGlobal: vi.fn(),
       loadPublicationStatus: async () => ({ ...confirmed, "publication-reserved": true }),
-    })).rejects.toThrow("別の公開処理が進行中");
+    })).rejects.toThrow(new Error("別の公開処理が進行中です。時間をおいて再読み込みしてください。"));
     expect(draftTargetKey).not.toHaveBeenCalled();
     expect(saveMasterDraft).not.toHaveBeenCalled();
   });
@@ -50,7 +50,7 @@ describe("一時保存の基準版を更新する", () => {
   ])("状態・候補・配信済みが一致しない場合は下書きを保存しない %#", async state => {
     await expect(rebaseWorkspaceDraft({
       ...inputs, assertCanManageGlobal: vi.fn(), loadPublicationStatus: async () => state,
-    })).rejects.toThrow("別の公開処理が進行中");
+    })).rejects.toThrow(new Error("別の公開処理が進行中です。時間をおいて再読み込みしてください。"));
     expect(draftTargetKey).not.toHaveBeenCalled();
     expect(saveMasterDraft).not.toHaveBeenCalled();
   });

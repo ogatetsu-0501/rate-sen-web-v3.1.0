@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { formatPercentValue } from "@shared/numberDisplay";
 import { formatHeldOn } from "../../../lib/date";
-import type { PersonalOpponentSummary } from "../types/personalAnalyticsType";
+import type { PersonalAnalyticsOpponentSectionProps, PersonalOpponentSummary } from "../types/personalAnalyticsType";
 
 function scoreClass(isWin: boolean): string {
   return isWin
@@ -66,12 +66,6 @@ function OpponentDetail({
       </div>
     </article>
   );
-}
-
-interface PersonalAnalyticsOpponentSectionProps {
-  opponents: PersonalOpponentSummary[];
-  playerNames: ReadonlyMap<string, string>;
-  partNames: ReadonlyMap<string, string>;
 }
 
 export function PersonalAnalyticsOpponentSection({ opponents, playerNames, partNames }: PersonalAnalyticsOpponentSectionProps) {

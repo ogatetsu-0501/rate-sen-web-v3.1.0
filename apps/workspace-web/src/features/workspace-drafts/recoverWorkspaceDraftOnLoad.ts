@@ -1,6 +1,7 @@
 import type { loadStaticPublicationStatus } from "@workspace/features/publish/staticPublicationClient";
 import { resolveMasterPublicationRevision } from "@workspace/features/publish/masterPublication";
 import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft, transitionPublicationLock } from "./firestoreDrafts";
+import { PUBLICATION_IN_PROGRESS_RELOAD_MESSAGE } from "./messages";
 import type { ActiveWorkspaceDraft } from "./types";
 
 interface RecoverWorkspaceDraftOnLoadOptions {
@@ -21,7 +22,7 @@ export async function recoverWorkspaceDraftOnLoad({
   // 先行するブラウザの予約中は再読込でも下書きロックを解除しません。
   if (isStaticWorkspace && serverDraft?.["is-publishing"] && serverDraft["commit-started"] === false) {
     const state = await loadPublicationStatus();
-    if (state["publication-reserved"]) throw new Error("別の公開処理が進行中です。時間をおいて再読み込みしてください。");
+    if (state["publication-reserved"]) throw new Error(PUBLICATION_IN_PROGRESS_RELOAD_MESSAGE);
     await transitionPublicationLock({ uid: uid, collection: serverDraft["draft-kind"],
       id: serverDraft["target-id"], expected: serverDraft.document }, "release");
     serverDraft = await loadActiveWorkspaceDraft(uid);

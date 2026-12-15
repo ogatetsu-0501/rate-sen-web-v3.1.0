@@ -1,22 +1,10 @@
 import { useMemo } from "react";
-import type { PartsData } from "@shared/types";
-import type { BeyFeatureType } from "@public/lib/beyFeatures";
-import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
 import {
   buildFeatureOptions, buildRatingRange, buildStatisticsPerspectiveMatches, filterMatchesByFeature,
   filterReferenceMatches, summarizeComparisonMatches,
 } from "./authenticatedStatistics";
 import { scoreComparisonChart, winRateComparisonChart } from "./statisticsComparisonCharts";
-
-interface StatisticsComparisonModelOptions {
-  decryptedTournaments: DecryptedTournamentData[];
-  selectedPlayerId: string;
-  parts: PartsData;
-  rangeMin: string;
-  rangeMax: string;
-  featureType: BeyFeatureType;
-  requestedFeatureKey: string;
-}
+import type { StatisticsComparisonModelOptions } from "./types";
 
 function optionalNumber(value: string): number | null {
   if (!value.trim()) {

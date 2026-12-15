@@ -27,7 +27,7 @@ describe("再読込時の公開済み下書きの照合", () => {
       isStaticWorkspace: true, uid: "admin", onActiveDraft: vi.fn(),
       initialServerDraft: { ...draft, "is-publishing": true, "commit-started": false },
       loadPublicationStatus: async () => ({ ...state, "publication-reserved": true }),
-    })).rejects.toThrow("別の公開処理が進行中");
+    })).rejects.toThrow(new Error("別の公開処理が進行中です。時間をおいて再読み込みしてください。"));
     expect(transitionPublicationLock).not.toHaveBeenCalled();
     expect(deleteMatchingWorkspaceDraft).not.toHaveBeenCalled();
   });

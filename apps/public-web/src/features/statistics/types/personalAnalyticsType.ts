@@ -96,3 +96,9 @@ export interface PersonalAnalyticsDashboardProps {
   playerNames: ReadonlyMap<string, string>;
   partNames: ReadonlyMap<string, string>;
 }
+
+export interface PersonalAnalyticsOpponentSectionProps {
+  opponents: PersonalOpponentSummary[];
+  playerNames: ReadonlyMap<string, string>;
+  partNames: ReadonlyMap<string, string>;
+}

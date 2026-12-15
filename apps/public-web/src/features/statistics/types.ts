@@ -9,6 +9,7 @@ import type {
   StatisticsCustomGroup,
   PublicTournamentIndexEntry,
 } from "@shared/types";
+import type { BeyFeatureType } from "@public/lib/beyFeatures";
 import type { PersonalScope, PersonalScopePlayer } from "@public/lib/personalScopeTypes";
 import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
 import type { DerivedRankingEntry } from "@public/lib/publicData";
@@ -99,4 +100,14 @@ export interface StatisticsScatterPlotProps {
 
 export interface StatisticsCustomCardsProps {
   customGroup: StatisticsCustomGroup;
+}
+
+export interface StatisticsComparisonModelOptions {
+  decryptedTournaments: DecryptedTournamentData[];
+  selectedPlayerId: string;
+  parts: PartsData;
+  rangeMin: string;
+  rangeMax: string;
+  featureType: BeyFeatureType;
+  requestedFeatureKey: string;
 }

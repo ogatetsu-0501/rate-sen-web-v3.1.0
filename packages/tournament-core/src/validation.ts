@@ -11,6 +11,9 @@ import {
   preliminaryLeagueSizeKey,
 } from "./league";
 
+const MIN_FINALS_ADVANCERS = 2;
+const MAX_FINALS_ADVANCERS = 32;
+
 /** 選手マスター入力を検証します。 */
 export function validatePlayer(player: PlayerRecord): void {
   if (!player["management-id"]) {
@@ -103,7 +106,7 @@ export function validateTournament(tournament: TournamentRecord): void {
       throw new Error(`${capacity}人リーグでは、指定した予選試合数を全員同数にできません。`);
     }
   }
-  // 決勝進出数はリーグ人数を超えず、全体で2〜32人に収まる必要があります。
+  // 決勝進出数はリーグ人数を超えず、合計が許容範囲に収まる必要があります。
   if (!isLeagueOnly) {
     const counts = finalsAdvanceCounts(tournament);
     let advancingCount = 0;
@@ -116,9 +119,9 @@ export function validateTournament(tournament: TournamentRecord): void {
       }
       advancingCount += count;
     }
-    const hasInvalidTotal = advancingCount < 2 || advancingCount > 32;
+    const hasInvalidTotal = advancingCount < MIN_FINALS_ADVANCERS || advancingCount > MAX_FINALS_ADVANCERS;
     if (hasInvalidTotal) {
-      throw new Error("決勝進出人数の合計は2〜32名にしてください。");
+      throw new Error(`決勝進出人数の合計は${MIN_FINALS_ADVANCERS}〜${MAX_FINALS_ADVANCERS}名にしてください。`);
     }
   }
 

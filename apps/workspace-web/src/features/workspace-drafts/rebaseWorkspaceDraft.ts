@@ -6,6 +6,7 @@ import { parseTournamentDraft } from "@workspace/features/tournament-drafts/draf
 import { saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
 import { assertDraftRebase, draftTargetKey, parseMasterDraft, playerDraftBaseKey } from "./draftModel";
 import { saveMasterDraft } from "./firestoreDrafts";
+import { PUBLICATION_IN_PROGRESS_RELOAD_MESSAGE } from "./messages";
 import type { ActiveWorkspaceDraft, PublishedDraftBase } from "./types";
 
 interface RebaseWorkspaceDraftOptions {
@@ -27,7 +28,7 @@ export async function rebaseWorkspaceDraft({
   // 配信中に異なる版の静的JSONが混ざった場合は基準を書き換えません。
   const state = await loadPublicationStatus();
   if (!isConfirmedPublicationRevision(state, revision) || state["publication-reserved"]) {
-    throw new Error("別の公開処理が進行中です。時間をおいて再読み込みしてください。");
+    throw new Error(PUBLICATION_IN_PROGRESS_RELOAD_MESSAGE);
   }
   const targetKey = kind === "player-drafts" ? undefined : await draftTargetKey({ kind, id, base: nextBase });
   const playerDraft = kind === "player-drafts" ? parseMasterDraft(draft.document, id, kind).value : undefined;
