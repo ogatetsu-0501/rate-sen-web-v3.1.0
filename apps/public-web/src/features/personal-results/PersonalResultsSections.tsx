@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { personalDeltaClass } from "@public/lib/personalDeltaDisplay";
 import { formatHeldOn } from "../../lib/date";
 import { PersonalMatchHistory } from "./PersonalMatchHistory";
@@ -12,7 +12,7 @@ interface PersonalResultsSectionsProps {
   partNames: ReadonlyMap<string, string>;
 }
 
-export function PersonalResultsSections({ data, playerNames, partNames }: PersonalResultsSectionsProps) {
+export const PersonalResultsSections = memo(function PersonalResultsSections({ data, playerNames, partNames }: PersonalResultsSectionsProps) {
   const { tournaments, playerId } = data;
   const matchRows = useMemo(() => buildPersonalMatchRows(data), [data]);
   const ratingHistory = useMemo(() => buildPersonalRatingHistory(tournaments, playerId), [tournaments, playerId]);
@@ -74,4 +74,4 @@ export function PersonalResultsSections({ data, playerNames, partNames }: Person
       </section>
     </>
   );
-}
+});

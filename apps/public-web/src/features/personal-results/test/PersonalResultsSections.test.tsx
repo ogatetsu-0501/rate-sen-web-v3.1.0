@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { personalResultsFixture } from "./fixtures/personalResults";
 import { PersonalResultsSections } from "../PersonalResultsSections";
 
@@ -24,4 +24,32 @@ it("レート・試合・採用パーツを同じ選手のデータで表示し�
   expect(within(adoption).getByText("ベイ登録データはまだありません。")).toBeInTheDocument();
   expect(screen.queryByText("1540")).not.toBeInTheDocument();
   expect(screen.queryByText("本人の合成ブレード")).not.toBeInTheDocument();
+});
+
+it("同じ入力で戦績表を再構築せず、公開名とパーツ名の変更はそれぞれ反映する", () => {
+  const playerNames = new Map([["player-b", "合成の対戦相手"]]);
+  const partNames = new Map([["blade-a", "合成パーツ"]]);
+  const readPlayer = vi.spyOn(playerNames, "get");
+  const readPart = vi.spyOn(partNames, "get");
+  const view = (players = playerNames, parts = partNames) =>
+    <PersonalResultsSections data={personalResultsFixture} playerNames={players} partNames={parts} />;
+
+  const { container, rerender } = render(view());
+  const html = container.innerHTML;
+  expect(readPlayer).toHaveBeenCalled();
+  expect(readPart).toHaveBeenCalled();
+  readPlayer.mockClear();
+  readPart.mockClear();
+  rerender(view());
+  expect(container.innerHTML).toBe(html);
+  expect(readPlayer).not.toHaveBeenCalled();
+  expect(readPart).not.toHaveBeenCalled();
+
+  const updatedPlayers = new Map([["player-b", "変更後の対戦相手"]]);
+  rerender(view(updatedPlayers));
+  expect(container).toHaveTextContent("変更後の対戦相手");
+  expect(container).not.toHaveTextContent("合成の対戦相手");
+  rerender(view(updatedPlayers, new Map([["blade-a", "変更後のパーツ"]])));
+  expect(container).toHaveTextContent("変更後のパーツ");
+  expect(container).not.toHaveTextContent("合成パーツ");
 });
