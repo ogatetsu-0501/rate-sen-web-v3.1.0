@@ -11,7 +11,7 @@ export async function runCliMain(moduleUrl, main, onError, argv = process.argv) 
   }
 }
 
-/** stdoutの既存JSON形式を維持します。エラー表示は各CLIが管理します。 */
+/** 既存の2スペースJSON形式で出力し、通常はstdout、診断先は各CLIが指定します。 */
 export function printCliJson(result, write = console.log) {
   write(JSON.stringify(result, null, 2));
 }

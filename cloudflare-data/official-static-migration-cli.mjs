@@ -1,4 +1,4 @@
-import { runCliMain } from "./operations/cli-runtime.mjs";
+import { printCliJson, runCliMain } from "./operations/cli-runtime.mjs";
 import { runOfficialStaticMigrationCli, safeMigrationDiagnostic, USAGE } from "./migration/official-static-migration-command.mjs";
 
 export {
@@ -13,7 +13,7 @@ export {
 void runCliMain(import.meta.url, runOfficialStaticMigrationCli, error => {
   // SDKの詳細や原本、鍵を出力しない。失敗段階は既知の検証エラーのみ表示する。
   console.error("正式Firebase版の移行準備に失敗しました。クラウド上の原本は変更していません。");
-  console.error(JSON.stringify(safeMigrationDiagnostic(error), null, 2));
+  printCliJson(safeMigrationDiagnostic(error), console.error);
   if (error?.message === USAGE) console.error(USAGE);
   process.exitCode = 1;
 });

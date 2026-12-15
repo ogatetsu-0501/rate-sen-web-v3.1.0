@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { printCliJson } from "../operations/cli-runtime.mjs";
 import { runMigrationStage, safeMigrationDiagnostic } from "../official-static-migration-cli.mjs";
 
 test("移行の内側の失敗工程を保持し、外部の任意メッセージは出力しない", async () => {
@@ -42,4 +43,14 @@ test("工程開始前のファイル読込失敗は既定の分類と既知の�
     const diagnostic = JSON.parse(JSON.stringify(safeMigrationDiagnostic(error)));
     assert.deepEqual(diagnostic, code === "ENOENT" ? { ...expected, code } : expected);
   }
+});
+
+
+test("診断先を指定しても安全な移行診断だけを既存の2スペースJSONで出力する", () => {
+  const output = [];
+  const error = new Error("fixture: source file could not be read");
+  printCliJson(safeMigrationDiagnostic(error), value => output.push(value));
+  assert.deepEqual(output, [
+    '{\n  "stage": "arguments-or-download",\n  "reason": "未分類のエラー。工程を確認してください。"\n}',
+  ]);
 });
