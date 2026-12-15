@@ -38,3 +38,32 @@ it("未ログインでは一覧を取らず、切替前の応答は次の一覧�
   expect(result.current.batches.map(batch => batch["batch-id"])).toEqual(["current"]);
   expect(result.current.loadState.status).toBe("ready");
 });
+
+it("同じ利用者の再描画と送信結果の反映では一覧を再取得せず、明示再試行で1回だけ取得する", async () => {
+  // 一覧サービスの呼び出し回数を検証する。実際のHTTP通信数ではない。
+  const initial = pendingList();
+  const retry = pendingList();
+  const load = vi.mocked(loadBattleAnalysisBatches).mockReset()
+    .mockReturnValueOnce(initial.promise).mockReturnValueOnce(retry.promise);
+  const saved = sample("saved");
+  const { result, rerender } = renderHook(
+    ({ uid }) => useBattleAnalysisBatches(uid), { initialProps: { uid: "fixture" } },
+  );
+  expect(load).toHaveBeenCalledTimes(1);
+  await act(async () => initial.resolve([]));
+  expect(result.current.loadState.status).toBe("ready");
+
+  rerender({ uid: "fixture" });
+  expect(load).toHaveBeenCalledTimes(1);
+  act(() => result.current.rememberSubmittedBatch(saved));
+  expect(result.current.batches).toEqual([saved]);
+  expect(load).toHaveBeenCalledTimes(1);
+
+  act(() => result.current.retryLoad());
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(result.current.loadState.status).toBe("loading");
+  await act(async () => retry.resolve([saved]));
+  expect(result.current.loadState.status).toBe("ready");
+  expect(result.current.batches).toEqual([saved]);
+  expect(load).toHaveBeenCalledTimes(2);
+});

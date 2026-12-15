@@ -140,7 +140,16 @@ test("お知らせを追加・修正・削除しても、別のお知らせと�
   const rating = files().get(RATING);
   const analysis = files().get(BATTLE_INDEX);
   const id = "fixture-notice-lifecycle";
-  const readNotices = () => JSON.parse(files().get(NOTICE)).notices;
+  function readNotices() {
+    const document = JSON.parse(files().get(NOTICE));
+    assert.deepEqual(Object.keys(document).sort(), ["generated-at", "notices", "version"]);
+    for (const row of document.notices) {
+      assert.deepEqual(Object.keys(row).sort(), [
+        "created-at", "notice-id", "published-on", "title", "updated-at", "url",
+      ]);
+    }
+    return document.notices;
+  }
   const publish = (revision, token, notice) => publishStaticNotice(env, admin, {
     "expected-revision": revision, "notice-id": id, "draft-token": uuid(token), notice,
   }, operations);
