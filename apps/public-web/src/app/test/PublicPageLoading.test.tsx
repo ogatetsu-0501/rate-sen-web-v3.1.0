@@ -86,6 +86,33 @@ function homeNotices(count: number) {
   }));
 }
 
+const siteLinks = [
+  ["#terms", "利用規約", "TERMS OF USE"],
+  ["#privacy", "プライバシーポリシー", "PRIVACY POLICY"],
+  ["#about", "このサイトについて", "ABOUT THIS SITE"],
+  ["#contact", "お問い合わせ", "CONTACT"],
+] as const;
+
+function expectSiteLinks() {
+  const navigation = screen.getByRole("navigation", { name: "サイト情報" });
+  const links = within(navigation).getAllByRole("link");
+  expect(links.map((link) => [link.getAttribute("href"), link.textContent]))
+    .toEqual(siteLinks.map(([href, label]) => [href, label]));
+}
+
+it.each(siteLinks)("サイト情報 %s はリンクと同じ見出しを通信なしで表示する", async (href, label, eyebrow) => {
+  window.history.replaceState(null, "", "/" + href);
+  vi.stubGlobal("scrollTo", vi.fn());
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  render(<App />);
+  const region = await screen.findByRole("region", { name: label });
+  expect(within(region).getByRole("heading", { level: 1, name: label })).toBeInTheDocument();
+  expect(within(region).getByText(eyebrow)).toBeInTheDocument();
+  expectSiteLinks();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
 it("トップのメニュー開閉でお知らせを並べ直さず、通信後の内容には追従する", async () => {
   const sortNotices = vi.spyOn(notices, "sortNotices");
   const response = deferred<Response>();
@@ -97,6 +124,7 @@ it("トップのメニュー開閉でお知らせを並べ直さず、通信後�
 
   render(<App />);
   expect(screen.getByText("お知らせはまだありません。")).toBeInTheDocument();
+  expectSiteLinks();
   const initialSorts = sortNotices.mock.calls.length;
 
   try {

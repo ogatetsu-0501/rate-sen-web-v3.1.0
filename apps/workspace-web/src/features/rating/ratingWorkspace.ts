@@ -4,14 +4,9 @@ import { createInitialRatingState } from "@core/glicko2";
 import { buildMatchRatingBasis, privateRatingChangesByMatch, recalculateRatings } from "@core/rating";
 import { replayRatings } from "@core/ratingReplay";
 import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
-import type { WorkspaceData } from "@workspace/types/workspaceType";
+import type { WorkspaceRatingInput, WorkspaceRatingResult } from "./types";
 
-export type WorkspaceRatingInput = Pick<WorkspaceData,
-  "players" | "tournaments" | "rating-replay-prefix" | "rating-replay-history">;
-
-export type WorkspaceRatingResult = Pick<WorkspaceData, "tournaments" | "rating-replay-history"> & {
-  "rating-state": RatingStateDocument;
-};
+export type { WorkspaceRatingInput, WorkspaceRatingResult } from "./types";
 
 /** Cloudflare版は確定済み履歴を再利用し、変更位置からだけ計算します。 */
 export function recalculateWorkspaceRating(source: WorkspaceRatingInput): WorkspaceRatingResult {

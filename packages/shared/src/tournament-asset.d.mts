@@ -1,4 +1,12 @@
-import type { MatchRecord, MatchRatingBasis, PrivateDataKeyDocument, PublicTournamentAssetV2, StaticPublicTournamentAssetV2, StaticPublicTournamentIndexEntry, TournamentRecord } from "./types";
+import type {
+  MatchRecord,
+  MatchRatingBasis,
+  PrivateDataKeyDocument,
+  PublicTournamentAssetV2,
+  StaticPublicTournamentAssetV2,
+  StaticPublicTournamentIndexEntry,
+  TournamentRecord,
+} from "./types";
 
 /** 公開大会JSONを作るために必要な項目だけを受け取ります。 */
 export interface TournamentAssetInput {

@@ -1,4 +1,9 @@
-import type { MonthlyTournamentData, MonthlyTournamentEntry, PublicTournamentAssetV2, PublicTournamentIndexEntry } from "./types";
+import type {
+  MonthlyTournamentData,
+  MonthlyTournamentEntry,
+  PublicTournamentAssetV2,
+  PublicTournamentIndexEntry,
+} from "./types";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);

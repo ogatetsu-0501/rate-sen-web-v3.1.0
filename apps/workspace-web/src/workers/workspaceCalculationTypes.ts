@@ -9,7 +9,7 @@ import type {
   BrowserStatisticsResult,
 } from "@shared/types";
 import type { PublicationAssetsInput, PublicationAssetsResult } from "@shared/publication-assets";
-import type { WorkspaceRatingInput, WorkspaceRatingResult } from "@workspace/features/rating/ratingWorkspace";
+import type { WorkspaceRatingInput, WorkspaceRatingResult } from "@workspace/features/rating/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 
 /** UIと管理Workerの間でやり取りする計算指示です。 */

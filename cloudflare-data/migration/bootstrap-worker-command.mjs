@@ -45,8 +45,20 @@ async function listFiles(root, prefix = "") {
   return results.sort();
 }
 
+/** 退避レポートがない場合だけ、パスではなく確認手順を伝えます。 */
+export async function readBootstrapReport(output, reader = readFile) {
+  let text;
+  try {
+    text = await reader(join(output, "report.json"), "utf8");
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+    throw new Error("退避レポートが見つかりません。退避先と prepare の完了を確認してください。");
+  }
+  return JSON.parse(text);
+}
+
 export async function assertBootstrapBackup(output, snapshot) {
-  const report = JSON.parse(await readFile(join(output, "report.json"), "utf8"));
+  const report = await readBootstrapReport(output);
   if (report["backup-digest"] !== snapshot.report["backup-digest"]) throw new Error("退避後に基準公開版が変更されました。");
   const expected = { ...snapshot.files, "/_headers": snapshot.headers };
   const assets = join(output, "assets");
@@ -67,7 +79,7 @@ export async function runBootstrapWorkerCli() {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("旧公開リビジョンを指定してください。");
   const config = { accountId: process.env.CLOUDFLARE_ACCOUNT_ID, apiToken: process.env.CLOUDFLARE_API_TOKEN };
   if (command === "verify") {
-    const report = JSON.parse(await readFile(join(output, "report.json"), "utf8"));
+    const report = await readBootstrapReport(output);
     if (report.revision !== revision) throw new Error("退避レポートと指定リビジョンが一致しません。");
     console.log(JSON.stringify(await verifyBootstrapDeployment(config, report), null, 2));
     return;

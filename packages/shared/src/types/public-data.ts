@@ -1,7 +1,14 @@
 import type { MatchRatingBasis } from "./rating";
 import type {
-  FinalsAdvanceCounts, FinalsAdvanceMode, PreliminaryGroupName, PreliminaryLeagueCount,
-  PreliminaryMatchCountsByLeagueSize, PublicTournamentRating, RoundName, TournamentBeyEntries, TournamentFormat,
+  FinalsAdvanceCounts,
+  FinalsAdvanceMode,
+  PreliminaryGroupName,
+  PreliminaryLeagueCount,
+  PreliminaryMatchCountsByLeagueSize,
+  PublicTournamentRating,
+  RoundName,
+  TournamentBeyEntries,
+  TournamentFormat,
 } from "./tournament";
 
 export interface EncryptedPayload {

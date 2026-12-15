@@ -109,10 +109,10 @@ export const HomeView = memo(function HomeView({
           <p>© 2026 BEYRate</p>
         </div>
         <nav className="home-legal-links" aria-label="サイト情報">
-          <a href="#terms">利用規約</a>
-          <a href="#privacy">プライバシーポリシー</a>
-          <a href="#about">このサイトについて</a>
-          <a href="#contact">お問い合わせ</a>
+          <a href="#terms">{PAGE_LABELS.terms}</a>
+          <a href="#privacy">{PAGE_LABELS.privacy}</a>
+          <a href="#about">{PAGE_LABELS.about}</a>
+          <a href="#contact">{PAGE_LABELS.contact}</a>
         </nav>
       </footer>
     </section>
