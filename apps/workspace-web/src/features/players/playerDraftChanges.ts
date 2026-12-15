@@ -1,6 +1,11 @@
 import { canEditPlayer } from "@shared/access";
 import type { PlayerRecord, WorkspaceAccess } from "@shared/types";
 
+export const PLAYER_DELETE_ERRORS = {
+  history: "過去大会への参加履歴がある選手は削除できません。大会参加候補から外す設定で対応してください。",
+  issuedAccount: "ログインアカウント発行済みの選手は削除できません。ログイン無効化で対応してください。",
+} as const;
+
 /** 入力値から所有者を上書きせず、既存レコードの作成者を維持します。 */
 export function prepareOwnedPlayerDraft(access: WorkspaceAccess, current: PlayerRecord[], player: PlayerRecord) {
   const existing = current.find((candidate) => {
@@ -45,13 +50,13 @@ export function preparePlayerDraftDeletion({
   committedPlayers: PlayerRecord[];
   protectedPlayerIds: ReadonlySet<string>;
 }): { error: string } | { message: string } | undefined {
-  if (protectedPlayerIds.has(playerId)) return { error: "過去大会への参加履歴がある選手は削除できません。大会参加候補から外す設定で対応してください。" };
+  if (protectedPlayerIds.has(playerId)) return { error: PLAYER_DELETE_ERRORS.history };
   const target = players.find((player) => player["management-id"] === playerId);
   if (!target) return undefined;
   if (!canEditPlayer(access, target)) {
     throw new Error("この選手を削除する権限がありません。");
   }
-  if (target["firebase-uid"]) return { error: "ログインアカウント発行済みの選手は削除できません。ログイン無効化で対応してください。" };
+  if (target["firebase-uid"]) return { error: PLAYER_DELETE_ERRORS.issuedAccount };
 
   const wasCommitted = committedPlayers.some((player) => {
     return player["management-id"] === playerId;

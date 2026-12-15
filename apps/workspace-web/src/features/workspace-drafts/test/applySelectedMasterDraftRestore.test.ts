@@ -1,5 +1,10 @@
 import { expect, it, vi } from "vitest";
 import { applySelectedMasterDraftRestore } from "../applySelectedMasterDraftRestore";
+import { loadMasterDraft } from "../firestoreDrafts";
+import { restoreSelectedMasterDraft } from "../restoreSelectedMasterDraft";
+
+vi.mock("../firestoreDrafts", () => ({ loadMasterDraft: vi.fn() }));
+vi.mock("@workspace/lib/workspaceWorkerClient", () => ({ recalculateWorkspaceInWorker: vi.fn() }));
 
 type Options = Parameters<typeof applySelectedMasterDraftRestore>[0];
 const data: Options["data"] = { players: [], notices: [], tournaments: [], "rating-state": null };
@@ -86,4 +91,35 @@ it("再読込で古くなった復元結果は端末のパーツとトークン�
   expect(options.setPartsData).not.toHaveBeenCalled();
   expect(options.setMasterDraftTokens).not.toHaveBeenCalled();
   expect(options.runBusy.mock.calls[0][2]?.()).toBe(false);
+});
+
+it.each([
+  { label: "比較値なしの旧下書き", revision: 0, metadata: {} },
+  { label: "比較値ありの下書き", revision: 7, metadata: { "base-target-key": "same-parts" } },
+])("$label: 古い一覧は端末反映前に拒否し、一覧再取得後だけ新トークンを記録する", async ({ revision, metadata }) => {
+  const options = setup("parts-drafts");
+  const source = { ...options, data: revision ? { ...data, "cloudflare-preview-revision": revision } : data, restoreSelectedMasterDraft };
+  const document = {
+    ...metadata, version: 1 as const, "record-id": options.summary.id, "base-revision": revision,
+    "draft-token": "new-token", "saved-at": "fixture-time", payload: "{}",
+  };
+  const value = { kind: "parts" as const, parts };
+  vi.mocked(loadMasterDraft)
+    .mockResolvedValueOnce({ document, value })
+    .mockResolvedValueOnce({ document: { ...document, "base-revision": revision + 1 }, value })
+    .mockResolvedValueOnce({ document, value });
+
+  await expect(applySelectedMasterDraftRestore(source)).rejects.toThrow("別端末で一時保存が更新");
+  const refreshed = { ...source, summary: { ...options.summary, token: "new-token" } };
+  await expect(applySelectedMasterDraftRestore(refreshed)).rejects.toThrow("公開リビジョンの異なる");
+  expect(options.savePartsDraft).not.toHaveBeenCalled();
+  expect(options.setPartsData).not.toHaveBeenCalled();
+  expect(options.setPartsDirty).not.toHaveBeenCalled();
+  expect(options.setMasterDraftTokens).not.toHaveBeenCalled();
+
+  await applySelectedMasterDraftRestore(refreshed);
+  expect(options.savePartsDraft).toHaveBeenCalledExactlyOnceWith(parts, parts["updated-at"]);
+  expect(options.setMasterDraftTokens).toHaveBeenCalledOnce();
+  const [apply] = options.setMasterDraftTokens.mock.calls[0];
+  expect(typeof apply === "function" && apply({})).toEqual({ "parts-drafts:fixture": "new-token" });
 });

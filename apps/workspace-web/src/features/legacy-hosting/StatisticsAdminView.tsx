@@ -3,9 +3,15 @@ import { useEffect, useState } from "react";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { formErrorMessage } from "@shared/formErrorMessage";
 import type { StatisticsTopNSettings } from "@shared/types";
-import type { StatisticsAdminViewProps } from "@workspace/features/statistics/types";
-
+import type { StatisticsDraftState } from "@workspace/features/statistics/types";
 import { DEFAULT_STATISTICS_SETTINGS } from "@workspace/features/statistics/statisticsStore";
+
+interface StatisticsAdminViewProps {
+  draft: StatisticsDraftState | null;
+  currentSourceKey: string;
+  isBusy: boolean;
+  onGenerate: (settings: StatisticsTopNSettings) => void | Promise<void>;
+}
 
 function normalizeLimit(value: string): number {
   const numeric = Number.parseInt(value, 10);

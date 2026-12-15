@@ -1,13 +1,6 @@
 import { PRELIMINARY_ROUND } from "@shared/constants";
-import type { ScheduledMatch } from "@shared/types";
+import type { GuestLeagueSheetProps } from "./types";
 import { guestParticipantLabel } from "./guestLeagueTemplate";
-
-interface GuestLeagueSheetProps {
-  title: string;
-  heldOn: string;
-  participantIds: string[];
-  matches: ScheduledMatch[];
-}
 
 const SUMMARY_HEADERS = ["勝数", "合計得点", "合計失点", "得失点差", "順位"] as const;
 

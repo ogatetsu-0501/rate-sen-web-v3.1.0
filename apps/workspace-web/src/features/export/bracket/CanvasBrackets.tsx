@@ -12,6 +12,7 @@ const THREE_LEAGUE_SCORE_SIZE = 50;
 const THREE_LEAGUE_THIRD_NAME_WIDTH = 271;
 const THREE_LEAGUE_THIRD_LEFT_X = 340;
 const THREE_LEAGUE_THIRD_RIGHT_X = 803;
+const THREE_LEAGUE_THIRD_NAME_Y = 910;
 const THREE_LEAGUE_LINE_WIDTH = 16;
 
 interface ThreeLeagueEntryLayout {
@@ -93,7 +94,7 @@ function ThreeLeagueThirdName({ label, side }: ThreeLeagueThirdNameProps) {
       aria-label={`${label}名前記入欄`}
       style={{
         left: percent(x, THREE_LEAGUE_CANVAS_WIDTH),
-        top: percent(910, THREE_LEAGUE_CANVAS_HEIGHT),
+        top: percent(THREE_LEAGUE_THIRD_NAME_Y, THREE_LEAGUE_CANVAS_HEIGHT),
         width: percent(THREE_LEAGUE_THIRD_NAME_WIDTH, THREE_LEAGUE_CANVAS_WIDTH),
         height: percent(50, THREE_LEAGUE_CANVAS_HEIGHT),
       }}
@@ -162,21 +163,21 @@ export function EightPlayerManualBracket({ template }: TournamentBracketSheetPro
 
   const qf = quarterfinal.matches;
   const entries: EightPlayerEntryLayout[] = [
-    { id: "entry-left-top-outer", slotLabel: qf[0]?.slots[0] ?? "", side: "left", x: 25, y: 200 },
-    { id: "entry-left-top-inner", slotLabel: qf[0]?.slots[1] ?? "", side: "left", x: 25, y: 369 },
-    { id: "entry-left-bottom-outer", slotLabel: qf[1]?.slots[0] ?? "", side: "left", x: 25, y: 750 },
-    { id: "entry-left-bottom-inner", slotLabel: qf[1]?.slots[1] ?? "", side: "left", x: 25, y: 581 },
-    { id: "entry-right-top-outer", slotLabel: qf[2]?.slots[0] ?? "", side: "right", x: 1074, y: 200 },
-    { id: "entry-right-top-inner", slotLabel: qf[2]?.slots[1] ?? "", side: "right", x: 1074, y: 369 },
-    { id: "entry-right-bottom-outer", slotLabel: qf[3]?.slots[0] ?? "", side: "right", x: 1074, y: 750 },
-    { id: "entry-right-bottom-inner", slotLabel: qf[3]?.slots[1] ?? "", side: "right", x: 1074, y: 581 },
+    { id: "entry-left-top-outer", slotLabel: qf[0]?.slots[0] ?? "", side: "left", x: THREE_LEAGUE_LEFT_ENTRY_X, y: 200 },
+    { id: "entry-left-top-inner", slotLabel: qf[0]?.slots[1] ?? "", side: "left", x: THREE_LEAGUE_LEFT_ENTRY_X, y: 369 },
+    { id: "entry-left-bottom-outer", slotLabel: qf[1]?.slots[0] ?? "", side: "left", x: THREE_LEAGUE_LEFT_ENTRY_X, y: 750 },
+    { id: "entry-left-bottom-inner", slotLabel: qf[1]?.slots[1] ?? "", side: "left", x: THREE_LEAGUE_LEFT_ENTRY_X, y: 581 },
+    { id: "entry-right-top-outer", slotLabel: qf[2]?.slots[0] ?? "", side: "right", x: THREE_LEAGUE_RIGHT_ENTRY_X, y: 200 },
+    { id: "entry-right-top-inner", slotLabel: qf[2]?.slots[1] ?? "", side: "right", x: THREE_LEAGUE_RIGHT_ENTRY_X, y: 369 },
+    { id: "entry-right-bottom-outer", slotLabel: qf[3]?.slots[0] ?? "", side: "right", x: THREE_LEAGUE_RIGHT_ENTRY_X, y: 750 },
+    { id: "entry-right-bottom-inner", slotLabel: qf[3]?.slots[1] ?? "", side: "right", x: THREE_LEAGUE_RIGHT_ENTRY_X, y: 581 },
   ];
   const entryById = new Map(entries.map((entry) => [entry.id, entry]));
   const y = (id: string): number => entryCenterY(entryById.get(id)?.y ?? 0);
   const leftEntryEdge = THREE_LEAGUE_LEFT_ENTRY_X + THREE_LEAGUE_ENTRY_WIDTH;
   const rightEntryEdge = THREE_LEAGUE_RIGHT_ENTRY_X;
   const canvasCenterX = THREE_LEAGUE_CANVAS_WIDTH / 2;
-  const thirdCenterY = 910 + THREE_LEAGUE_ENTRY_HEIGHT / 2;
+  const thirdCenterY = entryCenterY(THREE_LEAGUE_THIRD_NAME_Y);
   const thirdLeftEdge = THREE_LEAGUE_THIRD_LEFT_X + THREE_LEAGUE_THIRD_NAME_WIDTH;
   const thirdRightEdge = THREE_LEAGUE_THIRD_RIGHT_X;
 
@@ -310,7 +311,7 @@ export function ThreeLeagueStandardBracket({ template }: TournamentBracketSheetP
   const leftEntryEdge = THREE_LEAGUE_LEFT_ENTRY_X + THREE_LEAGUE_ENTRY_WIDTH;
   const rightEntryEdge = THREE_LEAGUE_RIGHT_ENTRY_X;
   const canvasCenterX = THREE_LEAGUE_CANVAS_WIDTH / 2;
-  const thirdCenterY = 910 + THREE_LEAGUE_ENTRY_HEIGHT / 2;
+  const thirdCenterY = entryCenterY(THREE_LEAGUE_THIRD_NAME_Y);
   const thirdLeftEdge = THREE_LEAGUE_THIRD_LEFT_X + THREE_LEAGUE_THIRD_NAME_WIDTH;
   const thirdRightEdge = THREE_LEAGUE_THIRD_RIGHT_X;
 

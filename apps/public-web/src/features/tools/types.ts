@@ -1,4 +1,20 @@
-import type { ScheduledMatch } from "@shared/types";
+import type { PublicPlayerEntry, ScheduledMatch } from "@shared/types";
+import type { PublicDataBundle } from "../../lib/publicData";
+
+export interface ToolsViewProps {
+  publicData: PublicDataBundle;
+}
+
+export interface TeamBuilderProps {
+  players: PublicPlayerEntry[];
+}
+
+export interface GuestLeagueSheetProps {
+  title: string;
+  heldOn: string;
+  participantIds: string[];
+  matches: ScheduledMatch[];
+}
 
 /** ログイン不要の総当たり表で使用する仮参加者と対戦順です。 */
 export interface GuestLeagueTemplate {

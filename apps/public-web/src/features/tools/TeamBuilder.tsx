@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { PublicPlayerEntry } from "@shared/types";
 import { canUseTeamCount, makeTeamGrouping, MAX_TEAM_COUNT, MIN_TEAM_COUNT } from "./teamGrouping";
-import type { TeamParticipant, TeamRound } from "./types";
+import type { TeamBuilderProps, TeamParticipant, TeamRound } from "./types";
 import "./team-builder.css";
 
 // v6.2.0旧版で保存した履歴も引き継ぎます。
@@ -41,7 +40,7 @@ function teamName(index: number): string {
 }
 
 /** 公開名簿に載っている選手だけを使います。レートの取得・計算・表示はしません。 */
-export function TeamBuilder({ players }: { players: PublicPlayerEntry[] }) {
+export function TeamBuilder({ players }: TeamBuilderProps) {
   const [date, setDate] = useState(localDate);
   const [teamCount, setTeamCount] = useState(MIN_TEAM_COUNT);
   const [query, setQuery] = useState("");

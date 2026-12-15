@@ -10,6 +10,7 @@ import { PlayerMasterList } from "./PlayerMasterList";
 import { LegacyPlayerLoginPanel } from "./LegacyPlayerLoginPanel";
 import { PlayerPublishedRatingCard } from "./PlayerPublishedRatingCard";
 
+import { PLAYER_DELETE_ERRORS } from "./playerDraftChanges";
 import { preparePlayerDraft } from "./preparePlayerDraft";
 
 function emptyPlayer(players: PlayerRecord[]): PlayerRecord {
@@ -177,11 +178,11 @@ export function PlayersView({
       return;
     }
     if (hasTournamentHistory) {
-      setError("過去大会への参加履歴がある選手は削除できません。大会参加候補から外す設定で対応してください。");
+      setError(PLAYER_DELETE_ERRORS.history);
       return;
     }
     if (issuedAccount) {
-      setError("ログインアカウント発行済みの選手は削除できません。ログイン無効化で対応してください。");
+      setError(PLAYER_DELETE_ERRORS.issuedAccount);
       return;
     }
 
