@@ -76,6 +76,13 @@ export function buildPersonalAnalyticsMatches(
   });
 }
 
+export const PERSONAL_ANALYTICS_RATING_BOUNDARIES = {
+  lowerBandStart: 1400,
+  middleBandStart: 1500,
+  upperBandStart: 1600,
+  highestBandStart: 1700,
+} as const;
+
 function matchesRatingPreset(
   row: PersonalAnalyticsMatch,
   filters: PersonalAnalyticsFilters,
@@ -92,19 +99,19 @@ function matchesRatingPreset(
     return false;
   }
   if (filters.ratingPreset === "under-1400") {
-    return rating < 1400;
+    return rating < PERSONAL_ANALYTICS_RATING_BOUNDARIES.lowerBandStart;
   }
   if (filters.ratingPreset === "1400-1499") {
-    return rating >= 1400 && rating < 1500;
+    return rating >= PERSONAL_ANALYTICS_RATING_BOUNDARIES.lowerBandStart && rating < PERSONAL_ANALYTICS_RATING_BOUNDARIES.middleBandStart;
   }
   if (filters.ratingPreset === "1500-1599") {
-    return rating >= 1500 && rating < 1600;
+    return rating >= PERSONAL_ANALYTICS_RATING_BOUNDARIES.middleBandStart && rating < PERSONAL_ANALYTICS_RATING_BOUNDARIES.upperBandStart;
   }
   if (filters.ratingPreset === "1600-1699") {
-    return rating >= 1600 && rating < 1700;
+    return rating >= PERSONAL_ANALYTICS_RATING_BOUNDARIES.upperBandStart && rating < PERSONAL_ANALYTICS_RATING_BOUNDARIES.highestBandStart;
   }
   if (filters.ratingPreset === "1700-plus") {
-    return rating >= 1700;
+    return rating >= PERSONAL_ANALYTICS_RATING_BOUNDARIES.highestBandStart;
   }
 
   const isBelowMinimum = filters.ratingMin !== null && rating < filters.ratingMin;

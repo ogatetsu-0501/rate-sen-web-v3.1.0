@@ -161,6 +161,28 @@ describe("personal analytics", () => {
     expect(filtered.map((row) => row.matchId)).toEqual(["m-1"]);
   });
 
+  it("レート帯の境界直前と境界値を隣の帯に分け、未計測とカスタム範囲を維持する", () => {
+    const [sample] = buildPersonalAnalyticsMatches(personalData());
+    const ratings = [0, 1399.99, 1400, 1499.99, 1500, 1599.99, 1600, 1699.99, 1700, null];
+    const matches = ratings.map(opponentStartRating => ({ ...sample, opponentStartRating }));
+
+    const cases = [
+      ["under-1400", [0, 1399.99]],
+      ["1400-1499", [1400, 1499.99]],
+      ["1500-1599", [1500, 1599.99]],
+      ["1600-1699", [1600, 1699.99]],
+      ["1700-plus", [1700]],
+      ["unrated", [null]],
+      ["all", ratings],
+      ["custom", [1499.99, 1500]],
+    ] as const;
+    for (const [ratingPreset, expected] of cases) {
+      expect(filterPersonalAnalyticsMatches(matches, {
+        ...baseFilters, ratingPreset, ratingMin: 1499.99, ratingMax: 1500,
+      }).map(row => row.opponentStartRating)).toEqual(expected);
+    }
+  });
+
   it("レートの欠損だけを集計から除き、0と無試合を区別する", () => {
     const matches = buildPersonalAnalyticsMatches(personalData()).map((row) => ({
       ...row,

@@ -10,6 +10,7 @@ import {
   buildPersonalOpponentSummaries,
   filterPersonalAnalyticsMatches,
   PERSONAL_ANALYTICS_FEATURE_LABELS,
+  PERSONAL_ANALYTICS_RATING_BOUNDARIES,
   summarizePersonalAnalytics,
   splitPersonalFeatureTrends,
 } from "../personalAnalytics";
@@ -32,6 +33,8 @@ const FEATURE_TYPES: PersonalAnalyticsFeatureType[] = [
   "bit",
 ];
 
+const { lowerBandStart, middleBandStart, upperBandStart, highestBandStart } = PERSONAL_ANALYTICS_RATING_BOUNDARIES;
+
 const PHASE_OPTIONS: ReadonlyArray<{ value: PersonalAnalyticsFilters["phase"]; label: string }> = [
   { value: "all", label: "予選＋決勝" },
   { value: "qualifying", label: "予選のみ" },
@@ -40,11 +43,11 @@ const PHASE_OPTIONS: ReadonlyArray<{ value: PersonalAnalyticsFilters["phase"]; l
 
 const RATING_PRESETS: ReadonlyArray<{ value: PersonalAnalyticsRatingPreset; label: string }> = [
   { value: "all", label: "すべて" },
-  { value: "under-1400", label: "1400未満" },
-  { value: "1400-1499", label: "1400〜1499" },
-  { value: "1500-1599", label: "1500〜1599" },
-  { value: "1600-1699", label: "1600〜1699" },
-  { value: "1700-plus", label: "1700以上" },
+  { value: "under-1400", label: `${lowerBandStart}未満` },
+  { value: "1400-1499", label: `${lowerBandStart}〜${middleBandStart - 1}` },
+  { value: "1500-1599", label: `${middleBandStart}〜${upperBandStart - 1}` },
+  { value: "1600-1699", label: `${upperBandStart}〜${highestBandStart - 1}` },
+  { value: "1700-plus", label: `${highestBandStart}以上` },
   { value: "unrated", label: "レート対象外 / 不明" },
   { value: "custom", label: "範囲指定" },
 ];

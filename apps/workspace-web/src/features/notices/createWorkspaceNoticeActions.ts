@@ -1,13 +1,6 @@
 import { currentTimestamp } from "@shared/date";
-import type { NoticeEntry } from "@shared/types";
-import type { MasterDraftSaveActions } from "@workspace/features/workspace-drafts/types";
 import { applyWorkspaceNoticeDraft, buildWorkspaceNotice, removeWorkspaceNotice } from "./noticeDraftChanges";
-import type { NoticeDraftInput } from "./types";
-
-interface WorkspaceNoticeActionsOptions extends MasterDraftSaveActions<"notice"> {
-  notices: NoticeEntry[];
-  editNotices: (update: (current: NoticeEntry[]) => NoticeEntry[]) => void;
-}
+import type { NoticeDraftInput, WorkspaceNoticeActionsOptions } from "./types";
 
 /** お知らせの保存・削除だけを組み立てる。保存と公開は既存の共通制御に委ねる。 */
 export function createWorkspaceNoticeActions({
