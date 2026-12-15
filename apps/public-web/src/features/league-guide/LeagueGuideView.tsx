@@ -1,4 +1,5 @@
 import { useId, useMemo, useState, type CSSProperties } from "react";
+import { PAGE_LABELS } from "@public/constants";
 import { moveHorizontalTab } from "@public/components/horizontalTabs";
 import "./league-guide.css";
 
@@ -358,7 +359,7 @@ export function LeagueGuideView() {
       <header className="page-heading league-guide-heading">
         <div>
           <p className="eyebrow">LEAGUE GUIDE</p>
-          <h1 id="league-guide-title">リーグ分け早見表</h1>
+          <h1 id="league-guide-title">{PAGE_LABELS["league-guide"]}</h1>
         </div>
         <p className="page-lead">
           参加人数から、予選リーグの人数・決勝進出条件・使用するトーナメント表を確認できます。

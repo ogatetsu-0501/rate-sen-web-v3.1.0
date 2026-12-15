@@ -1,4 +1,5 @@
 import { MAX_SUBMISSION_EVENTS, MIN_SUBMISSION_EVENTS } from "@shared/battle-analysis-count.mjs";
+import { PAGE_LABELS } from "@public/constants";
 import { useEffect, useMemo, useState } from "react";
 import { createBeyAssemblyChecker } from "@core/beyAssembly";
 import type { BattleAnalysisDraft, BattleAnalysisViewProps, BattleSide, FinishType } from "./types";
@@ -244,7 +245,7 @@ function BattleAnalysisWorkspace({ user, parts, onOpenLogin }: BattleAnalysisVie
   if (!user) {
     return (
       <section className="page-section battle-analysis" aria-labelledby="guest-battle-title">
-        <header className="page-heading"><div><p>ADVANCED BATTLE ANALYSIS</p><h1 id="guest-battle-title">詳細対戦分析</h1></div></header>
+        <header className="page-heading"><div><p>ADVANCED BATTLE ANALYSIS</p><h1 id="guest-battle-title">{PAGE_LABELS["battle-analysis"]}</h1></div></header>
         <div className="data-panel battle-analysis__login">
           <p>この機能はログインユーザー専用です。大会結果とは別に検証データを記録します。</p>
           <button className="primary-button" type="button" onClick={onOpenLogin}>ログインへ</button>
@@ -256,7 +257,7 @@ function BattleAnalysisWorkspace({ user, parts, onOpenLogin }: BattleAnalysisVie
   return (
     <section className="page-section battle-analysis" aria-labelledby="battle-analysis-title">
       <header className="page-heading">
-        <div><p>ADVANCED BATTLE ANALYSIS</p><h1 id="battle-analysis-title">詳細対戦分析</h1></div>
+        <div><p>ADVANCED BATTLE ANALYSIS</p><h1 id="battle-analysis-title">{PAGE_LABELS["battle-analysis"]}</h1></div>
         <p className="page-lead">2ベイの決まり手を記録し、Nポイント先取の予測勝率を比較します。大会戦績には加算しません。</p>
       </header>
 

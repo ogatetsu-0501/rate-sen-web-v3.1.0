@@ -1,4 +1,5 @@
 import { formErrorMessage } from "@shared/formErrorMessage";
+import { PAGE_LABELS } from "@public/constants";
 import { PublicFormError } from "@public/components/PublicFormError";
 import { PublicLoadingPanel } from "@public/components/PublicLoadingPanel";
 import { useMemo, useState, type FormEvent } from "react";
@@ -235,7 +236,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
       <header className="page-heading personal-heading">
         <div>
           <p className="eyebrow">{isAdmin ? "ADMIN PLAYER VIEW" : "MY PAGE"}</p>
-          <h1 id="personal-title">{isAdmin ? "個人戦績" : "マイページ"}</h1>
+          <h1 id="personal-title">{isAdmin ? "個人戦績" : PAGE_LABELS["personal-results"]}</h1>
           <p className="signed-in-user">{displayLoginId(user)} としてログイン中</p>
           {isAdmin && (
             <p className="personal-admin-view-note">

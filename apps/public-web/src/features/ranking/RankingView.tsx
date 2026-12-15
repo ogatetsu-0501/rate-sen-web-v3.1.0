@@ -1,4 +1,5 @@
 import { competitionRanking, RANKING_PODIUM_LIMIT } from "@public/lib/competitionRanking";
+import { PAGE_LABELS } from "@public/constants";
 import { memo, type ReactElement } from "react";
 import type { RankingViewProps } from "./types";
 
@@ -55,7 +56,7 @@ export const RankingView = memo(function RankingView({ ranking, playerNames }: R
           <h1 id="ranking-title" className="ranking-title">
             <span>レート</span>
             <br className="ranking-title__mobile-break" />
-            <span>ランキング</span>
+            <span>{PAGE_LABELS.ranking}</span>
           </h1>
         </div>
         <p className="page-lead">大会結果をもとに算出した現在のレート順位です。</p>

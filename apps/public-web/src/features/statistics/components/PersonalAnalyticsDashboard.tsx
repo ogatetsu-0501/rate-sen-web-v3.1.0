@@ -1,4 +1,5 @@
 import { personalDeltaClass } from "@public/lib/personalDeltaDisplay";
+import { PAGE_LABELS } from "@public/constants";
 import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
 import { useId, useMemo, useState } from "react";
 import { moveHorizontalTab } from "@public/components/horizontalTabs";
@@ -196,7 +197,7 @@ export function PersonalAnalyticsDashboard({
       <div className="personal-analytics-title">
         <div>
           <span>PERSONAL ANALYTICS</span>
-          <h2>詳細対戦分析</h2>
+          <h2>{PAGE_LABELS["battle-analysis"]}</h2>
         </div>
         <p>
           登録ベイと勝敗の相関を分析します。

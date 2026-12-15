@@ -1,4 +1,5 @@
 import { memo, useMemo, useRef, useState } from "react";
+import { PAGE_LABELS } from "@public/constants";
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import type { MonthlyTournamentEntry, PublicTournamentIndexEntry } from "@shared/types";
@@ -137,7 +138,7 @@ export const TournamentHistoryView = memo(function TournamentHistoryView({ tourn
   return (
     <section className="page-section" aria-labelledby="history-title">
       <header className="page-heading">
-        <div><p className="eyebrow">TOURNAMENT ARCHIVE</p><h1 id="history-title">大会履歴</h1></div>
+        <div><p className="eyebrow">TOURNAMENT ARCHIVE</p><h1 id="history-title">{PAGE_LABELS["tournament-history"]}</h1></div>
         <p className="page-lead">これまでの大会結果を確認できます。</p>
       </header>
       {!tournaments.length

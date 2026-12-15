@@ -1,4 +1,5 @@
 import { competitionRanking, RANKING_PODIUM_LIMIT } from "@public/lib/competitionRanking";
+import { PAGE_LABELS } from "@public/constants";
 import { formatPercentValue } from "@shared/numberDisplay";
 import { formatDateWithSlashes } from "@shared/date";
 import type {
@@ -168,7 +169,7 @@ export function HomeFeaturePreview({
         </article>
 
         <article className="home-feature-card home-feature-card--history">
-          <header><small>RECENT RESULT</small><h3>大会履歴</h3></header>
+          <header><small>RECENT RESULT</small><h3>{PAGE_LABELS["tournament-history"]}</h3></header>
           {!latestTournament ? (
             <p className="home-feature-card__empty">確定済み大会はまだありません。</p>
           ) : (

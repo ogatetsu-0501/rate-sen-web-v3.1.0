@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { PAGE_LABELS } from "@public/constants";
 import { PublicErrorNotice } from "../../components/PublicErrorNotice";
 import { PublicLoadingPanel } from "../../components/PublicLoadingPanel";
 import { GuestLeagueSheet } from "./GuestLeagueSheet";
@@ -67,7 +68,7 @@ export function ToolsView({ roster }: ToolsViewProps) {
     <section className="content-section tools-page" aria-labelledby="tools-page-title">
       <header className="page-hero page-hero--compact tools-page__hero">
         <p className="eyebrow">TOOLS / EVENT SUPPORT</p>
-        <h1 id="tools-page-title">ツール</h1>
+        <h1 id="tools-page-title">{PAGE_LABELS.tools}</h1>
         <p>ログインなしで使える、大会・交流会向けの補助ツールです。</p>
       </header>
 
