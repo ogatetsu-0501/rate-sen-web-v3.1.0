@@ -40,6 +40,15 @@ describe("管理画面が確定データを読む経路", () => {
     expect(loadCommittedPlayers).not.toHaveBeenCalled();
   });
 
+  it.each([undefined, 0])("管理者が一致しても公開版が未確定（%s）なら選手の取得を始めない", async revision => {
+    const getIdToken = vi.fn();
+    firebase.auth.currentUser = { uid: "manager", getIdToken };
+    await expect(sources().loadConfirmedPlayers(revision)).rejects.toThrow("確定選手の公開基準");
+    expect(getIdToken).not.toHaveBeenCalled();
+    expect(loadStaticPlayers).not.toHaveBeenCalled();
+    expect(loadCommittedPlayers).not.toHaveBeenCalled();
+  });
+
   it("ログインしていない状態ではレート履歴を要求しない", async () => {
     await expect(sources().restorePreviewRatingHistory({ "cloudflare-preview-revision": 7 })).rejects.toThrow("管理者ログイン");
     expect(loadStaticRatingHistory).not.toHaveBeenCalled();

@@ -135,4 +135,26 @@ describe("Static Assets個人データの取得", () => {
     await expect(loadStaticPersonalScope(base, user, tournaments, 7)).rejects.toThrow("公開情報を再読み込み");
     expect(read).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { body: { ...result, players: [player, player] }, catalog: tournaments },
+    { body: { ...result, "tournament-ids": ["own", "own"] }, catalog: tournaments },
+    { body: result, catalog: [tournaments[0], tournaments[0]] },
+  ])("応答または大会一覧のIDが重複した場合は照合エラーにする (%#)", async ({ body, catalog }) => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json(body)));
+    await expect(loadStaticPersonalScope(base, user, catalog, 7)).rejects.toThrow("個人データと公開大会一覧が一致しません。");
+  });
+
+  it.each([
+    { origin: base + "/preview", revision: 7 },
+    { origin: base, revision: undefined },
+  ])("配信元または公開版が不適切なら認証準備前に停止する (%#)", async ({ origin, revision }) => {
+    const getIdToken = vi.fn(user.getIdToken);
+    const fetcher = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticPersonalScope(origin, { ...user, getIdToken }, tournaments, revision))
+      .rejects.toThrow("個人データの公開基準が不正です。");
+    expect(getIdToken).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
 });

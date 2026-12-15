@@ -35,8 +35,9 @@ function readStaticScopeResult(value: unknown, tournaments: PublicTournamentInde
   }
   const { players, role, "tournament-ids": ids } = value;
   const tournamentIds = new Set(tournaments.map(entry => entry["tournament-id"]));
-  if (new Set(players.map(player => player["management-id"])).size !== players.length
-    || new Set(ids).size !== ids.length || ids.some(id => !tournamentIds.has(id))
+  const hasDuplicateResponseIds = new Set(players.map(player => player["management-id"])).size !== players.length
+    || new Set(ids).size !== ids.length;
+  if (hasDuplicateResponseIds || ids.some(id => !tournamentIds.has(id))
     || tournamentIds.size !== tournaments.length) {
     throw new Error("個人データと公開大会一覧が一致しません。");
   }
@@ -46,8 +47,10 @@ function readStaticScopeResult(value: unknown, tournaments: PublicTournamentInde
 /** 新方式では公開版を指定し、Workerが認可した表示情報だけを読みます。 */
 export async function loadStaticPersonalScope(base: string, user: User, tournaments: PublicTournamentIndexEntry[], revision?: number): Promise<PersonalScope> {
   const url = new URL(base);
-  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash
-    || !isPublishedRevisionNumber(revision)) throw new Error("個人データの公開基準が不正です。");
+  const isInvalidOrigin = !!(url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash);
+  if (isInvalidOrigin || !isPublishedRevisionNumber(revision)) {
+    throw new Error("個人データの公開基準が不正です。");
+  }
   const token = await user.getIdToken();
   const body: unknown = await withPublicReadDeadline("個人データ", async signal => {
     const response = await fetchAuthenticatedJson(url.origin + PATHS.personalScope + "?revision=" + revision, token, { signal });

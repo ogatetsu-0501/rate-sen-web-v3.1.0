@@ -78,13 +78,17 @@ export async function readCatalogAsset(assets, catalog, path) {
   return { text, base64 };
 }
 
+function isCatalogDelta(changes, removed) {
+  return !!changes && typeof changes === "object" && !Array.isArray(changes) && Array.isArray(removed);
+}
+
 /**
  * 信頼済みサーバーの差分だけをマージします。クライアントの任意manifestを採用しません。
  * 既存パスは明示削除以外すべて維持し、Cloudflareから要求された場合だけ旧本体を取得します。
  */
 export async function prepareStaticCatalog(assets, previous, revision, changes, removed = []) {
-  if (!isPublishedRevisionNumber(revision) || (previous && revision !== previous.revision + 1)
-    || !changes || typeof changes !== "object" || Array.isArray(changes) || !Array.isArray(removed)) {
+  const isRevisionValid = isPublishedRevisionNumber(revision) && (!previous || revision === previous.revision + 1);
+  if (!isRevisionValid || !isCatalogDelta(changes, removed)) {
     throw new Error("静的データ更新の入力が不正です。");
   }
   if (previous) validateCatalog(previous, previous.revision);

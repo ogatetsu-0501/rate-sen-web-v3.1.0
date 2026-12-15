@@ -55,9 +55,11 @@ export async function loadStaticTournamentCalculation(base: string, token: strin
 function parseCommit(value: unknown, revision: number, format: "tournament" | "master"): ScopedTournamentCommitResult {
   // マスターの確定応答はrevisionのみ、大会の確定応答はpublished-revisionも返します。
   const publishedRevision = revision + 1;
-  if (!isResponseRecord(value) || value.revision !== publishedRevision
-    || !Number.isSafeInteger(publishedRevision) || value.status !== "published"
-    || (format === "tournament" && value["published-revision"] !== publishedRevision)) {
+  const hasExpectedRevision = isResponseRecord(value) && value.revision === publishedRevision
+    && Number.isSafeInteger(publishedRevision);
+  const isConfirmed = hasExpectedRevision && value.status === "published"
+    && (format !== "tournament" || value["published-revision"] === publishedRevision);
+  if (!isConfirmed) {
     throw new Error("公開完了を確認できません。最新の公開状態を確認してください。");
   }
   return { revision: publishedRevision, status: "published", "published-revision": publishedRevision };

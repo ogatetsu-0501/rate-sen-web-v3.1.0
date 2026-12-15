@@ -39,7 +39,8 @@ export function createWorkspacePublicationReads({
   async function loadConfirmedPlayers(revision?: number): Promise<PlayerRecord[]> {
     if (!isStaticWorkspace) return loadCommittedPlayers();
     const user = getWorkspaceFirebaseClients().auth.currentUser;
-    if (!apiBaseUrl || !user || user.uid !== access.uid || !revision) throw new Error("確定選手の公開基準を確認してください。");
+    const hasCurrentManager = !!apiBaseUrl && !!user && user.uid === access.uid;
+    if (!hasCurrentManager || !revision) throw new Error("確定選手の公開基準を確認してください。");
     return loadStaticPlayers(apiBaseUrl, await user.getIdToken(), revision, access);
   }
 

@@ -21,10 +21,14 @@ export function matchesSnapshotCatalog(summary, id, tournament) {
 
 /** 新形式の集計入力の対応・型を検証します。勝敗の数値計算自体はブラウザに任せます。 */
 function validStatisticsInput(input, tournament) {
-  if (!input || input.version !== 1 || input["tournament-id"] !== tournament["tournament-id"]
-    || input.revision !== tournament.revision || input["held-on"] !== tournament["held-on"]
-    || input["created-at"] !== tournament["created-at"] || typeof input["tournament-name"] !== "string"
-    || typeof input["finalized-at"] !== "string" || !input["finalized-at"]) return false;
+  if (!input || input.version !== 1) return false;
+  const isSameTournament = input["tournament-id"] === tournament["tournament-id"]
+    && input.revision === tournament.revision && input["held-on"] === tournament["held-on"]
+    && input["created-at"] === tournament["created-at"];
+  if (!isSameTournament) return false;
+  const hasDisplayFields = typeof input["tournament-name"] === "string"
+    && typeof input["finalized-at"] === "string" && !!input["finalized-at"];
+  if (!hasDisplayFields) return false;
   const validCount = value => Number.isSafeInteger(value) && value >= 0;
   const participants = new Set(tournament["participant-ids"].map(id => tournament["tournament-id"] + ":" + id));
   return validCount(input["participant-entry-count"]) && input["participant-entry-count"] <= participants.size

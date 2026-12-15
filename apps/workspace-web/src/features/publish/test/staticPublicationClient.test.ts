@@ -42,6 +42,13 @@ describe("Static Assets公開クライアント", () => {
     expect(fetcher.mock.calls.map(call => call[0])).toEqual([base + "/api/preview/static/notices", base + "/api/preview/static/notices"]);
   });
 
+  it.each([undefined, 7])("大会の確定応答は一覧の公開版（%s）が不足または不一致なら拒否する", async published => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ ...state, "published-revision": published }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(commitStaticTournament(base, "token", { proposal, commit })).rejects.toThrow("公開完了を確認できません");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it("結果不明は照合API、計算中断は解除APIだけを呼ぶ", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ revision: 8, status: "published" }))
       .mockResolvedValueOnce(Response.json(state)).mockResolvedValueOnce(Response.json({ status: "released" }));

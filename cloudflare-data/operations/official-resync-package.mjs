@@ -42,8 +42,9 @@ export async function prepareOfficialResync(changes, revision, previous) {
     || !REQUIRED.every(path => typeof changes[path] === "string")) throw new Error("同期の必須JSONが不足しています。");
   const index = JSON.parse(changes[INDEX_PATH]);
   const battle = JSON.parse(changes["/data/battle-analysis/index.json"]);
-  if (index.version !== 2 || index["publish-revision"] !== revision || !Array.isArray(index.tournaments)
-    || !index.tournaments.length || battle.version !== 1 || !Array.isArray(battle.batches)) {
+  const isTournamentIndexValid = index.version === 2 && index["publish-revision"] === revision
+    && Array.isArray(index.tournaments) && !!index.tournaments.length;
+  if (!isTournamentIndexValid || battle.version !== 1 || !Array.isArray(battle.batches)) {
     throw new Error("同期対象の索引が不正です。");
   }
   const expected = new Set(REQUIRED);
