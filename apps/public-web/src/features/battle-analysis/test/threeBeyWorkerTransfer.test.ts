@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { analyzeThreeBeyOrders, buildThreeBeyMatchups } from "../threeBeyPrediction";
 import { readThreeBeyRowsPage } from "../threeBeyRowTransfer";
 import { compareThreeBeyStrategies } from "../threeBeyStrategies";
-import type { ThreeBeyWorkerRequest, ThreeBeyWorkerResponse } from "../threeBeyWorkerTypes";
+import type { ThreeBeyWorkerRequest, ThreeBeyWorkerResponse } from "../types/threeBeyWorkerType";
 import type { BattleAnalysisBatch, BattleEvent, ThreeBeyDecks } from "../types";
 
 it("転送後もWorkerに元の結果が残り、同じ均衡から上位mを再計算できる", async () => {

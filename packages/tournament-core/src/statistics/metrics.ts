@@ -1,17 +1,7 @@
 import type { StatisticsMetricEntry, StatisticsRegisteredEntry, TournamentStatisticsInput } from "@shared/types";
+import type { MetricAccumulator, ScopeContext } from "./types";
 
-export interface ScopeContext {
-  entries: StatisticsRegisteredEntry[];
-  participantEntryCount: number;
-  matchCount: number;
-}
-
-export interface MetricAccumulator {
-  adopters: Set<string>;
-  usageCount: number;
-  wins: number;
-  losses: number;
-}
+export type { MetricAccumulator, ScopeContext } from "./types";
 
 export function roundRate(value: number): number {
   return Math.round(value * 10) / 10;

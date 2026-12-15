@@ -74,3 +74,16 @@ export interface PlayerPublishedRatingCardProps {
 }
 
 export type PlayerDraftDeletionResult = { error: string } | { message: string } | undefined;
+
+export interface PlayerDraftInput {
+  draft: PlayerRecord;
+  createLoginAccount: boolean;
+  password: string;
+  passwordConfirmation: string;
+  timestamp: PlayerRecord["updated-at"];
+}
+
+export interface PlayerDraftResult {
+  player: PlayerRecord;
+  credential: PendingLoginCredential | null;
+}

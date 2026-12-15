@@ -5,7 +5,7 @@ import type {
   ThreeBeyDecks,
   ThreeBeyWorkerState,
 } from "./types";
-import type { ThreeBeyWorkerResponse } from "./threeBeyWorkerTypes";
+import type { ThreeBeyWorkerResponse } from "./types/threeBeyWorkerType";
 
 const EMPTY_STATE: ThreeBeyWorkerState = {
   analysis: null,

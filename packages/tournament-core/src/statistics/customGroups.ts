@@ -1,7 +1,8 @@
 import { SPECIAL_LOCK_CHIP_NAMES, STATISTICS_PART_TYPE_IDS } from "@shared/constants";
 import type { BeyDefinition, PartEntry, PartsData, StatisticsCustomEntry, StatisticsCustomGroup, StatisticsCustomType } from "@shared/types";
-import { addResult, createAccumulator, percentage, roundRate, winRate, type MetricAccumulator, type ScopeContext } from "./metrics";
+import { addResult, createAccumulator, percentage, roundRate, winRate } from "./metrics";
 import { BIT_TYPE_IDS, sortParts } from "./partCatalog";
+import type { MetricAccumulator, ScopeContext } from "./types";
 
 interface CustomAccumulator extends MetricAccumulator {
   parts: string[];

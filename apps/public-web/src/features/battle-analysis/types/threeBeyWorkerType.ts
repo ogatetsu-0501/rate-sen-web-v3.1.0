@@ -4,7 +4,7 @@ import type {
   ThreeBeyDecks,
   ThreeBeyDisplayAnalysis,
   ThreeBeyStrategyComparison,
-} from "./types";
+} from "../types";
 
 /**
  * UIと計算ワーカーの通信形式です。
@@ -39,4 +39,3 @@ export type ThreeBeyWorkerResponse =
     type: "calculation-error";
     message: string;
   };
-

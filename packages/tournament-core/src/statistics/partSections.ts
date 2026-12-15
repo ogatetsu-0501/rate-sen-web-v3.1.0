@@ -1,7 +1,8 @@
 import { SPECIAL_LOCK_CHIP_NAMES, STATISTICS_PART_TYPE_IDS } from "@shared/constants";
 import type { PartEntry, PartsData, StatisticsMetricEntry, StatisticsPartSection } from "@shared/types";
-import { addResult, createAccumulator, metricEntry, type MetricAccumulator, type ScopeContext } from "./metrics";
+import { addResult, createAccumulator, metricEntry } from "./metrics";
 import { BIT_TYPE_IDS, categorySortOrder, sortParts } from "./partCatalog";
+import type { MetricAccumulator, ScopeContext } from "./types";
 
 const BASE_BLADE_TYPE_IDS = new Set<string>([
   STATISTICS_PART_TYPE_IDS.mainBlade,

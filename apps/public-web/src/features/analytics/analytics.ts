@@ -1,7 +1,6 @@
 import type { Analytics } from "firebase/analytics";
 import { getPublicFirebaseCore } from "@public/lib/firebase/coreClients";
-
-export type StatisticsAnalyticsScope = "tournament" | "month" | "cumulative";
+import type { StatisticsAnalyticsScope } from "./types";
 
 interface AnalyticsRuntime {
   analytics: Analytics;

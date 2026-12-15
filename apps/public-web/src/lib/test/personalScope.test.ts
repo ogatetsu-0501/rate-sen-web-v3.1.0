@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { User } from "firebase/auth";
 import type { PublicTournamentIndexEntry } from "@shared/types";
+import type { PersonalScopePlayer, StaticPersonalScopeResponse } from "../personalScopeTypes";
 import { loadPersonalScope, loadStaticPersonalScope } from "../personalScope";
 
 const base = "https://static.example.com";
@@ -9,8 +10,8 @@ const tournaments: PublicTournamentIndexEntry[] = [
   { "tournament-id": "own", "tournament-name": "担当", "held-on": "2026-11-01", month: "2026-11", "participant-ids": ["0001"], "top-four": [] },
   { "tournament-id": "other", "tournament-name": "別大会", "held-on": "2026-11-02", month: "2026-11", "participant-ids": ["0002"], "top-four": [] },
 ];
-const player = { "management-id": "0001", "player-name": "新しい名前" };
-const result = { revision: 7, role: "admin", players: [player], "tournament-ids": ["own"] };
+const player = { "management-id": "0001", "player-name": "新しい名前" } satisfies PersonalScopePlayer;
+const result = { revision: 7, role: "admin", players: [player], "tournament-ids": ["own"] } satisfies StaticPersonalScopeResponse;
 
 describe("Static Assets個人データの取得", () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
@@ -110,7 +111,7 @@ describe("Static Assets個人データの取得", () => {
   it.each([null, "super-admin"] as const)("全大会を見るロール %s は既存の表示順を保つ", async (role) => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json({
       ...result, role, "tournament-ids": ["other", "own"],
-    })));
+    } satisfies StaticPersonalScopeResponse)));
     await expect(loadStaticPersonalScope(base, user, tournaments, 7)).resolves.toEqual({
       role, visiblePlayers: [player], managedTournaments: tournaments,
     });

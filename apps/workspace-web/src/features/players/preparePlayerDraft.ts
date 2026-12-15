@@ -1,20 +1,8 @@
 import { validatePlayer } from "@core/validation";
-import type { PendingLoginCredential, PlayerRecord } from "@shared/types";
+import type { PlayerRecord } from "@shared/types";
+import type { PlayerDraftInput, PlayerDraftResult } from "./types";
 
 const MIN_PASSWORD_LENGTH = 6;
-
-interface PlayerDraftInput {
-  draft: PlayerRecord;
-  createLoginAccount: boolean;
-  password: string;
-  passwordConfirmation: string;
-  timestamp: PlayerRecord["updated-at"];
-}
-
-interface PlayerDraftResult {
-  player: PlayerRecord;
-  credential: PendingLoginCredential | null;
-}
 
 /** 保存前の入力を正規化・検証する。書き込みや画面更新は行わない。 */
 export function preparePlayerDraft({

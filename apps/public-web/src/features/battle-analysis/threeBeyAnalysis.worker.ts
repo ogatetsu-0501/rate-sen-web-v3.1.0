@@ -5,7 +5,7 @@ import {
 import { packThreeBeyRows } from "./threeBeyRowTransfer";
 import { compareThreeBeyStrategies } from "./threeBeyStrategies";
 import type { ThreeBeyOrderAnalysis, ThreeBeyStrategyComparison } from "./types";
-import type { ThreeBeyWorkerRequest, ThreeBeyWorkerResponse } from "./threeBeyWorkerTypes";
+import type { ThreeBeyWorkerRequest, ThreeBeyWorkerResponse } from "./types/threeBeyWorkerType";
 
 // Web Workerは画面とは独立したスレッドで計算します。
 // 前回の均衡を保持し、上位mだけが変わった際の線形計画の再実行を省きます。

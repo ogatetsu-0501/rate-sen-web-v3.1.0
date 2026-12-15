@@ -12,3 +12,15 @@
 | 旧公開経路 | [旧R2クライアント](../apps/workspace-web/legacy/cloudflarePreviewPublisher.ts)は現行アプリから分離されている。管理には別の[Firebase Hostingクライアント](../apps/workspace-web/src/features/legacy-hosting/hostingPublisher.ts)があり、汎用の型指定だけで解釈するJSON応答が残る。 | 旧経路を停止できる証拠とはしない。配備との照合（No.01/02等）までは分離して維持し、現行の新経路に旧形式を再導入しない。 |
 
 優先順は「公開・復元で使う確定データの応答型」「認証設定等の操作ごとの応答型」「外部サービス・旧版の型」。受信チェックを型アサーションで置き換えない。この棚卸しでNo.68を完了にはしない。
+
+## 個人戦績・統計の正常応答（No.68、部分）
+
+[Workerの生成元](../cloudflare-data/players/static-personal-scope.mjs)が返すのは
+`revision`、`role`、`players`、`tournament-ids` の4項目。一般利用者の役割は
+`null`、選手行は `management-id` と `player-name` の2項目だけ。
+[正常応答の合成テスト](../apps/public-web/src/lib/test/personalScope.test.ts)は
+[StaticPersonalScopeResponse](../apps/public-web/src/lib/personalScopeTypes.ts) と型を照合する。
+
+[受信側](../apps/public-web/src/lib/personalScope.ts)は引き続き `unknown` から検証し、
+公開版と対象を照合して、画面用の `visiblePlayers` と公開一覧順の `managedTournaments` に変換する。
+合成テストの型照合は実際の応答検証を代替しない。
