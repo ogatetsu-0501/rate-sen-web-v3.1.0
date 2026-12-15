@@ -25,6 +25,11 @@
 公開版と対象を照合して、画面用の `visiblePlayers` と公開一覧順の `managedTournaments` に変換する。
 合成テストの型照合は実際の応答検証を代替しない。
 
+## 空の公開一覧と未取得の区別（No.68・69、部分）
+
+- [月別の公開大会JSON](../packages/shared/src/test/publishedTournamentAssetValidation.test.ts)は、正常な月で大会キーが一件もないデータを空の地図のまま保持する。配信エラー、版の欠落、別月のデータとして扱わない。
+- [公開対戦アーカイブの一覧](../apps/public-web/src/features/battle-analysis/test/battleAnalysisStore.test.ts)は、版があり投稿が0件の場合、空配列で正常終了する。個別アーカイブ取得・旧一覧・保存は開始しない。合成した読み取り依存のみ使用し、実認証・実配信の確認ではない。
+
 ## HTTPステータスとエラー本文の区分（No.106、部分）
 
 業務上の確定可否と HTTP の成功は別に判断する。下表はローカルの合成テストとソースの照合であり、実配信先を呼び出していない。

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { encryptJson } from "@shared/crypto";
 import type { BattleAnalysisBatch } from "../types";
 
@@ -33,6 +33,23 @@ describe("Cloudflare版の静的対戦JSON", () => {
     vi.resetModules();
     vi.clearAllMocks();
     localStorage.clear();
+  });
+
+  it("公開済みの空の対戦一覧は空配列で成功し、個別原本や旧一覧を取りに行かない", async () => {
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "https://write.example.com");
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");
+    const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
+    const fetchMock = vi.fn(async () => Response.json({ version: 1, batches: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    mocks.getDoc.mockResolvedValueOnce({ exists: () => true, data: () => ({ keys: {} }) });
+    const result = await loadBattleAnalysisBatches();
+    expectTypeOf(result).toEqualTypeOf<BattleAnalysisBatch[]>();
+    expect(result).toStrictEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(mocks.getDoc).toHaveBeenCalledTimes(1);
+    expect(mocks.getDocs).not.toHaveBeenCalled();
+    expect(mocks.addDoc).not.toHaveBeenCalled();
   });
 
   it("静的JSONを取得・復号し、投稿APIとFirestore投稿一覧を読まない", async () => {
