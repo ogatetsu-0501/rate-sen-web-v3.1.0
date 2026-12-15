@@ -141,23 +141,24 @@ function partRowsForTypes(
   exactMetrics: Map<string, MetricAccumulator>,
   typeIds: Set<string>,
 ): StatisticsMetricEntry[] {
-  return partsData.parts
-    .filter((part) => typeIds.has(part["type-id"]) && !!exactMetrics.get(part["part-id"])?.usageCount)
-    .map((part) => metricEntry(
+  const rows: StatisticsMetricEntry[] = [];
+  for (const part of partsData.parts) {
+    if (!typeIds.has(part["type-id"])) continue;
+    const metric = exactMetrics.get(part["part-id"]);
+    if (!metric?.usageCount) continue;
+    rows.push(metricEntry(
       part["part-id"],
       part.name,
-      exactMetrics.get(part["part-id"]) ?? createAccumulator(),
+      metric,
       context.entries.length,
       undefined,
       undefined,
-      {
-        count: (exactMetrics.get(part["part-id"]) ?? createAccumulator()).adopters.size,
-        denominator: context.entries.length,
-      },
-    ))
-    .sort((left, right) => right["adoption-rate"] - left["adoption-rate"]
-      || (right["win-rate"] ?? -1) - (left["win-rate"] ?? -1)
-      || left.name.localeCompare(right.name, "ja"));
+      { count: metric.adopters.size, denominator: context.entries.length },
+    ));
+  }
+  return rows.sort((left, right) => right["adoption-rate"] - left["adoption-rate"]
+    || (right["win-rate"] ?? -1) - (left["win-rate"] ?? -1)
+    || left.name.localeCompare(right.name, "ja"));
 }
 
 function conditionalBladeSection(

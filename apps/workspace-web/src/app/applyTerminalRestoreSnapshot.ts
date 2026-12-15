@@ -1,9 +1,7 @@
 import type { PartsData, PendingLoginCredential, PlayerRecord, RatingStateDocument } from "@shared/types";
 import type { PublishedDraftBase } from "@workspace/features/workspace-drafts/types";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
-import type { loadTerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
-
-type TerminalRestoreSnapshot = Awaited<ReturnType<typeof loadTerminalRestoreSnapshot>>;
+import type { TerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
 
 interface TerminalRestoreStateTarget {
   isStaticWorkspace: boolean;

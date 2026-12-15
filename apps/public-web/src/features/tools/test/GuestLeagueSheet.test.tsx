@@ -24,6 +24,7 @@ describe("GuestLeagueSheet", () => {
       />,
     );
 
+    expect(screen.getByRole("heading", { name: "BEYRate", level: 3 })).toBeInTheDocument();
     expect(container.querySelector('[data-score-guide="( A - B )"]')).toBeInTheDocument();
     expect(container.querySelector('[data-score-guide="( B - A )"]')).toBeInTheDocument();
   });

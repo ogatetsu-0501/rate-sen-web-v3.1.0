@@ -2,6 +2,8 @@ import type { PartsData, PlayerRecord, PrivateDataKeyDocument, RatingReplayHisto
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 
+export type TerminalRestoreSnapshot = Awaited<ReturnType<typeof loadTerminalRestoreSnapshot>>;
+
 type PublishedWorkspace = Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">;
 
 interface TerminalRestoreSources {

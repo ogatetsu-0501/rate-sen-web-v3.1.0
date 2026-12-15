@@ -139,7 +139,11 @@ it.each(["success", "failure"] as const)(
       fireEvent.click(screen.getByRole("button", { name: "表示中を全選択" }));
       fireEvent.click(screen.getByRole("button", { name: "ランダムにチーム分け" }));
       fireEvent.click(screen.getByRole("button", { name: "結果をコピー" }));
-      expect(write).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("第1回"));
+      const today = screen.getByText(/^本日：/).textContent?.match(/本日：(\d{4}-\d{2}-\d{2})/)?.[1];
+      expect(write).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(
+        `BEYRate ランダムチーム分け / ${today} / 第1回\n\nチームA（1人）\n`,
+      ));
+      expect(write).toHaveBeenCalledWith(expect.stringContaining("\n\nチームB（1人）\n"));
       fireEvent.click(screen.getByRole("button", { name: "直前の結果を取り消す" }));
       await act(async () => complete());
       expect(screen.getByRole("status")).toHaveTextContent("直前のチーム分けを取り消しました。");

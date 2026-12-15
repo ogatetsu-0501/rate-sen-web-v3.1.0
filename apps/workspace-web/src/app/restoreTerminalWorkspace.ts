@@ -1,6 +1,4 @@
-import type { loadTerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
-
-type TerminalRestoreSnapshot = Awaited<ReturnType<typeof loadTerminalRestoreSnapshot>>;
+import type { TerminalRestoreSnapshot } from "./loadTerminalRestoreSnapshot";
 
 interface RestoreTerminalWorkspaceOptions {
   isStaticWorkspace: boolean;

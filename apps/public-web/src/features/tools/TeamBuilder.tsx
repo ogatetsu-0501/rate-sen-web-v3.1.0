@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { APP_NAME } from "@shared/constants";
 import { canUseTeamCount, makeTeamGrouping, MAX_TEAM_COUNT, MIN_TEAM_COUNT } from "./teamGrouping";
 import type { TeamBuilderProps, TeamParticipant, TeamRound } from "./types";
 import "./team-builder.css";
@@ -155,7 +156,7 @@ export function TeamBuilder({ players }: TeamBuilderProps) {
     if (latest === null) return;
     const generation = ++copyGeneration.current;
     const text = [
-      `BeyRate ランダムチーム分け / ${latest.date} / 第${dayRounds.length}回`,
+      `${APP_NAME} ランダムチーム分け / ${latest.date} / 第${dayRounds.length}回`,
       ...latest.teams.flatMap((team, index) => [
         "",
         `${teamName(index)}（${team.length}人）`,

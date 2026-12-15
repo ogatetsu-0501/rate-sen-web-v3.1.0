@@ -1,4 +1,4 @@
-import { PRELIMINARY_ROUND } from "@shared/constants";
+import { APP_NAME, PRELIMINARY_ROUND } from "@shared/constants";
 import type { GuestLeagueSheetProps } from "./types";
 import { guestParticipantLabel } from "./guestLeagueTemplate";
 
@@ -27,7 +27,7 @@ export function GuestLeagueSheet({
   return (
     <article className="guest-league-sheet" data-player-count={participantIds.length}>
       <header className="guest-league-sheet__header">
-        <h3>BeyRate</h3>
+        <h3>{APP_NAME}</h3>
       </header>
 
       <div className="guest-league-sheet__body">
