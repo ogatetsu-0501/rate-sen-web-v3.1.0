@@ -14,6 +14,29 @@ const partsData: PartsData = {
 describe("パーツ情報の保存・公開", () => {
   afterEach(cleanup);
 
+  it("新しい種類とパーツの前後の空白を除き、内部の空白と自動採番を保って一時保存する", async () => {
+    const onSaveDraft = vi.fn(async () => {});
+    render(<PartsView integrated partsData={partsData} isDirty={false} isBusy={false}
+      usedPartIds={new Set()} onSaveDraft={onSaveDraft} />);
+    const newCategory = screen.getByRole<HTMLOptionElement>("option", { name: "＋ 新しい種類" });
+    fireEvent.change(screen.getByLabelText("種類", { exact: true }), { target: { value: newCategory.value } });
+    fireEvent.change(screen.getByLabelText("新しい種類"), { target: { value: " 合成 カテゴリ " } });
+    fireEvent.change(screen.getByLabelText("種類ID"), { target: { value: " Test " } });
+    fireEvent.change(screen.getByLabelText("パーツ名", { exact: true }), { target: { value: "　合成 パーツ  " } });
+    fireEvent.click(screen.getByRole("button", { name: "パーツを下書きへ追加" }));
+    expect(onSaveDraft).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "一時保存" })));
+    expect(onSaveDraft).toHaveBeenCalledExactlyOnceWith({
+      ...partsData,
+      categories: [...partsData.categories, {
+        "type-id": "Test", name: "合成 カテゴリ", "sort-order": 2, enabled: true, "next-part-number": 2,
+      }],
+      parts: [...partsData.parts, {
+        "part-id": "Test-0001", "type-id": "Test", "part-name-id": "0001", name: "合成 パーツ", enabled: true,
+      }],
+    }, false);
+  });
+
   it.each([["一時保存", false], ["公開", true]] as const)("%sで編集中のパーツ情報を渡す", async (label, shouldPublish) => {
     const onSaveDraft = vi.fn(async () => {});
     render(<PartsView integrated partsData={partsData} isDirty={false} isBusy={false}
