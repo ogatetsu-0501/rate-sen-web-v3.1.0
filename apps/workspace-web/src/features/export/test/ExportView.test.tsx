@@ -205,3 +205,35 @@ it("名簿の選択上限は選手一覧から外れた選手を除いて判定�
   expect(screen.getByLabelText("0001｜合成選手1")).not.toBeChecked();
   expect(screen.getByLabelText("0022｜合成選手22")).toBeChecked();
 });
+
+it("出力画面を開き直すと古い帳票は印刷できず、名簿の縦設定が次の横印刷に残らない", () => {
+  const layouts: string[][] = [];
+  const print = vi.spyOn(window, "print").mockImplementation(() => {
+    layouts.push([
+      ...Array.from(document.body.classList).filter(name => name.startsWith("print-")),
+      ...Array.from(document.querySelectorAll("#participant-roster-page-style"), style => style.id),
+    ]);
+  });
+  try {
+    const { unmount } = render(<ExportView players={PLAYERS} />);
+    fireEvent.click(screen.getByRole("button", { name: "総当たり表を作成" }));
+    fireEvent.click(screen.getByRole("button", { name: "トーナメント表を作成" }));
+    fireEvent.click(screen.getByLabelText("0001｜アルファ"));
+    fireEvent.click(screen.getByRole("button", { name: "A4縦で印刷・PDF保存" }));
+    unmount();
+
+    render(<ExportView players={PLAYERS} />);
+    expect(screen.queryByText(/^(LEAGUE|BRACKET|ROSTER) PREVIEW$/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /印刷・PDF保存/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("0001｜アルファ")).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "トーナメント表を作成" }));
+    fireEvent.click(screen.getByRole("button", { name: "A4横で印刷・PDF保存" }));
+    expect(layouts).toEqual([
+      ["print-participant-roster", "participant-roster-page-style"],
+      ["print-tournament-bracket"],
+    ]);
+    expect(document.body).not.toHaveClass("print-tournament-bracket");
+  } finally {
+    print.mockRestore();
+  }
+});

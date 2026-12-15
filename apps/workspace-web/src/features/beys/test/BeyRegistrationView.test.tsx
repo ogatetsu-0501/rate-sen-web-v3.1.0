@@ -138,6 +138,26 @@ describe("BeyRegistrationView", () => {
     expect(await screen.findByRole("heading", { name: "アルファ" })).toBeInTheDocument();
   });
 
+  it.each([
+    ["未完了", ["Bl-c", "Ra-c"]],
+    ["未登録", []],
+  ] as const)("3ベイが揃わない選手は完了に含めず、一覧でも%sと表示する", (label, parts) => {
+    const tournament = tournamentRecord();
+    const entries = tournament["bey-entries"]["player-a"];
+    tournament["bey-entries"]["player-a"] = entries.map((bey, index) => {
+      if (index === 2 || !parts.length) return { parts: [...parts] };
+      return bey;
+    });
+    renderView(vi.fn(async () => {}), tournament);
+    expect(screen.getByText("1/2名完了")).toBeInTheDocument();
+    const first = screen.getByRole("button", { name: /アルファ/ });
+    expect(first).toHaveTextContent(label);
+    expect(first).not.toHaveTextContent("✓");
+    const second = screen.getByRole("button", { name: /ベータ/ });
+    expect(second).toHaveTextContent("登録済み");
+    expect(second).toHaveTextContent("✓");
+  });
+
   it("保存後は登録済みでも参加者一覧の次の人へ進む", async () => {
     const onSaveTournament = vi.fn(async () => {});
     renderView(onSaveTournament);

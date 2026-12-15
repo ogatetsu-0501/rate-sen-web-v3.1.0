@@ -59,11 +59,13 @@ export async function restoreSelectedMasterDraft({
     players.sort((left, right) => left["management-id"].localeCompare(right["management-id"]));
     return { kind: "player", data: await recalculateWorkspaceInWorker({ ...data, players }) };
   } else if (value.kind === "parts") {
-    const restoredIds = new Set(value.parts.parts.map(part => part["part-id"]));
-    for (const id of usedPartIds) {
-      if (!restoredIds.has(id)) throw new Error("使用済みパーツが不足しています。現在のマスターを確認してください。");
+    if (usedPartIds.size === 0) return value;
+    const missingIds = new Set(usedPartIds);
+    for (const part of value.parts.parts) {
+      missingIds.delete(part["part-id"]);
+      if (missingIds.size === 0) return value;
     }
-    return value;
+    throw new Error("使用済みパーツが不足しています。現在のマスターを確認してください。");
   }
   return value;
 }

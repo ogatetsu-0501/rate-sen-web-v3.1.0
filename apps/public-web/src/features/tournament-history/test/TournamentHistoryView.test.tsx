@@ -287,3 +287,24 @@ it("大会詳細を取得したカードだけレート照合を行い、選手�
   expect(within(table).getByRole("rowheader", { name: "更新した名前" })).toBeInTheDocument();
   expect(countChecks()).toBe(1);
 });
+
+it("大会詳細の再読み込みで消えるボタンから同じ大会の開閉欄にフォーカスを戻す", async () => {
+  vi.mocked(loadTournamentDetail).mockReset()
+    .mockRejectedValueOnce(new Error("合成エラー"))
+    .mockResolvedValueOnce(DETAIL);
+  const other = { ...TOURNAMENT, "tournament-id": "other", "tournament-name": "別の大会" };
+  const { container } = render(
+    <TournamentHistoryView tournaments={[other, TOURNAMENT]} playerNames={PLAYER_NAMES} />,
+  );
+  const details = container.querySelectorAll("details")[1];
+  const summary = details.querySelector("summary");
+  details.open = true;
+  const retry = await within(details).findByRole("button", { name: "大会詳細を再読み込み" });
+  retry.focus();
+  fireEvent.click(retry);
+  expect(summary).toHaveFocus();
+  expect(await within(details).findByRole("table")).toBeInTheDocument();
+  expect(summary).toHaveFocus();
+  expect(details.open).toBe(true);
+  expect(loadTournamentDetail).toHaveBeenCalledTimes(2);
+});

@@ -120,11 +120,16 @@ export function BeyRegistrationView({
     );
   }
 
-  const completedPlayerIds = tournament["participant-ids"].filter((playerId) => {
+  const completedPlayerIds = new Set(tournament["participant-ids"].filter((playerId) => {
     const registered = tournament["bey-entries"][playerId];
     return registered?.length === TOURNAMENT_BEY_COUNT
       && registered.every((bey) => assembly.isComplete(bey));
-  });
+  }));
+  function registrationLabel(playerId: string) {
+    if (completedPlayerIds.has(playerId)) return "登録済み";
+    return tournament?.["bey-entries"][playerId]?.some((bey) => bey.parts.length > 0) ? "未完了" : "未登録";
+  }
+
   function addPart(beyIndex: number) {
     setError("");
     const selectedTypeId = categoryByBey[beyIndex] ?? ALL_PART_TYPES;
@@ -204,7 +209,7 @@ export function BeyRegistrationView({
     <section className="workspace-section" aria-labelledby="beys-title">
       <header className="section-heading">
         <div><p className="section-kicker">BEY ENTRY</p><h2 id="beys-title">採用ベイ登録</h2></div>
-        <span className="status-chip">{completedPlayerIds.length}/{tournament["participant-ids"].length}名完了</span>
+        <span className="status-chip">{completedPlayerIds.size}/{tournament["participant-ids"].length}名完了</span>
       </header>
       <label className="wide-select">
         <span>大会</span>
@@ -220,9 +225,9 @@ export function BeyRegistrationView({
               {group.playerIds.map((playerId, index) => (
                 <button className={playerId === selectedPlayerId ? "record-button record-button--selected" : "record-button"}
                   type="button" key={playerId} disabled={isBusy} onClick={() => setSelectedPlayerId(playerId)}>
-                  <span>{integrated && group.label ? `${index + 1}｜` : ""}{tournament["bey-entries"][playerId] ? "✓" : "—"}</span>
+                  <span>{integrated && group.label ? `${index + 1}｜` : ""}{completedPlayerIds.has(playerId) ? "✓" : "—"}</span>
                   <strong>{playersById.get(playerId)?.["player-name"] ?? playerId}</strong>
-                  <small>{tournament["bey-entries"][playerId] ? "登録済み" : "未登録"}</small>
+                  <small>{registrationLabel(playerId)}</small>
                 </button>
               ))}
             </div>

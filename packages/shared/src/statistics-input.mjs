@@ -19,8 +19,8 @@ export function collectTournamentStatisticsInput(bundle, beyCount = STATISTICS_R
     for (const match of bundle.matches) {
       const leftScore = match["player-1-score"];
       const rightScore = match["player-2-score"];
-      const isCompleted = match.status === "completed" && leftScore !== null
-        && rightScore !== null && leftScore !== rightScore;
+      const isCompleted = match.status === "completed" && Number.isFinite(leftScore)
+        && Number.isFinite(rightScore) && leftScore !== rightScore;
       if (!isCompleted) continue;
       matchCount++;
       const leftId = match["player-1-management-id"];

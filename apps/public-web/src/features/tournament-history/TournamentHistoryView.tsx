@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import type { MonthlyTournamentEntry, PublicTournamentIndexEntry } from "@shared/types";
@@ -19,6 +19,7 @@ function TournamentCard({
   tournament: PublicTournamentIndexEntry;
   playerNames: Map<string, string>;
 }) {
+  const summaryRef = useRef<HTMLElement>(null);
   const [detailState, setDetailState] = useState<TournamentDetailState>({ status: "idle" });
 
   async function loadDetail() {
@@ -71,7 +72,7 @@ function TournamentCard({
           void loadDetail();
         }
       }}>
-        <summary>大会詳細 <span>{tournament["participant-ids"].length}名参加</span></summary>
+        <summary ref={summaryRef}>大会詳細 <span>{tournament["participant-ids"].length}名参加</span></summary>
         <div className="tournament-participants">
           <strong>参加者</strong>
           <p>{tournament["participant-ids"].map((playerId) => playerNames.get(playerId) ?? playerId).join(" / ")}</p>
@@ -79,7 +80,13 @@ function TournamentCard({
         {detailState.status === "loading" && <p className="loading-state" role="status">大会詳細を読み込み中…</p>}
         {detailState.status === "failed" && (
           <PublicErrorNotice message={detailState.error}
-            retry={{ label: "大会詳細を再読み込み", onClick: () => void loadDetail() }} />
+            retry={{
+              label: "大会詳細を再読み込み",
+              onClick: () => {
+                summaryRef.current?.focus();
+                void loadDetail();
+              },
+            }} />
         )}
         {detail && (
           <>
