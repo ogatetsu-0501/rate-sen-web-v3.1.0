@@ -537,7 +537,7 @@ describe("公開データの同時再読込", () => {
     expect(fetchMock).toHaveBeenCalledTimes(12);
   });
 
-  it.each(["大会別", "月別"])("%s: ランキングの前回比と大会画面を開く操作が同じ通信を使う", async (format) => {
+  it.each(["大会別", "月別（パス未設定）", "月別（パス空文字）"])("%s: ランキングの前回比と大会画面を開く操作が同じ通信を使う", async (format) => {
     const month = "2026-03";
     const id = "concurrent-ranking-history";
     const heldOn = "2026-03-03";
@@ -546,6 +546,7 @@ describe("公開データの同時再読込", () => {
       "tournament-id": id, "tournament-name": "合成大会", "held-on": heldOn, month,
       "participant-ids": ["0001"], "top-four": [],
       ...(format === "大会別" ? { "asset-path": path } : {}),
+      ...(format === "月別（パス空文字）" ? { "asset-path": "" } : {}),
     };
     const detail = {
       "tournament-name": "合成大会", "held-on": heldOn, "participant-ids": ["0001"],

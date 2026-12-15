@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAccumulator, metricEntry } from "../statistics/metrics";
+import { createAccumulator, metricEntry, percentage, winRate } from "../statistics/metrics";
 
 describe("統計の使用率欄", () => {
   it("分母がない場合は使用率欄とラベルを出力しない", () => {
@@ -19,5 +19,23 @@ describe("統計の使用率欄", () => {
     expect(entry).toMatchObject({
       "usage-count": 2, "usage-denominator": 3, "usage-share": 66.7, "usage-label": "合成ラベル",
     });
+  });
+});
+
+describe("統計の分母と勝率", () => {
+  it("割合の分母が0なら0%を返す", () => {
+    expect(percentage(0, 0)).toBe(0);
+  });
+
+  it("試合なしは勝率未集計として返す", () => {
+    expect(winRate(0, 0)).toBeNull();
+  });
+
+  it("0勝2敗は勝率0%を返す", () => {
+    expect(winRate(0, 2)).toBe(0);
+  });
+
+  it("1勝2敗は勝率を小数第1位に丸めて返す", () => {
+    expect(winRate(1, 2)).toBe(33.3);
   });
 });

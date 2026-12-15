@@ -17,10 +17,12 @@ export function roundRate(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+/** 採用率・使用率は分母が0でも0%として表示する。 */
 export function percentage(numerator: number, denominator: number): number {
   return denominator ? roundRate((numerator / denominator) * 100) : 0;
 }
 
+/** 試合なしは勝率未集計（null）。試合があって全敗した場合の0%とは区別する。 */
 export function winRate(wins: number, losses: number): number | null {
   const matchCount = wins + losses;
   return matchCount ? percentage(wins, matchCount) : null;

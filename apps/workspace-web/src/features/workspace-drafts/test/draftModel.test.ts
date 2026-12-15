@@ -34,6 +34,16 @@ describe("共通一時保存", () => {
     const deleted = { ...doc, payload: serializeDraft({ kind: "player", "base-player-key": "", player: null }) };
     expect(parseMasterDraft(deleted, "p1", "player-drafts").value).toEqual({ kind: "player", "base-player-key": "", player: null });
   });
+  it("お知らせの明示的なnullを削除予定として復元する", () => {
+    const value = { kind: "notice", notice: null } as const;
+    const deleted = { ...doc, payload: serializeDraft(value) };
+    expect(parseMasterDraft(deleted, "p1", "notice-drafts").value).toStrictEqual(value);
+  });
+  it.each([undefined, ""])("お知らせの欠落・空文字を削除予定とみなさない (notice: %j)", notice => {
+    // undefined は JSON 保存時に項目ごと省略される。
+    const payload = JSON.stringify({ kind: "notice", notice });
+    expect(() => parseMasterDraft({ ...doc, payload }, "p1", "notice-drafts")).toThrow("一時保存内容が不正");
+  });
   it("パーツとお知らせの下書きを保存した内容どおりに復元する", () => {
     const parts = { version: 1, "updated-at": "", categories: [], parts: [] };
     expect(parseMasterDraft({ ...doc, "record-id": "master", payload: serializeDraft({ kind: "parts", parts }) }, "master", "parts-drafts").value).toEqual({ kind: "parts", parts });
