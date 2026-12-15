@@ -168,3 +168,56 @@ export interface ThreeBeyWorkerState {
   "is-calculating": boolean;
   error: string;
 }
+
+export interface BattlePredictionPanelProps {
+  leftBeyLabel: string;
+  rightBeyLabel: string;
+  targetPointsInput: string;
+  setTargetPointsInput: (value: string) => void;
+  hasValidTarget: boolean;
+  ownWinRate: number | null;
+  serverFinishDistribution: FinishDistributionRow[];
+  comparisons: FeatureComparison[];
+  serverStatus: BattleBatchLoadState["status"];
+  hasServerRecords: boolean;
+}
+
+export interface BattleSideEditorProps {
+  label: string;
+  dataListId: string;
+  selectedParts: readonly { id: string; name: string }[];
+  candidates: readonly Pick<PartsData["parts"][number], "part-id" | "name">[];
+  categories: readonly Pick<PartsData["categories"][number], "type-id" | "name">[];
+  categoryId: string;
+  partSearch: string;
+  isLocked: boolean;
+  canRecord: boolean;
+  onRemovePart: (partId: string) => void;
+  onChangeCategory: (categoryId: string) => void;
+  onSearch: (search: string) => void;
+  onAddPart: () => void;
+  onRecordResult: (finish: FinishType) => void;
+}
+
+export interface ThreeBeyOrderResultsProps {
+  analysis: ThreeBeyWorkerState["analysis"];
+  nashBasis: ThreeBeyWorkerState["basis"];
+  strategyComparison: ThreeBeyWorkerState["comparison"];
+  decks: ThreeBeyDecks;
+  beyText: (bey: BeyDefinition) => string;
+  ownOrderCount: number;
+  combinationCount: number;
+  opponentTopCount: number;
+  opponentTopCountInput: string;
+  setOpponentTopCountInput: (value: string) => void;
+}
+
+export interface BattleFinishDistributionTableProps {
+  rows: FinishDistributionRow[];
+  percentLabel: string;
+}
+
+export interface BattleLocalFinishDistributionProps {
+  eventCount: number;
+  rows: FinishDistributionRow[];
+}

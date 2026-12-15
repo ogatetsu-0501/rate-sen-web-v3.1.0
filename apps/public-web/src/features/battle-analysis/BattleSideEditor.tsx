@@ -1,26 +1,8 @@
-import type { PartsData } from "@shared/types";
 import { FINISH_LABELS, FINISH_POINTS } from "./battleAnalysis";
-import type { FinishType } from "./types";
+import type { BattleSideEditorProps, FinishType } from "./types";
 import { ALL_PART_TYPES } from "./battleAnalysisPartOptions";
 
 const FINISHES: FinishType[] = ["spin", "over", "burst", "extreme"];
-
-interface BattleSideEditorProps {
-  label: string;
-  dataListId: string;
-  selectedParts: readonly { id: string; name: string }[];
-  candidates: readonly Pick<PartsData["parts"][number], "part-id" | "name">[];
-  categories: readonly Pick<PartsData["categories"][number], "type-id" | "name">[];
-  categoryId: string;
-  partSearch: string;
-  isLocked: boolean;
-  canRecord: boolean;
-  onRemovePart: (partId: string) => void;
-  onChangeCategory: (categoryId: string) => void;
-  onSearch: (search: string) => void;
-  onAddPart: () => void;
-  onRecordResult: (finish: FinishType) => void;
-}
 
 export function BattleSideEditor({
   label, dataListId, selectedParts, candidates, categories, categoryId, partSearch,

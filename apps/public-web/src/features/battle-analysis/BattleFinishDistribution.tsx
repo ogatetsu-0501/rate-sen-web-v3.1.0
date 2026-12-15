@@ -1,10 +1,10 @@
 import { formatPercentValue } from "@shared/numberDisplay";
-import { FINISH_LABELS, type calculateFinishDistribution } from "./battleAnalysis";
+import { FINISH_LABELS } from "./battleAnalysis";
 import { SIDE_LABELS } from "./battleAnalysisDisplay";
 
-type FinishDistribution = ReturnType<typeof calculateFinishDistribution>;
+import type { BattleFinishDistributionTableProps, BattleLocalFinishDistributionProps } from "./types";
 
-export function BattleFinishDistributionTable({ rows, percentLabel }: { rows: FinishDistribution; percentLabel: string }) {
+export function BattleFinishDistributionTable({ rows, percentLabel }: BattleFinishDistributionTableProps) {
   return (
       <div className="table-scroll">
         <table className="ranking-table">
@@ -24,7 +24,7 @@ export function BattleFinishDistributionTable({ rows, percentLabel }: { rows: Fi
   );
 }
 
-export function BattleLocalFinishDistribution({ eventCount, rows }: { eventCount: number; rows: FinishDistribution }) {
+export function BattleLocalFinishDistribution({ eventCount, rows }: BattleLocalFinishDistributionProps) {
   return (
     <section className="data-panel battle-analysis__finish-distribution" aria-label="フィニッシュ内訳">
       <h2>フィニッシュ内訳（全{eventCount}件）</h2>

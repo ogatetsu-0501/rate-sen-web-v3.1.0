@@ -1,22 +1,9 @@
 import { PublicFormError } from "@public/components/PublicFormError";
-import { ANALYSIS_FEATURE_TYPES, BEY_FEATURE_LABELS, MAX_TARGET_POINTS, type calculateFinishDistribution, type compareBattleFeatures } from "./battleAnalysis";
+import { ANALYSIS_FEATURE_TYPES, BEY_FEATURE_LABELS, MAX_TARGET_POINTS } from "./battleAnalysis";
 import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
 import { BattleWinRatePair } from "./BattleWinRatePair";
 import { BattleFinishDistributionTable } from "./BattleFinishDistribution";
-import type { BattleBatchLoadState } from "./types";
-
-interface BattlePredictionPanelProps {
-  leftBeyLabel: string;
-  rightBeyLabel: string;
-  targetPointsInput: string;
-  setTargetPointsInput: (value: string) => void;
-  hasValidTarget: boolean;
-  ownWinRate: number | null;
-  serverFinishDistribution: ReturnType<typeof calculateFinishDistribution>;
-  comparisons: ReturnType<typeof compareBattleFeatures>;
-  serverStatus: BattleBatchLoadState["status"];
-  hasServerRecords: boolean;
-}
+import type { BattlePredictionPanelProps } from "./types";
 
 export function BattlePredictionPanel({
   leftBeyLabel, rightBeyLabel, targetPointsInput, setTargetPointsInput, hasValidTarget, ownWinRate,

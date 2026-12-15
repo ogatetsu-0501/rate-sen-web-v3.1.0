@@ -23,6 +23,7 @@ export interface PinnedRotationBody {
 }
 
 export type PinnedLetterKey = "letter-b" | "letter-e-left" | "letter-r" | "letter-a" | "letter-t" | "letter-e-right";
+export type PinnedLetters = Record<PinnedLetterKey, HTMLDivElement | null>;
 
 export interface NormalizedPoint {
   x: number;

@@ -9,10 +9,9 @@ import {
   WHITE_TEXT_FLICKER_SEQUENCE,
   YELLOW_ACCESSORY_FLICKER_SEQUENCE,
   type FlickerStep,
-  type PinnedLetterKey,
 } from "./openingTimeline";
 
-type PinnedLetters = Record<PinnedLetterKey, HTMLDivElement | null>;
+import type { PinnedLetters } from "./types";
 
 function setLayerOpacity(element: HTMLElement | null, opacity: number): void {
   if (!element) {

@@ -2,9 +2,8 @@ import { THREE_BEY_DECK_SIZE, THREE_BEY_MATCHUP_COUNT } from "./threeBeyRules";
 import { PublicFormError } from "@public/components/PublicFormError";
 import { formatPercentValue } from "@shared/numberDisplay";
 import { useState } from "react";
-import type { BeyDefinition } from "@shared/types";
 import { readThreeBeyRowsPage } from "./threeBeyRowTransfer";
-import type { ThreeBeyDecks, ThreeBeyWorkerState } from "./types";
+import type { ThreeBeyOrderResultsProps } from "./types";
 
 const RANKING_PAGE_SIZE = 10;
 const NASH_PREVIEW_COUNT = 10;
@@ -17,19 +16,6 @@ function formatOrder(order: readonly number[], offset: number): string {
     rounds.push(labels.slice(start, start + THREE_BEY_DECK_SIZE).join("→"));
   }
   return rounds.join(" ｜ ");
-}
-
-interface ThreeBeyOrderResultsProps {
-  analysis: ThreeBeyWorkerState["analysis"];
-  nashBasis: ThreeBeyWorkerState["basis"];
-  strategyComparison: ThreeBeyWorkerState["comparison"];
-  decks: ThreeBeyDecks;
-  beyText: (bey: BeyDefinition) => string;
-  ownOrderCount: number;
-  combinationCount: number;
-  opponentTopCount: number;
-  opponentTopCountInput: string;
-  setOpponentTopCountInput: (value: string) => void;
 }
 
 /** Workerの結果を勝率・順位・全組み合わせとして表示します。 */

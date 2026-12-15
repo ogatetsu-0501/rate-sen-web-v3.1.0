@@ -18,10 +18,10 @@ import {
   SPLIT_Y_RIGHT_IMPACT_MS,
   SPLIT_Y_STOP_MS,
   createPinnedLetterBodies,
-  type PinnedLetterKey,
 } from "./openingTimeline";
 import { getSplitYMotion } from "./openingSplitYMotion";
 import type { createOpeningParticles } from "./openingParticles";
+import type { PinnedLetterKey, PinnedLetters } from "./types";
 
 type OpeningParticleActions = ReturnType<typeof createOpeningParticles>;
 type OpeningLayerRef<T> = { readonly current: T };
@@ -31,7 +31,7 @@ interface OpeningLetterMotionOptions {
   activeVisualElement: HTMLDivElement;
   activeBaseDropElement: HTMLDivElement;
   activeRightImpactFlashElement: HTMLDivElement;
-  pinnedLetterRefs: OpeningLayerRef<Record<PinnedLetterKey, HTMLDivElement | null>>;
+  pinnedLetterRefs: OpeningLayerRef<PinnedLetters>;
   splitYMotionRef: OpeningLayerRef<HTMLDivElement | null>;
   splitYFaceRef: OpeningLayerRef<HTMLDivElement | null>;
   splitYThicknessRef: OpeningLayerRef<HTMLDivElement | null>;
