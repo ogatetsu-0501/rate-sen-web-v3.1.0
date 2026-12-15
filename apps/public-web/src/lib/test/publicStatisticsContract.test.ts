@@ -56,3 +56,15 @@ describe("公開統計の生成と読取契約", () => {
     expect(isPublishedStatistics(statistics)).toBe(false);
   });
 });
+
+it.each(["registered-entry-count", "registered-bey-count"] as const)(
+  "公開統計の%sは0を含む件数だけを受け付ける",
+  key => {
+    const statistics = generateStatistics();
+    const period = statistics.tournaments[0];
+    for (const count of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, 0]) {
+      period[key] = count;
+      expect(isPublishedStatistics(JSON.parse(JSON.stringify(statistics)))).toBe(count === 0);
+    }
+  },
+);
