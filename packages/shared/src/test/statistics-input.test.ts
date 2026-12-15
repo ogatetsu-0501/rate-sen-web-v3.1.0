@@ -13,6 +13,9 @@ it.each([
   [null, 0, 0, 0, 0],
   [undefined, 0, 0, 0, 0],
   [4, undefined, 0, 0, 0],
+  [NaN, 0, 0, 0, 0],
+  [Infinity, 0, 0, 0, 0],
+  [0, -Infinity, 0, 0, 0],
 ] as const)("統計は0点と得点欠落を区別する: %s 対 %s", (left, right, count, wins, losses) => {
   const bundle = JSON.parse(snapshot);
   const beys = Array.from({ length: 3 }, () => ({ parts: ["sample"] }));
