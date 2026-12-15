@@ -26,7 +26,8 @@ export function TournamentDraftPicker({ isBusy, onLoad, onRestore, label = "大�
   const error = state.status === "list" || state.status === "load-error" ? state.error ?? "" : "";
 
   useEffect(() => {
-    if (isBusy || state.status !== "idle" || !shouldRestoreFocus.current) return;
+    const isPickerReady = !isBusy && state.status === "idle";
+    if (!isPickerReady || !shouldRestoreFocus.current) return;
     shouldRestoreFocus.current = false;
     const button = listButtonRef.current;
     // 待機中に別の要素へ移ったフォーカスは奪いません。

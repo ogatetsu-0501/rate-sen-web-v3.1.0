@@ -101,7 +101,7 @@ export function BattleAnalysisBatchList({
           type="button"
           className="battle-analysis__more"
           onClick={() => setVisibleCount((current) => current + PAGE_SIZE)}
-        >さらに12件表示</button>
+        >さらに{PAGE_SIZE}件表示</button>
       )}
 
       {/* 詳細は選択したカードのイベントだけで集計します。 */}
