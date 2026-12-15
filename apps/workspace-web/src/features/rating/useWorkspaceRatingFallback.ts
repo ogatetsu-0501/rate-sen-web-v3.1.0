@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import type { RatingState } from "@shared/types";
 import { calculateRatingFallbackInWorker } from "@workspace/lib/workspaceWorkerClient";
-import type { WorkspaceData, WorkspaceLoadState } from "@workspace/types/workspaceType";
+import type { WorkspaceLoadState } from "@workspace/types/workspaceType";
+import type { RatingFallbackInput } from "./types";
 
-type RatingFallbackInput = Pick<WorkspaceData, "players" | "tournaments" | "rating-state">;
 type RatingFallbackResult = Pick<RatingFallbackInput, "players" | "tournaments"> & {
   states: Record<string, RatingState>;
 };

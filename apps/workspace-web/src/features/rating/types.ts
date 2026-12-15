@@ -7,3 +7,5 @@ export type WorkspaceRatingInput = Pick<WorkspaceData,
 export type WorkspaceRatingResult = Pick<WorkspaceData, "tournaments" | "rating-replay-history"> & {
   "rating-state": RatingStateDocument;
 };
+
+export type RatingFallbackInput = Pick<WorkspaceData, "players" | "tournaments" | "rating-state">;
