@@ -492,3 +492,23 @@ it("利用者が切り替わっても別人の下書きを書かず、前の送�
     localStorage.removeItem(key(second));
   }
 });
+
+it.each([
+  ["2026-12-12T23:45:00-08:00", "2026-12-12"],
+  ["2026-12-12", "2026-12-12"],
+  ["2026-12-1", "2026-12-1"],
+])("一覧と詳細で登録日 %s の先頭の日付を変換せず表示する", async (createdAt, expected) => {
+  const user = { uid: "fixture-batch-date" } as User;
+  vi.mocked(loadBattleAnalysisBatches).mockResolvedValueOnce([{
+    version: 1, "owner-id": user.uid, "created-at": createdAt, "batch-id": "fixture-batch",
+    "left-bey": { parts: ["Bl-A", "Ra-A", "Bi-A"] },
+    "right-bey": { parts: ["RaBl-A", "Bi-LR"] },
+    events: Array.from({ length: 50 }, () => ({ side: "left" as const, finish: "spin" as const })),
+  }]);
+  render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
+  const card = await screen.findByRole("button", { name: /^対戦カード：/ });
+  expect(within(card).getByText(/登録日：/).textContent).toBe(`登録日：${expected}　記録数：50件`);
+  fireEvent.click(card);
+  const detail = screen.getByRole("article", { name: "対戦分析の詳細" });
+  expect(within(detail).getByText(/登録日：/).textContent).toBe(`登録日：${expected} / 記録数：50件`);
+});

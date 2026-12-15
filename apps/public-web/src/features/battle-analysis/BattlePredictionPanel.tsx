@@ -23,7 +23,7 @@ export function BattlePredictionPanel({
   serverFinishDistribution, comparisons, serverStatus, hasServerRecords,
 }: BattlePredictionPanelProps) {
   const serverFinishCount = serverFinishDistribution.reduce((sum, row) => sum + row.count, 0);
-  const showServerCounts = serverStatus === "ready" || hasServerRecords;
+  const canShowServerCounts = serverStatus === "ready" || hasServerRecords;
   const serverCountLabel = serverStatus === "ready"
     ? `サーバー全${serverFinishCount}件`
     : hasServerRecords ? `取得済みの記録のみ ${serverFinishCount}件` : "サーバー件数未取得";
@@ -49,7 +49,7 @@ export function BattlePredictionPanel({
         <p>サーバー記録を取得できませんでした。「登録データ一覧」から再読み込みできます。</p>
       )}
       <h3>同じカスタム同士のフィニッシュ内訳（{serverCountLabel}）</h3>
-      {showServerCounts && <BattleFinishDistributionTable rows={serverFinishDistribution} percentLabel="割合" />}
+      {canShowServerCounts && <BattleFinishDistributionTable rows={serverFinishDistribution} percentLabel="割合" />}
       <h3>サーバー記録との比較（左ベイ視点）</h3>
       <div className="table-scroll">
         <table className="ranking-table">
@@ -61,7 +61,7 @@ export function BattlePredictionPanel({
                 <td>{formatPercentValue(comparison["local-win-rate"])}</td>
                 <td>{formatPercentValue(comparison["server-win-rate"])}</td>
                 <td>{formatSignedPoints(comparison["difference-points"])}</td>
-                <td>{showServerCounts ? comparison["sample-count"] : "未取得"}</td>
+                <td>{canShowServerCounts ? comparison["sample-count"] : "未取得"}</td>
               </tr>
             ))}
           </tbody>

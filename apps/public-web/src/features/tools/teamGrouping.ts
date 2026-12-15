@@ -167,8 +167,8 @@ function improveCandidate(
       swapParticipants(teamA, ai, teamB, bi);
       next = penalty(groups, frequencies);
     }
-    const ties = next.repeated === current.repeated && next.frequency === current.frequency;
-    if (better(next, current) || (ties && random() < 0.12)) {
+    const isTiedScore = next.repeated === current.repeated && next.frequency === current.frequency;
+    if (better(next, current) || (isTiedScore && random() < 0.12)) {
       if (usePenaltyDelta) swapParticipants(teamA, ai, teamB, bi);
       current = next;
       result = keepBetterGrouping(groups, next, result);

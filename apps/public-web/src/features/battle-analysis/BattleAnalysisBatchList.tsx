@@ -13,6 +13,7 @@ import { BattleWinRatePair } from "./BattleWinRatePair";
 import { SIDE_LABELS } from "./battleAnalysisDisplay";
 
 const PAGE_SIZE = 12;
+const BATCH_DATE_LENGTH = 10;
 
 /**
  * 送信済みの各50〜500件を1枚のカードとして表示します。
@@ -88,7 +89,7 @@ export function BattleAnalysisBatchList({
                   onClick={() => setSelectedId(isSelected ? "" : entry.id)}
                 >
                   <strong>{entry.leftName} <span>vs</span> {entry.rightName}</strong>
-                  <small>登録日：{entry.batch["created-at"].slice(0, 10)}　記録数：{entry.batch.events.length}件</small>
+                  <small>登録日：{entry.batch["created-at"].slice(0, BATCH_DATE_LENGTH)}　記録数：{entry.batch.events.length}件</small>
                 </button>
               </div>
             );
@@ -111,7 +112,7 @@ export function BattleAnalysisBatchList({
           aria-label="対戦分析の詳細"
         >
           <h3>{selectedEntry.leftName} vs {selectedEntry.rightName}</h3>
-          <p>登録日：{selectedBatch["created-at"].slice(0, 10)} / 記録数：{selectedBatch.events.length}件</p>
+          <p>登録日：{selectedBatch["created-at"].slice(0, BATCH_DATE_LENGTH)} / 記録数：{selectedBatch.events.length}件</p>
 
           <h4>{targetPoints ? `${targetPoints}ポイント先取の期待勝率` : "期待勝率"}</h4>
           <BattleWinRatePair leftWinRate={expectedLeftRate} />
