@@ -555,10 +555,9 @@ describe("公開統計だけの再試行", () => {
     expect(a).toBe(b);
     await expect(a).resolves.toEqual(stats);
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([path]);
-    const { statisticsUnavailable: _ignored, ...otherData } = before;
-    expect(readPublicDataCache()).toEqual({
-      "cached-at": oldCache?.["cached-at"], data: { ...otherData, statistics: stats },
-    });
+    const expected = { ...before, statistics: stats };
+    delete expected.statisticsUnavailable;
+    expect(readPublicDataCache()).toEqual({ "cached-at": oldCache?.["cached-at"], data: expected });
   });
 
   it.each(["retry", "full"])("全体更新に重なっても統計を二重取得しない（先に%s）", async (first) => {
