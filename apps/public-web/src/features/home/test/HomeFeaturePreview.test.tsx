@@ -122,3 +122,13 @@ describe("HomeFeaturePreview", () => {
     expect(custom.ranking.map(row => row.key)).toEqual(["c3", "unplayed", "c2", "c1"]);
   });
 });
+
+it.each([2, 3, 4])("ランキングが%d名でも同率を含む先頭3名までを表示する", (count) => {
+  const ranking = [1700, 1600, 1500, 1500].slice(0, count).map((rating, index) => ({
+    "player-id": `p-${index + 1}`, rating, "rating-change": 0,
+  }));
+  render(<HomeFeaturePreview ranking={ranking} playerNames={new Map()} tournaments={[]} statistics={statistics} onNavigate={vi.fn()} />);
+  const card = screen.getByRole("heading", { name: "レートランキング" }).closest("article")!;
+  const rows = within(card).getAllByRole("listitem");
+  expect(rows.map(row => row.querySelector("strong")?.textContent)).toEqual(["p-1", "p-2", "p-3"].slice(0, count));
+});

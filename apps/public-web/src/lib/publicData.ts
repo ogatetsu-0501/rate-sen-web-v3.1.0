@@ -64,6 +64,15 @@ export function loadPublicPlayers(): Promise<PublicDataBundle["players"]> {
   return playersRequest;
 }
 
+let noticesRequest: Promise<PublicDataBundle["notices"]> | undefined;
+
+/** 一覧と全体取得が重なる間だけ共有し、失敗後の再試行は妨げない。 */
+export function loadPublicNotices(): Promise<PublicDataBundle["notices"]> {
+  noticesRequest ??= fetchPublicDocument("/data/notices.json", "公開お知らせ", isPublishedNotices)
+    .finally(() => { noticesRequest = undefined; });
+  return noticesRequest;
+}
+
 function loadPublishedStatistics(): Promise<PublicStatisticsData | undefined> {
   return withPublicReadDeadline("公開データ", async signal => {
     const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, "/data/statistics.json", signal);
@@ -246,7 +255,7 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
     fetchPublicDocument("/data/rating-state.json", "公開レート", isPublishedRatingState),
     fetchPublicDocument("/data/parts.json", "公開パーツ一覧", isPublishedParts),
     fetchJson("/data/tournaments/index.json").then(parsePublicTournamentIndex),
-    fetchPublicDocument("/data/notices.json", "公開お知らせ", isPublishedNotices),
+    loadPublicNotices(),
     statisticsRetryRequest?.promise ?? loadPublishedStatistics().catch(() => undefined),
   ]);
   // 更新に失敗したら表示中の公開版を保つため、大会詳細も破棄しない。

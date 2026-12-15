@@ -105,3 +105,15 @@ it("同順位を含む上位表示と、表の下方にある前回比エラー�
   expect(screen.getByRole("status")).toHaveTextContent("最新大会の前回比を取得できませんでした");
   expect(lookup.mock.calls).toEqual(ranking.map(entry => [entry["player-id"]]));
 });
+
+it.each([2, 3, 4])("ランキングが%d名でも表彰台は先頭3名まで、順位表は同率を含む全員を表示する", (count) => {
+  const ranking = [1700, 1600, 1500, 1500].slice(0, count).map((rating, index) => ({
+    "player-id": `p-${index + 1}`, rating, "rating-change": 0,
+  }));
+  render(<RankingView ranking={ranking} playerNames={new Map()} />);
+  const cards = within(screen.getByLabelText("上位3名")).getAllByRole("article");
+  expect(cards.map(card => card.querySelector(".podium-name")?.textContent)).toEqual(["p-1", "p-2", "p-3"].slice(0, count));
+  const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+  expect(rows.map(row => within(row).getByRole("rowheader").textContent)).toEqual(ranking.map(entry => entry["player-id"]));
+  expect(rows.map(row => within(row).getAllByRole("cell")[0]?.textContent)).toEqual(["1", "2", "3", "3"].slice(0, count));
+});

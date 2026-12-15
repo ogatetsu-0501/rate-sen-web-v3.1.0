@@ -48,7 +48,7 @@ it("お知らせの初回読込失敗は空の一覧と区別し、その場で�
     await act(async () => { current.resolve(Response.json(fixtures["/data/notices.json"])); });
     expect(await screen.findByText("お知らせはまだありません。")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(fetcher).toHaveBeenCalledTimes(12);
+    expect(fetcher.mock.calls.map(([path]) => path)).toEqual(["/data/notices.json", "/data/notices.json"]);
   } finally {
     await act(async () => { current.resolve(new Response(null, { status: 503 })); });
   }
@@ -354,4 +354,50 @@ it("鮮度内の公開キャッシュがあるツール初回は名簿を再取�
   expect(await screen.findByLabelText("選手を検索")).toBeInTheDocument();
   expect(fetcher).not.toHaveBeenCalled();
   expect(readPublicDataCache()).toEqual(saved);
+});
+
+it("お知らせ読込中のトップ移動は同じ通信を共有し、全体更新後の一覧に戻っても再取得しない", async () => {
+  window.history.replaceState(null, "", "/#news");
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
+  vi.stubGlobal("scrollTo", vi.fn());
+  const pending = deferred<Response>();
+  const fetcher = vi.fn(async (path: string) => path === "/data/notices.json"
+    ? pending.promise : publicDocumentResponse(fixtures, path));
+  vi.stubGlobal("fetch", fetcher);
+  render(<StrictMode><App /></StrictMode>);
+  expect(fetcher.mock.calls.map(([path]) => path)).toEqual(["/data/notices.json"]);
+  act(() => {
+    window.history.replaceState(null, "", "/");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  await act(async () => {
+    pending.resolve(Response.json({ version: 1, "generated-at": "", notices: homeNotices(6) }));
+  });
+  expect(screen.getByText("合成のお知らせ 6")).toBeInTheDocument();
+  expect(screen.queryByText("合成のお知らせ 1")).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: /もっと見る/ }));
+  expect(screen.getByText("合成のお知らせ 1")).toBeInTheDocument();
+  expect(fetcher).toHaveBeenCalledTimes(6);
+  expect(new Set(fetcher.mock.calls.map(([path]) => path)).size).toBe(6);
+});
+
+it("一覧だけを取得した後もヘッダー更新は全体を読み、古い一覧を残して新しい内容へ切り替える", async () => {
+  window.history.replaceState(null, "", "/#news");
+  const delayed = deferred<Response>();
+  const fetcher = vi.fn(async (path: string) => path === "/data/notices.json"
+    ? delayed.promise : publicDocumentResponse(fixtures, path))
+    .mockResolvedValueOnce(Response.json({ version: 1, "generated-at": "", notices: homeNotices(1) }));
+  vi.stubGlobal("fetch", fetcher);
+  render(<App />);
+  expect(await screen.findByText("合成のお知らせ 1")).toBeInTheDocument();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "公開データを更新" }));
+  expect(screen.getByRole("button", { name: "公開データを更新中" })).toBeDisabled();
+  expect(screen.getByText("合成のお知らせ 1")).toBeInTheDocument();
+  await act(async () => {
+    delayed.resolve(Response.json({ version: 1, "generated-at": "", notices: homeNotices(2) }));
+  });
+  expect(screen.getByText("合成のお知らせ 2")).toBeInTheDocument();
+  expect(new Set(fetcher.mock.calls.slice(1).map(([path]) => path)).size).toBe(6);
+  expect(fetcher).toHaveBeenCalledTimes(7);
 });

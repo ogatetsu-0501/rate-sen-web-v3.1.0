@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   emptyStatisticsData,
   isPublicDataCacheFresh,
+  loadPublicNotices,
   loadPublicPlayers,
   readPublicDataCache,
   refreshPublicData,
@@ -32,11 +33,13 @@ interface PublicPageState {
   hasPublicData: boolean;
   load: PublicDataLoad;
   startupCachedAt: number | null;
+  newsLoad?: PublicDataLoad;
 }
 
 /** 復元した公開データを表示し、必要なときだけ同じキャッシュを基準に更新する。 */
-export function usePublicPageData(shouldLoad = true, toolsOnly = false) {
+export function usePublicPageData(shouldLoad = true, toolsOnly = false, newsOnly = false) {
   const didStart = useRef(false);
+  const didStartNews = useRef(false);
   const didStartTools = useRef(false);
   const rosterVersion = useRef(0);
   const [tools, setTools] = useState<{ players?: PublicDataBundle["players"]; error?: string }>({});
@@ -61,7 +64,24 @@ export function usePublicPageData(shouldLoad = true, toolsOnly = false) {
     };
   });
 
+  // お知らせだけ成功しても、ランキング等の取得完了やキャッシュ更新とは扱わない。
+  const updateNews = useCallback(async (manual: boolean) => {
+    setState(current => ({ ...current, newsLoad: { status: "loading", manual } }));
+    try {
+      const notices = await loadPublicNotices();
+      setState(current => current.newsLoad?.status !== "loading" ? current : {
+        ...current, publicData: { ...current.publicData, notices }, newsLoad: { status: "ready" },
+      });
+    } catch (error) {
+      const message = formErrorMessage(error, "公開データを取得できませんでした。");
+      setState(current => current.newsLoad?.status !== "loading" ? current : {
+        ...current, newsLoad: { status: "failed", error: message },
+      });
+    }
+  }, []);
+
   const updatePublicData = useCallback(async (isManualRefresh: boolean): Promise<void> => {
+    didStart.current = true;
     setState((current) => ({
       ...current,
       load: { status: "loading", manual: isManualRefresh || (current.load.status === "loading" && current.load.manual) },
@@ -76,6 +96,7 @@ export function usePublicPageData(shouldLoad = true, toolsOnly = false) {
           ? { ...publicData, statistics: current.publicData.statistics }
           : publicData,
         hasPublicData: true,
+        newsLoad: undefined,
         load: { status: "ready" },
       }));
     } catch (error) {
@@ -97,10 +118,22 @@ export function usePublicPageData(shouldLoad = true, toolsOnly = false) {
   }, []);
 
   const { publicData, hasPublicData, load, startupCachedAt } = state;
-  const isLoadingData = !hasPublicData && (load.status === "waiting" || load.status === "loading");
-  const isRefreshing = load.status === "loading" && load.manual;
-  const dataError = load.status === "failed" ? load.error : "";
+  const hasPageData = hasPublicData || (newsOnly && state.newsLoad?.status === "ready");
+  const newsLoad = newsOnly && (load.status === "waiting" || load.status === "ready") ? state.newsLoad : undefined;
+  const pageLoad = newsLoad ?? load;
+  const isLoadingData = !hasPageData && (pageLoad.status === "waiting" || pageLoad.status === "loading");
+  const isRefreshing = pageLoad.status === "loading" && pageLoad.manual;
+  const dataError = pageLoad.status === "failed" ? pageLoad.error : "";
+  const retryPage = newsLoad ? updateNews : updatePublicData;
   useEffect(() => {
+    if (newsOnly) {
+      if (didStart.current || didStartNews.current) return;
+      didStartNews.current = true;
+      if (startupCachedAt === null || !isPublicDataCacheFresh({ "cached-at": startupCachedAt, data: publicData })) {
+        void updateNews(false);
+      }
+      return;
+    }
     if (toolsOnly) {
       if (didStartTools.current || load.status === "loading") return;
       didStartTools.current = true;
@@ -119,12 +152,12 @@ export function usePublicPageData(shouldLoad = true, toolsOnly = false) {
     } else if (publicData.statisticsUnavailable === true) {
       void updateStatistics();
     }
-  }, [toolsOnly, retryTools, shouldLoad, startupCachedAt, hasPublicData, load.status, publicData, updatePublicData, updateStatistics]);
+  }, [newsOnly, updateNews, toolsOnly, retryTools, shouldLoad, startupCachedAt, hasPublicData, load.status, publicData, updatePublicData, updateStatistics]);
 
   const toolsRoster = {
     players: tools.players ?? (hasPublicData ? publicData.players : undefined),
     error: tools.error,
     retry: retryTools,
   };
-  return { toolsRoster, publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics };
+  return { toolsRoster, publicData, hasPublicData, hasPageData, retryPage, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics };
 }

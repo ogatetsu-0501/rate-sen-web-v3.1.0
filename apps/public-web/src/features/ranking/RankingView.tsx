@@ -1,4 +1,4 @@
-import { competitionRanking } from "@public/lib/competitionRanking";
+import { competitionRanking, RANKING_PODIUM_LIMIT } from "@public/lib/competitionRanking";
 import { memo, type ReactElement } from "react";
 import type { RankingViewProps } from "./types";
 
@@ -29,7 +29,7 @@ export const RankingView = memo(function RankingView({ ranking, playerNames }: R
     const change = entry["rating-change"];
     if (change === null) hasUnavailableChange = true;
 
-    if (podium.length < 3) {
+    if (podium.length < RANKING_PODIUM_LIMIT) {
       podium.push(
         <article className={`podium-card podium-card--${rank}`} key={playerId}>
           <span className="podium-rank">{rank}</span>
@@ -66,7 +66,7 @@ export const RankingView = memo(function RankingView({ ranking, playerNames }: R
       )}
 
       {podium.length > 0 && (
-        <div className="podium-grid" aria-label="上位3名">
+        <div className="podium-grid" aria-label={`上位${RANKING_PODIUM_LIMIT}名`}>
           {podium}
         </div>
       )}

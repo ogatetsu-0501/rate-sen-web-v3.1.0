@@ -1,4 +1,4 @@
-import { competitionRanking } from "@public/lib/competitionRanking";
+import { competitionRanking, RANKING_PODIUM_LIMIT } from "@public/lib/competitionRanking";
 import { formatPercentValue } from "@shared/numberDisplay";
 import { formatDateWithSlashes } from "@shared/date";
 import type {
@@ -135,7 +135,7 @@ export function HomeFeaturePreview({
   const podium: Array<DerivedRankingEntry & { rank: number }> = [];
   for (const [entry, rank] of competitionRanking(ranking)) {
     podium.push({ ...entry, rank });
-    if (podium.length === 3) break;
+    if (podium.length === RANKING_PODIUM_LIMIT) break;
   }
   const latestTournament = tournaments.at(0) ?? null;
   const adoptedParts = topAdoptedParts(statistics);

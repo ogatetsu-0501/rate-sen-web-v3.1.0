@@ -55,8 +55,8 @@ export default function App() {
   // 未ログインの対戦分析・マイページは公開データを使いません。
   const isGuestOnlyPage = !authUser && (currentPage === "battle-analysis" || currentPage === "personal-results");
   const shouldLoadPublicData = currentPage !== "tools" && currentPage !== "league-guide" && !isLegalPage && !isGuestOnlyPage;
-  const { toolsRoster, publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics } =
-    usePublicPageData(shouldLoadPublicData, currentPage === "tools");
+  const { toolsRoster, publicData, hasPublicData, hasPageData, retryPage, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics } =
+    usePublicPageData(shouldLoadPublicData, currentPage === "tools", currentPage === "news");
   const usesPublishedData = currentPage === "ranking" || currentPage === "tournament-history"
     || currentPage === "news" || currentPage === "statistics";
   const [firebaseError, setFirebaseError] = useState("");
@@ -207,11 +207,11 @@ export default function App() {
   }
 
   function renderMainContent() {
-    if (usesPublishedData && !hasPublicData && dataError) {
+    if (usesPublishedData && !(currentPage === "news" ? hasPageData : hasPublicData) && dataError) {
       return (
         <div className="data-panel">
           <PublicErrorNotice message={dataError}
-            retry={{ label: "読み込みを再試行", onClick: () => void updatePublicData(true) }} />
+            retry={{ label: "読み込みを再試行", onClick: () => void retryPage(true) }} />
         </div>
       );
     }

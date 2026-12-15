@@ -978,6 +978,26 @@ function rankingHasPlayer(evaluate, playerName) {
     document.querySelector(".ranking-table tbody")?.textContent.includes(${JSON.stringify(playerName)})`);
 }
 
+async function verifyDirectNewsRequests({ evaluate }, jsonRequests) {
+  const noticePath = "/data/notices.json";
+  const isNews = () => evaluate(`location.hash === "#news" &&
+    document.querySelector(".news-list--all")?.textContent.includes(${JSON.stringify(noticeTitles[0])}) &&
+    document.querySelector(".news-list--all")?.textContent.includes(${JSON.stringify(noticeTitles.at(-1))})`);
+
+  assert.ok(await isNews(), "A direct news navigation must show all six fixture notices.");
+  await waitForBrowserPaint(evaluate);
+  assert.deepEqual(jsonRequests, new Map([[noticePath, 1]]), "The initial news page must read notices only.");
+  await evaluate('location.hash = "#ranking"');
+  assert.ok(await until(() => rankingHasPlayer(evaluate, syntheticPlayer), 6000), "Ranking must load after the news list.");
+  await waitForBrowserPaint(evaluate);
+  const expected = new Map(Object.keys(fixtures).map(path => [path, path === noticePath ? 2 : 1]));
+  assert.deepEqual(jsonRequests, expected, "A completed notices-only read must not replace the full ranking snapshot.");
+  await evaluate("history.back()");
+  assert.ok(await until(isNews, 5000), "Back must restore the news list.");
+  await waitForBrowserPaint(evaluate);
+  assert.deepEqual(jsonRequests, expected, "Back to news must not start another read.");
+}
+
 async function verifyToolsRosterRequests({ evaluate }, jsonRequests) {
   const rosterPath = "/data/players.json";
   const timeOrigin = await evaluate("performance.timeOrigin");
@@ -1250,6 +1270,12 @@ try {
     verify: browser => verifyGuestPersonalResults(browser, guestPersonalSite.jsonRequests),
   });
   console.log("Guest personal results: login form switches 0 public JSON, first ranking 6, Back/Forward 0 additional.");
+  const directNewsSite = await startSite("public");
+  sites.push(directNewsSite.server);
+  await readBrowserDom(directNewsSite.origin + "/#news", noticeTitles[0], {
+    viewport: mobileViewport, verify: browser => verifyDirectNewsRequests(browser, directNewsSite.jsonRequests),
+  });
+  console.log("Direct news: 1 notices request on a cold start, 6 for the first full ranking snapshot, Back adds 0.");
   const cachedPublicSite = await startSite("public");
   sites.push(cachedPublicSite.server);
   await readBrowserDom(cachedPublicSite.origin + "/#ranking", syntheticPlayer, {

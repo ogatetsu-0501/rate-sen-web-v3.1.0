@@ -117,3 +117,30 @@ it("端末キャッシュの読取拒否中も取得結果を表示し、読取�
   expect(readPublicDataCache()?.data.players["generated-at"]).toBe("saved-again");
   expect(fetchMock).toHaveBeenCalledTimes(12);
 });
+
+it("新しい全体キャッシュでは一覧の通信なし、期限が切れた一覧の更新は全体の有効期限を延ばさない", async () => {
+  const documents = makePublicDocumentFixtures("old");
+  const fetchMock = vi.fn(async (path: string) => publicDocumentResponse(documents, path));
+  vi.stubGlobal("fetch", fetchMock);
+  const now = vi.spyOn(Date, "now").mockReturnValue(10_000);
+  const first = renderHook(usePublicPageData);
+  await waitFor(() => expect(first.result.current.hasPublicData).toBe(true));
+  first.unmount();
+  fetchMock.mockClear();
+  const warm = renderHook(() => usePublicPageData(true, false, true));
+  expect(warm.result.current.hasPageData).toBe(true);
+  expect(fetchMock).not.toHaveBeenCalled();
+  warm.unmount();
+
+  now.mockReturnValue(10_000 + 60 * 60 * 1_000);
+  documents["/data/notices.json"] = { version: 1, "generated-at": "fresh-notices", notices: [] };
+  const page = renderHook((news: boolean) => usePublicPageData(true, false, news), { initialProps: true });
+  await waitFor(() => expect(page.result.current.publicData.notices["generated-at"]).toBe("fresh-notices"));
+  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(["/data/notices.json"]);
+  expect(readPublicDataCache()?.["cached-at"]).toBe(10_000);
+  documents["/data/players.json"] = { version: 1, "generated-at": "fresh-players", players: [] };
+  page.rerender(false);
+  expect(page.result.current.publicData.notices["generated-at"]).toBe("fresh-notices");
+  await waitFor(() => expect(page.result.current.publicData.players["generated-at"]).toBe("fresh-players"));
+  expect(fetchMock).toHaveBeenCalledTimes(7);
+});
