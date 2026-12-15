@@ -12,7 +12,7 @@ import type {
   PersonalFeatureTrend,
   PersonalOpponentMeeting,
   PersonalOpponentSummary,
-} from "./personalAnalyticsTypes";
+} from "./types/personalAnalyticsType";
 
 export const PERSONAL_ANALYTICS_FEATURE_LABELS: Record<PersonalAnalyticsFeatureType, string> = BEY_FEATURE_LABELS;
 

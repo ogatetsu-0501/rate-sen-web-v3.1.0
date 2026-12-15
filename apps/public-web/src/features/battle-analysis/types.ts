@@ -150,3 +150,21 @@ export interface BattleAnalysisBatchListProps {
   loadState: BattleBatchLoadState;
   onRetry: () => void;
 }
+
+export interface PackedThreeBeyRows {
+  readonly "order-length": number;
+  readonly orders: Uint16Array<ArrayBuffer>;
+  readonly "win-rates": Float64Array<ArrayBuffer>;
+}
+
+export type ThreeBeyDisplayAnalysis = Omit<ThreeBeyOrderAnalysis, "all-rows"> & {
+  "all-rows": PackedThreeBeyRows;
+};
+
+export interface ThreeBeyWorkerState {
+  analysis: ThreeBeyDisplayAnalysis | null;
+  basis: ThreeBeyStrategyComparison | null;
+  comparison: ThreeBeyStrategyComparison | null;
+  "is-calculating": boolean;
+  error: string;
+}

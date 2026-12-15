@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PartsData } from "@shared/types";
 import type {
   ThreeBeyDecks,
+  ThreeBeyDisplayAnalysis,
   ThreeBeyStrategyComparison,
 } from "../types";
-import { packThreeBeyRows, type ThreeBeyDisplayAnalysis } from "../threeBeyRowTransfer";
+import { packThreeBeyRows } from "../threeBeyRowTransfer";
 import { useThreeBeyAnalysisWorker } from "../useThreeBeyAnalysisWorker";
 
 /** テスト用のWorkerは計算せず、送受信と終了処理だけを模擬します。 */

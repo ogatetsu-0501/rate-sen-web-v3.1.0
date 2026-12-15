@@ -1,8 +1,5 @@
-/** 固定点を持つ文字の回転状態です。角度と角速度だけを保持し、平行移動はさせません。 */
-export interface PinnedRotationBody {
-  angleRadians: number;
-  angularVelocity: number;
-}
+import type { PinnedRotationBody } from "./types";
+export type { PinnedRotationBody } from "./types";
 
 interface PinnedRotationOptions {
   damping: number;

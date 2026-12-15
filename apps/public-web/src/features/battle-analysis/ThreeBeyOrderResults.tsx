@@ -4,10 +4,8 @@ import { formatPercentValue } from "@shared/numberDisplay";
 import { useState } from "react";
 import type { BeyDefinition } from "@shared/types";
 import { readThreeBeyRowsPage } from "./threeBeyRowTransfer";
-import type { ThreeBeyDecks } from "./types";
-import type { useThreeBeyAnalysisWorker } from "./useThreeBeyAnalysisWorker";
+import type { ThreeBeyDecks, ThreeBeyWorkerState } from "./types";
 
-type ThreeBeyWorkerState = ReturnType<typeof useThreeBeyAnalysisWorker>;
 const RANKING_PAGE_SIZE = 10;
 const NASH_PREVIEW_COUNT = 10;
 const ROWS_PER_PAGE = 100;

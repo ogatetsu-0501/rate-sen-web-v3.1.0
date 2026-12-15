@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { ThreeBeyOrderResults } from "../ThreeBeyOrderResults";
-import { packThreeBeyRows, type ThreeBeyDisplayAnalysis } from "../threeBeyRowTransfer";
-import type { ThreeBeyDecks, ThreeBeyStrategyComparison } from "../types";
+import { packThreeBeyRows } from "../threeBeyRowTransfer";
+import type { ThreeBeyDecks, ThreeBeyDisplayAnalysis, ThreeBeyStrategyComparison } from "../types";
 
 const orders = Array.from({ length: 21 }, (_, index) => [Math.floor(index / 9), Math.floor(index / 3) % 3, index % 3]);
 const decks: ThreeBeyDecks = {

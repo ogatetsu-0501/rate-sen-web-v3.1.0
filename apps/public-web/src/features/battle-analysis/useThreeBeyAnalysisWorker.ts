@@ -3,18 +3,9 @@ import type { PartsData } from "@shared/types";
 import type {
   BattleAnalysisBatch,
   ThreeBeyDecks,
-  ThreeBeyStrategyComparison,
+  ThreeBeyWorkerState,
 } from "./types";
-import type { ThreeBeyDisplayAnalysis } from "./threeBeyRowTransfer";
 import type { ThreeBeyWorkerResponse } from "./threeBeyWorkerTypes";
-
-interface ThreeBeyWorkerState {
-  analysis: ThreeBeyDisplayAnalysis | null;
-  basis: ThreeBeyStrategyComparison | null;
-  comparison: ThreeBeyStrategyComparison | null;
-  "is-calculating": boolean;
-  error: string;
-}
 
 const EMPTY_STATE: ThreeBeyWorkerState = {
   analysis: null,

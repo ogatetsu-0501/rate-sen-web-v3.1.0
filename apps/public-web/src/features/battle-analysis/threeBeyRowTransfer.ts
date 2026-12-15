@@ -1,15 +1,5 @@
 import { THREE_BEY_DECK_SIZE } from "./threeBeyRules";
-import type { ThreeBeyOrderAnalysis, ThreeBeyOrderRow } from "./types";
-
-interface PackedThreeBeyRows {
-  readonly "order-length": number;
-  readonly orders: Uint16Array<ArrayBuffer>;
-  readonly "win-rates": Float64Array<ArrayBuffer>;
-}
-
-export type ThreeBeyDisplayAnalysis = Omit<ThreeBeyOrderAnalysis, "all-rows"> & {
-  "all-rows": PackedThreeBeyRows;
-};
+import type { PackedThreeBeyRows, ThreeBeyOrderRow } from "./types";
 
 function encodeOrder(order: readonly number[]): number {
   let key = 0;

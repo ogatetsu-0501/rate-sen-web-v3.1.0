@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { formatPercentValue } from "@shared/numberDisplay";
 import { formatHeldOn } from "../../../lib/date";
-import type { PersonalOpponentSummary } from "../personalAnalyticsTypes";
+import type { PersonalOpponentSummary } from "../types/personalAnalyticsType";
 
 function scoreClass(isWin: boolean): string {
   return isWin

@@ -2,10 +2,9 @@ import type { PartsData } from "@shared/types";
 import type {
   BattleAnalysisBatch,
   ThreeBeyDecks,
+  ThreeBeyDisplayAnalysis,
   ThreeBeyStrategyComparison,
 } from "./types";
-
-import type { ThreeBeyDisplayAnalysis } from "./threeBeyRowTransfer";
 
 /**
  * UIと計算ワーカーの通信形式です。

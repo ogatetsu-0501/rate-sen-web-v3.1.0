@@ -15,3 +15,32 @@ export interface HomeViewProps {
   playerNames: Map<string, string>;
   onNavigate: (page: PageKey) => void;
 }
+
+/** 固定点を持つ文字の回転状態です。角度と角速度だけを保持し、平行移動はさせません。 */
+export interface PinnedRotationBody {
+  angleRadians: number;
+  angularVelocity: number;
+}
+
+export type PinnedLetterKey = "letter-b" | "letter-e-left" | "letter-r" | "letter-a" | "letter-t" | "letter-e-right";
+
+export interface NormalizedPoint {
+  x: number;
+  y: number;
+}
+
+export interface EffectParticle {
+  x: number;
+  y: number;
+  velocityX: number;
+  velocityY: number;
+  lifeSeconds: number;
+  maxLifeSeconds: number;
+  size: number;
+  kind: "spark" | "smoke";
+}
+
+export interface FlickerStep {
+  untilMs: number;
+  strength: number;
+}

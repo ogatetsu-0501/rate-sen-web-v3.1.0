@@ -17,7 +17,7 @@ import type {
   PersonalAnalyticsFeatureType,
   PersonalAnalyticsFilters,
   PersonalAnalyticsRatingPreset,
-} from "../personalAnalyticsTypes";
+} from "../types/personalAnalyticsType";
 import "../personal-analytics.css";
 
 const MINIMUM_SAMPLE_UPPER_LIMIT = 99;
