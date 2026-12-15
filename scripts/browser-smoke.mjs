@@ -1329,8 +1329,8 @@ try {
       assert.ok(await until(() => evaluate(`document.querySelector(".statistics-summary-grid")?.textContent
         ?.includes(${JSON.stringify(monthlyStatisticsLabel)})`), 6000), "Retry must restore the synthetic statistics.");
       for (const path of Object.keys(fixtures)) {
-        const expected = (beforeStatisticsPage.get(path) ?? 0) + (path === "/data/statistics.json" ? 2 : 1);
-        assert.equal(publicSite.jsonRequests.get(path), expected, `Unexpected request count after a statistics-only retry: ${path}.`);
+        const expected = (beforeStatisticsPage.get(path) ?? 0) + (path === "/data/statistics.json" ? 2 : 0);
+        assert.equal(publicSite.jsonRequests.get(path) ?? 0, expected, `Unexpected request count after a statistics-only retry: ${path}.`);
       }
       await verifySignedValueStyles(browser);
       await verifyPublicStatistics(browser);

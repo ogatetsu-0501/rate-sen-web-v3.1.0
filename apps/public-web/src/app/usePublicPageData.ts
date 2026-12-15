@@ -36,9 +36,16 @@ interface PublicPageState {
   newsLoad?: PublicDataLoad;
 }
 
+type PublicDataScope = "bundle" | "tools" | "news" | "guest-statistics";
+
 /** 復元した公開データを表示し、必要なときだけ同じキャッシュを基準に更新する。 */
-export function usePublicPageData(shouldLoad = true, toolsOnly = false, newsOnly = false) {
+export function usePublicPageData(shouldLoad = true, scope: PublicDataScope = "bundle") {
+  const toolsOnly = scope === "tools";
+  const newsOnly = scope === "news";
+  const guestStatistics = scope === "guest-statistics";
   const didStart = useRef(false);
+  const didStartStatistics = useRef(false);
+  const [hasStatisticsResponse, setHasStatisticsResponse] = useState(false);
   const didStartNews = useRef(false);
   const didStartTools = useRef(false);
   const rosterVersion = useRef(0);
@@ -109,16 +116,21 @@ export function usePublicPageData(shouldLoad = true, toolsOnly = false, newsOnly
     setIsRetryingStatistics(true);
     try {
       const statistics = await retryPublicStatistics();
-      if (statistics) {
-        setState(current => ({ ...current, publicData: withPublicStatistics(current.publicData, statistics) }));
-      }
+      setState(current => ({
+        ...current,
+        publicData: statistics
+          ? withPublicStatistics(current.publicData, statistics)
+          : { ...current.publicData, statisticsUnavailable: true },
+      }));
+      setHasStatisticsResponse(true);
     } finally {
       setIsRetryingStatistics(false);
     }
   }, []);
 
   const { publicData, hasPublicData, load, startupCachedAt } = state;
-  const hasPageData = hasPublicData || (newsOnly && state.newsLoad?.status === "ready");
+  const hasPageData = hasPublicData || (newsOnly && state.newsLoad?.status === "ready")
+    || (guestStatistics && hasStatisticsResponse);
   const newsLoad = newsOnly && (load.status === "waiting" || load.status === "ready") ? state.newsLoad : undefined;
   const pageLoad = newsLoad ?? load;
   const isLoadingData = !hasPageData && (pageLoad.status === "waiting" || pageLoad.status === "loading");
@@ -126,6 +138,16 @@ export function usePublicPageData(shouldLoad = true, toolsOnly = false, newsOnly
   const dataError = pageLoad.status === "failed" ? pageLoad.error : "";
   const retryPage = newsLoad ? updateNews : updatePublicData;
   useEffect(() => {
+    if (guestStatistics) {
+      // ログイン通知や他画面への移動に備え、全体取得の開始フラグは変更しない。
+      if (didStart.current || didStartStatistics.current) return;
+      didStartStatistics.current = true;
+      if (startupCachedAt === null || !isPublicDataCacheFresh({ "cached-at": startupCachedAt, data: publicData })
+        || publicData.statisticsUnavailable === true) {
+        void updateStatistics();
+      }
+      return;
+    }
     if (newsOnly) {
       if (didStart.current || didStartNews.current) return;
       didStartNews.current = true;
@@ -149,10 +171,10 @@ export function usePublicPageData(shouldLoad = true, toolsOnly = false, newsOnly
     // 静的ページで待機している間に期限が過ぎる場合があるため、取得開始時点で判定する。
     if (startupCachedAt === null || !isPublicDataCacheFresh({ "cached-at": startupCachedAt, data: publicData })) {
       void updatePublicData(false);
-    } else if (publicData.statisticsUnavailable === true) {
+    } else if (!didStartStatistics.current && publicData.statisticsUnavailable === true) {
       void updateStatistics();
     }
-  }, [newsOnly, updateNews, toolsOnly, retryTools, shouldLoad, startupCachedAt, hasPublicData, load.status, publicData, updatePublicData, updateStatistics]);
+  }, [guestStatistics, newsOnly, updateNews, toolsOnly, retryTools, shouldLoad, startupCachedAt, hasPublicData, load.status, publicData, updatePublicData, updateStatistics]);
 
   const toolsRoster = {
     players: tools.players ?? (hasPublicData ? publicData.players : undefined),

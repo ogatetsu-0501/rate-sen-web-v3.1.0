@@ -127,14 +127,14 @@ it("新しい全体キャッシュでは一覧の通信なし、期限が切れ�
   await waitFor(() => expect(first.result.current.hasPublicData).toBe(true));
   first.unmount();
   fetchMock.mockClear();
-  const warm = renderHook(() => usePublicPageData(true, false, true));
+  const warm = renderHook(() => usePublicPageData(true, "news"));
   expect(warm.result.current.hasPageData).toBe(true);
   expect(fetchMock).not.toHaveBeenCalled();
   warm.unmount();
 
   now.mockReturnValue(10_000 + 60 * 60 * 1_000);
   documents["/data/notices.json"] = { version: 1, "generated-at": "fresh-notices", notices: [] };
-  const page = renderHook((news: boolean) => usePublicPageData(true, false, news), { initialProps: true });
+  const page = renderHook((news: boolean) => usePublicPageData(true, news ? "news" : "bundle"), { initialProps: true });
   await waitFor(() => expect(page.result.current.publicData.notices["generated-at"]).toBe("fresh-notices"));
   expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(["/data/notices.json"]);
   expect(readPublicDataCache()?.["cached-at"]).toBe(10_000);
