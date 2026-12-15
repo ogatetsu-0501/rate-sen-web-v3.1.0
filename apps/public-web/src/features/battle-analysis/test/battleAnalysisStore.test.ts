@@ -200,6 +200,24 @@ describe("Cloudflare版の静的対戦JSON", () => {
     expect(mocks.getPublicFirebaseCore).not.toHaveBeenCalled();
   });
 
+  it.each([201, 200] as const)("投稿成功 %s はラッパーなしの記録を返す", async (status) => {
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "https://write.example.com");
+    const uuid = vi.spyOn(crypto, "randomUUID").mockReturnValue(id);
+    const receipt = {
+      ...batch,
+      "batch-id": id,
+    } satisfies BattleAnalysisBatch & { "batch-id": string };
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(receipt, { status }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { submitBattleAnalysisBatch } = await import("../battleAnalysisStore");
+      await expect(submitBattleAnalysisBatch(batch)).resolves.toEqual(receipt);
+      expect(fetchMock).toHaveBeenCalledOnce();
+    } finally {
+      uuid.mockRestore();
+    }
+  });
+
   it.each([
     { label: "通信切断", respond: async () => { throw new Error("connection lost"); }, reason: "connection lost" },
     { label: "成功時の空本文", respond: async () => new Response("", { status: 201 }), reason: "詳細対戦投稿の応答が不正です。" },
