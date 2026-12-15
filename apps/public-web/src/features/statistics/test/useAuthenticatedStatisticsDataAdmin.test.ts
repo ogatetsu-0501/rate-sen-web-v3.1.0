@@ -1,4 +1,5 @@
 import { deferred } from "@shared/test/fixtures/deferred";
+import { player } from "@public/test/fixtures/adminPlayer";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { User } from "firebase/auth";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,21 +31,6 @@ import { tournament } from "./fixtures/authenticatedStatistics";
 
 const user = { uid: "viewer-uid" } as User;
 const tournamentIndex: PublicTournamentIndexEntry[] = [];
-
-function player(id: string, name: string, firebaseUid = ""): PlayerRecord {
-  return {
-    "management-id": id,
-    "player-name": name,
-    "is-anonymous": false,
-    "login-id": "shared-login",
-    "firebase-uid": firebaseUid,
-    "is-active": true,
-    "is-rating-participant": true,
-    "is-login-enabled": true,
-    "created-at": "2026-10-15T00:00:00.000Z",
-    "updated-at": "2026-10-15T00:00:00.000Z",
-  };
-}
 
 
 describe("useAuthenticatedStatisticsData player scope", () => {

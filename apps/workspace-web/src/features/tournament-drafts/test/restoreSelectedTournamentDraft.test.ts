@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { bundle } from "./fixtures/draftBundle";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 import { restoreSelectedTournamentDraft } from "../restoreSelectedTournamentDraft";
 import type { StoredTournamentDraft } from "../types";
@@ -6,19 +7,6 @@ import type { StoredTournamentDraft } from "../types";
 const { readDraft, recalculate } = vi.hoisted(() => ({ readDraft: vi.fn(), recalculate: vi.fn() }));
 vi.mock("../firestoreDrafts", () => ({ loadTournamentDraft: readDraft }));
 vi.mock("@workspace/lib/workspaceWorkerClient", () => ({ recalculateWorkspaceInWorker: recalculate }));
-
-function bundle(id: string, name: string): TournamentBundle {
-  return {
-    tournament: {
-      "tournament-id": id, "tournament-name": name, "held-on": "2026-12-01",
-      "participant-ids": [], "preliminary-league-count": 1, "preliminary-match-count": 1,
-      "finals-advance-mode": "standard", "preliminary-groups": {}, "group-janken-orders": {},
-      "confirmed-preliminary-rankings": {}, "preliminary-finalized-at": "", "placement-player-ids": [],
-      "bey-entries": {}, "finalized-at": "", "created-at": "", "updated-at": "", revision: 1,
-    },
-    matches: [],
-  };
-}
 
 const summary = { id: "fixture-tournament", token: "fixture-token" };
 const original = bundle(summary.id, "公開版");

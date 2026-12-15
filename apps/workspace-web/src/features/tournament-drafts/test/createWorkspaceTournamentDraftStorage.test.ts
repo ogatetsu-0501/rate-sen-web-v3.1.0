@@ -1,21 +1,10 @@
 import { expect, it, vi } from "vitest";
-import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
+import { bundle } from "./fixtures/draftBundle";
+import type { WorkspaceData } from "@workspace/types/workspaceType";
 import { createWorkspaceTournamentDraftStorage } from "../createWorkspaceTournamentDraftStorage";
 import type { StoredTournamentDraft } from "../types";
 
 type Options = Parameters<typeof createWorkspaceTournamentDraftStorage>[0];
-function bundle(id: string, name: string): TournamentBundle {
-  return {
-    tournament: {
-      "tournament-id": id, "tournament-name": name, "held-on": "2026-12-01",
-      "participant-ids": [], "preliminary-league-count": 1, "preliminary-match-count": 1,
-      "finals-advance-mode": "standard", "preliminary-groups": {}, "group-janken-orders": {},
-      "confirmed-preliminary-rankings": {}, "preliminary-finalized-at": "", "placement-player-ids": [],
-      "bey-entries": {}, "finalized-at": "", "created-at": "", "updated-at": "", revision: 1,
-    },
-    matches: [],
-  };
-}
 const draft: StoredTournamentDraft = {
   document: { version: 1, "tournament-id": "selected", "base-revision": 5, "draft-token": "stored", "saved-at": "fixture-time", payload: "fixture-payload" },
   bundle: bundle("selected", "テスト大会"),
