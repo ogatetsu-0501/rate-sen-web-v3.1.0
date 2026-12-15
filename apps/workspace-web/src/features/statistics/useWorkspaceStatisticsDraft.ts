@@ -1,19 +1,9 @@
 import { formErrorMessage } from "@shared/formErrorMessage";
 import { useMemo, useState } from "react";
-import type { PartsData, StatisticsTopNSettings } from "@shared/types";
-import type { TournamentBundle } from "@workspace/types/workspaceType";
+import type { StatisticsTopNSettings } from "@shared/types";
 import { generateWorkspaceStatisticsDraft } from "./generateWorkspaceStatisticsDraft";
 import { loadStatisticsDraft, saveStatisticsDraft, statisticsSourceKey } from "./statisticsStore";
-
-interface WorkspaceStatisticsDraftOptions {
-  tournaments: TournamentBundle[];
-  partsData: PartsData | null;
-  captureCurrentCalculation: () => () => boolean;
-  assertCanManageGlobal: () => void;
-  setIsBusy: (value: boolean) => void;
-  setError: (message: string) => void;
-  setStatus: (message: string) => void;
-}
+import type { WorkspaceStatisticsDraftOptions } from "./types";
 
 /** 統計の計算と端末下書きだけを担当し、確定・公開操作は呼び出し元に残します。 */
 export function useWorkspaceStatisticsDraft({

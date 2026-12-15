@@ -135,13 +135,16 @@ it("もっと見るとハッシュによるページ移動を維持し、トッ�
 
   render(<App />);
   expect(openingChecks()).toBe(1);
+  expect(screen.getByRole("heading", { name: "お知らせ", level: 2 })).toHaveAttribute("id", "news-title");
   fireEvent.click(await screen.findByRole("button", { name: /もっと見る/ }));
   expect(window.location.hash).toBe("#news");
+  expect(screen.getByRole("heading", { name: "お知らせ", level: 1 })).toHaveAttribute("id", "news-page-title");
   expect(screen.getByText("合成のお知らせ 1")).toBeInTheDocument();
   expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
 
   hashChange("");
   expect(screen.getByRole("heading", { name: "BEYRate" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "お知らせ", level: 2 })).toHaveAttribute("id", "news-title");
   expect(openingChecks()).toBe(2);
   expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: "auto" });
   hashChange("");

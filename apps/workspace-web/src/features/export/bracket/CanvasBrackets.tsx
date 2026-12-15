@@ -262,18 +262,20 @@ export function isThreeLeagueStandardBracket(template: TournamentBracketTemplate
   if (template["layout-kind"] === "three-league-standard") {
     return true;
   }
-  const [preliminary, quarterfinal, semifinal, final] = template.rounds;
-  return (
-    template.rounds.length === 4
-    && preliminary?.["round-label"] === "予備戦"
-    && preliminary.matches.length === 4
-    && quarterfinal?.["round-label"] === "準々決勝"
-    && quarterfinal.matches.length === 4
-    && semifinal?.["round-label"] === "準決勝"
-    && semifinal.matches.length === 2
-    && final?.["round-label"] === "決勝"
-    && final.matches.length === 1
-  );
+  return matchesLegacyThreeLeagueRounds(template.rounds);
+}
+
+function matchesRound(round: TournamentBracketTemplate["rounds"][number] | undefined, label: string, count: number): boolean {
+  return round?.["round-label"] === label && round.matches.length === count;
+}
+
+function matchesLegacyThreeLeagueRounds(rounds: TournamentBracketTemplate["rounds"]): boolean {
+  if (rounds.length !== 4) return false;
+  const [preliminary, quarterfinal, semifinal, final] = rounds;
+  return matchesRound(preliminary, "予備戦", 4)
+    && matchesRound(quarterfinal, "準々決勝", 4)
+    && matchesRound(semifinal, "準決勝", 2)
+    && matchesRound(final, "決勝", 1);
 }
 
 export function ThreeLeagueStandardBracket({ template }: TournamentBracketSheetProps) {

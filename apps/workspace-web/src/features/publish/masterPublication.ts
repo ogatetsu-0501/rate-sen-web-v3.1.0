@@ -3,7 +3,7 @@ import type { PartsData, PartCategory, PartEntry, PlayerRecord } from "@shared/t
 import { canEditPlayer } from "@shared/access";
 import { playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
 import type { ActiveWorkspaceDraft, StoredMasterDraft } from "@workspace/features/workspace-drafts/types";
-import type { CloudflarePreviewDeploymentStatus, ScopedMasterPublicationRequest, ValidatePlayerMasterInput } from "./types";
+import type { CloudflarePreviewDeploymentStatus, ResolvedMasterPublicationRevision, ScopedMasterPublicationRequest, ValidatePlayerMasterInput } from "./types";
 
 /** 純粋追加か確認し、既存パーツの変更を黙って無視しないようにします。 */
 export function collectPartAdditions(previous: PartsData, draft: PartsData): Pick<PartEntry, "type-id" | "name">[] {
@@ -54,7 +54,7 @@ export function buildMasterPublicationRequest(draft: StoredMasterDraft, previous
 }
 
 /** 本人の固定下書きと一致する確定候補・配信記録だけを再利用します。 */
-export function resolveMasterPublicationRevision(draft: ActiveWorkspaceDraft, state: CloudflarePreviewDeploymentStatus): { revision: number; isPublished: boolean } | undefined {
+export function resolveMasterPublicationRevision(draft: ActiveWorkspaceDraft, state: CloudflarePreviewDeploymentStatus): ResolvedMasterPublicationRevision | undefined {
   const baseRevision = draft.document["base-revision"];
   const canRecoverLaterRevision = !!draft["is-publishing"] && !!draft["commit-started"];
   const matches = (record: Pick<CloudflarePreviewDeploymentStatus, "revision" | "draft-token" | "draft-target-id">) =>

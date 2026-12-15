@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { PublicNoticeItems } from "@public/components/PublicNoticeItems";
-import { BRAND_LOGO_PATH } from "@public/constants";
+import { BRAND_LOGO_PATH, PAGE_LABELS } from "@public/constants";
 import { sortNotices } from "@shared/notices";
 import { TopOpeningAnimation } from "./TopOpeningAnimation";
 import { HomeFeaturePreview } from "./HomeFeaturePreview";
@@ -61,7 +61,7 @@ export const HomeView = memo(function HomeView({
 
       <section className="home-section" aria-labelledby="news-title">
         <header className="home-section__heading">
-          <div><p className="eyebrow">NEWS</p><h2 id="news-title">お知らせ</h2></div>
+          <div><p className="eyebrow">NEWS</p><h2 id="news-title">{PAGE_LABELS.news}</h2></div>
           <span>INFORMATION</span>
         </header>
         <div className="news-list home-news-list">

@@ -1,4 +1,5 @@
 import { PublicNoticeItems } from "@public/components/PublicNoticeItems";
+import { PAGE_LABELS } from "@public/constants";
 import { sortNotices } from "@shared/notices";
 import type { NewsViewProps } from "./types";
 
@@ -10,7 +11,7 @@ export function NewsView({ notices }: NewsViewProps) {
     <section className="content-section news-page" aria-labelledby="news-page-title">
       <header className="page-hero page-hero--compact">
         <p className="eyebrow">NEWS / INFORMATION</p>
-        <h1 id="news-page-title">お知らせ</h1>
+        <h1 id="news-page-title">{PAGE_LABELS.news}</h1>
         <p>BEYRateからのお知らせ、大会開催情報などを掲載します。</p>
       </header>
 

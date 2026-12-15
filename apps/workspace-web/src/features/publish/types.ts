@@ -131,3 +131,8 @@ export interface StaticTournamentCommitRequest {
   proposal: StaticTournamentRequest;
   commit: ScopedTournamentCommitInput;
 }
+
+export interface ResolvedMasterPublicationRevision {
+  revision: number;
+  isPublished: boolean;
+}
