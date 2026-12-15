@@ -1,10 +1,10 @@
+import type { ExportPrintKind } from "./types";
+
 const EXPORT_PRINT_CLASSES = {
   league: "print-league-sheets",
   bracket: "print-tournament-bracket",
   roster: "print-participant-roster",
-} as const;
-
-type ExportPrintKind = keyof typeof EXPORT_PRINT_CLASSES;
+} as const satisfies Record<ExportPrintKind, string>;
 
 /** 印刷中にだけ対象のCSSを有効にし、例外が起きても通常表示へ戻す。 */
 export function printExportSheet(kind: ExportPrintKind) {

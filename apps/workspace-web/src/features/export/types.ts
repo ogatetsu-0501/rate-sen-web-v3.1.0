@@ -52,3 +52,6 @@ export interface TournamentBracketTemplate {
 export interface TournamentBracketSheetProps {
   template: TournamentBracketTemplate;
 }
+
+/** 帳票の印刷対象。 */
+export type ExportPrintKind = "league" | "bracket" | "roster";

@@ -1,14 +1,7 @@
 import { currentTimestamp } from "@shared/date";
-import type { PartsData } from "@shared/types";
-import type { MasterDraftSaveActions } from "@workspace/features/workspace-drafts/types";
 import { savePartsDraft } from "./partsStore";
+import type { SaveWorkspacePartsDraftOptions } from "./types";
 
-interface SaveWorkspacePartsDraftOptions extends MasterDraftSaveActions<"parts"> {
-  nextPartsData: PartsData;
-  shouldPublish: boolean;
-  setPartsData: (parts: PartsData) => void;
-  setPartsDirty: (dirty: boolean) => void;
-}
 
 /** 旧方式の端末保存と、現行方式の一時保存・明示された公開を区別します。 */
 export async function saveWorkspacePartsDraft({
