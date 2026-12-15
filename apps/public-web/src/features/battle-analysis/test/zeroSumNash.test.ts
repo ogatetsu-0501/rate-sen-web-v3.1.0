@@ -81,9 +81,15 @@ describe("二人ゼロサムゲームの混合ナッシュ均衡", () => {
     expect(equilibrium?.["exploitability-points"]).toBeLessThan(0.00001);
   });
 
+  it("勝率0%と100%を有効な利得として扱う", () => {
+    expect(solveZeroSumNash([[0]])?.["own-win-rate"]).toBe(0);
+    expect(solveZeroSumNash([[100]])?.["own-win-rate"]).toBe(100);
+  });
+
   it("欠損・範囲外・非矩形の勝率行列には結果を返さない", () => {
     expect(solveZeroSumNash([])).toBeNull();
     expect(solveZeroSumNash([[NaN]])).toBeNull();
+    expect(solveZeroSumNash([[-1]])).toBeNull();
     expect(solveZeroSumNash([[101]])).toBeNull();
     expect(solveZeroSumNash([[20], [20, 80]])).toBeNull();
   });

@@ -161,7 +161,7 @@ export function solveZeroSumNash(
   const opponentCount = payoffMatrix[0]?.length ?? 0;
   const isRectangular = !!opponentCount && payoffMatrix.every((row) => {
     return row.length === opponentCount && row.every((value) => {
-      return Number.isFinite(value) && value >= 0 && value <= 100;
+      return Number.isFinite(value) && value >= 0 && value <= PAYOFF_SCALE;
     });
   });
   if (!ownCount || !isRectangular) {
