@@ -117,3 +117,30 @@ it.each([2, 3, 4])("ランキングが%d名でも表彰台は先頭3名まで、
   expect(rows.map(row => within(row).getByRole("rowheader").textContent)).toEqual(ranking.map(entry => entry["player-id"]));
   expect(rows.map(row => within(row).getAllByRole("cell")[0]?.textContent)).toEqual(["1", "2", "3", "3"].slice(0, count));
 });
+
+it("再描画で公開名が未登録から空文字、前回比が未取得からゼロに変わると上位カードと表を更新する", () => {
+  const player = { "player-id": "fixture-player", rating: 1500 };
+  const { rerender } = render(<RankingView
+    ranking={[{ ...player, "rating-change": null }]}
+    playerNames={new Map()}
+  />);
+  for (const role of ["article", "table"] as const) {
+    const section = within(screen.getByRole(role));
+    expect(section.getByText("fixture-player")).toBeInTheDocument();
+    expect(section.getByText("未取得")).toBeInTheDocument();
+  }
+  expect(screen.getByRole("status")).toHaveTextContent("最新大会の前回比を取得できませんでした");
+
+  rerender(<RankingView
+    ranking={[{ ...player, "rating-change": 0 }]}
+    playerNames={new Map([["fixture-player", ""]])}
+  />);
+  expect(screen.getByRole("rowheader")).toBeEmptyDOMElement();
+  expect(screen.getByRole("article").querySelector(".podium-name")).toBeEmptyDOMElement();
+  for (const role of ["article", "table"] as const) {
+    const section = within(screen.getByRole(role));
+    expect(section.getByText("—")).toBeInTheDocument();
+    expect(section.queryByText("未取得")).not.toBeInTheDocument();
+  }
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+});

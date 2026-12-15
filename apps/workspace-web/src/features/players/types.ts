@@ -72,3 +72,5 @@ export interface PlayerPublishedRatingCardProps {
   publishedRating: RatingState | undefined;
   publishedRank: number | undefined;
 }
+
+export type PlayerDraftDeletionResult = { error: string } | { message: string } | undefined;
