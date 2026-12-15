@@ -6,6 +6,8 @@ import type {
 import type { DerivedRankingEntry } from "@public/lib/publicData";
 import type { PageKey } from "@public/features/navigation/types";
 
+import type { createOpeningParticles } from "./openingParticles";
+
 export interface HomeViewProps {
   animationKey: number;
   notices: NoticeEntry[];
@@ -55,4 +57,23 @@ export interface ContinuousSpinOptions {
   startMs: number;
   stopMs: number;
   rotations: number;
+}
+
+export type DrawOpeningParticles = (context: CanvasRenderingContext2D, deltaSeconds: number) => void;
+
+type OpeningParticleActions = ReturnType<typeof createOpeningParticles>;
+type OpeningLayerRef<T> = { readonly current: T };
+
+export interface OpeningLetterMotionOptions {
+  activeStageElement: HTMLDivElement;
+  activeVisualElement: HTMLDivElement;
+  activeBaseDropElement: HTMLDivElement;
+  activeRightImpactFlashElement: HTMLDivElement;
+  pinnedLetterRefs: OpeningLayerRef<PinnedLetters>;
+  splitYMotionRef: OpeningLayerRef<HTMLDivElement | null>;
+  splitYFaceRef: OpeningLayerRef<HTMLDivElement | null>;
+  splitYThicknessRef: OpeningLayerRef<HTMLDivElement | null>;
+  placeholderYRef: OpeningLayerRef<HTMLDivElement | null>;
+  spawnSparkBurst: OpeningParticleActions["spawnSparkBurst"];
+  spawnTravelSparks: OpeningParticleActions["spawnTravelSparks"];
 }

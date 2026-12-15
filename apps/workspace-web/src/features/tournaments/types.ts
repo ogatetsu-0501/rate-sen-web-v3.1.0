@@ -8,6 +8,8 @@ import type {
   PreliminaryMatchCountsByLeagueSize,
   TournamentFormat,
   ScheduledMatch,
+  RatingState,
+  TournamentRecord,
 } from "@shared/types";
 
 export interface TournamentUpdateInput {
@@ -98,3 +100,54 @@ export interface GroupParticipantOption {
   id: string;
   name: string;
 }
+
+export interface TournamentCreationInput {
+  name: string;
+  heldOn: string;
+  participantIds: string[];
+  groupAssignments: TournamentRecord["preliminary-groups"];
+  tournamentFormat: TournamentFormat;
+  leagueCount: PreliminaryLeagueCount;
+  matchCount: number;
+  matchCountsByLeagueSize: PreliminaryMatchCountsByLeagueSize;
+  finalsMode: FinalsAdvanceMode;
+  finalsCounts: FinalsAdvanceCounts;
+  finalsThirdPlaceMatch: boolean;
+  collectBeyData: boolean;
+  grantsNextPlacementRatingProtection: boolean;
+  ratingStates: Record<string, RatingState>;
+  previousTournaments: TournamentRecord[];
+  timestamp: string;
+}
+
+export interface TournamentUpdateDraft {
+  currentTournament: TournamentRecord;
+  editTournamentId: string;
+  editName: string;
+  editHeldOn: string;
+  editParticipantIds: string[];
+  editTournamentFormat: TournamentFormat;
+  editTournamentSeedPlayerIds: string[];
+  editLeagueCount: PreliminaryLeagueCount;
+  editMatchCount: number;
+  editMatchCountsByLeagueSize: PreliminaryMatchCountsByLeagueSize;
+  editGroupAssignments: TournamentRecord["preliminary-groups"];
+  editFinalsMode: FinalsAdvanceMode;
+  editFinalsCounts: FinalsAdvanceCounts;
+  editFinalsThirdPlaceMatch: boolean;
+  editCollectBeyData: boolean;
+  editGrantsNextPlacementRatingProtection: boolean;
+  editPlacements: string[];
+  ratingStates: Record<string, RatingState>;
+  previousTournaments: TournamentRecord[];
+}
+
+export interface PreparedTournamentUpdate {
+  nextTournament: TournamentRecord;
+  nextFinalsMode: FinalsAdvanceMode;
+  nextFinalsCounts: FinalsAdvanceCounts | undefined;
+  nextTournamentSeedPlayerIds: string[];
+}
+
+export type TournamentUpdatePreparationResult = PreparedTournamentUpdate | { error: string };
+export type TournamentUpdateSubmission = { structureChanged: boolean; update: TournamentUpdateInput };

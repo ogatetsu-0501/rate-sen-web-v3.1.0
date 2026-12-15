@@ -1,30 +1,9 @@
 import { assignPreliminaryGroups, preliminaryAssignmentRatingStates, seedTournamentPlayers } from "@core/league";
-import type {
-  FinalsAdvanceCounts, FinalsAdvanceMode, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize,
-  RatingState, TournamentFormat, TournamentRecord,
-} from "@shared/types";
+import type { TournamentRecord } from "@shared/types";
 import { configuredFinalsAdvanceCounts, createTournamentId, normalizedFinalsMode } from "./tournamentFormModel";
 
 import { hasCompleteTournamentAssignments } from "./tournamentGroupDraft";
-
-interface TournamentCreationInput {
-  name: string;
-  heldOn: string;
-  participantIds: string[];
-  groupAssignments: TournamentRecord["preliminary-groups"];
-  tournamentFormat: TournamentFormat;
-  leagueCount: PreliminaryLeagueCount;
-  matchCount: number;
-  matchCountsByLeagueSize: PreliminaryMatchCountsByLeagueSize;
-  finalsMode: FinalsAdvanceMode;
-  finalsCounts: FinalsAdvanceCounts;
-  finalsThirdPlaceMatch: boolean;
-  collectBeyData: boolean;
-  grantsNextPlacementRatingProtection: boolean;
-  ratingStates: Record<string, RatingState>;
-  previousTournaments: TournamentRecord[];
-  timestamp: string;
-}
+import type { TournamentCreationInput } from "./types";
 
 /** 作成フォームの入力を、公開・保存に使う大会レコードへ変換します。 */
 export function buildTournamentCreationRecord({

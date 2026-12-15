@@ -1,43 +1,11 @@
 import { preliminaryAssignmentRatingStates, seedTournamentPlayers } from "@core/league";
 import { validateTournament } from "@core/validation";
-import type {
-  FinalsAdvanceCounts, FinalsAdvanceMode, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize,
-  RatingState, TournamentFormat, TournamentRecord,
-} from "@shared/types";
+import type { TournamentRecord } from "@shared/types";
 import { tournamentStructureChanged } from "./tournamentEditApplication";
 import { participantKey } from "./tournamentEditingModel";
 import { configuredFinalsAdvanceCounts, normalizedFinalsMode } from "./tournamentFormModel";
-import type { TournamentUpdateInput } from "./types";
+import type { PreparedTournamentUpdate, TournamentUpdateDraft, TournamentUpdateInput, TournamentUpdatePreparationResult, TournamentUpdateSubmission } from "./types";
 import { hasCompleteTournamentAssignments } from "./tournamentGroupDraft";
-
-interface TournamentUpdateDraft {
-  currentTournament: TournamentRecord;
-  editTournamentId: string;
-  editName: string;
-  editHeldOn: string;
-  editParticipantIds: string[];
-  editTournamentFormat: TournamentFormat;
-  editTournamentSeedPlayerIds: string[];
-  editLeagueCount: PreliminaryLeagueCount;
-  editMatchCount: number;
-  editMatchCountsByLeagueSize: PreliminaryMatchCountsByLeagueSize;
-  editGroupAssignments: TournamentRecord["preliminary-groups"];
-  editFinalsMode: FinalsAdvanceMode;
-  editFinalsCounts: FinalsAdvanceCounts;
-  editFinalsThirdPlaceMatch: boolean;
-  editCollectBeyData: boolean;
-  editGrantsNextPlacementRatingProtection: boolean;
-  editPlacements: string[];
-  ratingStates: Record<string, RatingState>;
-  previousTournaments: TournamentRecord[];
-}
-
-interface PreparedTournamentUpdate {
-  nextTournament: TournamentRecord;
-  nextFinalsMode: FinalsAdvanceMode;
-  nextFinalsCounts: FinalsAdvanceCounts | undefined;
-  nextTournamentSeedPlayerIds: string[];
-}
 
 /** 編集内容を確認し、必要な場合だけシードを再計算します。 */
 export function prepareTournamentUpdate({
@@ -46,7 +14,7 @@ export function prepareTournamentUpdate({
   editMatchCountsByLeagueSize, editGroupAssignments, editFinalsMode, editFinalsCounts,
   editFinalsThirdPlaceMatch, editCollectBeyData, editGrantsNextPlacementRatingProtection,
   editPlacements, ratingStates, previousTournaments,
-}: TournamentUpdateDraft): PreparedTournamentUpdate | { error: string } {
+}: TournamentUpdateDraft): TournamentUpdatePreparationResult {
   const hasPreliminary = editTournamentFormat !== "tournament-only";
   const hasFinalTournament = editTournamentFormat !== "league-only";
   const placementPlayerIds = editPlacements.filter((playerId) => !!playerId);
@@ -143,7 +111,7 @@ export function prepareTournamentUpdate({
 export function buildTournamentUpdateSubmission(
   currentTournament: TournamentRecord,
   { nextTournament, nextFinalsMode, nextFinalsCounts, nextTournamentSeedPlayerIds }: PreparedTournamentUpdate,
-): { structureChanged: boolean; update: TournamentUpdateInput } {
+): TournamentUpdateSubmission {
   validateTournament(nextTournament);
   const update: TournamentUpdateInput = {
     "tournament-id": currentTournament["tournament-id"],

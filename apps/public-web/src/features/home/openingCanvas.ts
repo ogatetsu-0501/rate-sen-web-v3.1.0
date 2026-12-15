@@ -1,7 +1,7 @@
 import { timelineProgress } from "./openingPhysics";
 import { LIGHTNING_IMPACT_POINT, LIGHTNING_LAND_MS } from "./openingTimeline";
 
-type DrawOpeningParticles = (context: CanvasRenderingContext2D, deltaSeconds: number) => void;
+import type { DrawOpeningParticles } from "./types";
 
 function drawLightningImpact(context: CanvasRenderingContext2D, rect: DOMRect, elapsedMs: number): void {
   if (elapsedMs < LIGHTNING_LAND_MS || elapsedMs > LIGHTNING_LAND_MS + 430) {

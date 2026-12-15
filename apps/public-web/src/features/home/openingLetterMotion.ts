@@ -20,25 +20,7 @@ import {
   createPinnedLetterBodies,
 } from "./openingTimeline";
 import { getSplitYMotion } from "./openingSplitYMotion";
-import type { createOpeningParticles } from "./openingParticles";
-import type { PinnedLetterKey, PinnedLetters } from "./types";
-
-type OpeningParticleActions = ReturnType<typeof createOpeningParticles>;
-type OpeningLayerRef<T> = { readonly current: T };
-
-interface OpeningLetterMotionOptions {
-  activeStageElement: HTMLDivElement;
-  activeVisualElement: HTMLDivElement;
-  activeBaseDropElement: HTMLDivElement;
-  activeRightImpactFlashElement: HTMLDivElement;
-  pinnedLetterRefs: OpeningLayerRef<PinnedLetters>;
-  splitYMotionRef: OpeningLayerRef<HTMLDivElement | null>;
-  splitYFaceRef: OpeningLayerRef<HTMLDivElement | null>;
-  splitYThicknessRef: OpeningLayerRef<HTMLDivElement | null>;
-  placeholderYRef: OpeningLayerRef<HTMLDivElement | null>;
-  spawnSparkBurst: OpeningParticleActions["spawnSparkBurst"];
-  spawnTravelSparks: OpeningParticleActions["spawnTravelSparks"];
-}
+import type { OpeningLetterMotionOptions, PinnedLetterKey } from "./types";
 
 /** 着地・文字の衝突・回転を1フレームずつ進め、終了や描画処理には依存しません。 */
 export function createOpeningLetterMotion({
