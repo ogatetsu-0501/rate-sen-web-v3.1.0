@@ -1,20 +1,13 @@
 import { currentTimestamp } from "@shared/date";
 import type { PartsData } from "@shared/types";
-import type { MasterDraftValue } from "@workspace/features/workspace-drafts/types";
+import type { MasterDraftSaveActions } from "@workspace/features/workspace-drafts/types";
 import { savePartsDraft } from "./partsStore";
 
-interface SaveWorkspacePartsDraftOptions {
+interface SaveWorkspacePartsDraftOptions extends MasterDraftSaveActions<"parts"> {
   nextPartsData: PartsData;
   shouldPublish: boolean;
-  isStaticWorkspace: boolean;
-  assertCanManageGlobal: () => void;
-  captureCurrent: () => () => boolean;
-  runBusy: (action: () => Promise<void>, successMessage: string, isCurrent: () => boolean) => Promise<void>;
-  persistMasterDraft: (id: string, value: Extract<MasterDraftValue, { kind: "parts" }>, isCurrent: () => boolean) => Promise<string>;
-  publishMasterDraft: (savedToken: string) => Promise<void>;
   setPartsData: (parts: PartsData) => void;
   setPartsDirty: (dirty: boolean) => void;
-  setStatus: (message: string) => void;
 }
 
 /** 旧方式の端末保存と、現行方式の一時保存・明示された公開を区別します。 */

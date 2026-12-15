@@ -1,19 +1,12 @@
 import { currentTimestamp } from "@shared/date";
 import type { NoticeEntry } from "@shared/types";
-import type { MasterDraftValue } from "@workspace/features/workspace-drafts/types";
+import type { MasterDraftSaveActions } from "@workspace/features/workspace-drafts/types";
 import { applyWorkspaceNoticeDraft, buildWorkspaceNotice, removeWorkspaceNotice } from "./noticeDraftChanges";
 import type { NoticeDraftInput } from "./types";
 
-interface WorkspaceNoticeActionsOptions {
-  isStaticWorkspace: boolean;
+interface WorkspaceNoticeActionsOptions extends MasterDraftSaveActions<"notice"> {
   notices: NoticeEntry[];
   editNotices: (update: (current: NoticeEntry[]) => NoticeEntry[]) => void;
-  assertCanManageGlobal: () => void;
-  captureCurrent: () => () => boolean;
-  runBusy: (action: () => Promise<void>, successMessage: string, isCurrent: () => boolean) => Promise<void>;
-  persistMasterDraft: (id: string, value: Extract<MasterDraftValue, { kind: "notice" }>, isCurrent: () => boolean) => Promise<string>;
-  publishMasterDraft: (savedToken: string) => Promise<void>;
-  setStatus: (message: string) => void;
 }
 
 /** お知らせの保存・削除だけを組み立てる。保存と公開は既存の共通制御に委ねる。 */

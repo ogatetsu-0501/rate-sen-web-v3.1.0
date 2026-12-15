@@ -174,7 +174,11 @@ it("リーグの追加・削除では以前の総当たり表だけを解除し�
   fireEvent.click(generate);
   expect(screen.getByText("2枚")).toBeInTheDocument();
 
-  fireEvent.click(screen.getAllByRole("button", { name: "削除" })[1]);
+  for (const league of ["リーグ1", "リーグ2"]) {
+    expect(screen.getByRole("combobox", { name: `${league} 参加人数` })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: `${league} 1人あたり対戦数` })).toBeInTheDocument();
+  }
+  fireEvent.click(screen.getByRole("button", { name: "リーグ2を削除" }));
   expect(screen.queryByText("LEAGUE PREVIEW")).not.toBeInTheDocument();
   expect(screen.getByText("BRACKET PREVIEW")).toBe(bracket);
   expect(screen.getByText("ROSTER PREVIEW")).toBe(roster);

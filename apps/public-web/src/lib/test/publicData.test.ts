@@ -684,3 +684,28 @@ describe("公開データを再読込した後の大会キャッシュ", () => {
   });
 });
 
+
+describe("月別キャッシュと一覧のずれ", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it.each(["欠落", "開催日変更"])("%s: 一覧に合わない月別JSONを次の操作で再取得する", async (reason) => {
+    const month = reason === "欠落" ? "2026-07" : "2026-08";
+    const index = {
+      "tournament-id": "retry", "tournament-name": "合成大会", "held-on": month + "-02", month,
+      "participant-ids": ["0001"], "top-four": [],
+    };
+    const detail = {
+      "tournament-name": "合成大会", "held-on": index["held-on"], "participant-ids": ["0001"],
+      matches: [], ratings: [],
+    };
+    const response = (tournaments: object) => Response.json({
+      version: 1, month, "generated-at": "", tournaments, "private-data": { "key-id": "fixture", iv: "", ciphertext: "" },
+    });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response(reason === "欠落" ? {} : { retry: { ...detail, "held-on": month + "-01" } }))
+      .mockResolvedValueOnce(response({ retry: detail }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(loadTournamentDetail(index)).rejects.toThrow("月別データ");
+    await expect(loadTournamentDetail(index)).resolves.toEqual(detail);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});

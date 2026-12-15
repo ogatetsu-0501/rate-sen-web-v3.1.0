@@ -33,12 +33,14 @@ export function ExportLeaguePanel({
       <div className="export-league-configs">
         {leagueConfigs.map((config, configIndex) => {
           const availableMatchCounts = availableStandaloneLeagueMatchCounts(config["participant-count"]);
+          const leagueName = `リーグ${configIndex + 1}`;
           return (
             <div className="export-league-config" key={config["config-id"]}>
-              <strong>リーグ{configIndex + 1}</strong>
+              <strong>{leagueName}</strong>
               <label>
                 <span>参加人数</span>
                 <select
+                  aria-label={leagueConfigs.length > 1 ? `${leagueName} 参加人数` : undefined}
                   value={config["participant-count"]}
                   onChange={(event) => {
                     const selected = LEAGUE_PARTICIPANT_COUNT_OPTIONS.find(count => String(count) === event.target.value);
@@ -53,6 +55,7 @@ export function ExportLeaguePanel({
               <label>
                 <span>1人あたり対戦数</span>
                 <select
+                  aria-label={leagueConfigs.length > 1 ? `${leagueName} 1人あたり対戦数` : undefined}
                   value={config["match-count"]}
                   onChange={(event) => {
                     const selected = availableMatchCounts.find(count => String(count) === event.target.value);
@@ -68,6 +71,7 @@ export function ExportLeaguePanel({
                 <button
                   className="danger-button compact-action"
                   type="button"
+                  aria-label={`${leagueName}を削除`}
                   onClick={() => removeLeagueConfig(config["config-id"])}
                 >
                   削除

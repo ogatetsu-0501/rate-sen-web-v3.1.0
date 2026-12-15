@@ -264,13 +264,15 @@ export async function loadTournamentDetail(index: PublicTournamentIndexEntry): P
     return asset["public-data"];
   }
 
-  const monthlyData = await loadMonthlyTournamentData(index.month);
+  const request = loadMonthlyTournamentData(index.month);
+  const monthlyData = await request;
   const tournament = monthlyData.tournaments[index["tournament-id"]];
-  if (!tournament) {
-    throw new Error("大会詳細が月別データに見つかりませんでした。");
-  }
-  if (!hasTournamentDetailContainers(tournament, index["held-on"])) {
-    throw new Error("月別データの大会詳細が一覧と一致しません。");
+  if (!tournament || !hasTournamentDetailContainers(tournament, index["held-on"])) {
+    // 一覧と月別JSONの更新がずれた場合、次の操作で該当月だけ再取得する。
+    if (monthlyCache.get(index.month) === request) monthlyCache.delete(index.month);
+    throw new Error(tournament
+      ? "月別データの大会詳細が一覧と一致しません。"
+      : "大会詳細が月別データに見つかりませんでした。");
   }
   return tournament;
 }

@@ -118,19 +118,12 @@ function PartSectionTable({ section }: { section: StatisticsPartSection }) {
         </thead>
         <tbody>
           {visibleRows.map((row) => <MetricRow row={row} showUsage={showUsage} key={row.key} />)}
-          {!!hiddenRowCount && (
+          {sortedRows.length > PART_PREVIEW_LIMIT && (
             <tr className="statistics-table__more-row">
               <td colSpan={columnCount}>
-                <button type="button" onClick={() => setIsRowsExpanded(true)}>
-                  残り{hiddenRowCount}件を表示
+                <button type="button" aria-expanded={isRowsExpanded} onClick={() => setIsRowsExpanded(!isRowsExpanded)}>
+                  {isRowsExpanded ? "上位10件に戻す" : `残り${hiddenRowCount}件を表示`}
                 </button>
-              </td>
-            </tr>
-          )}
-          {isRowsExpanded && sortedRows.length > PART_PREVIEW_LIMIT && (
-            <tr className="statistics-table__more-row">
-              <td colSpan={columnCount}>
-                <button type="button" onClick={() => setIsRowsExpanded(false)}>上位10件に戻す</button>
               </td>
             </tr>
           )}
@@ -138,19 +131,12 @@ function PartSectionTable({ section }: { section: StatisticsPartSection }) {
             <tr className="statistics-table__sub-heading"><th colSpan={columnCount}>プラロックチップ内訳</th></tr>
           )}
           {visibleSubRows.map((row) => <MetricRow row={row} isSubRow showUsage={showUsage} key={row.key} />)}
-          {!!hiddenSubRowCount && (
+          {sortedSubRows.length > PART_PREVIEW_LIMIT && (
             <tr className="statistics-table__more-row">
               <td colSpan={columnCount}>
-                <button type="button" onClick={() => setIsSubRowsExpanded(true)}>
-                  プラロックチップ内訳の残り{hiddenSubRowCount}件を表示
+                <button type="button" aria-expanded={isSubRowsExpanded} onClick={() => setIsSubRowsExpanded(!isSubRowsExpanded)}>
+                  {isSubRowsExpanded ? "内訳を上位10件に戻す" : `プラロックチップ内訳の残り${hiddenSubRowCount}件を表示`}
                 </button>
-              </td>
-            </tr>
-          )}
-          {isSubRowsExpanded && sortedSubRows.length > PART_PREVIEW_LIMIT && (
-            <tr className="statistics-table__more-row">
-              <td colSpan={columnCount}>
-                <button type="button" onClick={() => setIsSubRowsExpanded(false)}>内訳を上位10件に戻す</button>
               </td>
             </tr>
           )}

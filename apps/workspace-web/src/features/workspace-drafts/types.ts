@@ -20,6 +20,17 @@ export type MasterDraftValue =
   | { kind: "player"; "base-player-key": string; player: PlayerRecord | null }
   | { kind: "notice"; notice: NoticeEntry | null }
   | { kind: "parts"; parts: PartsData };
+/** お知らせ・パーツの保存と公開に共通する操作。保存値は対象の種類に限定します。 */
+export interface MasterDraftSaveActions<Kind extends "notice" | "parts"> {
+  isStaticWorkspace: boolean;
+  assertCanManageGlobal: () => void;
+  captureCurrent: () => () => boolean;
+  runBusy: (action: () => Promise<void>, successMessage: string, isCurrent: () => boolean) => Promise<void>;
+  persistMasterDraft: (id: string, value: Extract<MasterDraftValue, { kind: Kind }>, isCurrent: () => boolean) => Promise<string>;
+  publishMasterDraft: (savedToken: string) => Promise<void>;
+  setStatus: (message: string) => void;
+}
+
 export interface MasterDraftInput {
   uid: string;
   id: string;

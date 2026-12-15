@@ -354,3 +354,29 @@ it("使用シェア0は内訳だけにあっても列を表示し、未収録な
   rerender(view(false));
   expect(screen.queryByRole("columnheader", { name: "使用シェア" })).not.toBeInTheDocument();
 });
+
+it("パーツ表と内訳の開閉ボタンにフォーカスを保ち、展開状態を個別に伝える", () => {
+  const section = statistics.tournaments[0].parts[1];
+  const makeRows = (prefix: string) => Array.from({ length: 12 }, (_, index) => ({
+    ...section.rows[0], key: prefix + index, name: prefix + index,
+  }));
+  render(<StatisticsPartCard label="合成" sections={[{
+    ...section, rows: makeRows("合成パーツ"), "sub-rows": makeRows("合成内訳"),
+  }]} />);
+  const main = screen.getByRole("button", { name: "残り2件を表示" });
+  const detail = screen.getByRole("button", { name: "プラロックチップ内訳の残り2件を表示" });
+  for (const [button, other, label] of [
+    [main, detail, "上位10件に戻す"],
+    [detail, main, "内訳を上位10件に戻す"],
+  ] as const) {
+    button.focus();
+    fireEvent.click(button);
+    const collapse = screen.getByRole("button", { name: label });
+    expect(collapse).toHaveFocus();
+    expect(collapse).toHaveAttribute("aria-expanded", "true");
+    expect(other).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(collapse);
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute("aria-expanded", "false");
+  }
+});

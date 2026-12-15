@@ -16,16 +16,20 @@ const tournament = {
 const eventKey = JSON.stringify(["tournament", "test-1", 1, "2026-11-20", "2026-11-19T12:00:00Z"]);
 const state = { rating: 1510, deviation: 290, volatility: 0.06 };
 
+function createRatingHistory(players) {
+  return { version: 1, checkpoints: [{ "event-key": eventKey, players }], resets: [] };
+}
+
 /** 有効な計算履歴はレート値を変更せず受け入れます。 */
 test("accepts matching checkpoints", () => {
-  const history = { version: 1, checkpoints: [{ "event-key": eventKey, players: { "0001": state } }], resets: [] };
+  const history = createRatingHistory({ "0001": state });
   assert.doesNotThrow(() => validateRatingHistory(history, [tournament]));
   assert.equal(history.checkpoints[0].players["0001"].rating, 1510);
 });
 
 /** 大会リビジョンとチェックポイントが異なる場合は保存しません。 */
 test("rejects stale tournament revision", () => {
-  const history = { version: 1, checkpoints: [{ "event-key": eventKey, players: { "0001": state } }], resets: [] };
+  const history = createRatingHistory({ "0001": state });
   const updated = { tournament: { ...tournament.tournament, revision: 2 } };
   assert.throws(() => validateRatingHistory(history, [updated]), /一致しません/);
 });
@@ -33,7 +37,7 @@ test("rejects stale tournament revision", () => {
 /** 欠落した履歴と不正なRDを拒否します。 */
 test("rejects missing checkpoints and invalid rating state", () => {
   assert.throws(() => validateRatingHistory({ version: 1, checkpoints: [], resets: [] }, [tournament]), /一致しません/);
-  const history = { version: 1, checkpoints: [{ "event-key": eventKey, players: { "0001": { ...state, deviation: -1 } } }], resets: [] };
+  const history = createRatingHistory({ "0001": { ...state, deviation: -1 } });
   assert.throws(() => validateRatingHistory(history, [tournament]), /一致しません/);
 });
 
@@ -66,7 +70,7 @@ test("published history never reads legacy R2 objects", async () => {
 });
 
 test("published history uses published candidate even when a newer candidate is staged", async () => {
-  const history = { version: 1, checkpoints: [{ "event-key": eventKey, players: { "0001": state } }], resets: [] };
+  const history = createRatingHistory({ "0001": state });
   const records = new Map([
     ["preview/publications/current.json", { revision: 2, status: "staged", "candidate-key": "new", "published-revision": 1, "published-candidate-key": "old" }],
     ["old", { revision: 1, "rating-replay-history": history }],
@@ -86,6 +90,6 @@ test("projects only rating state fields without changing values", () => {
   const projected = selectStates({ "0001": source });
   assert.deepEqual(projected, { "0001": expected });
   assert.equal(source.unexpected, 8);
-  const history = { version: 1, checkpoints: [{ "event-key": eventKey, players: projected }], resets: [] };
+  const history = createRatingHistory(projected);
   assert.doesNotThrow(() => validateRatingHistory(history, [tournament]));
 });

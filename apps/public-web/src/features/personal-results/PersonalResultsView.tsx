@@ -88,6 +88,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
     setIsSettingInitialPassword(true);
     try {
       await setInitialPasswordForLoginId(loginId.trim(), initialPassword);
+      setIsInitialPasswordMode(false);
       setPassword("");
       setInitialPassword("");
       setInitialPasswordConfirmation("");
