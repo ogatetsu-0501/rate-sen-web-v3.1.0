@@ -47,6 +47,29 @@ describe("AdminUsersView", () => {
     mocks.grantAdminRoleToPlayer.mockResolvedValue(undefined);
   });
 
+  it("名簿切替後に前の原本が届いても、現在の候補だけを表示し管理者一覧を取り直さない", async () => {
+    const oldRoster = [player("p1", "旧候補", "uid-a", "login-a")];
+    const currentRoster = [player("p2", "新候補", "uid-b", "login-b")];
+    let finishOld!: (players: PlayerRecord[]) => void;
+    mocks.loadCurrentAdminPlayers
+      .mockReturnValueOnce(new Promise<PlayerRecord[]>(resolve => { finishOld = resolve; }))
+      .mockResolvedValueOnce(currentRoster);
+
+    const { rerender } = render(<StaticAdminUsersView currentUid="super" players={oldRoster} />);
+    expect(mocks.listAdminUsers).not.toHaveBeenCalled();
+    rerender(<StaticAdminUsersView currentUid="super" players={currentRoster} />);
+    expect(await screen.findByRole("option", { name: /新候補/ })).toBeInTheDocument();
+    expect(mocks.listAdminUsers).toHaveBeenCalledTimes(1);
+
+    await act(async () => { finishOld(oldRoster); });
+    expect(mocks.loadCurrentAdminPlayers.mock.calls).toEqual([[oldRoster], [currentRoster]]);
+    expect(mocks.listAdminUsers).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("option", { name: /新候補/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /旧候補/ })).not.toBeInTheDocument();
+    expect(mocks.grantAdminRoleToPlayer).not.toHaveBeenCalled();
+    expect(mocks.updateAdminUser).not.toHaveBeenCalled();
+  });
+
   it("同じ閲覧者と名簿参照の再描画では取得を増やさず、管理者画面に再入場すると原本と一覧を再取得する", async () => {
     const roster = [player("p1", "合成候補", "uid-a", "login-a")];
     mocks.loadCurrentAdminPlayers.mockResolvedValueOnce(roster).mockResolvedValueOnce(roster);
