@@ -12,7 +12,7 @@ function isLeagueMap(value: unknown): boolean {
 
 /** 公開表示が使わない、管理の復元に必要な大会属性も照合します。 */
 export function assertPublishedTournamentMetadata(value: unknown, id: string): void {
-  const valid = isRecord(value)
+  const isTournamentMetadataValid = isRecord(value)
     && ["tournament-name", "preliminary-finalized-at", "finalized-at", "created-at", "updated-at"]
       .every(key => typeof value[key] === "string")
     && (value["preliminary-league-count"] === 1 || value["preliminary-league-count"] === 2 || value["preliminary-league-count"] === 3)
@@ -30,5 +30,5 @@ export function assertPublishedTournamentMetadata(value: unknown, id: string): v
       return counts == null || (isRecord(counts) && Object.values(counts).every(Number.isSafeInteger));
     })
     && isStringList(value["placement-player-ids"]);
-  if (!valid) throw new Error(`大会 ${id} の公開大会属性の形式が不正です。`);
+  if (!isTournamentMetadataValid) throw new Error(`大会 ${id} の公開大会属性の形式が不正です。`);
 }

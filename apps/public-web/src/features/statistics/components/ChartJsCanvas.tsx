@@ -16,11 +16,11 @@ export function ChartJsCanvas<TType extends ChartType>({
       return undefined;
     }
 
-    let disposed = false;
+    let isDisposed = false;
     let chart: { destroy: () => void } | null = null;
 
     void import("chart.js/auto").then(({ default: Chart }) => {
-      if (disposed || !canvasRef.current) {
+      if (isDisposed || !canvasRef.current) {
         return;
       }
 
@@ -41,7 +41,7 @@ export function ChartJsCanvas<TType extends ChartType>({
     }).catch(() => undefined);
 
     return () => {
-      disposed = true;
+      isDisposed = true;
       chart?.destroy();
     };
   }, [config]);

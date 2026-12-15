@@ -46,3 +46,18 @@ it("0件は両画面で同じ案内を表示し、5件までトップの『も�
   rerender(<HomeView {...homeProps([1, 2, 3, 4, 5].map(day => notice(day)))} />);
   expect(screen.queryByRole("button", { name: /もっと見る/ })).not.toBeInTheDocument();
 });
+
+it("掲載日が空や実在しない日でもお知らせを残し、正しい日だけtime要素を使う", () => {
+  const notices = [
+    { ...notice(1), "published-on": "" },
+    { ...notice(2, "https://example.test/news"), "published-on": "2026-02-29" },
+    { ...notice(3), "published-on": "2024-02-29" },
+    { ...notice(4), "published-on": "invalid" },
+  ];
+  const { container } = render(<NewsView notices={notices} />);
+  expect(screen.getAllByRole("article")).toHaveLength(4);
+  expect(screen.getAllByText("掲載日不明")).toHaveLength(3);
+  expect(container.querySelectorAll("time")).toHaveLength(1);
+  expect(screen.getByText("2024/02/29")).toHaveAttribute("datetime", "2024-02-29");
+  expect(screen.getByRole("link", { name: "合成のお知らせ2" })).toHaveAttribute("href", "https://example.test/news");
+});

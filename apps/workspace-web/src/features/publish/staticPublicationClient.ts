@@ -44,11 +44,11 @@ export async function loadStaticPublicationStatus(base: string, token: string): 
 /** 計算開始時に固定した申請を、そのまま確定リクエストにも使用する。 */
 export async function loadStaticTournamentCalculation(base: string, token: string, proposal: StaticTournamentRequest): Promise<ScopedTournamentCalculationInput> {
   const result = await request(base, token, PATHS.tournamentCalculation, proposal) as ScopedTournamentCalculationInput;
-  const valid = result?.revision === proposal["expected-revision"] && result.proposalId === proposal["draft-token"]
+  const isCalculationInputValid = result?.revision === proposal["expected-revision"] && result.proposalId === proposal["draft-token"]
     && result.tournamentId === proposal.tournament["tournament-id"] && result["asset-format"] === "static-v1"
     && result["statistics-input-mode"] === "browser-v1" && Array.isArray(result["rating-prefix"])
     && Array.isArray(result["statistics-inputs"]) && Array.isArray(result.bundles);
-  if (!valid) throw new Error("確定済み計算入力が一致しません。");
+  if (!isCalculationInputValid) throw new Error("確定済み計算入力が一致しません。");
   return result;
 }
 
@@ -120,9 +120,9 @@ export async function loadStaticEditableTournaments(base: string, token: string,
   const ids = readRevisionList(await request(base, token, PATHS.editableTournaments + "?revision=" + revision),
     revision, "tournament-ids", error);
   const published = new Map(bundles.map(bundle => [bundle.tournament["tournament-id"], bundle]));
-  const valid = new Set(ids).size === ids.length
+  const isTournamentIdListValid = new Set(ids).size === ids.length
     && ids.every((id): id is string => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && published.has(id));
-  if (!valid) throw new Error(error);
+  if (!isTournamentIdListValid) throw new Error(error);
   const originals = new Map<string, TournamentBundle>();
   // 同時通信数を抑え、確定原本の大会ID・revisionを照合します。
   for (let start = 0; start < ids.length; start += 8) {
@@ -148,14 +148,14 @@ export async function loadStaticPlayers(base: string, token: string, revision: n
     const { "management-id": id, "player-name": name, "created-by-uid": owner,
       "created-at": createdAt, "updated-at": updatedAt, "is-active": isActive, "is-anonymous": isAnonymous,
       "is-rating-participant": isRatingParticipant, "is-login-enabled": isLoginEnabled } = player;
-    const valid = typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && !ids.has(id)
+    const isPlayerRecordValid = typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && !ids.has(id)
       && typeof name === "string" && !!name.trim()
       && (owner === undefined || typeof owner === "string")
       && typeof createdAt === "string" && Number.isFinite(Date.parse(createdAt))
       && typeof updatedAt === "string" && Number.isFinite(Date.parse(updatedAt))
       && typeof isActive === "boolean" && typeof isAnonymous === "boolean"
       && typeof isRatingParticipant === "boolean" && typeof isLoginEnabled === "boolean";
-    if (!valid) throw new Error("確定選手の形式が不正です。");
+    if (!isPlayerRecordValid) throw new Error("確定選手の形式が不正です。");
     const canEdit = access.role === "super-admin" || owner === access.uid;
     const loginId = player["login-id"];
     const firebaseUid = player["firebase-uid"];

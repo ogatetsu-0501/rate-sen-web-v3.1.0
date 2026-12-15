@@ -17,13 +17,13 @@ export function useBattleAnalysisBatches(userUid: string | undefined) {
       setBatchLoadState({ status: "ready" });
       return;
     }
-    let active = true;
+    let isActive = true;
     const confirmed = new Map<string, BattleAnalysisBatch>();
     confirmedDuringLoad.current = confirmed;
     setBatchLoadState({ status: "loading" });
     void loadBattleAnalysisBatches()
       .then((items) => {
-        if (!active) return;
+        if (!isActive) return;
         // 読み込み開始後に成功した投稿は、遅れて届いた一覧で消さない。
         if (!confirmed.size) {
           setBatches(items);
@@ -38,7 +38,7 @@ export function useBattleAnalysisBatches(userUid: string | undefined) {
         setBatchLoadState({ status: "ready" });
       })
       .catch((caughtError: unknown) => {
-        if (active) {
+        if (isActive) {
           setBatchLoadState({
             status: "unavailable",
             error: caughtError instanceof Error && caughtError.message.trim()
@@ -48,12 +48,12 @@ export function useBattleAnalysisBatches(userUid: string | undefined) {
         }
       })
       .finally(() => {
-        if (active) {
+        if (isActive) {
           confirmedDuringLoad.current = null;
         }
       });
     return () => {
-      active = false;
+      isActive = false;
       confirmedDuringLoad.current = null;
     };
   }, [userUid, batchLoadAttempt]);

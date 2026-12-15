@@ -27,16 +27,16 @@ export function ParallelPreview({ user, access }: ParallelPreviewProps) {
   const isLoading = current === null;
 
   useEffect(() => {
-    let cancelled = false;
+    let isCancelled = false;
     setResult(null);
     void loadParallelPreview({ user: request.user, access: request.access }).then(snapshot => {
-      if (!cancelled) setResult({ request, status: "ready", snapshot });
+      if (!isCancelled) setResult({ request, status: "ready", snapshot });
     }).catch((caughtError: unknown) => {
-      if (!cancelled) setResult({
+      if (!isCancelled) setResult({
         request, status: "failed", error: formErrorMessage(caughtError, "確定データを取得できませんでした。"),
       });
     });
-    return () => { cancelled = true; };
+    return () => { isCancelled = true; };
   }, [request]);
 
   // 認証解除と再読み込みだけを用意し、保存・削除・公開の操作は持ちません。

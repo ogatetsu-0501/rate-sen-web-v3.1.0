@@ -46,16 +46,16 @@ export function usePersonalResultsData(
     setSelection(null);
     if (!user) return;
 
-    let cancelled = false;
+    let isCancelled = false;
     const request = { user, tournaments, revision };
     void loadPersonalScope(user, tournaments, revision).then((scope) => {
-      if (cancelled) return;
+      if (isCancelled) return;
       if (!scope.visiblePlayers.length) {
         throw new Error(noVisiblePlayersMessage(scope.role));
       }
       setAccountLoad({ kind: "ready", request, scope });
     }).catch((error: unknown) => {
-      if (!cancelled) {
+      if (!isCancelled) {
         setAccountLoad({
           kind: "error", request,
           message: readErrorMessage(error, "ログインアカウントを読み込めませんでした。"),
@@ -64,7 +64,7 @@ export function usePersonalResultsData(
     });
 
     return () => {
-      cancelled = true;
+      isCancelled = true;
     };
   }, [user, tournaments, revision]);
 
@@ -98,15 +98,15 @@ export function usePersonalResultsData(
       return;
     }
 
-    let cancelled = false;
+    let isCancelled = false;
     void loadPrivateDataKeys().then(async (keyDocument) => {
-      if (cancelled) return;
+      if (isCancelled) return;
       const data = await loadPersonalTournamentData(participatingTournaments, selectedPlayerId, keyDocument);
-      if (!cancelled) {
+      if (!isCancelled) {
         setTournamentLoad({ kind: "ready", scope, playerId: selectedPlayerId, data });
       }
     }).catch((error: unknown) => {
-      if (!cancelled) {
+      if (!isCancelled) {
         setTournamentLoad({
           kind: "error", scope, playerId: selectedPlayerId,
           message: readErrorMessage(error, "戦績を読み込めませんでした。"),
@@ -115,7 +115,7 @@ export function usePersonalResultsData(
     });
 
     return () => {
-      cancelled = true;
+      isCancelled = true;
     };
   }, [scope, selectedPlayerId]);
 

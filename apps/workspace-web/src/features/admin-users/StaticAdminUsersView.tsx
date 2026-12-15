@@ -19,16 +19,16 @@ export function StaticAdminUsersView({ currentUid, players }: AdminUsersViewProp
   const current = result?.request === request ? result : null;
 
   useEffect(() => {
-    let cancelled = false;
+    let isCancelled = false;
     setResult(null);
     void loadCurrentAdminPlayers(request.players).then(players => {
-      if (!cancelled) setResult({ request, status: "ready", players });
+      if (!isCancelled) setResult({ request, status: "ready", players });
     }).catch((caughtError: unknown) => {
-      if (!cancelled) setResult({
+      if (!isCancelled) setResult({
         request, status: "failed", error: formErrorMessage(caughtError, "認証原本を取得できませんでした。"),
       });
     });
-    return () => { cancelled = true; };
+    return () => { isCancelled = true; };
   }, [request]);
   return (
     <div>

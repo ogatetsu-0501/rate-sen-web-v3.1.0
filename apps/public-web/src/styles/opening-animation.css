@@ -318,7 +318,8 @@ body.top-opening-active .home-page > :not(.top-opening) {
     rgb(10 10 10 / 0.78);
 }
 
-.news-item time {
+.news-item time,
+.news-item__unknown-date {
   color: var(--orange);
   font-family: "Arial Black", sans-serif;
   font-size: 0.76rem;

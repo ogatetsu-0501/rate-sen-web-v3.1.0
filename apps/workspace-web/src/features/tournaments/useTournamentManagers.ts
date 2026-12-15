@@ -38,16 +38,16 @@ export function useTournamentManagers(
   useEffect(() => {
     setAdminListResult(null);
     if (!adminListRequest) return;
-    let cancelled = false;
+    let isCancelled = false;
     void listAdminUsers().then(users => {
-      if (!cancelled) setAdminListResult({ request: adminListRequest, status: "ready", users });
+      if (!isCancelled) setAdminListResult({ request: adminListRequest, status: "ready", users });
     }).catch((caughtError: unknown) => {
-      if (!cancelled) setAdminListResult({
+      if (!isCancelled) setAdminListResult({
         request: adminListRequest, status: "failed",
         error: formErrorMessage(caughtError, "管理者アカウントを読み込めませんでした。"),
       });
     });
-    return () => { cancelled = true; };
+    return () => { isCancelled = true; };
   }, [adminListRequest]);
 
   const resetManagers = useCallback((tournament: TournamentRecord) => {

@@ -39,10 +39,10 @@ export async function requestPlayerAuth(
   playerId: string,
   change?: PlayerAuthChange,
 ): Promise<PlayerAuthReadResponse | PlayerAuthWriteResponse> {
-  const valid = /^[a-zA-Z0-9_-]{1,128}$/.test(playerId)
+  const isPlayerAuthRequestValid = /^[a-zA-Z0-9_-]{1,128}$/.test(playerId)
     && Number.isSafeInteger(context.revision) && context.revision >= 1
     && (!change || change["player-id"] === playerId);
-  if (!valid) throw new Error("認証設定の取得条件が不正です。");
+  if (!isPlayerAuthRequestValid) throw new Error("認証設定の取得条件が不正です。");
   const token = await context.user.getIdToken();
   const base = validateConnection(context.baseUrl, token);
   const url = base + PATHS.playerPrefix + playerId + "/auth?revision=" + context.revision;

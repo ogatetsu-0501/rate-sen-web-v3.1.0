@@ -35,13 +35,13 @@ export function useAuthenticatedStatisticsData(
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
 
   useEffect(() => {
-    let cancelled = false;
+    let isCancelled = false;
     const request = { user, tournamentIndex, revision };
     setLoad(LOADING);
     setSelectedPlayerId("");
     void loadPersonalScope(user, tournamentIndex, revision)
       .then(async ({ role, visiblePlayers, managedTournaments }) => {
-        if (cancelled) {
+        if (isCancelled) {
           return;
         }
         if (!visiblePlayers.length) {
@@ -50,9 +50,9 @@ export function useAuthenticatedStatisticsData(
         let loadedTournaments = NO_TOURNAMENTS;
         if (managedTournaments.length > 0) {
           const keyDocument = await loadPrivateDataKeys();
-          if (cancelled) return;
+          if (isCancelled) return;
           loadedTournaments = await loadDecryptedTournamentData(managedTournaments, keyDocument);
-          if (cancelled) return;
+          if (isCancelled) return;
         }
         setLoad({ kind: "ready", request, linkedPlayers: visiblePlayers, tournaments: loadedTournaments, role });
         setSelectedPlayerId((currentPlayerId) => {
@@ -61,7 +61,7 @@ export function useAuthenticatedStatisticsData(
             : visiblePlayers[0]["management-id"];
         });
       }).catch((caughtError: unknown) => {
-        if (cancelled) return;
+        if (isCancelled) return;
         const message = caughtError instanceof Error && caughtError.message.trim()
           ? caughtError.message
           : "ログインユーザー向け統計を読み込めませんでした。";
@@ -69,7 +69,7 @@ export function useAuthenticatedStatisticsData(
       });
 
     return () => {
-      cancelled = true;
+      isCancelled = true;
     };
   }, [tournamentIndex, user, revision]);
 
