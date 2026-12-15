@@ -1,17 +1,7 @@
-import type { Dispatch, SetStateAction } from "react";
 import type { MatchRecord, TournamentRecord } from "@shared/types";
-import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
+import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { applyWorkspaceMatchResult, finalizeWorkspacePreliminary, finalizeWorkspaceTournament } from "./workspaceMatchChanges";
-
-interface WorkspaceMatchActionsOptions {
-  data: WorkspaceData;
-  setData: Dispatch<SetStateAction<WorkspaceData>>;
-  assertCanEditTournament: (tournament: TournamentRecord) => void;
-  replaceTournamentBundle: (data: WorkspaceData, bundle: TournamentBundle) => WorkspaceData;
-  recalculateWorkspaceInWorker: (data: WorkspaceData) => Promise<WorkspaceData>;
-  captureCurrent: () => () => boolean;
-  runBusy: (action: () => Promise<void>, message: string, isCurrent?: () => boolean) => Promise<void>;
-}
+import type { WorkspaceMatchActionsOptions } from "./types";
 
 /** 大会の試合入力・順位確定だけを制御する。保存先や公開は持たない。 */
 export function createWorkspaceMatchActions({

@@ -1,20 +1,8 @@
 import { MAX_SUBMISSION_EVENTS, MIN_SUBMISSION_EVENTS } from "@shared/battle-analysis-count.mjs";
 import { PublicFormError } from "@public/components/PublicFormError";
-import type { BattleAnalysisDraft } from "./types";
+import type { BattleDraftHistoryProps } from "./types";
 import { FINISH_LABELS, FINISH_POINTS } from "./battleAnalysis";
 import { SIDE_LABELS } from "./battleAnalysisDisplay";
-
-interface BattleDraftHistoryProps {
-  eventCount: number;
-  sortedHistory: Array<{ event: BattleAnalysisDraft["events"][number]; number: number }>;
-  canSubmit: boolean;
-  isSubmitting: boolean;
-  message: string;
-  error: string;
-  undoLastResult: () => void;
-  clearDraft: () => void;
-  submitResults: () => Promise<void>;
-}
 
 export function BattleDraftHistory({
   eventCount, sortedHistory, canSubmit, isSubmitting, message, error,

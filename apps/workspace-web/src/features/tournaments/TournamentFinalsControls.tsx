@@ -1,17 +1,6 @@
 import { PRELIMINARY_GROUPS } from "@shared/constants";
-import type { FinalsAdvanceCounts, FinalsAdvanceMode, PreliminaryGroupName, PreliminaryLeagueCount } from "@shared/types";
+import type { TournamentFinalsControlsProps } from "./types";
 import { normalizedFinalsMode } from "./tournamentFormModel";
-
-interface TournamentFinalsControlsProps {
-  leagueCount: PreliminaryLeagueCount;
-  finalsMode: FinalsAdvanceMode;
-  finalsCounts: FinalsAdvanceCounts;
-  leagueCapacities: readonly number[];
-  defaultFinalsCounts: FinalsAdvanceCounts;
-  isEditing?: boolean;
-  onModeChange: (mode: FinalsAdvanceMode) => void;
-  onAdvancingChange: (group: PreliminaryGroupName, count: number) => void;
-}
 
 /** 作成・編集で共通の決勝方式とリーグ別進出数を表示します。 */
 export function TournamentFinalsControls({

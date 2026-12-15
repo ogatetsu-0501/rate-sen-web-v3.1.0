@@ -1,17 +1,6 @@
 import { availablePreliminaryMatchCountsForLeagueSize, preliminaryLeagueSizeKey } from "@core/league";
-import type { PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize } from "@shared/types";
+import type { TournamentPreliminaryControlsProps } from "./types";
 import { LEAGUE_COUNT_OPTIONS, matchCountForSize } from "./tournamentFormModel";
-
-interface TournamentPreliminaryControlsProps {
-  leagueCount: PreliminaryLeagueCount;
-  availableLeagueCounts: readonly PreliminaryLeagueCount[];
-  leagueSizes: readonly number[];
-  matchCountsByLeagueSize: PreliminaryMatchCountsByLeagueSize;
-  matchCount: number;
-  leagueCountDisabled?: boolean;
-  onLeagueCountChange?: (count: PreliminaryLeagueCount) => void;
-  onMatchCountChange?: (sizeKey: ReturnType<typeof preliminaryLeagueSizeKey>, count: number) => void;
-}
 
 export function TournamentPreliminaryControls({
   leagueCount, availableLeagueCounts, leagueSizes, matchCountsByLeagueSize, matchCount,

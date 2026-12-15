@@ -3,12 +3,7 @@ import { currentTimestamp } from "@shared/date";
 import { formErrorMessage } from "@shared/formErrorMessage";
 import type { MatchRecord } from "@shared/types";
 import { prepareMatchScoreSubmission, type MatchEntryScores } from "./matchEntryScoreSubmission";
-
-interface MatchEntryScoreSubmission {
-  onSaveMatch: (tournamentId: string, match: MatchRecord) => Promise<void>;
-  onError: (message: string) => void;
-  onAdvanceAfter: (matchId: string) => void;
-}
+import type { MatchEntryScoreSubmission } from "./types";
 
 export function useMatchEntryScoreSubmission({ onSaveMatch, onError, onAdvanceAfter }: MatchEntryScoreSubmission) {
   const generation = useRef(0);

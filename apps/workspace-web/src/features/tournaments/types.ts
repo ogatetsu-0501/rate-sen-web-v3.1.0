@@ -1,3 +1,4 @@
+import type { preliminaryLeagueSizeKey } from "@core/league";
 import type {
   FinalsAdvanceMode,
   FinalsAdvanceCounts,
@@ -42,4 +43,26 @@ export interface BlankLeagueTemplate {
   groupName: PreliminaryGroupName;
   playerIds: string[];
   matches: ScheduledMatch[];
+}
+
+export interface TournamentPreliminaryControlsProps {
+  leagueCount: PreliminaryLeagueCount;
+  availableLeagueCounts: readonly PreliminaryLeagueCount[];
+  leagueSizes: readonly number[];
+  matchCountsByLeagueSize: PreliminaryMatchCountsByLeagueSize;
+  matchCount: number;
+  leagueCountDisabled?: boolean;
+  onLeagueCountChange?: (count: PreliminaryLeagueCount) => void;
+  onMatchCountChange?: (sizeKey: ReturnType<typeof preliminaryLeagueSizeKey>, count: number) => void;
+}
+
+export interface TournamentFinalsControlsProps {
+  leagueCount: PreliminaryLeagueCount;
+  finalsMode: FinalsAdvanceMode;
+  finalsCounts: FinalsAdvanceCounts;
+  leagueCapacities: readonly number[];
+  defaultFinalsCounts: FinalsAdvanceCounts;
+  isEditing?: boolean;
+  onModeChange: (mode: FinalsAdvanceMode) => void;
+  onAdvancingChange: (group: PreliminaryGroupName, count: number) => void;
 }

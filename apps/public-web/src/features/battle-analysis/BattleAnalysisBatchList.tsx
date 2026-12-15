@@ -1,7 +1,6 @@
 import { PublicFormError } from "@public/components/PublicFormError";
 import { useMemo, useState } from "react";
-import type { PartsData } from "@shared/types";
-import type { BattleAnalysisBatch, BattleBatchLoadState } from "./types";
+import type { BattleAnalysisBatchListProps } from "./types";
 import {
   calculateFinishDistribution,
   calculateFirstToNWinRate,
@@ -14,15 +13,6 @@ import { BattleWinRatePair } from "./BattleWinRatePair";
 import { SIDE_LABELS } from "./battleAnalysisDisplay";
 
 const PAGE_SIZE = 12;
-
-/** JSON・Firestoreを統合した投稿は、投稿者を問わずカードで閲覧できます。 */
-interface BattleAnalysisBatchListProps {
-  batches: BattleAnalysisBatch[];
-  parts: PartsData;
-  targetPoints: number | null;
-  loadState: BattleBatchLoadState;
-  onRetry: () => void;
-}
 
 /**
  * 送信済みの各50〜500件を1枚のカードとして表示します。

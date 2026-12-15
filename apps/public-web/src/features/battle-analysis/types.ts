@@ -1,4 +1,4 @@
-import type { BeyDefinition } from "@shared/types";
+import type { BeyDefinition, PartsData } from "@shared/types";
 import type { BeyFeatureType } from "@public/lib/beyFeatures";
 
 /** 1シュートの決まり手。無得点の引き分けは登録しません。 */
@@ -128,4 +128,25 @@ export interface ThreeBeyOrderViewProps {
   batches: BattleAnalysisBatch[];
   userUid: string;
   targetPoints: number | null;
+}
+
+export interface BattleDraftHistoryProps {
+  eventCount: number;
+  sortedHistory: Array<{ event: BattleAnalysisDraft["events"][number]; number: number }>;
+  canSubmit: boolean;
+  isSubmitting: boolean;
+  message: string;
+  error: string;
+  undoLastResult: () => void;
+  clearDraft: () => void;
+  submitResults: () => Promise<void>;
+}
+
+/** JSON・Firestoreを統合した投稿は、投稿者を問わずカードで閲覧できます。 */
+export interface BattleAnalysisBatchListProps {
+  batches: BattleAnalysisBatch[];
+  parts: PartsData;
+  targetPoints: number | null;
+  loadState: BattleBatchLoadState;
+  onRetry: () => void;
 }
