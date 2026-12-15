@@ -28,7 +28,7 @@ export function participantSelectionLimitForFormat(format: TournamentFormat): nu
 }
 
 /**
- * 初期値と異なる進出枠のみ大会に保存します。
+ * 全リーグが既定値なら進出枠の設定を省略し、変更があれば対象全リーグの値を保存します。
  * 未指定の大会は従来の固定トーナメント配置を維持できます。
  */
 export function configuredFinalsAdvanceCounts(

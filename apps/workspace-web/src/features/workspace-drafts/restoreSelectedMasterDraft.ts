@@ -1,32 +1,15 @@
 import { canEditPlayer } from "@shared/access";
-import type { NoticeEntry, PartsData, PlayerRecord, WorkspaceAccess } from "@shared/types";
 import { recalculateWorkspaceInWorker } from "@workspace/lib/workspaceWorkerClient";
-import type { WorkspaceData } from "@workspace/types/workspaceType";
 import { draftPlayerRecord, playerDraftBaseKey } from "./draftModel";
 import { loadMasterDraft } from "./firestoreDrafts";
 import { assertSelectedDraft } from "./selectedDraft";
-import type { MasterDraftCollection } from "./types";
-
-type RestoredMasterDraft =
-  | { kind: "player"; data: WorkspaceData }
-  | { kind: "parts"; parts: PartsData }
-  | { kind: "notice"; notice: NoticeEntry | null };
+import type { RestoredMasterDraft, RestoreSelectedMasterDraftInput } from "./types";
 
 /** 選んだ下書きの版・権限を確認して、画面へ反映できる変更だけを返します。 */
 export async function restoreSelectedMasterDraft({
   access, kind, summary, data, committedPlayers, protectedPlayerIds, usedPartIds,
   loadConfirmedPlayers, assertConfirmedRevision,
-}: {
-  access: WorkspaceAccess;
-  kind: MasterDraftCollection;
-  summary: { id: string; token: string };
-  data: WorkspaceData;
-  committedPlayers: PlayerRecord[];
-  protectedPlayerIds: ReadonlySet<string>;
-  usedPartIds: ReadonlySet<string>;
-  loadConfirmedPlayers: (revision: number) => Promise<PlayerRecord[]>;
-  assertConfirmedRevision: (revision: number) => Promise<void>;
-}): Promise<RestoredMasterDraft> {
+}: RestoreSelectedMasterDraftInput): Promise<RestoredMasterDraft> {
   const { document, value } = await loadMasterDraft(access.uid, kind, summary.id);
   assertSelectedDraft(document, summary, data["cloudflare-preview-revision"] ?? 0);
   if (value.kind === "player") {

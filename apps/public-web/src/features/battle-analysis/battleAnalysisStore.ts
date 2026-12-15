@@ -167,8 +167,8 @@ async function loadPublishedBatches(): Promise<BattleAnalysisBatch[]> {
 }
 
 /**
- * 公開済みJSONと未公開Firestoreを統合します。
- * 公開直後など両方に同じIDが存在しても1回だけ集計します。
+ * Cloudflare版の投稿一覧は静的JSONから読み込みます。
+ * 旧版では公開済みJSONと未公開Firestoreを統合し、同じIDは1回だけ集計します。
  */
 export async function loadBattleAnalysisBatches(): Promise<BattleAnalysisBatch[]> {
   if (CLOUDFLARE_API) return loadCloudflareBatches();

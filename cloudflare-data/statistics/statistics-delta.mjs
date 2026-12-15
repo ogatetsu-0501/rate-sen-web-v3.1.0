@@ -53,7 +53,7 @@ export function planStatisticsUpdate(candidate, originals, nextTournaments, targ
 export function resolveStatisticsUpdate(input, plan) {
   const mode = input["statistics-mode"];
   const statistics = input.statistics;
-  // 旧ブラウザとの互換性を維持し、次回は全体生成から始めます。
+  // 旧ブラウザが方式を送らない場合は、統計をそのまま通し、この結果を差分再利用の対象にしません。
   if (mode === undefined) return { statistics, reusable: false };
   const isDelta = mode === "delta-v1";
   const isKnownMode = isDelta || mode === "full-v1";

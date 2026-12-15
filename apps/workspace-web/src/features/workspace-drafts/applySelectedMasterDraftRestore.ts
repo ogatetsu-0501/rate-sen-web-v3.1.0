@@ -4,8 +4,9 @@ import type { WorkspaceData } from "@workspace/types/workspaceType";
 import type { savePartsDraft } from "@workspace/features/parts/partsStore";
 import { applyWorkspaceNoticeDraft } from "@workspace/features/notices/noticeDraftChanges";
 import type { restoreSelectedMasterDraft } from "./restoreSelectedMasterDraft";
+import type { RestoreSelectedMasterDraftInput } from "./types";
 
-type MasterDraftRestoreOptions = Parameters<typeof restoreSelectedMasterDraft>[0] & {
+type MasterDraftRestoreOptions = RestoreSelectedMasterDraftInput & {
   isStaticWorkspace: boolean;
   assertCanManageGlobal: () => void;
   captureCurrent: () => () => boolean;

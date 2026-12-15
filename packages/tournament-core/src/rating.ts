@@ -16,7 +16,7 @@ import {
   updateRating,
 } from "./glicko2";
 
-/** 2027年4月以前は過去の公開レートを維持し、新シーズンだけ4月に切り替えます。 */
+/** 大会日が2027年3月31日までは従来のシーズン方式、同年4月1日以降は4月始まりのシーズン方式を適用します。 */
 const FIRST_APRIL_SEASON = "2027-04-01";
 const INACTIVITY_PERIOD_DAYS = 30;
 const MONTHLY_RD_MULTIPLIER = 0.8;

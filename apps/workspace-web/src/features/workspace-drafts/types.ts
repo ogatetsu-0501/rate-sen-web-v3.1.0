@@ -1,4 +1,4 @@
-import type { NoticeEntry, PartsData, PlayerRecord } from "@shared/types";
+import type { NoticeEntry, PartsData, PlayerRecord, WorkspaceAccess } from "@shared/types";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 
 /** 保存対象に共通する版・競合情報です。 */
@@ -88,3 +88,20 @@ export interface DraftRebaseInput {
   targetKey?: string;
   isPlayerBaseMatching?: boolean;
 }
+
+export interface RestoreSelectedMasterDraftInput {
+  access: WorkspaceAccess;
+  kind: MasterDraftCollection;
+  summary: { id: string; token: string };
+  data: WorkspaceData;
+  committedPlayers: PlayerRecord[];
+  protectedPlayerIds: ReadonlySet<string>;
+  usedPartIds: ReadonlySet<string>;
+  loadConfirmedPlayers: (revision: number) => Promise<PlayerRecord[]>;
+  assertConfirmedRevision: (revision: number) => Promise<void>;
+}
+
+export type RestoredMasterDraft =
+  | { kind: "player"; data: WorkspaceData }
+  | { kind: "parts"; parts: PartsData }
+  | { kind: "notice"; notice: NoticeEntry | null };
