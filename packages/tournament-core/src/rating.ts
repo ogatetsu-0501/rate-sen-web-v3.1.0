@@ -12,6 +12,7 @@ import type {
 } from "@shared/types";
 import { createInitialRatingState, updateRating } from "./glicko2";
 import type { OpponentResult } from "./glicko2";
+import { MILLISECONDS_PER_DAY } from "./ratingTimeUnits";
 
 /** 大会日が2027年3月31日までは従来のシーズン方式、同年4月1日以降は4月始まりのシーズン方式を適用します。 */
 const FIRST_APRIL_SEASON = "2027-04-01";
@@ -233,7 +234,7 @@ export function recalculateRatings(
         const previousDate = lastParticipationByPlayer.get(playerId);
         const elapsedDays = previousDate
           ? (Date.parse(tournament["held-on"] + "T00:00:00Z")
-            - Date.parse(previousDate + "T00:00:00Z")) / 86400000
+            - Date.parse(previousDate + "T00:00:00Z")) / MILLISECONDS_PER_DAY
           : 0;
         participantStates[playerId] = applyInactivityDeviation(previous, elapsedDays);
       }

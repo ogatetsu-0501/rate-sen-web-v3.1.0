@@ -3,6 +3,7 @@ import type { PlayerRecord, RatingReplayHistory, RatingReplayResult, RatingState
 import { applyInactivityDeviation, calculateTournamentRatingPeriod } from "./rating";
 import type { TournamentWithMatches } from "./rating";
 import { createInitialRatingState } from "./glicko2";
+import { MILLISECONDS_PER_DAY } from "./ratingTimeUnits";
 
 type Event = ({ bundle: TournamentWithMatches } | { reset: RatingResetEvent }) & ReturnType<typeof ratingTournamentEventOrder>;
 type ReplayEvent = Event | { key: string; date: string; created: string; prefix: RatingReplayPrefixTournament };
@@ -71,7 +72,7 @@ export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMa
       for (const player of participants) {
         const id = player["management-id"];
         const previousDate = states[id]?.["last-participated-on"];
-        const elapsed = previousDate ? (Date.parse(event.date) - Date.parse(previousDate)) / 86400000 : 0;
+        const elapsed = previousDate ? (Date.parse(event.date) - Date.parse(previousDate)) / MILLISECONDS_PER_DAY : 0;
         before[id] = applyInactivityDeviation(states[id] ?? createInitialRatingState(), elapsed);
       }
       const result = calculateTournamentRatingPeriod(participants, tournament, matches, before);

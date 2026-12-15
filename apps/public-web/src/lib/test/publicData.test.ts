@@ -49,6 +49,19 @@ describe("publicData cache", () => {
     expect(cache?.data.statistics.tournaments).toEqual([]);
   });
 
+  it("最終参加日のない旧公開レートと明示した空欄を端末キャッシュで保持する", () => {
+    setCache(1_000);
+    const stored = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "{}");
+    const rating = { rating: 1500, deviation: 350, volatility: 0.06 };
+    const ratings = { legacy: rating, reset: { ...rating, "last-participated-on": "" } };
+    stored.data["rating-state"].players = ratings;
+    localStorage.setItem(CACHE_KEY, JSON.stringify(stored));
+
+    const cache = readPublicDataCache();
+    expect(cache?.data["rating-state"].players).toStrictEqual(ratings);
+    expect(cache?.["cached-at"]).toBe(1_000);
+  });
+
   it.each([0, -1, "0", null, false, undefined])(
     "保存時刻 %j は有限の0以上の数値だけを受け付ける",
     (cachedAt) => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MatchRecord, PlayerRecord, TournamentRecord } from "@shared/types";
 import { calculateTournamentRatingPeriod, recalculateRatings } from "../rating";
+import { replayRatings } from "../ratingReplay";
 
 /** 2選手だけの同条件の対戦を、日付を変えながら検証します。 */
 const players: PlayerRecord[] = ["0001", "0002"].map((id) => ({
@@ -72,15 +73,21 @@ describe("年度シーズンと30日基準のRD", () => {
       .toBeCloseTo(initial["tournament-result"].players["0001"].after.rating, 7);
   });
 
-  it("30日空いた場合だけRD増加を0.8倍で適用し、遠方の大会数には依存しない", () => {
+  it.each([
+    [29, "2027-04-30"],
+    [30, "2027-05-01"],
+    [31, "2027-05-02"],
+  ] as const)("休止%d日は通常計算・履歴再生のどちらでも30日単位でRDを補正する", (days, date) => {
     const first = bundle("first", "2027-04-01");
-    const second = bundle("second", "2027-05-01");
+    const second = bundle("second", date);
     const calculated = recalculateRatings(players, [first, second]);
+    const replayed = replayRatings(players, [first, second], { version: 1, checkpoints: [], resets: [] });
     const afterFirst = calculated["tournament-results"].first.players["0001"].after;
     const beforeSecond = calculated["tournament-results"].second.players["0001"].before;
-    const expected = Math.sqrt(afterFirst.deviation ** 2 + (173.7178 * afterFirst.volatility * 0.8) ** 2);
+    const expected = Math.sqrt(afterFirst.deviation ** 2 + (days / 30) * (173.7178 * afterFirst.volatility * 0.8) ** 2);
     expect(beforeSecond.deviation).toBeCloseTo(expected, 8);
     expect(beforeSecond.rating).toBeCloseTo(afterFirst.rating, 8);
+    expect(replayed["tournament-results"].second.players["0001"].before).toMatchObject(beforeSecond);
   });
 });
 
