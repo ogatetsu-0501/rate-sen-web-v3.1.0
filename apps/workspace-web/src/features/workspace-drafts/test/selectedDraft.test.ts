@@ -63,3 +63,11 @@ describe("一覧で選んだ下書きの復元", () => {
     expect([...config.usedPartIds]).toEqual(["Bl-0002", "Bl-0001"]);
   });
 });
+
+it("確定選手が変わった場合は画面の「再読み込み」を案内する", async () => {
+  vi.mocked(loadMasterDraft).mockResolvedValueOnce({
+    document, value: { kind: "player", "base-player-key": "previous-player", player: null },
+  });
+  await expect(restoreSelectedMasterDraft({ ...inputs(), kind: "player-drafts" }))
+    .rejects.toThrow("確定選手情報が変更されています。再読み込みして最新情報を確認してください。");
+});

@@ -751,12 +751,12 @@ async function verifyWorkspaceHeaderLayouts({ evaluate, send }) {
       shell.className = "workspace-shell";
       shell.innerHTML = '<header class="workspace-header"><div><span class="workspace-mark">W</span><strong></strong></div>' +
         '<div class="header-actions"><button type="button">クラウドから端末復元</button>' +
-        '<button type="button">再読み込み</button><button type="button">終了</button></div></header>';
+        '<button type="button">再読み込み</button><button type="button">ログアウト</button></div></header>';
       shell.querySelector("strong").textContent = ${JSON.stringify("BEYRate Workspace " + version)};
       document.body.prepend(shell);
       try {
         const header = shell.querySelector("header");
-        const [restore, reload] = header.querySelectorAll("button");
+        const [restore, reload, logout] = header.querySelectorAll("button");
         return [true, false].map(withRestore => {
           if (!withRestore) restore.remove();
           const controls = [header.firstElementChild, ...header.querySelectorAll("button")];
@@ -766,9 +766,11 @@ async function verifyWorkspaceHeaderLayouts({ evaluate, send }) {
           const separated = boxes.every((box, i) => boxes.slice(i + 1).every(other =>
             box.right <= other.left + 1 || other.right <= box.left + 1 ||
             box.bottom <= other.top + 1 || other.bottom <= box.top + 1));
+          logout.focus({ preventScroll: true });
+          const canFocusLogout = document.activeElement === logout && logout.textContent === "ログアウト";
           reload.focus({ preventScroll: true });
           return { withRestore, visible, separated, overflow: header.scrollWidth - header.clientWidth,
-            focusable: document.activeElement === reload && reload.textContent === "再読み込み" };
+            focusable: canFocusLogout && document.activeElement === reload && reload.textContent === "再読み込み" };
         });
       } finally {
         shell.remove();
@@ -777,7 +779,7 @@ async function verifyWorkspaceHeaderLayouts({ evaluate, send }) {
     for (const layout of layouts) {
       const context = `Workspace header at ${width}px (restore=${layout.withRestore})`;
       assert.ok(layout.visible && layout.separated && layout.focusable && layout.overflow <= 1,
-        `${context}: 再読み込み must be focusable and controls must fit without overlap: ${JSON.stringify(layout)}`);
+        `${context}: 再読み込み and ログアウト must be focusable and controls must fit without overlap: ${JSON.stringify(layout)}`);
     }
   }
 }

@@ -857,7 +857,7 @@ describe("管理画面の入口から下書きの読み込みを再試行する"
       expect(selected.every(option => option.getAttribute("value") === tournamentId)).toBe(true);
       expect(screen.queryByText("この大会は閲覧専用です。結果の変更はできません。")).not.toBeInTheDocument();
       expect(service.restoreDraft).toHaveBeenCalledTimes(2);
-      fireEvent.click(screen.getByRole("button", { name: "終了" }));
+      fireEvent.click(screen.getByRole("button", { name: "ログアウト" }));
       expect(await screen.findByRole("heading", { name: "認証が必要です" })).toBeInTheDocument();
       expect(screen.queryByRole("navigation", { name: "操作メニュー" })).not.toBeInTheDocument();
     } finally {
@@ -931,7 +931,7 @@ it("一時保存した大会を再ログイン後に読み込み、公開時の�
     expect(service.writeDraft).toHaveBeenCalledTimes(1);
     expect(serverRecord?.document["base-revision"]).toBe(7);
 
-    fireEvent.click(screen.getByRole("button", { name: "終了" }));
+    fireEvent.click(screen.getByRole("button", { name: "ログアウト" }));
     expect(await screen.findByRole("heading", { name: "認証が必要です" })).toBeInTheDocument();
     await logIn();
     const selected = await screen.findAllByRole("option", { name: new RegExp(draftName), selected: true });

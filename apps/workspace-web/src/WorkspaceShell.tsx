@@ -91,7 +91,7 @@ export function WorkspaceShell({ user, access, connection }: WorkspaceShellProps
             <button type="button" disabled={workspace.isBusy} onClick={() => void workspace.handleRestoreTerminalDataFromCloud()}>クラウドから端末復元</button>
           )}
           <button type="button" disabled={workspace.isBusy} onClick={() => void workspace.refreshData()}>再読み込み</button>
-          <button type="button" onClick={() => void signOutWorkspace()}>終了</button>
+          <button type="button" onClick={() => void signOutWorkspace()}>ログアウト</button>
         </div>
       </header>
 

@@ -159,3 +159,7 @@ describe("random team grouping with same-day pair avoidance", () => {
     expect(JSON.stringify({ participants, history })).toBe(before);
   });
 });
+
+it("日付未指定の案内も画面と同じチーム分け表記にする", () => {
+  expect(() => makeTeamGrouping(players, 3, "", [])).toThrow("チーム分けの日付が指定されていません。");
+});

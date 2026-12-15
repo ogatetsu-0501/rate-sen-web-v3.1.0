@@ -37,7 +37,7 @@ export async function restoreSelectedMasterDraft({
     const localCommitted = committedPlayers.find(player => player["management-id"] === summary.id);
     const baseKey = value["base-player-key"];
     const isMatchingPlayer = playerDraftBaseKey(committed) === baseKey && playerDraftBaseKey(localCommitted) === baseKey;
-    if (!isMatchingPlayer) throw new Error("確定選手情報が変更されています。再読込して最新情報を確認してください。");
+    if (!isMatchingPlayer) throw new Error("確定選手情報が変更されています。再読み込みして最新情報を確認してください。");
     const targets = [committed, local, value.player];
     const hasForbiddenPlayer = targets.some(player => !!player && !canEditPlayer(access, player));
     if (hasForbiddenPlayer) throw new Error("この選手の編集権限がありません。");

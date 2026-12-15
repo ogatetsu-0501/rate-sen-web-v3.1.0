@@ -194,7 +194,7 @@ export function makeTeamGrouping(
   if (!canUseTeamCount(teamCount, participants.length)) {
     throw new Error(`チーム数は${MIN_TEAM_COUNT}〜${MAX_TEAM_COUNT}で、参加人数以下にしてください。`);
   }
-  if (!date) throw new Error("組み分け日が指定されていません。");
+  if (!date) throw new Error("チーム分けの日付が指定されていません。");
   if (new Set(participants.map((p) => p.id)).size !== participants.length || participants.some((p) => !p.id)) {
     throw new Error("参加者が重複しているか、識別番号がありません。");
   }
