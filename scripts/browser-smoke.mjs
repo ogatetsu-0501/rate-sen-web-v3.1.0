@@ -1273,14 +1273,18 @@ try {
       await verifyLeagueGuideBracketKeyboard(browser);
     },
   });
-  const toolsSite = await startSite("public");
-  sites.push(toolsSite.server);
-  await readBrowserDom(toolsSite.origin + "/#tools", 'id="team-builder-title"', {
+  await readBrowserDom(publicSite.origin + "/#tools", 'id="team-builder-title"', {
     viewport: mobileViewport, verify: async (browser) => {
       await verifyTeamBuilderKeyboard(browser);
       await verifyGuestLeaguePadding(browser);
-      await verifyToolsRosterRequests(browser, toolsSite.jsonRequests);
     },
+  });
+  // The keyboard check reopens the tool to test saved history and intentionally starts new documents.
+  // Count cold requests on a separate origin/profile without those additional loads.
+  const toolsSite = await startSite("public");
+  sites.push(toolsSite.server);
+  await readBrowserDom(toolsSite.origin + "/#tools", 'id="team-builder-title"', {
+    viewport: mobileViewport, verify: browser => verifyToolsRosterRequests(browser, toolsSite.jsonRequests),
   });
   console.log("Public tools: 1 roster request on a cold start, 6 for the first complete ranking snapshot, Back adds 0.");
   publicSite.failStatisticsOnce();
