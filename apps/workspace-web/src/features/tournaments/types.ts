@@ -1,5 +1,6 @@
 import type { AdminUserSummary } from "@workspace/features/admin-users/types";
-import type { preliminaryLeagueSizeKey } from "@core/league";
+import type { TournamentBundle } from "@workspace/types/workspaceType";
+import type { preliminaryAssignmentRatingStates, preliminaryLeagueSizeKey } from "@core/league";
 import type {
   FinalsAdvanceMode,
   FinalsAdvanceCounts,
@@ -11,6 +12,7 @@ import type {
   RatingState,
   TournamentRecord,
 } from "@shared/types";
+import type { useTournamentEditDraft } from "./useTournamentEditDraft";
 
 export interface TournamentUpdateInput {
   "tournament-id": string;
@@ -151,3 +153,33 @@ export interface PreparedTournamentUpdate {
 
 export type TournamentUpdatePreparationResult = PreparedTournamentUpdate | { error: string };
 export type TournamentUpdateSubmission = { structureChanged: boolean; update: TournamentUpdateInput };
+
+type EditGroupState = Pick<ReturnType<typeof useTournamentEditDraft>,
+  "editBundle" | "editTournamentId" | "editHeldOn" | "editLeagueCount" | "editTournamentFormat" |
+  "editParticipantIds" | "editParticipantSelectionLimit" | "setEditLeagueCount" | "setEditMatchCount" |
+  "setEditMatchCountsByLeagueSize" | "setEditFinalsMode" | "setEditFinalsCounts" |
+  "setEditGroupAssignments" | "setEditTournamentFormat" | "setEditTournamentSeedPlayerIds" |
+  "setEditParticipantIds">;
+
+export interface TournamentEditGroupControlsInput {
+  editState: EditGroupState;
+  ratingStates: Record<string, RatingState>;
+  tournaments: TournamentBundle[];
+  setError: (message: string) => void;
+}
+
+export type GroupAssignments = Partial<Record<PreliminaryGroupName, string[]>>;
+export interface DrawTournamentGroupsInput {
+  ids: string[];
+  ratingStates: Record<string, RatingState>;
+  tournaments: TournamentBundle[];
+  target: Parameters<typeof preliminaryAssignmentRatingStates>[3];
+  seed: () => string;
+  leagueCount: PreliminaryLeagueCount;
+}
+
+export interface TournamentLeagueDraft {
+  matchCounts: PreliminaryMatchCountsByLeagueSize;
+  matchCount: number;
+  assignments: GroupAssignments;
+}

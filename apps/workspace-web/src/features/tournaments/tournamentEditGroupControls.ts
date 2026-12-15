@@ -1,26 +1,11 @@
 import { automaticTournamentPlan } from "@core/tournament-plan";
-import type { PreliminaryGroupName, PreliminaryLeagueCount, RatingState, TournamentFormat } from "@shared/types";
-import type { TournamentBundle } from "@workspace/types/workspaceType";
+import type { PreliminaryGroupName, PreliminaryLeagueCount, TournamentFormat } from "@shared/types";
 import { createEmptyGroupAssignments } from "./blankTournamentTemplate";
 import { defaultMatchCountsByLeagueSize, nextLeagueCount, normalizedFinalsMode } from "./tournamentFormModel";
 import {
   defaultTournamentLeagueDraft, drawTournamentGroups, nextTournamentParticipants, setTournamentGroupSlot,
 } from "./tournamentGroupDraft";
-import type { useTournamentEditDraft } from "./useTournamentEditDraft";
-
-type EditGroupState = Pick<ReturnType<typeof useTournamentEditDraft>,
-  "editBundle" | "editTournamentId" | "editHeldOn" | "editLeagueCount" | "editTournamentFormat" |
-  "editParticipantIds" | "editParticipantSelectionLimit" | "setEditLeagueCount" | "setEditMatchCount" |
-  "setEditMatchCountsByLeagueSize" | "setEditFinalsMode" | "setEditFinalsCounts" |
-  "setEditGroupAssignments" | "setEditTournamentFormat" | "setEditTournamentSeedPlayerIds" |
-  "setEditParticipantIds">;
-
-interface TournamentEditGroupControlsInput {
-  editState: EditGroupState;
-  ratingStates: Record<string, RatingState>;
-  tournaments: TournamentBundle[];
-  setError: (message: string) => void;
-}
+import type { TournamentEditGroupControlsInput } from "./types";
 
 /** 大会の編成操作を編集フォームの状態へ反映し、保存や通信は行いません。 */
 export function createTournamentEditGroupControls({
