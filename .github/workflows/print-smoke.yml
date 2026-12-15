@@ -8,6 +8,7 @@ on:
       - "vite.workspace.config.ts"
       - "package*.json"
       - "scripts/print-smoke.mjs"
+      - "scripts/print-smoke-output.mjs"
       - ".github/workflows/print-smoke.yml"
   workflow_dispatch:
 

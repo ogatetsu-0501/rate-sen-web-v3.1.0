@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { createServer } from "vite";
+import { renderFixturePdf } from "./print-smoke-output.mjs";
 
 const run = promisify(execFile);
 const [baseArg, artifactsArg] = process.argv.slice(2);
@@ -96,7 +97,6 @@ async function buildFixtureMarkup(sourceRoot, variant) {
 async function printOne(variant, links, scenario) {
   const stem = join(temp, variant + "-" + scenario.slug);
   const webPage = stem + ".html";
-  const pdf = stem + ".pdf";
   const csp = "default-src 'none'; style-src file: 'unsafe-inline'; img-src file: data:; font-src file: data:;";
   const html = '<!doctype html><html lang="ja"><meta charset="utf-8">' +
     '<meta http-equiv="Content-Security-Policy" content="' + csp + '">' + links +
@@ -104,12 +104,10 @@ async function printOne(variant, links, scenario) {
     '<section class="workspace-section"><p>CIWORKSPACECONTROL</p>' + scenario.panel +
     '</section></main></div></body></html>';
   await writeFile(webPage, html);
-  await run(process.env.CHROME_BIN || "google-chrome", [
-    "--headless", "--no-first-run", "--disable-background-networking", "--no-proxy-server",
-    "--disable-gpu", "--disable-dev-shm-usage", "--host-resolver-rules=MAP * ~NOTFOUND",
-    "--user-data-dir=" + stem + "-profile", "--no-pdf-header-footer",
-    "--print-to-pdf=" + pdf, pathToFileURL(webPage).href,
-  ], { timeout: 35000 });
+  const pdf = await renderFixturePdf({
+    run, chrome: process.env.CHROME_BIN || "google-chrome", stem, webPage,
+    label: variant + " " + scenario.slug,
+  });
   const { stdout: info } = await run("pdfinfo", [pdf], { env: { ...process.env, LC_ALL: "C" } });
   assert.match(info, new RegExp("^Pages:\\s+" + scenario.leagues + "\\s*$", "m"), variant + " " + scenario.slug);
   assert.match(info, /^Page size:\s+84\d(?:\.\d+)? x 59\d(?:\.\d+)? pts \(A4\)/m, variant + " must be landscape A4");
