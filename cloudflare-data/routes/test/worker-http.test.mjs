@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readRequestTextWithLimit, respond, respondWorkerError } from "../worker-http.mjs";
 import { PublicationConflictError, PublicationRequestError } from "../../publication/publication-errors.mjs";
+import { CoordinatorError } from "../../publication/static-publication-coordinator.mjs";
 
 const allowedOrigin = "https://workspace.example.test";
 const unrelatedOrigin = "https://elsewhere.example.test";
@@ -29,6 +30,25 @@ test("未許可のOriginにはCORSを付けず、業務エラーの応答形式�
   assert.equal(response.status, 400);
   assert.equal(response.headers.get("access-control-allow-origin"), null);
   assert.deepEqual(await response.json(), { error: "合成の確認項目" });
+});
+
+test("同じ文言でも公開制御・要求エラーの既定または指定ステータスをHTTP応答に保持する", async () => {
+  const request = new Request("https://local.example.test/api/synthetic");
+  const message = "合成の確認項目";
+  const cases = [
+    [new CoordinatorError(message), 409],
+    [new CoordinatorError(message, 400), 400],
+    [new CoordinatorError(message, 503), 503],
+    [new PublicationRequestError(message), 400],
+    [new PublicationRequestError(message, 503), 503],
+  ];
+  for (const [error, status] of cases) {
+    const response = respondWorkerError(request, env, error);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await response.json(), { error: message });
+  }
 });
 
 test("形式エラー・既知の入力エラー・その他のエラーで従来の応答を返す", async () => {

@@ -33,3 +33,13 @@ test("R2の診断はHTTP状態・安全な通信コード・例外分類だけ�
     return true;
   });
 });
+
+test("工程開始前のファイル読込失敗は既定の分類と既知のコードだけを記録する", () => {
+  const expected = { stage: "arguments-or-download", reason: "未分類のエラー。工程を確認してください。" };
+  const path = "/synthetic/example/input.json";
+  for (const code of ["ENOENT", "UNKNOWN_FIXTURE_CODE"]) {
+    const error = Object.assign(new Error(`合成ファイルを読み込めません: ${path}`), { code, path });
+    const diagnostic = JSON.parse(JSON.stringify(safeMigrationDiagnostic(error)));
+    assert.deepEqual(diagnostic, code === "ENOENT" ? { ...expected, code } : expected);
+  }
+});
