@@ -94,6 +94,36 @@ beforeEach(() => {
 });
 
 describe("管理画面の再読み込み", () => {
+  it("通常タブの往復では全体を再取得せず、明示再読込で各サービスを1回ずつ呼ぶ", async () => {
+    service.loadActiveDraft.mockResolvedValue(undefined);
+    service.readSnapshot.mockResolvedValueOnce(snapshot(1)).mockResolvedValueOnce(snapshot(2));
+    const { result } = renderHook(() => useWorkspaceController(access, connection));
+
+    // コントローラーから各サービスへの呼び出し回数であり、実際のHTTP通信数ではない。
+    function expectReads(count: number) {
+      expect(service.loadActiveDraft).toHaveBeenCalledTimes(count);
+      expect(service.readSnapshot).toHaveBeenCalledTimes(count);
+      expect(service.readParts).toHaveBeenCalledTimes(count);
+      expect(service.confirmRevision).toHaveBeenCalledTimes(count);
+    }
+
+    await waitFor(() => expect(result.current.loadState).toBe("ready"));
+    expect(result.current.currentPage).toBe("export");
+    expectReads(1);
+    for (const page of ["players", "parts", "tournaments", "notices", "tournaments", "parts", "players", "export"] as const) {
+      await act(async () => { result.current.setCurrentPage(page); });
+      expect(result.current.currentPage).toBe(page);
+      expect(result.current.loadState).toBe("ready");
+      expectReads(1);
+    }
+
+    await act(async () => { await result.current.refreshData(); });
+    expect(result.current.loadState).toBe("ready");
+    expect(result.current.data["cloudflare-preview-revision"]).toBe(2);
+    expectReads(2);
+    expect(service.confirmRevision.mock.calls).toEqual([[1], [2]]);
+  });
+
   it.each(["success", "failure"] as const)("初回の下書き取得が遅れても新しい再読込の結果を維持する (%s)", async (oldOutcome) => {
     const first = deferred<ActiveWorkspaceDraft | undefined>();
     service.loadActiveDraft.mockReturnValueOnce(first.promise).mockResolvedValueOnce(undefined);

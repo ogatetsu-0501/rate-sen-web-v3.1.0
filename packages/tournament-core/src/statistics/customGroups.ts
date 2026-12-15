@@ -26,8 +26,8 @@ function lockToken(part: PartEntry): { key: string; name: string } {
 function customComponents(
   bey: BeyDefinition,
   partsData: PartsData,
+  partsById: ReadonlyMap<string, PartEntry>,
 ): { blade: { keys: string[]; names: string[] }; ratchet: { keys: string[]; names: string[] }; bit: { keys: string[]; names: string[] } } {
-  const partsById = new Map(partsData.parts.map((part) => [part["part-id"], part]));
   const resolved = sortParts(
     partsData,
     bey.parts.map((partId) => partsById.get(partId)).filter((part): part is PartEntry => !!part),
@@ -109,9 +109,11 @@ export function buildCustomGroup(
   topLimit: number,
 ): StatisticsCustomGroup {
   const accumulators = new Map<string, CustomAccumulator>();
+  let partsById: ReadonlyMap<string, PartEntry> | undefined;
   for (const entry of context.entries) {
     for (const bey of entry.beys) {
-      const definition = customDefinition(type, customComponents(bey, partsData));
+      partsById ??= new Map(partsData.parts.map((part) => [part["part-id"], part]));
+      const definition = customDefinition(type, customComponents(bey, partsData, partsById));
       if (!definition) {
         continue;
       }

@@ -47,6 +47,29 @@ describe("AdminUsersView", () => {
     mocks.grantAdminRoleToPlayer.mockResolvedValue(undefined);
   });
 
+  it("同じ閲覧者と名簿参照の再描画では取得を増やさず、管理者画面に再入場すると原本と一覧を再取得する", async () => {
+    const roster = [player("p1", "合成候補", "uid-a", "login-a")];
+    mocks.loadCurrentAdminPlayers.mockResolvedValueOnce(roster).mockResolvedValueOnce(roster);
+    const view = () => <StaticAdminUsersView currentUid="super" players={roster} />;
+    const { rerender } = render(view());
+    const candidate = { name: /合成候補/ };
+    expect(await screen.findByRole("option", candidate)).toBeInTheDocument();
+    expect(mocks.loadCurrentAdminPlayers).toHaveBeenCalledTimes(1);
+    expect(mocks.listAdminUsers).toHaveBeenCalledTimes(1);
+
+    rerender(view());
+    expect(screen.getByRole("option", candidate)).toBeInTheDocument();
+    expect(mocks.loadCurrentAdminPlayers).toHaveBeenCalledTimes(1);
+    expect(mocks.listAdminUsers).toHaveBeenCalledTimes(1);
+
+    rerender(<></>);
+    expect(screen.queryByRole("option", candidate)).not.toBeInTheDocument();
+    rerender(view());
+    expect(await screen.findByRole("option", candidate)).toBeInTheDocument();
+    expect(mocks.loadCurrentAdminPlayers).toHaveBeenCalledTimes(2);
+    expect(mocks.listAdminUsers).toHaveBeenCalledTimes(2);
+  });
+
   it("登録済みの選手を指定すると、既存UIDへ管理者権限を付与する", async () => {
     const selectedPlayer = player("p1", "選手A", "uid-a", "login-a");
     render(<AdminUsersView currentUid="super" players={[selectedPlayer]} />);

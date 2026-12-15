@@ -978,6 +978,26 @@ function rankingHasPlayer(evaluate, playerName) {
     document.querySelector(".ranking-table tbody")?.textContent.includes(${JSON.stringify(playerName)})`);
 }
 
+async function verifyToolsRosterRequests({ evaluate }, jsonRequests) {
+  const rosterPath = "/data/players.json";
+  const timeOrigin = await evaluate("performance.timeOrigin");
+  await waitForBrowserPaint(evaluate);
+  assert.ok(await evaluate('!!document.querySelector("#team-builder-title") && !!document.querySelector("#round-robin-tool-title")'),
+    "Both public tools must render with a loaded roster.");
+  assert.deepEqual(jsonRequests, new Map([[rosterPath, 1]]), "A cold tools navigation must request the roster only.");
+  await evaluate('location.hash = "#ranking"');
+  assert.ok(await until(() => rankingHasPlayer(evaluate, syntheticPlayer), 6000), "Ranking must load after the public tools.");
+  await waitForBrowserPaint(evaluate);
+  const expected = new Map(Object.keys(fixtures).map(path => [path, path === rosterPath ? 2 : 1]));
+  assert.deepEqual(jsonRequests, expected, "A completed roster-only read must not replace the complete ranking snapshot.");
+  await evaluate("history.back()");
+  assert.ok(await until(() => evaluate('location.hash === "#tools" && !!document.querySelector("#team-builder-title")'), 5000),
+    "Back must restore the public tools.");
+  await waitForBrowserPaint(evaluate);
+  assert.equal(await evaluate("performance.timeOrigin"), timeOrigin, "Back must not reload the app.");
+  assert.deepEqual(jsonRequests, expected, "Back to the tools must not fetch the roster again.");
+}
+
 async function verifyDeferredPublicData({ evaluate }, jsonRequests, { route, headingId, headingText }) {
   const before = new Map(jsonRequests);
   const isStaticPage = () => evaluate(`(() => {
@@ -1253,12 +1273,16 @@ try {
       await verifyLeagueGuideBracketKeyboard(browser);
     },
   });
-  await readBrowserDom(publicSite.origin + "/#tools", 'id="team-builder-title"', {
+  const toolsSite = await startSite("public");
+  sites.push(toolsSite.server);
+  await readBrowserDom(toolsSite.origin + "/#tools", 'id="team-builder-title"', {
     viewport: mobileViewport, verify: async (browser) => {
       await verifyTeamBuilderKeyboard(browser);
       await verifyGuestLeaguePadding(browser);
+      await verifyToolsRosterRequests(browser, toolsSite.jsonRequests);
     },
   });
+  console.log("Public tools: 1 roster request on a cold start, 6 for the first complete ranking snapshot, Back adds 0.");
   publicSite.failStatisticsOnce();
   const beforeStatisticsPage = new Map(publicSite.jsonRequests);
   await readBrowserDom(publicSite.origin + "/#statistics", "公開統計を読み込めませんでした。", {
