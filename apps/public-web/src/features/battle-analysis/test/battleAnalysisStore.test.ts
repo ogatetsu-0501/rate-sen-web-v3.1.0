@@ -200,19 +200,31 @@ describe("Cloudflare版の静的対戦JSON", () => {
     expect(mocks.getPublicFirebaseCore).not.toHaveBeenCalled();
   });
 
-  it("投稿応答の喪失後も同一ID・時刻で再送し、Firestoreに書き込まない", async () => {
+  it.each([
+    { label: "通信切断", respond: async () => { throw new Error("connection lost"); }, reason: "connection lost" },
+    { label: "成功時の空本文", respond: async () => new Response("", { status: 201 }), reason: "詳細対戦投稿の応答が不正です。" },
+    { label: "成功時の不完全なJSON", respond: async () => new Response("{", { status: 201 }), reason: "詳細対戦投稿の応答が不正です。" },
+  ])("$label の後も同一ID・時刻で手動再送し、Firestoreに書き込まない", async ({ respond, reason }) => {
     vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "https://write.example.com");
     vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");
     const fetchMock = vi.fn<typeof fetch>()
-      .mockRejectedValueOnce(new Error("connection lost"))
+      .mockImplementationOnce(respond)
       .mockImplementationOnce(async (_url, options) => Response.json(JSON.parse(String(options?.body)), { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
     const { submitBattleAnalysisBatch } = await import("../battleAnalysisStore");
     const input = { ...batch };
     delete input["batch-id"];
-    await expect(submitBattleAnalysisBatch(input)).rejects.toThrow("connection lost");
+    await expect(submitBattleAnalysisBatch(input)).rejects.toThrow(reason);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const key = "beyrate-analysis-pending-v1:" + input["owner-id"];
+    const pending = JSON.parse(localStorage.getItem(key) ?? "null");
+    expect(pending).toMatchObject({ id: expect.any(String), createdAt: input["created-at"] });
     const result = await submitBattleAnalysisBatch({ ...input, "created-at": "2026-11-26T01:00:00Z" });
     expect(result["batch-id"]).toBeTruthy();
+    expect(result["batch-id"]).toBe(pending.id);
+    expect(result["created-at"]).toBe(input["created-at"]);
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(fetchMock.mock.calls[0]?.[1]?.body);
     expect(fetchMock.mock.calls[0]?.[0]).toBe("https://write.example.com/api/preview/static/battle-analysis/batches");
     expect(mocks.getIdToken).toHaveBeenCalledTimes(2);

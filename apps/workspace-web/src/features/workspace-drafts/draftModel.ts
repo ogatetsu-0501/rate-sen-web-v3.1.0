@@ -110,7 +110,7 @@ export function parseMasterDraft(value: unknown, id: string, collection: MasterD
   return { document, value: parsed as unknown as MasterDraftValue };
 }
 
-/** R2確定後の削除判定。トークンだけでなく基準版と内容も比較します。 */
+/** 削除や公開ロック変更前に、取得時のトークン・基準版・対象の比較値・本文・保存日時を照合します。 */
 export function draftCleanupDecision(value: unknown, id: string, expected: DraftMetadata): DraftCleanupResult {
   if (value === undefined) return "missing";
   if (!isDraftMetadata(value, id)) return "changed";

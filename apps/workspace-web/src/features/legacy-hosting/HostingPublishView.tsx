@@ -98,7 +98,7 @@ export function HostingPublishView({
           大会一覧と月別大会JSONだけを現在の端末データから再生成して差し替えます。
         </p>
         <p className="field-note">
-          この操作では統計の再生成は不要です。大会名だけを修正した場合も、このボタンだけで公開へ反映できます。
+          大会データだけの再公開では、統計に含まれる大会名は更新されません。統計にも新しい大会名を反映するには、「統計」で再生成し、「Googleで認可して公開」で全体を公開してください。
         </p>
         <button
           className="secondary-action"

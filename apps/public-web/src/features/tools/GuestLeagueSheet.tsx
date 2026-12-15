@@ -80,6 +80,7 @@ export function GuestLeagueSheet({
 
                     return (
                       <td
+                        aria-label={hasMatch ? `第${match["match-order"]}試合、得点記入順 ${rowLabel} 対 ${columnLabel}` : "対戦なし"}
                         className={hasMatch
                           ? "guest-league-sheet__match-cell"
                           : "guest-league-sheet__match-cell guest-league-sheet__match-cell--disabled"}

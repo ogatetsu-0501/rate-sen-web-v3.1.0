@@ -83,7 +83,11 @@ export async function submitBattleAnalysisBatch(batch: BattleAnalysisBatch): Pro
   localStorage.setItem(storageKey, JSON.stringify(pending));
   const submitted = { ...batch, "batch-id": pending.id, "created-at": pending.createdAt };
   const response = await analysisRequest(submitted);
-  const result: unknown = await response.json();
+  // 成功HTTPでも本文が壊れていれば確定せず、手動再送用のIDを保持します。
+  const result: unknown = await response.json().catch((error: unknown) => {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  });
   if (!isValidAnalysisBatch(result) || result["batch-id"] !== pending.id || result["owner-id"] !== batch["owner-id"]) {
     throw new Error("詳細対戦投稿の応答が不正です。");
   }

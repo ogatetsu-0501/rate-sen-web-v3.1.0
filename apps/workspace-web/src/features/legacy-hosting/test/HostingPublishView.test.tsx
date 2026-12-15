@@ -46,3 +46,10 @@ it("現行モードでは旧公開画面を表示せず認可も呼ばない", (
   expect(screen.queryByRole("button", { name: "Googleで認可して公開" })).not.toBeInTheDocument();
   expect(requestHostingAccessToken).not.toHaveBeenCalled();
 });
+
+it("大会名の修正を統計にも反映するには再生成と全体公開が必要だと案内する", () => {
+  setup({ statisticsIsCurrent: false });
+  expect(screen.getByText(/統計に含まれる大会名は更新されません/)).toHaveTextContent("「統計」で再生成し、「Googleで認可して公開」");
+  expect(screen.getByRole("button", { name: "Googleで認可して大会データだけ再公開" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Googleで認可して公開" })).toBeDisabled();
+});
