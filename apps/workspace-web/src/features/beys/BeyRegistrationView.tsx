@@ -8,7 +8,7 @@ import { prepareBeyTournamentSubmission } from "./beyTournamentSubmission";
 import type { BeyDefinition, PartsData, PlayerRecord, TournamentRecord } from "@shared/types";
 import { canDuplicatePartAcrossBeys, sortPartIds } from "@core/parts";
 import { createBeyAssemblyChecker } from "@core/beyAssembly";
-import type { TournamentSelectionOption } from "@workspace/features/tournaments/tournamentSelectionOptions";
+import type { TournamentSelectionOption } from "@workspace/features/tournaments/types";
 
 interface BeyRegistrationViewProps {
   players: PlayerRecord[];

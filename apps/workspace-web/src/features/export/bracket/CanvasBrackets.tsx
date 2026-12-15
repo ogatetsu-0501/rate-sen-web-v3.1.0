@@ -13,6 +13,8 @@ const THREE_LEAGUE_THIRD_NAME_WIDTH = 271;
 const THREE_LEAGUE_THIRD_LEFT_X = 340;
 const THREE_LEAGUE_THIRD_RIGHT_X = 803;
 const THREE_LEAGUE_THIRD_NAME_Y = 910;
+const FINAL_LEFT_X = 610;
+const FINAL_RIGHT_X = 804;
 const THREE_LEAGUE_FINAL_JOIN_Y = 550;
 const THREE_LEAGUE_FINAL_STEM_TOP_Y = 400;
 const THREE_LEAGUE_THIRD_STEM_TOP_Y = 850;
@@ -226,11 +228,11 @@ export function EightPlayerManualBracket({ template }: TournamentBracketSheetPro
         <polyline points={`${rightEntryEdge},${y("entry-right-top-outer")} 934,${y("entry-right-top-outer")} 934,${y("entry-right-top-inner")} ${rightEntryEdge},${y("entry-right-top-inner")}`} {...lineProps} />
         <polyline points={`${leftEntryEdge},${y("entry-left-bottom-outer")} 480,${y("entry-left-bottom-outer")} 480,${y("entry-left-bottom-inner")} ${leftEntryEdge},${y("entry-left-bottom-inner")}`} {...lineProps} />
         <polyline points={`${rightEntryEdge},${y("entry-right-bottom-outer")} 934,${y("entry-right-bottom-outer")} 934,${y("entry-right-bottom-inner")} ${rightEntryEdge},${y("entry-right-bottom-inner")}`} {...lineProps} />
-        <polyline points="480,312 610,312 610,500" {...lineProps} />
-        <polyline points="934,312 804,312 804,500" {...lineProps} />
-        <polyline points="480,688 610,688 610,500" {...lineProps} />
-        <polyline points="934,688 804,688 804,500" {...lineProps} />
-        <polyline points={`610,${THREE_LEAGUE_FINAL_JOIN_Y} 804,${THREE_LEAGUE_FINAL_JOIN_Y}`} {...lineProps} />
+        <polyline points={`480,312 ${FINAL_LEFT_X},312 ${FINAL_LEFT_X},500`} {...lineProps} />
+        <polyline points={`934,312 ${FINAL_RIGHT_X},312 ${FINAL_RIGHT_X},500`} {...lineProps} />
+        <polyline points={`480,688 ${FINAL_LEFT_X},688 ${FINAL_LEFT_X},500`} {...lineProps} />
+        <polyline points={`934,688 ${FINAL_RIGHT_X},688 ${FINAL_RIGHT_X},500`} {...lineProps} />
+        <polyline points={`${FINAL_LEFT_X},${THREE_LEAGUE_FINAL_JOIN_Y} ${FINAL_RIGHT_X},${THREE_LEAGUE_FINAL_JOIN_Y}`} {...lineProps} />
         <polyline points={`${canvasCenterX},${THREE_LEAGUE_FINAL_STEM_TOP_Y} ${canvasCenterX},${THREE_LEAGUE_FINAL_JOIN_Y}`} {...lineProps} />
         {!!template["third-place-slots"] && (
           <>
@@ -379,11 +381,11 @@ export function ThreeLeagueStandardBracket({ template }: TournamentBracketSheetP
         <polyline points={`984,771 894,771 894,${y("entry-right-a2")} ${rightEntryEdge},${y("entry-right-a2")}`} {...lineProps} />
 
         {/* 準決勝・決勝・王冠下線: v8確定座標 */}
-        <polyline points="520,312 610,312 610,500" {...lineProps} />
-        <polyline points="894,312 804,312 804,500" {...lineProps} />
-        <polyline points="520,688 610,688 610,500" {...lineProps} />
-        <polyline points="894,688 804,688 804,500" {...lineProps} />
-        <polyline points={`610,${THREE_LEAGUE_FINAL_JOIN_Y} 804,${THREE_LEAGUE_FINAL_JOIN_Y}`} {...lineProps} />
+        <polyline points={`520,312 ${FINAL_LEFT_X},312 ${FINAL_LEFT_X},500`} {...lineProps} />
+        <polyline points={`894,312 ${FINAL_RIGHT_X},312 ${FINAL_RIGHT_X},500`} {...lineProps} />
+        <polyline points={`520,688 ${FINAL_LEFT_X},688 ${FINAL_LEFT_X},500`} {...lineProps} />
+        <polyline points={`894,688 ${FINAL_RIGHT_X},688 ${FINAL_RIGHT_X},500`} {...lineProps} />
+        <polyline points={`${FINAL_LEFT_X},${THREE_LEAGUE_FINAL_JOIN_Y} ${FINAL_RIGHT_X},${THREE_LEAGUE_FINAL_JOIN_Y}`} {...lineProps} />
         <polyline points={`${canvasCenterX},${THREE_LEAGUE_FINAL_STEM_TOP_Y} ${canvasCenterX},${THREE_LEAGUE_FINAL_JOIN_Y}`} {...lineProps} />
 
         {/* 3位決定戦: 箱間線と中央線を別要素に分割。箱側Yは縦中央へ追従 */}

@@ -3,7 +3,7 @@ import { PRELIMINARY_GROUPS } from "@shared/constants";
 import type { PreliminaryGroupName } from "@shared/types";
 import { participantSlotLabel } from "@shared/preliminary";
 
-import type { GroupParticipantOption } from "./useGroupParticipantOptions";
+import type { GroupParticipantOption } from "./types";
 import { assignedTournamentPlayers } from "./tournamentGroupDraft";
 
 interface GroupAssignmentEditorProps {

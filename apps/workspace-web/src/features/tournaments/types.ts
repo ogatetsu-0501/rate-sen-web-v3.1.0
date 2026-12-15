@@ -88,3 +88,13 @@ export interface TournamentManagersPanelProps {
   onManagerChange: (uid: string, checked: boolean) => void;
   onSave: () => Promise<void>;
 }
+
+export interface TournamentSelectionOption {
+  id: string;
+  label: string;
+}
+
+export interface GroupParticipantOption {
+  id: string;
+  name: string;
+}

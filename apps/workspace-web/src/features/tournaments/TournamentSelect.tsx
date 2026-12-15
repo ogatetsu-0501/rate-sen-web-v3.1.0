@@ -1,4 +1,4 @@
-import type { TournamentSelectionOption } from "./tournamentSelectionOptions";
+import type { TournamentSelectionOption } from "./types";
 
 interface TournamentSelectProps {
   options: readonly TournamentSelectionOption[];

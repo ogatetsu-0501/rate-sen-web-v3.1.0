@@ -3,7 +3,7 @@ import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useMemo, type FormEvent, type ReactNode } from "react";
 import { defaultFinalsAdvanceCounts } from "@core/finalsSettings";
 import type { PlayerRecord, PreliminaryGroupName, PreliminaryLeagueCount, TournamentFormat, TournamentRecord } from "@shared/types";
-import type { TournamentSelectionOption } from "./tournamentSelectionOptions";
+import type { TournamentSelectionOption } from "./types";
 import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
 import { useGroupParticipantOptions } from "./useGroupParticipantOptions";
 import { TournamentFinalsControls } from "./TournamentFinalsControls";

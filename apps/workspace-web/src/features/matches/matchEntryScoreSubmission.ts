@@ -1,11 +1,8 @@
 import type { MatchRecord } from "@shared/types";
 import { validateCompletedMatch } from "@core/validation";
+import type { MatchEntryScores } from "./types";
 
-export interface MatchEntryScores {
-  player1Score: number | null;
-  player2Score: number | null;
-  isForfeit: boolean;
-}
+export type { MatchEntryScores } from "./types";
 
 /** 入力内容を検証し、保存用レコードを作る。元の試合も外部データも変更しない。 */
 export function prepareMatchScoreSubmission(

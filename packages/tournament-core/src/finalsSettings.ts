@@ -32,7 +32,7 @@ export function defaultFinalsAdvanceCounts(
   return counts;
 }
 
-/** 既存大会に設定がない場合、現在の方式に対応する既定値を返します。 */
+/** 進出人数の設定全体がないときだけ既定値を使います。設定済みのリーグの0名はそのまま返します。 */
 export function finalsAdvanceCounts(tournament: TournamentRecord): FinalsAdvanceCounts {
   return tournament["finals-advance-counts"]
     ?? defaultFinalsAdvanceCounts(
@@ -42,7 +42,7 @@ export function finalsAdvanceCounts(tournament: TournamentRecord): FinalsAdvance
     );
 }
 
-/** 既定値と同じ人数なら、固定済みの従来トーナメント配置を保持します。 */
+/** 設定内で省略されたリーグは0名として比較し、全リーグが既定値と一致すれば従来の固定配置を使います。 */
 export function hasCustomFinalsAdvanceCounts(tournament: TournamentRecord): boolean {
   const configured = tournament["finals-advance-counts"];
   if (!configured) {

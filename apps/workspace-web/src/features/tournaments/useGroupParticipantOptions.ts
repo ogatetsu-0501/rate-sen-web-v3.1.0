@@ -1,10 +1,8 @@
 import { useMemo } from "react";
 import type { PlayerRecord } from "@shared/types";
+import type { GroupParticipantOption } from "./types";
 
-export interface GroupParticipantOption {
-  id: string;
-  name: string;
-}
+export type { GroupParticipantOption } from "./types";
 
 const NO_OPTIONS: readonly GroupParticipantOption[] = [];
 

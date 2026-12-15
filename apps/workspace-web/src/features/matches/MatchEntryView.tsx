@@ -9,7 +9,7 @@ import type {
   TournamentRecord,
 } from "@shared/types";
 import { unresolvedJankenGroups, validatePreliminaryResultsComplete } from "@core/standings";
-import type { TournamentSelectionOption } from "@workspace/features/tournaments/tournamentSelectionOptions";
+import type { TournamentSelectionOption } from "@workspace/features/tournaments/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import { JankenOrderDialog } from "./JankenOrderDialog";

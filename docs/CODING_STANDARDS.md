@@ -257,6 +257,21 @@ nullの場合は、404の未配信とは異なり形式不正のまま。テス�
 得点、外部応答の検証）は一律に変更しない。
 
 
+## 通常の読取・表示・保存での欠落と空値（Issue #31 No.75）
+
+同じ値でも項目ごとに意味が異なる。以下は各形式での扱いであり、全形式共通の変換規則ではない。JSONのオブジェクトで `undefined` は保存時に欠落する。テストの起点は公開が `apps/public-web/src/`、管理が `apps/workspace-web/src/`。
+
+| 場面 | 値の扱い | 合成テスト |
+|---|---|---|
+| 管理・旧選手の読取 | ログインIDの欠落・`null` は旧IDを参照。空文字や有効フラグの `false` は明示値。 | `lib/firebase/test/players.test.ts` |
+| 公開・旧キャッシュ | 統計の欠落・`null` は正常な空集計とせず、必須データを保って統計だけ取り直す。 | `app/test/usePublicPageData.integration.test.tsx` |
+| 公開・順位表 | 公開名がなければID、空文字なら空欄。前回比の `null` は「未取得」、0は「—」。 | `features/ranking/test/RankingView.test.tsx` |
+| 管理・レート表示 | 最終参加日は欠落・空文字のどちらも「—」。表示のために保存値を書き換えない。 | `features/players/test/PlayerPublishedRatingCard.test.tsx` |
+| 管理・得点 | 入力した0点は未入力と区別し、大会下書きの復元後も0点。 | `features/matches/test/MatchEntryView.test.tsx`、`features/tournament-drafts/test/tournamentDraftRoundTrip.test.ts` |
+| 管理・マスター下書き | 選手・お知らせ本体の `null` は削除予定。欠落・空文字は拒否。新規選手の基準キーは空文字が有効で欠落・`null` は不可。お知らせURLの空文字は有効。 | `features/workspace-drafts/test/draftModel.test.ts` |
+
+ここでは項目別の意味と既存形式の互換性を確認する。境界値テスト全体の網羅性（No.122）は別に扱う。
+
 ## 3ベイ分析のルール定数（Issue #31 No.59、部分）
 
 自分・相手のベイ数、対戦カード数、先取ポイントの範囲、最大試合数を

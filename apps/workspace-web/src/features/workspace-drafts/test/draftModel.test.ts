@@ -34,6 +34,22 @@ describe("共通一時保存", () => {
     const deleted = { ...doc, payload: serializeDraft({ kind: "player", "base-player-key": "", player: null }) };
     expect(parseMasterDraft(deleted, "p1", "player-drafts").value).toEqual({ kind: "player", "base-player-key": "", player: null });
   });
+  it("新規選手の空の基準キーを保持し、選手本体のnullだけを削除予定として復元する", () => {
+    const baseKey = playerDraftBaseKey(undefined);
+    expect(baseKey).toBe("");
+    const value = { kind: "player", "base-player-key": baseKey, player: null };
+    const payload = serializeDraft(value);
+    expect(parseMasterDraft({ ...doc, payload }, "p1", "player-drafts").value).toStrictEqual(value);
+  });
+  it.each([
+    { label: "選手本体の欠落", baseKey: "", record: undefined },
+    { label: "選手本体の空文字", baseKey: "", record: "" },
+    { label: "基準キーの欠落", baseKey: undefined, record: null },
+    { label: "基準キーのnull", baseKey: null, record: null },
+  ])("$label は選手の削除予定として復元しない", ({ baseKey, record }) => {
+    const payload = JSON.stringify({ kind: "player", "base-player-key": baseKey, player: record });
+    expect(() => parseMasterDraft({ ...doc, payload }, "p1", "player-drafts")).toThrow("一時保存内容が不正");
+  });
   it("お知らせの明示的なnullを削除予定として復元する", () => {
     const value = { kind: "notice", notice: null } as const;
     const deleted = { ...doc, payload: serializeDraft(value) };

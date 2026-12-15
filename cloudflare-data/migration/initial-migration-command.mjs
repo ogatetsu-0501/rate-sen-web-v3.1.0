@@ -38,11 +38,27 @@ export function parseMigrationArguments(args) {
   return { publicDir, historyPath, keyPath, serviceAccountPath, isCheckSource, isStage, apiBaseUrl, apiKey };
 }
 
+/** 入力ファイルがない場合だけ、パスを出さずに対応する引数を案内します。 */
+export function readInitialMigrationInputs(options, reader = readJson) {
+  async function readInput(path, message) {
+    try {
+      return await reader(path);
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      throw new Error(message);
+    }
+  }
+  return Promise.all([
+    readInput(options.historyPath, "移行履歴JSONが見つかりません。history-json の指定を確認してください。"),
+    readInput(options.keyPath, "移行用鍵JSONが見つかりません。key-json の指定を確認してください。"),
+  ]);
+}
+
 export async function runInitialMigrationCli() {
   const options = parseMigrationArguments(process.argv.slice(2));
   // 認証情報は保存モードの場合だけ標準入力から受け取り、ディスクには保存しません。
   const credentials = options.isStage ? await readMigrationCredentials(process.stdin) : null;
-  const [history, keyDocument] = await Promise.all([readJson(options.historyPath), readJson(options.keyPath)]);
+  const [history, keyDocument] = await readInitialMigrationInputs(options);
   const records = await loadCalculationPlayers(options.serviceAccountPath, options.historyPath);
   const { report, input } = await verifyInitialMigration(options.publicDir, history, keyDocument, records);
   console.table(report);

@@ -33,3 +33,9 @@ export interface MatchScoreButtonsProps {
   isEditable: boolean;
   onSelect: (score: number) => void;
 }
+
+export interface MatchEntryScores {
+  player1Score: number | null;
+  player2Score: number | null;
+  isForfeit: boolean;
+}

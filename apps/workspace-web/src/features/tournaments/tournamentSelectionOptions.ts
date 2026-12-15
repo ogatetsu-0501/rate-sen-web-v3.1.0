@@ -1,9 +1,7 @@
 import type { TournamentRecord } from "@shared/types";
+import type { TournamentSelectionOption } from "./types";
 
-export interface TournamentSelectionOption {
-  id: string;
-  label: string;
-}
+export type { TournamentSelectionOption } from "./types";
 
 export function tournamentSelectionOptions(
   entries: readonly { tournament: Pick<TournamentRecord, "tournament-id" | "held-on" | "tournament-name"> }[],
