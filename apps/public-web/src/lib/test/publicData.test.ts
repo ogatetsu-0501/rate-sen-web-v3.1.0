@@ -430,6 +430,51 @@ describe("公開統計だけの再試行", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(["全体のみ", "統計を共有"])("%s: 取得中に別タブが新規保存した内容を上書きしない", async mode => {
+    localStorage.clear();
+    let finish!: (response: Response) => void;
+    const delayed = new Promise<Response>(resolve => { finish = resolve; });
+    const fetcher = vi.fn(async (url: string) => url === path ? delayed : publicDocumentFixture(url));
+    vi.stubGlobal("fetch", fetcher);
+    const retry = mode === "統計を共有" ? retryPublicStatistics() : undefined;
+    let refresh = retry ? undefined : refreshPublicData();
+    setCache(200);
+    const other = localStorage.getItem(CACHE_KEY);
+    refresh ??= refreshPublicData();
+    finish(Response.json(stats));
+    await expect(refresh).resolves.toMatchObject({ statistics: stats });
+    if (retry) await expect(retry).resolves.toEqual(stats);
+    expect(localStorage.getItem(CACHE_KEY)).toBe(other);
+    expect(fetcher.mock.calls.filter(([url]) => url === path)).toHaveLength(1);
+  });
+
+  it.each([100, 200])("統計待ちに別タブが保存した内容は時刻%sでも維持し、要求元に取得結果を返す", async cachedAt => {
+    setCache(100);
+    let finish!: (response: Response) => void;
+    const delayed = new Promise<Response>(resolve => { finish = resolve; });
+    const fetcher = vi.fn(() => delayed);
+    vi.stubGlobal("fetch", fetcher);
+    const retry = retryPublicStatistics();
+    const other = JSON.stringify({
+      "cached-at": cachedAt,
+      data: { ...readPublicDataCache()?.data, statisticsUnavailable: false, statistics: { ...stats, "generated-at": "2026-12-10" } },
+    });
+    localStorage.setItem(CACHE_KEY, other);
+    finish(Response.json(stats));
+    await expect(retry).resolves.toEqual(stats);
+    expect(localStorage.getItem(CACHE_KEY)).toBe(other);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("統計待ちに別タブで消したキャッシュは作り直さない", async () => {
+    setCache(100);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(stats)));
+    const retry = retryPublicStatistics();
+    localStorage.removeItem(CACHE_KEY);
+    await expect(retry).resolves.toEqual(stats);
+    expect(localStorage.getItem(CACHE_KEY)).toBeNull();
+  });
+
   it("次の操作では統計JSONだけを取り直し、必須データとキャッシュ時刻を変えない", async () => {
     let statisticsRespond = false;
     const fetchMock = vi.fn(async (url: string) => url !== path ? publicDocumentFixture(url)

@@ -1011,6 +1011,30 @@ async function verifyDeferredPublicData({ evaluate }, jsonRequests, { route, hea
   assert.deepEqual(jsonRequests, expected, `Forward after #${route} must reuse the loaded public JSON.`);
 }
 
+async function verifyGuestPersonalResults(browser, jsonRequests) {
+  const { evaluate } = browser;
+  await verifyMobileViewport(browser);
+  for (const [buttonText, fieldId, heading] of [
+    ["パスワード未設定の方はこちら", "initial-login-id", "初回パスワード設定"],
+    ["通常ログインへ戻る", "login-id", "ログイン"],
+  ]) {
+    assert.ok(await evaluate(`(() => {
+      const button = [...document.querySelectorAll('main form button[type="button"]')]
+        .find(item => item.textContent.trim() === ${JSON.stringify(buttonText)});
+      if (!button || button.disabled) return false;
+      button.click();
+      return true;
+    })()`), `Missing guest form switch: ${buttonText}`);
+    assert.ok(await until(() => evaluate(`!!document.getElementById(${JSON.stringify(fieldId)}) &&
+      document.getElementById("personal-title")?.textContent.trim() === ${JSON.stringify(heading)}`), 5000),
+    `The guest form must switch to ${heading}.`);
+    await waitForBrowserPaint(evaluate);
+    assert.equal(jsonRequests.size, 0, "Switching guest login forms must not read public JSON.");
+  }
+  await verifyDeferredPublicData(browser, jsonRequests,
+    { route: "personal-results", headingId: "personal-title", headingText: "ログイン" });
+}
+
 async function verifyCachedPublicData({ evaluate, send }, site) {
   const heading = 'location.hash === "#contact" && document.getElementById("legal-page-title")?.textContent.trim() === "お問い合わせ"';
   const openFreshDocument = async label => {
@@ -1199,6 +1223,13 @@ try {
       { route: "battle-analysis", headingId: "guest-battle-title", headingText: "詳細対戦分析" }),
   });
   console.log("Guest battle analysis: no public JSON before use; first ranking reads 6 exactly once.");
+  const guestPersonalSite = await startSite("public");
+  sites.push(guestPersonalSite.server);
+  await readBrowserDom(guestPersonalSite.origin + "/#personal-results", 'id="login-id"', {
+    viewport: mobileViewport,
+    verify: browser => verifyGuestPersonalResults(browser, guestPersonalSite.jsonRequests),
+  });
+  console.log("Guest personal results: login form switches 0 public JSON, first ranking 6, Back/Forward 0 additional.");
   const cachedPublicSite = await startSite("public");
   sites.push(cachedPublicSite.server);
   await readBrowserDom(cachedPublicSite.origin + "/#ranking", syntheticPlayer, {

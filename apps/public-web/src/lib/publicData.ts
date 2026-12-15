@@ -17,7 +17,7 @@ import {
 export type { DerivedRankingEntry, PublicDataBundle } from "./publicDataTypes";
 
 let refreshRequest: Promise<PublicDataBundle> | undefined;
-let statisticsRetryRequest: Promise<PublicStatisticsData | undefined> | undefined;
+let statisticsRetryRequest: { source: string | null; promise: Promise<PublicStatisticsData | undefined> } | undefined;
 
 const CACHE_KEY = "rate-sen-static-public-data-v6";
 const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -66,9 +66,20 @@ function loadPublishedStatistics(): Promise<PublicStatisticsData | undefined> {
   });
 }
 
-export function readPublicDataCache(): PublicDataCache | null {
+function readCacheSource(): string | null {
   try {
-    const serialized = localStorage.getItem(CACHE_KEY);
+    return localStorage.getItem(CACHE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function readPublicDataCache(): PublicDataCache | null {
+  return parsePublicDataCache(readCacheSource());
+}
+
+function parsePublicDataCache(serialized: string | null): PublicDataCache | null {
+  try {
     if (!serialized) {
       return null;
     }
@@ -93,9 +104,11 @@ export function readPublicDataCache(): PublicDataCache | null {
   }
 }
 
-function writePublicDataCache(cache: PublicDataCache): void {
+function writePublicDataCache(cache: PublicDataCache, expectedSource: string | null): void {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+    const serialized = JSON.stringify(cache);
+    // 同じ保存時刻でも別タブが更新できるため、書き込む直前に元の内容と照合する。
+    if (localStorage.getItem(CACHE_KEY) === expectedSource) localStorage.setItem(CACHE_KEY, serialized);
   } catch {
     // 端末側で保存できなくても、確認済みの公開データはそのまま表示します。
   }
@@ -108,15 +121,16 @@ export function withPublicStatistics(data: PublicDataBundle, statistics: PublicS
 
 /** 統計だけ再試行し、全体更新と重なった場合は進行中の取得を使います。 */
 export function retryPublicStatistics(): Promise<PublicStatisticsData | undefined> {
-  if (statisticsRetryRequest) return statisticsRetryRequest;
+  if (statisticsRetryRequest) return statisticsRetryRequest.promise;
   if (refreshRequest) {
     return refreshRequest.then(data => data.statisticsUnavailable ? undefined : data.statistics, () => undefined);
   }
-  statisticsRetryRequest = loadPublishedStatistics().catch(() => undefined).then(statistics => {
+  const source = readCacheSource();
+  const promise = loadPublishedStatistics().catch(() => undefined).then(statistics => {
     if (!statistics) return undefined;
     const saveStatistics = () => {
-      const cache = readPublicDataCache();
-      if (cache) writePublicDataCache({ ...cache, data: withPublicStatistics(cache.data, statistics) });
+      const cache = parsePublicDataCache(source);
+      if (cache) writePublicDataCache({ ...cache, data: withPublicStatistics(cache.data, statistics) }, source);
     };
     if (refreshRequest) {
       // 全体更新の成功時はそちらが保存する。失敗した場合だけ統計を既存キャッシュに反映する。
@@ -129,7 +143,8 @@ export function retryPublicStatistics(): Promise<PublicStatisticsData | undefine
     }
     return statistics;
   }).finally(() => { statisticsRetryRequest = undefined; });
-  return statisticsRetryRequest;
+  statisticsRetryRequest = { source, promise };
+  return promise;
 }
 
 export function isPublicDataCacheFresh(cache: PublicDataCache): boolean {
@@ -214,6 +229,7 @@ function evictPreviousDetails<T>(current: Map<string, T>, previous: Map<string, 
 }
 
 async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
+  const source = statisticsRetryRequest ? statisticsRetryRequest.source : readCacheSource();
   const previousMonthly = new Map(monthlyCache);
   const previousAssets = new Map(tournamentAssetCache);
   const [players, ratingState, parts, tournaments, noticesData, statistics] = await Promise.all([
@@ -222,7 +238,7 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
     fetchPublicDocument("/data/parts.json", "公開パーツ一覧", isPublishedParts),
     fetchJson("/data/tournaments/index.json").then(parsePublicTournamentIndex),
     fetchPublicDocument("/data/notices.json", "公開お知らせ", isPublishedNotices),
-    statisticsRetryRequest ?? loadPublishedStatistics().catch(() => undefined),
+    statisticsRetryRequest?.promise ?? loadPublishedStatistics().catch(() => undefined),
   ]);
   // 更新に失敗したら表示中の公開版を保つため、大会詳細も破棄しない。
   // 更新開始後に始めた新しい詳細取得は引き続き前回比と共有できる。
@@ -250,7 +266,7 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
     statistics: statistics ?? readPublicDataCache()?.data.statistics ?? emptyStatisticsData(),
     ...(statistics ? {} : { statisticsUnavailable: true }),
   };
-  writePublicDataCache({ "cached-at": Date.now(), data });
+  writePublicDataCache({ "cached-at": Date.now(), data }, source);
   return data;
 }
 
