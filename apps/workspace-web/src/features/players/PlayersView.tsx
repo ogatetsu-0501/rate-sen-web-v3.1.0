@@ -1,6 +1,7 @@
 import { formErrorMessage } from "@shared/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { FormEvent } from "react";
 import { currentTimestamp } from "@shared/date";
 import type { PendingLoginCredential, PlayerRecord } from "@shared/types";
 import { nextManagementId } from "@core/validation";
@@ -9,7 +10,6 @@ import { PlayerAuthSettings } from "./PlayerAuthSettings";
 import { PlayerMasterList } from "./PlayerMasterList";
 import { LegacyPlayerLoginPanel } from "./LegacyPlayerLoginPanel";
 import { PlayerPublishedRatingCard } from "./PlayerPublishedRatingCard";
-
 import { PLAYER_DELETE_ERRORS } from "./playerDraftChanges";
 import { preparePlayerDraft } from "./preparePlayerDraft";
 

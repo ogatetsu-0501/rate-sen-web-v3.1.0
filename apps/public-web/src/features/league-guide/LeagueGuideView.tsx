@@ -343,6 +343,7 @@ function BracketSample({ kind }: { kind: BracketKind }) {
 
 export function LeagueGuideView() {
   const bracketTabId = useId();
+  const formatTableTitleId = useId();
   const [currentCount, setCurrentCount] = useState<number | null>(null);
   const [showOnlyNearbyParticipantCounts, setShowOnlyNearbyParticipantCounts] = useState(false);
   const [bracketKind, setBracketKind] = useState<BracketKind>("4");
@@ -403,12 +404,12 @@ export function LeagueGuideView() {
         <header className="league-guide-panel-title">
           <div>
             <span>FORMAT MATRIX</span>
-            <h2>参加人数別の大会形式</h2>
+            <h2 id={formatTableTitleId}>参加人数別の大会形式</h2>
           </div>
           <strong>2–24 PLAYERS</strong>
         </header>
         <p className="league-guide-scroll-hint" aria-hidden="true">← 横にスワイプして全項目を表示 →</p>
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-labelledby={formatTableTitleId} tabIndex={0}>
           <table className="league-guide-table">
             <thead>
               <tr>

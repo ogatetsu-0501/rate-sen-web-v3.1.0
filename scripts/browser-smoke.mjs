@@ -402,6 +402,7 @@ async function verifyLeagueDrawGrid({ evaluate, send }) {
 async function verifyLeagueGuideLayout({ evaluate, send }) {
   await verifyMobileViewport({ evaluate });
   await verifyLeagueGuideTableScroll({ evaluate }, mobileViewport.width, true);
+  await verifyLeagueGuideTableKeyboard({ evaluate, send });
   assert.ok(await evaluate('!!document.querySelector(".league-guide-scroll-hint")?.getClientRects().length'),
     "The phone layout must show the scroll hint.");
   await verifyMobileViewport({ evaluate });
@@ -525,6 +526,31 @@ async function verifyLoginKeyboard({ evaluate, send }) {
   await send("Input.dispatchKeyEvent", { ...key, type: "keyDown" });
   await send("Input.dispatchKeyEvent", { ...key, type: "keyUp" });
   assert.equal(await evaluate("document.activeElement?.type"), "password", "Tab from username must reach the password field.");
+}
+
+async function verifyLeagueGuideTableKeyboard({ evaluate, send }) {
+  const selector = ".league-guide-table-panel > .table-scroll";
+  assert.ok(await evaluate(`(() => {
+    const scroller = document.querySelector("${selector}");
+    const title = document.getElementById(scroller?.getAttribute("aria-labelledby") ?? "");
+    scroller?.focus();
+    return document.activeElement === scroller && scroller.tabIndex === 0 &&
+      scroller.getAttribute("role") === "region" && title?.textContent === "参加人数別の大会形式";
+  })()`), "The mobile league table must expose a named, keyboard-focusable region.");
+
+  const key = { key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 };
+  try {
+    await send("Input.dispatchKeyEvent", { ...key, type: "rawKeyDown" });
+    await send("Input.dispatchKeyEvent", { ...key, type: "keyUp" });
+    assert.ok(await until(() => evaluate(`document.querySelector("${selector}").scrollLeft > 0`), 3000),
+      "ArrowRight must scroll the focused league table on a narrow viewport.");
+  } finally {
+    await evaluate(`(() => {
+      const scroller = document.querySelector("${selector}");
+      scroller.scrollLeft = 0;
+      scroller.blur();
+    })()`);
+  }
 }
 
 async function verifyLeagueGuideBracketKeyboard({ evaluate, send }) {

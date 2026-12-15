@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { LeagueGuideView } from "../LeagueGuideView";
 
@@ -6,9 +6,14 @@ describe("LeagueGuideView", () => {
   it("大会形式の表を共通の横スクロール領域の直下に置く", () => {
     render(<LeagueGuideView />);
 
-    const table = screen.getByRole("table");
-    expect(table.parentElement).toHaveClass("table-scroll");
-    expect(screen.getByRole("columnheader", { name: "使用トーナメント表" })).toBeInTheDocument();
+    const scroller = screen.getByRole("region", { name: "参加人数別の大会形式" });
+    const table = within(scroller).getByRole("table");
+    expect(scroller).toHaveClass("table-scroll");
+    expect(scroller.tabIndex).toBe(0);
+    scroller.focus();
+    expect(scroller).toHaveFocus();
+    expect(table.parentElement).toBe(scroller);
+    expect(within(table).getByRole("columnheader", { name: "使用トーナメント表" })).toBeInTheDocument();
   });
 
   it("人数表記・BYE・抽選ルール・実トーナメント表サンプルを表示する", () => {

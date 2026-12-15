@@ -380,3 +380,21 @@ it("パーツ表と内訳の開閉ボタンにフォーカスを保ち、展開�
     expect(button).toHaveAttribute("aria-expanded", "false");
   }
 });
+
+it("ラチェットとビットの公開統計カードは従来の見出しを表示する", () => {
+  const tournament = statistics.tournaments[0];
+  const sample = tournament.parts[0];
+  const data: PublicStatisticsData = {
+    ...statistics,
+    tournaments: [{
+      ...tournament,
+      parts: [
+        { ...sample, key: "ratchet", label: "合成ラチェット欄" },
+        { ...sample, key: "bit", label: "合成ビット欄" },
+      ],
+    }],
+  };
+  render(<StatisticsView statistics={data} viewer={null} />);
+  expect(screen.getByRole("heading", { level: 3, name: "ラチェット" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 3, name: "ビット" })).toBeInTheDocument();
+});

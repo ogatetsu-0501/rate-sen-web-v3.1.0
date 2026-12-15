@@ -3,6 +3,7 @@ import type {
   StatisticsCustomType,
   StatisticsPartSection,
 } from "@shared/types";
+import { BEY_FEATURE_LABELS } from "@public/lib/beyFeatures";
 import type { StatisticsViewProps } from "./types";
 import { AuthenticatedStatisticsDashboard } from "./components/AuthenticatedStatisticsDashboard";
 import { PublicStatisticsDashboard } from "./components/PublicStatisticsDashboard";
@@ -53,8 +54,8 @@ export const StatisticsView = memo(function StatisticsView({ statistics, viewer 
     const cardDefinitions = [
       { key: "lock-chip", label: "ロックチップ", sectionKeys: ["lock-chip"] },
       { key: "blade", label: "ブレード", sectionKeys: ["blade", "assist-blade", "over-blade"] },
-      { key: "ratchet", label: "ラチェット", sectionKeys: ["ratchet"] },
-      { key: "bit", label: "ビット", sectionKeys: ["bit"] },
+      { key: "ratchet", label: BEY_FEATURE_LABELS.ratchet, sectionKeys: ["ratchet"] },
+      { key: "bit", label: BEY_FEATURE_LABELS.bit, sectionKeys: ["bit"] },
     ] as const;
     return cardDefinitions
       .map((definition) => {
