@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
   reconcileStaticPublication, releaseStaticReservation, reserveStaticDraft, loadStaticPlayers, loadStaticRatingHistory, loadStaticEditableTournaments } from "@workspace/features/publish/staticPublicationClient";
-import { parseEditableTournament } from "../cloudflarePublicationProtocol";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
+import { parseEditableTournament } from "../cloudflarePublicationProtocol";
 import type { StaticTournamentRequest, ScopedTournamentCommitInput } from "../types";
 
 const base = "https://static.example.com";

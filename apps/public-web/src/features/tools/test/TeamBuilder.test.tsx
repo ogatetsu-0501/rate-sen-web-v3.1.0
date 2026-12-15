@@ -26,10 +26,10 @@ it("空の結果通知欄を維持し、チーム分けと取り消しの結果�
   fireEvent.click(screen.getByRole("button", { name: "直前の結果を取り消す" }));
   expect(screen.getByRole("status")).toBe(status);
   expect(status).toHaveTextContent("直前のチーム分けを取り消しました。");
-  expect(screen.getByRole("button", { name: "本日の組み分け履歴（1回）" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "本日のチーム分け履歴（1回）" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "直前の結果を取り消す" }));
-  expect(screen.queryByRole("region", { name: "最新の組み分け結果" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /本日の組み分け履歴/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "最新のチーム分け結果" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /本日のチーム分け履歴/ })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "ランダムにチーム分け" })).toBeEnabled();
 });
 
@@ -100,7 +100,7 @@ it("12チームを選べるのは12人以上を選んだ場合だけ", () => {
   expect(submit).toBeDisabled();
   fireEvent.click(screen.getByRole("checkbox", { name: "テスト選手12" }));
   fireEvent.click(submit);
-  const result = within(screen.getByRole("region", { name: "最新の組み分け結果" }));
+  const result = within(screen.getByRole("region", { name: "最新のチーム分け結果" }));
   const groups = result.getAllByRole("article");
   expect(groups).toHaveLength(12);
   for (const group of groups) {
@@ -126,7 +126,7 @@ function stubClipboard(writeText: (value: string) => Promise<void>) {
 }
 
 it.each(["success", "failure"] as const)(
-  "コピーの %s が遅れても、取り消し済みの組み分けを通知しない",
+  "コピーの %s が遅れても、取り消し済みのチーム分けを通知しない",
   async (outcome) => {
     let complete!: () => void;
     const pending = new Promise<void>((resolve, reject) => {
@@ -147,7 +147,7 @@ it.each(["success", "failure"] as const)(
       fireEvent.click(screen.getByRole("button", { name: "直前の結果を取り消す" }));
       await act(async () => complete());
       expect(screen.getByRole("status")).toHaveTextContent("直前のチーム分けを取り消しました。");
-      expect(screen.queryByRole("region", { name: "最新の組み分け結果" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "最新のチーム分け結果" })).not.toBeInTheDocument();
     } finally {
       restore();
     }
@@ -189,7 +189,7 @@ it("最後の取り消しと履歴消去で操作ボタンが消えるときだ�
   fireEvent.click(generate);
   fireEvent.click(screen.getByRole("button", { name: "選択解除" }));
   expect(generate).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "本日の組み分け履歴（1回）" }));
+  fireEvent.click(screen.getByRole("button", { name: "本日のチーム分け履歴（1回）" }));
   const clear = screen.getByRole("button", { name: "本日の履歴を消去" });
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   try {

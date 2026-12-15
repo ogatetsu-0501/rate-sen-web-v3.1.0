@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { PlayersView } from "../PlayersView";
 import type { PlayerRecord, RatingStateDocument } from "@shared/types";
+import { PlayersView } from "../PlayersView";
 
 // 画面の入力値が一時保存と公開の共通処理に渡されることを確認します。
 describe("選手情報の保存・公開", () => {

@@ -1,11 +1,11 @@
 import { PRELIMINARY_GROUPS } from "@shared/constants";
-import { leagueCapacitiesFor } from "./league";
 import type {
   FinalsAdvanceCounts,
   FinalsAdvanceMode,
   PreliminaryLeagueCount,
   TournamentRecord,
 } from "@shared/types";
+import { leagueCapacitiesFor } from "./league";
 
 /** 変更していない大会は、従来の進出人数・組み合わせをそのまま使用します。 */
 export function defaultFinalsAdvanceCounts(

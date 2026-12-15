@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { preparePlayerDraft } from "../preparePlayerDraft";
 import type { PlayerRecord } from "@shared/types";
+import { preparePlayerDraft } from "../preparePlayerDraft";
 
 const before = "2026-01-01T00:00:00Z";
 const timestamp = "2026-01-02T00:00:00Z";

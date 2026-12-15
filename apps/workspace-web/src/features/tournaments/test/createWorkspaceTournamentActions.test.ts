@@ -1,6 +1,6 @@
-import type { WorkspacePageKey } from "@workspace/features/workspace-navigation/navigation";
 import type { Dispatch, SetStateAction } from "react";
 import { expect, it, vi } from "vitest";
+import type { WorkspacePageKey } from "@workspace/features/workspace-navigation/navigation";
 import type { TournamentRecord, WorkspaceAccess } from "@shared/types";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 import type { AdminUserSummary } from "../../admin-users/types";

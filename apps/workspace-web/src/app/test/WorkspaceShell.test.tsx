@@ -148,7 +148,7 @@ describe("Cloudflare大会の保存・公開", () => {
     const { refresh } = setup(true);
     expect(screen.getByRole("button", { name: "一時保存" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "公開" })).toBeDisabled();
-    const reload = screen.getByRole("button", { name: "再読込" });
+    const reload = screen.getByRole("button", { name: "再読み込み" });
     expect(reload).toBeDisabled();
     fireEvent.click(reload);
     expect(refresh).not.toHaveBeenCalled();
@@ -156,7 +156,7 @@ describe("Cloudflare大会の保存・公開", () => {
 
   it("処理中でなければ既存の再読込を実行する", () => {
     const { refresh } = setup();
-    const reload = screen.getByRole("button", { name: "再読込" });
+    const reload = screen.getByRole("button", { name: "再読み込み" });
     expect(reload).toBeEnabled();
     fireEvent.click(reload);
     expect(refresh).toHaveBeenCalledTimes(1);

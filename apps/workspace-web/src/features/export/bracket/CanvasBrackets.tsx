@@ -13,6 +13,9 @@ const THREE_LEAGUE_THIRD_NAME_WIDTH = 271;
 const THREE_LEAGUE_THIRD_LEFT_X = 340;
 const THREE_LEAGUE_THIRD_RIGHT_X = 803;
 const THREE_LEAGUE_THIRD_NAME_Y = 910;
+const THREE_LEAGUE_FINAL_JOIN_Y = 550;
+const THREE_LEAGUE_FINAL_STEM_TOP_Y = 400;
+const THREE_LEAGUE_THIRD_STEM_TOP_Y = 850;
 const THREE_LEAGUE_LINE_WIDTH = 16;
 
 interface ThreeLeagueEntryLayout {
@@ -227,12 +230,12 @@ export function EightPlayerManualBracket({ template }: TournamentBracketSheetPro
         <polyline points="934,312 804,312 804,500" {...lineProps} />
         <polyline points="480,688 610,688 610,500" {...lineProps} />
         <polyline points="934,688 804,688 804,500" {...lineProps} />
-        <polyline points="610,550 804,550" {...lineProps} />
-        <polyline points={`${canvasCenterX},400 ${canvasCenterX},550`} {...lineProps} />
+        <polyline points={`610,${THREE_LEAGUE_FINAL_JOIN_Y} 804,${THREE_LEAGUE_FINAL_JOIN_Y}`} {...lineProps} />
+        <polyline points={`${canvasCenterX},${THREE_LEAGUE_FINAL_STEM_TOP_Y} ${canvasCenterX},${THREE_LEAGUE_FINAL_JOIN_Y}`} {...lineProps} />
         {!!template["third-place-slots"] && (
           <>
             <polyline points={`${thirdLeftEdge},${thirdCenterY} ${thirdRightEdge},${thirdCenterY}`} {...lineProps} />
-            <polyline points={`${canvasCenterX},850 ${canvasCenterX},${thirdCenterY}`} {...lineProps} />
+            <polyline points={`${canvasCenterX},${THREE_LEAGUE_THIRD_STEM_TOP_Y} ${canvasCenterX},${thirdCenterY}`} {...lineProps} />
           </>
         )}
       </svg>
@@ -380,14 +383,14 @@ export function ThreeLeagueStandardBracket({ template }: TournamentBracketSheetP
         <polyline points="894,312 804,312 804,500" {...lineProps} />
         <polyline points="520,688 610,688 610,500" {...lineProps} />
         <polyline points="894,688 804,688 804,500" {...lineProps} />
-        <polyline points="610,550 804,550" {...lineProps} />
-        <polyline points={`${canvasCenterX},400 ${canvasCenterX},550`} {...lineProps} />
+        <polyline points={`610,${THREE_LEAGUE_FINAL_JOIN_Y} 804,${THREE_LEAGUE_FINAL_JOIN_Y}`} {...lineProps} />
+        <polyline points={`${canvasCenterX},${THREE_LEAGUE_FINAL_STEM_TOP_Y} ${canvasCenterX},${THREE_LEAGUE_FINAL_JOIN_Y}`} {...lineProps} />
 
         {/* 3位決定戦: 箱間線と中央線を別要素に分割。箱側Yは縦中央へ追従 */}
         {!!template["third-place-slots"] && (
           <>
             <polyline points={`${thirdLeftEdge},${thirdCenterY} ${thirdRightEdge},${thirdCenterY}`} {...lineProps} />
-            <polyline points={`${canvasCenterX},850 ${canvasCenterX},${thirdCenterY}`} {...lineProps} />
+            <polyline points={`${canvasCenterX},${THREE_LEAGUE_THIRD_STEM_TOP_Y} ${canvasCenterX},${thirdCenterY}`} {...lineProps} />
           </>
         )}
       </svg>

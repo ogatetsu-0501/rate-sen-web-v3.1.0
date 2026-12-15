@@ -84,25 +84,38 @@ async function setup(extra = {}) {
 
 test("詳細対戦投稿を静的JSONに確定し、別のデータを保持する。同一ID再送は再配信しない", async () => {
   const { env, operations, files, creates } = await setup();
-  const first = await publishStaticBattleBatch(env, "user", batch(101), keys, operations);
+  const owner = "synthetic-private-batch-owner";
+  const first = await publishStaticBattleBatch(env, owner, batch(101, owner), keys, operations);
   assert.equal(first.revision, 8);
   assert.equal(first.reused, false);
-  const result = await publishStaticBattleBatch(env, "user", batch(102), keys, operations);
+  const result = await publishStaticBattleBatch(env, owner, batch(102, owner), keys, operations);
   assert.equal(result.revision, 9);
-  const index = JSON.parse(files().get(BATTLE_INDEX));
+  const indexText = files().get(BATTLE_INDEX);
+  const index = JSON.parse(indexText);
+  assert.deepEqual(Object.keys(index).sort(), ["batches", "version"]);
+  assert.equal(indexText.includes(owner), false);
   assert.equal(index.batches.length, 2);
+  for (const entry of index.batches) {
+    assert.deepEqual(Object.keys(entry).sort(), ["asset-path", "batch-id"]);
+    const text = files().get(entry["asset-path"]);
+    assert.equal(typeof text, "string");
+    assert.equal(text.includes(owner), false);
+    const asset = JSON.parse(text);
+    assert.deepEqual(Object.keys(asset).sort(), ["private-data", "version"]);
+    assert.deepEqual(Object.keys(asset["private-data"]).sort(), ["ciphertext", "iv", "key-id"]);
+  }
   assert.equal(files().get(RATING), '{"players":{}}');
   assert.equal(files().get(NOTICE), '{"notices":[]}');
   assert.equal(JSON.parse(files().get(INDEX))["publish-revision"], 9);
   assert.equal(JSON.parse(files().get(CATALOG_PATH)).revision, 9);
-  const reused = await publishStaticBattleBatch(env, "user", batch(101), keys, operations);
+  const reused = await publishStaticBattleBatch(env, owner, batch(101, owner), keys, operations);
   assert.equal(reused.reused, true);
   assert.equal(reused.revision, 9);
   assert.equal(creates(), 2);
-  const changed = batch(101);
+  const changed = batch(101, owner);
   changed.events[49].finish = "burst";
-  await assert.rejects(() => publishStaticBattleBatch(env, "user", changed, keys, operations), { status: 409 });
-  await assert.rejects(() => publishStaticBattleBatch(env, "other", batch(101), keys, operations), { status: 400 });
+  await assert.rejects(() => publishStaticBattleBatch(env, owner, changed, keys, operations), { status: 409 });
+  await assert.rejects(() => publishStaticBattleBatch(env, "other", batch(101, owner), keys, operations), { status: 400 });
   assert.equal(creates(), 2);
 });
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { bundle } from "./fixtures/draftBundle";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
+import { bundle } from "./fixtures/draftBundle";
 import { restoreSelectedTournamentDraft } from "../restoreSelectedTournamentDraft";
 import type { StoredTournamentDraft } from "../types";
 

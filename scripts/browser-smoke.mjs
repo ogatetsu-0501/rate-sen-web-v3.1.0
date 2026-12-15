@@ -1165,7 +1165,7 @@ async function verifyTeamBuilderKeyboard({ evaluate, send }) {
   assert.ok(await until(() => evaluate('document.querySelector(".team-builder__result-header h3")?.textContent.includes("第1回")'), 3000),
     "The first result must be restored after reopening the page.");
   assert.deepEqual(await readTeams(), originalTeams, "Reopening must restore the same team assignments.");
-  await activateTeamButton("本日の組み分け履歴（1回）");
+  await activateTeamButton("本日のチーム分け履歴（1回）");
   assert.ok(await until(() => evaluate('document.querySelectorAll(".team-builder__history-panel li").length === 1'), 3000),
     "The restored history must contain exactly one round.");
   await activateTeamButton("直前の結果を取り消す");

@@ -199,7 +199,7 @@ export function TeamBuilder({ players }: TeamBuilderProps) {
             ))}
           </select>
         </label>
-        <p>本日：{date} ／ 組み分け済み：{dayRounds.length}回</p>
+        <p>本日：{date} ／ チーム分け済み：{dayRounds.length}回</p>
       </div>
 
       <div className="team-builder__pick-heading">
@@ -226,12 +226,12 @@ export function TeamBuilder({ players }: TeamBuilderProps) {
         <button ref={generateButton} className="primary-button" type="button" disabled={!canGroup} onClick={generate}>
           {hasDayRounds ? `もう一度チーム分け（第${dayRounds.length + 1}回）` : "ランダムにチーム分け"}
         </button>
-        <span>{teamCountError || "本日の履歴を考慮してランダムに組み分けます。"}</span>
+        <span>{teamCountError || "本日の履歴を考慮してランダムにチーム分けします。"}</span>
       </div>
       <p className="team-builder__message" role="status" aria-atomic="true">{message}</p>
 
       {latest !== null && (
-        <section className="team-builder__output" aria-label="最新の組み分け結果">
+        <section className="team-builder__output" aria-label="最新のチーム分け結果">
           <div className="team-builder__result-header">
             <h3>第{dayRounds.length}回のチーム分け</h3>
             <div className="team-builder__result-buttons">
@@ -253,7 +253,7 @@ export function TeamBuilder({ players }: TeamBuilderProps) {
       {hasDayRounds && (
         <div className="team-builder__history">
           <button type="button" className="secondary-button" aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}>
-            {showHistory ? "履歴を閉じる" : `本日の組み分け履歴（${dayRounds.length}回）`}
+            {showHistory ? "履歴を閉じる" : `本日のチーム分け履歴（${dayRounds.length}回）`}
           </button>
           {showHistory && (
             <div className="team-builder__history-panel">

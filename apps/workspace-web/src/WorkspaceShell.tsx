@@ -90,7 +90,7 @@ export function WorkspaceShell({ user, access, connection }: WorkspaceShellProps
           {isSuperAdmin && !activeDraft && (
             <button type="button" disabled={workspace.isBusy} onClick={() => void workspace.handleRestoreTerminalDataFromCloud()}>クラウドから端末復元</button>
           )}
-          <button type="button" disabled={workspace.isBusy} onClick={() => void workspace.refreshData()}>再読込</button>
+          <button type="button" disabled={workspace.isBusy} onClick={() => void workspace.refreshData()}>再読み込み</button>
           <button type="button" onClick={() => void signOutWorkspace()}>終了</button>
         </div>
       </header>

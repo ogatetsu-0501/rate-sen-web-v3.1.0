@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { User } from "firebase/auth";
-import type { WorkspaceAccess } from "@shared/types";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { WorkspaceAccess } from "@shared/types";
 import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import App from "../../App";
 import { useWorkspaceController } from "../useWorkspaceController";

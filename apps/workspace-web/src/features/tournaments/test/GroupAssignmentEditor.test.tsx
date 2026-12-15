@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { workspacePlayer } from "@workspace/test/fixtures/workspacePlayer";
 import type { ComponentProps } from "react";
+import { workspacePlayer } from "@workspace/test/fixtures/workspacePlayer";
 import type { PlayerRecord } from "@shared/types";
 import { GroupAssignmentEditor } from "../GroupAssignmentEditor";
 import { useGroupParticipantOptions } from "../useGroupParticipantOptions";
