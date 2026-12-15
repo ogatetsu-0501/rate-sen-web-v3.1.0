@@ -142,3 +142,24 @@ it("パーツの一時保存に理由なく失敗しても、入力した名前�
     expect.objectContaining({ parts: [expect.objectContaining({ name: "合成パーツの新名称" })] }), false);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+it("旧画面で使用済みパーツを無効にすると、削除せず明示的なfalseを下書きへ渡す", async () => {
+  const onSaveDraft = vi.fn(async (_input: PartsData, _publish?: boolean) => {});
+  const input = structuredClone(partsData);
+  render(<PartsView partsData={input} isDirty={false} isBusy={false}
+    usedPartIds={new Set(["Bl-1"])} onSaveDraft={onSaveDraft} />);
+
+  const remove = screen.getByRole("button", { name: "使用済み Bl-1" });
+  expect(remove).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: "有効 Bl-1" }));
+  expect(screen.getByRole("checkbox", { name: "無効 Bl-1" })).not.toBeChecked();
+  expect(remove).toBeDisabled();
+  expect(onSaveDraft).not.toHaveBeenCalled();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "変更を保存" })));
+
+  expect(onSaveDraft).toHaveBeenCalledExactlyOnceWith({
+    ...partsData,
+    parts: [{ ...partsData.parts[0], enabled: false }],
+  }, false);
+  expect(input).toEqual(partsData);
+});

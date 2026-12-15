@@ -1,10 +1,5 @@
-import type { PinnedRotationBody } from "./types";
+import type { ContinuousSpinOptions, PinnedRotationBody, PinnedRotationOptions } from "./types";
 export type { PinnedRotationBody } from "./types";
-
-interface PinnedRotationOptions {
-  damping: number;
-  returnStrength: number;
-}
 
 const FULL_ROTATION_RADIANS = Math.PI * 2;
 
@@ -104,12 +99,6 @@ export function getSmashMotion(progress: number) {
     opacity: normalizedProgress >= 1 ? 0 : clampProgress(1 - fadeProgress),
     rotationDegrees: normalizedProgress * 420,
   };
-}
-
-interface ContinuousSpinOptions {
-  startMs: number;
-  stopMs: number;
-  rotations: number;
 }
 
 /**

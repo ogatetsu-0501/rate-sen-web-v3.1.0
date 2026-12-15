@@ -44,3 +44,14 @@ export interface FlickerStep {
   untilMs: number;
   strength: number;
 }
+
+export interface PinnedRotationOptions {
+  damping: number;
+  returnStrength: number;
+}
+
+export interface ContinuousSpinOptions {
+  startMs: number;
+  stopMs: number;
+  rotations: number;
+}

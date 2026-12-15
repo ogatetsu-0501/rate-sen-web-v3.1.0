@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import type { MatchRecord, PartsData, TournamentRecord } from "@shared/types";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import type {
+  BeyDefinition, MatchRecord, PartsData, StatisticsCustomGroup, StatisticsPartSection,
+  StatisticsScopeType, StatisticsTopNSettings, TournamentRecord,
+} from "@shared/types";
 import { buildPublicStatisticsData, buildStatisticsFromInputs, buildBrowserStatistics } from "@core/statistics";
 import { collectTournamentStatisticsInput } from "@shared/statistics-input.mjs";
 import { TOURNAMENT_BEY_COUNT } from "@shared/constants";
@@ -214,6 +217,35 @@ it("差分統計は変更大会と対象月だけを生成し、累計は全体�
   expect(delta.cumulative).toEqual(full.cumulative);
 });
 
+
+it("ブラウザ集計の公開部分は期間別集計に限定し、参加者別入力は更新分に分ける", () => {
+  type Result = ReturnType<typeof buildBrowserStatistics>;
+  type Period = {
+    "scope-type": StatisticsScopeType;
+    "scope-key": string;
+    label: string;
+    "participant-entry-count": number;
+    "registered-entry-count": number;
+    "registered-bey-count": number;
+    "coverage-rate": number;
+    "match-count": number;
+    parts: StatisticsPartSection[];
+    customs: StatisticsCustomGroup[];
+  };
+  expectTypeOf<Result["statistics"]>().toEqualTypeOf<{
+    version: number;
+    "generated-at": string;
+    settings: StatisticsTopNSettings;
+    tournaments: Period[];
+    months: Period[];
+    cumulative: Period | null;
+  }>();
+  expectTypeOf<Result["statistics-input-updates"][number]["entries"][number]>().toEqualTypeOf<{
+    key: string;
+    beys: BeyDefinition[];
+    result: { wins: number; losses: number };
+  }>();
+});
 
 it("ブラウザ生成では変更大会だけ抽出し、全原本の集計と一致する", () => {
   const first = { tournament: tournament(), matches: [match("a", "p1", "p2", 4, 2)] };
