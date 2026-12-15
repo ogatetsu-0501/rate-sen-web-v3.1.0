@@ -132,7 +132,7 @@ function TournamentCard({
   );
 }
 
-/** 大会一覧はindex.json、詳細データは大会を開いた時だけ該当月JSONから取得します。 */
+/** 大会を開くと、大会別JSONまたは旧形式の月別JSONから詳細を読み込みます。 */
 export const TournamentHistoryView = memo(function TournamentHistoryView({ tournaments, catalogVersion, playerNames }: TournamentHistoryViewProps) {
   return (
     <section className="page-section" aria-labelledby="history-title">

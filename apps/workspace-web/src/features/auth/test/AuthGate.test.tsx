@@ -1,9 +1,9 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { User } from "firebase/auth";
 import type { WorkspaceAccess } from "@shared/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthGate } from "../AuthGate";
-import { loadWorkspaceAccess, observeWorkspaceUser, signOutWorkspace } from "@workspace/lib/firebase";
+import { loadWorkspaceAccess, observeWorkspaceUser, signInWorkspace, signOutWorkspace } from "@workspace/lib/firebase";
 
 // Firebaseには接続せず、合成の画面状態だけを確認します。
 vi.mock("@workspace/lib/firebase", () => ({
@@ -108,4 +108,27 @@ it("現在の権限が確認できなければ、サインアウトが失敗し�
   expect(screen.getByRole("alert")).toHaveTextContent("認証できませんでした。");
   expect(screen.queryByText("合成の内部エラー")).not.toBeInTheDocument();
   expect(screen.queryByText("合成の管理画面")).not.toBeInTheDocument();
+});
+
+it.each([
+  ["通常の失敗", "auth/unknown", "認証できませんでした。"],
+  ["回数制限", "auth/too-many-requests", "しばらく時間を置いてください。"],
+])("管理者ログインの%sでは固定文だけを表示し、例外をコンソールに出さない", async (_, code, expected) => {
+  const marker = "synthetic-auth-error-marker";
+  vi.mocked(signInWorkspace).mockRejectedValueOnce(Object.assign(new Error(marker), { code }));
+  render(<AuthGate>{() => <div>認証済み</div>}</AuthGate>);
+  fireEvent.change(await screen.findByLabelText("ユーザーID"), { target: { value: "fixture" } });
+  fireEvent.change(screen.getByLabelText("パスワード"), { target: { value: "synthetic-only" } });
+  const spies = (["error", "warn", "log"] as const).map(method =>
+    vi.spyOn(console, method).mockImplementation(() => {}),
+  );
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "続行" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(expected);
+    expect(signInWorkspace).toHaveBeenCalledTimes(1);
+    expect(document.body).not.toHaveTextContent(marker);
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
 });

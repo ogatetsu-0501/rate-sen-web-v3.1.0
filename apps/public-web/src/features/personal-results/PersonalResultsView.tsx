@@ -22,7 +22,7 @@ function displayLoginId(user: User): string {
 }
 
 /**
- * ログイン後、参加大会の月別JSONだけを取得してprivate-dataを月1回復号します。
+ * 参加大会の非公開データは大会ごとに復号し、旧形式では同じ月の復号結果を共有します。
  * スコアも採用ベイも大会単位のデータから画面上で本人分へ絞り込みます。
  */
 export function PersonalResultsView({ firebaseError, publicData, user }: PersonalResultsViewProps) {

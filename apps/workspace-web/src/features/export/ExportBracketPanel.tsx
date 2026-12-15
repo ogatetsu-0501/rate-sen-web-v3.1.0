@@ -23,7 +23,7 @@ export function ExportBracketPanel({
     <section className="export-tool-card">
       <div>
         <h3>トーナメント表</h3>
-        <p>決勝進出仕様を選び、名前・勝敗・得点記入欄付きのA4横トーナメント表を作成します。</p>
+        <p>トーナメント仕様を選び、名前・勝敗・得点記入欄付きのA4横トーナメント表を作成します。</p>
       </div>
       <label className="export-tool-card__select">
         <span>トーナメント仕様</span>
