@@ -344,15 +344,15 @@ function BracketSample({ kind }: { kind: BracketKind }) {
 export function LeagueGuideView() {
   const bracketTabId = useId();
   const [currentCount, setCurrentCount] = useState<number | null>(null);
-  const [nearOnly, setNearOnly] = useState(false);
+  const [showOnlyNearbyParticipantCounts, setShowOnlyNearbyParticipantCounts] = useState(false);
   const [bracketKind, setBracketKind] = useState<BracketKind>("4");
 
   const visibleRows = useMemo(() => {
-    if (!nearOnly || currentCount === null) {
+    if (!showOnlyNearbyParticipantCounts || currentCount === null) {
       return FORMAT_ROWS;
     }
     return FORMAT_ROWS.filter((row) => Math.abs(row.participantCount - currentCount) <= 2);
-  }, [currentCount, nearOnly]);
+  }, [currentCount, showOnlyNearbyParticipantCounts]);
 
   return (
     <section className="page-section league-guide-page" aria-labelledby="league-guide-title">
@@ -391,9 +391,9 @@ export function LeagueGuideView() {
         <label className="league-guide-selector__check">
           <input
             type="checkbox"
-            checked={nearOnly}
+            checked={showOnlyNearbyParticipantCounts}
             disabled={currentCount === null}
-            onChange={(event) => setNearOnly(event.target.checked)}
+            onChange={(event) => setShowOnlyNearbyParticipantCounts(event.target.checked)}
           />
           <span>現在人数の±2人だけ表示</span>
         </label>

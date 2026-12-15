@@ -67,10 +67,10 @@ export function useTournamentEditSubmission({
       }
       const submission = buildTournamentUpdateSubmission(currentTournament, prepared);
       if (submission.structureChanged) {
-        const shouldReset = window.confirm(
+        const didConfirmStructureReset = window.confirm(
           "大会形式を変更すると対戦構造・入力済み結果・順位確定を再生成します。確定済み大会は一度未確定へ戻り、公開対象から外してレートを再計算します。続けますか？",
         );
-        if (!shouldReset) {
+        if (!didConfirmStructureReset) {
           return;
         }
       }

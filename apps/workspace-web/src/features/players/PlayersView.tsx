@@ -145,7 +145,7 @@ export function PlayersView({
     }
   }
 
-  const issuedAccount = !!draft["firebase-uid"];
+  const hasIssuedAccount = !!draft["firebase-uid"];
   const committedPlayer = committedById.get(draft["management-id"]);
   const isNewPlayer = !committedPlayer;
   const selectedPlayer = players.find((player) => {
@@ -153,14 +153,14 @@ export function PlayersView({
   });
   const hasTournamentHistory = protectedPlayerIds.has(draft["management-id"]);
   const isEditable = !selectedPlayer || !canEditPlayer || canEditPlayer(selectedPlayer);
-  const canDeletePlayer = isEditable && !hasTournamentHistory && !issuedAccount;
+  const canDeletePlayer = isEditable && !hasTournamentHistory && !hasIssuedAccount;
   // 選択切替直後も表示用下書きではなく、現在選択している確定選手の権限を確認します。
   const authTarget = committedById.get(selectedPlayerId);
   const canManageAuth = !!authTarget && !!canEditPlayer && canEditPlayer(authTarget);
   let deleteUnavailableReason = "";
   if (hasTournamentHistory) {
     deleteUnavailableReason = "過去大会への参加履歴があるため削除できません。";
-  } else if (issuedAccount) {
+  } else if (hasIssuedAccount) {
     deleteUnavailableReason = "ログインアカウント発行済みのため削除できません。";
   }
   const publishedRating = publishedRatingState?.players[draft["management-id"]];
@@ -181,7 +181,7 @@ export function PlayersView({
       setError(PLAYER_DELETE_ERRORS.history);
       return;
     }
-    if (issuedAccount) {
+    if (hasIssuedAccount) {
       setError(PLAYER_DELETE_ERRORS.issuedAccount);
       return;
     }
@@ -303,7 +303,7 @@ export function PlayersView({
 
           {!integrated && (
             <LegacyPlayerLoginPanel
-              issuedAccount={issuedAccount} createLoginAccount={createLoginAccount}
+              issuedAccount={hasIssuedAccount} createLoginAccount={createLoginAccount}
               loginId={draft["login-id"]} loginEnabled={draft["is-login-enabled"]}
               password={password} passwordConfirmation={passwordConfirmation}
               sharedLoginPlayers={sharedLoginPlayers}
@@ -345,7 +345,7 @@ export function PlayersView({
               過去大会への参加履歴があるため、この選手は削除できません。必要な場合は大会参加候補から外してください。
             </p>
           )}
-          {!integrated && !!selectedPlayer && !hasTournamentHistory && issuedAccount && (
+          {!integrated && !!selectedPlayer && !hasTournamentHistory && hasIssuedAccount && (
             <p className="field-note field-note--warning">
               ログインアカウント発行済みのため、この選手は削除できません。利用を止める場合は「BEYRateログインを有効にする」をOFFにしてください。
             </p>

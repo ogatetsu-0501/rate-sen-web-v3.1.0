@@ -39,10 +39,10 @@ export function parseDeploymentStatus(value: unknown): CloudflarePreviewDeployme
   }
   const receipt = state["published-draft-receipt"];
   // 旧応答では各補助項目は任意。存在する場合は下書きの復旧で使う前に検証します。
-  const reservation = state["publication-reserved"];
+  const optionalPublicationReservedFlag = state["publication-reserved"];
   const draftToken = state["draft-token"];
   const targetId = state["draft-target-id"];
-  const hasValidOptionalDraft = (reservation === undefined || typeof reservation === "boolean")
+  const hasValidOptionalDraft = (optionalPublicationReservedFlag === undefined || typeof optionalPublicationReservedFlag === "boolean")
     && (draftToken === undefined || typeof draftToken === "string")
     && (targetId === undefined || typeof targetId === "string");
   if (!hasValidOptionalDraft || (receipt !== undefined && !hasValidPublicationReceipt(receipt, published))) {
