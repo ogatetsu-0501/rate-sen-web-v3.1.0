@@ -31,6 +31,24 @@ describe("大会編集の保存入力", () => {
       .toEqual({ error: "ベスト4に同じ選手を複数指定できません。" });
   });
 
+  it.each([
+    ["", "02", "", ""],
+    ["01", "", "02", ""],
+  ])("上位が未設定なら下位の選手を繰り上げずに案内する: %s / %s / %s / %s", (...editPlacements) => {
+    expect(prepareTournamentUpdate({ ...draft, editPlacements }))
+      .toEqual({ error: "ベスト4は1位から順に選択してください。" });
+  });
+
+  it.each([
+    { editPlacements: ["", "", "", ""], expected: [] },
+    { editPlacements: ["02", "", "", ""], expected: ["02"] },
+    { editPlacements: ["02", "01", "", ""], expected: ["02", "01"] },
+  ])("下位だけ未設定なら選択した順位を保つ: $editPlacements", ({ editPlacements, expected }) => {
+    const prepared = prepareTournamentUpdate({ ...draft, editPlacements });
+    if ("error" in prepared) throw Error(prepared.error);
+    expect(prepared.nextTournament["placement-player-ids"]).toEqual(expected);
+  });
+
   it("大会名だけ変える場合はシードを保ち、構成変更の確認は不要", () => {
     const prepared = prepareTournamentUpdate(draft);
     if ("error" in prepared) throw Error(prepared.error);

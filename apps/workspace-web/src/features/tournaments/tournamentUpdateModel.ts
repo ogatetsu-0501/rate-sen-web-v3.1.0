@@ -62,6 +62,12 @@ export function prepareTournamentUpdate({
     return { error: "ベスト4は大会参加者から選択してください。" };
   }
 
+  // 保存先は配列の順番が順位なので、途中の空欄を詰めると下位の選手が繰り上がります。
+  const firstEmptyRank = editPlacements.indexOf("");
+  if (firstEmptyRank !== -1 && firstEmptyRank < placementPlayerIds.length) {
+    return { error: "ベスト4は1位から順に選択してください。" };
+  }
+
   const hasIncompleteEditAssignments = hasPreliminary && !hasCompleteTournamentAssignments(editParticipantIds, editGroupAssignments);
   if (hasIncompleteEditAssignments) {
     return { error: "参加者をA/B/C…の全ての枠へ1人ずつ配置してください。" };

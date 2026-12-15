@@ -50,3 +50,11 @@ describe("LeagueSheet", () => {
     expect(within(container).getByText("1試合")).toBeInTheDocument();
   });
 });
+
+it("読み上げでも同じ試合の記入方向と斜線の対戦なしを区別できる", () => {
+  render(<LeagueSheet playerIds={["player-a", "player-b", "player-c"]} matches={[matchForGroup("A")]} />);
+  const table = within(screen.getByRole("table"));
+  expect(table.getByRole("cell", { name: "第1試合、得点記入順 A 対 B" })).toBeInTheDocument();
+  expect(table.getByRole("cell", { name: "第1試合、得点記入順 B 対 A" })).toBeInTheDocument();
+  expect(table.getAllByRole("cell", { name: "対戦なし" })).toHaveLength(7);
+});

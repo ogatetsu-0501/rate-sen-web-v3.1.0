@@ -120,6 +120,7 @@ export function LeagueSheet({
 
                     return (
                       <td
+                        aria-label={hasMatch ? `第${match["match-order"]}試合、得点記入順 ${rowLabel} 対 ${columnLabel}` : "対戦なし"}
                         className={hasMatch
                           ? "league-sheet__match-cell"
                           : "league-sheet__match-cell league-sheet__match-cell--disabled"}

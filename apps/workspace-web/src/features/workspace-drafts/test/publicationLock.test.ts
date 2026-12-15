@@ -1,11 +1,11 @@
 import { beforeEach, expect, expectTypeOf, it, vi } from "vitest";
-import { transitionPublicationLock } from "../firestoreDrafts";
+import { deleteMatchingWorkspaceDraft, transitionPublicationLock } from "../firestoreDrafts";
 import type { ActiveWorkspaceDraft, DraftCleanupInput } from "../types";
 
-const db = vi.hoisted(() => ({ get: vi.fn(), update: vi.fn() }));
+const db = vi.hoisted(() => ({ get: vi.fn(), update: vi.fn(), delete: vi.fn() }));
 vi.mock("firebase/firestore", () => ({
   doc: () => ({ firestore: {} }),
-  runTransaction: (_database: unknown, callback: (transaction: typeof db) => Promise<boolean>) => callback(db),
+  runTransaction: (_database: unknown, callback: (transaction: typeof db) => Promise<unknown>) => callback(db),
 }));
 vi.mock("@workspace/lib/firebase/clients", () => ({
   getWorkspaceFirebaseClients: () => ({ auth: { currentUser: { uid: "synthetic-admin" } }, database: {} }),
@@ -78,3 +78,26 @@ it.each([true, false, undefined])(
     expect(db.update).not.toHaveBeenCalled();
   },
 );
+
+it("公開中は通常破棄を拒み、確定後の片付けでも一致した下書きだけを削除する", async () => {
+  await expect(deleteMatchingWorkspaceDraft(input)).resolves.toBe("changed");
+  const cleanup = { ...input, allowPublishing: true };
+  for (const change of [
+    { "draft-token": "new-token" }, { "base-revision": 3 }, { "base-target-key": "a".repeat(64) },
+    { payload: "new" }, { "saved-at": "2026-12-10T00:00:00Z" },
+  ]) {
+    prepare({ document: { ...input.expected, ...change } });
+    await expect(deleteMatchingWorkspaceDraft(cleanup)).resolves.toBe("changed");
+  }
+  prepare({ "target-id": "other" });
+  await expect(deleteMatchingWorkspaceDraft(cleanup)).resolves.toBe("changed");
+  prepare({ "draft-kind": "parts-drafts" });
+  await expect(deleteMatchingWorkspaceDraft(cleanup)).resolves.toBe("changed");
+  db.get.mockResolvedValueOnce({ exists: () => false });
+  await expect(deleteMatchingWorkspaceDraft(cleanup)).resolves.toBe("missing");
+  expect(db.delete).not.toHaveBeenCalled();
+  prepare({ "commit-started": true, "proposal-id": "test-proposal" });
+  await expect(deleteMatchingWorkspaceDraft(cleanup)).resolves.toBe("deleted");
+  expect(db.delete).toHaveBeenCalledExactlyOnceWith(expect.any(Object));
+  expect(db.update).not.toHaveBeenCalled();
+});
