@@ -12,6 +12,8 @@ import {
   type PublicDataBundle,
 } from "../lib/publicData";
 
+const PUBLIC_DATA_LOAD_ERROR = "公開データを取得できませんでした。";
+
 const EMPTY_PUBLIC_DATA: PublicDataBundle = {
   players: { version: 1, "generated-at": "", players: [] },
   ranking: [],
@@ -80,7 +82,7 @@ export function usePublicPageData(shouldLoad = true, scope: PublicDataScope = "b
         ...current, publicData: { ...current.publicData, notices }, newsLoad: { status: "ready" },
       });
     } catch (error) {
-      const message = formErrorMessage(error, "公開データを取得できませんでした。");
+      const message = formErrorMessage(error, PUBLIC_DATA_LOAD_ERROR);
       setState(current => current.newsLoad?.status !== "loading" ? current : {
         ...current, newsLoad: { status: "failed", error: message },
       });
@@ -107,7 +109,7 @@ export function usePublicPageData(shouldLoad = true, scope: PublicDataScope = "b
         load: { status: "ready" },
       }));
     } catch (error) {
-      const message = formErrorMessage(error, "公開データを取得できませんでした。");
+      const message = formErrorMessage(error, PUBLIC_DATA_LOAD_ERROR);
       setState((current) => ({ ...current, load: { status: "failed", error: message } }));
     }
   }, []);

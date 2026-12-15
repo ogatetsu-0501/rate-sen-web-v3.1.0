@@ -190,6 +190,7 @@ it("名簿の選択上限は選手一覧から外れた選手を除いて判定�
   const players = Array.from({ length: 22 }, (_, index) =>
     workspacePlayer(String(index + 1).padStart(4, "0"), `合成選手${index + 1}`));
   const { rerender } = render(<ExportView players={players} />);
+  expect(screen.getByText("A4縦1枚に21名分の枠を固定で作成します。選択できる参加者は最大21名です。")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "全選択" }));
   expect(screen.getByLabelText("0022｜合成選手22")).toBeDisabled();
 

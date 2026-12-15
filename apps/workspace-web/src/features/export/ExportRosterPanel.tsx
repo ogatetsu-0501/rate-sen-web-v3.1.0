@@ -23,7 +23,7 @@ export function ExportRosterPanel({
         <p>大会とは独立して参加者を選択し、受付用名簿をA4縦で作成します。</p>
       </div>
       <div className="export-roster-toolbar">
-        <p className="field-note">A4縦1枚に21名分の枠を固定で作成します。選択できる参加者は最大21名です。</p>
+        <p className="field-note">A4縦1枚に{PARTICIPANT_ROSTER_ROW_COUNT}名分の枠を固定で作成します。選択できる参加者は最大{PARTICIPANT_ROSTER_ROW_COUNT}名です。</p>
         <div className="export-tool-actions">
           {!!players.length && (
             <button className="secondary-action" type="button" onClick={selectAllRosterParticipants}>
