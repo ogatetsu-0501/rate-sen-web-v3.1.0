@@ -15,7 +15,7 @@ export async function reserveStaticPublication(namespace, config, owner, token, 
 export async function runStaticPublication(namespace, config, reservation, assets, operations = DEFAULT_OPERATIONS, verifyBeforeActivation = async () => {}) {
   const input = { owner: reservation.owner, fence: reservation.fence };
   let state = await callPublicationCoordinator(namespace, "start-upload", input);
-  let activationStarted = false;
+  let hasActivationStarted = false;
   try {
     const isCode = reservation.kind === "code";
     const nextRevision = state.revision + (isCode ? 0 : 1);
@@ -27,13 +27,13 @@ export async function runStaticPublication(namespace, config, reservation, asset
     await operations.activate(config, prepared, undefined, async () => {
       // 状態の書き込み応答が失われた場合も、切り替え要求を送らず照合待ちにします。
       await verifyBeforeActivation();
-      activationStarted = true;
+      hasActivationStarted = true;
       await callPublicationCoordinator(namespace, "begin-activation", input);
     });
     const active = await operations.active(config);
     return await callPublicationCoordinator(namespace, "complete", { ...input, active });
   } catch (error) {
-    if (!activationStarted) {
+    if (!hasActivationStarted) {
       // 準備中の失敗は候補を引き継がず、同じ確定版から再計算します。
       await callPublicationCoordinator(namespace, "release", input).catch(() => {});
       throw error;

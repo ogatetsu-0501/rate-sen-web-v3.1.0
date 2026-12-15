@@ -87,8 +87,8 @@ async function startSite(app, { rankingDetailOutage = false } = {}) {
   let documents = rankingDetailOutage ? rankingOutageFixtures : fixtures;
   const root = resolve("dist", app);
   const jsonRequests = new Map();
-  let failNextStatistics = false;
-  let failNextPlayers = false;
+  let isStatisticsFailurePending = false;
+  let isPlayersFailurePending = false;
   const server = createServer(async (request, response) => {
     const path = new URL(request.url, "http://127.0.0.1").pathname;
     if (request.method !== "GET") { response.writeHead(405).end(); return; }
@@ -108,13 +108,13 @@ async function startSite(app, { rankingDetailOutage = false } = {}) {
         response.writeHead(503).end();
         return;
       }
-      if (path === "/data/players.json" && failNextPlayers) {
-        failNextPlayers = false;
+      if (path === "/data/players.json" && isPlayersFailurePending) {
+        isPlayersFailurePending = false;
         response.writeHead(503).end();
         return;
       }
-      if (path === "/data/statistics.json" && failNextStatistics) {
-        failNextStatistics = false;
+      if (path === "/data/statistics.json" && isStatisticsFailurePending) {
+        isStatisticsFailurePending = false;
         response.writeHead(503).end();
         return;
       }
@@ -140,8 +140,8 @@ async function startSite(app, { rankingDetailOutage = false } = {}) {
     server.listen(0, "127.0.0.1", ready);
   });
   return { server, jsonRequests, origin: `http://127.0.0.1:${server.address().port}`,
-    failStatisticsOnce: () => { failNextStatistics = true; },
-    failPlayersOnce: () => { failNextPlayers = true; },
+    failStatisticsOnce: () => { isStatisticsFailurePending = true; },
+    failPlayersOnce: () => { isPlayersFailurePending = true; },
     setPublicPlayerName: name => {
       const path = "/data/players.json";
       const players = documents[path];
@@ -737,6 +737,49 @@ async function verifyRankingDetailRecovery({ evaluate, send }, { jsonRequests, f
     "The unsuccessful refresh must complete the ordinary public JSON requests.");
   await openHistoryDetail(afterFailure);
   assert.equal(await evaluate("performance.timeOrigin"), timeOrigin, "The view switch must not reload the document.");
+}
+
+// 未ログインのまま WorkspaceShell の見出しだけを合成し、配信CSSで通常・端末復元ありの両方を測る。
+async function verifyWorkspaceHeaderLayouts({ evaluate, send }) {
+  const { version } = JSON.parse(await readFile("package.json", "utf8"));
+  for (const width of [mobileViewport.width, 320]) {
+    await send("Emulation.setDeviceMetricsOverride", { ...mobileViewport, width, deviceScaleFactor: 1, mobile: true });
+    assert.ok(await until(() => evaluate(`document.documentElement.clientWidth === ${width}`), 4000),
+      `Workspace header fixture must resize to ${width}px.`);
+    const layouts = await evaluate(`(() => {
+      const shell = document.createElement("div");
+      shell.className = "workspace-shell";
+      shell.innerHTML = '<header class="workspace-header"><div><span class="workspace-mark">W</span><strong></strong></div>' +
+        '<div class="header-actions"><button type="button">クラウドから端末復元</button>' +
+        '<button type="button">再読み込み</button><button type="button">終了</button></div></header>';
+      shell.querySelector("strong").textContent = ${JSON.stringify("BEYRate Workspace " + version)};
+      document.body.prepend(shell);
+      try {
+        const header = shell.querySelector("header");
+        const [restore, reload] = header.querySelectorAll("button");
+        return [true, false].map(withRestore => {
+          if (!withRestore) restore.remove();
+          const controls = [header.firstElementChild, ...header.querySelectorAll("button")];
+          const boxes = controls.map(control => control.getBoundingClientRect());
+          const visible = boxes.every(box => box.width > 0 && box.height > 0 && box.left >= -1 &&
+            box.right <= document.documentElement.clientWidth + 1 && box.top >= -1 && box.bottom <= window.innerHeight + 1);
+          const separated = boxes.every((box, i) => boxes.slice(i + 1).every(other =>
+            box.right <= other.left + 1 || other.right <= box.left + 1 ||
+            box.bottom <= other.top + 1 || other.bottom <= box.top + 1));
+          reload.focus({ preventScroll: true });
+          return { withRestore, visible, separated, overflow: header.scrollWidth - header.clientWidth,
+            focusable: document.activeElement === reload && reload.textContent === "再読み込み" };
+        });
+      } finally {
+        shell.remove();
+      }
+    })()`);
+    for (const layout of layouts) {
+      const context = `Workspace header at ${width}px (restore=${layout.withRestore})`;
+      assert.ok(layout.visible && layout.separated && layout.focusable && layout.overflow <= 1,
+        `${context}: 再読み込み must be focusable and controls must fit without overlap: ${JSON.stringify(layout)}`);
+    }
+  }
 }
 
 async function verifyWorkspaceFormLabelLayouts({ evaluate }) {
@@ -1368,6 +1411,7 @@ try {
       await verifyMobileViewport(browser);
       await verifyWorkspaceFormLabelLayouts(browser);
       await verifyWorkspaceBeyCardStyles(browser);
+      await verifyWorkspaceHeaderLayouts(browser);
     },
   });
   console.log("Browser smoke passed: ranking and login at mobile width, workspace root protection, editor checkbox layouts, labeled login fields, Tab order, mobile refresh and outage recovery, league guide scroll and responsive boundary, team builder keyboard controls, and mobile statistics retry/rendering/navigation, ranking detail recovery and reuse after a failed public refresh, and news browser history without extra public data requests.");

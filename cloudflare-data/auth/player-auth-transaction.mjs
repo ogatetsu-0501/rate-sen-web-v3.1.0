@@ -134,7 +134,7 @@ export async function updatePlayerAuthentication(admin, master, token, projectId
   if (!start.ok) throw new PublicationRequestError("認証更新を開始できません。", 503);
   const transaction = (await start.json()).transaction;
   if (typeof transaction !== "string" || !transaction) throw new PublicationRequestError("認証更新の応答が不正です。", 503);
-  let commitStarted = false;
+  let hasCommitStarted = false;
   try {
     // 同一トランザクションで権限と登録一覧を取得し、取消し・新規発行との競合を検出します。
     await assertCurrentAdmin(root, headers, admin, fetcher, transaction);
@@ -183,7 +183,7 @@ export async function updatePlayerAuthentication(admin, master, token, projectId
     // Firestoreトランザクション開始後、外部確定の直前に公開予約を再確認します。
     await beforeCommit();
     // 確定応答が失われても自動再送しません。再読込で新状態を確認させます。
-    commitStarted = true;
+    hasCommitStarted = true;
     let response;
     try { response = await post(":commit", { transaction, writes }); }
     catch { throw new PublicationRequestError("認証更新の結果を確認できません。再読み込みしてください。", 503); }
@@ -194,7 +194,7 @@ export async function updatePlayerAuthentication(admin, master, token, projectId
     return { changed: true, player: plan.player };
   } catch (error) {
     // 送信前だけロールバックします。確定送信後は成功・失敗の結果を推測しません。
-    if (!commitStarted) await post(":rollback", { transaction }).catch(() => undefined);
+    if (!hasCommitStarted) await post(":rollback", { transaction }).catch(() => undefined);
     throw error;
   }
 }

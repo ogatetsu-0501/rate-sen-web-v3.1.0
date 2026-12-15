@@ -144,7 +144,7 @@ function improveCandidate(
   steps: number,
   random: () => number,
   best: ScoredGrouping,
-  usePenaltyDelta: boolean,
+  isPenaltyDeltaEnabled: boolean,
 ): ScoredGrouping {
   let current = penalty(groups, frequencies);
   let result = keepBetterGrouping(groups, current, best);
@@ -159,7 +159,7 @@ function improveCandidate(
     const teamA = groups[a];
     const teamB = groups[b];
     let next: Penalty;
-    if (usePenaltyDelta) {
+    if (isPenaltyDeltaEnabled) {
       next = { ...current };
       addReplacementPenalty(next, teamA, ai, teamB[bi].id, frequencies);
       addReplacementPenalty(next, teamB, bi, teamA[ai].id, frequencies);
@@ -169,10 +169,10 @@ function improveCandidate(
     }
     const isTiedScore = next.repeated === current.repeated && next.frequency === current.frequency;
     if (better(next, current) || (isTiedScore && random() < 0.12)) {
-      if (usePenaltyDelta) swapParticipants(teamA, ai, teamB, bi);
+      if (isPenaltyDeltaEnabled) swapParticipants(teamA, ai, teamB, bi);
       current = next;
       result = keepBetterGrouping(groups, next, result);
-    } else if (!usePenaltyDelta) {
+    } else if (!isPenaltyDeltaEnabled) {
       swapParticipants(teamA, ai, teamB, bi);
     }
   }
@@ -210,11 +210,11 @@ export function makeTeamGrouping(
   const restarts = Math.min(60, Math.max(16, participants.length * 2));
   const steps = Math.min(700, Math.max(140, participants.length * 14));
 
-  const usePenaltyDelta = canUsePenaltyDelta(participants.length, frequencies);
+  const isPenaltyDeltaEnabled = canUsePenaltyDelta(participants.length, frequencies);
 
   for (let attempt = 0; attempt < restarts; attempt += 1) {
     const groups = attempt === 0 ? best.groups.map((group) => [...group]) : distribute(participants, teamCount, random);
-    best = improveCandidate(groups, frequencies, steps, random, best, usePenaltyDelta);
+    best = improveCandidate(groups, frequencies, steps, random, best, isPenaltyDeltaEnabled);
     if (best.score.repeated === 0) break;
   }
 

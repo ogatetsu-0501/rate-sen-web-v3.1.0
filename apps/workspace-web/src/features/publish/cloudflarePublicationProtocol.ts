@@ -120,11 +120,11 @@ export function parseEditableTournament(value: unknown, id: string, revision: nu
   const participants = new Set<unknown>(participantIds);
   // 旧原本の未入力スコアは維持し、値があるときだけ数値型を要求します。
   const isScore = (score: unknown) => score === null || score === undefined || Number.isFinite(score);
-  const validMatches = value.matches.every((match: unknown) => isRecord(match)
+  const hasValidMatches = value.matches.every((match: unknown) => isRecord(match)
     && typeof match["match-id"] === "string" && !!match["match-id"].trim()
     && participants.has(match["player-1-management-id"]) && participants.has(match["player-2-management-id"])
     && isScore(match["player-1-score"]) && isScore(match["player-2-score"]));
-  if (!validMatches) throw invalid();
+  if (!hasValidMatches) throw invalid();
   const { version, ...bundle } = value;
   // その他の大会項目と任意の計算結果は、Workerが返した原本のまま保持します。
   return bundle as unknown as TournamentBundle;

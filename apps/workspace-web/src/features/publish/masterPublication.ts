@@ -26,9 +26,9 @@ export function collectPartAdditions(previous: PartsData, draft: PartsData): Pic
     });
   if (!hasSameCategories || !hasSameExistingParts) throw new Error("既存種類・パーツの変更は独立追加では公開できません。");
   const additions = draft.parts.filter(part => !oldParts.has(part["part-id"]));
-  const validAdditions = !!additions.length && additions.length <= MAX_PART_ADDITIONS_PER_PUBLICATION
+  const hasValidAdditions = !!additions.length && additions.length <= MAX_PART_ADDITIONS_PER_PUBLICATION
     && additions.every(part => oldCategories.has(part["type-id"]) && !!part.enabled && !!part.name.trim());
-  if (!validAdditions) throw new Error("公開可能な追加パーツを確認してください。");
+  if (!hasValidAdditions) throw new Error("公開可能な追加パーツを確認してください。");
   // 採番はサーバーの確定値を使用し、端末の仮IDを送信しません。
   return additions.map(part => ({ "type-id": part["type-id"], name: part.name.trim() }));
 }

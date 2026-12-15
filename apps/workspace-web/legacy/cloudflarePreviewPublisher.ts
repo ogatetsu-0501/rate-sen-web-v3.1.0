@@ -262,9 +262,9 @@ export async function stageScopedMasterPublication(
   const base = validateConnection(apiBaseUrl, idToken);
   const { kind, ...payload } = input;
   const revision = input["expected-revision"];
-  const validRevision = Number.isSafeInteger(revision) && revision >= 1;
-  const validToken = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(input["draft-token"]);
-  if (!validRevision || !validToken) throw new Error("公開基準または一時保存トークンが不正です。");
+  const isRevisionValid = Number.isSafeInteger(revision) && revision >= 1;
+  const isTokenValid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(input["draft-token"]);
+  if (!isRevisionValid || !isTokenValid) throw new Error("公開基準または一時保存トークンが不正です。");
   const response = await fetch(base + MASTER_PUBLICATION_PATHS[kind], {
     method: "POST", headers: { authorization: `Bearer ${idToken}`, "content-type": "application/json" },
     body: JSON.stringify(payload),
@@ -272,9 +272,9 @@ export async function stageScopedMasterPublication(
   await assertPublicationNotBusy(response);
   if (!response.ok) throw new Error(`マスター公開の確定に失敗しました (HTTP ${response.status})。`);
   const result = await response.json();
-  const validResult = result.revision === revision + 1
+  const isResultValid = result.revision === revision + 1
     && ["staged", "publishing", "published", "failed", "activation-uncertain"].includes(result.status);
-  if (!validResult) throw new Error("マスター公開の応答が不正です。");
+  if (!isResultValid) throw new Error("マスター公開の応答が不正です。");
   // 初回の確定応答にはpublished-revisionがないため、基準版を使用します。
   const published = result["published-revision"] ?? revision;
   if (published !== revision && published !== result.revision) throw new Error("配信済み番号が不正です。");

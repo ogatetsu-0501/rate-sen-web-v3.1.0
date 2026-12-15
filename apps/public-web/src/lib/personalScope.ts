@@ -63,9 +63,9 @@ export async function loadStaticPersonalScope(base: string, user: User, tourname
   const allowed = new Set(ids);
   const managedTournaments = tournaments.filter(entry => allowed.has(entry["tournament-id"]));
   const participants = new Set(managedTournaments.flatMap(entry => entry["participant-ids"]));
-  const validScope = role === "admin" ? players.every(player => participants.has(player["management-id"]))
+  const isScopeValid = role === "admin" ? players.every(player => participants.has(player["management-id"]))
     : managedTournaments.length === tournaments.length;
-  if (!validScope) throw new Error("個人データの閲覧範囲が不正です。");
+  if (!isScopeValid) throw new Error("個人データの閲覧範囲が不正です。");
   return { role, visiblePlayers: players, managedTournaments };
 }
 

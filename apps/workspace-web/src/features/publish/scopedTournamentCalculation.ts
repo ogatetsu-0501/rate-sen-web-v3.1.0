@@ -47,10 +47,10 @@ function validateCalculationInput(input: ScopedTournamentCalculationInput) {
     && Array.isArray(prefix) && Array.isArray(statisticsInputs);
   if (!hasNewInput) throw new Error("新形式の計算入力が不足しています。");
   // 計算を開始する前に必須の原本行を確認します。未入力スコアなど旧大会の任意項目は保持します。
-  const validBundles = Array.isArray(input.bundles) && input.bundles.every((bundle: unknown) =>
+  const hasValidBundles = Array.isArray(input.bundles) && input.bundles.every((bundle: unknown) =>
     isRecord(bundle) && hasTournamentId(bundle.tournament)
     && Array.isArray(bundle.matches) && bundle.matches.every(isRecord));
-  if (!validBundles || !prefix.every(hasTournamentId) || !statisticsInputs.every(hasTournamentId)) {
+  if (!hasValidBundles || !prefix.every(hasTournamentId) || !statisticsInputs.every(hasTournamentId)) {
     throw new Error("確定済み計算入力の大会・試合データが不正です。");
   }
   if (!Array.isArray(input["calculation-players"]) || !input["calculation-players"].every(isCalculationPlayer)) {
@@ -78,15 +78,15 @@ function validateCalculationInput(input: ScopedTournamentCalculationInput) {
   // 計画がない旧形式の全体再計算では、既存の設定の補完を維持します。
   if (selection !== undefined) {
     const monthPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/;
-    const validSelection = isRecord(selection)
+    const isSelectionValid = isRecord(selection)
       && Array.isArray(selection["tournament-ids"]) && selection["tournament-ids"].length === 1
       && selection["tournament-ids"][0] === input.tournamentId && Array.isArray(selection.months)
       && selection.months.every(month => typeof month === "string" && monthPattern.test(month))
       && new Set(selection.months).size === selection.months.length;
     const settings = input.settings;
-    const validSettings = isRecord(settings) && ([settings.tournament, settings.month, settings.cumulative])
+    const hasValidSettings = isRecord(settings) && ([settings.tournament, settings.month, settings.cumulative])
       .every(limit => typeof limit === "number" && Number.isInteger(limit) && limit >= MIN_STATISTICS_TOP_LIMIT && limit <= MAX_STATISTICS_TOP_LIMIT);
-    if (!validSelection || !validSettings) throw new Error("統計の差分計画または集計設定が不正です。");
+    if (!isSelectionValid || !hasValidSettings) throw new Error("統計の差分計画または集計設定が不正です。");
   }
 
   // 公開統計に必要なパーツ一覧も先に確認し、不足時はレートの再計算を始めません。

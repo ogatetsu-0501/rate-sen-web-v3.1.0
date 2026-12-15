@@ -161,9 +161,9 @@ export async function loadStaticPlayers(base: string, token: string, revision: n
     const canEdit = access.role === "super-admin" || owner === access.uid;
     const loginId = player["login-id"];
     const firebaseUid = player["firebase-uid"];
-    const validAuth = canEdit ? typeof loginId === "string" && typeof firebaseUid === "string"
+    const hasValidAuthFields = canEdit ? typeof loginId === "string" && typeof firebaseUid === "string"
       : !Object.hasOwn(player, "login-id") && !Object.hasOwn(player, "firebase-uid");
-    if (!validAuth) throw new Error("確定選手の認証属性が不正です。");
+    if (!hasValidAuthFields) throw new Error("確定選手の認証属性が不正です。");
     ids.add(id);
     players.push({
       "management-id": id, "player-name": name,

@@ -90,9 +90,9 @@ function PartSectionTable({ section }: { section: StatisticsPartSection }) {
   const hiddenRowCount = sortedRows.length - visibleRows.length;
   const hiddenSubRowCount = sortedSubRows.length - visibleSubRows.length;
   const hasUsageShare = (row: StatisticsMetricEntry) => row["usage-share"] !== undefined;
-  const showUsage = section.rows.some(hasUsageShare)
+  const hasUsageColumn = section.rows.some(hasUsageShare)
     || section["sub-rows"]?.some(hasUsageShare) === true;
-  const columnCount = showUsage ? 5 : 4;
+  const columnCount = hasUsageColumn ? 5 : 4;
 
   return (
     <div className="statistics-table-wrap">
@@ -106,7 +106,7 @@ function PartSectionTable({ section }: { section: StatisticsPartSection }) {
               activeSortKey={sortKey}
               onSort={setSortKey}
             />
-            {showUsage && <th>使用シェア</th>}
+            {hasUsageColumn && <th>使用シェア</th>}
             <SortableMetricHeader
               label="勝率"
               sortKey="win-rate"
@@ -117,7 +117,7 @@ function PartSectionTable({ section }: { section: StatisticsPartSection }) {
           </tr>
         </thead>
         <tbody>
-          {visibleRows.map((row) => <MetricRow row={row} showUsage={showUsage} key={row.key} />)}
+          {visibleRows.map((row) => <MetricRow row={row} showUsage={hasUsageColumn} key={row.key} />)}
           {sortedRows.length > PART_PREVIEW_LIMIT && (
             <tr className="statistics-table__more-row">
               <td colSpan={columnCount}>
@@ -130,7 +130,7 @@ function PartSectionTable({ section }: { section: StatisticsPartSection }) {
           {!!sortedSubRows.length && (
             <tr className="statistics-table__sub-heading"><th colSpan={columnCount}>プラロックチップ内訳</th></tr>
           )}
-          {visibleSubRows.map((row) => <MetricRow row={row} isSubRow showUsage={showUsage} key={row.key} />)}
+          {visibleSubRows.map((row) => <MetricRow row={row} isSubRow showUsage={hasUsageColumn} key={row.key} />)}
           {sortedSubRows.length > PART_PREVIEW_LIMIT && (
             <tr className="statistics-table__more-row">
               <td colSpan={columnCount}>

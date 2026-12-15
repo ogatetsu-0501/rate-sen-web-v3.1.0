@@ -54,10 +54,10 @@ export default function App() {
   const isLegalPage = currentPage === "terms" || currentPage === "privacy" || currentPage === "about" || currentPage === "contact";
   // 未ログインの対戦分析・マイページは公開データを使いません。
   const isGuestOnlyPage = !authUser && (currentPage === "battle-analysis" || currentPage === "personal-results");
-  const guestStatistics = currentPage === "statistics" && !authUser;
+  const isGuestStatisticsPage = currentPage === "statistics" && !authUser;
   const shouldLoadPublicData = currentPage !== "tools" && currentPage !== "league-guide" && !isLegalPage && !isGuestOnlyPage;
   const publicDataScope = currentPage === "tools" || currentPage === "news" ? currentPage
-    : guestStatistics ? "guest-statistics" : "bundle";
+    : isGuestStatisticsPage ? "guest-statistics" : "bundle";
   const { toolsRoster, publicData, hasPublicData, hasPageData, retryPage, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics } =
     usePublicPageData(shouldLoadPublicData, publicDataScope);
   const usesPublishedData = currentPage === "ranking" || currentPage === "tournament-history"
@@ -210,7 +210,7 @@ export default function App() {
   }
 
   function renderMainContent() {
-    if (usesPublishedData && !((currentPage === "news" || guestStatistics) ? hasPageData : hasPublicData) && dataError) {
+    if (usesPublishedData && !((currentPage === "news" || isGuestStatisticsPage) ? hasPageData : hasPublicData) && dataError) {
       return (
         <div className="data-panel">
           <PublicErrorNotice message={dataError}

@@ -73,19 +73,19 @@ export async function withStaticPlayerAuthReservation(env, admin, revision, oper
     "catalog-digest": state["catalog-digest"],
   });
   const lock = { owner: admin.uid, fence: reserved.reservation.fence };
-  let commitMayHaveStarted = false;
-  let succeeded = false;
+  let hasCommitPossiblyStarted = false;
+  let hasSucceeded = false;
   try {
     const catalog = await readStaticCatalog(env.STATIC_ASSETS, reserved);
     const result = await operation(catalog, async () => {
       // DO応答が失われた場合も保守的に予約を残します。
-      commitMayHaveStarted = true;
+      hasCommitPossiblyStarted = true;
       await callPublicationCoordinator(namespace, "start-auth-commit", lock);
     });
-    succeeded = true;
+    hasSucceeded = true;
     return result;
   } finally {
-    if (succeeded || !commitMayHaveStarted) {
+    if (hasSucceeded || !hasCommitPossiblyStarted) {
       // 解放応答喪失は確定結果を失敗に変えず、期限切れで解決します。
       await callPublicationCoordinator(namespace, "release-auth", lock).catch(() => {});
     }

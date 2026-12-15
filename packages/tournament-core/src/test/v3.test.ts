@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { decryptJson } from "@shared/crypto";
 import type {
   MatchRecord,
@@ -252,6 +252,15 @@ describe("v3.5 monthly static data", () => {
       .toEqual([["m-001", "qualifying"], ["completed-final", "final"]]);
     expect(month.tournaments.first.matches[0]).not.toHaveProperty("player-1-score");
     expect(bundles).toEqual(original);
+  });
+
+  it("公開選手の出力型を公開ID・公開名・有効状態の3項目に限定する", () => {
+    type Row = ReturnType<typeof buildPublicPlayersData>["players"][number];
+    expectTypeOf<Row>().toEqualTypeOf<{
+      "player-id": string;
+      "public-name": string;
+      "is-active": boolean;
+    }>();
   });
 
   it("players.jsonには公開名と有効状態だけを出しログイン情報を含めない", () => {
