@@ -152,6 +152,18 @@ export async function loadBundle(path) {
   return readFile(path);
 }
 
+/** 計画が見つからない場合だけ、パスを出さずに確認先を案内します。 */
+export async function readCodePlan(path, reader = readFile) {
+  let source;
+  try {
+    source = await reader(path, "utf8");
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+    throw new Error("コード更新計画JSONが見つかりません。指定した計画JSONの場所を確認してください。");
+  }
+  return JSON.parse(source.replace(/^\uFEFF/, ""));
+}
+
 async function main(argv) {
   const [command, planPath, bundlePath, confirmation] = argv;
   const hasBundle = command === "plan" || command === "apply";
@@ -166,7 +178,7 @@ async function main(argv) {
     result = await planCodeUpdate(token, await loadBundle(bundlePath));
     await writeFile(planPath, JSON.stringify(result, null, 2) + "\n", { flag: "wx", mode: 0o600 });
   } else {
-    const plan = JSON.parse((await readFile(planPath, "utf8")).replace(/^\uFEFF/, ""));
+    const plan = await readCodePlan(planPath);
     if (command === "apply") result = await applyCodeUpdate(token, await loadBundle(bundlePath), plan, process.env.STATIC_CODE_UPDATE_KEY, confirmation);
     else if (command === "receipt") result = await readCodeReceipt(token, plan);
     else if (command === "verify") result = await verifyCodeUpdate(token, plan);

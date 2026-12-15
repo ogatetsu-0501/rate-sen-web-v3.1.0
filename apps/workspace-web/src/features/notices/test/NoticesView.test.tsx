@@ -24,6 +24,19 @@ describe("お知らせの保存・公開", () => {
       expect.objectContaining({ "notice-id": firstInput["notice-id"], title: "修正版" }), true));
   });
 
+  it("案内リンクの前後の空白だけを除き、クエリと見出し位置を公開用入力に残す", async () => {
+    const onSave = vi.fn(async (_input: NoticeDraftInput, _shouldPublish?: boolean) => {});
+    const url = "https://fixture.invalid/events/guide?category=league&day=sunday#entry";
+    render(<NoticesView integrated notices={[]} isBusy={false} onSave={onSave} onDelete={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("掲載日"), { target: { value: "2026-12-06" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "お知らせ本文" }), { target: { value: "大会のご案内" } });
+    fireEvent.change(screen.getByLabelText("リンク（任意）"), { target: { value: " " + url + " " } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "公開" })));
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      "published-on": "2026-12-06", title: "大会のご案内", url,
+    }), true);
+  });
+
   it("入力不足では公開処理を開始しない", () => {
     const onSave = vi.fn();
     render(<NoticesView integrated notices={[]} isBusy={false} onSave={onSave} onDelete={vi.fn()} />);

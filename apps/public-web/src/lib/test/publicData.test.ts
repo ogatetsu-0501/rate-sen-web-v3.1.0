@@ -341,7 +341,8 @@ describe("公開の選手・レート・パーツ・お知らせの受け取り"
 });
 
 describe("公開月別JSONと任意統計", () => {
-  it.each([false, true])("統計の入れ子の採用率を検証する（壊れた値: %s）", async (invalid) => {
+  it.each(["省略", "空の内訳", "不正な採用率"])("公開統計の行と任意の内訳を検証する（%s）", async (mode) => {
+    const invalid = mode === "不正な採用率";
     const row = {
       key: "sample", name: "合成パーツ", "adoption-count": 1, "adoption-denominator": 2,
       "adoption-rate": invalid ? "broken" : 50, wins: 2, losses: 1, "match-count": 3, "win-rate": null,
@@ -350,7 +351,9 @@ describe("公開月別JSONと任意統計", () => {
       "scope-type": "tournament", "scope-key": "fixture", label: "合成大会",
       "participant-entry-count": 2, "registered-entry-count": 2, "registered-bey-count": 3,
       "coverage-rate": 100, "match-count": 1,
-      parts: [{ key: "blade", label: "ブレード", "sort-order": 1, "denominator-label": "合成", rows: [row] }],
+      parts: [{ key: "blade", label: "ブレード", "sort-order": 1, "denominator-label": "合成", rows: [row],
+        ...(mode === "空の内訳" ? { "sub-rows": [] } : {}),
+      }],
       customs: [],
     };
     vi.stubGlobal("fetch", vi.fn(async (path: string) => publicDocumentFixture(path, {
