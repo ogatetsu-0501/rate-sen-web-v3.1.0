@@ -514,7 +514,10 @@ test("計算予約だけを本人が解除でき、別の予約や配信中の�
   await assert.rejects(() => releaseStaticDraftReservation(env, playerAdmin, { token: uuid(599) }), { status: 409 });
   assert.equal((await loadStaticPublicationStatus(env, playerAdmin))["publication-reserved"], true);
   await releaseStaticDraftReservation(env, playerAdmin, { token });
-  assert.equal((await loadStaticPublicationStatus(env, playerAdmin))["publication-reserved"], false);
+  const status = await loadStaticPublicationStatus(env, playerAdmin);
+  assert.equal(status.status, "published");
+  assert.equal(status["publication-reserved"], false);
+  assert.equal(status["error-code"], "");
   await loadStaticTournamentCalculation(env, playerAdmin, proposal, keys, operations);
   const reservation = (await call("status")).reservation;
   await call("start-upload", { owner: playerAdmin.uid, fence: reservation.fence });

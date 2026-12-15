@@ -6,6 +6,7 @@ import type {
 import { leagueCapacitiesFor, preliminaryLeagueSizeKey } from "./league";
 
 export const MAX_AUTOMATIC_TOURNAMENT_PARTICIPANTS = 24;
+const MAX_PARTICIPANTS_BEFORE_THREE_LEAGUES = 11;
 
 type AutomaticFinalsLayout =
   | "none"
@@ -29,7 +30,7 @@ function automaticLeagueCount(participantCount: number): PreliminaryLeagueCount 
   if (participantCount <= 8) {
     return 1;
   }
-  if (participantCount <= 11) {
+  if (participantCount <= MAX_PARTICIPANTS_BEFORE_THREE_LEAGUES) {
     return 2;
   }
   return 3;
@@ -48,7 +49,7 @@ function automaticMatchCountForLeagueSize(leagueSize: number): number {
 
 function automaticFinalsLayout(participantCount: number): AutomaticFinalsLayout {
   if (!(participantCount >= 5)) return "none";
-  if (participantCount <= 11) return "eight-player-manual";
+  if (participantCount <= MAX_PARTICIPANTS_BEFORE_THREE_LEAGUES) return "eight-player-manual";
   return "three-league-standard";
 }
 
