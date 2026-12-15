@@ -370,6 +370,22 @@ describe("公開の選手・レート・パーツ・お知らせの受け取り"
   });
 
 
+  it("旧公開パーツの採番省略と無効分類を、取得後も端末復元後もそのまま保つ", async () => {
+    const path = "/data/parts.json";
+    const parts = {
+      version: 1, "updated-at": "2026-12-09T00:00:00Z",
+      categories: [
+        { "type-id": "Bl", name: "ブレード", "sort-order": 1, enabled: false },
+        { "type-id": "Bi", name: "ビット", "sort-order": 2, enabled: true, "next-part-number": 8 },
+      ],
+      parts: [{ "part-id": "Bl-0001", "type-id": "Bl", "part-name-id": "0001", name: "合成パーツ", enabled: false }],
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => publicDocumentFixture(url, { [path]: parts })));
+
+    expect((await refreshPublicData()).parts).toStrictEqual(parts);
+    expect(readPublicDataCache()?.data.parts).toStrictEqual(parts);
+  });
+
   const cases = [
     ["/data/players.json", { ...validPublicDocuments["/data/players.json"], players: [null] }, "公開選手一覧"],
     ["/data/rating-state.json", { ...validPublicDocuments["/data/rating-state.json"], players: { p1: null } }, "公開レート"],
