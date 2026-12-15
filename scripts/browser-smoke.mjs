@@ -410,7 +410,8 @@ async function verifyLeagueGuideLayout({ evaluate, send }) {
   await verifyLeagueGuideSelection({ evaluate }, mobileViewport.width);
 
   // The compact site header and the league guide hint use the same phone breakpoint.
-  for (const width of [679, 680, 681]) {
+  const compactWidth = 680;
+  for (const width of [compactWidth - 1, compactWidth, compactWidth + 1]) {
     await send("Emulation.setDeviceMetricsOverride", { ...mobileViewport, width, deviceScaleFactor: 1, mobile: true });
     assert.ok(await until(() => evaluate(`document.documentElement.clientWidth === ${width}`), 4000),
       `The league guide must resize to ${width}px.`);
@@ -424,7 +425,8 @@ async function verifyLeagueGuideLayout({ evaluate, send }) {
         menu: visible(".menu-trigger"),
       };
     })()`);
-    assert.deepEqual(layout, { headerPage: width > 680, swipeHint: width <= 680, table: true, menu: true },
+    const isCompact = width <= compactWidth;
+    assert.deepEqual(layout, { headerPage: !isCompact, swipeHint: isCompact, table: true, menu: true },
       `Header and league guide must agree on the compact layout at ${width}px.`);
     await verifyLeagueGuideTableScroll({ evaluate }, width);
     await verifyLeagueGuideSelection({ evaluate }, width);

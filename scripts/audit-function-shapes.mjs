@@ -14,6 +14,9 @@ const controlKinds = new Set([
   ts.SyntaxKind.TryStatement,
   ts.SyntaxKind.ConditionalExpression,
 ]);
+const LARGE_FUNCTION_LINE_COUNT = 90;
+const DEEP_CONTROL_LEVEL_COUNT = 5;
+
 function isSourceFile(name) {
   return /\.(ts|tsx|mjs)$/.test(name)
     && !/(^|\/)(test|__tests__|node_modules|dist|\.wrangler)\/|\.test\.|\.d\.ts$/.test(name);
@@ -64,9 +67,9 @@ function inspectScope(root) {
     root,
     files: files.length,
     functions: functions.length,
-    atLeast90Lines: functions.filter((item) => item.lines >= 90).length,
-    controlDepthAtLeast5: functions.filter((item) => item.depth >= 5).length,
-    review: functions.filter((item) => item.lines >= 90 || item.depth >= 5),
+    atLeast90Lines: functions.filter((item) => item.lines >= LARGE_FUNCTION_LINE_COUNT).length,
+    controlDepthAtLeast5: functions.filter((item) => item.depth >= DEEP_CONTROL_LEVEL_COUNT).length,
+    review: functions.filter((item) => item.lines >= LARGE_FUNCTION_LINE_COUNT || item.depth >= DEEP_CONTROL_LEVEL_COUNT),
   };
 }
 
