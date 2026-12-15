@@ -8,9 +8,14 @@ const modules = [
   "part-addition-limit.mjs",
   "notice-publication-fields.mjs",
   "initial-rating-state.mjs",
+  "battle-analysis-count.mjs",
+  "public-player-name.mjs",
+  "publicationRevision.mjs",
+  "rating-event-order.mjs",
+  "static-publication-paths.mjs",
 ];
 
-test("公開統計・件数制約・お知らせ・初期レートの共有JSを厳格に型検査する", () => {
+test("配備処理を呼び出さず、純粋な共有JavaScriptの実装を厳格に型検査する", () => {
   const paths = modules.map(name => fileURLToPath(new URL("../../packages/shared/src/" + name, import.meta.url)));
   const program = ts.createProgram(paths, {
     allowJs: true,
