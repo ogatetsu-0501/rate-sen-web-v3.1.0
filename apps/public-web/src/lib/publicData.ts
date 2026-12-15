@@ -55,6 +55,15 @@ function fetchPublicDocument<T>(path: string, label: string, isValid: (value: un
   });
 }
 
+let playersRequest: Promise<PublicDataBundle["players"]> | undefined;
+
+/** 同時取得だけを共有し、名簿単独では公開版の保存時刻を変更しない。 */
+export function loadPublicPlayers(): Promise<PublicDataBundle["players"]> {
+  playersRequest ??= fetchPublicDocument("/data/players.json", "公開選手一覧", isPublicPlayersData)
+    .finally(() => { playersRequest = undefined; });
+  return playersRequest;
+}
+
 function loadPublishedStatistics(): Promise<PublicStatisticsData | undefined> {
   return withPublicReadDeadline("公開データ", async signal => {
     const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, "/data/statistics.json", signal);
@@ -233,7 +242,7 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
   const previousMonthly = new Map(monthlyCache);
   const previousAssets = new Map(tournamentAssetCache);
   const [players, ratingState, parts, tournaments, noticesData, statistics] = await Promise.all([
-    fetchPublicDocument("/data/players.json", "公開選手一覧", isPublicPlayersData),
+    loadPublicPlayers(),
     fetchPublicDocument("/data/rating-state.json", "公開レート", isPublishedRatingState),
     fetchPublicDocument("/data/parts.json", "公開パーツ一覧", isPublishedParts),
     fetchJson("/data/tournaments/index.json").then(parsePublicTournamentIndex),

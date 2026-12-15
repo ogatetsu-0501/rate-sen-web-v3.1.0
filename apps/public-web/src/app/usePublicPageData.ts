@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   emptyStatisticsData,
   isPublicDataCacheFresh,
+  loadPublicPlayers,
   readPublicDataCache,
   refreshPublicData,
   retryPublicStatistics,
@@ -34,8 +35,21 @@ interface PublicPageState {
 }
 
 /** 復元した公開データを表示し、必要なときだけ同じキャッシュを基準に更新する。 */
-export function usePublicPageData(shouldLoad = true) {
+export function usePublicPageData(shouldLoad = true, toolsOnly = false) {
   const didStart = useRef(false);
+  const didStartTools = useRef(false);
+  const rosterVersion = useRef(0);
+  const [tools, setTools] = useState<{ players?: PublicDataBundle["players"]; error?: string }>({});
+  const retryTools = useCallback(async () => {
+    const version = ++rosterVersion.current;
+    setTools({});
+    try {
+      const players = await loadPublicPlayers();
+      if (version === rosterVersion.current) setTools({ players });
+    } catch (error) {
+      if (version === rosterVersion.current) setTools({ error: formErrorMessage(error, "公開選手一覧を取得できませんでした。") });
+    }
+  }, []);
   const [isRetryingStatistics, setIsRetryingStatistics] = useState(false);
   const [state, setState] = useState<PublicPageState>(() => {
     const cache = readPublicDataCache();
@@ -54,6 +68,8 @@ export function usePublicPageData(shouldLoad = true) {
     }));
     try {
       const publicData = await refreshPublicData();
+      rosterVersion.current++;
+      setTools({});
       setState((current) => ({
         ...current,
         publicData: publicData.statisticsUnavailable === true && current.publicData.statistics["generated-at"]
@@ -85,6 +101,16 @@ export function usePublicPageData(shouldLoad = true) {
   const isRefreshing = load.status === "loading" && load.manual;
   const dataError = load.status === "failed" ? load.error : "";
   useEffect(() => {
+    if (toolsOnly) {
+      if (didStartTools.current || load.status === "loading") return;
+      didStartTools.current = true;
+      const hasFreshRoster = hasPublicData && (
+        (didStart.current && load.status === "ready")
+        || (startupCachedAt !== null && isPublicDataCacheFresh({ "cached-at": startupCachedAt, data: publicData }))
+      );
+      if (!hasFreshRoster) void retryTools();
+      return;
+    }
     if (!shouldLoad || didStart.current) return;
     didStart.current = true;
     // 静的ページで待機している間に期限が過ぎる場合があるため、取得開始時点で判定する。
@@ -93,7 +119,12 @@ export function usePublicPageData(shouldLoad = true) {
     } else if (publicData.statisticsUnavailable === true) {
       void updateStatistics();
     }
-  }, [shouldLoad, startupCachedAt, publicData, updatePublicData, updateStatistics]);
+  }, [toolsOnly, retryTools, shouldLoad, startupCachedAt, hasPublicData, load.status, publicData, updatePublicData, updateStatistics]);
 
-  return { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics };
+  const toolsRoster = {
+    players: tools.players ?? (hasPublicData ? publicData.players : undefined),
+    error: tools.error,
+    retry: retryTools,
+  };
+  return { toolsRoster, publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics };
 }

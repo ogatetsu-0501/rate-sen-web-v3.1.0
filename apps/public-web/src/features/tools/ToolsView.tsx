@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { PublicErrorNotice } from "../../components/PublicErrorNotice";
+import { PublicLoadingPanel } from "../../components/PublicLoadingPanel";
 import { GuestLeagueSheet } from "./GuestLeagueSheet";
 import { TeamBuilder } from "./TeamBuilder";
 import type { ToolsViewProps } from "./types";
@@ -18,7 +20,7 @@ const PARTICIPANT_COUNT_OPTIONS = Array.from(
 );
 
 /** ログイン不要で使える大会運営補助ツールをまとめます。 */
-export function ToolsView({ publicData }: ToolsViewProps) {
+export function ToolsView({ roster }: ToolsViewProps) {
   const [title, setTitle] = useState("");
   const [heldOn, setHeldOn] = useState("");
   const [participantCount, setParticipantCount] = useState(DEFAULT_PARTICIPANT_COUNT);
@@ -69,7 +71,14 @@ export function ToolsView({ publicData }: ToolsViewProps) {
         <p>ログインなしで使える、大会・交流会向けの補助ツールです。</p>
       </header>
 
-      <TeamBuilder players={publicData.players.players} />
+      {(roster.error || !roster.players) && (
+        <div className="no-guest-tool-print">
+          {roster.error ? <PublicErrorNotice message={roster.error}
+            retry={{ label: "選手一覧を再試行", onClick: () => void roster.retry() }} />
+            : <PublicLoadingPanel message="選手一覧を読み込んでいます…" />}
+        </div>
+      )}
+      {roster.players && <TeamBuilder players={roster.players.players} />}
 
       <section className="data-panel guest-tool-card no-guest-tool-print" aria-labelledby="round-robin-tool-title">
         <div className="guest-tool-card__heading">

@@ -16,7 +16,7 @@ const SYNTHETIC_DATA: PublicDataBundle = {
 afterEach(cleanup);
 
 it("表示中の人数・試合数を選べ、人数の変更時に既定試合数へ戻る", () => {
-  render(<ToolsView publicData={SYNTHETIC_DATA} />);
+  render(<ToolsView roster={{ players: SYNTHETIC_DATA.players, retry: async () => {} }} />);
   const participants = screen.getByRole("combobox", { name: /^参加人数/ });
   const matches = screen.getByRole("combobox", { name: /^1人あたりの試合数/ });
   expect(participants).toHaveValue("6");
@@ -32,7 +32,7 @@ it("表示中の人数・試合数を選べ、人数の変更時に既定試合�
 });
 
 it.each(["participants", "matches"] as const)("候補外の %s では以前の選択と印刷プレビューを保つ", (control) => {
-  render(<ToolsView publicData={SYNTHETIC_DATA} />);
+  render(<ToolsView roster={{ players: SYNTHETIC_DATA.players, retry: async () => {} }} />);
   const participants = screen.getByRole("combobox", { name: /^参加人数/ });
   const matches = screen.getByRole("combobox", { name: /^1人あたりの試合数/ });
   const print = screen.getByRole("button", { name: "A4横で印刷・PDF保存" });

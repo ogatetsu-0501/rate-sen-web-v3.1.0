@@ -1,7 +1,7 @@
 import { MIN_STATISTICS_TOP_LIMIT, MAX_STATISTICS_TOP_LIMIT } from "@shared/statistics-input.mjs";
 import type { PlayerRecord, PrivateDataKeyDocument } from "@shared/types";
-import type { ScopedTournamentCalculationInput, ScopedTournamentCommitInput } from "./types";
 import { recalculateWorkspaceInWorker, buildBrowserStatisticsInWorker, buildPublicationAssetsInWorker } from "@workspace/lib/workspaceWorkerClient";
+import type { ScopedTournamentCalculationInput, ScopedTournamentCommitInput } from "./types";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

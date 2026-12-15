@@ -1,7 +1,7 @@
+import type { User } from "firebase/auth";
 import { isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
 import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
 import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
-import type { User } from "firebase/auth";
 import type { PublicTournamentIndexEntry } from "@shared/types";
 import { canManageTournamentByUid } from "@shared/access";
 import { loadPublicWorkspaceRole, loadAllPlayersForAdmin, loadPersonalAccount, loadLinkedPlayers } from "@public/lib/firebase";

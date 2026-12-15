@@ -2,7 +2,7 @@ import type { PublicPlayerEntry, ScheduledMatch } from "@shared/types";
 import type { PublicDataBundle } from "../../lib/publicData";
 
 export interface ToolsViewProps {
-  publicData: PublicDataBundle;
+  roster: { players?: PublicDataBundle["players"]; error?: string; retry: () => Promise<void> };
 }
 
 export interface TeamBuilderProps {

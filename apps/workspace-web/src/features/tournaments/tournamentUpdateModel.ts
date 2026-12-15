@@ -1,14 +1,13 @@
 import { preliminaryAssignmentRatingStates, seedTournamentPlayers } from "@core/league";
 import { validateTournament } from "@core/validation";
-import { tournamentStructureChanged } from "./tournamentEditApplication";
-import { participantKey } from "./tournamentEditingModel";
 import type {
   FinalsAdvanceCounts, FinalsAdvanceMode, PreliminaryLeagueCount, PreliminaryMatchCountsByLeagueSize,
   RatingState, TournamentFormat, TournamentRecord,
 } from "@shared/types";
+import { tournamentStructureChanged } from "./tournamentEditApplication";
+import { participantKey } from "./tournamentEditingModel";
 import { configuredFinalsAdvanceCounts, normalizedFinalsMode } from "./tournamentFormModel";
 import type { TournamentUpdateInput } from "./types";
-
 import { hasCompleteTournamentAssignments } from "./tournamentGroupDraft";
 
 interface TournamentUpdateDraft {

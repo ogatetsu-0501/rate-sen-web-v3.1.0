@@ -4,6 +4,7 @@ import type {
   TournamentFormat,
   TournamentRecord,
 } from "@shared/types";
+import { customFinalsSeedLabels, hasCustomFinalsAdvanceCounts } from "@core/finalsSettings";
 import type {
   TournamentBracketLayoutKind,
   TournamentBracketMatchTemplate,
@@ -11,7 +12,6 @@ import type {
   TournamentBracketSpec,
   TournamentBracketTemplate,
 } from "./types";
-import { customFinalsSeedLabels, hasCustomFinalsAdvanceCounts } from "@core/finalsSettings";
 
 // 独立した帳票ツールの人数範囲。ラウンド名や大会の登録上限とは別に扱います。
 export const MIN_SEEDED_BRACKET_PARTICIPANTS = 2;

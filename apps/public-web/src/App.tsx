@@ -54,9 +54,9 @@ export default function App() {
   const isLegalPage = currentPage === "terms" || currentPage === "privacy" || currentPage === "about" || currentPage === "contact";
   // 未ログインの対戦分析・マイページは公開データを使いません。
   const isGuestOnlyPage = !authUser && (currentPage === "battle-analysis" || currentPage === "personal-results");
-  const shouldLoadPublicData = currentPage !== "league-guide" && !isLegalPage && !isGuestOnlyPage;
-  const { publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics } =
-    usePublicPageData(shouldLoadPublicData);
+  const shouldLoadPublicData = currentPage !== "tools" && currentPage !== "league-guide" && !isLegalPage && !isGuestOnlyPage;
+  const { toolsRoster, publicData, hasPublicData, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics } =
+    usePublicPageData(shouldLoadPublicData, currentPage === "tools");
   const usesPublishedData = currentPage === "ranking" || currentPage === "tournament-history"
     || currentPage === "news" || currentPage === "statistics";
   const [firebaseError, setFirebaseError] = useState("");
@@ -189,7 +189,7 @@ export default function App() {
     if (currentPage === "tools") {
       return (
         <Suspense fallback={<PublicLoadingPanel message="ツールを準備しています…" />}>
-          <ToolsView publicData={publicData} />
+          <ToolsView roster={toolsRoster} />
         </Suspense>
       );
     }

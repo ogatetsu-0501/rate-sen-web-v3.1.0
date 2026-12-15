@@ -286,3 +286,69 @@ it("全画面メニューを開いた間だけ本文とフッターを操作対�
   for (const element of [main, footer]) expect(element).not.toHaveAttribute("inert");
   expect(trigger).toHaveFocus();
 });
+
+it("ツール初回は名簿だけを読み、形式エラーでも空の総当たり表を使えて再試行できる", async () => {
+  window.history.replaceState(null, "", "/#tools");
+  const fetcher = vi.fn(async (path: string) => publicDocumentResponse(fixtures, path))
+    .mockResolvedValueOnce(Response.json({ players: null }));
+  vi.stubGlobal("fetch", fetcher);
+  render(<StrictMode><App /></StrictMode>);
+  expect((await screen.findByRole("alert")).closest(".no-guest-tool-print")).toHaveTextContent("公開選手一覧");
+  expect(screen.getByText("空の総当たり表を作成")).toBeInTheDocument();
+  expect(screen.queryByLabelText("選手を検索")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "選手一覧を再試行" }));
+  expect(await screen.findByLabelText("選手を検索")).toBeInTheDocument();
+  expect(fetcher.mock.calls.map(([path]) => path)).toEqual(["/data/players.json", "/data/players.json"]);
+});
+
+it("名簿待ちのツールからランキングに移ると名簿だけ共有し全体を取得する", async () => {
+  window.history.replaceState(null, "", "/#tools");
+  const delayed = deferred<Response>();
+  const fetcher = vi.fn(async (path: string) => path === "/data/players.json" ? delayed.promise : publicDocumentResponse(fixtures, path));
+  vi.stubGlobal("fetch", fetcher);
+  render(<StrictMode><App /></StrictMode>);
+  expect(await screen.findByText("空の総当たり表を作成")).toBeInTheDocument();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("選手一覧を読み込んでいます…").closest(".no-guest-tool-print")).not.toBeNull();
+  act(() => {
+    window.history.replaceState(null, "", "/#ranking");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  await act(async () => { delayed.resolve(Response.json(fixtures["/data/players.json"])); });
+  expect(fetcher).toHaveBeenCalledTimes(6);
+  expect(new Set(fetcher.mock.calls.map(([path]) => path)).size).toBe(6);
+});
+
+it("ランキングでお知らせの取得が失敗してもツールは選手一覧だけを取得する", async () => {
+  window.history.replaceState(null, "", "/#ranking");
+  const fetcher = vi.fn(async (path: string) => path === "/data/notices.json"
+    ? new Response(null, { status: 503 })
+    : publicDocumentResponse(fixtures, path));
+  vi.stubGlobal("fetch", fetcher);
+  render(<StrictMode><App /></StrictMode>);
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+  expect(fetcher).toHaveBeenCalledTimes(6);
+  act(() => {
+    window.history.replaceState(null, "", "/#tools");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  expect(await screen.findByLabelText("選手を検索")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(fetcher.mock.calls.map(([path]) => path).slice(6)).toEqual(["/data/players.json"]);
+});
+
+it("鮮度内の公開キャッシュがあるツール初回は名簿を再取得しない", async () => {
+  const fetcher = vi.fn(async (path: string) => publicDocumentResponse(fixtures, path));
+  vi.stubGlobal("fetch", fetcher);
+  const { readPublicDataCache, refreshPublicData } = await import("../../lib/publicData");
+  await refreshPublicData();
+  expect(fetcher).toHaveBeenCalledTimes(6);
+  const saved = readPublicDataCache();
+  expect(saved).not.toBeNull();
+  fetcher.mockClear();
+  window.history.replaceState(null, "", "/#tools");
+  render(<StrictMode><App /></StrictMode>);
+  expect(await screen.findByLabelText("選手を検索")).toBeInTheDocument();
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(readPublicDataCache()).toEqual(saved);
+});
