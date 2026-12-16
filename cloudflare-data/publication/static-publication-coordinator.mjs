@@ -1,6 +1,7 @@
 import { isNonNegativePublicationRevision } from "../../packages/shared/src/publicationRevision.mjs";
 import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
 import { hasCanonicalSha256Hex } from "../../packages/shared/src/sha256-hex-format.mjs";
+import { legacyWorkerErrorStatus } from "./publication-errors.mjs";
 // Static Assetsの公開状態だけを保持します。大会・対戦原本・鍵は保存しません。
 const STATE_KEY = "publication-state";
 const COORDINATOR_NAME = "static-assets-publication";
@@ -240,4 +241,16 @@ export async function callPublicationCoordinator(namespace, action, input = {}) 
     ? result.error
     : "公開制御のエラー内容を取得できません。";
   throw new CoordinatorError(message, response.status);
+}
+
+/** 読み取り専用。公開可否の判定は変えず、通信例外の内部文言だけを固定します。 */
+export async function readPublicationCoordinatorStatus(namespace, ownerContext) {
+  try {
+    return ownerContext === undefined
+      ? await callPublicationCoordinator(namespace, "status")
+      : await callPublicationCoordinator(namespace, "status-for-owner", ownerContext);
+  } catch (error) {
+    if (!(error instanceof Error) || error instanceof SyntaxError || error instanceof CoordinatorError) throw error;
+    throw new CoordinatorError("公開状態を取得できません。", legacyWorkerErrorStatus(error));
+  }
 }

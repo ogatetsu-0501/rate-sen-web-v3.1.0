@@ -105,3 +105,32 @@ test("管理の確定版GETでは版指定の不備と反映待ちをHTTP応答�
     assert.equal(reads, expectedReads);
   }
 });
+
+test("公開状態と確定版照合の通信失敗は内部文言を返さず従来のコードを保持する", async () => {
+  for (const [path, action, input] of [
+    [PATHS.status, "status-for-owner", { owner: "fixture" }],
+    [PATHS.ratingHistory + "?revision=7", "status", {}],
+  ]) {
+    for (const [cause, status, message] of [
+      [new Error("合成通信失敗"), 401, "公開状態を取得できません。"],
+      [new Error("設定確認中の合成通信失敗"), 400, "公開状態を取得できません。"],
+      [Response.json({ error: "公開結果の照合待ちです。" }, { status: 409 }), 409, "公開結果の照合待ちです。"],
+    ]) {
+      let reads = 0;
+      const config = { ...env, PUBLICATION_COORDINATOR: {
+        idFromName: name => name,
+        get: () => ({ fetch: async (_url, options) => {
+          assert.deepEqual(JSON.parse(options.body), { action, input });
+          reads++;
+          if (cause instanceof Error) throw cause;
+          return cause;
+        } }),
+      } };
+      const req = request(path);
+      const response = await handleAdminRoutes(req, config, url(path), { uid: "fixture", role: "admin" }, "fixture")
+        .catch(error => respondWorkerError(req, config, error));
+      await expectJson(response, status, { error: message });
+      assert.equal(reads, 1);
+    }
+  }
+});

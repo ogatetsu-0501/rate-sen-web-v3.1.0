@@ -1,6 +1,6 @@
 import { isPublishedRevisionNumber } from "../../packages/shared/src/publicationRevision.mjs";
 import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
-import { callPublicationCoordinator } from "./static-publication-coordinator.mjs";
+import { callPublicationCoordinator, readPublicationCoordinatorStatus } from "./static-publication-coordinator.mjs";
 import { PublicationRequestError } from "./publication-errors.mjs";
 import { reserveStaticPublication } from "./static-publication-runner.mjs";
 import { staticDeploymentConfig } from "./static-update.mjs";
@@ -10,7 +10,7 @@ import { staticDeploymentConfig } from "./static-update.mjs";
  * @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticPublicationStatusResponse>}
  */
 export async function loadStaticPublicationStatus(env, admin) {
-  const { state, receipt } = await callPublicationCoordinator(env.PUBLICATION_COORDINATOR, "status-for-owner", { owner: admin.uid });
+  const { state, receipt } = await readPublicationCoordinatorStatus(env.PUBLICATION_COORDINATOR, { owner: admin.uid });
   if (!state?.["catalog-digest"]) throw new PublicationRequestError("静的データの移行が完了していません。", 503);
   const reservation = state.reservation;
   const uncertain = reservation?.phase === "activation";

@@ -1,6 +1,6 @@
 import { readCatalogAsset, readStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { openAdminAsset } from "./static-admin-crypto.mjs";
-import { callPublicationCoordinator, CoordinatorError } from "../publication/static-publication-coordinator.mjs";
+import { CoordinatorError, readPublicationCoordinatorStatus } from "../publication/static-publication-coordinator.mjs";
 import { validateTournamentSnapshot } from "../tournaments/validate.mjs";
 import { PublicationConflictError, PublicationRequestError, legacyWorkerErrorStatus } from "../publication/publication-errors.mjs";
 import { validStates } from "../rating/rating-history-validation.mjs";
@@ -10,7 +10,7 @@ const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
 /** DOと静的カタログを照合して、指定された確定リビジョンだけを読みます。 */
 export async function loadConfirmedStaticCatalog(env, revision) {
-  const state = await callPublicationCoordinator(env.PUBLICATION_COORDINATOR, "status");
+  const state = await readPublicationCoordinatorStatus(env.PUBLICATION_COORDINATOR);
   if (!state || state.revision !== revision || state.reservation?.phase === "activation") {
     throw new PublicationRequestError("確定済み公開版を確認できません。", 409);
   }
