@@ -31,6 +31,12 @@ async function loadAdminReadKeys(token, projectId) {
   }
 }
 
+/** 予約・解除・選手の独立公開は版番号・UUID・選手IDだけ。下書き本体や履歴の送信には適用しない。 */
+async function readPublicationMetadata(request) {
+  const source = await readRequestTextWithLimit(request, 4096, "公開手続きの入力が大きすぎます。");
+  return JSON.parse(source);
+}
+
 /** 認証済み管理者の選手認証・大会/マスター公開・データ照会を担当します。 */
 export async function handleAdminRoutes(request, env, url, admin, token) {
   // 認証管理は確定済み選手だけを対象とし、旧公開経路へフォールバックしません。
@@ -59,10 +65,10 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
     return respond(request, env, await loadStaticPublicationStatus(env, admin));
   }
   if (url.pathname === PATHS.reserve && request.method === "POST") {
-    return respond(request, env, await reserveStaticDraft(env, admin, await request.json()));
+    return respond(request, env, await reserveStaticDraft(env, admin, await readPublicationMetadata(request)));
   }
   if (url.pathname === PATHS.release && request.method === "POST") {
-    return respond(request, env, await releaseStaticDraftReservation(env, admin, await request.json()));
+    return respond(request, env, await releaseStaticDraftReservation(env, admin, await readPublicationMetadata(request)));
   }
   const isStaticCalculation = url.pathname === PATHS.tournamentCalculation;
   const isStaticCommit = url.pathname === PATHS.tournamentCommit;
@@ -80,7 +86,7 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
   const staticPlayerDisplay = url.pathname === PATHS.playerDisplay;
   if ((staticParts || staticPlayerAdd || staticPlayerDisplay) && request.method === "POST") {
     if (staticParts) assertGlobalPublisher(admin);
-    const input = await request.json();
+    const input = staticParts ? await request.json() : await readPublicationMetadata(request);
     const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
     const keys = loadAdminKeyDocument(env, publicKeys);
     const result = staticParts
