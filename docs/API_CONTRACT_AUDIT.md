@@ -13,6 +13,24 @@
 
 優先順は「公開・復元で使う確定データの応答型」「認証設定等の操作ごとの応答型」「外部サービス・旧版の型」。受信チェックを型アサーションで置き換えない。この棚卸しでNo.68を完了にはしない。
 
+## 現行製品の読み取りAPI（No.68、2a4bf23 時点）
+
+現行Workerの GET のみを対象にする。共有型の有無と受信時に検証する内容は別。更新POST、旧移行、手動運用APIは対象外。
+
+| 経路（/api/preview/static 配下） | 分類 | 実装上の根拠 |
+| --- | --- | --- |
+| `editable-tournaments` | 共有型あり | 順序付き大会ID列と基準版。受信側が重複と公開一覧への所属を照合した後、個別原本を取得する。 |
+| `players` | 共有型あり | 基準版と選手行。認証属性がある行／ない行を区別し、受信後に画面用の空欄へ変換する。 |
+| `rating-history` | 共有型あり | 基準版と `RatingReplayHistory`。受信側が版・リセット・チェックポイント行を確認する。 |
+| `status` | 共有型あり、旧応答の読取は別契約 | 現行は `published` と `activation-uncertain` を明示的に区別し、受信時も別状態。古い補助項目や旧状態を受ける互換型は現行wire型で狭めない。照会が成功しても公開確定とは限らない。 |
+| `tournaments/:id` | 既存decoderのみ | Workerから復号済みv2原本を返し、受信側が大会ID・版・試合の参加者を照合。旧スコア欠落、`null`、`0` を区別する合成回帰あり。画面の必須スコア型をwireへ流用せず、互換を表す原本型を別途定義する。 |
+| `players/:id/auth` | 既存decoderと操作別のクライアント型 | GETは対象・基準版と `auth: null` を検証し、変更結果の `changed` を受け付けない。保存応答とは意図して別契約。 |
+| `personal-scope` | 既存decoderと公開側固有型 | 公開範囲・基準版・参照先を検証し、表示用の選手・大会一覧へ変換。管理原本の型とは意図して別契約。 |
+
+[管理の共有型](../packages/shared/src/types/static-admin-api.ts)と[管理受信の合成試験](../apps/workspace-web/src/features/publish/test/staticPublicationClient.test.ts)は、型と実行時確認の両方を追う入口。Worker側は[状態応答](../cloudflare-data/test/static-publication-status-wire.test.mjs)と[大会原本応答](../cloudflare-data/admin/test/static-admin-tournament.test.mjs)を合成データで確認。選手認証と個人範囲については上表と下節の受信境界を参照。
+
+`GET /api/health` は運用確認であり製品データ型の対象外。公開静的JSONはHTTPの管理DTOではなくファイル契約であり、No.69の実行時検証と分ける。No.68全体は未完了。残る原本型を定義する際は旧／現行の値を合成で両側から照合し、未検証項目の保証を宣言しない。更新系は別に棚卸しする。
+
 ## 個人戦績・統計の正常応答（No.68、部分）
 
 [Workerの生成元](../cloudflare-data/players/static-personal-scope.mjs)が返すのは
