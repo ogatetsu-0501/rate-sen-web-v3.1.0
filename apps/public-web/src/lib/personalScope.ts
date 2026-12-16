@@ -51,16 +51,34 @@ function readStaticScopeResult(value: unknown, tournaments: PublicTournamentInde
 
 /** 新方式では公開版を指定し、Workerが認可した表示情報だけを読みます。 */
 export async function loadStaticPersonalScope(base: string, user: User, tournaments: PublicTournamentIndexEntry[], revision?: number, recoverySignal?: AbortSignal): Promise<PersonalScope> {
-  const url = new URL(base);
+  let url: URL;
+  try {
+    url = new URL(base);
+  } catch {
+    throw new Error("個人データの公開基準が不正です。");
+  }
   const isInvalidOrigin = !!(url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash);
   if (isInvalidOrigin || !isPublishedRevisionNumber(revision)) {
     throw new Error("個人データの公開基準が不正です。");
   }
   recoverySignal?.throwIfAborted();
-  const token = await user.getIdToken();
+  let token: string;
+  try {
+    token = await user.getIdToken();
+  } catch {
+    recoverySignal?.throwIfAborted();
+    throw new Error("個人データを読み込むためのログイン情報を確認できませんでした。");
+  }
   recoverySignal?.throwIfAborted();
   const body: unknown = await withPublicReadDeadline("個人データ", async signal => {
-    const response = await fetchAuthenticatedJson(url.origin + PATHS.personalScope + "?revision=" + revision, token, { signal: recoverySignal ? AbortSignal.any([signal, recoverySignal]) : signal });
+    const requestSignal = recoverySignal ? AbortSignal.any([signal, recoverySignal]) : signal;
+    let response: Response;
+    try {
+      response = await fetchAuthenticatedJson(url.origin + PATHS.personalScope + "?revision=" + revision, token, { signal: requestSignal });
+    } catch {
+      requestSignal.throwIfAborted();
+      throw new Error("個人データを取得できませんでした。通信状態を確認して再試行してください。");
+    }
     if (response.status === 409) throw new PersonalScopeRevisionError("確定済み個人データを取得できません。公開情報を再読み込みしてください。");
     if (!response.ok) throw new Error("確定済み個人データを取得できません。公開情報を再読み込みしてください。");
     return response.json().catch(() => {

@@ -23,11 +23,18 @@ async function request(base: string, token: string, path: string, body?: object)
   const url = validateConnection(base, token) + path;
   // 送信結果が不明な公開操作には、読取り期限や自動再試行を適用しません。
   return body ? requestOnce(url, token, body)
-    : withReadDeadline("公開API", signal => requestOnce(url, token, undefined, signal));
+    : withReadDeadline("公開API", signal => requestOnce(url, token, undefined, signal, path === PATHS.status));
 }
 
-async function requestOnce(url: string, token: string, body?: object, signal?: AbortSignal): Promise<unknown> {
-  const response = await fetchAuthenticatedJson(url, token, { method: body ? "POST" : "GET", body, signal });
+async function requestOnce(url: string, token: string, body?: object, signal?: AbortSignal, isStatusRead = false): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetchAuthenticatedJson(url, token, { method: body ? "POST" : "GET", body, signal });
+  } catch (error) {
+    if (!isStatusRead) throw error;
+    signal?.throwIfAborted();
+    throw new Error("公開状態を取得できませんでした。通信状態を確認して再試行してください。");
+  }
   if (!response.ok) {
     // 認証済みの版指定GETのみ、Workerの反映途中エラーとして再照合できます。
     if (!body && response.status === 409 && new URL(url).searchParams.has("revision")) {

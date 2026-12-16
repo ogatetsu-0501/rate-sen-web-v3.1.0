@@ -178,6 +178,15 @@ describe("Static Assets公開クライアント", () => {
     }
   });
 
+  it("公開状態GETの通信失敗は内部の例外理由を出さず自動再送しない", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new Error("synthetic-transport-detail"));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticPublicationStatus(base, "token")).rejects.toMatchObject({
+      message: "公開状態を取得できませんでした。通信状態を確認して再試行してください。",
+    });
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
   it("未移行時に旧R2の状態を取得しない", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({}, { status: 503 }));
     vi.stubGlobal("fetch", fetcher);
