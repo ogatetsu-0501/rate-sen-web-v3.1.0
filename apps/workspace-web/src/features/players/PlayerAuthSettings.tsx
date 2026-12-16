@@ -1,3 +1,4 @@
+import { isPlayerLoginIdFormat } from "@shared/player-login-id.mjs";
 import { formErrorMessage } from "@shared/formErrorMessage";
 import { WorkspaceFormError } from "@workspace/components/WorkspaceFormError";
 import { useState } from "react";
@@ -40,12 +41,18 @@ export function PlayerAuthSettings({ context, playerId, isBusy }: PlayerAuthSett
   // パスワードや希望UIDは送信せず、取得済み状態と希望設定だけを送信します。
   async function save() {
     if (auth === undefined || isLocked) return;
+    const normalizedLoginId = loginId.trim();
+    if (!isPlayerLoginIdFormat(normalizedLoginId)) {
+      setMessage("");
+      setError("ログインIDの形式が不正です。");
+      return;
+    }
     setIsSaving(true);
     setError("");
     setMessage("");
     try {
       const result = await requestPlayerAuth(context, playerId, {
-        "player-id": playerId, "login-id": loginId.trim(), "is-login-enabled": enabled, "expected-auth": auth,
+        "player-id": playerId, "login-id": normalizedLoginId, "is-login-enabled": enabled, "expected-auth": auth,
       });
       setAuth(result.auth);
       setLoginId(result.auth?.["login-id"] ?? "");

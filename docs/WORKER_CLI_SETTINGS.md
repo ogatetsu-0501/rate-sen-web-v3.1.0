@@ -21,7 +21,7 @@
 | --- | --- |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | 承認済み運用CLIのCloudflareアカウントとAPIトークン。Worker側の設定名とは別。 |
 | `FIREBASE_WEB_API_KEY` | 運用CLIが該当FirebaseプロジェクトのAuthに接続するためのWeb APIキー。管理者・Writerの秘密を兼ねない。 |
-| `STATIC_CODE_UPDATE_KEY` | 対応する運用CLIの署名照合で使う鍵。承認済み端末のみ。本番の値をテストに流用しない。 |
+| `STATIC_CODE_UPDATE_KEY` | コード更新・Writer Secret更新CLIで、承認済み端末から `apply` する場合のみ署名に使う。`plan`・`receipt`・`verify`・`reconcile` にはこの鍵は不要だが、管理者認証は別途必要。`reconcile` は実行前に手順書を確認する。本番の値をテストに流用しない。 |
 
 ## 合成テスト
 

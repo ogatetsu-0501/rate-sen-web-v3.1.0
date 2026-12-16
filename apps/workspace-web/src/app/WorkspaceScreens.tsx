@@ -1,11 +1,11 @@
-import { WorkspaceLoadingPanel } from "@workspace/components/WorkspaceLoadingPanel";
 import type { User } from "firebase/auth";
+import { WorkspaceLoadingPanel } from "@workspace/components/WorkspaceLoadingPanel";
 import { lazy, Suspense, useMemo } from "react";
 import { tournamentSelectionOptions } from "@workspace/features/tournaments/tournamentSelectionOptions";
-import type { workspaceScreenInputs } from "./workspaceScreenInputs";
 import { TournamentDraftPicker } from "@workspace/features/tournament-drafts/TournamentDraftPicker";
 import type { workspaceScreens } from "@workspace/features/workspace-navigation/navigation";
 import type { MasterDraftCollection } from "@workspace/features/workspace-drafts/types";
+import type { workspaceScreenInputs } from "./workspaceScreenInputs";
 
 const PlayersView = lazy(async () => {
   const module = await import("@workspace/features/players/PlayersView");
