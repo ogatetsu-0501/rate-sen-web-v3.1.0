@@ -7,7 +7,6 @@ import { verifyConfirmedStaticAssets } from "../publication/static-asset-verific
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { reserveStaticDraft } from "../publication/static-publication-status.mjs";
 import { readStaticCodeBase, publishStaticCode, codeUpdateMessage, readStaticCodeReceipt, reconcileStaticCode } from "../operations/static-code-publication.mjs";
-import { preserveStaticCatalog } from "../storage/static-data-catalog.mjs";
 
 const base = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };
 const next = { versionId: "00000000-0000-4000-8000-000000000003", deploymentId: "00000000-0000-4000-8000-000000000004" };
@@ -434,4 +433,28 @@ test("他管理者の予約解除と公開対象の差し替えを拒否し、�
   await assert.rejects(() => call("release", { owner: "b", fence }), { status: 409 });
   await assert.rejects(() => call("bind-target", { owner: "a", fence, "draft-target-id": "tournament-b" }), { status: 409 });
   assert.deepEqual(await call("status"), bound);
+});
+
+test("公開制御の失敗本文が欠けてもHTTPステータスを保持し、自動再送しない", async () => {
+  const fallback = "公開制御のエラー内容を取得できません。";
+  for (const [status, body, message] of [
+    [503, "<html>unavailable</html>", fallback],
+    [409, "", fallback],
+    [502, "null", fallback],
+    [503, '{"error":42}', fallback],
+    [409, '{"error":"  "}', fallback],
+    [409, '{"error":"公開予約が競合しています。"}', "公開予約が競合しています。"],
+  ]) {
+    let calls = 0;
+    const namespace = {
+      idFromName: name => name,
+      get: () => ({ fetch: async () => {
+        calls++;
+        return new Response(body, { status });
+      } }),
+    };
+    await assert.rejects(() => callPublicationCoordinator(namespace, "status"),
+      error => error instanceof CoordinatorError && error.status === status && error.message === message);
+    assert.equal(calls, 1);
+  }
 });

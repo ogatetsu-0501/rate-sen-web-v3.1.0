@@ -429,50 +429,72 @@ test("選手・大会・お知らせの確定後、公開JSONに匿名者の本�
     [ADMIN_PLAYERS_PATH]: await buildStaticPlayerMaster(display, attributes, originals, keys),
   });
   const changed = { ...anonymous, "player-name": "synthetic-updated-private-name" };
+  // 最終版だけでは、一つ前の公開で一時的に混入した値を見落とす。
+  const privateMarkers = [anonymous["player-name"], changed["player-name"], owner.uid, uuid(610), uuid(611), uuid(612)];
+  const privateFields = new Set([
+    "owner-uid", "created-by-uid", "manager-uids", "login-id", "firebase-uid", "draft-token",
+    "grants-next-placement-rating-protection", "player-1-score", "player-2-score", "bey-entries",
+    "match-rating-basis", "rating-changes-by-match",
+  ]);
+  function checkPublishedFiles(revision) {
+    const release = files();
+    assert.equal(JSON.parse(release.get(CATALOG_PATH)).revision, revision);
+    // 管理用の暗号化ファイルも含め、配信された全ファイルの平文を検査する。
+    for (const [path, text] of release) {
+      JSON.parse(text, (field, value) => {
+        assert.equal(privateFields.has(field), false, `Unexpected private field in r${revision} ${path}: ${field}`);
+        for (const marker of privateMarkers) {
+          assert.equal(field.includes(marker) || (typeof value === "string" && value.includes(marker)),
+            false, `Unexpected private value in r${revision} ${path}`);
+        }
+        return value;
+      });
+    }
+  }
   const playerInput = { "expected-revision": 7, "draft-token": uuid(610), "player-id": "0001" };
   const playerResult = await publishStaticPlayer(env, owner, playerInput, keys, async () => ({
     player: changed, token: playerInput["draft-token"], "base-player-key": JSON.stringify(anonymous),
   }), false, operations);
   assert.equal(playerResult.revision, 8);
+  checkPublishedFiles(8);
   const nextProposal = { ...proposal, "expected-revision": 8, "draft-token": uuid(611) };
   const scope = await loadStaticTournamentCalculation(env, owner, nextProposal, keys, operations);
   const tournament = await commitStaticTournament(env, owner, nextProposal, await commitInput(scope), keys, generalKeys, operations);
   assert.equal(tournament.revision, 9);
+  checkPublishedFiles(9);
   const noticeTitle = "合成公開お知らせ";
   const notice = await publishStaticNotice(env, admin, {
     "expected-revision": 9, "notice-id": "notice-privacy-test", "draft-token": uuid(612),
     notice: { "published-on": "2026-11-26", title: noticeTitle, url: "" },
   }, operations);
   assert.equal(notice.revision, 10);
+  checkPublishedFiles(10);
 
   const final = files();
   const index = JSON.parse(final.get(INDEX));
   assert.deepEqual(index.tournaments.map(entry => entry["tournament-id"]).sort(), ["new", "old"]);
   assert.equal(index["publish-revision"], 10);
   const publicPaths = [PLAYERS, INDEX, STATS, RATING, NOTICE, PARTS, ...index.tournaments.map(entry => entry["asset-path"])];
-  const privateMarkers = [anonymous["player-name"], changed["player-name"], owner.uid, uuid(610), uuid(611), uuid(612)];
-  const privateFields = new Set(["owner-uid", "created-by-uid", "manager-uids", "login-id", "firebase-uid", "draft-token"]);
-  for (const publicPath of publicPaths) {
-    const text = final.get(publicPath);
-    assert.equal(typeof text, "string", `Missing public file: ${publicPath}`);
-    for (const marker of privateMarkers) {
-      assert.equal(text.includes(marker), false, `Unexpected private value in ${publicPath}`);
-    }
-    JSON.parse(text, (field, value) => {
-      assert.equal(privateFields.has(field), false, `Unexpected private field in ${publicPath}: ${field}`);
-      return value;
-    });
-  }
+  for (const path of publicPaths) assert.equal(final.has(path), true, `Missing public file: ${path}`);
   const publishedPlayers = JSON.parse(final.get(PLAYERS));
   assert.equal(publishedPlayers.version, display.version);
   assert.deepEqual(publishedPlayers.players, display.players);
   assert.equal(JSON.parse(final.get(NOTICE)).notices[0].title, noticeTitle);
   assert.deepEqual(Object.keys(JSON.parse(final.get(RATING)).players).sort(), ["0001", "0002"]);
   assert.equal(JSON.parse(final.get(STATS)).tournaments.length, 2);
+  const generalKey = await crypto.subtle.importKey("raw", Buffer.from(generalKeys.keys.general, "base64"), "AES-GCM", false, ["decrypt"]);
   for (const row of index.tournaments) {
     const asset = JSON.parse(final.get(row["asset-path"]));
     assert.deepEqual(asset["public-data"]["participant-ids"], ["0001", "0002"]);
-    assert.deepEqual(Object.keys(asset["private-data"]).sort(), ["ciphertext", "iv", "key-id"]);
+    const detail = asset["private-data"];
+    assert.deepEqual(Object.keys(detail).sort(), ["ciphertext", "iv", "key-id"]);
+    // 公開済みの大会を一般利用者の鍵で読んでも、管理専用の情報は復元できない。
+    const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: Buffer.from(detail.iv, "base64") },
+      generalKey, Buffer.from(detail.ciphertext, "base64"));
+    const decoded = JSON.parse(new TextDecoder().decode(plaintext));
+    const ratingField = row["tournament-id"] === "new" ? "match-rating-basis" : "rating-changes-by-match";
+    assert.deepEqual(Object.keys(decoded).sort(), ["bey-entries", ratingField, "results"]);
+    assert.deepEqual(decoded.results, { "m-1": [4, 2] });
   }
   const publishedOriginals = await openAdminAsset(ADMIN_PLAYERS_PATH, final.get(ADMIN_PLAYERS_PATH), keys);
   assert.equal(publishedOriginals.players.find(player => player["management-id"] === "0001")["player-name"], changed["player-name"]);

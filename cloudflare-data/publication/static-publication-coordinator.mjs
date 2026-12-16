@@ -233,7 +233,11 @@ export async function callPublicationCoordinator(namespace, action, input = {}) 
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ action, input }),
   });
-  const result = await response.json();
-  if (!response.ok) throw new CoordinatorError(result.error, response.status);
-  return result;
+  if (response.ok) return response.json();
+  // 内部障害の非JSON応答を、利用者のJSON構文エラー（400）に変換しない。
+  const result = await response.json().catch(() => null);
+  const message = typeof result?.error === "string" && result.error.trim()
+    ? result.error
+    : "公開制御のエラー内容を取得できません。";
+  throw new CoordinatorError(message, response.status);
 }
