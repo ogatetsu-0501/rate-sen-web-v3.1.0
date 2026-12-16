@@ -5,6 +5,7 @@ import { collectBootstrapAssets, verifyBootstrapDeployment } from "./bootstrap-w
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const CONFIRMATION = "LEGACY_WRITES_STOPPED";
+class MissingBootstrapReportError extends Error {}
 
 /** 退避先はGit作業ツリーの外に限定し、既存のディレクトリを上書きしません。 */
 function backupPath(input) {
@@ -52,13 +53,25 @@ export async function readBootstrapReport(output, reader = readFile) {
     text = await reader(join(output, "report.json"), "utf8");
   } catch (error) {
     if (error?.code !== "ENOENT") throw error;
-    throw new Error("退避レポートが見つかりません。退避先と prepare の完了を確認してください。");
+    throw new MissingBootstrapReportError("退避レポートが見つかりません。退避先と prepare の完了を確認してください。");
   }
   return JSON.parse(text);
 }
 
+/** CLI表示にはファイルパスやJSONの断片を渡さない。 */
+async function readBootstrapReportForCli(output) {
+  try {
+    return await readBootstrapReport(output);
+  } catch (error) {
+    if (error instanceof MissingBootstrapReportError) throw error;
+    throw new Error(error instanceof SyntaxError
+      ? "退避レポートのJSON形式が不正です。退避先と prepare の完了を確認してください。"
+      : "退避レポートを読み取れません。退避先と読み取り権限を確認してください。");
+  }
+}
+
 export async function assertBootstrapBackup(output, snapshot) {
-  const report = await readBootstrapReport(output);
+  const report = await readBootstrapReportForCli(output);
   if (report["backup-digest"] !== snapshot.report["backup-digest"]) throw new Error("退避後に基準公開版が変更されました。");
   const expected = { ...snapshot.files, "/_headers": snapshot.headers };
   const assets = join(output, "assets");
@@ -79,7 +92,7 @@ export async function runBootstrapWorkerCli() {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("旧公開リビジョンを指定してください。");
   const config = { accountId: process.env.CLOUDFLARE_ACCOUNT_ID, apiToken: process.env.CLOUDFLARE_API_TOKEN };
   if (command === "verify") {
-    const report = await readBootstrapReport(output);
+    const report = await readBootstrapReportForCli(output);
     if (report.revision !== revision) throw new Error("退避レポートと指定リビジョンが一致しません。");
     console.log(JSON.stringify(await verifyBootstrapDeployment(config, report), null, 2));
     return;

@@ -12,14 +12,16 @@ export function winRateComparisonChart(
     type: "bar",
     data: {
       labels: ["自分", rangeLabel, "全体"],
-      datasets: [{
-        label: "勝率",
-        data: [own.winRate, reference.winRate, all.winRate],
-        backgroundColor: ["#ff9d00", "#d8d8d2", "#656560"],
-        borderColor: ["#ffb326", "#f7f7f3", "#9a9a94"],
-        borderWidth: 1,
-        borderRadius: 5,
-      }],
+      datasets: [
+        {
+          label: "勝率",
+          data: [own.winRate, reference.winRate, all.winRate],
+          backgroundColor: ["#ff9d00", "#d8d8d2", "#656560"],
+          borderColor: ["#ffb326", "#f7f7f3", "#9a9a94"],
+          borderWidth: 1,
+          borderRadius: 5,
+        },
+      ],
     },
     options: {
       responsive: true,
@@ -64,7 +66,11 @@ export function scoreComparisonChart(
         },
         {
           label: "平均失点",
-          data: [own.averagePointsAgainst, reference.averagePointsAgainst, all.averagePointsAgainst],
+          data: [
+            own.averagePointsAgainst,
+            reference.averagePointsAgainst,
+            all.averagePointsAgainst,
+          ],
           backgroundColor: "#d8d8d2",
           borderColor: "#f7f7f3",
           borderWidth: 1,
@@ -72,7 +78,11 @@ export function scoreComparisonChart(
         },
         {
           label: "平均得失点差",
-          data: [own.averagePointDifference, reference.averagePointDifference, all.averagePointDifference],
+          data: [
+            own.averagePointDifference,
+            reference.averagePointDifference,
+            all.averagePointDifference,
+          ],
           backgroundColor: "#656560",
           borderColor: "#9a9a94",
           borderWidth: 1,

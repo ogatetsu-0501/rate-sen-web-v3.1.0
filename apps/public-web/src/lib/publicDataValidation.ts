@@ -8,6 +8,7 @@ import type {
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
 import { isPublishedParts } from "@shared/publishedPartsValidation";
 import { isPublicTournamentIndexEntry } from "@shared/publishedTournamentIndexValidation";
+import { MAX_STATISTICS_TOP_LIMIT, MIN_STATISTICS_TOP_LIMIT } from "@shared/statistics-input.mjs";
 import type { PublicDataBundle } from "./publicDataTypes";
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -110,10 +111,15 @@ function isStatisticsPart(value: unknown): boolean {
       || (Array.isArray(value["sub-rows"]) && value["sub-rows"].every(isStatisticsMetricRow)));
 }
 
+function isStatisticsTopLimit(value: unknown): boolean {
+  return typeof value === "number" && Number.isInteger(value)
+    && value >= MIN_STATISTICS_TOP_LIMIT && value <= MAX_STATISTICS_TOP_LIMIT;
+}
+
 function isStatisticsCustom(value: unknown): boolean {
   return isRecord(value) && typeof value.type === "string" && ["blade-bit", "blade-ratchet", "blade-ratchet-bit"].includes(value.type)
     && typeof value.label === "string"
-    && hasFiniteFields(value, ["top-limit", "average-adoption-rate"])
+    && isStatisticsTopLimit(value["top-limit"]) && isFiniteNumber(value["average-adoption-rate"])
     && (value["overall-win-rate"] === null || isFiniteNumber(value["overall-win-rate"]))
     && Array.isArray(value.ranking) && value.ranking.every(isStatisticsCustomRow)
     && Array.isArray(value.scatter) && value.scatter.every(isStatisticsCustomRow);
@@ -135,8 +141,9 @@ function isStatisticsPeriod(period: unknown, scope: string): boolean {
 
 export function isPublishedStatistics(value: unknown): value is PublicStatisticsData {
   if (!isRecord(value) || !isRecord(value.settings)) return false;
+  const settings = value.settings;
   return hasDocumentHeader(value, "generated-at")
-    && hasFiniteFields(value.settings, ["tournament", "month", "cumulative"])
+    && ["tournament", "month", "cumulative"].every(key => isStatisticsTopLimit(settings[key]))
     && Array.isArray(value.tournaments) && value.tournaments.every(period => isStatisticsPeriod(period, "tournament"))
     && Array.isArray(value.months) && value.months.every(period => isStatisticsPeriod(period, "month"))
     && (value.cumulative === null || isStatisticsPeriod(value.cumulative, "cumulative"));

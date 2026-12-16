@@ -34,3 +34,23 @@ test("現行RulesとWorkerの品質CIはエミュレーターと固定dry-runを
   const preview = nonCommentLines(await read("../../.github/workflows/validate-cloudflare-data-preview.yml"));
   assert.match(preview, /^\s*run:\s*npm run build:worker -- "\$RUNNER_TEMP\/beyrate-worker-bundle"\s*$/m);
 });
+
+test("ValidateのRulesジョブは隔離したローカルFirestoreでだけ実行する", async () => {
+  const yaml = nonCommentLines(await read("../../.github/workflows/validate.yml"));
+  const rulesCommand = /^\s*run:\s*npm exec -- firebase emulators:exec --project rate-sen-v31-rules-test --only firestore "vitest run --config vitest\.rules\.config\.ts"\s*$/gm;
+  assert.equal([...yaml.matchAll(rulesCommand)].length, 1);
+});
+
+test("Browser Smokeでは合成Firebase設定だけを使用する", async () => {
+  const yaml = nonCommentLines(await read("../../.github/workflows/browser-smoke.yml"));
+  const fields = Object.fromEntries([...yaml.matchAll(/^\s*(VITE_FIREBASE_[A-Z_]+):[ \t]*([^\r\n]+)$/gm)]
+    .map(([, name, value]) => [name, value.trim().replace(/^"([^"]*)"$/, "$1")]));
+  assert.deepEqual(fields, {
+    VITE_FIREBASE_API_KEY: "fixture-key-not-a-credential",
+    VITE_FIREBASE_AUTH_DOMAIN: "fixture.invalid",
+    VITE_FIREBASE_PROJECT_ID: "demo-beyrate-browser-fixture",
+    VITE_FIREBASE_STORAGE_BUCKET: "fixture.invalid",
+    VITE_FIREBASE_MESSAGING_SENDER_ID: "000000000000",
+    VITE_FIREBASE_APP_ID: "1:000000000000:web:0000000000000000000000",
+  });
+});

@@ -403,11 +403,11 @@ describe("公開の選手・レート・パーツ・お知らせの受け取り"
 });
 
 describe("公開月別JSONと任意統計", () => {
-  it.each(["省略", "空の内訳", "不正な採用率"])("公開統計の行と任意の内訳を検証する（%s）", async (mode) => {
-    const invalid = mode === "不正な採用率";
+  it.each(["省略", "空の内訳", "不正な採用率", "不正な上限設定", "不正なカスタム上限"])("公開統計の行と任意の内訳を検証する（%s）", async (mode) => {
+    const invalid = mode.startsWith("不正");
     const row = {
       key: "sample", name: "合成パーツ", "adoption-count": 1, "adoption-denominator": 2,
-      "adoption-rate": invalid ? "broken" : 50, wins: 2, losses: 1, "match-count": 3, "win-rate": null,
+      "adoption-rate": mode === "不正な採用率" ? "broken" : 50, wins: 2, losses: 1, "match-count": 3, "win-rate": null,
     };
     const tournament = {
       "scope-type": "tournament", "scope-key": "fixture", label: "合成大会",
@@ -416,11 +416,14 @@ describe("公開月別JSONと任意統計", () => {
       parts: [{ key: "blade", label: "ブレード", "sort-order": 1, "denominator-label": "合成", rows: [row],
         ...(mode === "空の内訳" ? { "sub-rows": [] } : {}),
       }],
-      customs: [],
+      customs: [{
+        type: "blade-bit", label: "合成カスタム", "top-limit": mode === "不正なカスタム上限" ? 0 : 5,
+        "average-adoption-rate": 0, "overall-win-rate": null, ranking: [], scatter: [],
+      }],
     };
     vi.stubGlobal("fetch", vi.fn(async (path: string) => publicDocumentFixture(path, {
       "/data/statistics.json": {
-        version: 1, "generated-at": "2026-12-08", settings: { tournament: 5, month: 5, cumulative: 5 },
+        version: 1, "generated-at": "2026-12-08", settings: { tournament: 5, month: 5, cumulative: mode === "不正な上限設定" ? 1.5 : 5 },
         tournaments: [tournament], months: [], cumulative: null,
       },
     })));
