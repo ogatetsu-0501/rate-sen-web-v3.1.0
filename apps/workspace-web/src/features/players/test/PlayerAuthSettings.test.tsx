@@ -65,9 +65,9 @@ describe("独立ログイン設定フォーム", () => {
     expect(screen.getByRole("button", { name: "ログイン設定を取得" })).toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
-  it("取得時に空の例外を受け取ってもエラーと再取得操作を表示する", async () => {
+  it.each(["", "synthetic transport detail"])("取得失敗時に内部理由を表示せず再取得できる (%s)", async detail => {
     const fetcher = vi.fn<typeof fetch>()
-      .mockRejectedValueOnce(new Error(""))
+      .mockRejectedValueOnce(new Error(detail))
       .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001", auth: null }));
     vi.stubGlobal("fetch", fetcher);
     render(<PlayerAuthSettings context={context} playerId="0001" isBusy={false} />);
@@ -82,9 +82,9 @@ describe("独立ログイン設定フォーム", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
-  it("保存時に理由なしで失敗しても自動再送せず、再取得を案内する", async () => {
+  it.each(["  ", "synthetic Firebase token detail"])("保存時にログイン情報を取得できない場合も内部理由を出さず再取得を案内する (%s)", async detail => {
     const getIdToken = vi.fn<() => Promise<string>>()
-      .mockResolvedValueOnce("token").mockRejectedValueOnce(new Error("  "));
+      .mockResolvedValueOnce("token").mockRejectedValueOnce(new Error(detail));
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001", auth: null }));
     vi.stubGlobal("fetch", fetcher);
