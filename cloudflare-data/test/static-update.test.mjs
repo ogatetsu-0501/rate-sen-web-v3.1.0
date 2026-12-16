@@ -276,8 +276,12 @@ test("パーツの独立追加は既存採番を利用し、大会原本・レ�
   const result = await publishStaticParts(env, admin, input, keys, operations);
   assert.equal(result.revision, 8);
   const data = JSON.parse(files().get(PARTS));
-  assert.equal(data.parts.at(-1)["part-id"], "blade-0002");
-  assert.equal(data.categories[0]["next-part-number"], 3);
+  assert.deepEqual(Object.keys(data).sort(), ["categories", "parts", "updated-at", "version"]);
+  assert.deepEqual(data.parts.at(-1), {
+    "part-id": "blade-0002", "type-id": "blade", "part-name-id": "0002", name: "B", enabled: true,
+  });
+  assert.deepEqual(data.categories, [{ "type-id": "blade", name: "Blade", "next-part-number": 3 }]);
+  assert.deepEqual(data.parts.slice(0, -1), JSON.parse(original.get(PARTS)).parts);
   for (const path of [TOURNAMENT, STATE, HISTORY, RATING, PLAYERS, BATTLE_INDEX, ADMIN_PLAYERS_PATH]) {
     assert.equal(files().get(path), original.get(path));
   }
