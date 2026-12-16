@@ -107,7 +107,20 @@ test("詳細対戦投稿を静的JSONに確定し、別のデータを保持す�
   assert.equal(files().get(RATING), '{"players":{}}');
   assert.equal(files().get(NOTICE), '{"notices":[]}');
   assert.equal(JSON.parse(files().get(INDEX))["publish-revision"], 9);
-  assert.equal(JSON.parse(files().get(CATALOG_PATH)).revision, 9);
+  const catalogText = files().get(CATALOG_PATH);
+  const catalog = JSON.parse(catalogText);
+  assert.equal(catalog.revision, 9);
+  assert.equal(catalogText.includes(owner), false);
+  const expectedBatchPaths = [101, 102].map(n => `/data/battle-analysis/2026-11/${uuid(n)}.json`);
+  const catalogBatchPaths = Object.keys(catalog.manifest)
+    .filter(path => path.startsWith("/data/battle-analysis/") && path !== BATTLE_INDEX);
+  // Both inventories must agree exactly: a known batch ID is public, its owner is not.
+  assert.deepEqual(index.batches.map(entry => entry["asset-path"]).sort(), expectedBatchPaths);
+  assert.deepEqual(catalogBatchPaths.sort(), expectedBatchPaths);
+  for (const path of [BATTLE_INDEX, ...expectedBatchPaths]) {
+    assert.deepEqual(Object.keys(catalog.manifest[path]).sort(), ["hash", "size"]);
+    assert.equal(catalog.manifest[path].size, Buffer.byteLength(files().get(path)));
+  }
   const reused = await publishStaticBattleBatch(env, owner, batch(101, owner), keys, operations);
   assert.equal(reused.reused, true);
   assert.equal(reused.revision, 9);

@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import worker from "../../static-entry.mjs";
+import { STATIC_PUBLICATION_PATHS as PATHS } from "../../../packages/shared/src/static-publication-paths.mjs";
+import { handleOperationsRoutes } from "../operations-routes.mjs";
+import { battleBatchHttpOutcome } from "../public-routes.mjs";
+import { respond, respondWorkerError } from "../worker-http.mjs";
+import { OPERATION_PATHS } from "../../operations/operation-paths.mjs";
+import { PublicationRequestError } from "../../publication/publication-errors.mjs";
+import { CoordinatorError } from "../../publication/static-publication-coordinator.mjs";
+
+const origin = "https://workspace.example.test";
+const unrelated = "https://elsewhere.example.test";
+const env = { ALLOWED_ORIGINS: origin };
+const active = { ...env, STATIC_PLAYER_AUTH_ENABLED: "true" };
+const url = path => new URL(path, "https://static.example.test");
+const request = (path, method = "GET", site = origin) => new Request(url(path), { method, headers: { origin: site } });
+
+async function expectJson(response, status, body, allowed = true) {
+  assert.equal(response.status, status);
+  assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("access-control-allow-origin"), allowed ? origin : null);
+  assert.equal(response.headers.get("vary"), allowed ? "Origin" : null);
+  assert.deepEqual(await response.json(), body);
+}
+
+// 本番の認証・ストレージを要求しない入口分岐だけ、実際のWorker入口で検証する。
+for (const [method, path, config, status, body] of [
+  ["GET", "/api/health", env, 200, { status: "ok", mode: "preview" }],
+  ["GET", "/api/not-found", env, 404, { error: "APIが見つかりません。" }],
+  ["GET", PATHS.status, active, 401, { error: "Firebase IDトークンが必要です。" }],
+  ["POST", PATHS.tournamentCommit, env, 409, { error: "並行稼働中のため、新配信先の更新はまだ有効化されていません。" }],
+  ["GET", OPERATION_PATHS.retiredRatingSchema, active, 410, { error: "旧公開・移行APIは終了しました。" }],
+]) {
+  test(`現行Workerの ${method} ${path}: JSON ${status} と共通ヘッダー`, async () => {
+    await expectJson(await worker.fetch(request(path, method), config), status, body);
+    await expectJson(await worker.fetch(request(path, method, unrelated), config), status, body, false);
+  });
+}
+
+test("OPTIONSはJSON包みではなく許可Originの空204", async () => {
+  for (const site of [origin, unrelated]) {
+    const response = await worker.fetch(request(PATHS.status, "OPTIONS", site), env);
+    assert.equal(response.status, 204);
+    assert.equal(await response.text(), "");
+    assert.equal(response.headers.get("content-type"), null);
+    assert.equal(response.headers.get("access-control-allow-origin"), site === origin ? origin : null);
+    assert.equal(response.headers.get("access-control-allow-methods"), site === origin ? "GET,POST,OPTIONS" : null);
+    assert.equal(response.headers.get("access-control-allow-headers"), site === origin ? "authorization,content-type" : null);
+  }
+});
+
+test("詳細対戦の変換では新規201・再利用200で同じ投稿だけを返す", async () => {
+  const batch = { "batch-id": "fixture" };
+  for (const [reused, expected] of [[false, 201], [true, 200]]) {
+    const { status, body } = battleBatchHttpOutcome({ reused, value: batch });
+    await expectJson(respond(request(PATHS.battleBatches, "POST"), env, body, status), expected, batch);
+  }
+});
+
+test("運用のロール判定と共通エラー変換は403の形を保持する", async () => {
+  // 入口の認証を模擬せず、下位の運用ハンドラに合成済みの管理者アクターを渡す。
+  const path = OPERATION_PATHS.verify;
+  const req = request(path, "POST");
+  const response = await handleOperationsRoutes(req, env, url(path), { uid: "fixture", role: "admin" }, "fixture")
+    .catch(error => respondWorkerError(req, env, error));
+  await expectJson(response, 403, { error: "全体公開の権限がありません。" });
+});
+
+test("共通変換で構文400・サイズ413・照合待ち503を混同しない", async () => {
+  const req = request(PATHS.tournamentCommit, "POST");
+  for (const [error, status, message] of [
+    [new SyntaxError("fixture"), 400, "JSONの形式が不正です。"],
+    [new PublicationRequestError("入力が大きすぎます。", 413), 413, "入力が大きすぎます。"],
+    [new CoordinatorError("配信結果の照合が必要です。", 503), 503, "配信結果の照合が必要です。"],
+  ]) {
+    await expectJson(respondWorkerError(req, env, error), status, { error: message });
+  }
+});
