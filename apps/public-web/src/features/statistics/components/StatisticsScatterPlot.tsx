@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { StatisticsCustomEntry } from "@shared/types";
 import { percent, signedPercent } from "../statisticsDisplayFormat";
 import type { StatisticsScatterPlotProps } from "../types";
@@ -7,6 +7,19 @@ export function StatisticsScatterPlot({ entries }: StatisticsScatterPlotProps) {
   const plotted = entries.filter((entry) => entry["win-rate-delta"] !== null);
   const [selectedKey, setSelectedKey] = useState("");
   const pointIdPrefix = useId();
+  const focusedPoint = useRef<SVGGElement | null>(null);
+  const pointSelector = useRef<HTMLSelectElement | null>(null);
+  const emptyMessage = useRef<HTMLParagraphElement | null>(null);
+
+  useLayoutEffect(() => {
+    const point = focusedPoint.current;
+    if (!point || point.isConnected) return;
+    focusedPoint.current = null;
+    // 表示データの更新で点が消えても、すでに別の操作へ移ったフォーカスは奪わない。
+    if (document.activeElement === document.body) {
+      (pointSelector.current ?? emptyMessage.current)?.focus();
+    }
+  });
 
   // 描画座標の範囲と選択行を、得点のある点だけから一度に求めます。
   let maxAbsX = 5;
@@ -24,7 +37,7 @@ export function StatisticsScatterPlot({ entries }: StatisticsScatterPlotProps) {
   }, [hasSelectedEntry, selectedKey]);
 
   if (!plotted.length) {
-    return <p className="statistics-empty">勝敗データのあるカスタムがありません。</p>;
+    return <p ref={emptyMessage} tabIndex={-1} className="statistics-empty">勝敗データのあるカスタムがありません。</p>;
   }
 
   const width = 760;
@@ -69,6 +82,21 @@ export function StatisticsScatterPlot({ entries }: StatisticsScatterPlotProps) {
               aria-describedby={descriptionId}
               aria-pressed={isSelected}
               key={entry.key}
+              onFocus={(event) => { focusedPoint.current = event.currentTarget; }}
+              onBlur={(event) => {
+                const point = event.currentTarget;
+                if (focusedPoint.current !== point) return;
+                if (event.relatedTarget) {
+                  focusedPoint.current = null;
+                  return;
+                }
+                // DOMから外す途中のblurと、先に利用者が操作を離れたblurを分けます。
+                queueMicrotask(() => {
+                  if (focusedPoint.current === point && point.isConnected && document.activeElement !== point) {
+                    focusedPoint.current = null;
+                  }
+                });
+              }}
               onClick={() => selectEntry(entry.key)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") {
@@ -89,7 +117,7 @@ export function StatisticsScatterPlot({ entries }: StatisticsScatterPlotProps) {
       <div className="statistics-scatter__controls">
         <label>
           <span>ポイントのカスタム</span>
-          <select value={selectedKey} onChange={(event) => selectEntry(event.target.value)}>
+          <select ref={pointSelector} value={selectedKey} onChange={(event) => selectEntry(event.target.value)}>
             <option value="">選択してください</option>
             {plotted.map((entry) => (
               <option value={entry.key} key={entry.key}>{entry.name}</option>
