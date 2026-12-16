@@ -1,3 +1,4 @@
+import type { StaticPublicationStatusCommon, StaticPublicationStatusResponse } from "@shared/types/static-admin-api";
 import type { MatchRatingBasis, MatchRecord, NoticesData, PartsData, PublicPlayersData, PublicStatisticsData, RatingStateDocument, RatingReplayHistory, TournamentRecord, RatingReplayPrefixTournament, TournamentStatisticsInput, StatisticsDeltaPlan } from "@shared/types";
 import type { ActiveWorkspaceDraft, DraftCleanupInput } from "@workspace/features/workspace-drafts/types";
 import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
@@ -49,16 +50,12 @@ export interface CloudflarePreviewPublicationResult {
 }
 
 /** R2で管理する公開処理の状態。配信済み番号は候補番号とは独立します。 */
-export interface CloudflarePreviewDeploymentStatus {
-  revision: number;
-  status: "empty" | "staged" | "publishing" | "published" | "failed" | "activation-uncertain";
-  "published-revision": number;
+export interface CloudflarePreviewDeploymentStatus extends StaticPublicationStatusCommon {
+  status: StaticPublicationStatusResponse["status"] | "empty" | "staged" | "publishing" | "failed";
   "publication-reserved"?: boolean;
-  "updated-at": string;
   "error-code": string;
   "draft-token"?: string;
   "draft-target-id"?: string;
-  "published-draft-receipt"?: { revision: number; "draft-token": string; "draft-target-id": string };
 }
 
 /** 公開対象大会だけを送信し、他の下書きを混ぜないための入力です。 */

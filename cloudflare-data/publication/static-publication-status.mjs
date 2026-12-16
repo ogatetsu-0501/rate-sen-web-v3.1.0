@@ -6,7 +6,9 @@ import { reserveStaticPublication } from "./static-publication-runner.mjs";
 import { staticDeploymentConfig } from "./static-update.mjs";
 
 
-/** 管理画面に必要な状態のみ返し、他人のUID・トークン・暗号化情報は返しません。 */
+/** 管理画面に必要な状態のみ返し、他人のUID・トークン・暗号化情報は返しません。
+ * @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticPublicationStatusResponse>}
+ */
 export async function loadStaticPublicationStatus(env, admin) {
   const { state, receipt } = await callPublicationCoordinator(env.PUBLICATION_COORDINATOR, "status-for-owner", { owner: admin.uid });
   if (!state?.["catalog-digest"]) throw new PublicationRequestError("静的データの移行が完了していません。", 503);

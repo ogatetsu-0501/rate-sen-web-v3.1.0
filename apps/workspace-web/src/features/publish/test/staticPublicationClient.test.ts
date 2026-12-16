@@ -1,4 +1,4 @@
-import type { StaticAdminPlayersResponse, StaticAdminRatingHistoryResponse, StaticEditableTournamentsResponse, StaticPublicationReleaseResponse, StaticPublicationReserveResponse } from "@shared/types/static-admin-api";
+import type { StaticAdminPlayersResponse, StaticAdminRatingHistoryResponse, StaticEditableTournamentsResponse, StaticPublicationReleaseResponse, StaticPublicationReserveResponse, StaticPublicationStatusResponse } from "@shared/types/static-admin-api";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
   reconcileStaticPublication, releaseStaticReservation, reserveStaticDraft, loadStaticPlayers, loadStaticRatingHistory, loadStaticEditableTournaments } from "@workspace/features/publish/staticPublicationClient";
@@ -320,10 +320,14 @@ describe("公開状態の応答境界", () => {
   afterEach(() => vi.unstubAllGlobals());
   it("補助項目のない旧応答と確定記録つきの正常な応答を保持する", async () => {
     await expect(read(state)).resolves.toEqual(state);
-    const current = { ...state, "publication-reserved": false, "published-draft-receipt": receipt };
+    const current = { ...state, status: "published", "error-code": "", "publication-reserved": false, "published-draft-receipt": receipt } satisfies StaticPublicationStatusResponse;
     await expect(read(current)).resolves.toEqual(current);
-    const pending = { ...current, status: "activation-uncertain", "publication-reserved": true };
+    const pending = { ...current, status: "activation-uncertain", "publication-reserved": true,
+      "error-code": "activation-uncertain" } satisfies StaticPublicationStatusResponse;
     await expect(read(pending)).resolves.toEqual(pending);
+    // 旧配備の補助項目・エラーコードの挙動は現行wire型とは別に維持する。
+    const oldPending = { ...state, status: "activation-uncertain" };
+    await expect(read(oldPending)).resolves.toEqual(oldPending);
   });
   it("最新候補と配信済みの番号が異なる場合、配信済みまでの記録だけを保持する", async () => {
     const staged = { ...state, status: "staged", revision: 9, "published-revision": 7,

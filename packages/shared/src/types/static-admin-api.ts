@@ -34,3 +34,16 @@ export interface StaticPublicationReserveResponse {
 export interface StaticPublicationReleaseResponse {
   status: "released";
 }
+
+export interface StaticPublicationStatusCommon {
+  revision: number;
+  "published-revision": number;
+  "updated-at": string;
+  "published-draft-receipt"?: { revision: number; "draft-token": string; "draft-target-id": string };
+}
+
+/** 現行WorkerのGET /status。確定操作の応答や旧状態照会とは別契約。 */
+export type StaticPublicationStatusResponse = StaticPublicationStatusCommon & (
+  | { status: "published"; "publication-reserved": boolean; "error-code": "" }
+  | { status: "activation-uncertain"; "publication-reserved": true; "error-code": "activation-uncertain" }
+);
