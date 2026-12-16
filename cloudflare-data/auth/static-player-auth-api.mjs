@@ -3,7 +3,7 @@ import { loadStaticPlayerOriginals } from "../players/static-player-master.mjs";
 import { readPlayerAuthentication, updatePlayerAuthentication } from "./player-auth-transaction.mjs";
 import { loadPlayerAuthWriterToken } from "./player-auth-writer.mjs";
 import { callPublicationCoordinator } from "../publication/static-publication-coordinator.mjs";
-import { readStaticCatalog } from "../storage/static-data-catalog.mjs";
+import { readPublicationCatalog } from "../storage/static-data-catalog.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
@@ -80,7 +80,7 @@ export async function withStaticPlayerAuthReservation(env, admin, revision, oper
   let hasCommitPossiblyStarted = false;
   let hasSucceeded = false;
   try {
-    const catalog = await readStaticCatalog(env.STATIC_ASSETS, reserved);
+    const catalog = await readPublicationCatalog(env.STATIC_ASSETS, reserved);
     const result = await operation(catalog, async () => {
       // DO応答が失われた場合も保守的に予約を残します。
       hasCommitPossiblyStarted = true;

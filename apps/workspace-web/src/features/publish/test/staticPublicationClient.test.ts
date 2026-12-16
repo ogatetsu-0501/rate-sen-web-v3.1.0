@@ -1,3 +1,4 @@
+import { publicationFailureMessage } from "../publicationTransportFailure";
 import type { StaticTournamentCalculationResponse, StaticTournamentCommitRequest } from "@shared/types/static-tournament-api";
 import type {
   StaticAdminPlayersResponse, StaticAdminRatingHistoryResponse, StaticEditableTournamentsResponse,
@@ -187,6 +188,9 @@ describe("Static Assets公開クライアント", () => {
     );
     expect(fetcher).toHaveBeenCalledTimes(1);
     await expect(commitStaticTournament(base, "token", { proposal, commit })).rejects.toBe(cause);
+    expect(publicationFailureMessage(cause, "公開結果を確認できません。")).toBe("公開結果を確認できません。");
+    expect(publicationFailureMessage(new Error("別端末で公開準備中です。再読み込みしてください。"), "公開結果を確認できません。"))
+      .toBe("別端末で公開準備中です。再読み込みしてください。");
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 

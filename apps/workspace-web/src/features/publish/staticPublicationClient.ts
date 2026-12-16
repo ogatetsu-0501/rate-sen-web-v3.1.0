@@ -1,3 +1,4 @@
+import { markPublicationPostTransportFailure } from "./publicationTransportFailure";
 import { STATIC_RECONCILIATION_UNCONFIRMED } from "@shared/static-publication-messages.mjs";
 import type { StaticEditableTournamentsResponse, StaticPublicationReleaseResponse, StaticPublicationReserveRequest, StaticPublicationReserveResponse } from "@shared/types/static-admin-api";
 import { isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
@@ -27,12 +28,17 @@ async function request(base: string, token: string, path: string, body?: object)
 }
 
 async function requestOnce(url: string, token: string, body?: object, signal?: AbortSignal, isStatusRead = false): Promise<unknown> {
+  // POSTの同期シリアライズ失敗と、送信後の通信失敗を区別します。
+  const post = body ? fetchAuthenticatedJson(url, token, { method: "POST", body, signal }) : undefined;
   let response: Response;
   try {
-    response = await fetchAuthenticatedJson(url, token, { method: body ? "POST" : "GET", body, signal });
+    response = await (post ?? fetchAuthenticatedJson(url, token, { method: "GET", signal }));
   } catch (error) {
     // POSTは受理済みかもしれないため、読み取り向けの再試行案内に置き換えません。
-    if (body) throw error;
+    if (post) {
+      markPublicationPostTransportFailure(error);
+      throw error;
+    }
     signal?.throwIfAborted();
     const target = isStatusRead ? "公開状態" : "管理用データ";
     throw new Error(target + "を取得できませんでした。通信状態を確認して再試行してください。");

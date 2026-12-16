@@ -1,3 +1,4 @@
+import { readPublicationCatalog } from "../../storage/static-data-catalog.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { battleBatchHttpOutcome } from "../public-routes.mjs";
@@ -104,4 +105,33 @@ test("詳細対戦は新規受理で201、同じ投稿の再利用で200を返�
     assert.equal(response.status, expectedStatus);
     assert.deepEqual(await response.json(), batch);
   }
+});
+
+test("配信カタログの依存失敗と要求JSONの入力不備を区別する", async () => {
+  const request = new Request("https://example.test/api");
+  const state = { "catalog-digest": "a".repeat(64) };
+  for (const [cause, status] of [
+    [new Error("合成の配信元停止"), 401],
+    [new SyntaxError("合成の依存先デコード失敗"), 400],
+  ]) {
+    try {
+      await readPublicationCatalog({ async fetch() { throw cause; } }, state);
+      assert.fail("配信元エラーが必要");
+    } catch (error) {
+      assert.ok(error instanceof PublicationRequestError);
+      const response = respondWorkerError(request, {}, error);
+      assert.equal(response.status, status);
+      assert.deepEqual(await response.json(), { error: "確定済み静的データ一覧を読み取れません。" });
+    }
+  }
+  await assert.rejects(readPublicationCatalog(undefined, state), {
+    message: "静的データの読み取り設定が不足しています。",
+    status: 400,
+  });
+  const badJson = respondWorkerError(request, {}, new SyntaxError("合成の利用者JSONのエラー"));
+  assert.equal(badJson.status, 400);
+  assert.deepEqual(await badJson.json(), { error: "JSONの形式が不正です。" });
+  const response = respondWorkerError(request, {}, new PublicationRequestError("基準公開リビジョンが不正です。"));
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "基準公開リビジョンが不正です。" });
 });

@@ -4,7 +4,7 @@ import { mergeProposal, calculationRange } from "./tournament-proposal-validatio
 import { selectStates, readRatingUpdates, assertBrowserCommit, readBrowserStatisticsInputs } from "./tournament-commit-validation.mjs";
 import { readAdminJson, readMasterState, collectUsedPartIds } from "../masters/static-master-publication.mjs";
 import { readStaticJson, staticDeploymentConfig } from "../publication/static-update.mjs";
-import { readStaticCatalog, prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
+import { readPublicationCatalog, prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { reserveStaticPublication, runStaticPublication } from "../publication/static-publication-runner.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "../publication/static-publication-coordinator.mjs";
 import { sealAdminAsset } from "../admin/static-admin-crypto.mjs";
@@ -47,7 +47,7 @@ async function confirmedBase(env, revision) {
   if (!state?.["catalog-digest"] || state.revision !== revision || state.reservation?.phase === "activation") {
     throw new CoordinatorError("最新の確定公開版を確認してください。");
   }
-  return { state, catalog: await readStaticCatalog(env.STATIC_ASSETS, state) };
+  return { state, catalog: await readPublicationCatalog(env.STATIC_ASSETS, state) };
 }
 
 /** 原本要約から再計算範囲を決め、その範囲だけ復号します。 */

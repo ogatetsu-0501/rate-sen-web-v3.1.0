@@ -1,6 +1,6 @@
 import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
-import { readStaticCatalog, readCatalogAsset, prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
+import { readPublicationCatalog, readCatalogAsset, prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { reserveStaticPublication, runStaticPublication, reconcileStaticPublication } from "./static-publication-runner.mjs";
 import { PublicationRequestError } from "./publication-errors.mjs";
 
@@ -23,7 +23,7 @@ export async function publishStaticUpdate(env, owner, token, expectedRevision, b
   if (!state?.["catalog-digest"]) throw new PublicationRequestError("静的データの移行が完了していません。", 503);
   if (state.reservation?.phase === "activation") throw new CoordinatorError("配信結果を照合してから再試行してください。", 409);
   if (expectedRevision !== null && expectedRevision !== state.revision) throw new CoordinatorError("最新の配信版からやり直してください。");
-  const catalog = await readStaticCatalog(env.STATIC_ASSETS, state);
+  const catalog = await readPublicationCatalog(env.STATIC_ASSETS, state);
   const result = await buildChanges(catalog);
   // 再送で既存データと一致した場合、公開版を増やさない。
   if (!result.changes) return { revision: state.revision, value: result.value, reused: true };
