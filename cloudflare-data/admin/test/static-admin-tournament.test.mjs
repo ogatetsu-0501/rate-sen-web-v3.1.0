@@ -71,7 +71,7 @@ test("旧移行・現行の大会原本は派生レート項目を補完せず�
   }
 });
 
-test("大会原本のbinding例外は元のHTTP分類のまま固定文に置き換える", async () => {
+test("大会原本の取得と本文読取の例外は元のHTTP分類のまま固定文にする", async () => {
   const id = "fixture";
   const path = "/data/admin/tournaments/fixture.json";
   const catalog = { manifest: { [path]: {} } };
@@ -81,13 +81,17 @@ test("大会原本のbinding例外は元のHTTP分類のまま固定文に置き
     [new TypeError("synthetic binding failure"), 401],
     [new Error("合成設定が不足しています"), 400],
   ]) {
-    const assets = { fetch: async () => { throw error; } };
-    const response = await readStaticAdminTournament(assets, catalog, { uid: "fixture-admin", role: "admin" }, id, {})
-      .catch(reason => respondWorkerError(request, env, reason));
-    assert.equal(response.status, status);
-    assert.equal(response.headers.get("cache-control"), "no-store");
-    assert.equal(response.headers.get("access-control-allow-origin"), env.ALLOWED_ORIGINS);
-    assert.deepEqual(await response.json(), { error: "確定大会原本を読み取れません。" });
+    for (const fetch of [
+      async () => { throw error; },
+      async () => ({ ok: true, text: async () => { throw error; } }),
+    ]) {
+      const response = await readStaticAdminTournament({ fetch }, catalog, { uid: "fixture-admin", role: "admin" }, id, {})
+        .catch(reason => respondWorkerError(request, env, reason));
+      assert.equal(response.status, status);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.equal(response.headers.get("access-control-allow-origin"), env.ALLOWED_ORIGINS);
+      assert.deepEqual(await response.json(), { error: "確定大会原本を読み取れません。" });
+    }
   }
   await assert.rejects(readStaticAdminTournament({}, { manifest: {} }, { uid: "fixture-admin", role: "admin" }, id, {}),
     { status: 404, message: "大会原本がありません。" });

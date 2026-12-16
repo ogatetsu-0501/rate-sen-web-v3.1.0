@@ -160,3 +160,20 @@ test("管理GETの鍵取得失敗は通信・既知の設定エラー・応答�
     }
   }
 });
+
+test("管理GETのカタログ取得・本文読取の通信エラーは既存の分類のまま案内を固定する", async () => {
+  for (const [fetch, code] of [
+    [async () => { throw new Error("合成取得に失敗"); }, 401],
+    [async () => ({ ok: true, text: async () => { throw new Error("合成本文を確認できない"); } }), 400],
+  ]) {
+    const config = { ...env, PUBLICATION_COORDINATOR: {
+      idFromName: name => name,
+      get: () => ({ fetch: async () => Response.json({ revision: 7, "catalog-digest": "a".repeat(64) }) }),
+    }, STATIC_ASSETS: { fetch } };
+    const path = PATHS.players + "?revision=7";
+    const req = request(path);
+    const response = await handleAdminRoutes(req, config, url(path), { uid: "fixture", role: "admin" }, "fixture")
+      .catch(error => respondWorkerError(req, config, error));
+    await expectJson(response, code, { error: "管理用データを読み取れません。" });
+  }
+});

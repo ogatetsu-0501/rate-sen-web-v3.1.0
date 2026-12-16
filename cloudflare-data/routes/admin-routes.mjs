@@ -4,7 +4,7 @@ import { loadAnalysisKeys } from "../battle-analysis/battle-analysis-codec.mjs";
 import { readStaticAdminPlayers, loadStaticPlayerDraft } from "../players/static-player-master.mjs";
 import { readRequestTextWithLimit, respond } from "./worker-http.mjs";
 import { loadAdminKeyDocument } from "../admin/static-admin-crypto.mjs";
-import { loadConfirmedStaticCatalog, readStaticAdminTournament, readStaticRatingHistory, readEditableStaticTournamentIds } from "../admin/static-admin-read.mjs";
+import { adminReadAssets, loadConfirmedStaticCatalog, readStaticAdminTournament, readStaticRatingHistory, readEditableStaticTournamentIds } from "../admin/static-admin-read.mjs";
 import { publishStaticNotice } from "../notices/static-notice-publication.mjs";
 import { publishStaticParts, publishStaticPlayer } from "../masters/static-master-publication.mjs";
 import { loadStaticTournamentCalculation, commitStaticTournament } from "../tournaments/static-tournament-publication.mjs";
@@ -106,12 +106,15 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
   const isStaticEditable = url.pathname === PATHS.editableTournaments;
   if ((staticTournament || isStaticPlayers || isStaticHistory || isStaticEditable) && request.method === "GET") {
     const revision = readPublishedRevision(url);
-    const catalog = await loadConfirmedStaticCatalog(env, revision);
+    const assets = adminReadAssets(env.STATIC_ASSETS);
+    const catalog = await loadConfirmedStaticCatalog({
+      PUBLICATION_COORDINATOR: env.PUBLICATION_COORDINATOR, STATIC_ASSETS: assets,
+    }, revision);
     const publicKeys = await loadAdminReadKeys(token, env.FIREBASE_PROJECT_ID);
     const keys = loadAdminKeyDocument(env, publicKeys);
-    if (isStaticEditable) return respond(request, env, await readEditableStaticTournamentIds(env, catalog, admin, keys));
+    if (isStaticEditable) return respond(request, env, await readEditableStaticTournamentIds({ STATIC_ASSETS: assets }, catalog, admin, keys));
     if (isStaticPlayers) {
-      const players = await readStaticAdminPlayers(env.STATIC_ASSETS, catalog, admin, keys);
+      const players = await readStaticAdminPlayers(assets, catalog, admin, keys);
       /** @type {import("../../packages/shared/src/types/static-admin-api.ts").StaticAdminPlayersResponse} */
       const result = { revision, players };
       return respond(request, env, result);
