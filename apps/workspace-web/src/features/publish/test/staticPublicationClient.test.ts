@@ -239,6 +239,32 @@ describe("編集用の大会原本の読み取り", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it("大会詳細GETで旧原本のスコア欠落・現行原本のnull・0点を区別して保持する", async () => {
+    const old = original("old");
+    const [match] = old.matches;
+    const legacy = { ...old, matches: [{
+      "match-id": match["match-id"], "player-1-management-id": "p1", "player-2-management-id": "p2",
+    }] };
+    const current = original("current");
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ revision: 7, "tournament-ids": ["old", "current"] } satisfies StaticEditableTournamentsResponse))
+      .mockResolvedValueOnce(Response.json(legacy))
+      .mockResolvedValueOnce(Response.json(current));
+    vi.stubGlobal("fetch", fetcher);
+
+    const [readOld, readCurrent] = await loadStaticEditableTournaments(base, "token", 7, [
+      publicBundle("old"), publicBundle("current"),
+    ]);
+    expect(Object.hasOwn(readOld.matches[0], "player-1-score")).toBe(false);
+    expect(Object.hasOwn(readOld.matches[0], "player-2-score")).toBe(false);
+    expect(readCurrent.matches[0]).toMatchObject({ "player-1-score": 0, "player-2-score": null });
+    expect(fetcher.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
+      [base + "/api/preview/static/editable-tournaments?revision=7", "GET"],
+      [base + "/api/preview/static/tournaments/old?revision=7", "GET"],
+      [base + "/api/preview/static/tournaments/current?revision=7", "GET"],
+    ]);
+  });
+
   it("読取原本の補助項目と旧形式の未設定得点を置き換えない", () => {
     const raw = original("a");
     const source = { ...raw, "extra-field": "合成",
