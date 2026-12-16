@@ -23,7 +23,9 @@ export async function loadStaticPublicationStatus(env, admin) {
   };
 }
 
-/** 計算中断時の予約だけを解除する。配信開始後は照合以外の操作を禁止する。 */
+/** 計算中断時の予約だけを解除する。配信開始後は照合以外の操作を禁止する。
+ * @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticPublicationReleaseResponse>}
+ */
 export async function releaseStaticDraftReservation(env, admin, input) {
   const token = input?.token;
   if (typeof token !== "string" || !hasStandardUuid(token)) throw new PublicationRequestError("公開予約トークンが不正です。");
@@ -31,7 +33,9 @@ export async function releaseStaticDraftReservation(env, admin, input) {
   return { status: "released" };
 }
 
-/** 固定済みマスター下書きの公開枠をFirestore確定前に取得します。 */
+/** 固定済みマスター下書きの公開枠をFirestore確定前に取得します。
+ * @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticPublicationReserveResponse>}
+ */
 export async function reserveStaticDraft(env, admin, input, operations) {
   const revision = input?.["expected-revision"];
   const token = input?.token;

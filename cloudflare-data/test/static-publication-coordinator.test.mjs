@@ -5,7 +5,7 @@ import { reserveStaticPublication, runStaticPublication, reconcileStaticPublicat
 import { MIGRATION_CONFIRMATION, publishInitialStaticMigration } from "../legacy/static-initial-publication.mjs";
 import { verifyConfirmedStaticAssets } from "../publication/static-asset-verification.mjs";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
-import { reserveStaticDraft } from "../publication/static-publication-status.mjs";
+import { releaseStaticDraftReservation, reserveStaticDraft } from "../publication/static-publication-status.mjs";
 import { readStaticCodeBase, publishStaticCode, codeUpdateMessage, readStaticCodeReceipt, reconcileStaticCode } from "../operations/static-code-publication.mjs";
 
 const base = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };
@@ -457,4 +457,19 @@ test("公開制御の失敗本文が欠けてもHTTPステータスを保持し�
       error => error instanceof CoordinatorError && error.status === status && error.message === message);
     assert.equal(calls, 1);
   }
+});
+
+test("予約・解除の公開HTTPペイロードには内部の所有者・フェンスを含めない", async () => {
+  const { namespace, call } = setup();
+  await call("initialize", { revision: 7, active: base, "catalog-digest": "a".repeat(64) });
+  const env = { PUBLICATION_COORDINATOR: namespace };
+  const admin = { uid: "synthetic", role: "admin" };
+  /** @type {import("../../packages/shared/src/types/static-admin-api.ts").StaticPublicationReserveRequest} */
+  const request = { "expected-revision": 7, token: tokenA };
+  const result = await reserveStaticDraft(env, admin, request, { active: async () => base });
+  const reserved = await call("status");
+  assert.ok(Number.isFinite(result["expires-at"]));
+  assert.deepEqual(result, { token: tokenA, "expires-at": reserved.reservation["expires-at"] });
+  assert.deepEqual(await releaseStaticDraftReservation(env, admin, { token: tokenA }), { status: "released" });
+  assert.equal((await call("status")).reservation, null);
 });

@@ -1,4 +1,4 @@
-import type { StaticAdminPlayersResponse, StaticAdminRatingHistoryResponse, StaticEditableTournamentsResponse } from "@shared/types/static-admin-api";
+import type { StaticAdminPlayersResponse, StaticAdminRatingHistoryResponse, StaticEditableTournamentsResponse, StaticPublicationReleaseResponse, StaticPublicationReserveResponse } from "@shared/types/static-admin-api";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
   reconcileStaticPublication, releaseStaticReservation, reserveStaticDraft, loadStaticPlayers, loadStaticRatingHistory, loadStaticEditableTournaments } from "@workspace/features/publish/staticPublicationClient";
@@ -66,7 +66,7 @@ describe("Static Assets公開クライアント", () => {
 
   it("結果不明は照合API、計算中断は解除APIだけを呼ぶ", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ revision: 8, status: "published" }))
-      .mockResolvedValueOnce(Response.json(state)).mockResolvedValueOnce(Response.json({ status: "released" }));
+      .mockResolvedValueOnce(Response.json(state)).mockResolvedValueOnce(Response.json({ status: "released" } satisfies StaticPublicationReleaseResponse));
     vi.stubGlobal("fetch", fetcher);
     await expect(reconcileStaticPublication(base, "token")).resolves.toEqual(state);
     await releaseStaticReservation(base, "token", draftToken);
@@ -363,7 +363,7 @@ describe("公開予約・確定一覧の応答形式", () => {
       .mockResolvedValueOnce(Response.json(null))
       .mockResolvedValueOnce(Response.json({ token: "different", "expires-at": 1234 }))
       .mockResolvedValueOnce(Response.json({ token: draftToken, "expires-at": null }))
-      .mockResolvedValueOnce(Response.json({ token: draftToken, "expires-at": 1234 }));
+      .mockResolvedValueOnce(Response.json({ token: draftToken, "expires-at": 1234 } satisfies StaticPublicationReserveResponse));
     vi.stubGlobal("fetch", fetcher);
     for (let i = 0; i < 3; i++) {
       await expect(reserveStaticDraft(base, "token", 7, draftToken)).rejects.toThrow("公開予約の応答が不正");

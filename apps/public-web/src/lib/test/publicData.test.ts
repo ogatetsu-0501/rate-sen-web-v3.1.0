@@ -403,7 +403,7 @@ describe("公開の選手・レート・パーツ・お知らせの受け取り"
 });
 
 describe("公開月別JSONと任意統計", () => {
-  it.each(["省略", "空の内訳", "不正な採用率", "不正な上限設定", "不正なカスタム上限"])("公開統計の行と任意の内訳を検証する（%s）", async (mode) => {
+  it.each(["省略", "空の内訳", "不正な採用率", "不正な上限設定", "不正なカスタム上限", "件数ゼロ", "不正な負の参加件数", "不正な小数の試合件数"])("公開統計の行と任意の内訳を検証する（%s）", async (mode) => {
     const invalid = mode.startsWith("不正");
     const row = {
       key: "sample", name: "合成パーツ", "adoption-count": 1, "adoption-denominator": 2,
@@ -411,8 +411,10 @@ describe("公開月別JSONと任意統計", () => {
     };
     const tournament = {
       "scope-type": "tournament", "scope-key": "fixture", label: "合成大会",
-      "participant-entry-count": 2, "registered-entry-count": 2, "registered-bey-count": 3,
-      "coverage-rate": 100, "match-count": 1,
+      "participant-entry-count": mode === "不正な負の参加件数" ? -1 : mode === "件数ゼロ" ? 0 : 2,
+      "registered-entry-count": mode === "件数ゼロ" ? 0 : 2, "registered-bey-count": mode === "件数ゼロ" ? 0 : 3,
+      "coverage-rate": mode === "件数ゼロ" ? 0 : 100,
+      "match-count": mode === "不正な小数の試合件数" ? 1.5 : mode === "件数ゼロ" ? 0 : 1,
       parts: [{ key: "blade", label: "ブレード", "sort-order": 1, "denominator-label": "合成", rows: [row],
         ...(mode === "空の内訳" ? { "sub-rows": [] } : {}),
       }],
@@ -431,6 +433,7 @@ describe("公開月別JSONと任意統計", () => {
     expect(data.statistics.tournaments).toEqual(invalid ? [] : [tournament]);
     expect(data.statisticsUnavailable).toBe(invalid ? true : undefined);
     expect(data.ranking).toEqual([]);
+    expect(readPublicDataCache()?.data.statistics.tournaments).toEqual(invalid ? [] : [tournament]);
   });
   afterEach(() => {
     localStorage.clear();

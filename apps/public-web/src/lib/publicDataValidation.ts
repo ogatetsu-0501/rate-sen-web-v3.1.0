@@ -125,16 +125,18 @@ function isStatisticsCustom(value: unknown): boolean {
     && Array.isArray(value.scatter) && value.scatter.every(isStatisticsCustomRow);
 }
 
-function isRegistrationCount(value: unknown): boolean {
+function isStatisticsCount(value: unknown): boolean {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isStatisticsPeriod(period: unknown, scope: string): boolean {
   return isRecord(period) && period["scope-type"] === scope
     && typeof period["scope-key"] === "string" && typeof period.label === "string"
-    && isRegistrationCount(period["registered-entry-count"])
-    && isRegistrationCount(period["registered-bey-count"])
-    && hasFiniteFields(period, ["participant-entry-count", "coverage-rate", "match-count"])
+    && isStatisticsCount(period["registered-entry-count"])
+    && isStatisticsCount(period["registered-bey-count"])
+    && isStatisticsCount(period["participant-entry-count"])
+    && isStatisticsCount(period["match-count"])
+    && isFiniteNumber(period["coverage-rate"])
     && Array.isArray(period.parts) && period.parts.every(isStatisticsPart)
     && Array.isArray(period.customs) && period.customs.every(isStatisticsCustom);
 }

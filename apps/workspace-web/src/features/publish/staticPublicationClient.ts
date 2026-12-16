@@ -1,4 +1,4 @@
-import type { StaticEditableTournamentsResponse } from "@shared/types/static-admin-api";
+import type { StaticEditableTournamentsResponse, StaticPublicationReleaseResponse, StaticPublicationReserveRequest, StaticPublicationReserveResponse } from "@shared/types/static-admin-api";
 import { isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
 import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
 import { withReadDeadline } from "@shared/readDeadline";
@@ -93,7 +93,8 @@ export async function reconcileStaticPublication(base: string, token: string): P
 
 export async function releaseStaticReservation(base: string, token: string, draftToken: string): Promise<void> {
   const result = await request(base, token, PATHS.release, { token: draftToken });
-  if (!isResponseRecord(result) || result.status !== "released") {
+  const released: StaticPublicationReleaseResponse["status"] = "released";
+  if (!isResponseRecord(result) || result.status !== released) {
     throw new Error("公開予約の解除を確認できません。最新の公開状態を確認してください。");
   }
 }
@@ -121,10 +122,15 @@ function readRevisionList(value: unknown, revision: number, key: "tournament-ids
 
 /** マスターのFirestore確定前に、固定下書きトークンで予約します。 */
 export async function reserveStaticDraft(base: string, token: string, revision: number, draftToken: string): Promise<void> {
-  const result = await request(base, token, PATHS.reserve, { "expected-revision": revision, token: draftToken });
-  if (!isResponseRecord(result) || result.token !== draftToken || !Number.isFinite(result["expires-at"])) {
+  const payload: StaticPublicationReserveRequest = { "expected-revision": revision, token: draftToken };
+  const result = await request(base, token, PATHS.reserve, payload);
+  if (!isExpectedReservation(result, draftToken)) {
     throw new Error("公開予約の応答が不正です。");
   }
+}
+
+function isExpectedReservation(value: unknown, token: string): value is StaticPublicationReserveResponse {
+  return isResponseRecord(value) && value.token === token && Number.isFinite(value["expires-at"]);
 }
 
 /** 編集権のある大会だけ管理用原本へ置換し、他大会の運営情報は取得しません。 */

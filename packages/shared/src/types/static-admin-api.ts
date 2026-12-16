@@ -21,3 +21,16 @@ export interface StaticAdminRatingHistoryResponse {
   revision: number;
   history: RatingReplayHistory;
 }
+
+/** 公開予約の HTTP 契約。公開確定を表す応答ではない。 */
+export interface StaticPublicationReserveRequest {
+  "expected-revision": number;
+  token: string;
+}
+export interface StaticPublicationReserveResponse {
+  token: string;
+  "expires-at": number;
+}
+export interface StaticPublicationReleaseResponse {
+  status: "released";
+}
