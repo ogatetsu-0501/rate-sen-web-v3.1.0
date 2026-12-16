@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { User } from "firebase/auth";
+import type { PlayerAuthReadResponse, PlayerAuthWriteResponse } from "@shared/types/static-admin-api";
 import { requestPlayerAuth } from "../playerAuthClient";
 import type { PlayerAuthChange, PlayerAuthSettingsContext, PlayerAuthState } from "../types";
 
@@ -51,8 +52,8 @@ describe("認証専用クライアント", () => {
   it("未登録の読取と変更なしの確定を区別する", async () => {
     const confirmed = { ...auth, "is-login-enabled": false };
     const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001", auth: null }))
-      .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001", auth: confirmed, changed: false }))
+      .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001", auth: null } satisfies PlayerAuthReadResponse))
+      .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001", auth: confirmed, changed: false } satisfies PlayerAuthWriteResponse))
       .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001", auth: null, changed: false }));
     vi.stubGlobal("fetch", fetcher);
     await expect(requestPlayerAuth(context, "0001")).resolves.toStrictEqual({ revision: 7, "player-id": "0001", auth: null });

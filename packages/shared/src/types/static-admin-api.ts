@@ -58,3 +58,24 @@ export interface StaticPublicationConfirmedResponse {
 export interface StaticTournamentCommitResponse extends StaticPublicationConfirmedResponse {
   "published-revision": number;
 }
+
+/** 独立ログイン設定の応答。公開選手・編集用選手一覧の行とは別契約。 */
+export interface PlayerAuthState {
+  "login-id": string;
+  "firebase-uid": string;
+  "is-login-enabled": boolean;
+}
+
+interface PlayerAuthResponseTarget {
+  revision: number;
+  "player-id": string;
+}
+
+export interface PlayerAuthReadResponse extends PlayerAuthResponseTarget {
+  auth: PlayerAuthState | null;
+}
+
+export interface PlayerAuthWriteResponse extends PlayerAuthResponseTarget {
+  auth: PlayerAuthState;
+  changed: boolean;
+}
