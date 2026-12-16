@@ -178,6 +178,18 @@ describe("Static Assets公開クライアント", () => {
     }
   });
 
+  it("管理データGETの通信失敗は固定案内にし、結果未確認の公開POSTでは既存の例外を維持する", async () => {
+    const cause = new TypeError("合成通信エラー");
+    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(cause);
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticRatingHistory(base, "token", 7)).rejects.toThrow(
+      "管理用データを取得できませんでした。通信状態を確認して再試行してください。",
+    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await expect(commitStaticTournament(base, "token", { proposal, commit })).rejects.toBe(cause);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it("公開状態GETの通信失敗は内部の例外理由を出さず自動再送しない", async () => {
     const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new Error("synthetic-transport-detail"));
     vi.stubGlobal("fetch", fetcher);

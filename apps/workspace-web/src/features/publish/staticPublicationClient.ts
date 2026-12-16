@@ -31,9 +31,11 @@ async function requestOnce(url: string, token: string, body?: object, signal?: A
   try {
     response = await fetchAuthenticatedJson(url, token, { method: body ? "POST" : "GET", body, signal });
   } catch (error) {
-    if (!isStatusRead) throw error;
+    // POSTは受理済みかもしれないため、読み取り向けの再試行案内に置き換えません。
+    if (body) throw error;
     signal?.throwIfAborted();
-    throw new Error("公開状態を取得できませんでした。通信状態を確認して再試行してください。");
+    const target = isStatusRead ? "公開状態" : "管理用データ";
+    throw new Error(target + "を取得できませんでした。通信状態を確認して再試行してください。");
   }
   if (!response.ok) {
     // 認証済みの版指定GETのみ、Workerの反映途中エラーとして再照合できます。
