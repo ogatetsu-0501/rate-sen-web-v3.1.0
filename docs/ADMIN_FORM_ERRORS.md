@@ -36,3 +36,16 @@
 共通ルールは、異常時の有効な説明を維持し、空の理由は操作別に補うこと。公開と管理は同じ文言選択処理を使い、フォームの通知は `role="alert"` を持つ既存部品で各画面内に表示する。外部データや権限の検証を画面の入力チェックで代替しない。エラー通知だけでフォーカスを移動させず、業務上のダイアログを閉じた後の復帰は個別の回帰で保つ。
 
 回帰の入口: [選手](../apps/workspace-web/src/features/players/test/PlayersView.test.tsx)（空白の名前・明示のない送信）、[帳票](../apps/workspace-web/src/features/export/test/ExportView.test.tsx)、[管理認証](../apps/workspace-web/src/features/auth/test/AuthGate.test.tsx)、[公開ログイン](../apps/public-web/src/features/personal-results/test/PersonalResultsAutofill.test.tsx)、[対戦送信](../apps/public-web/src/features/battle-analysis/test/BattleAnalysisView.test.tsx)（確認取消し・無理由の失敗・記録保持）。合成フォームと既存CIで確認する。実機の読み上げ、公開／管理APIの入力サイズと権限の統一、実アカウントによる一時保存・復元、本番配信の検証は別項目。
+
+## エラー出力の確認範囲（No.110）
+
+基準 Draft #38 `5d991db`。コードと合成試験を照合した。実サービスの例外・本番ログ・資格情報は取得していない。HTTPステータス／JSON包み（No.106）や旧配信の互換とは別に、**利用者や運用者の出力にどの文言を載せるか**を判定する。
+
+| 対象 | 意図して保持する案内・形式 | 根拠と未確認範囲 |
+| --- | --- | --- |
+| 現行・公開画面 | 通常ログインは定型案内。ログイン後統計では鍵が未準備と判定できる場合だけ専用案内。未知の鍵取得失敗は固定日本語で表示する | [統計フックの合成試験](../apps/public-web/src/features/statistics/test/useAuthenticatedStatisticsDataAdmin.test.ts)。鍵取得以外の公開範囲確認・大会復号で発生する想定外の例外は同じ保証を持たない |
+| 現行・管理画面 | ログイン設定のトークン・通信取得失敗は取得／保存別の定型案内。期限、競合と再読込、照合未確定など、既知で次の行動を示す日本語は維持 | [権限設定フォーム](../apps/workspace-web/src/features/players/test/PlayerAuthSettings.test.tsx)、[公開クライアント](../apps/workspace-web/src/features/publish/test/staticPublicationClient.test.ts)。この保証は上記の操作に限り、他の管理操作の例外出力は未確認 |
+| 現行・Worker | JSONの構文不正、型付きの業務エラー、確定履歴取得の既知障害には用途別の固定文。具体的な既知案内は保持 | [共通応答変換](../cloudflare-data/routes/worker-http.mjs)、[確定履歴の合成障害試験](../cloudflare-data/admin/test/static-rating-history.test.mjs)。固定文の確認は既知の例外に限る。想定外の依存失敗の出力は別途検証する |
+| 手動運用CLI | コード更新／正式同期では許可した文言やHTTP番号と固定案内を保持。認証Secret更新は固定案内。初回退避のレポート読取は本文断片やパスを出さない | [コード更新](../cloudflare-data/static-code-cli.mjs)、[正式同期](../cloudflare-data/official-resync-cli.mjs)、[退避レポート合成試験](../cloudflare-data/test/bootstrap-report-read.test.mjs)。初回退避のレポート読取以外は別途検証する。旧CLIを停止できるという判断にも使わない |
+
+**完了判定:** 現行の公開／管理／Workerと、配備・移行に使う手動CLIを別々に判定する。それぞれで通常の入力違い・既知の競合・想定外の依存失敗について、利用者に必要な固定日本語だけが出ることを合成試験で示す。CLIで調査に必要な出力は、操作名・処理段階・確認済みHTTP番号など所定の項目だけを残す。未知の内部例外や入力断片を表示しないことを確認する。上記の未確認経路が残るため、No.110は完了としない。
