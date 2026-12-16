@@ -64,6 +64,31 @@ describe("Static Assets公開クライアント", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["配信結果が未確定です。別の公開は開始できません。", "配信結果が未確定です。別の公開は開始できません。"],
+    ["synthetic dependency error", "Static Assetsの公開操作に失敗しました (HTTP 503)。"],
+  ])("照合HTTP 503では配信未確定と通常障害を区別し、送信を繰り返さない", async (error, expected) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ error }, { status: 503 }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(reconcileStaticPublication(base, "token")).rejects.toThrow(expected);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0]?.[0]).toBe(base + "/api/preview/static/reconcile");
+    expect(fetcher.mock.calls[0]?.[1]?.method).toBe("POST");
+  });
+
+  it.each([
+    ["text/html", "<html>synthetic proxy error</html>"],
+    ["application/json", "{malformed"],
+  ])("照合HTTP 503の不明な本文は共通案内にし、再送しない", async (contentType, body) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(body, { status: 503, headers: { "content-type": contentType } }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    await expect(reconcileStaticPublication(base, "token"))
+      .rejects.toThrow("Static Assetsの公開操作に失敗しました (HTTP 503)。");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it("結果不明は照合API、計算中断は解除APIだけを呼ぶ", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ revision: 8, status: "published" }))
       .mockResolvedValueOnce(Response.json(state)).mockResolvedValueOnce(Response.json({ status: "released" } satisfies StaticPublicationReleaseResponse));

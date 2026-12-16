@@ -1,3 +1,4 @@
+import { STATIC_RECONCILIATION_UNCONFIRMED } from "@shared/static-publication-messages.mjs";
 import type { StaticEditableTournamentsResponse, StaticPublicationReleaseResponse, StaticPublicationReserveRequest, StaticPublicationReserveResponse } from "@shared/types/static-admin-api";
 import { isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
 import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
@@ -33,6 +34,14 @@ async function requestOnce(url: string, token: string, body?: object, signal?: A
       const reason: unknown = await response.json().catch(() => null);
       if (isResponseRecord(reason) && reason.error === "確定済み公開版を確認できません。") {
         throw new PublicationReflectionPending();
+      }
+    }
+    // 照合APIの既知の結果だけ区別し、通常の503や想定外の本文はそのまま表示しない。
+    if (body && response.status === 503 && new URL(url).pathname === PATHS.reconcile
+      && /^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type")?.trim() ?? "")) {
+      const reason: unknown = await withReadDeadline("公開結果の照合", () => response.json()).catch(() => null);
+      if (isResponseRecord(reason) && reason.error === STATIC_RECONCILIATION_UNCONFIRMED) {
+        throw new Error(STATIC_RECONCILIATION_UNCONFIRMED);
       }
     }
     const message = response.status === 409 ? "公開処理が競合しています。最新の公開状態を確認してください。"
