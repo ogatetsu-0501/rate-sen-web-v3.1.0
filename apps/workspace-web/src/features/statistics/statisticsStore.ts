@@ -22,16 +22,30 @@ export function statisticsSourceKey(
   return [partsData["updated-at"], ...finalized].join("|");
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** 端末キャッシュのトップレベルを検証します。各集計行の検証は対象外です。 */
+function hasStatisticsDraftEnvelope(value: unknown): boolean {
+  if (!isRecord(value) || typeof value["source-key"] !== "string" || !isRecord(value.data)) return false;
+  const { data } = value;
+  const { settings } = data;
+  return data.version === 1 && typeof data["generated-at"] === "string"
+    && isRecord(settings)
+    && ["tournament", "month", "cumulative"].every(key => typeof settings[key] === "number" && Number.isFinite(settings[key]))
+    && Array.isArray(data.tournaments) && Array.isArray(data.months)
+    && (data.cumulative === null || isRecord(data.cumulative));
+}
+
 export function loadStatisticsDraft(): StatisticsDraftState | null {
   try {
     const serialized = localStorage.getItem(STATISTICS_DRAFT_KEY);
     if (!serialized) {
       return null;
     }
-    const parsed = JSON.parse(serialized) as Partial<StatisticsDraftState>;
-    return typeof parsed["source-key"] === "string" && parsed.data
-      ? parsed as StatisticsDraftState
-      : null;
+    const parsed: unknown = JSON.parse(serialized);
+    return hasStatisticsDraftEnvelope(parsed) ? parsed as StatisticsDraftState : null;
   } catch {
     return null;
   }

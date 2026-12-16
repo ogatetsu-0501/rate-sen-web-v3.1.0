@@ -24,6 +24,14 @@ describe("管理画面の公開統計下書き", () => {
   });
   afterEach(() => localStorage.clear());
 
+  it.each([true, { ...statistics, months: null }, { ...statistics, settings: { ...settings, month: "5" } }])(
+    "壊れた端末キャッシュを生成済み統計として復元しない: %j",
+    data => {
+      localStorage.setItem("rate-sen-statistics-draft-v1", JSON.stringify({ "source-key": "earlier-parts", data }));
+      expect(loadStatisticsDraft()).toBeNull();
+    },
+  );
+
   it("計算元と結果を一緒に返し、端末への書込みは行わない", async () => {
     let complete!: (value: PublicStatisticsData) => void;
     vi.mocked(generateStatisticsInWorker).mockReturnValue(new Promise(resolve => { complete = resolve; }));
