@@ -1,11 +1,9 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { TournamentRecord } from "@shared/types";
-import type { WorkspaceData } from "@workspace/types/workspaceType";
-import type { ActiveWorkspaceDraft } from "@workspace/features/workspace-drafts/types";
+import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
+import type { ActiveWorkspaceDraft, DraftMetadata } from "@workspace/features/workspace-drafts/types";
 import type { loadTournamentDrafts, saveTournamentDraft } from "./firestoreDrafts";
 import type { restoreSelectedTournamentDraft } from "./restoreSelectedTournamentDraft";
-import type { TournamentBundle } from "@workspace/types/workspaceType";
-import type { DraftMetadata } from "@workspace/features/workspace-drafts/types";
 
 /** 端末の下書きと公開済み版を区別する、本人専用の保存レコードです。 */
 export interface TournamentDraftDocument extends DraftMetadata {
