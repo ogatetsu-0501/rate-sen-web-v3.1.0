@@ -36,3 +36,25 @@ it.each([
     }
   }
 });
+
+it("一部の旧履歴が読めなくても正常なカードを表示し、すべて空とは表示しない", () => {
+  const batch: BattleAnalysisBatch = {
+    version: 1, "owner-id": "fixture", "created-at": "2026-12-01T12:00:00Z",
+    "left-bey": { parts: ["Bl-A"] }, "right-bey": { parts: ["Bl-B"] },
+    events: Array.from({ length: 50 }, () => ({ side: "left", finish: "spin" })),
+  };
+  const props = {
+    parts: { version: 1, "updated-at": "", categories: [], parts: [] },
+    targetPoints: null, onRetry: vi.fn(),
+  };
+  const { rerender } = render(<BattleAnalysisBatchList {...props} batches={[batch]}
+    loadState={{ status: "ready", hasUnreadableArchiveRows: true }} />);
+  expect(screen.getByRole("status")).toHaveTextContent("保存や再公開は不要");
+  expect(screen.getByRole("button", { name: "対戦カード：Bl-A vs Bl-B" })).toBeInTheDocument();
+  rerender(<BattleAnalysisBatchList {...props} batches={[]}
+    loadState={{ status: "ready", hasUnreadableArchiveRows: true }} />);
+  expect(screen.queryByText("登録済みの対戦記録はありません。")).not.toBeInTheDocument();
+  rerender(<BattleAnalysisBatchList {...props} batches={[]} loadState={{ status: "ready" }} />);
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(screen.getByText("登録済みの対戦記録はありません。")).toBeInTheDocument();
+});

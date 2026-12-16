@@ -14,7 +14,7 @@ export interface BattleEvent {
 export type BattleBatchLoadState =
   | { status: "loading" }
   | { status: "unavailable"; error: string }
-  | { status: "ready" };
+  | { status: "ready"; hasUnreadableArchiveRows?: true };
 
 export interface BattleAnalysisBatch {
   version: 1;

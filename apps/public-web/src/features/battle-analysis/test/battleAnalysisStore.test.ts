@@ -137,6 +137,26 @@ describe("Cloudflare版の静的対戦JSON", () => {
     await expect(loadBattleAnalysisBatches()).resolves.toEqual([batch]);
   });
 
+  it("壊れた行だけ除外して旧アーカイブの正常行を維持し、一部失敗を通知する", async () => {
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "");
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_DATA_BASE_URL", "https://archive.example.com");
+    const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(17)));
+    const legacy = { ...batch, "batch-id": undefined };
+    const encrypted = await encryptJson({ batches: [legacy, { ...batch, events: [] }] }, "test", key);
+    mocks.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ keys: { test: key } }) });
+    mocks.getDocs.mockResolvedValue({ docs: [{ id, data: () => batch }] });
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ version: 1, "private-data": encrypted })));
+    const notify = vi.fn();
+    const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
+    const records = await loadBattleAnalysisBatches(notify);
+    expect(records).toHaveLength(2);
+    expect(records[1]).toEqual(batch);
+    expect(records[0]?.["batch-id"]).toBeUndefined();
+    expect(records[0]?.events).toEqual(batch.events);
+    expect(notify).toHaveBeenCalledExactlyOnceWith();
+  });
+
   it.each([
     { label: "詳細対戦一覧", path: "index", body: false },
     { label: "詳細対戦一覧", path: "index", body: true },

@@ -72,7 +72,9 @@ export function BattleAnalysisBatchList({
           <button type="button" className="secondary-button" onClick={onRetry}>登録データを再読み込み</button>
         </>
       )}
-      {loadState.status === "ready" && !entries.length && <p>登録済みの対戦記録はありません。</p>}
+      {loadState.status === "ready" && (loadState.hasUnreadableArchiveRows
+        ? <p role="status">一部の過去の対戦を読み込めませんでした。読み込めた記録だけを表示しています。保存や再公開は不要です。</p>
+        : !entries.length && <p>登録済みの対戦記録はありません。</p>)}
 
       {/* カードは投稿単位。別の投稿の勝敗は混ぜずに表示します。 */}
       {!!visibleEntries.length && (

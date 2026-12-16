@@ -134,7 +134,7 @@ async function loadCloudflareBatches(): Promise<BattleAnalysisBatch[]> {
 }
 
 /** 公開済みデータを静的JSONから読み、既存の大会用暗号鍵で復号します。 */
-async function loadPublishedBatches(): Promise<BattleAnalysisBatch[]> {
+async function loadPublishedBatches(onUnreadableRows?: () => void): Promise<BattleAnalysisBatch[]> {
   // R2配信先を設定する前は既存のFirestoreから読み込みます。
   // 未設定URLの404リライトHTMLをJSONとして解析しないための安全策です。
   const baseUrl = (import.meta.env.VITE_BATTLE_ANALYSIS_DATA_BASE_URL ?? "").replace(/\/$/, "");
@@ -163,18 +163,20 @@ async function loadPublishedBatches(): Promise<BattleAnalysisBatch[]> {
   }
   const data = await decryptJson<unknown>(archive["private-data"], key);
   if (!isRecord(data) || !Array.isArray(data.batches)) throw new Error("詳細対戦分析の保存データの形式が不正です。");
-  return data.batches.filter(isValidAnalysisBatch);
+  const batches = data.batches.filter(isValidAnalysisBatch);
+  if (batches.length !== data.batches.length) onUnreadableRows?.();
+  return batches;
 }
 
 /**
  * Cloudflare版の投稿一覧は静的JSONから読み込みます。
  * 旧版では公開済みJSONと未公開Firestoreを統合し、同じIDは1回だけ集計します。
  */
-export async function loadBattleAnalysisBatches(): Promise<BattleAnalysisBatch[]> {
+export async function loadBattleAnalysisBatches(onUnreadableRows?: () => void): Promise<BattleAnalysisBatch[]> {
   if (CLOUDFLARE_API) return loadCloudflareBatches();
   // 読込失敗を「履歴なし」と誤表示しないため、必ず両方の取得を検証します。
   const [publishedBatches, pendingBatches] = await Promise.all([
-    loadPublishedBatches(),
+    loadPublishedBatches(onUnreadableRows),
     import("./battleAnalysisFirestore").then(({ loadPendingFirestoreAnalysisBatches }) => loadPendingFirestoreAnalysisBatches()),
   ]);
   const byId = new Map<string, BattleAnalysisBatch>();
