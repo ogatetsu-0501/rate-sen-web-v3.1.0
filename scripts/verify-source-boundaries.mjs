@@ -40,7 +40,7 @@ for (const filePath of publicFiles) {
 const workspaceSource = fileURLToPath(new URL("../apps/workspace-web/src/", import.meta.url));
 const workspaceFiles = await filesUnder(workspaceSource);
 const connectionFile = join(workspaceSource, "lib", "workspaceConnection.ts");
-const legacyEndpoints = /\/api\/preview\/(?:snapshots|publications|tournament-proposals|rating-history|battle-analysis\/batches)(?=[/"'`?\s]|$)/;
+const legacyEndpoints = /\/api\/preview\/(?:snapshots|publications|tournament-proposals|rating-history|battle-analysis\/batches|static-migration\/(?:dry-run|apply))(?=[/"'`?\s]|$)/;
 for (const filePath of publicFiles.concat(workspaceFiles)) {
   const isSource = /\.tsx?$/.test(filePath);
   const isTest = /(?:^|[\\/])test(?:[\\/]|$)/.test(filePath) || /\.test\.tsx?$/.test(filePath);
