@@ -43,7 +43,10 @@ function canReadTournament(admin, tournament) {
 export async function readStaticRatingHistory(assets, catalog, admin, keys) {
   if (!admin.uid || !["admin", "super-admin"].includes(admin.role)) throw new PublicationRequestError("レート履歴の閲覧権限がありません。", 403);
   const path = "/data/admin/rating-history.json";
-  const { text } = await readCatalogAsset(assets, catalog, path);
+  // 固定パスの取得・完全性照合の失敗は、入力や認証ではなく配信元の異常です。
+  const { text } = await readCatalogAsset(assets, catalog, path).catch(() => {
+    throw new PublicationRequestError("確定レート履歴を読み取れません。", 503);
+  });
   const history = await openAdminAsset(path, text, keys);
   const valid = history?.version === 1 && Array.isArray(history.resets) && Array.isArray(history.checkpoints)
     && history.checkpoints.every(checkpoint => typeof checkpoint?.["event-key"] === "string" && validStates(checkpoint.players));
