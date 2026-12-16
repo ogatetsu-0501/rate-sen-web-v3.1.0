@@ -2,6 +2,7 @@ import { deferred } from "@shared/test/fixtures/deferred";
 import { workspaceEmptyParts } from "@workspace/test/fixtures/workspaceParts";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { User } from "firebase/auth";
 import type { PartsData, PublicStatisticsData, WorkspaceAccess } from "@shared/types";
 import type { ActiveWorkspaceDraft } from "@workspace/features/workspace-drafts/types";
 import type { TournamentDraftDocument } from "@workspace/features/tournament-drafts/types";
@@ -11,7 +12,6 @@ import { tournamentPlayer } from "@workspace/features/tournaments/test/fixtures/
 import { draftTargetKey, playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
 import { useWorkspaceController } from "../useWorkspaceController";
 import App from "../../App";
-import type { User } from "firebase/auth";
 import { ensurePrivateDataKeyDocument, loadWorkspaceAccess, observeWorkspaceUser, signInWorkspace, signOutWorkspace } from "@workspace/lib/firebase";
 
 const service = vi.hoisted(() => ({
