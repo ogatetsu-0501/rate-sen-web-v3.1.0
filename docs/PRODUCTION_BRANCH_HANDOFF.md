@@ -1,5 +1,16 @@
 # 本番運用ブランチの整理・読み取り専用照合（#26 / No.137）
 
+## 最新の読み取り結果（2026-12-16 JST）
+
+| 対象 | 確認済み | 完了までに残る証拠 |
+| --- | --- | --- |
+| 公開・管理 Pages Production | 両方とも `feat/cloudflare-data-worker-preview` の `42d9bad` を配信。Draft #38（照合時 `394e992`）の向き先は `refactor/beyrate-phase-1-3-integration` で、本番ブランチではない。 | 両Pagesの自動配備の設定・適用条件を確認し、今後の正式統合先を決める。稼働中の配備元が分かっただけでは統合先を決定しない。 |
+| GitHub | ブランチ一覧だけでは、各本番ブランチに適用される実効ルールや必須チェックを確定できない。 | 正式運用先を決める前に、個別ルール・必須チェック・例外を読み取り専用で照合する。 |
+| 検証のトリガー | Draft側の `Validate` はPRと `main`・`feat/cloudflare-data-worker-preview`・`refactor/product-quality` へのpushが対象。他の品質CIは変更対象で絞られたPR（Browser/Printには手動起動もあり）。 | CI起動条件はGitHubの必須チェックやPagesの配備トリガーとは別。正式統合先と必須チェックを決める際、変更対象で起動しないケースも確認する。 |
+| データWorkerと復旧 | 稼働版の確認は、PagesのGit SHAとは別に行う。 | 直近の署名付き計画・バンドルと稼働版を照合し、最新の退避・復旧手順と端末ソースの対応を確認。過去の照合記録だけでは完了にしない。 |
+
+配布済みQRの旧Firebase URLと現行サイトへの転送は維持する。旧書き込み経路のみ別途判断する。No.137は未完了。読み取り確認と、マージ・既定ブランチ／保護設定の変更・配備の実行を分け、後者には別途承認を得る。
+
 ## GitHub上の確認結果（2026-12-07）
 
 default branchはmain。27ブランチを確認し、mainとCloudflare運用候補は祖先関係（Cloudflare側328コミット先・遅れ0）。確認時点で一覧のprotected表示はfalse。実際のRuleset・配備先の自動連携は未確認。GitHubのdeployments APIは利用できないため、配備状態はCloudflare/Firebase側で確認する。

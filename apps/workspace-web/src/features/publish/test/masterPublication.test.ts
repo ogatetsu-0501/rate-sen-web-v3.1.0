@@ -31,6 +31,16 @@ describe("パーツ下書きから独立追加を抽出する", () => {
       expect(() => collectPartAdditions(previous, draft)).toThrow("公開可能な追加パーツ");
     }
   });
+  it.each([200, 201])("追加パーツ名は前後の空白を除いて%s文字", length => {
+    const draft = structuredClone(previous);
+    const name = "合".repeat(length);
+    draft.parts.push({ "part-id": "Bl-0002", "type-id": "Bl", "part-name-id": "0002", name: "　" + name + " ", enabled: true });
+    if (length === 200) {
+      expect(collectPartAdditions(previous, draft)).toEqual([{ "type-id": "Bl", name }]);
+    } else {
+      expect(() => collectPartAdditions(previous, draft)).toThrow("公開する新規パーツ名は200文字以内");
+    }
+  });
   it("名称変更・削除・種類変更を純粋追加として扱わない", () => {
     const renamed = structuredClone(previous);
     renamed.parts[0].name = "変更";
