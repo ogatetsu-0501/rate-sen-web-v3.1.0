@@ -19,8 +19,13 @@ const RATING = "/data/rating-state.json";
 const NOTICE = "/data/notices.json";
 const keys = { "active-key-id": "test", keys: { test: Buffer.alloc(32, 11).toString("base64") } };
 const admin = { uid: "admin", role: "super-admin" };
-const uuid = (n) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
-const version = (n) => ({ versionId: uuid(n * 2), deploymentId: uuid(n * 2 + 1) });
+function uuid(n) {
+  return "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
+}
+
+function version(n) {
+  return { versionId: uuid(n * 2), deploymentId: uuid(n * 2 + 1) };
+}
 // DOの原子的状態更新とStatic Assetsの一括切替を模擬します。実サービスは使用しません。
 async function setup(extra = {}) {
   const initial = await prepareStaticCatalog(undefined, undefined, 7, {
