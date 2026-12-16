@@ -399,6 +399,9 @@ test("新大会を計算・公開し、先行大会と履歴を維持する。�
   const before = new Map(files());
   const scope = await loadStaticTournamentCalculation(env, playerAdmin, proposal, keys, operations);
   assert.equal(scope["asset-format"], "static-v1");
+  assert.equal(scope["statistics-input-mode"], "browser-v1");
+  assert.equal(Object.hasOwn(scope, "storage"), false);
+  assert.equal(Object.hasOwn(scope, "storage-base"), false);
   assert.deepEqual(scope["recalculated-tournament-ids"], ["new"]);
   assert.equal(scope["rating-prefix"][0]["tournament-id"], "old");
   assert.equal(scope.bundles[0].tournament["owner-uid"], playerAdmin.uid);

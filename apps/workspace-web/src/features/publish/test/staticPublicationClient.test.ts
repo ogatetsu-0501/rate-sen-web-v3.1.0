@@ -1,4 +1,4 @@
-import type { StaticTournamentCommitRequest } from "@shared/types/static-tournament-api";
+import type { StaticTournamentCalculationResponse, StaticTournamentCommitRequest } from "@shared/types/static-tournament-api";
 import type {
   StaticAdminPlayersResponse, StaticAdminRatingHistoryResponse, StaticEditableTournamentsResponse,
   StaticPublicationConfirmedResponse, StaticPublicationReleaseResponse, StaticPublicationReserveResponse,
@@ -40,12 +40,25 @@ describe("Static Assets公開クライアント", () => {
   });
 
   it("固定申請を計算・確定へ送信し、旧deployを呼ばない", async () => {
+    const fixturesTime = "2026-12-16T00:00:00Z";
+    const calculation = {
+      revision: 7, proposalId: draftToken, tournamentId: "new",
+      "asset-format": "static-v1", "statistics-input-mode": "browser-v1",
+      "rating-prefix": [], "statistics-inputs": [], bundles: [],
+      masters: {
+        players: { version: 1, "generated-at": fixturesTime, players: [] },
+        parts: { version: 1, "updated-at": fixturesTime, categories: [], parts: [] },
+        notices: { version: 1, "generated-at": fixturesTime, notices: [] },
+      },
+      settings: { tournament: 10, month: 10, cumulative: 10 },
+      "calculation-players": [], "rating-replay-history": { version: 1, checkpoints: [], resets: [] },
+      "recalculation-start-index": 0, "recalculated-tournament-ids": ["new"], "checkpoint-event-keys": ["fixture"],
+    } satisfies StaticTournamentCalculationResponse;
     const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json({ revision: 7, proposalId: draftToken, tournamentId: "new",
-        "asset-format": "static-v1", "statistics-input-mode": "browser-v1", "rating-prefix": [], "statistics-inputs": [], bundles: [] }))
+      .mockResolvedValueOnce(Response.json(calculation))
       .mockResolvedValueOnce(Response.json(state));
     vi.stubGlobal("fetch", fetcher);
-    await loadStaticTournamentCalculation(base, "token", proposal);
+    await expect(loadStaticTournamentCalculation(base, "token", proposal)).resolves.toEqual(calculation);
     const fixedCommit = { proposal, commit } satisfies StaticTournamentCommitRequest;
     await expect(commitStaticTournament(base, "token", fixedCommit)).resolves.toEqual({
       revision: 8, status: "published", "published-revision": 8,

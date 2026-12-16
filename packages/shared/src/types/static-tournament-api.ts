@@ -1,6 +1,9 @@
-import type { MatchRecord, TournamentRecord } from "./tournament";
+import type { PlayerRecord } from "./identity";
+import type { NoticesData, PartsData } from "./masters";
+import type { PublicPlayersData } from "./public-data";
+import type { MatchRecord, RatingReplayPrefixTournament, TournamentRecord } from "./tournament";
 import type { MatchRatingBasis, RatingReplayHistory, RatingStateDocument } from "./rating";
-import type { PublicStatisticsData, TournamentStatisticsInput } from "./statistics";
+import type { PublicStatisticsData, StatisticsDeltaPlan, StatisticsTopNSettings, TournamentStatisticsInput } from "./statistics";
 
 /** 現行計算POSTと確定POSTが同一の固定申請として送信する契約。 */
 export interface StaticTournamentRequest {
@@ -33,4 +36,25 @@ export interface StaticTournamentCommitInput {
 export interface StaticTournamentCommitRequest {
   proposal: StaticTournamentRequest;
   commit: StaticTournamentCommitInput;
+}
+
+/** 現行計算応答の入れ物。旧復元由来の大会原本の内部型は保証しない。 */
+export interface StaticTournamentCalculationResponse<Bundle = unknown> {
+  revision: number;
+  proposalId: string;
+  tournamentId: string;
+  bundles: Bundle[];
+  /** 新APIは更新対象外の原本を返さず、確定済み履歴の照合用要約を返します。 */
+  "rating-prefix": RatingReplayPrefixTournament[];
+  "statistics-inputs": TournamentStatisticsInput[];
+  "statistics-input-mode": "browser-v1";
+  "asset-format": "static-v1";
+  "statistics-delta-plan"?: StatisticsDeltaPlan;
+  masters: { players: PublicPlayersData; parts: PartsData; notices: NoticesData };
+  settings: StatisticsTopNSettings;
+  "calculation-players": Pick<PlayerRecord, "management-id" | "created-at" | "is-rating-participant">[];
+  "rating-replay-history": RatingReplayHistory;
+  "recalculation-start-index": number;
+  "recalculated-tournament-ids": string[];
+  "checkpoint-event-keys": string[];
 }

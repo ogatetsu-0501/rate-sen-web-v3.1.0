@@ -114,6 +114,7 @@ async function buildScope(env, catalog, admin, proposal, keys) {
   };
 }
 
+/** @returns {import("../../packages/shared/src/types/static-tournament-api.ts").StaticTournamentCalculationResponse} */
 function browserScope(scope) {
   const updated = new Set(scope["recalculated-tournament-ids"]);
   const { storage, "storage-base": base, ...response } = scope;

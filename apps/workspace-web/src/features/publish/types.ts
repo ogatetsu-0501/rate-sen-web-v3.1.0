@@ -1,5 +1,6 @@
+import type { StaticTournamentCalculationResponse } from "@shared/types/static-tournament-api";
 import type { StaticPublicationStatusCommon, StaticPublicationStatusResponse, StaticTournamentCommitResponse } from "@shared/types/static-admin-api";
-import type { MatchRatingBasis, MatchRecord, NoticesData, PartsData, PublicPlayersData, PublicStatisticsData, RatingStateDocument, RatingReplayHistory, TournamentRecord, RatingReplayPrefixTournament, TournamentStatisticsInput, StatisticsDeltaPlan } from "@shared/types";
+import type { MatchRatingBasis, MatchRecord, NoticesData, PartsData, PublicPlayersData, PublicStatisticsData, RatingStateDocument, RatingReplayHistory, TournamentRecord } from "@shared/types";
 import type { ActiveWorkspaceDraft, DraftCleanupInput } from "@workspace/features/workspace-drafts/types";
 import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
@@ -70,25 +71,9 @@ export interface ScopedTournamentRequest {
   matches: MatchRecord[];
 }
 
-export interface ScopedTournamentCalculationInput {
-  revision: number;
-  proposalId: string;
-  tournamentId: string;
-  bundles: import("@workspace/types/workspaceType").TournamentBundle[];
-  /** 新APIは更新対象外の原本を返さず、確定済み履歴の照合用要約を返します。 */
-  "rating-prefix": RatingReplayPrefixTournament[];
-  "statistics-inputs": TournamentStatisticsInput[];
-  "statistics-input-mode": "browser-v1";
-  "asset-format"?: "static-v1";
-  "statistics-delta-plan"?: StatisticsDeltaPlan;
-  masters: { players: PublicPlayersData; parts: PartsData; notices: NoticesData };
-  settings: import("@shared/types").StatisticsTopNSettings;
-  "calculation-players": Pick<import("@shared/types").PlayerRecord, "management-id" | "created-at" | "is-rating-participant">[];
-  "rating-replay-history": RatingReplayHistory;
-  "recalculation-start-index": number;
-  "recalculated-tournament-ids": string[];
-  "checkpoint-event-keys": string[];
-}
+/** 現行wireと旧クライアントの計算入力を区別する。復元原本は既存検証後に使う。 */
+export type ScopedTournamentCalculationInput = Omit<StaticTournamentCalculationResponse<TournamentBundle>, "asset-format">
+  & { "asset-format"?: "static-v1" };
 
 /** 確定操作の正常な返り値に、状態照会用の「要照合」や公開途中は含めません。 */
 export type ScopedTournamentCommitResult = StaticTournamentCommitResponse;
