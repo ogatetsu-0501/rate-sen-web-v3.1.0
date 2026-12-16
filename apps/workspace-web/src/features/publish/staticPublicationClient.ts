@@ -1,3 +1,4 @@
+import type { StaticEditableTournamentsResponse } from "@shared/types/static-admin-api";
 import { isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
 import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
 import { withReadDeadline } from "@shared/readDeadline";
@@ -131,7 +132,7 @@ export async function loadStaticEditableTournaments(base: string, token: string,
     revision, "tournament-ids", error);
   const published = new Map(bundles.map(bundle => [bundle.tournament["tournament-id"], bundle]));
   const isTournamentIdListValid = new Set(ids).size === ids.length
-    && ids.every((id): id is string => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && published.has(id));
+    && ids.every((id): id is StaticEditableTournamentsResponse["tournament-ids"][number] => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && published.has(id));
   if (!isTournamentIdListValid) throw new Error(error);
   const originals = new Map<string, TournamentBundle>();
   // 同時通信数を抑え、確定原本の大会ID・revisionを照合します。

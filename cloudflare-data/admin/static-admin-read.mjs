@@ -51,7 +51,9 @@ export async function readStaticRatingHistory(assets, catalog, admin, keys) {
   return { revision: catalog.revision, history };
 }
 
-/** 管理用原本を取得可能な大会IDだけ返し、他大会の所有者情報は返しません。 */
+/** 管理用原本を取得可能な大会IDだけ返し、他大会の所有者情報は返しません。
+ * @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticEditableTournamentsResponse>}
+ */
 export async function readEditableStaticTournamentIds(env, catalog, admin, keys) {
   if (!admin.uid || !["admin", "super-admin"].includes(admin.role)) throw new PublicationRequestError("大会の閲覧権限がありません。", 403);
   const state = await readMasterState(env, catalog, keys);

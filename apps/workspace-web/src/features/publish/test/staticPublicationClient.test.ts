@@ -1,3 +1,4 @@
+import type { StaticEditableTournamentsResponse } from "@shared/types/static-admin-api";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
   reconcileStaticPublication, releaseStaticReservation, reserveStaticDraft, loadStaticPlayers, loadStaticRatingHistory, loadStaticEditableTournaments } from "@workspace/features/publish/staticPublicationClient";
@@ -196,7 +197,7 @@ describe("編集用の大会原本の読み取り", () => {
     const untouched = publicBundle("public-only");
     const fetched = original("a");
     const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json({ revision: 7, "tournament-ids": ["a"] }))
+      .mockResolvedValueOnce(Response.json({ revision: 7, "tournament-ids": ["a"] } satisfies StaticEditableTournamentsResponse))
       .mockResolvedValueOnce(Response.json(fetched));
     vi.stubGlobal("fetch", fetcher);
     const actual = await loadStaticEditableTournaments(base, "token", 7, [first, untouched]);
@@ -242,7 +243,7 @@ describe("編集用の大会原本の読み取り", () => {
     const input = [publicBundle("a"), publicBundle("b")];
     const previous = structuredClone(input);
     const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json({ revision: 7, "tournament-ids": ["a", "b"] }))
+      .mockResolvedValueOnce(Response.json({ revision: 7, "tournament-ids": ["a", "b"] } satisfies StaticEditableTournamentsResponse))
       .mockResolvedValueOnce(Response.json(original("a")))
       .mockResolvedValueOnce(Response.json(invalid));
     vi.stubGlobal("fetch", fetcher);
