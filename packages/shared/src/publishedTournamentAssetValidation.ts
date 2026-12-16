@@ -36,6 +36,8 @@ function isPublicRatingRow(value: unknown): boolean {
 export function hasTournamentDetailContainers(entry: unknown, heldOn: string): entry is MonthlyTournamentEntry {
   return isRecord(entry) && entry["held-on"] === heldOn
     && isStringList(entry["participant-ids"])
+    // 古い配信で未収録なら順位なし。収録済みなら画面で扱う選手ID列であることを確認します。
+    && (entry["placement-player-ids"] === undefined || isStringList(entry["placement-player-ids"]))
     && Array.isArray(entry.matches) && entry.matches.every(isPublicMatchRow)
     && Array.isArray(entry.ratings) && entry.ratings.every(isPublicRatingRow);
 }

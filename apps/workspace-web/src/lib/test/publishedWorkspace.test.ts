@@ -417,11 +417,11 @@ describe("公開済み大会の完全復元", () => {
   });
 
   it.each([
-    { "placement-player-ids": "fixture" },
-    { "preliminary-groups": { A: "fixture" } },
-    { "finals-advance-mode": "unknown" },
-    { "created-at": null },
-  ])("管理復元に必要な公開大会属性が不正なら復号前に止める (%o)", async (changes) => {
+    [{ "placement-player-ids": "fixture" }, "公開データに不整合"],
+    [{ "preliminary-groups": { A: "fixture" } }, "公開大会属性の形式が不正"],
+    [{ "finals-advance-mode": "unknown" }, "公開大会属性の形式が不正"],
+    [{ "created-at": null }, "公開大会属性の形式が不正"],
+  ] as const)("管理復元に必要な公開大会属性が不正なら復号前に止める (%o)", async (changes, message) => {
     const files = await publishedFiles();
     const monthly = files["/data/tournaments/2026-11.json"] as MonthlyTournamentData;
     files["/data/tournaments/2026-11.json"] = { ...monthly, tournaments: {
@@ -429,7 +429,7 @@ describe("公開済み大会の完全復元", () => {
     } };
     vi.mocked(decryptJson).mockClear();
     stubPublishedFiles(files);
-    await expect(loadPublishedWorkspaceData(keyDocument)).rejects.toThrow("公開大会属性の形式が不正");
+    await expect(loadPublishedWorkspaceData(keyDocument)).rejects.toThrow(message);
     expect(decryptJson).not.toHaveBeenCalled();
   });
 
