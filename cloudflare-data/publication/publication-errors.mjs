@@ -22,3 +22,10 @@ export class PublicationConflictError extends Error {
   }
 }
 
+/** 明示的なHTTPコードのない既存例外に使う互換分類。
+ * @param {unknown} error
+ */
+export function legacyWorkerErrorStatus(error) {
+  return error instanceof SyntaxError || (error instanceof Error && /不足|確認|超え|存在/.test(error.message))
+    ? 400 : 401;
+}

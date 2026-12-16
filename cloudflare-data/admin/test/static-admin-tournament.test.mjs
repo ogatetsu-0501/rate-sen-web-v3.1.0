@@ -4,7 +4,7 @@ import { readStaticAdminTournament } from "../static-admin-read.mjs";
 import { sealAdminAsset } from "../static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "../../storage/static-data-catalog.mjs";
 import { toTournamentSnapshot } from "../../tournaments/validate.mjs";
-import { respond } from "../../routes/worker-http.mjs";
+import { respond, respondWorkerError } from "../../routes/worker-http.mjs";
 
 test("確定大会原本の外向きJSONはスコア欠落・null・0を変換しない", async () => {
   const id = "fixture";
@@ -69,4 +69,26 @@ test("旧移行・現行の大会原本は派生レート項目を補完せず�
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { version: 2, tournament, matches, ...expected });
   }
+});
+
+test("大会原本のbinding例外は元のHTTP分類のまま固定文に置き換える", async () => {
+  const id = "fixture";
+  const path = "/data/admin/tournaments/fixture.json";
+  const catalog = { manifest: { [path]: {} } };
+  const env = { ALLOWED_ORIGINS: "https://admin.example.test" };
+  const request = new Request("https://fixture.invalid/admin-tournament", { headers: { origin: env.ALLOWED_ORIGINS } });
+  for (const [error, status] of [
+    [new TypeError("synthetic binding failure"), 401],
+    [new Error("合成設定が不足しています"), 400],
+  ]) {
+    const assets = { fetch: async () => { throw error; } };
+    const response = await readStaticAdminTournament(assets, catalog, { uid: "fixture-admin", role: "admin" }, id, {})
+      .catch(reason => respondWorkerError(request, env, reason));
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("access-control-allow-origin"), env.ALLOWED_ORIGINS);
+    assert.deepEqual(await response.json(), { error: "確定大会原本を読み取れません。" });
+  }
+  await assert.rejects(readStaticAdminTournament({}, { manifest: {} }, { uid: "fixture-admin", role: "admin" }, id, {}),
+    { status: 404, message: "大会原本がありません。" });
 });
