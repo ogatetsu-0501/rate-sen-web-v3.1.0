@@ -7,6 +7,7 @@ import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { CloudflarePreviewDeploymentStatus, ScopedTournamentCalculationInput, ScopedTournamentCommitResult,
   ScopedMasterPublicationRequest, StaticTournamentRequest, StaticTournamentCommitRequest } from "@workspace/features/publish/types";
 import { parseDeploymentStatus, parseEditableTournament, parseRatingHistory, validateConnection } from "./cloudflarePublicationProtocol";
+import { PublicationReflectionPending } from "./publicationReflection";
 
 const MASTER_PATHS = {
   "player-add": PATHS.playerAdd,
@@ -26,6 +27,13 @@ async function request(base: string, token: string, path: string, body?: object)
 async function requestOnce(url: string, token: string, body?: object, signal?: AbortSignal): Promise<unknown> {
   const response = await fetchAuthenticatedJson(url, token, { method: body ? "POST" : "GET", body, signal });
   if (!response.ok) {
+    // 認証済みの版指定GETのみ、Workerの反映途中エラーとして再照合できます。
+    if (!body && response.status === 409 && new URL(url).searchParams.has("revision")) {
+      const reason: unknown = await response.json().catch(() => null);
+      if (isResponseRecord(reason) && reason.error === "確定済み公開版を確認できません。") {
+        throw new PublicationReflectionPending();
+      }
+    }
     const message = response.status === 409 ? "公開処理が競合しています。最新の公開状態を確認してください。"
       : "Static Assetsの公開操作に失敗しました (HTTP " + response.status + ")。";
     throw new Error(message);

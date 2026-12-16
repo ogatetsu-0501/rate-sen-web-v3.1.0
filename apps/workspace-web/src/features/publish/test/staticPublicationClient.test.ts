@@ -3,6 +3,7 @@ import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitSta
   reconcileStaticPublication, releaseStaticReservation, reserveStaticDraft, loadStaticPlayers, loadStaticRatingHistory, loadStaticEditableTournaments } from "@workspace/features/publish/staticPublicationClient";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { parseEditableTournament } from "../cloudflarePublicationProtocol";
+import { PublicationReflectionPending } from "../publicationReflection";
 import type { StaticTournamentRequest, ScopedTournamentCommitInput } from "../types";
 
 const base = "https://static.example.com";
@@ -40,6 +41,19 @@ describe("Static Assets公開クライアント", () => {
     await expect(publishStaticMaster(base, "token", input)).resolves.toEqual({ revision: 8, status: "published", "published-revision": 8 });
     await expect(publishStaticMaster(base, "token", input)).rejects.toThrow("競合");
     expect(fetcher.mock.calls.map(call => call[0])).toEqual([base + "/api/preview/static/notices", base + "/api/preview/static/notices"]);
+  });
+
+  it("版指定GETの既知の409だけを反映待ちとして扱う", async () => {
+    const reflection = { error: "確定済み公開版を確認できません。" };
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(reflection, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ error: "別の競合" }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json(reflection, { status: 409 }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticRatingHistory(base, "token", 7)).rejects.toBeInstanceOf(PublicationReflectionPending);
+    await expect(loadStaticRatingHistory(base, "token", 7)).rejects.not.toBeInstanceOf(PublicationReflectionPending);
+    await expect(commitStaticTournament(base, "token", { proposal, commit })).rejects.not.toBeInstanceOf(PublicationReflectionPending);
+    expect(fetcher.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "GET", "POST"]);
   });
 
   it.each([undefined, 7])("大会の確定応答は一覧の公開版（%s）が不足または不一致なら拒否する", async published => {
