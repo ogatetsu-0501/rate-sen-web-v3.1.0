@@ -5,6 +5,9 @@ import ts from "typescript";
 
 const modules = [
   "statistics-input.mjs",
+  "uuid-format.mjs",
+  "sha256-hex-format.mjs",
+  "sha256-hex.mjs",
   "part-addition-limit.mjs",
   "notice-publication-fields.mjs",
   "initial-rating-state.mjs",
