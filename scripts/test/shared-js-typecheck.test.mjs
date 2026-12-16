@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const modules = [
+  "asset-manifest.mjs",
   "statistics-input.mjs",
   "uuid-format.mjs",
   "sha256-hex-format.mjs",
