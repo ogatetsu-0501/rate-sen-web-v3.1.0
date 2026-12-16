@@ -1,11 +1,12 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
-import { WorkspaceStorageError } from "@workspace/lib/workspaceStorageError";
+import { saveWorkspaceDraft, WorkspaceStorageError } from "@workspace/lib/workspaceStore";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 import { useWorkspaceDraftAutosave } from "../useWorkspaceDraftAutosave";
 
-vi.mock("@workspace/lib/workspaceStore", () => ({ saveWorkspaceDraft: vi.fn() }));
+vi.mock("@workspace/lib/workspaceStore", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@workspace/lib/workspaceStore")>(), saveWorkspaceDraft: vi.fn(),
+}));
 const save = vi.mocked(saveWorkspaceDraft);
 const fixture: WorkspaceData = { players: [], tournaments: [], notices: [], "rating-state": null };
 

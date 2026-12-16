@@ -1,6 +1,5 @@
 import { useEffect } from "react";
-import { saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
-import { WorkspaceStorageError } from "@workspace/lib/workspaceStorageError";
+import { saveWorkspaceDraft, WorkspaceStorageError } from "@workspace/lib/workspaceStore";
 import type { WorkspaceDraftAutosaveOptions } from "./types";
 
 /** 端末内へ自動保存し、前の画面状態に対する失敗は現在の表示に出さない。 */

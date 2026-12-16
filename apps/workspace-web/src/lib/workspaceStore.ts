@@ -1,5 +1,7 @@
 import type { WorkspaceData } from "@workspace/types/workspaceType";
-import { WorkspaceStorageError } from "./workspaceStorageError";
+
+/** 端末ストレージが利用者向けに定義した固定の案内だけを区別します。 */
+export class WorkspaceStorageError extends Error {}
 
 const DATABASE_NAME = "rate-sen-workspace-v3.5";
 const DATABASE_VERSION = 1;
