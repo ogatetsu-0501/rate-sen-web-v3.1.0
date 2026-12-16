@@ -47,3 +47,14 @@ export type StaticPublicationStatusResponse = StaticPublicationStatusCommon & (
   | { status: "published"; "publication-reserved": boolean; "error-code": "" }
   | { status: "activation-uncertain"; "publication-reserved": true; "error-code": "activation-uncertain" }
 );
+
+/** マスター公開と公開結果照合の正常応答。状態照会は別契約。 */
+export interface StaticPublicationConfirmedResponse {
+  revision: number;
+  status: "published";
+}
+
+/** 大会確定は配信済み番号を別途返す。 */
+export interface StaticTournamentCommitResponse extends StaticPublicationConfirmedResponse {
+  "published-revision": number;
+}

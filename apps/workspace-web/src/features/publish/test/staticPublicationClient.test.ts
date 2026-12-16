@@ -1,4 +1,8 @@
-import type { StaticAdminPlayersResponse, StaticAdminRatingHistoryResponse, StaticEditableTournamentsResponse, StaticPublicationReleaseResponse, StaticPublicationReserveResponse, StaticPublicationStatusResponse } from "@shared/types/static-admin-api";
+import type {
+  StaticAdminPlayersResponse, StaticAdminRatingHistoryResponse, StaticEditableTournamentsResponse,
+  StaticPublicationConfirmedResponse, StaticPublicationReleaseResponse, StaticPublicationReserveResponse,
+  StaticPublicationStatusResponse, StaticTournamentCommitResponse,
+} from "@shared/types/static-admin-api";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
   reconcileStaticPublication, releaseStaticReservation, reserveStaticDraft, loadStaticPlayers, loadStaticRatingHistory, loadStaticEditableTournaments } from "@workspace/features/publish/staticPublicationClient";
@@ -16,6 +20,23 @@ const state = { revision: 8, status: "published", "published-revision": 8, "upda
 
 describe("Static Assets公開クライアント", () => {
   afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("マスターの正常応答を画面用に補完し、大会確定は独立した配信済み版を要求する", async () => {
+    const master = { revision: 8, status: "published" } satisfies StaticPublicationConfirmedResponse;
+    const tournament = { ...master, "published-revision": 8 } satisfies StaticTournamentCommitResponse;
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(master))
+      .mockResolvedValueOnce(Response.json(master))
+      .mockResolvedValueOnce(Response.json(tournament));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(publishStaticMaster(base, "token", {
+      kind: "notice-update", "notice-id": "fixture", notice: null,
+      "expected-revision": 7, "draft-token": draftToken,
+    })).resolves.toEqual(tournament);
+    await expect(commitStaticTournament(base, "token", { proposal, commit })).rejects.toThrow("公開完了を確認できません");
+    await expect(commitStaticTournament(base, "token", { proposal, commit })).resolves.toEqual(tournament);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
 
   it("固定申請を計算・確定へ送信し、旧deployを呼ばない", async () => {
     const fetcher = vi.fn<typeof fetch>()
@@ -35,7 +56,7 @@ describe("Static Assets公開クライアント", () => {
   });
 
   it("マスターの確定応答を検証し、競合時は別経路へ送らない", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ revision: 8, status: "published" }))
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ revision: 8, status: "published" } satisfies StaticPublicationConfirmedResponse))
       .mockResolvedValueOnce(Response.json({}, { status: 409 }));
     vi.stubGlobal("fetch", fetcher);
     const input = { kind: "notice-update" as const, "expected-revision": 7, "draft-token": draftToken, "notice-id": "notice", notice: null };
@@ -90,7 +111,7 @@ describe("Static Assets公開クライアント", () => {
   });
 
   it("結果不明は照合API、計算中断は解除APIだけを呼ぶ", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ revision: 8, status: "published" }))
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ revision: 8, status: "published" } satisfies StaticPublicationConfirmedResponse))
       .mockResolvedValueOnce(Response.json(state)).mockResolvedValueOnce(Response.json({ status: "released" } satisfies StaticPublicationReleaseResponse));
     vi.stubGlobal("fetch", fetcher);
     await expect(reconcileStaticPublication(base, "token")).resolves.toEqual(state);

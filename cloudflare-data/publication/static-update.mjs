@@ -46,7 +46,8 @@ export async function publishStaticUpdate(env, owner, token, expectedRevision, b
   return { revision: confirmed.revision, value: result.value, reused: false };
 }
 
-/** 外部APIに再POSTせず実際の配信版を照合する。本人またはスーパー管理者のみ。 */
+/** 外部APIに再POSTせず実際の配信版を照合する。本人またはスーパー管理者のみ。
+ * @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticPublicationConfirmedResponse>} */
 export async function reconcileStaticUpdate(env, actor, operations) {
   const state = await callPublicationCoordinator(env.PUBLICATION_COORDINATOR, "status");
   const reservation = state?.reservation;

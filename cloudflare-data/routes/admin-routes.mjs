@@ -75,11 +75,15 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
       ? await publishStaticParts(env, admin, input, keys)
       : await publishStaticPlayer(env, admin, input, keys,
         id => loadStaticPlayerDraft(admin, token, env.FIREBASE_PROJECT_ID, id, input["draft-token"], input["expected-revision"]), staticPlayerAdd);
-    return respond(request, env, { revision: result.revision, status: "published" });
+    /** @type {import("../../packages/shared/src/types/static-admin-api.ts").StaticPublicationConfirmedResponse} */
+    const response = { revision: result.revision, status: "published" };
+    return respond(request, env, response);
   }
   if (url.pathname === PATHS.notices && request.method === "POST") {
     const result = await publishStaticNotice(env, admin, await request.json());
-    return respond(request, env, { revision: result.revision, status: "published" });
+    /** @type {import("../../packages/shared/src/types/static-admin-api.ts").StaticPublicationConfirmedResponse} */
+    const response = { revision: result.revision, status: "published" };
+    return respond(request, env, response);
   }
   // 新形式は専用URLでのみ取得します。未移行の場合は旧R2へフォールバックしません。
   const staticTournament = url.pathname.startsWith(PATHS.tournamentPrefix)

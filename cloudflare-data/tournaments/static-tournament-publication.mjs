@@ -158,7 +158,8 @@ export async function loadStaticTournamentCalculation(env, admin, payload, keys,
   return browserScope(scope);
 }
 
-/** 端末生成JSON・再計算範囲・統計入力を照合し、変更対象の原本だけを暗号化して確定します。 */
+/** 端末生成JSON・再計算範囲・統計入力を照合し、変更対象の原本だけを暗号化して確定します。
+ * @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticTournamentCommitResponse>} */
 export async function commitStaticTournament(env, admin, payload, input, keys, publicKeys, operations) {
   const revision = validateProposal(admin, payload);
   const { state, catalog } = await confirmedBase(env, revision);
