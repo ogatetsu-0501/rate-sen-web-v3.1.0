@@ -96,7 +96,9 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
     if (isStaticEditable) return respond(request, env, await readEditableStaticTournamentIds(env, catalog, admin, keys));
     if (isStaticPlayers) {
       const players = await readStaticAdminPlayers(env.STATIC_ASSETS, catalog, admin, keys);
-      return respond(request, env, { revision, players });
+      /** @type {import("../../packages/shared/src/types/static-admin-api.ts").StaticAdminPlayersResponse} */
+      const result = { revision, players };
+      return respond(request, env, result);
     }
     if (isStaticHistory) return respond(request, env, await readStaticRatingHistory(env.STATIC_ASSETS, catalog, admin, keys));
     return respond(request, env, await readStaticAdminTournament(env.STATIC_ASSETS, catalog, admin, staticTournament[1], keys));

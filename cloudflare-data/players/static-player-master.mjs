@@ -207,6 +207,7 @@ export async function buildStaticDisplayPlayerMaster(publicData, calculationPlay
 }
 
 /** 管理者の選手閲覧は維持。ログイン属性は本人の担当選手とスーパー管理者に限ります。 */
+/** @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticAdminPlayersResponse["players"]>} */
 export async function readStaticAdminPlayers(assets, catalog, admin, keys) {
   const canRead = !!admin.uid && ["admin", "super-admin"].includes(admin.role);
   if (!canRead) throw new PublicationRequestError("選手原本の閲覧権限がありません。", 403);

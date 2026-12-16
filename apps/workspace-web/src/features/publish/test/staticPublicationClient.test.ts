@@ -1,4 +1,4 @@
-import type { StaticEditableTournamentsResponse } from "@shared/types/static-admin-api";
+import type { StaticAdminPlayersResponse, StaticAdminRatingHistoryResponse, StaticEditableTournamentsResponse } from "@shared/types/static-admin-api";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
   reconcileStaticPublication, releaseStaticReservation, reserveStaticDraft, loadStaticPlayers, loadStaticRatingHistory, loadStaticEditableTournaments } from "@workspace/features/publish/staticPublicationClient";
@@ -135,7 +135,7 @@ describe("確定選手の読み取り", () => {
   const access = { uid: "owner", role: "admin" } as const;
 
   it("担当選手だけ認証属性を取得し、他担当の属性は空欄として扱う", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ revision: 7, players: [other, own] }));
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ revision: 7, players: [other, own] } satisfies StaticAdminPlayersResponse));
     vi.stubGlobal("fetch", fetcher);
     await expect(loadStaticPlayers(base, "token", 7, access)).resolves.toEqual([own, { ...other, "login-id": "", "firebase-uid": "" }]);
     expect(fetcher.mock.calls[0]?.[0]).toBe(base + "/api/preview/static/players?revision=7");
@@ -160,10 +160,10 @@ describe("確定済みレート履歴の読み取り", () => {
   const reset = { "reset-id": "fixture-reset", "held-on": "2026-11-26", "created-at": "2026-11-25T15:00:00Z" };
   const checkpoint = { "event-key": '["reset","fixture-reset","2026-11-26","2026-11-25T15:00:00Z"]',
     players: { "0001": rating, "0002": { ...rating, "last-participated-on": "2026-11-20" } } };
-  const history = { version: 1, checkpoints: [checkpoint], resets: [reset] };
+  const history: StaticAdminRatingHistoryResponse["history"] = { version: 1, checkpoints: [checkpoint], resets: [reset] };
 
   it("最終参加日未設定の状態も含めて、確定済みの履歴をそのまま返す", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ revision: 7, history }));
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ revision: 7, history } satisfies StaticAdminRatingHistoryResponse));
     vi.stubGlobal("fetch", fetcher);
     await expect(loadStaticRatingHistory(base, "token", 7)).resolves.toEqual(history);
     expect(fetcher.mock.calls[0]?.[0]).toBe(base + "/api/preview/static/rating-history?revision=7");

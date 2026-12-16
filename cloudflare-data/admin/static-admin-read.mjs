@@ -39,7 +39,9 @@ function canReadTournament(admin, tournament) {
   return !!admin.uid && (admin.role === "super-admin" || (admin.role === "admin" && (isOwner || isCoManager)));
 }
 
-/** 既存管理者向けレート履歴APIと同じ閲覧範囲で、確定済み静的履歴を読みます。 */
+/** 既存管理者向けレート履歴APIと同じ閲覧範囲で、確定済み静的履歴を読みます。
+ * @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticAdminRatingHistoryResponse>}
+ */
 export async function readStaticRatingHistory(assets, catalog, admin, keys) {
   if (!admin.uid || !["admin", "super-admin"].includes(admin.role)) throw new PublicationRequestError("レート履歴の閲覧権限がありません。", 403);
   const path = "/data/admin/rating-history.json";
