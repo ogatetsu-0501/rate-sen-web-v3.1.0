@@ -134,3 +134,29 @@ test("公開状態と確定版照合の通信失敗は内部文言を返さず�
     }
   }
 });
+
+test("管理GETの鍵取得失敗は通信・既知の設定エラー・応答形式を区別する", async t => {
+  const path = PATHS.playerPrefix + "fixture/auth?revision=7";
+  const config = { ...active, FIREBASE_PROJECT_ID: "synthetic", STATIC_MIGRATION_FREEZE: "true" };
+  for (const [reply, code, hint] of [
+    [new Error("合成通信失敗"), 401, "管理データの読み取り準備に失敗しました。"],
+    [new Error("設定確認中の合成通信失敗"), 400, "管理データの読み取り準備に失敗しました。"],
+    [new Response(null, { status: 503 }), 503, "詳細対戦分析の暗号鍵を取得できません。"],
+    [Response.json({ fields: {} }), 503, "詳細対戦分析の暗号鍵が不足しています。"],
+    [new Response("invalid json"), 400, "JSONの形式が不正です。"],
+  ]) {
+    const fetcher = t.mock.method(globalThis, "fetch", async () => {
+      if (reply instanceof Error) throw reply;
+      return reply;
+    });
+    try {
+      const req = request(path);
+      const response = await handleAdminRoutes(req, config, url(path), { uid: "fixture", role: "admin" }, "fixture")
+        .catch(error => respondWorkerError(req, config, error));
+      await expectJson(response, code, { error: hint });
+      assert.equal(fetcher.mock.callCount(), 1);
+    } finally {
+      fetcher.mock.restore();
+    }
+  }
+});

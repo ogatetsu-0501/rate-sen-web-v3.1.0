@@ -1,5 +1,5 @@
 import { STATIC_PUBLICATION_PATHS as PATHS } from "../../packages/shared/src/static-publication-paths.mjs";
-import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
+import { assertGlobalPublisher, PublicationRequestError, legacyWorkerErrorStatus } from "../publication/publication-errors.mjs";
 import { loadAnalysisKeys } from "../battle-analysis/battle-analysis-codec.mjs";
 import { readStaticAdminPlayers, loadStaticPlayerDraft } from "../players/static-player-master.mjs";
 import { readRequestTextWithLimit, respond } from "./worker-http.mjs";
@@ -21,6 +21,16 @@ function readPublishedRevision(url) {
   return revision;
 }
 
+/** 管理GETでは依存先の例外から内部文言を除き、既知の業務案内は維持します。 */
+async function loadAdminReadKeys(token, projectId) {
+  try {
+    return await loadAnalysisKeys(token, projectId);
+  } catch (error) {
+    if (!(error instanceof Error) || error instanceof SyntaxError || error instanceof PublicationRequestError) throw error;
+    throw new PublicationRequestError("管理データの読み取り準備に失敗しました。", legacyWorkerErrorStatus(error));
+  }
+}
+
 /** 認証済み管理者の選手認証・大会/マスター公開・データ照会を担当します。 */
 export async function handleAdminRoutes(request, env, url, admin, token) {
   // 認証管理は確定済み選手だけを対象とし、旧公開経路へフォールバックしません。
@@ -30,7 +40,9 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
   if (playerAuth && ["GET", "POST"].includes(request.method)) {
     assertStaticPlayerAuthEnabled(env);
     const revision = readPublishedRevision(url);
-    const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
+    const publicKeys = request.method === "GET"
+      ? await loadAdminReadKeys(token, env.FIREBASE_PROJECT_ID)
+      : await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
     const keys = loadAdminKeyDocument(env, publicKeys);
     const id = playerAuth[1];
     if (request.method === "GET") {
@@ -95,7 +107,7 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
   if ((staticTournament || isStaticPlayers || isStaticHistory || isStaticEditable) && request.method === "GET") {
     const revision = readPublishedRevision(url);
     const catalog = await loadConfirmedStaticCatalog(env, revision);
-    const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
+    const publicKeys = await loadAdminReadKeys(token, env.FIREBASE_PROJECT_ID);
     const keys = loadAdminKeyDocument(env, publicKeys);
     if (isStaticEditable) return respond(request, env, await readEditableStaticTournamentIds(env, catalog, admin, keys));
     if (isStaticPlayers) {
