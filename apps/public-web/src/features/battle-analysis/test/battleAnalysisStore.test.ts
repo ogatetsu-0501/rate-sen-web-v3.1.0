@@ -1,3 +1,4 @@
+import type { BattleSubmissionHttpOutcome, BattleSubmissionReceipt } from "@shared/types/battle-submission-api";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { encryptJson } from "@shared/crypto";
 import type { BattleAnalysisBatch } from "../types";
@@ -243,8 +244,9 @@ describe("Cloudflare版の静的対戦JSON", () => {
     const receipt = {
       ...batch,
       "batch-id": id,
-    } satisfies BattleAnalysisBatch & { "batch-id": string };
-    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(receipt, { status }));
+    } satisfies BattleSubmissionReceipt;
+    const outcome = { status, body: receipt } satisfies BattleSubmissionHttpOutcome;
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(outcome.body, { status: outcome.status }));
     vi.stubGlobal("fetch", fetchMock);
     try {
       const { submitBattleAnalysisBatch } = await import("../battleAnalysisStore");

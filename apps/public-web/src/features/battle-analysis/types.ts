@@ -1,14 +1,8 @@
 import type { BeyDefinition, PartsData } from "@shared/types";
 import type { BeyFeatureType } from "@public/lib/beyFeatures";
+import type { BattleEvent, BattleSide, FinishType } from "@shared/types/battle-submission-api";
 
-/** 1シュートの決まり手。無得点の引き分けは登録しません。 */
-export type FinishType = "spin" | "over" | "burst" | "extreme";
-export type BattleSide = "left" | "right";
-
-export interface BattleEvent {
-  side: BattleSide;
-  finish: FinishType;
-}
+export type { BattleEvent, BattleSide, FinishType } from "@shared/types/battle-submission-api";
 
 /** 大会の戦績とは独立した、50件以上の検証用シュート記録です。 */
 export type BattleBatchLoadState =
