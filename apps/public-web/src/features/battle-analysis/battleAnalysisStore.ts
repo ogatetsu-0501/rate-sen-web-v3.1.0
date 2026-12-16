@@ -95,11 +95,28 @@ export async function submitBattleAnalysisBatch(batch: BattleAnalysisBatch): Pro
   return result;
 }
 
+async function fetchBattleDocument(url: string, options: RequestInit, label: string): Promise<Response> {
+  try {
+    return await fetch(url, options);
+  } catch {
+    throw new Error(`${label}のJSONを取得できません。`);
+  }
+}
+
+async function readBattleDocumentBody(response: Response, label: string): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new Error(`${label}のJSONの形式が不正です。`);
+    throw new Error(`${label}のJSONを取得できません。`);
+  }
+}
+
 function readStaticBattleJson(url: string, label: string, options: RequestInit): Promise<unknown> {
   return withPublicReadDeadline(label, async signal => {
-    const response = await fetch(url, { ...options, signal });
+    const response = await fetchBattleDocument(url, { ...options, signal }, label);
     if (!response.ok) throw new Error(`${label}のJSONを取得できません。`);
-    return response.json();
+    return readBattleDocumentBody(response, label);
   });
 }
 
@@ -124,13 +141,21 @@ async function loadCloudflareBatches(): Promise<BattleAnalysisBatch[]> {
       const keyId = archive["private-data"]["key-id"];
       const key = Object.hasOwn(keyDocument.keys, keyId) && keyDocument.keys[keyId];
       if (!key) throw new Error("詳細対戦分析の復号鍵が不足しています。");
-      const batch = await decryptJson<unknown>(archive["private-data"], key);
+      const batch = await openAnalysisArchive(archive["private-data"], key);
       if (!isValidAnalysisBatch(batch) || batch["batch-id"] !== id) throw new Error("詳細対戦投稿の内容が一致しません。");
       return batch;
     }));
     batches.push(...group);
   }
   return batches;
+}
+
+async function openAnalysisArchive(encrypted: Parameters<typeof decryptJson>[0], key: string) {
+  try {
+    return await decryptJson<unknown>(encrypted, key);
+  } catch {
+    throw new Error("詳細対戦分析の保存データを開けませんでした。公開情報を再読み込みしてください。");
+  }
 }
 
 /** 公開済みデータを静的JSONから読み、既存の大会用暗号鍵で復号します。 */
@@ -142,7 +167,7 @@ async function loadPublishedBatches(onUnreadableRows?: () => void): Promise<Batt
     return [];
   }
   const archive = await withPublicReadDeadline("詳細対戦アーカイブ", async signal => {
-    const response = await fetch(`${baseUrl}${ARCHIVE_PATH}`, { cache: "no-store", signal });
+    const response = await fetchBattleDocument(`${baseUrl}${ARCHIVE_PATH}`, { cache: "no-store", signal }, "詳細対戦アーカイブ");
     if (response.status === 404) {
       // 初回のJSON公開前はFirestoreだけにデータがあります。
       return null;
@@ -150,7 +175,7 @@ async function loadPublishedBatches(onUnreadableRows?: () => void): Promise<Batt
     if (!response.ok) {
       throw new Error(`詳細対戦分析のJSONを読み込めませんでした (${response.status})。`);
     }
-    return readAnalysisArchive(await response.json());
+    return readAnalysisArchive(await readBattleDocumentBody(response, "詳細対戦アーカイブ"));
   });
   if (!archive) return [];
 
@@ -161,7 +186,7 @@ async function loadPublishedBatches(onUnreadableRows?: () => void): Promise<Batt
   if (!key) {
     throw new Error("詳細対戦分析の復号鍵を取得できません。");
   }
-  const data = await decryptJson<unknown>(archive["private-data"], key);
+  const data = await openAnalysisArchive(archive["private-data"], key);
   if (!isRecord(data) || !Array.isArray(data.batches)) throw new Error("詳細対戦分析の保存データの形式が不正です。");
   const batches = data.batches.filter(isValidAnalysisBatch);
   if (batches.length !== data.batches.length) onUnreadableRows?.();

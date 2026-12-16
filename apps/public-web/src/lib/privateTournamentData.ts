@@ -23,6 +23,14 @@ export interface PersonalTournamentData {
   tournaments: DecryptedTournamentData[];
 }
 
+async function openPrivateTournament(encrypted: Parameters<typeof decryptJson>[0], key: string) {
+  try {
+    return await decryptJson<unknown>(encrypted, key);
+  } catch {
+    throw new Error("大会の詳細データを開けませんでした。公開情報を再読み込みしてください。");
+  }
+}
+
 function decryptMonthlyData(
   monthlyData: MonthlyTournamentData,
   keyDocument: PrivateDataKeyDocument,
@@ -43,7 +51,7 @@ function decryptMonthlyData(
     return cached;
   }
 
-  const request = decryptJson<unknown>(monthlyData["private-data"], key)
+  const request = openPrivateTournament(monthlyData["private-data"], key)
     .then(value => readPrivateTournamentMonth(value, monthlyData.month))
     .catch((error: unknown) => {
       if (monthCache.get(keyDocument) === request) monthCache.delete(keyDocument);
@@ -84,9 +92,7 @@ async function decryptTournamentAsset(
   }
 
   // Web Cryptoなどの例外は表示せず、既知の取得・鍵・データ形式の案内とは区別する。
-  const value = await decryptJson<unknown>(encrypted, key).catch(() => {
-    throw new Error("大会の詳細データを開けませんでした。公開情報を再読み込みしてください。");
-  });
+  const value = await openPrivateTournament(encrypted, key);
   const privateData = readViewerEntry(value, index["tournament-id"]);
   return { index, publicData: asset["public-data"], privateData };
 }

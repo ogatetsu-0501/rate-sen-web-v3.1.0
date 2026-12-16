@@ -38,6 +38,16 @@ describe("本人大会の復号済みデータ", () => {
     services.loadAsset.mockResolvedValue({ "public-data": {}, "private-data": envelope });
   });
 
+  it("月別復号の障害では定型案内を返し、次の取得で復元できる", async () => {
+    services.decrypt.mockRejectedValueOnce(new Error("synthetic crypto failure"))
+      .mockResolvedValueOnce(monthlyResult([0, 4]));
+    await expect(loadDecryptedTournamentData([legacy], keys)).rejects
+      .toThrow("大会の詳細データを開けませんでした。公開情報を再読み込みしてください。");
+    const [loaded] = await loadDecryptedTournamentData([legacy], keys);
+    expect(loaded.privateData.results).toStrictEqual({ playable: [0, 4] });
+    expect(services.decrypt).toHaveBeenCalledTimes(2);
+  });
+
   it("月別結果が壊れていたらキャッシュせず、再読込で旧形式も復元できる", async () => {
     services.decrypt.mockResolvedValueOnce({ tournaments: [] }).mockResolvedValueOnce({
       tournaments: { old: { results: { playable: [0, 4], pending: [null, 0] }, "bey-entries": {} } },
@@ -88,7 +98,7 @@ describe("本人大会の復号済みデータ", () => {
     await vi.waitFor(() => expect(services.loadMonth).toHaveBeenCalledTimes(2));
     rejectPrevious(new Error("旧本文の読み取りが失敗"));
     const [oldRead, newRead] = await reads;
-    expect(oldRead).toEqual({ status: "rejected", reason: new Error("旧本文の読み取りが失敗") });
+    expect(oldRead).toEqual({ status: "rejected", reason: new Error("大会の詳細データを開けませんでした。公開情報を再読み込みしてください。") });
     expect(newRead).toMatchObject({ status: "fulfilled", value: [{ privateData: { results: { playable: [4, 1] } } }] });
     await loadDecryptedTournamentData([legacy], keys);
     expect(services.decrypt).toHaveBeenCalledTimes(2);

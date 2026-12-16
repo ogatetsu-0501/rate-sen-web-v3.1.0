@@ -15,8 +15,12 @@ export async function saveFirestoreAnalysisBatch(batch: BattleAnalysisBatch): Pr
 
 /** 旧Firebase版と新静的配信で同じ鍵文書を使用します。 */
 export async function loadAnalysisKeyDocument(): Promise<PrivateDataKeyDocument> {
-  const { database } = getFirebaseClients();
-  const keySnapshot = await getDoc(doc(database, "private-config", PRIVATE_KEY_DOCUMENT));
+  const keySnapshot = await (async () => {
+    const { database } = getFirebaseClients();
+    return getDoc(doc(database, "private-config", PRIVATE_KEY_DOCUMENT));
+  })().catch(() => {
+    throw new Error("詳細対戦分析の復号鍵を取得できません。再読み込みしてください。");
+  });
   if (!keySnapshot.exists()) throw new Error("詳細対戦分析を復号する鍵が見つかりません。");
   return keySnapshot.data() as PrivateDataKeyDocument;
 }

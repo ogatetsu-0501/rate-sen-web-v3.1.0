@@ -108,6 +108,49 @@ describe("Cloudflare版の静的対戦JSON", () => {
     expect(mocks.getDocs).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])("詳細対戦の復号が失敗した場合は固定案内を出す（個別配信=%s）", async (current) => {
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", current ? "https://write.example.com" : "");
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_DATA_BASE_URL", "https://archive.example.com");
+    const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(17)));
+    const otherKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(18)));
+    const encrypted = await encryptJson(current ? batch : { batches: [batch] }, "test", key);
+    mocks.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ keys: { test: otherKey } }) });
+    mocks.getDocs.mockResolvedValue({ docs: [] });
+    const fetchMock = vi.fn<typeof fetch>();
+    if (current) fetchMock.mockResolvedValueOnce(Response.json({ version: 1, batches: [entry] }));
+    fetchMock.mockResolvedValueOnce(Response.json({ version: 1, "private-data": encrypted }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
+    await expect(loadBattleAnalysisBatches()).rejects
+      .toThrow("詳細対戦分析の保存データを開けませんでした。公開情報を再読み込みしてください。");
+    expect(fetchMock).toHaveBeenCalledTimes(current ? 2 : 1);
+    expect(mocks.getDocs).toHaveBeenCalledTimes(current ? 0 : 1);
+    expect(mocks.addDoc).not.toHaveBeenCalled();
+  });
+
+  it.each(["network", "body", "key"])("詳細対戦の読み取り障害を固定案内にする (%s)", async stage => {
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "https://write.example.com");
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");
+    const error = new Error("synthetic dependency failure");
+    const fetchMock = vi.fn<typeof fetch>();
+    if (stage === "network") fetchMock.mockRejectedValueOnce(error);
+    else {
+      const response = Response.json({ version: 1, batches: [] });
+      if (stage === "body") vi.spyOn(response, "json").mockRejectedValueOnce(error);
+      fetchMock.mockResolvedValueOnce(response);
+    }
+    vi.stubGlobal("fetch", fetchMock);
+    if (stage === "key") mocks.getDoc.mockRejectedValueOnce(error);
+    const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
+    await expect(loadBattleAnalysisBatches()).rejects.toThrow(stage === "key"
+      ? "詳細対戦分析の復号鍵を取得できません。再読み込みしてください。"
+      : "詳細対戦一覧のJSONを取得できません。");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(mocks.getDoc).toHaveBeenCalledTimes(stage === "key" ? 1 : 0);
+    expect(mocks.addDoc).not.toHaveBeenCalled();
+  });
+
   it("旧アーカイブでは404だけを未公開として扱い、既存のFirestore一覧を読む", async () => {
     vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "");
     vi.stubEnv("VITE_BATTLE_ANALYSIS_DATA_BASE_URL", "https://archive.example.com");
