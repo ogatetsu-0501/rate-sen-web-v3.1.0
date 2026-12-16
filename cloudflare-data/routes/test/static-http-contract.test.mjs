@@ -8,6 +8,7 @@ import { respond, respondWorkerError } from "../worker-http.mjs";
 import { OPERATION_PATHS } from "../../operations/operation-paths.mjs";
 import { PublicationRequestError } from "../../publication/publication-errors.mjs";
 import { CoordinatorError } from "../../publication/static-publication-coordinator.mjs";
+import { handleAdminRoutes } from "../admin-routes.mjs";
 
 const origin = "https://workspace.example.test";
 const unrelated = "https://elsewhere.example.test";
@@ -77,5 +78,30 @@ test("共通変換で構文400・サイズ413・照合待ち503を混同しな�
     [new CoordinatorError("配信結果の照合が必要です。", 503), 503, "配信結果の照合が必要です。"],
   ]) {
     await expectJson(respondWorkerError(req, env, error), status, { error: message });
+  }
+});
+
+test("管理の確定版GETでは版指定の不備と反映待ちをHTTP応答で区別する", async () => {
+  const cases = [
+    ["", { revision: 7 }, 400, "基準公開リビジョンが不正です。", 0],
+    ["?revision=8", { revision: 7 }, 409, "確定済み公開版を確認できません。", 1],
+    ["?revision=7", { revision: 7, reservation: { phase: "activation" } }, 409, "確定済み公開版を確認できません。", 1],
+  ];
+  for (const [query, state, status, message, expectedReads] of cases) {
+    let reads = 0;
+    const config = { ...env, PUBLICATION_COORDINATOR: {
+      idFromName: name => name,
+      get: () => ({ fetch: async (_url, options) => {
+        assert.equal(JSON.parse(options.body).action, "status");
+        reads++;
+        return Response.json(state);
+      } }),
+    } };
+    const path = PATHS.ratingHistory + query;
+    const req = request(path);
+    const response = await handleAdminRoutes(req, config, url(path), { uid: "fixture", role: "admin" }, "fixture")
+      .catch(error => respondWorkerError(req, config, error));
+    await expectJson(response, status, { error: message });
+    assert.equal(reads, expectedReads);
   }
 });
