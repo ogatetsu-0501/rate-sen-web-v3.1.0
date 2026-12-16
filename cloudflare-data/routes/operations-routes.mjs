@@ -60,7 +60,8 @@ export async function handleOperationsRoutes(request, env, url, admin, token) {
   if (url.pathname === OP_PATHS.authActivation && request.method === "POST") {
     assertGlobalPublisher(admin);
     const source = await readRequestTextWithLimit(request, 4096, "認証有効化の入力が大きすぎます。");
-    try { return respond(request, env, await enableStaticAuth(env, admin, JSON.parse(source))); }
+    const input = JSON.parse(source);
+    try { return respond(request, env, await enableStaticAuth(env, admin, input)); }
     catch (error) {
       if (error instanceof PublicationRequestError || error instanceof CoordinatorError) throw error;
       throw new PublicationRequestError("認証機能の有効化を確認できません。", 503);
@@ -69,7 +70,8 @@ export async function handleOperationsRoutes(request, env, url, admin, token) {
   if (url.pathname === OP_PATHS.writerSecretUpdate && request.method === "POST") {
     assertGlobalPublisher(admin);
     const source = await readRequestTextWithLimit(request, 4096, "認証Secret更新の入力が大きすぎます。");
-    try { return respond(request, env, await publishStaticWriterSecrets(env, admin, JSON.parse(source))); }
+    const input = JSON.parse(source);
+    try { return respond(request, env, await publishStaticWriterSecrets(env, admin, input)); }
     catch (error) {
       if (error instanceof PublicationRequestError || error instanceof CoordinatorError) throw error;
       throw new PublicationRequestError("認証Secret更新を確認できません。", 503);
@@ -81,7 +83,8 @@ export async function handleOperationsRoutes(request, env, url, admin, token) {
   if (url.pathname === OP_PATHS.r2Retirement && request.method === "POST") {
     assertGlobalPublisher(admin);
     const source = await readRequestTextWithLimit(request, 2 * 1024 * 1024 + 4096, "R2切離しの入力が大きすぎます。");
-    try { return respond(request, env, await retireStaticR2(env, admin, JSON.parse(source))); }
+    const input = JSON.parse(source);
+    try { return respond(request, env, await retireStaticR2(env, admin, input)); }
     catch (error) {
       if (error instanceof PublicationRequestError || error instanceof CoordinatorError) throw error;
       throw new PublicationRequestError("R2切離しの結果を確認できません。再送せず照合してください。", 503);
