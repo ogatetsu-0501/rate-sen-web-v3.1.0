@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { readStaticAdminTournament } from "../static-admin-read.mjs";
 import { sealAdminAsset } from "../static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "../../storage/static-data-catalog.mjs";
+import { toTournamentSnapshot } from "../../tournaments/validate.mjs";
 import { respond } from "../../routes/worker-http.mjs";
 
 test("確定大会原本の外向きJSONはスコア欠落・null・0を変換しない", async () => {
@@ -36,4 +37,36 @@ test("確定大会原本の外向きJSONはスコア欠落・null・0を変換�
   assert.equal(Object.hasOwn(payload.matches[0], "player-2-score"), false);
   assert.equal(payload.matches[1]["player-1-score"], null);
   assert.equal(payload.matches[1]["player-2-score"], 0);
+});
+
+test("旧移行・現行の大会原本は派生レート項目を補完せず、存在する値をそのまま返す", async () => {
+  const id = "fixture";
+  const path = "/data/admin/tournaments/" + id + ".json";
+  const keys = { "active-key-id": "fixture", keys: { fixture: Buffer.alloc(32, 21).toString("base64") } };
+  const admin = { uid: "fixture-admin", role: "admin" };
+  const tournament = { "tournament-id": id, "tournament-name": "合成大会", "held-on": "2026-09-12",
+    "finalized-at": "2026-09-12T09:00:00Z", revision: 2, "participant-ids": ["p1", "p2"],
+    "created-by-uid": admin.uid };
+  const matches = [{ "match-id": "m1", "player-1-management-id": "p1", "player-2-management-id": "p2",
+    "player-1-score": 4, "player-2-score": 1 }];
+  const legacySource = { version: 1, tournament, matches, "rating-state": { players: {} },
+    statistics: { tournaments: [], months: [], cumulative: {} } };
+  const cases = [
+    { snapshot: toTournamentSnapshot(legacySource), expected: {} },
+    { snapshot: toTournamentSnapshot({ ...legacySource, "rating-changes-by-match": { m1: { p1: 1, p2: -1 } } }),
+      expected: { "rating-changes-by-match": { m1: { p1: 1, p2: -1 } } } },
+    { snapshot: { version: 2, tournament, matches, "match-rating-basis": { p1: {
+      "rating-before": 1500, "deviation-before": 200, "rating-after": 1501, "contribution-deviation": 180,
+    } } }, expected: { "match-rating-basis": { p1: {
+      "rating-before": 1500, "deviation-before": 200, "rating-after": 1501, "contribution-deviation": 180,
+    } } } },
+  ];
+  for (const { snapshot, expected } of cases) {
+    const text = await sealAdminAsset(path, snapshot, keys);
+    const { catalog } = await prepareStaticCatalog(undefined, undefined, 7, { [path]: text });
+    const read = await readStaticAdminTournament({ fetch: async () => new Response(text) }, catalog, admin, id, keys);
+    const response = respond(new Request("https://fixture.invalid/admin-tournament"), {}, read);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { version: 2, tournament, matches, ...expected });
+  }
 });
