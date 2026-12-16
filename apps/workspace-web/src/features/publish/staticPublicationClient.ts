@@ -92,7 +92,10 @@ export async function reconcileStaticPublication(base: string, token: string): P
 }
 
 export async function releaseStaticReservation(base: string, token: string, draftToken: string): Promise<void> {
-  await request(base, token, PATHS.release, { token: draftToken });
+  const result = await request(base, token, PATHS.release, { token: draftToken });
+  if (!isResponseRecord(result) || result.status !== "released") {
+    throw new Error("公開予約の解除を確認できません。最新の公開状態を確認してください。");
+  }
 }
 
 /** 確定版を読み込む3経路では同じ公開番号の形式を使います。 */

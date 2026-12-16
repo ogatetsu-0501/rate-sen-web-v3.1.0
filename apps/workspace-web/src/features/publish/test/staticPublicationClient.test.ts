@@ -74,6 +74,13 @@ describe("Static Assets公開クライアント", () => {
     expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body))).toEqual({ token: draftToken });
   });
 
+  it.each([null, {}, { status: "pending" }])("解除応答が %j なら成功と扱わず、送信は1回に限る", async result => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(result));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(releaseStaticReservation(base, "token", draftToken)).rejects.toThrow("公開予約の解除を確認できません");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["headers", "body"] as const)("GETの%sが停止した場合に同じ30秒で中断し、手動で再取得できる", async phase => {
     vi.useFakeTimers();
     try {
