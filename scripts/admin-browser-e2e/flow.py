@@ -116,7 +116,7 @@ with sync_playwright() as pwright:
   p.get_by_label("大会名",exact=True).fill("隔離リーグ")
   p.get_by_label("開催日",exact=True).fill("2026-12-16")
   p.locator("label").filter(has_text="大会形式").locator("select").select_option("league-only")
-  p.get_by_label("ベイのデータを収集する").uncheck()
+  p.get_by_label("ベイのデータを収集する").set_checked(case=="success")
   for item in ["合成選手1","合成選手2"]:p.locator(".participant-option").filter(has_text=item).locator("input").check()
   btn("抽選して配置").click()
   btn("配置を確定して大会を作成").click()
@@ -171,6 +171,58 @@ with sync_playwright() as pwright:
   assert not errors and set(blocked)<= {"accounts.google.com"}
   print("PASS: one commit; revision 7 to 8; draft deleted; decrypted snapshot read-back 4-0")
   print("Blocked external script requests:",len(blocked))
+  if case=="success":
+   index=invoke("/data/tournaments/index.json")
+   assert index["publish-revision"]==8
+   entry=next(e for e in index["tournaments"] if e["tournament-id"]==tid)
+   detail=invoke(entry["asset-path"])
+   assert detail["tournament-id"]==tid and detail["held-on"]==entry["held-on"]
+   win=actual["matches"][0]["player-1-management-id"]
+   lose=actual["matches"][0]["player-2-management-id"]
+   names={v["management-id"]:v["player-name"] for v in players}
+   expected={win:"1",lose:"2"}
+   guest_context=browser.new_context(service_workers="block")
+   public_root=(site/"public").resolve()
+   def public_route(r):
+    request=r.request
+    url=urlparse(request.url)
+    if url.netloc=="127.0.0.1:17838" and (url.path=="/" or url.path.startswith("/assets/")):
+     path=public_root/("index.html" if url.path=="/" else url.path[1:])
+     assert public_root in path.resolve().parents and path.is_file()
+     return r.fulfill(path=str(path))
+    if url.netloc=="fixture.invalid" and url.path.startswith("/data/") and request.method=="GET":
+     data=invoke(url.path)
+     return r.fulfill(json=data,headers={"access-control-allow-origin":origin})
+    return r.abort()
+   guest_context.route("**/*",public_route)
+   guest=guest_context.new_page()
+   guest.set_default_timeout(8500)
+   guest.on("pageerror",lambda error: print("PUBLIC PAGE ERROR",error))
+   try:
+    guest.goto(origin+"/#ranking")
+    for player,position in expected.items():
+     row=guest.get_by_role("row").filter(has_text=names[player])
+     cells=row.first.locator("td")
+     assert cells.first.inner_text().strip()==position, cells.all_text_contents()
+    print("PUBLIC RANKING PASS")
+    guest.goto(origin+"/#tournament-history")
+    guest.get_by_text("隔離リーグ",exact=True).first.wait_for()
+    guest.locator("summary").filter(has_text="大会詳細").first.click()
+    guest.locator("details[open] .rating-change-table").get_by_text(names[win],exact=True).first.wait_for()
+    guest.locator("details[open] .rating-change-table").get_by_text(names[lose],exact=True).first.wait_for()
+    print("PUBLIC DETAIL PASS")
+    guest.goto(origin+"/#statistics")
+    for label in ("大会別","月別","累計"):
+     guest.get_by_role("button",name=label,exact=True).click()
+     card=guest.locator(".statistics-summary-grid article").filter(has_text="勝敗確定試合")
+     assert card.locator("strong").inner_text().strip()=="1", card.inner_text()
+     print("PUBLIC STATISTICS PASS", label)
+   except Exception:
+    print("PUBLIC DUMP",guest.url,guest.locator("body").inner_text()[:2300])
+    raise
+   finally:
+    guest_context.close()
+
  except Exception:
   show()
   raise

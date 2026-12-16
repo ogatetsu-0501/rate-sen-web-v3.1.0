@@ -41,3 +41,4 @@ await build({
   ],
 });
 if (changed !== 1) throw Error("Missing emulator wiring");
+await build({configFile:"vite.public.config.ts",envFile:false,build:{outDir:process.env.E2E_SITE_DIR+"/public",emptyOutDir:true}});

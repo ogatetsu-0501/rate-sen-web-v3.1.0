@@ -161,6 +161,7 @@ async function handle({ path, body, who, revision }) {
       }),
       "/data/players.json": JSON.stringify({
         version: 1,
+        "generated-at": "2026-01-01T00:00:00Z",
         players: people.map((p) => ({
           "player-id": p["management-id"],
           "public-name": p["player-name"],
