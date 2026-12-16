@@ -97,6 +97,7 @@ export interface PersonalResultsDataState {
   setSelectedPlayerId: (playerId: string) => void;
   personalData: LoadedPersonalData | null;
   role: PersonalScope["role"];
+  isPublicationUpdating?: boolean;
   isLoading: boolean;
   loadError: string;
 }

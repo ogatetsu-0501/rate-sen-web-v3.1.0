@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import type { PublicTournamentIndexEntry } from "@shared/types";
-import { loadPersonalScope } from "@public/lib/personalScope";
+import { loadPersonalScopeWithRecovery } from "@public/lib/personalScopeRecovery";
 import { noVisiblePlayersMessage } from "@public/lib/personalScopeDisplay";
 import type { PersonalScope, PersonalScopePlayer } from "@public/lib/personalScopeTypes";
 import { loadPrivateDataKeys } from "@public/lib/firebase";
@@ -32,12 +32,18 @@ export function useAuthenticatedStatisticsData(
   const [load, setLoad] = useState<StatisticsLoad>(LOADING);
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
 
+  const [recoveringRequest, setRecoveringRequest] = useState<StatisticsRequest | null>(null);
+
   useEffect(() => {
+    setRecoveringRequest(null);
     let isCancelled = false;
+    const controller = new AbortController();
     const request = { user, tournamentIndex, revision };
     setLoad(LOADING);
     setSelectedPlayerId("");
-    void loadPersonalScope(user, tournamentIndex, revision)
+    void loadPersonalScopeWithRecovery(user, tournamentIndex, revision, controller.signal, () => {
+      if (!isCancelled) setRecoveringRequest(request);
+    })
       .then(async ({ role, visiblePlayers, managedTournaments }) => {
         if (isCancelled) {
           return;
@@ -68,6 +74,7 @@ export function useAuthenticatedStatisticsData(
 
     return () => {
       isCancelled = true;
+      controller.abort();
     };
   }, [tournamentIndex, user, revision]);
 
@@ -82,6 +89,8 @@ export function useAuthenticatedStatisticsData(
     setSelectedPlayerId,
     tournaments: isReady ? current.tournaments : NO_TOURNAMENTS,
     role: isReady ? current.role : null,
+    isPublicationUpdating: !!recoveringRequest && recoveringRequest.user === user
+      && recoveringRequest.tournamentIndex === tournamentIndex && Object.is(recoveringRequest.revision, revision),
     isLoading: current.kind === "loading",
     loadError: current.kind === "error" ? current.message : "",
   };

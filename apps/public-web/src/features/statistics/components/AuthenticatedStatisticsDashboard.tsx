@@ -1,3 +1,4 @@
+import { PUBLICATION_UPDATING_MESSAGE } from "@public/lib/personalScopeRevision";
 import { PublicFormError } from "@public/components/PublicFormError";
 import { PublicLoadingPanel } from "@public/components/PublicLoadingPanel";
 import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
@@ -45,7 +46,7 @@ export function AuthenticatedStatisticsDashboard({
     setSelectedPlayerId,
     tournaments: decryptedTournaments,
     role,
-    isLoading,
+    isLoading, isPublicationUpdating,
     loadError,
   } = useAuthenticatedStatisticsData(user, tournaments, revision);
 
@@ -95,7 +96,7 @@ export function AuthenticatedStatisticsDashboard({
           <div><small>LOGIN / PERSONAL</small><h2 id="statistics-user-title">あなたの分析</h2></div>
         </div>
         {isLoading
-          ? <PublicLoadingPanel message="ログインユーザー向け統計を復号しています…" />
+          ? <PublicLoadingPanel message={isPublicationUpdating ? PUBLICATION_UPDATING_MESSAGE : "ログインユーザー向け統計を復号しています…"} />
           : <PublicFormError message={loadError} />}
       </section>
     );

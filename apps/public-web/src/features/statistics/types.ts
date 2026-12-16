@@ -79,6 +79,7 @@ export interface AuthenticatedStatisticsDataState {
   setSelectedPlayerId: (playerId: string) => void;
   tournaments: DecryptedTournamentData[];
   role: PersonalScope["role"];
+  isPublicationUpdating?: boolean;
   isLoading: boolean;
   loadError: string;
 }

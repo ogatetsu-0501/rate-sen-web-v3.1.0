@@ -1,3 +1,4 @@
+import { PUBLICATION_UPDATING_MESSAGE } from "@public/lib/personalScopeRevision";
 import type { FormEvent } from "react";
 import type { User } from "firebase/auth";
 import { formErrorMessage } from "@shared/formErrorMessage";
@@ -52,7 +53,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
     setSelectedPlayerId,
     personalData,
     role,
-    isLoading,
+    isLoading, isPublicationUpdating,
     loadError,
   } = usePersonalResultsData(isSettingInitialPassword ? null : user, publicData.tournaments.tournaments, publicData.tournaments["publish-revision"]);
 
@@ -267,7 +268,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
         <button className="secondary-button" type="button" onClick={() => void signOutCurrentUser()}>ログアウト</button>
       </header>
 
-      {isLoading && <PublicLoadingPanel message="月別戦績データを読み込んでいます…" />}
+      {isLoading && <PublicLoadingPanel message={isPublicationUpdating ? PUBLICATION_UPDATING_MESSAGE : "月別戦績データを読み込んでいます…"} />}
       <PublicFormError message={loadError} />
 
       {personalData && !isLoading && (

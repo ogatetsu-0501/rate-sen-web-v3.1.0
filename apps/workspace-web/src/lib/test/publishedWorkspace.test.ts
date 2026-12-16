@@ -102,7 +102,7 @@ function matches(): MatchRecord[] {
 
 /** URLから必要な公開ファイルを返す、fetchの模擬関数を生成します。 */
 function stubPublishedFiles(files: Record<string, unknown>, responseStatus = 200) {
-  const fetchMock = vi.fn(async (input: string | URL | Request) => {
+  const fetchMock = vi.fn(async (input: string | URL | Request, _options?: RequestInit) => {
     const path = new URL(String(input), "https://test.invalid").pathname;
     const value = files[path];
     if (!Object.hasOwn(files, path)) {
@@ -672,7 +672,7 @@ it("一覧と原本を読み取った後に公開版が変わった場合は復�
   fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => status });
   const getKeys = vi.fn(async () => keyDocument);
   await expect(loadConfirmedStaticWorkspace("https://fixture.invalid", "fixture-token", getKeys))
-    .rejects.toThrow("公開版が変更されました。再読み込みしてください。");
+    .rejects.toThrow("公開データの反映待ちです。");
   expect(getKeys).not.toHaveBeenCalled();
   const requests = fetchMock.mock.calls.map(([url]) => new URL(String(url), "https://fixture.invalid").pathname);
   expect(requests).toHaveLength(6);
@@ -688,4 +688,34 @@ it("確定静的版だけは型でも公開番号・レートが必須になる"
   expectTypeOf<Confirmed["data"]["rating-state"]>().toEqualTypeOf<RatingStateDocument>();
   expectTypeOf<LegacyReady["data"]["cloudflare-preview-revision"]>().toEqualTypeOf<number | undefined>();
   expectTypeOf<Extract<Initial, { state: "empty" }>>().toEqualTypeOf<{ state: "empty" }>();
+});
+
+it("配信確認済みの新しい版と古い一覧が一時混在したら、読取だけをやり直す", async () => {
+  const { readWhilePublicationReflects } = await import("@workspace/features/publish/publicationReflection");
+  const revision = 8;
+  const indexFile = "/data/tournaments/index.json";
+  const data = {
+    [PATHS.status]: { revision, "published-revision": revision, status: "published", "updated-at": "", "error-code": "" },
+    [PATHS.editableTournaments]: { revision, "tournament-ids": [] },
+    [indexFile]: { version: 2, "publish-revision": revision - 1, tournaments: [] },
+    "/data/rating-state.json": ratings,
+    "/data/notices.json": { version: 1, "generated-at": "", notices: [] },
+  };
+  const requests = stubPublishedFiles(data);
+  const waiting = vi.fn(() => { data[indexFile]["publish-revision"] = revision; });
+  const keys = vi.fn(async () => keyDocument);
+  vi.useFakeTimers();
+  try {
+    const result = readWhilePublicationReflects(
+      () => loadConfirmedStaticWorkspace("https://fixture.invalid", "fixture-token", keys), () => true, waiting,
+    );
+    await vi.advanceTimersByTimeAsync(350);
+    await expect(result).resolves.toMatchObject({ data: { "cloudflare-preview-revision": revision } });
+    expect(waiting).toHaveBeenCalledOnce();
+    expect(keys).not.toHaveBeenCalled();
+    const paths = requests.mock.calls.map(([url]) => new URL(String(url), "https://fixture.invalid").pathname);
+    expect(paths.filter(path => path === indexFile)).toHaveLength(2);
+    expect(paths.filter(path => path === PATHS.editableTournaments)).toHaveLength(1);
+    expect(requests.mock.calls.every(([, options]) => options?.method === undefined || options.method === "GET")).toBe(true);
+  } finally { vi.useRealTimers(); }
 });

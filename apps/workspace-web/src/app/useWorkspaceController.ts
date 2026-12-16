@@ -121,7 +121,8 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
   >({
     setError,
     setStatus,
-    prepare: isCurrentRefresh => prepareWorkspaceRefresh({
+    prepare: (isCurrentRefresh, onWaiting) => prepareWorkspaceRefresh({
+      onWaiting,
       access, isStaticWorkspace, isCurrent: isCurrentRefresh, reads: publicationReads,
       loadPublicationStatus: handleLoadCloudflarePreviewStatus, assertCanManageGlobal,
       onRecoveredDraft: setActiveDraft,

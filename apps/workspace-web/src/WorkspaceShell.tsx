@@ -41,6 +41,19 @@ export function WorkspaceShell({ user, access, connection }: WorkspaceShellProps
   if (workspace.isLoading) {
     return <WorkspaceLoadingPanel as="main" message="読み込み中…" />;
   }
+  if (workspace.loadState === "reflecting") {
+    return (
+      <main className="workspace-loading">
+        <div className="load-error-card" role="status">
+          <strong>公開データの反映待ちです。</strong>
+          <p>同じ公開版が揃うまで、編集と公開を停止しています。少し待って再読み込みできます。</p>
+          <button className="secondary-action" type="button" disabled={workspace.isBusy} onClick={() => void workspace.refreshData()}>
+            {WORKSPACE_OPERATION_LABELS.reload}
+          </button>
+        </div>
+      </main>
+    );
+  }
   if (workspace.loadState === "failed" || !workspaceHasParts(workspace)) {
     return (
       <main className="workspace-loading">

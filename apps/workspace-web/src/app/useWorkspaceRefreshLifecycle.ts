@@ -1,3 +1,4 @@
+import { PublicationReflectionPending } from "@workspace/features/publish/publicationReflection";
 import { useEffect, useState } from "react";
 import type { WorkspaceLoadState } from "@workspace/types/workspaceType";
 import { createWorkspaceRefreshGate } from "./workspaceRefreshGate";
@@ -6,7 +7,7 @@ type PreparedLoadState = Extract<WorkspaceLoadState, "ready" | "empty">;
 const DEFAULT_LOAD_ERROR = "データを取得できませんでした。";
 
 interface WorkspaceRefreshLifecycleOptions<Prepared> {
-  prepare: (isCurrent: () => boolean) => Promise<Prepared | undefined>;
+  prepare: (isCurrent: () => boolean, onWaiting: () => void) => Promise<Prepared | undefined>;
   applyPrepared: (prepared: Prepared) => PreparedLoadState;
   setError: (message: string) => void;
   setStatus: (message: string) => void;
@@ -25,12 +26,16 @@ export function useWorkspaceRefreshLifecycle<Prepared>({
     setStatus("");
     setLoadState("loading");
     try {
-      const prepared = await prepare(isCurrentRefresh);
+      const prepared = await prepare(isCurrentRefresh, () => { if (isCurrentRefresh()) setLoadState("reflecting"); });
       if (!isCurrentRefresh()) return;
       if (prepared === undefined) throw new Error(DEFAULT_LOAD_ERROR);
       setLoadState(applyPrepared(prepared));
     } catch (caughtError) {
       if (!isCurrentRefresh()) return;
+      if (caughtError instanceof PublicationReflectionPending) {
+        setLoadState("reflecting");
+        return;
+      }
       // 前のデータや空の初期値は上書きせず、画面操作を止めます。
       setLoadState("failed");
       setError(caughtError instanceof Error ? caughtError.message : DEFAULT_LOAD_ERROR);

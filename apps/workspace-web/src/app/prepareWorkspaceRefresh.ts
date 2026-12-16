@@ -1,3 +1,4 @@
+import { readWhilePublicationReflects } from "@workspace/features/publish/publicationReflection";
 import { canManageGlobalData } from "@shared/access";
 import type { WorkspaceAccess } from "@shared/types";
 import type { loadStaticPublicationStatus } from "@workspace/features/publish/staticPublicationClient";
@@ -22,6 +23,7 @@ interface WorkspaceRefreshOptions {
   reads: ReturnType<typeof createWorkspacePublicationReads>;
   loadPublicationStatus: () => ReturnType<typeof loadStaticPublicationStatus>;
   assertCanManageGlobal: () => void;
+  onWaiting?: () => void;
   onRecoveredDraft: (draft: ActiveWorkspaceDraft | undefined) => void;
   onDraftSelected: (draft: ActiveWorkspaceDraft | undefined) => void;
 }
@@ -29,7 +31,7 @@ interface WorkspaceRefreshOptions {
 /** 確定版と下書きを照合し、画面に適用できるスナップショットを準備します。 */
 export async function prepareWorkspaceRefresh({
   access, isStaticWorkspace, isCurrent, reads, loadPublicationStatus, assertCanManageGlobal,
-  onRecoveredDraft, onDraftSelected,
+  onRecoveredDraft, onDraftSelected, onWaiting = () => {},
 }: WorkspaceRefreshOptions) {
   // 端末下書きの有無を先に確認し、初回起動と復元を区別します。
   const [legacyPlayers, localDraft, initialServerDraft] = await Promise.all([
@@ -45,27 +47,36 @@ export async function prepareWorkspaceRefresh({
   });
   if (!isCurrent()) return;
 
-  const snapshot = await loadWorkspaceRefreshSnapshot({
-    isStaticWorkspace, legacyPlayers, localDraft,
-  }, {
-    loadConfirmedWorkspace: reads.loadConfirmedWorkspace,
-    restorePreviewRatingHistory: reads.restorePreviewRatingHistory,
-    loadConfirmedPlayers: reads.loadConfirmedPlayers,
-    recalculateWorkspaceInWorker,
-    loadLegacyPublishedRatingState: loadPublishedRatingState,
-  });
-  if (!isCurrent()) return;
+  const readSnapshot = async () => {
+    const snapshot = await loadWorkspaceRefreshSnapshot({
+      isStaticWorkspace, legacyPlayers, localDraft,
+    }, {
+      loadConfirmedWorkspace: reads.loadConfirmedWorkspace,
+      restorePreviewRatingHistory: reads.restorePreviewRatingHistory,
+      loadConfirmedPlayers: reads.loadConfirmedPlayers,
+      recalculateWorkspaceInWorker,
+      loadLegacyPublishedRatingState: loadPublishedRatingState,
+    });
+    if (!isCurrent()) return;
 
-  const { committed, currentPublishedRatingState, resolvedLoadState, allowInitialParts, loadedData } = snapshot;
-  // パーツまで読めてから公開版を照合し、下書き適用前の原本を比較基準として保持します。
-  const loadedParts = isStaticWorkspace && !allowInitialParts
-    ? await loadPublishedPartsData()
-    : await loadPartsDraft(allowInitialParts);
-  if (!isCurrent()) return;
-  const revision = loadedData["cloudflare-preview-revision"] ?? 0;
-  await reads.assertConfirmedRevision(revision);
-  if (!isCurrent()) return;
+    const { allowInitialParts, loadedData } = snapshot;
+    // パーツまで読めてから公開版を照合し、下書き適用前の原本を比較基準として保持します。
+    const loadedParts = isStaticWorkspace && !allowInitialParts
+      ? await loadPublishedPartsData()
+      : await loadPartsDraft(allowInitialParts);
+    if (!isCurrent()) return;
+    const revision = loadedData["cloudflare-preview-revision"] ?? 0;
+    await reads.assertConfirmedRevision(revision);
+    if (!isCurrent()) return;
 
+    return { snapshot, loadedParts, revision };
+  };
+  const prepared = isStaticWorkspace
+    ? await readWhilePublicationReflects(readSnapshot, isCurrent, onWaiting)
+    : await readSnapshot();
+  if (!prepared || !isCurrent()) return;
+  const { loadedParts, revision, snapshot } = prepared;
+  const { committed, currentPublishedRatingState, resolvedLoadState, loadedData } = snapshot;
   const nextBase: PublishedDraftBase = { revision, data: loadedData, parts: loadedParts };
   const didRebase = isStaticWorkspace && !!serverDraft && serverDraft.document["base-revision"] !== revision;
   if (didRebase && serverDraft) {

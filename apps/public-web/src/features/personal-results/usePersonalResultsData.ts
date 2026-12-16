@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import type { PublicTournamentIndexEntry } from "@shared/types";
-import { loadPersonalScope } from "@public/lib/personalScope";
+import { loadPersonalScopeWithRecovery } from "@public/lib/personalScopeRecovery";
 import { noVisiblePlayersMessage } from "@public/lib/personalScopeDisplay";
 import type { PersonalScope, PersonalScopePlayer } from "@public/lib/personalScopeTypes";
 import { loadPrivateDataKeys } from "@public/lib/firebase";
@@ -41,14 +41,20 @@ export function usePersonalResultsData(
   const [selection, setSelection] = useState<{ scope: PersonalScope; playerId: string } | null>(null);
   const [tournamentLoad, setTournamentLoad] = useState<TournamentLoad>(TOURNAMENT_IDLE);
 
+  const [recoveringRequest, setRecoveringRequest] = useState<ScopeRequest | null>(null);
+
   useEffect(() => {
+    setRecoveringRequest(null);
     setAccountLoad(ACCOUNT_IDLE);
     setSelection(null);
     if (!user) return;
 
     let isCancelled = false;
+    const controller = new AbortController();
     const request = { user, tournaments, revision };
-    void loadPersonalScope(user, tournaments, revision).then((scope) => {
+    void loadPersonalScopeWithRecovery(user, tournaments, revision, controller.signal, () => {
+      if (!isCancelled) setRecoveringRequest(request);
+    }).then((scope) => {
       if (isCancelled) return;
       if (!scope.visiblePlayers.length) {
         throw new Error(noVisiblePlayersMessage(scope.role));
@@ -65,6 +71,7 @@ export function usePersonalResultsData(
 
     return () => {
       isCancelled = true;
+      controller.abort();
     };
   }, [user, tournaments, revision]);
 
@@ -129,6 +136,8 @@ export function usePersonalResultsData(
     setSelectedPlayerId,
     personalData: results.kind === "ready" ? results.data : null,
     role: scope?.role ?? null,
+    isPublicationUpdating: !!recoveringRequest && recoveringRequest.user === user
+      && recoveringRequest.tournaments === tournaments && Object.is(recoveringRequest.revision, revision),
     isLoading: (!!user && account.kind === "idle") || (!!selectedPlayerId && results.kind === "idle"),
     loadError: account.kind === "error" ? account.message : results.kind === "error" ? results.message : "",
   };

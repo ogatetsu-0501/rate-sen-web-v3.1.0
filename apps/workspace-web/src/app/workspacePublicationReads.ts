@@ -1,3 +1,4 @@
+import { PublicationReflectionPending } from "@workspace/features/publish/publicationReflection";
 import { isConfirmedPublicationRevision } from "@workspace/features/publish/cloudflarePublicationProtocol";
 import type { PlayerRecord, WorkspaceAccess } from "@shared/types";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
@@ -48,6 +49,9 @@ export function createWorkspacePublicationReads({
   async function assertConfirmedRevision(revision: number): Promise<void> {
     if (!isStaticWorkspace) return;
     const state = await loadPublicationStatus();
+    if (state.status === "publishing" || (isConfirmedPublicationRevision(state, state.revision) && state.revision !== revision)) {
+      throw new PublicationReflectionPending("読み込み中に公開版が変更されました。");
+    }
     if (!isConfirmedPublicationRevision(state, revision)) {
       throw new Error("読み込み中に公開版が変更されました。再読み込みしてください。");
     }

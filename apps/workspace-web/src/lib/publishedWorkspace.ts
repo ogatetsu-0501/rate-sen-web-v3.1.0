@@ -1,3 +1,4 @@
+import { PublicationReflectionPending } from "@workspace/features/publish/publicationReflection";
 import { withReadDeadline } from "@shared/readDeadline";
 import { isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
 import { isConfirmedPublicationRevision } from "@workspace/features/publish/cloudflarePublicationProtocol";
@@ -337,18 +338,25 @@ export async function loadConfirmedStaticWorkspace(
 ): Promise<ConfirmedStaticWorkspaceResult> {
   const before = await loadStaticPublicationStatus(baseUrl, token);
   if (!isConfirmedPublicationRevision(before, before.revision)) {
+    if (before.status === "publishing") throw new PublicationReflectionPending();
     throw new Error("公開状態を照合してください。");
   }
   const headers = await readPublishedHeaders();
   // 一覧の版が違う場合は大会別JSON・復号鍵を読む前に止めます。
-  if (!headers.index || headers.index.version !== 2
-    || before.revision < 1 || headers.index["publish-revision"] !== before.revision) {
+  if (!headers.index || headers.index.version !== 2 || before.revision < 1
+    || !isPublishedRevisionNumber(headers.index["publish-revision"])) {
     throw new Error("確定公開版が一致しません。");
+  }
+  if (headers.index["publish-revision"] !== before.revision) {
+    throw new PublicationReflectionPending("確定公開版が一致しません。");
   }
   const data = await reconstructPublishedData(headers.index, headers.ratingState, headers.notices, loadKeys);
   const tournaments = await loadStaticEditableTournaments(baseUrl, token, before.revision, data.tournaments);
   const after = await loadStaticPublicationStatus(baseUrl, token);
-  if (!isConfirmedPublicationRevision(after, before.revision)) throw new Error("公開版が変更されました。再読み込みしてください。");
+  if (after.status === "publishing" || (after.status === "published" && after.revision !== before.revision)) {
+    throw new PublicationReflectionPending();
+  }
+  if (!isConfirmedPublicationRevision(after, before.revision)) throw new Error("公開状態を照合してください。");
   return {
     state: "ready",
     data: { ...data, tournaments, "rating-state": headers.ratingState, "cloudflare-preview-revision": before.revision },

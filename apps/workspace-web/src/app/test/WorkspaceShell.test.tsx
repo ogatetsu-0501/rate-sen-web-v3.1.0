@@ -37,6 +37,19 @@ const connection = { mode: "static-active", apiBaseUrl: "https://preview.example
 describe("管理画面の読込失敗ガード", () => {
   afterEach(() => vi.unstubAllEnvs());
 
+  it("反映待ちはエラーや公開再送ではなく再読み込みだけを表示する", () => {
+    const refresh = vi.fn(async () => {});
+    mockedController.mockReturnValue({ isLoading: false, loadState: "reflecting", partsData: null,
+      activeDraft: { "draft-kind": "tournament-drafts", "is-publishing": true, "commit-started": true },
+      refreshData: refresh } as unknown as ReturnType<typeof useWorkspaceController>);
+    render(<WorkspaceShell user={user} connection={connection} />);
+    expect(screen.getByRole("status")).toHaveTextContent("公開データの反映待ちです。");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /公開.*再試行|一時保存を破棄/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "再読み込み" }));
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
   it("確定開始済みのマスターだけ読込失敗画面から再試行できる", () => {
     const publish = vi.fn(async () => {});
     mockedController.mockReturnValue({ isLoading: false, loadState: "failed", partsData: null,
