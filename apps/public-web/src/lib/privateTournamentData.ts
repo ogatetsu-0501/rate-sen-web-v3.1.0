@@ -83,7 +83,11 @@ async function decryptTournamentAsset(
     throw new Error(`大会 ${index["tournament-id"]} の復号鍵が見つかりません。`);
   }
 
-  const privateData = readViewerEntry(await decryptJson<unknown>(encrypted, key), index["tournament-id"]);
+  // Web Cryptoなどの例外は表示せず、既知の取得・鍵・データ形式の案内とは区別する。
+  const value = await decryptJson<unknown>(encrypted, key).catch(() => {
+    throw new Error("大会の詳細データを開けませんでした。公開情報を再読み込みしてください。");
+  });
+  const privateData = readViewerEntry(value, index["tournament-id"]);
   return { index, publicData: asset["public-data"], privateData };
 }
 

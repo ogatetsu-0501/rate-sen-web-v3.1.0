@@ -102,6 +102,23 @@ describe("本人大会の復号済みデータ", () => {
     await expect(loadDecryptedTournamentData([current], keys)).rejects.toThrow(/形式が不正|詳細データが不正/);
   });
 
+  it("個別の復号エラーだけ固定案内にし、再読み込みで0点を復元できる", async () => {
+    services.decrypt.mockRejectedValueOnce(new DOMException("synthetic decrypt detail", "OperationError"))
+      .mockResolvedValueOnce({ results: { m: [4, 0] }, "bey-entries": {} });
+    await expect(loadDecryptedTournamentData([current], keys)).rejects.toThrow(
+      /^大会の詳細データを開けませんでした。公開情報を再読み込みしてください。$/,
+    );
+    expect(services.decrypt).toHaveBeenCalledTimes(1);
+    const [loaded] = await loadDecryptedTournamentData([current], keys);
+    expect(loaded.privateData.results).toStrictEqual({ m: [4, 0] });
+  });
+
+  it("個別の鍵不在は既存の案内を維持し、復号は試さない", async () => {
+    await expect(loadDecryptedTournamentData([current], { ...keys, keys: {} }))
+      .rejects.toThrow("大会 new の復号鍵が見つかりません。");
+    expect(services.decrypt).not.toHaveBeenCalled();
+  });
+
   it("個別形式でも0点は表示用の結果に残る", async () => {
     services.decrypt.mockResolvedValue({ results: { m: [4, 0] }, "bey-entries": {} });
     const [loaded] = await loadDecryptedTournamentData([current], keys);
