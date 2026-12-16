@@ -208,10 +208,10 @@ describe("通常の管理画面の役割別表示", () => {
 
     const nav = within(screen.getByRole("navigation", { name: "操作メニュー" }));
     for (const name of ["出力", "選手", "大会"]) {
-      expect(nav.getByRole("button", { name, exact: true })).toBeVisible();
+      expect(nav.getByRole("button", { name })).toBeVisible();
     }
     for (const name of ["パーツ管理", "お知らせ", "管理者"]) {
-      const button = nav.queryByRole("button", { name, exact: true });
+      const button = nav.queryByRole("button", { name });
       if (role === "super-admin") expect(button).toBeVisible();
       else expect(button).not.toBeInTheDocument();
     }
