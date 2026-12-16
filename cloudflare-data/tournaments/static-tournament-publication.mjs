@@ -135,7 +135,9 @@ function trustedProposal(payload, reservation) {
   return { ...payload, "submitted-at": reservation["submitted-at"] };
 }
 
-/** 予約・申請ハッシュを固定し、計算入力をブラウザへ返します。 */
+/** 予約・申請ハッシュを固定し、計算入力をブラウザへ返します。正常要求の型は入口のJSON検証を置き換えません。
+ * @param {import("../../packages/shared/src/types/static-tournament-api.ts").StaticTournamentRequest} payload
+ */
 export async function loadStaticTournamentCalculation(env, admin, payload, keys, operations) {
   const revision = validateProposal(admin, payload);
   const { catalog } = await confirmedBase(env, revision);
@@ -159,7 +161,11 @@ export async function loadStaticTournamentCalculation(env, admin, payload, keys,
 }
 
 /** 端末生成JSON・再計算範囲・統計入力を照合し、変更対象の原本だけを暗号化して確定します。
- * @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticTournamentCommitResponse>} */
+ * 正常要求の型は入口のJSON検証を置き換えません。
+ * @param {import("../../packages/shared/src/types/static-tournament-api.ts").StaticTournamentCommitRequest["proposal"]} payload
+ * @param {import("../../packages/shared/src/types/static-tournament-api.ts").StaticTournamentCommitRequest["commit"]} input
+ * @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticTournamentCommitResponse>}
+ */
 export async function commitStaticTournament(env, admin, payload, input, keys, publicKeys, operations) {
   const revision = validateProposal(admin, payload);
   const { state, catalog } = await confirmedBase(env, revision);

@@ -1,3 +1,4 @@
+import type { StaticTournamentCommitRequest } from "@shared/types/static-tournament-api";
 import type {
   StaticAdminPlayersResponse, StaticAdminRatingHistoryResponse, StaticEditableTournamentsResponse,
   StaticPublicationConfirmedResponse, StaticPublicationReleaseResponse, StaticPublicationReserveResponse,
@@ -45,11 +46,15 @@ describe("Static Assets公開クライアント", () => {
       .mockResolvedValueOnce(Response.json(state));
     vi.stubGlobal("fetch", fetcher);
     await loadStaticTournamentCalculation(base, "token", proposal);
-    await expect(commitStaticTournament(base, "token", { proposal, commit })).resolves.toEqual({
+    const fixedCommit = { proposal, commit } satisfies StaticTournamentCommitRequest;
+    await expect(commitStaticTournament(base, "token", fixedCommit)).resolves.toEqual({
       revision: 8, status: "published", "published-revision": 8,
     });
     expect(fetcher.mock.calls.map(call => call[0])).toEqual([base + "/api/preview/static/tournament-calculation", base + "/api/preview/static/tournament-commit"]);
-    expect(JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body))).toEqual({ proposal, commit });
+    const calculationBody = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
+    const commitBody = JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body));
+    expect(commitBody).toEqual(fixedCommit);
+    expect(commitBody.proposal).toEqual(calculationBody);
     expect(fetcher.mock.calls[0]?.[1]?.headers).toMatchObject({ authorization: "Bearer token" });
     expect(fetcher.mock.calls[0]?.[1]?.signal).toBeUndefined();
     expect(fetcher.mock.calls[1]?.[1]?.signal).toBeUndefined();

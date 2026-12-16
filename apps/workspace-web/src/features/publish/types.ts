@@ -9,6 +9,8 @@ import type { recoverTournamentPublication } from "./recoverTournamentPublicatio
 import type { readWorkspacePublicationSession } from "./workspacePublicationSession";
 
 /** 管理者端末で計算済みの大会を、検証用Workerへ渡す単位です。 */
+export type { StaticTournamentCommitInput as ScopedTournamentCommitInput, StaticTournamentCommitRequest, StaticTournamentRequest } from "@shared/types/static-tournament-api";
+
 export interface CloudflarePreviewSnapshot {
   version: 1;
   tournament: TournamentRecord;
@@ -88,24 +90,6 @@ export interface ScopedTournamentCalculationInput {
   "checkpoint-event-keys": string[];
 }
 
-export interface ScopedTournamentCommitInput {
-  "reservation-token"?: string;
-  "recalculate-from-latest"?: boolean;
-  "expected-revision": number;
-  "rating-updates": {
-    "tournament-id": string;
-    "public-ratings": NonNullable<TournamentRecord["public-ratings"]>;
-    "match-rating-basis": Record<string, MatchRatingBasis>;
-    /** 管理者ブラウザが暗号化・生成した大会JSONです。 */
-    "prepared-asset": string;
-  }[];
-  checkpoints: RatingReplayHistory["checkpoints"];
-  "rating-state": RatingStateDocument;
-  statistics: PublicStatisticsData;
-  "statistics-mode": "full-v1" | "delta-v1";
-  "statistics-input-updates": TournamentStatisticsInput[];
-}
-
 /** 確定操作の正常な返り値に、状態照会用の「要照合」や公開途中は含めません。 */
 export type ScopedTournamentCommitResult = StaticTournamentCommitResponse;
 
@@ -124,14 +108,6 @@ export interface ValidatePlayerMasterInput {
   access: import("@shared/types").WorkspaceAccess;
   value: Extract<import("@workspace/features/workspace-drafts/types").MasterDraftValue, { kind: "player" }>;
   current?: import("@shared/types").PlayerRecord;
-}
-
-
-/** 新Static Assets経路では、下書きトークンと確定大会revisionを必須にする。 */
-export type StaticTournamentRequest = Omit<ScopedTournamentRequest, "reservation-token" | "draft-token"> & { "draft-token": string };
-export interface StaticTournamentCommitRequest {
-  proposal: StaticTournamentRequest;
-  commit: ScopedTournamentCommitInput;
 }
 
 export interface ResolvedMasterPublicationRevision {
