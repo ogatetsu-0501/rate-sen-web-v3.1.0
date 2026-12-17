@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { handleAdminRoutes } from "../routes/admin-routes.mjs";
+import { respondWorkerError } from "../routes/worker-http.mjs";
 import { CoordinatorError, PublicationCoordinator, callPublicationCoordinator, transitionPublication } from "../publication/static-publication-coordinator.mjs";
 import { reserveStaticPublication, runStaticPublication, reconcileStaticPublication } from "../publication/static-publication-runner.mjs";
 import { MIGRATION_CONFIRMATION, publishInitialStaticMigration } from "../legacy/static-initial-publication.mjs";
@@ -472,4 +474,43 @@ test("予約・解除の公開HTTPペイロードには内部の所有者・フ�
   assert.deepEqual(result, { token: tokenA, "expires-at": reserved.reservation["expires-at"] });
   assert.deepEqual(await releaseStaticDraftReservation(env, admin, { token: tokenA }), { status: "released" });
   assert.equal((await call("status")).reservation, null);
+});
+
+test("管理の予約・解除でDO通信例外を固定し、再送せず業務応答と元のHTTP分類を維持する", async t => {
+  const admin = { uid: "admin" };
+  const uncertain = "公開予約の処理結果を確認できません。公開状態を確認してください。";
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async () => {
+    calls.push("active");
+    return Response.json({ success: true, result: { deployments: [
+      { id: base.deploymentId, versions: [{ version_id: base.versionId, percentage: 100 }] },
+    ] } });
+  });
+  for (const [route, target, failure, status, message] of [
+    ["reserve", "status", new Error("private"), 401, "公開状態を取得できません。"],
+    ["reserve", "reserve", new Error("private"), 401, uncertain],
+    ["release", "release-reserved", new Error("private確認"), 400, uncertain],
+    ["release", "release-reserved", new SyntaxError("private"), 400, "JSONの形式が不正です。"],
+    ["reserve", "reserve", null, 409, "予約が競合しました。"],
+  ]) {
+    calls.length = 0;
+    const stub = { async fetch(_, options) {
+      const { action } = JSON.parse(options.body);
+      calls.push(action);
+      if (action !== target) return Response.json({ "catalog-digest": files["catalog-digest"] });
+      if (failure) throw failure;
+      return Response.json({ error: message }, { status });
+    } };
+    const env = { CF_ACCOUNT_ID: "a".repeat(32), CF_API_TOKEN: "synthetic",
+      PUBLICATION_COORDINATOR: { idFromName: name => name, get: () => stub } };
+    const url = new URL("https://example.invalid/api/preview/static/" + route);
+    const request = new Request(url, { method: "POST", body: JSON.stringify(
+      route === "reserve" ? { token: tokenA, "expected-revision": 7 } : { token: tokenA },
+    ) });
+    const response = await handleAdminRoutes(request, env, url, admin, "synthetic")
+      .catch(error => respondWorkerError(request, env, error));
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), { error: message });
+    assert.deepEqual(calls, target === "reserve" ? ["status", "active", "reserve"] : [target]);
+  }
 });

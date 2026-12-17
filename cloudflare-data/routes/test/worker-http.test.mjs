@@ -87,6 +87,17 @@ test("入力上限は文字数ではなくUTF-8バイトで照合し、境界に
   assert.deepEqual(await response.json(), { error: message });
 });
 
+test("大きなJSONの変換区切りに絵文字があっても、デコード後の本文とUTF-8上限を維持する", async () => {
+  const prefix = '{"label":"';
+  const label = "A".repeat(16 * 1024 - prefix.length - 1) + "🏆" + "合成大会".repeat(5000);
+  const body = JSON.stringify({ label });
+  const exactBytes = new TextEncoder().encode(body).byteLength;
+  const request = () => new Request("https://local.example.test/api/synthetic", { method: "POST", body });
+  assert.equal(await readRequestTextWithLimit(request(), exactBytes, "上限超過"), body);
+  await assert.rejects(readRequestTextWithLimit(request(), exactBytes - 1, "上限超過"),
+    (error) => error instanceof PublicationRequestError && error.status === 413 && error.message === "上限超過");
+});
+
 test("詳細対戦は新規受理で201、同じ投稿の再利用で200を返し、本文は同じ投稿本体にする", async () => {
   const batch = {
     version: 1,

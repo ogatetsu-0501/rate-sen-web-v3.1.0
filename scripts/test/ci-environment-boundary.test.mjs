@@ -41,16 +41,52 @@ test("ValidateのRulesジョブは隔離したローカルFirestoreでだけ実�
   assert.equal([...yaml.matchAll(rulesCommand)].length, 1);
 });
 
-test("Browser Smokeでは合成Firebase設定だけを使用する", async () => {
-  const yaml = nonCommentLines(await read("../../.github/workflows/browser-smoke.yml"));
-  const fields = Object.fromEntries([...yaml.matchAll(/^\s*(VITE_FIREBASE_[A-Z_]+):[ \t]*([^\r\n]+)$/gm)]
-    .map(([, name, value]) => [name, value.trim().replace(/^"([^"]*)"$/, "$1")]));
-  assert.deepEqual(fields, {
-    VITE_FIREBASE_API_KEY: "fixture-key-not-a-credential",
-    VITE_FIREBASE_AUTH_DOMAIN: "fixture.invalid",
-    VITE_FIREBASE_PROJECT_ID: "demo-beyrate-browser-fixture",
-    VITE_FIREBASE_STORAGE_BUCKET: "fixture.invalid",
-    VITE_FIREBASE_MESSAGING_SENDER_ID: "000000000000",
-    VITE_FIREBASE_APP_ID: "1:000000000000:web:0000000000000000000000",
-  });
+// 固定の品質CIに限定する。ホスト側のPages設定や任意のYAMLの解釈は対象外。
+const browserFields = {
+  VITE_WORKSPACE_ENTRY_PATH: "/fixture-workspace",
+  VITE_FIREBASE_API_KEY: "fixture-key-not-a-credential",
+  VITE_FIREBASE_AUTH_DOMAIN: "fixture.invalid",
+  VITE_FIREBASE_PROJECT_ID: "demo-beyrate-browser-fixture",
+  VITE_FIREBASE_STORAGE_BUCKET: "fixture.invalid",
+  VITE_FIREBASE_MESSAGING_SENDER_ID: "000000000000",
+  VITE_FIREBASE_APP_ID: "1:000000000000:web:0000000000000000000000",
+};
+
+function hasOnlyFixtureFields(name, source) {
+  const fields = name === "browser-smoke.yml" ? browserFields
+    : name === "validate.yml" ? { VITE_FIREBASE_MEASUREMENT_ID: "G-SYNTHETIC" } : {};
+  const expected = new Map(Object.entries(fields));
+  for (const line of nonCommentLines(source).split(/\r?\n/)) {
+    if (!/VITE_/i.test(line)) continue;
+    const match = /^\s*(VITE_[A-Z0-9_]+):[ \t]*(?:"([^"]+)"|([^\s"]+))\s*$/.exec(line);
+    if (!match || !expected.has(match[1]) || expected.get(match[1]) !== (match[2] ?? match[3])) return false;
+    expected.delete(match[1]);
+  }
+  return expected.size === 0;
+}
+
+test("品質CIのVITE設定はワークフローごとの合成値だけに限定し、値は出力しない", async () => {
+  for (const name of workflowNames) {
+    const source = await read(`../../.github/workflows/${name}`);
+    assert.ok(hasOnlyFixtureFields(name, source), name);
+    for (const extra of [
+      "VITE_BATTLE_ANALYSIS_DATA_BASE_URL: https://other.invalid",
+      "VITE_STATIC_PLAYER_AUTH_ENABLED: true",
+      "run: VITE_WORKSPACE_ENTRY_PATH=/other npm run build",
+      'run: echo "VITE_FIREBASE_PROJECT_ID=other" >> "$GITHUB_ENV"',
+    ]) {
+      assert.equal(hasOnlyFixtureFields(name, source + "\n" + extra), false, name);
+    }
+  }
+});
+
+test("Browser Smokeは合成設定の欠落・差し替え・同名の二重指定を許さない", async () => {
+  const name = "browser-smoke.yml";
+  const source = await read(`../../.github/workflows/${name}`);
+  for (const [key, fixture] of Object.entries(browserFields)) {
+    const lines = source.split(/\r?\n/).filter(line => !line.trimStart().startsWith(key + ":"));
+    assert.equal(hasOnlyFixtureFields(name, lines.join("\n")), false, key);
+    assert.equal(hasOnlyFixtureFields(name, source.replace(fixture, "other.invalid")), false, key);
+    assert.equal(hasOnlyFixtureFields(name, source + "\n" + key + ": " + fixture), false, key);
+  }
 });
