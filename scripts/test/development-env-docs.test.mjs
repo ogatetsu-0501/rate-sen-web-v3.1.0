@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readdir, readFile } from "node:fs/promises";
+import ts from "typescript";
 
 const repo = new URL("../../", import.meta.url);
 const read = path => readFile(new URL(path, repo), "utf8");
@@ -23,6 +24,55 @@ async function* sourceFiles(directory) {
   }
 }
 
+function importMetaEnv(node) {
+  if (!node) return false;
+  const property = ts.isPropertyAccessExpression(node) ? node.name
+    : ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) ? node.argumentExpression
+    : undefined;
+  return property?.text === "env" && ts.isMetaProperty(node.expression) &&
+    node.expression.keywordToken === ts.SyntaxKind.ImportKeyword && node.expression.name.text === "meta";
+}
+
+function listViteConsumers(path, source) {
+  const names = new Set();
+  if (path.endsWith(".d.ts") || !source.includes("VITE_")) return names;
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+  const addName = (node) => {
+    const name = node && (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) ? node.text : "";
+    if (/^VITE_[A-Z0-9_]+$/.test(name)) names.add(name);
+  };
+  function visit(node) {
+    if (ts.isTypeNode(node)) return;
+    if (ts.isPropertyAccessExpression(node) && importMetaEnv(node.expression)) addName(node.name);
+    if (ts.isElementAccessExpression(node) && importMetaEnv(node.expression) &&
+        ts.isStringLiteralLike(node.argumentExpression)) addName(node.argumentExpression);
+    if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && importMetaEnv(node.initializer)) {
+      for (const entry of node.name.elements) {
+        if (!entry.dotDotDotToken) addName(entry.propertyName ?? entry.name);
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  return names;
+}
+
+test("設定参照の棚卸しは実コードの直接参照を数え、コメントや型を数えない", () => {
+  const fixture = [
+    "const a = import.meta.env?.VITE_DOT;",
+    'const b = import.meta["env"]["VITE_BRACKET"];',
+    'const { VITE_DIRECT, "VITE_RENAMED": name, ...VITE_REST } = import.meta.env;',
+    "// import.meta.env.VITE_COMMENT",
+    'const example = "import.meta.env.VITE_STRING";',
+    "type Setting = { VITE_TYPE: string };",
+    'const elsewhere = another.env["VITE_UNRELATED"];',
+    "const setting = import.meta.env[VITE_DYNAMIC];",
+  ].join("\n");
+  assert.deepEqual([...listViteConsumers("fixture.ts", fixture)].sort(),
+    ["VITE_BRACKET", "VITE_DIRECT", "VITE_DOT", "VITE_RENAMED"]);
+  assert.equal(listViteConsumers("fixture.d.ts", fixture).size, 0);
+});
+
 test("the Vite example and direct application settings agree", async () => {
   const [example, browserWorkflow] = await Promise.all([read(".env.example"), read(".github/workflows/browser-smoke.yml")]);
   const names = new Set([...example.matchAll(/^(VITE_[A-Z0-9_]+)=/gm)].map(match => match[1]));
@@ -31,9 +81,7 @@ test("the Vite example and direct application settings agree", async () => {
   for (const dir of ["apps/public-web/src/", "apps/workspace-web/src/", "packages/"]) {
     for await (const path of sourceFiles(dir)) {
       const source = await read(path);
-      for (const [, name] of source.matchAll(/\bimport\.meta\.env\s*(?:\?\.|\.)\s*(VITE_[A-Z0-9_]+)\b/g)) {
-        consumed.add(name);
-      }
+      for (const name of listViteConsumers(path, source)) consumed.add(name);
     }
   }
   const missing = [...new Set([...consumed, ...fixtureSettings])].filter(name => !names.has(name));
