@@ -21,13 +21,13 @@ function readPublishedRevision(url) {
   return revision;
 }
 
-/** 管理GETでは依存先の例外から内部文言を除き、既知の業務案内は維持します。 */
-async function loadAdminReadKeys(token, projectId) {
+/** 管理GETと大会処理の鍵読取で内部文言を除き、既知の業務案内は維持します。 */
+async function loadAdminPreparationKeys(token, projectId, message = "管理データの読み取り準備に失敗しました。") {
   try {
     return await loadAnalysisKeys(token, projectId);
   } catch (error) {
     if (!(error instanceof Error) || error instanceof SyntaxError || error instanceof PublicationRequestError) throw error;
-    throw new PublicationRequestError("管理データの読み取り準備に失敗しました。", legacyWorkerErrorStatus(error));
+    throw new PublicationRequestError(message, legacyWorkerErrorStatus(error));
   }
 }
 
@@ -47,7 +47,7 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
     assertStaticPlayerAuthEnabled(env);
     const revision = readPublishedRevision(url);
     const publicKeys = request.method === "GET"
-      ? await loadAdminReadKeys(token, env.FIREBASE_PROJECT_ID)
+      ? await loadAdminPreparationKeys(token, env.FIREBASE_PROJECT_ID)
       : await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
     const keys = loadAdminKeyDocument(env, publicKeys);
     const id = playerAuth[1];
@@ -78,7 +78,8 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
     if (!input || typeof input !== "object" || Array.isArray(input)) {
       throw new PublicationRequestError(isStaticCalculation ? "大会変更申請が不正です。" : "大会確定申請が不正です。");
     }
-    const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
+    const publicKeys = await loadAdminPreparationKeys(token, env.FIREBASE_PROJECT_ID,
+      "大会処理に必要な鍵の読み取り準備に失敗しました。");
     const keys = loadAdminKeyDocument(env, publicKeys);
     const result = isStaticCalculation
       ? await loadStaticTournamentCalculation(env, admin, input, keys)
@@ -120,7 +121,7 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
     const catalog = await loadConfirmedStaticCatalog({
       PUBLICATION_COORDINATOR: env.PUBLICATION_COORDINATOR, STATIC_ASSETS: assets,
     }, revision);
-    const publicKeys = await loadAdminReadKeys(token, env.FIREBASE_PROJECT_ID);
+    const publicKeys = await loadAdminPreparationKeys(token, env.FIREBASE_PROJECT_ID);
     const keys = loadAdminKeyDocument(env, publicKeys);
     if (isStaticEditable) return respond(request, env, await readEditableStaticTournamentIds({ STATIC_ASSETS: assets }, catalog, admin, keys));
     if (isStaticPlayers) {

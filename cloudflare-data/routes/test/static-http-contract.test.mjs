@@ -203,3 +203,33 @@ test("大会の計算・確定は外枠がオブジェクトでない通常のJS
     assert.equal(keyLookups, 1);
   }
 });
+
+test("大会POSTは鍵の通信失敗だけを固定案内にし、既存のJSON・鍵エラーを保つ", async t => {
+  const config = { ...active, FIREBASE_PROJECT_ID: "synthetic" };
+  const hint = "大会処理に必要な鍵の読み取り準備に失敗しました。";
+  for (const path of [PATHS.tournamentCalculation, PATHS.tournamentCommit]) {
+    for (const [reply, status, message] of [
+      [new Error("合成通信切断"), 401, hint],
+      [new Error("合成の接続確認に失敗"), 400, hint],
+      [new Response(null, { status: 503 }), 503, "詳細対戦分析の暗号鍵を取得できません。"],
+      [Response.json({ fields: {} }), 503, "詳細対戦分析の暗号鍵が不足しています。"],
+      [new Response("invalid json"), 400, "JSONの形式が不正です。"],
+    ]) {
+      const fetcher = t.mock.method(globalThis, "fetch", async () => {
+        if (reply instanceof Error) throw reply;
+        return reply;
+      });
+      try {
+        const req = new Request(url(path), {
+          method: "POST", headers: { origin, "content-type": "application/json" }, body: "{}",
+        });
+        const response = await handleAdminRoutes(req, config, url(path), { uid: "fixture", role: "admin" }, "fixture")
+          .catch(error => respondWorkerError(req, config, error));
+        await expectJson(response, status, { error: message });
+        assert.equal(fetcher.mock.callCount(), 1);
+      } finally {
+        fetcher.mock.restore();
+      }
+    }
+  }
+});
