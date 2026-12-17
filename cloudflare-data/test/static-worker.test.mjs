@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../static-entry.mjs";
 import { isStaticWorkerRoute } from "../static-worker.mjs";
+import { OPERATION_PATHS as OP_PATHS } from "../operations/operation-paths.mjs";
 
 /** R2を一切提供せず、旧APIが認証・ストレージへ触れないことを検証します。 */
 test("通常運用入口では凍結フラグに関係なく旧公開・再移行APIを410で終了する", async () => {
@@ -102,4 +103,27 @@ test("認証切替後は初回移行を拒否し、照合・復旧・通常運�
     const response = await worker.fetch(new Request("https://preview.example.com" + path, { method }), env);
     assert.equal(response.status, 401, path);
   }
+});
+
+/** 古い画面や復旧CLIが残っていても、切替状態によって適用と照合を混同しません。 */
+test("移行の適用は厳密な切替値でのみ閉じ、コード更新の結果確認は切替前後で維持する", async (t) => {
+  const network = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("この検査から外部通信を行いません");
+  });
+  const request = (method, path) => new Request("https://preview.example.invalid" + path, { method });
+  for (const flag of [undefined, "false", "TRUE", " true ", "true"]) {
+    const env = { STATIC_PLAYER_AUTH_ENABLED: flag, ALLOWED_ORIGINS: "" };
+    const status = flag === "true" ? 410 : 401;
+    for (const path of [OP_PATHS.officialBootstrap, OP_PATHS.officialResync, OP_PATHS.authActivation]) {
+      assert.equal((await worker.fetch(request("POST", path), env)).status, status, path);
+    }
+    for (const [method, path] of [
+      ["GET", OP_PATHS.codeUpdateBase],
+      ["GET", OP_PATHS.codeUpdateReceipt],
+      ["POST", OP_PATHS.codeUpdateReconcile],
+    ]) {
+      assert.equal((await worker.fetch(request(method, path), env)).status, 401, path);
+    }
+  }
+  assert.equal(network.mock.callCount(), 0);
 });
