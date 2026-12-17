@@ -74,6 +74,10 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
   const isStaticCommit = url.pathname === PATHS.tournamentCommit;
   if ((isStaticCalculation || isStaticCommit) && request.method === "POST") {
     const input = await request.json();
+    // 大会の申請・確定は外枠がオブジェクト。履歴や申請の個別検証・受理範囲は下位で維持する。
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      throw new PublicationRequestError(isStaticCalculation ? "大会変更申請が不正です。" : "大会確定申請が不正です。");
+    }
     const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
     const keys = loadAdminKeyDocument(env, publicKeys);
     const result = isStaticCalculation

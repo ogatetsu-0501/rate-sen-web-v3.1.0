@@ -177,3 +177,29 @@ test("管理GETのカタログ取得・本文読取の通信エラーは既存�
     await expectJson(response, code, { error: "管理用データを読み取れません。" });
   }
 });
+
+test("大会の計算・確定は外枠がオブジェクトでない通常のJSONを依存先照会前に拒否する", async () => {
+  for (const [path, message] of [
+    [PATHS.tournamentCalculation, "大会変更申請が不正です。"],
+    [PATHS.tournamentCommit, "大会確定申請が不正です。"],
+  ]) {
+    let keyLookups = 0;
+    const stop = new Error("ここから先は既存の申請処理");
+    const synthetic = { ...env, get FIREBASE_PROJECT_ID() { keyLookups++; throw stop; } };
+    const actor = { uid: "fixture", role: "admin" };
+    const post = (value) => new Request(url(path), {
+      method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(value),
+    });
+    for (const value of [null, [], false, "下書き"]) {
+      const req = post(value);
+      const response = await handleAdminRoutes(req, synthetic, url(path), actor, "fixture")
+        .catch(error => respondWorkerError(req, synthetic, error));
+      await expectJson(response, 400, { error: message });
+    }
+    assert.equal(keyLookups, 0);
+    const proposal = { "expected-revision": 7, tournament: { "tournament-id": "fixture" }, matches: [] };
+    const object = path === PATHS.tournamentCalculation ? proposal : { proposal, commit: { "expected-revision": 7 } };
+    await assert.rejects(handleAdminRoutes(post(object), synthetic, url(path), actor, "fixture"), error => error === stop);
+    assert.equal(keyLookups, 1);
+  }
+});
