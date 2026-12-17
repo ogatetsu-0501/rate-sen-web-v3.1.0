@@ -8,6 +8,7 @@ import { readPublicationCatalog, prepareStaticCatalog } from "../storage/static-
 import { reserveStaticPublication, runStaticPublication } from "../publication/static-publication-runner.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "../publication/static-publication-coordinator.mjs";
 import { sealAdminAsset } from "../admin/static-admin-crypto.mjs";
+import { adminReadAssets } from "../admin/static-admin-read.mjs";
 import { validateTournamentSnapshot } from "./validate.mjs";
 import { validateRatingHistory } from "../rating/rating-history-validation.mjs";
 import { snapshotCatalogEntry } from "./snapshot-catalog.mjs";
@@ -50,18 +51,24 @@ async function confirmedBase(env, revision) {
   return { state, catalog: await readPublicationCatalog(env.STATIC_ASSETS, state) };
 }
 
+/** 大会計算の元データを読む間だけ、静的配信の通信失敗から内部文言を除く。 */
+function calculationReadEnv(env) {
+  return { STATIC_ASSETS: adminReadAssets(env.STATIC_ASSETS, "大会の計算に必要な確定データを読み取れません。") };
+}
+
 /** 原本要約から再計算範囲を決め、その範囲だけ復号します。 */
 async function buildScope(env, catalog, admin, proposal, keys) {
-  const storage = await readMasterState(env, catalog, keys);
-  const history = await readAdminJson(env, catalog, HISTORY, keys);
-  const index = await readStaticJson(env.STATIC_ASSETS, catalog, INDEX);
+  const readEnv = calculationReadEnv(env);
+  const storage = await readMasterState(readEnv, catalog, keys);
+  const history = await readAdminJson(readEnv, catalog, HISTORY, keys);
+  const index = await readStaticJson(readEnv.STATIC_ASSETS, catalog, INDEX);
   const masters = {
-    players: await readStaticJson(env.STATIC_ASSETS, catalog, "/data/players.json"),
-    parts: await readStaticJson(env.STATIC_ASSETS, catalog, "/data/parts.json"),
-    notices: await readStaticJson(env.STATIC_ASSETS, catalog, "/data/notices.json"),
+    players: await readStaticJson(readEnv.STATIC_ASSETS, catalog, "/data/players.json"),
+    parts: await readStaticJson(readEnv.STATIC_ASSETS, catalog, "/data/parts.json"),
+    notices: await readStaticJson(readEnv.STATIC_ASSETS, catalog, "/data/notices.json"),
   };
   // 読取は共通ハッシュ検証を通す。統計差分計画にはJSON文字列を使用します。
-  const statistics = await readStaticJson(env.STATIC_ASSETS, catalog, STATISTICS);
+  const statistics = await readStaticJson(readEnv.STATIC_ASSETS, catalog, STATISTICS);
   const attributes = storage["calculation-players"];
   const ids = new Set(attributes.map(player => player["management-id"]));
   const entries = storage["snapshot-catalog"];
@@ -91,7 +98,7 @@ async function buildScope(env, catalog, admin, proposal, keys) {
   for (const id of updateIds) {
     const original = originals.get(id);
     if (!original) continue;
-    const snapshot = await readAdminJson(env, catalog, original.id, keys);
+    const snapshot = await readAdminJson(readEnv, catalog, original.id, keys);
     validateTournamentSnapshot(snapshot);
     const summary = snapshotCatalogEntry(original.id, snapshot.tournament).tournament;
     const matches = snapshot.version === 2 && JSON.stringify(summary) === JSON.stringify(original.summary.tournament);
@@ -145,7 +152,7 @@ export async function loadStaticTournamentCalculation(env, admin, payload, keys,
   const namespace = env.PUBLICATION_COORDINATOR;
   // 権限・対象版を予約前にも検証し、無権限の申請でロックを取らないようにする。
   const digest = await proposalDigest(payload);
-  const storage = await readMasterState(env, catalog, keys);
+  const storage = await readMasterState(calculationReadEnv(env), catalog, keys);
   const summaries = new Map(storage["snapshot-catalog"].map(entry => [entry.tournament["tournament-id"], {
     snapshot: { tournament: entry.tournament, matches: [] },
   }]));

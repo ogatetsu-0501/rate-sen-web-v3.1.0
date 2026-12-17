@@ -17,7 +17,7 @@ export async function loadConfirmedStaticCatalog(env, revision) {
   return readStaticCatalog(env.STATIC_ASSETS, state);
 }
 
-/** 管理の照会だけに適用し、配信や照合処理向けのストレージ挙動は変えない。 */
+/** 管理データの読取箇所で明示的に適用し、配信や照合処理向けの共通ストレージ挙動は変えない。 */
 export function adminReadAssets(assets, message = "管理用データを読み取れません。") {
   if (typeof assets?.fetch !== "function") return assets;
   const read = async operation => {

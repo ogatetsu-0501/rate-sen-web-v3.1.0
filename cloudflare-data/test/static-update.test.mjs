@@ -398,6 +398,40 @@ async function commitInput(scope, builder = buildStaticTournamentAsset) {
   };
 }
 
+test("大会の計算・確定は確定データの通信失敗を固定案内にし、予約と公開版を変えない", async () => {
+  const { env, operations, proposal, call, files, creates } = await tournamentSetup();
+  const before = new Map(files());
+  const assets = env.STATIC_ASSETS;
+  const failingEnv = (target, readBody) => {
+    let reads = 0;
+    const broken = () => {
+      reads++;
+      throw new Error(readBody ? "合成通信の本文を確認できません" : "合成通信切断");
+    };
+    return [{ ...env, STATIC_ASSETS: { async fetch(request) {
+      if (new URL(request.url).pathname !== target) return assets.fetch(request);
+      if (!readBody) return broken();
+      return { ok: true, text: broken };
+    } } }, () => reads];
+  };
+  const message = "大会の計算に必要な確定データを読み取れません。";
+  const [calculationEnv, calculationReads] = failingEnv(STATE, false);
+  await assert.rejects(() => loadStaticTournamentCalculation(calculationEnv, playerAdmin, proposal, keys, operations),
+    { status: 401, message });
+  assert.equal(calculationReads(), 1);
+  assert.equal((await call("status")).reservation, null);
+  const scope = await loadStaticTournamentCalculation(env, playerAdmin, proposal, keys, operations);
+  const input = await commitInput(scope);
+  const reserved = await call("status");
+  const [commitEnv, commitReads] = failingEnv(HISTORY, true);
+  await assert.rejects(() => commitStaticTournament(commitEnv, playerAdmin, proposal, input, keys, generalKeys, operations),
+    { status: 400, message });
+  assert.equal(commitReads(), 1);
+  assert.deepEqual(await call("status"), reserved);
+  assert.deepEqual(files(), before);
+  assert.equal(creates(), 0);
+});
+
 test("新大会を計算・公開し、先行大会と履歴を維持する。運営情報は一般鍵に含めない", async () => {
   const { env, operations, proposal, files, call, path, publicPath } = await tournamentSetup();
   const before = new Map(files());
