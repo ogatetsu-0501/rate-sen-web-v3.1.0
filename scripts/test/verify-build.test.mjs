@@ -58,6 +58,10 @@ test("Validateのサーバー専用合成値を、公開・管理のネストし
   for (const key of [
     "STATIC_ADMIN_KEYS", "STATIC_CODE_UPDATE_KEY", "CF_API_TOKEN",
     "PLAYER_AUTH_WRITER_PASSWORD", "FIREBASE_SERVICE_ACCOUNT_JSON",
+    "CLOUDFLARE_API_TOKEN",
+    "PLAYER_AUTH_WRITER_API_KEY",
+    "PLAYER_AUTH_WRITER_UID",
+    "PLAYER_AUTH_WRITER_EMAIL",
   ]) {
     assert.ok(Object.hasOwn(byKey, key), key);
   }

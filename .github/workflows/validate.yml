@@ -96,6 +96,10 @@ jobs:
           CF_API_TOKEN: "beyrate-fixture-no-browser-cloudflare-token"
           PLAYER_AUTH_WRITER_PASSWORD: "beyrate-fixture-no-browser-writer-password"
           FIREBASE_SERVICE_ACCOUNT_JSON: "beyrate-fixture-no-browser-service-account"
+          CLOUDFLARE_API_TOKEN: "beyrate-fixture-no-browser-cloudflare-cli-token"
+          PLAYER_AUTH_WRITER_API_KEY: "beyrate-fixture-no-browser-writer-api-key"
+          PLAYER_AUTH_WRITER_UID: "beyrate-fixture-no-browser-writer-uid"
+          PLAYER_AUTH_WRITER_EMAIL: "beyrate-fixture-no-browser-writer-email"
         run: npm run build
       - name: Audit static public entry JavaScript
         env:
