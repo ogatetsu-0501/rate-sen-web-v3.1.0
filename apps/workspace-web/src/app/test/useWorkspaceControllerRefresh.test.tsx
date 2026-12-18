@@ -3,11 +3,10 @@ import { workspaceEmptyParts } from "@workspace/test/fixtures/workspaceParts";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { User } from "firebase/auth";
-import type { PartsData, PublicStatisticsData, WorkspaceAccess } from "@shared/types";
+import type { PartsData, WorkspaceAccess } from "@shared/types";
 import type { ActiveWorkspaceDraft } from "@workspace/features/workspace-drafts/types";
 import type { TournamentDraftDocument } from "@workspace/features/tournament-drafts/types";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
-import { loadStatisticsDraft, saveStatisticsDraft } from "@workspace/features/statistics/statisticsStore";
 import { tournamentPlayer } from "@workspace/features/tournaments/test/fixtures/tournamentPlayer";
 import { draftTargetKey, playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
 import { useWorkspaceController } from "../useWorkspaceController";
@@ -24,7 +23,6 @@ const service = vi.hoisted(() => ({
   writeDraft: vi.fn(),
   saveMasterDraft: vi.fn(),
   readConfirmed: vi.fn(),
-  generateStatistics: vi.fn(),
   recalculate: vi.fn(),
   writeLocalParts: vi.fn(),
   readPublicationSession: vi.fn(),
@@ -61,7 +59,6 @@ vi.mock("@workspace/features/workspace-drafts/applyWorkspaceDraftOnLoad", () => 
 vi.mock("@workspace/features/workspace-drafts/useWorkspaceDraftAutosave", () => ({ useWorkspaceDraftAutosave: () => {} }));
 vi.mock("@workspace/lib/workspaceWorkerClient", () => ({
   recalculateWorkspaceInWorker: service.recalculate,
-  generateStatisticsInWorker: service.generateStatistics,
 }));
 vi.mock("@workspace/features/rating/useWorkspaceRatingFallback", () => ({ useWorkspaceRatingFallback: () => [] }));
 vi.mock("@workspace/features/publish/workspacePublicationSession", () => ({
@@ -429,64 +426,20 @@ describe("端末復元のセッション切替", () => {
   });
 });
 
-describe("統計計算と管理画面のセッション", () => {
-  it.each([
-    ["same", "success"],
-    ["unmount", "success"],
-    ["reload", "success"],
-    ["reload", "failure"],
-    ["same", "failure"],
-  ] as const)("使用中の画面だけ統計結果やエラーを反映する (%s, %s)", async (interruption, outcome) => {
-    const pending = deferred<PublicStatisticsData>();
-    const settings = { tournament: 1, month: 5, cumulative: 10 };
-    const generated: PublicStatisticsData = {
-      version: 1, "generated-at": "2026-12-13T00:00:00Z", settings, tournaments: [], months: [], cumulative: null,
-    };
-    const previousDraft = { "source-key": "fixture-previous", data: { ...generated, "generated-at": "2026-12-12T00:00:00Z" } };
-    const calculationError = "合成の統計計算エラー";
-    service.readSnapshot.mockResolvedValueOnce(snapshot(7)).mockResolvedValueOnce(snapshot(9));
-    const sourceParts = workspaceEmptyParts("fixture-parts-7");
-    service.readParts.mockResolvedValueOnce(sourceParts).mockResolvedValueOnce(workspaceEmptyParts("fixture-parts-9"));
-    service.generateStatistics.mockReturnValueOnce(pending.promise);
-    saveStatisticsDraft(previousDraft);
-
-    try {
-      const { result, unmount } = renderHook(() => useWorkspaceController(access, connection));
-      await waitFor(() => expect(result.current.loadState).toBe("ready"));
-      let calculating!: Promise<void>;
-      act(() => { calculating = result.current.handleGenerateStatistics(settings); });
-      expect(service.generateStatistics).toHaveBeenCalledExactlyOnceWith([], sourceParts, settings, expect.any(String));
-      expect(loadStatisticsDraft()).toEqual(previousDraft);
-
-      if (interruption === "unmount") unmount();
-      if (interruption === "reload") {
-        await act(async () => { await result.current.refreshData(); });
-        expect(result.current.data["cloudflare-preview-revision"]).toBe(9);
-      }
-      await act(async () => {
-        if (outcome === "success") pending.resolve(generated);
-        else pending.reject(new Error(calculationError));
-        await calculating;
-      });
-
-      if (interruption === "same" && outcome === "success") {
-        const stored = { "source-key": "fixture-parts-7", data: generated };
-        expect(loadStatisticsDraft()).toEqual(stored);
-        expect(result.current.statisticsDraft).toEqual(stored);
-        expect(result.current.status).toContain("統計データを生成しました");
-      } else {
-        expect(loadStatisticsDraft()).toEqual(previousDraft);
-        if (interruption !== "unmount") {
-          expect(result.current.statisticsDraft).toEqual(previousDraft);
-          expect(result.current.status).toBe("");
-          expect(result.current.error).toBe(interruption === "same" ? calculationError : "");
-        }
-      }
-      if (interruption !== "unmount") expect(result.current.isBusy).toBe(false);
-    } finally {
-      localStorage.removeItem("rate-sen-statistics-draft-v1");
-    }
-  });
+it("廃止した手動統計の端末キャッシュには触れず、現行の管理画面を読み込む", async () => {
+  const key = "rate-sen-statistics-draft-v1";
+  localStorage.setItem(key, "{fixture-retired-cache}");
+  const read = vi.spyOn(Storage.prototype, "getItem");
+  try {
+    service.readSnapshot.mockResolvedValueOnce(snapshot(7));
+    const { result } = renderHook(() => useWorkspaceController(access, connection));
+    await waitFor(() => expect(result.current.loadState).toBe("ready"));
+    expect(read).not.toHaveBeenCalledWith(key);
+    expect(localStorage.getItem(key)).toBe("{fixture-retired-cache}");
+  } finally {
+    read.mockRestore();
+    localStorage.removeItem(key);
+  }
 });
 
 describe("パーツ一時保存と管理画面のセッション", () => {

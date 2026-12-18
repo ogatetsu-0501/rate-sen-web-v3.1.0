@@ -1,6 +1,6 @@
 import { buildPublicationAssets } from "@shared/publication-assets";
 import { recalculateRatings } from "@core/rating";
-import { buildPublicStatisticsData, buildStatisticsFromInputs, buildBrowserStatistics } from "@core/statistics";
+import { buildBrowserStatistics } from "@core/statistics";
 import { recalculateWorkspaceRating } from "@workspace/features/rating/ratingWorkspace";
 import type { WorkspaceCalculationRequest, WorkspaceCalculationResponse } from "./workspaceCalculationTypes";
 
@@ -15,13 +15,6 @@ export async function calculateWorkspaceRequest(
       return { type: "workspace-recalculated", data: recalculateWorkspaceRating(request.data) };
     case "build-browser-statistics":
       return { type: "browser-statistics-built", data: buildBrowserStatistics(request.data) };
-    case "generate-statistics-from-inputs":
-      return { type: "statistics-generated", data: buildStatisticsFromInputs(request.data) };
-    case "generate-statistics":
-      return {
-        type: "statistics-generated",
-        data: buildPublicStatisticsData(request.tournaments, request.parts, request.settings, request["generated-at"]),
-      };
     case "calculate-rating-fallback":
       return {
         type: "rating-fallback-calculated",

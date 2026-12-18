@@ -42,11 +42,6 @@ const NoticesView = lazy(async () => {
   return { default: module.NoticesView };
 });
 
-const StatisticsAdminView = lazy(async () => {
-  const module = await import("@workspace/features/legacy-hosting/StatisticsAdminView");
-  return { default: module.StatisticsAdminView };
-});
-
 const AdminUsersView = lazy(async () => {
   const module = await import("@workspace/features/admin-users/AdminUsersView");
   return { default: module.AdminUsersView };
@@ -197,14 +192,6 @@ export function WorkspaceScreens({
           isBusy={workspace.isBusy}
           onSave={workspace.handleSaveNotice}
           onDelete={workspace.handleDeleteNotice}
-        />
-      )}
-      {screens.statistics && (
-        <StatisticsAdminView
-          draft={workspace.statisticsDraft}
-          currentSourceKey={workspace.currentStatisticsSourceKey}
-          isBusy={workspace.isBusy}
-          onGenerate={workspace.handleGenerateStatistics}
         />
       )}
       {screens.adminUsers && (

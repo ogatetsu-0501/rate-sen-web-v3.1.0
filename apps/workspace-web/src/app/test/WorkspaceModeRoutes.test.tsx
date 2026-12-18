@@ -91,7 +91,7 @@ describe("接続モード別の管理画面", () => {
     expect(await screen.findByText(`${label}画面 旧Hosting`)).toBeInTheDocument();
     const navigation = within(screen.getByRole("navigation", { name: "操作メニュー" }));
     expect(navigation.queryByRole("button", { name: "公開" })).not.toBeInTheDocument();
-    expect(navigation.getByRole("button", { name: "統計" })).toBeInTheDocument();
+    expect(navigation.queryByRole("button", { name: "統計" })).not.toBeInTheDocument();
     expect(readWorkspaceConnection).toHaveBeenCalledTimes(1);
     expect(useWorkspaceController).toHaveBeenCalledWith({ uid: "fixture", role: "super-admin" }, {
       mode: "legacy-hosting", apiBaseUrl: "",

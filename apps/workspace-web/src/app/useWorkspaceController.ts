@@ -49,7 +49,6 @@ import {
 import {
   recalculateWorkspaceInWorker,
 } from "@workspace/lib/workspaceWorkerClient";
-import { useWorkspaceStatisticsDraft } from "@workspace/features/statistics/useWorkspaceStatisticsDraft";
 import { loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
 import { createWorkspaceTournamentDraftStorage } from "@workspace/features/tournament-drafts/createWorkspaceTournamentDraftStorage";
 import { restoreSelectedTournamentDraft } from "@workspace/features/tournament-drafts/restoreSelectedTournamentDraft";
@@ -150,16 +149,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
   const unsyncedPlayerIds = useMemo(() => {
     return dirtyPlayerIds(data.players, committedPlayers);
   }, [data.players, committedPlayers]);
-
-  const { statisticsDraft, currentStatisticsSourceKey, handleGenerateStatistics } = useWorkspaceStatisticsDraft({
-    tournaments: data.tournaments,
-    partsData,
-    captureCurrentCalculation: refreshGate.capture,
-    assertCanManageGlobal,
-    setIsBusy,
-    setError,
-    setStatus,
-  });
 
   async function runBusy(action: () => Promise<void>, successMessage: string, isCurrent?: () => boolean) {
     setError("");
@@ -337,7 +326,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     pendingCredentials,
     partsData,
     partsDirty,
-    statisticsDraft,
     currentPage,
     setCurrentPage,
     selectedTournamentId,
@@ -351,7 +339,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     usedPartIds,
     unsyncedPlayerIds,
     protectedPlayerIds,
-    currentStatisticsSourceKey,
     refreshData,
     handleSavePlayerDraft,
     handleDeletePlayerDraft,
@@ -373,7 +360,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     handleSaveNotice,
     handleDeleteNotice,
     handleRestoreTerminalDataFromCloud,
-    handleGenerateStatistics,
     handleSaveCloudflarePreview,
     handlePublishMasterDraft,
     handleRecoverTournamentPublication,
