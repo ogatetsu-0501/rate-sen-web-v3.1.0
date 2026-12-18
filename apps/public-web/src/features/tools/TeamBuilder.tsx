@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
-import type { PublicDataBundle } from "../../lib/publicData";
-import { makeTeamGrouping } from "./teamGrouping";
-import type { TeamParticipant, TeamRound } from "./types";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { APP_NAME } from "@shared/constants";
+import { canUseTeamCount, makeTeamGrouping, MAX_TEAM_COUNT, MIN_TEAM_COUNT } from "./teamGrouping";
+import type { TeamBuilderProps, TeamParticipant, TeamRound } from "./types";
 import "./team-builder.css";
 
 // v6.2.0旧版で保存した履歴も引き継ぎます。
 const HISTORY_STORAGE_KEY = "beyrate-team-builder-history-v1";
 const MAX_SAVED_ROUNDS = 200;
+const TEAM_COUNTS = Array.from(
+  { length: MAX_TEAM_COUNT - MIN_TEAM_COUNT + 1 },
+  (_, index) => MIN_TEAM_COUNT + index,
+);
 
 function localDate(): string {
   const now = new Date();
@@ -17,10 +21,10 @@ function localDate(): string {
 function loadRounds(): TeamRound[] {
   try {
     const json = window.localStorage.getItem(HISTORY_STORAGE_KEY);
-    const parsed: unknown = json ? JSON.parse(json) : [];
+    const parsed: unknown = json === null || json === "" ? [] : JSON.parse(json);
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((item): item is TeamRound => {
-      if (!item || typeof item !== "object") return false;
+      if (item === null || typeof item !== "object") return false;
       const round = item as Partial<TeamRound>;
       return typeof round.id === "string" && typeof round.date === "string"
         && typeof round.createdAt === "string" && Array.isArray(round.teams)
@@ -37,9 +41,9 @@ function teamName(index: number): string {
 }
 
 /** 公開名簿に載っている選手だけを使います。レートの取得・計算・表示はしません。 */
-export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
+export function TeamBuilder({ players }: TeamBuilderProps) {
   const [date, setDate] = useState(localDate);
-  const [teamCount, setTeamCount] = useState(2);
+  const [teamCount, setTeamCount] = useState(MIN_TEAM_COUNT);
   const [query, setQuery] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -47,27 +51,47 @@ export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
   const [message, setMessage] = useState("");
   const [showHistory, setShowHistory] = useState(false);
 
-  const roster = useMemo(() => publicData.players.players
+  const roster = useMemo(() => players
     .map((player) => ({
       id: player["player-id"],
       name: player["public-name"],
       active: player["is-active"],
     }))
     .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "ja")),
-  [publicData.players.players]);
+  [players]);
 
   const byId = useMemo(() => new Map(roster.map((p) => [p.id, p])), [roster]);
   const selected = useMemo<TeamParticipant[]>(() => selectedIds
     .map((id) => byId.get(id))
-    .filter((item): item is NonNullable<typeof item> => !!item), [byId, selectedIds]);
-  const available = useMemo(() => roster.filter((player) =>
-    (showInactive || player.active)
-    && player.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),
-  [roster, query, showInactive]);
+    .filter((item): item is NonNullable<typeof item> => item !== undefined), [byId, selectedIds]);
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const available = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    return roster.filter(player => (showInactive || player.active)
+      && (normalizedQuery === "" || player.name.toLocaleLowerCase().includes(normalizedQuery)));
+  }, [roster, query, showInactive]);
 
   const dayRounds = useMemo(() => rounds.filter((round) => round.date === date), [date, rounds]);
   const latest = dayRounds.at(-1) ?? null;
-  const teamCountError = selected.length < teamCount ? "チーム数以上の参加者を選択してください。" : "";
+  const hasDayRounds = dayRounds.length > 0;
+  const generateButton = useRef<HTMLButtonElement>(null);
+  const playerSearch = useRef<HTMLInputElement>(null);
+  const restoreFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!restoreFocus.current) return;
+    restoreFocus.current = false;
+    if (hasDayRounds) return;
+    const target = generateButton.current?.disabled ? playerSearch.current : generateButton.current;
+    target?.focus();
+  }, [rounds, hasDayRounds]);
+
+  const copyGeneration = useRef(0);
+  useLayoutEffect(() => () => {
+    // 取り消しや日付切替後に、以前の組み分けの通知を出さない。
+    copyGeneration.current += 1;
+  }, [latest]);
+  const canGroup = canUseTeamCount(teamCount, selected.length);
+  const teamCountError = canGroup ? "" : "チーム数以上の参加者を選択してください。";
 
   useEffect(() => {
     try {
@@ -85,13 +109,14 @@ export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
 
   function setPlayerChecked(id: string, checked: boolean) {
     setMessage("");
-    setSelectedIds((current) => checked
-      ? current.includes(id) ? current : [...current, id]
-      : current.filter((item) => item !== id));
+    setSelectedIds((current) => {
+      if (!checked) return current.filter((item) => item !== id);
+      return current.includes(id) ? current : [...current, id];
+    });
   }
 
   function generate() {
-    if (selected.length < 2 || teamCountError) return;
+    if (!canGroup) return;
     const today = localDate();
     setDate(today);
     try {
@@ -104,7 +129,9 @@ export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
         teams: result.groups.map((team) => team.map((player) => player.id)),
       };
       setRounds((current) => [...current, round].slice(-MAX_SAVED_ROUNDS));
-      const sameDayCount = rounds.filter((item) => item.date === today).length;
+      const sameDayCount = date === today
+        ? dayRounds.length
+        : rounds.reduce((count, item) => count + (item.date === today ? 1 : 0), 0);
       setMessage(`第${sameDayCount + 1}回を記録しました。以前一緒だったペア：${result.repeatedPairs}組。`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "チーム分けに失敗しました。");
@@ -112,21 +139,24 @@ export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
   }
 
   function undoLast() {
-    if (!latest) return;
+    if (latest === null) return;
+    restoreFocus.current = true;
     setRounds((current) => current.filter((round) => round.id !== latest.id));
     setMessage("直前のチーム分けを取り消しました。");
   }
 
   function clearDay() {
-    if (!dayRounds.length || !window.confirm(`本日（${date}）の履歴 ${dayRounds.length} 回を消去しますか？`)) return;
+    if (!hasDayRounds || !window.confirm(`本日（${date}）の履歴 ${dayRounds.length} 回を消去しますか？`)) return;
+    restoreFocus.current = true;
     setRounds((current) => current.filter((round) => round.date !== date));
     setMessage("本日の履歴を消去しました。");
   }
 
   async function copyResult() {
-    if (!latest) return;
+    if (latest === null) return;
+    const generation = ++copyGeneration.current;
     const text = [
-      `BeyRate ランダムチーム分け / ${latest.date} / 第${dayRounds.length}回`,
+      `${APP_NAME} ランダムチーム分け / ${latest.date} / 第${dayRounds.length}回`,
       ...latest.teams.flatMap((team, index) => [
         "",
         `${teamName(index)}（${team.length}人）`,
@@ -135,9 +165,13 @@ export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
     ].join("\n");
     try {
       await navigator.clipboard.writeText(text);
-      setMessage("チーム分け結果をコピーしました。");
+      if (copyGeneration.current === generation) {
+        setMessage("チーム分け結果をコピーしました。");
+      }
     } catch {
-      setMessage("コピーできませんでした。HTTPSまたはlocalhostでお試しください。");
+      if (copyGeneration.current === generation) {
+        setMessage("コピーできませんでした。HTTPSまたはlocalhostでお試しください。");
+      }
     }
   }
 
@@ -152,13 +186,20 @@ export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
       <div className="team-builder__settings">
         <label>
           <span>チーム数</span>
-          <select aria-label="チーム数" value={teamCount} onChange={(event) => setTeamCount(Number(event.target.value))}>
-            {Array.from({ length: 11 }, (_, index) => index + 2).map((count) => (
-              <option key={count} value={count} disabled={count > selected.length}>{count}チーム</option>
+          <select
+            aria-label="チーム数"
+            value={teamCount}
+            onChange={(event) => {
+              const count = TEAM_COUNTS.find((option) => String(option) === event.target.value);
+              if (count !== undefined && canUseTeamCount(count, selected.length)) setTeamCount(count);
+            }}
+          >
+            {TEAM_COUNTS.map((count) => (
+              <option key={count} value={count} disabled={!canUseTeamCount(count, selected.length)}>{count}チーム</option>
             ))}
           </select>
         </label>
-        <p>本日：{date} ／ 組み分け済み：{dayRounds.length}回</p>
+        <p>本日：{date} ／ チーム分け済み：{dayRounds.length}回</p>
       </div>
 
       <div className="team-builder__pick-heading">
@@ -169,28 +210,28 @@ export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
         </div>
       </div>
       <div className="team-builder__search">
-        <input aria-label="選手を検索" value={query} placeholder="ブレーダーネームで検索" onChange={(event) => setQuery(event.target.value)} />
+        <input ref={playerSearch} aria-label="選手を検索" value={query} placeholder="ブレーダーネームで検索" onChange={(event) => setQuery(event.target.value)} />
         <label><input type="checkbox" checked={showInactive} onChange={(event) => setShowInactive(event.target.checked)} />休止中の選手も表示</label>
       </div>
       <div className="team-builder__players" role="group" aria-label="参加者一覧">
-        {available.length ? available.map((player) => (
-          <label key={player.id} className={selectedIds.includes(player.id) ? "team-builder__player team-builder__player--checked" : "team-builder__player"}>
-            <input type="checkbox" checked={selectedIds.includes(player.id)} onChange={(event) => setPlayerChecked(player.id, event.target.checked)} />
+        {available.length > 0 ? available.map((player) => (
+          <label key={player.id} className={selectedIdSet.has(player.id) ? "team-builder__player team-builder__player--checked" : "team-builder__player"}>
+            <input type="checkbox" checked={selectedIdSet.has(player.id)} onChange={(event) => setPlayerChecked(player.id, event.target.checked)} />
             <strong>{player.name}</strong>
           </label>
         )) : <p className="team-builder__empty">該当する選手はいません。</p>}
       </div>
 
       <div className="team-builder__actions">
-        <button className="primary-button" type="button" disabled={selected.length < 2 || !!teamCountError} onClick={generate}>
-          {dayRounds.length ? `もう一度チーム分け（第${dayRounds.length + 1}回）` : "ランダムにチーム分け"}
+        <button ref={generateButton} className="primary-button" type="button" disabled={!canGroup} onClick={generate}>
+          {hasDayRounds ? `もう一度チーム分け（第${dayRounds.length + 1}回）` : "ランダムにチーム分け"}
         </button>
-        <span>{teamCountError || "本日の履歴を考慮してランダムに組み分けます。"}</span>
+        <span>{teamCountError || "本日の履歴を考慮してランダムにチーム分けします。"}</span>
       </div>
-      {message && <p className="team-builder__message" role="status">{message}</p>}
+      <p className="team-builder__message" role="status" aria-atomic="true">{message}</p>
 
-      {latest && (
-        <section className="team-builder__output" aria-label="最新の組み分け結果">
+      {latest !== null && (
+        <section className="team-builder__output" aria-label="最新のチーム分け結果">
           <div className="team-builder__result-header">
             <h3>第{dayRounds.length}回のチーム分け</h3>
             <div className="team-builder__result-buttons">
@@ -209,10 +250,10 @@ export function TeamBuilder({ publicData }: { publicData: PublicDataBundle }) {
         </section>
       )}
 
-      {!!dayRounds.length && (
+      {hasDayRounds && (
         <div className="team-builder__history">
           <button type="button" className="secondary-button" aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}>
-            {showHistory ? "履歴を閉じる" : `本日の組み分け履歴（${dayRounds.length}回）`}
+            {showHistory ? "履歴を閉じる" : `本日のチーム分け履歴（${dayRounds.length}回）`}
           </button>
           {showHistory && (
             <div className="team-builder__history-panel">

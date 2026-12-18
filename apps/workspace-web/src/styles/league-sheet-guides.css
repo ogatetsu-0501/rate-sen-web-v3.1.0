@@ -1,0 +1,55 @@
+
+/* --------------------------------------------------------------------------
+   v5.5.1: 総当たり表の記入方向ガイド
+   上段は○×を書く対象、下段は薄い参加者記号と濃い括弧・ハイフンで得失点の左右を示します。
+   -------------------------------------------------------------------------- */
+.league-sheet__entry-guide {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  align-items: stretch;
+  justify-items: stretch;
+  pointer-events: none;
+}
+
+.league-sheet__result-owner {
+  align-self: end;
+  justify-self: center;
+  padding-bottom: 3px;
+  color: #d7dde6;
+  font-size: 0.82rem;
+  font-weight: 900;
+  line-height: 1;
+  opacity: 0.28;
+}
+
+/*
+ * 下段ガイドは、元の score-slot.svg と同じ 280:56 の比率を使います。
+ * セルの下半分（高さ50%）と横幅100%の両方を上限にし、
+ * preserveAspectRatio="meet" で先に上限へ達した側に合わせて等比縮尺します。
+ */
+.league-sheet__score-guide {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 800;
+}
+
+.league-sheet__score-guide-label,
+.league-sheet__score-guide-mark {
+  dominant-baseline: middle;
+}
+
+.league-sheet__score-guide-label {
+  fill: #d7dde6;
+  font-size: 40px;
+  opacity: 0.28;
+}
+
+.league-sheet__score-guide-mark {
+  fill: #68717e;
+  font-size: 46px;
+  opacity: 0.78;
+}

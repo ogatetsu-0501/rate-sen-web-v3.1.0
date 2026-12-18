@@ -10,15 +10,7 @@ import { currentTimestamp } from "@shared/date";
 import type { PlayerRecord, WorkspaceRole } from "@shared/types";
 import { getWorkspaceFirebaseClients } from "./clients";
 import { joinAdminAuthPlayers } from "@workspace/features/admin-users/adminAuthPlayers";
-
-/** 管理者一覧には、発行元選手IDも合わせて保持します。 */
-export interface AdminUserSummary {
-  uid: string;
-  "login-id": string;
-  "player-id": string;
-  role: WorkspaceRole;
-  enabled: boolean;
-}
+import type { AdminUserSummary } from "@workspace/features/admin-users/types";
 
 /** Cloudflare版の管理者候補は、現在の認証原本と確定済み表示マスターから生成します。 */
 export async function loadCurrentAdminPlayers(players: PlayerRecord[]): Promise<PlayerRecord[]> {

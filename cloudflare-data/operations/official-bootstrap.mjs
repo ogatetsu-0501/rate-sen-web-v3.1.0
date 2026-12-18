@@ -1,3 +1,4 @@
+import { hasOperationDigest, hasOperationUuid } from "./operation-plan-values.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "../publication/static-publication-coordinator.mjs";
 import { readStaticCatalog, readCatalogAsset } from "../storage/static-data-catalog.mjs";
@@ -7,13 +8,11 @@ import { sameVersion, verifyVersionUpdateSignature } from "./static-code-publica
 import { OFFICIAL_BOOTSTRAP_CONFIRMATION, officialBootstrapMessage } from "./official-bootstrap-signature.mjs";
 import { isAdminAssetPath, openAdminAsset } from "../admin/static-admin-crypto.mjs";
 
-const DIGEST = /^[a-f0-9]{64}$/;
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const DEFAULT_OPERATIONS = { active: readActivePreviewDeployment };
 
 function assertBootstrapEnabled(env) {
   const digest = env.STATIC_BOOTSTRAP_CATALOG_DIGEST;
-  const enabled = env.STATIC_MIGRATION_FREEZE === "true" && DIGEST.test(digest ?? "");
+  const enabled = env.STATIC_MIGRATION_FREEZE === "true" && hasOperationDigest(digest ?? "");
   if (!enabled) throw new PublicationRequestError("初回配備の固定カタログが設定されていません。", 409);
   return digest;
 }
@@ -52,8 +51,8 @@ export async function registerOfficialBootstrap(env, admin, input, adminKeys, op
   assertGlobalPublisher(admin);
   const active = input?.["expected-active"];
   const valid = input?.confirmation === OFFICIAL_BOOTSTRAP_CONFIRMATION
-    && UUID.test(active?.versionId ?? "") && UUID.test(active?.deploymentId ?? "")
-    && DIGEST.test(input["catalog-digest"] ?? "") && DIGEST.test(input.signature ?? "");
+    && hasOperationUuid(active?.versionId ?? "") && hasOperationUuid(active?.deploymentId ?? "")
+    && hasOperationDigest(input["catalog-digest"] ?? "") && hasOperationDigest(input.signature ?? "");
   if (!valid) throw new PublicationRequestError("初回登録の確認情報が不正です。");
   if (input["catalog-digest"] !== assertBootstrapEnabled(env)) throw new CoordinatorError("固定カタログが一致しません。");
   await verifyVersionUpdateSignature(env, input, officialBootstrapMessage);

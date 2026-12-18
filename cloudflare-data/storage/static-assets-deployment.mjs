@@ -1,11 +1,11 @@
+import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
 import { uploadPreviewAssets, uploadPreparedPreviewAssets } from "./static-assets-upload.mjs";
 import { writerSecretValues } from "../auth/player-auth-writer-credentials.mjs";
 
 const SCRIPT_NAME = "beyrate-data-preview";
 const API_ROOT = "https://api.cloudflare.com/client/v4";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REQUIRED_BINDINGS = ["FIREBASE_PROJECT_ID", "ALLOWED_ORIGINS", "CF_ACCOUNT_ID", "CF_API_TOKEN"];
-export const LEGACY_R2_BINDINGS = Object.freeze(["TOURNAMENT_R2", "BATTLE_ANALYSIS_R2"]);
+const LEGACY_R2_BINDINGS = Object.freeze(["TOURNAMENT_R2", "BATTLE_ANALYSIS_R2"]);
 const VERSION_SETTINGS = ["compatibility_date", "compatibility_flags", "limits", "placement", "usage_model"];
 
 /** Cloudflareの応答本文や認証情報をエラーに含めない共通クライアントです。 */
@@ -35,7 +35,7 @@ async function activeDeployment(client) {
   const current = result.deployments?.[0];
   const versions = current?.versions;
   const isSingleVersion = Array.isArray(versions) && versions.length === 1 && versions[0].percentage === 100;
-  if (!isSingleVersion || !UUID.test(versions[0].version_id ?? "") || !UUID.test(current.id ?? "")) {
+  if (!isSingleVersion || !hasStandardUuid(versions[0].version_id ?? "") || !hasStandardUuid(current.id ?? "")) {
     throw new Error("単一の配信中Workerバージョンを確認できません。");
   }
   return { deploymentId: current.id, versionId: versions[0].version_id };
@@ -109,7 +109,7 @@ async function createVersion(config, revision, fetcher, uploadAssets, replaceCod
   const upload = await uploadAssets();
   metadata.assets.jwt = upload.completionToken;
   const created = await client(versionPath + "?deploy=false", "POST", metadata);
-  if (!UUID.test(created.id ?? "") || created.id === active.versionId) {
+  if (!hasStandardUuid(created.id ?? "") || created.id === active.versionId) {
     throw new Error("新規Workerバージョンを確認できません。");
   }
   if (verifyCreated) {
@@ -173,7 +173,7 @@ export async function createStaticCodeVersion(config, prepared, revision, code, 
     (metadata, base) => replaceWorkerCode(metadata, base, revision, code));
 }
 
-export function hasR2Binding(binding) {
+function hasR2Binding(binding) {
   return LEGACY_R2_BINDINGS.includes(binding.name) || binding.type === "r2_bucket";
 }
 
@@ -225,8 +225,8 @@ export async function createStaticR2FreeCodeVersion(config, prepared, revision, 
  * 呼び出し側の排他制御と手動デプロイ禁止の運用が必要です。
  */
 export async function activatePreviewAssetVersion(config, prepared, fetcher = fetch, beforeSwitch = async () => {}) {
-  if (!UUID.test(prepared?.versionId ?? "") || !UUID.test(prepared.previousVersionId ?? "")
-    || !UUID.test(prepared.previousDeploymentId ?? "")) {
+  if (!hasStandardUuid(prepared?.versionId ?? "") || !hasStandardUuid(prepared.previousVersionId ?? "")
+    || !hasStandardUuid(prepared.previousDeploymentId ?? "")) {
     throw new Error("配信対象のバージョン情報が不正です。");
   }
   const client = createClient(config, fetcher);
@@ -244,7 +244,7 @@ export async function activatePreviewAssetVersion(config, prepared, fetcher = fe
     strategy: "percentage",
     versions: [{ version_id: prepared.versionId, percentage: 100 }],
   });
-  if (!UUID.test(result.id ?? "")) throw new Error("配信切り替えの結果を確認できません。");
+  if (!hasStandardUuid(result.id ?? "")) throw new Error("配信切り替えの結果を確認できません。");
   return { deploymentId: result.id, versionId: prepared.versionId };
 }
 

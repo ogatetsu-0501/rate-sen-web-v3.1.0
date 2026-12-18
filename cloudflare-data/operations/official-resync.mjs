@@ -1,3 +1,4 @@
+import { hasOperationDigest } from "./operation-plan-values.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "../publication/static-publication-coordinator.mjs";
 import { readStaticCodeBase, sameVersion, verifyVersionUpdateSignature } from "./static-code-publication.mjs";
@@ -22,7 +23,7 @@ export async function publishOfficialResync(env, admin, input, operations = DEFA
   const fields = ["expected-revision", "expected-active", "catalog-digest", "next-catalog-digest", "source-digest",
     "file-count", "update-token", "confirmation", "signature", "changes"];
   const valid = validResyncProof(input) && input.confirmation === OFFICIAL_RESYNC_CONFIRMATION
-    && /^[a-f0-9]{64}$/.test(input.signature ?? "") && Object.keys(input).length === fields.length
+    && hasOperationDigest(input.signature ?? "") && Object.keys(input).length === fields.length
     && fields.every(field => Object.hasOwn(input, field));
   if (!valid) throw new PublicationRequestError("正式版同期の確認情報が不正です。");
   await verifyVersionUpdateSignature(env, input, officialResyncMessage);

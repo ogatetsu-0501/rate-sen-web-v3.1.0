@@ -1,3 +1,5 @@
+import { compareRatingEvents, ratingResetEventOrder, ratingTournamentEventOrder } from "../../packages/shared/src/rating-event-order.mjs";
+
 /** 計算の正しさは管理端末を信頼し、保存形式と欠落だけを確認します。 */
 export function validStates(players) {
   return !!players && typeof players === "object" && !Array.isArray(players)
@@ -9,10 +11,7 @@ export function validStates(players) {
 
 /** ブラウザのratingReplayEventsと同じ順序で、保存対象のイベントキーを組み立てます。 */
 export function ratingHistoryEventKeys(snapshots, resets) {
-  const events = snapshots.map(({ tournament: t }) => ({
-    key: JSON.stringify(["tournament", t["tournament-id"], t.revision, t["held-on"], t["created-at"]]),
-    date: t["held-on"], created: t["created-at"],
-  }));
+  const events = snapshots.map(({ tournament }) => ratingTournamentEventOrder(tournament));
   const resetIds = new Set();
   for (const reset of resets) {
     const id = reset?.["reset-id"];
@@ -23,12 +22,12 @@ export function ratingHistoryEventKeys(snapshots, resets) {
       && Number.isFinite(Date.parse(date)) && typeof created === "string" && Number.isFinite(Date.parse(created));
     if (!valid) throw new Error("レートリセット履歴の形式を確認してください。");
     resetIds.add(id);
-    events.push({ key: JSON.stringify(["reset", id, date, created]), date, created });
+    events.push(ratingResetEventOrder(id, date, created));
   }
   if (events.some(event => typeof event.created !== "string" || !Number.isFinite(Date.parse(event.created)))) {
     throw new Error("大会登録日時を確認してください。");
   }
-  events.sort((a, b) => a.date.localeCompare(b.date) || a.created.localeCompare(b.created) || a.key.localeCompare(b.key));
+  events.sort(compareRatingEvents);
   return events.map(event => event.key);
 }
 

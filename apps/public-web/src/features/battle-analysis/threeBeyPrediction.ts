@@ -1,4 +1,5 @@
 import type { BeyDefinition, PartsData } from "@shared/types";
+import { createBeyFeatureReader } from "@public/lib/beyFeatures";
 import type {
   BattleAnalysisBatch,
   MatchupPointDistribution,
@@ -7,18 +8,18 @@ import type {
   ThreeBeyOrderRow,
   ThreeBeyOwnRanking,
 } from "./types";
-import { getMatchingServerEvents } from "./battleAnalysis";
+import { FINISH_POINTS, isValidBattleEvent } from "./battleAnalysis";
 
-/** 1〜4pt先取に対応します。1ptずつ進んだ場合の最大試合数は2N-1です。 */
-const MIN_THREE_BEY_TARGET_POINTS = 1;
-export const MAX_THREE_BEY_TARGET_POINTS = 4;
-const DEFAULT_THREE_BEY_TARGET_POINTS = 4;
+import {
+  DEFAULT_THREE_BEY_TARGET_POINTS,
+  isSupportedThreeBeyTarget,
+  maxThreeBeyMatchCount,
+  THREE_BEY_DECK_SIZE,
+  THREE_BEY_MATCHUP_COUNT,
+} from "./threeBeyRules";
 
-export function isSupportedThreeBeyTarget(targetPoints: number | null): targetPoints is number {
-  return targetPoints !== null && Number.isInteger(targetPoints)
-    && targetPoints >= MIN_THREE_BEY_TARGET_POINTS
-    && targetPoints <= MAX_THREE_BEY_TARGET_POINTS;
-}
+// 決まり手の点数は1〜3点。デッキにあるベイの数とは別の規則です。
+const POINT_OUTCOMES_PER_SIDE = 3;
 
 const PERMUTATIONS: readonly (readonly number[])[] = [
   [0, 1, 2], [0, 2, 1], [1, 0, 2],
@@ -33,10 +34,10 @@ export function generateThreeBeyOrders(targetPoints: number): number[][] {
   if (!isSupportedThreeBeyTarget(targetPoints)) {
     return [];
   }
-  const maxMatches = targetPoints * 2 - 1;
+  const maxMatches = maxThreeBeyMatchCount(targetPoints);
   let orders: number[][] = [[]];
-  for (let offset = 0; offset < maxMatches; offset += 3) {
-    const remaining = Math.min(3, maxMatches - offset);
+  for (let offset = 0; offset < maxMatches; offset += THREE_BEY_DECK_SIZE) {
+    const remaining = Math.min(THREE_BEY_DECK_SIZE, maxMatches - offset);
     const prefixes = new Map<string, number[]>();
     for (const permutation of PERMUTATIONS) {
       const prefix = permutation.slice(0, remaining);
@@ -53,11 +54,6 @@ export function generateThreeBeyOrders(targetPoints: number): number[][] {
   return orders;
 }
 
-/** 従来の4pt先取呼び出し向け互換ラッパーです。 */
-export function generateSevenMatchOrders(): number[][] {
-  return generateThreeBeyOrders(DEFAULT_THREE_BEY_TARGET_POINTS);
-}
-
 /** 通常の2ベイ検証投稿を利用し、1・2・3点ごとの6事象の頻度を集計します。 */
 export function buildThreeBeyMatchups(
   ownBeys: readonly BeyDefinition[],
@@ -65,34 +61,97 @@ export function buildThreeBeyMatchups(
   batches: readonly BattleAnalysisBatch[],
   parts: PartsData,
 ): MatchupPointDistribution[] {
-  const matchups: MatchupPointDistribution[] = [];
-  for (let ownIndex = 0; ownIndex < ownBeys.length; ownIndex += 1) {
-    for (let opponentIndex = 0; opponentIndex < opponentBeys.length; opponentIndex += 1) {
-      const events = getMatchingServerEvents(
-        batches,
-        ownBeys[ownIndex],
-        opponentBeys[opponentIndex],
-        parts,
-        "blade-ratchet-bit",
-      );
-      const counts: PointOutcomeProbabilities = [0, 0, 0, 0, 0, 0];
-      for (const event of events) {
-        const points = event.finish === "spin" ? 1 : event.finish === "extreme" ? 3 : 2;
-        const offset = event.side === "left" ? 0 : 3;
-        counts[offset + points - 1] += 1;
+  if (!ownBeys.length || !opponentBeys.length) return [];
+  const readFeature = createBeyFeatureReader(parts);
+  const keyOf = (bey: BeyDefinition) => readFeature(bey, "blade-ratchet-bit")?.key;
+  const ownKeys = ownBeys.map(keyOf);
+  const opponentKeys = opponentBeys.map(keyOf);
+  type MatchupCounts = { count: number; outcomes: PointOutcomeProbabilities };
+  const byPair = new Map<string, Map<string, MatchupCounts>>();
+  for (const ownKey of ownKeys) {
+    if (!ownKey || byPair.has(ownKey)) continue;
+    const byOpponent = new Map<string, MatchupCounts>();
+    for (const opponentKey of opponentKeys) {
+      if (opponentKey && !byOpponent.has(opponentKey)) {
+        byOpponent.set(opponentKey, { count: 0, outcomes: [0, 0, 0, 0, 0, 0] });
       }
-      const probabilities: PointOutcomeProbabilities | null = events.length
-        ? counts.map((count) => count / events.length) as PointOutcomeProbabilities
-        : null;
-      matchups.push({
-        "own-index": ownIndex,
-        "opponent-index": opponentIndex,
-        "sample-count": events.length,
-        probabilities,
-      });
+    }
+    if (byOpponent.size) byPair.set(ownKey, byOpponent);
+  }
+
+  for (const batch of byPair.size ? batches : []) {
+    const left = keyOf(batch["left-bey"]);
+    const right = keyOf(batch["right-bey"]);
+    if (!left || !right) continue;
+    const direct = byPair.get(left)?.get(right);
+    // 同じ構成同士は投稿どおりの左右で扱い、反転して二重に足さない。
+    const reversed = left === right ? undefined : byPair.get(right)?.get(left);
+    if (!direct && !reversed) continue;
+    for (const event of batch.events) {
+      if (!isValidBattleEvent(event)) continue;
+      const pointIndex = FINISH_POINTS[event.finish] - 1;
+      const isFromLeft = event.side === "left";
+      if (direct) {
+        direct.count += 1;
+        direct.outcomes[pointIndex + (isFromLeft ? 0 : POINT_OUTCOMES_PER_SIDE)] += 1;
+      }
+      if (reversed) {
+        reversed.count += 1;
+        reversed.outcomes[pointIndex + (isFromLeft ? POINT_OUTCOMES_PER_SIDE : 0)] += 1;
+      }
     }
   }
-  return matchups;
+
+  return ownKeys.flatMap((ownKey, ownIndex) => {
+    const byOpponent = ownKey ? byPair.get(ownKey) : undefined;
+    return opponentKeys.map((opponentKey, opponentIndex) => {
+      const tally = opponentKey ? byOpponent?.get(opponentKey) : undefined;
+      return {
+        "own-index": ownIndex,
+        "opponent-index": opponentIndex,
+        "sample-count": tally?.count ?? 0,
+        probabilities: tally?.count
+          ? tally.outcomes.map(count => count / tally.count) as PointOutcomeProbabilities
+          : null,
+      };
+    });
+  });
+}
+
+// 決着しなかった状態は次の試合へ移し、先取した枝だけを勝率へ加えます。
+function advanceScoreDistribution(
+  scores: readonly (readonly number[])[],
+  next: number[][],
+  distribution: PointOutcomeProbabilities,
+  target: number,
+  winRate: number,
+): number {
+  for (let ownScore = 0; ownScore < target; ownScore += 1) {
+    for (let opponentScore = 0; opponentScore < target; opponentScore += 1) {
+      const stateChance = scores[ownScore][opponentScore];
+      if (!stateChance) {
+        continue;
+      }
+      for (let index = 0; index < distribution.length; index += 1) {
+        const outcomeChance = stateChance * distribution[index];
+        if (!outcomeChance) {
+          continue;
+        }
+        const isOwnWin = index < POINT_OUTCOMES_PER_SIDE;
+        const points = index % POINT_OUTCOMES_PER_SIDE + 1;
+        const nextOwnScore = ownScore + (isOwnWin ? points : 0);
+        const nextOpponentScore = opponentScore + (isOwnWin ? 0 : points);
+        if (nextOwnScore >= target) {
+          winRate += outcomeChance;
+          continue;
+        }
+        if (nextOpponentScore < target) {
+          next[nextOwnScore][nextOpponentScore] += outcomeChance;
+        }
+      }
+    }
+  }
+  return winRate;
 }
 
 /**
@@ -108,7 +167,7 @@ export function predictSevenMatchWinRate(
   if (!isSupportedThreeBeyTarget(targetPoints)) {
     return null;
   }
-  const maxMatches = targetPoints * 2 - 1;
+  const maxMatches = maxThreeBeyMatchCount(targetPoints);
   if (ownOrder.length !== maxMatches || opponentOrder.length !== maxMatches) {
     return null;
   }
@@ -126,29 +185,7 @@ export function predictSevenMatchWinRate(
       return null;
     }
     const next = Array.from({ length: target }, () => Array<number>(target).fill(0));
-    for (let ownScore = 0; ownScore < target; ownScore += 1) {
-      for (let opponentScore = 0; opponentScore < target; opponentScore += 1) {
-        const stateChance = scores[ownScore][opponentScore];
-        if (!stateChance) {
-          continue;
-        }
-        for (let index = 0; index < distribution.length; index += 1) {
-          const outcomeChance = stateChance * distribution[index];
-          if (!outcomeChance) {
-            continue;
-          }
-          const isOwnWin = index < 3;
-          const points = index % 3 + 1;
-          const nextOwnScore = ownScore + (isOwnWin ? points : 0);
-          const nextOpponentScore = opponentScore + (isOwnWin ? 0 : points);
-          if (nextOwnScore >= target) {
-            winRate += outcomeChance;
-          } else if (nextOpponentScore < target) {
-            next[nextOwnScore][nextOpponentScore] += outcomeChance;
-          }
-        }
-      }
-    }
+    winRate = advanceScoreDistribution(scores, next, distribution, target, winRate);
     scores = next;
   }
   return Math.min(1, Math.max(0, winRate)) * 100;
@@ -163,15 +200,16 @@ export function analyzeThreeBeyOrders(
   targetPoints = DEFAULT_THREE_BEY_TARGET_POINTS,
 ): ThreeBeyOrderAnalysis {
   if (!isSupportedThreeBeyTarget(targetPoints)) {
-    return { "matchups": [...matchups], "all-rows": [], "own-rankings": [], "missing-pair-count": 9 };
+    return { "matchups": [...matchups], "all-rows": [], "own-rankings": [], "missing-pair-count": THREE_BEY_MATCHUP_COUNT };
   }
-  const missingPairCount = matchups.filter((entry) => !entry.probabilities).length;
-  if (matchups.length !== 9 || missingPairCount) {
+  const missingPairCount = matchups.reduce((count, entry) => count + (entry.probabilities ? 0 : 1), 0);
+  if (matchups.length !== THREE_BEY_MATCHUP_COUNT || missingPairCount) {
     return { "matchups": [...matchups], "all-rows": [], "own-rankings": [], "missing-pair-count": missingPairCount };
   }
 
   const matrix: (PointOutcomeProbabilities | null)[][] = Array.from(
-    { length: 3 }, () => Array<PointOutcomeProbabilities | null>(3).fill(null),
+    { length: THREE_BEY_DECK_SIZE },
+    () => Array<PointOutcomeProbabilities | null>(THREE_BEY_DECK_SIZE).fill(null),
   );
   for (const entry of matchups) {
     matrix[entry["own-index"]][entry["opponent-index"]] = entry.probabilities;
@@ -189,7 +227,7 @@ export function analyzeThreeBeyOrders(
     for (const opponentOrder of orders) {
       const rate = predictSevenMatchWinRate(ownOrder, opponentOrder, matrix, targetPoints);
       if (rate === null) {
-        return { "matchups": [...matchups], "all-rows": [], "own-rankings": [], "missing-pair-count": 9 };
+        return { "matchups": [...matchups], "all-rows": [], "own-rankings": [], "missing-pair-count": THREE_BEY_MATCHUP_COUNT };
       }
       allRows.push({
         "own-order": ownOrder,

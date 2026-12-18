@@ -1,6 +1,6 @@
 # BEYRate
 
-ベイブレードX交流大会の運営・レーティング・戦績公開を行うWebシステムです。バージョンは `package.json` を正本とします。
+ベイブレードX交流大会の運営・レーティング・戦績公開を行うWebシステムです。バージョンは `package.json` を正本とします。公開前の変更と版管理は [CHANGELOG.md](CHANGELOG.md) を参照してください。
 
 ## 現行構成（Cloudflare運用候補）
 
@@ -12,6 +12,8 @@
 - 公開可能な情報と暗号化する情報の境界、過去大会の計算結果・既存JSON形式を維持。
 
 旧Firebase Hosting / R2経路は停止状況を確認してから段階的に隔離する。旧版と現行版の設定を混ぜない。実稼働中の配信版とソースの一致は管理者が照合する。
+
+[アーキテクチャとデータの流れ](docs/ARCHITECTURE.md)を参照してください。
 
 ## ソース構成
 
@@ -30,22 +32,15 @@
 
 ## 開発環境
 
-Node.js 22.13以上を使用。Rulesの検証にはJava 21も必要です。
+初めて作業する場合は [開発環境と設定](docs/DEVELOPMENT_SETUP.md) を参照してください。ビルド・通常テストに本番資格情報や本番データは不要です。
 
-```powershell
+```sh
 npm ci
 npm run build
 npm run test:all
 ```
 
-開発時は必要に応じて `.env.example` を `.env.local` にコピーし、隔離された検証用環境の値を設定してください。管理画面は `VITE_WORKSPACE_ENTRY_PATH` に設定したパスで開きます。ルートは意図的に404になります。公開画面と管理画面は別々に起動します。
-
-```powershell
-npm run dev:public
-npm run dev:workspace
-```
-
-本番資格情報・実データを通常のCIやGitへ入れないでください。 `VITE_` 変数はブラウザから閲覧可能なので、AES鍵、管理者パスワード、Writer資格情報、Cloudflare APIトークン、サービスアカウント秘密鍵を入れないでください。
+Node.js 22.13以上、Rules検証にはJava 21が必要です。画面を起動するには公開用の `npm run dev:public` と管理用の `npm run dev:workspace` を使います。環境の値は本番・検証・ローカルで分離します。
 
 ## コーディング規約
 
@@ -53,14 +48,15 @@ npm run dev:workspace
 
 ## 品質検証
 
-`npm test` はVitest、Cloudflare Nodeテスト、運用スクリプトテストを実行します。 `npm run test:all` はローカルFirestore EmulatorのRules検証も実行します。静的解析とカバレッジは [PRODUCT_QUALITY_BASELINE.md](docs/PRODUCT_QUALITY_BASELINE.md) を参照してください。
+`npm test` はVitest、Cloudflare Nodeテスト、運用スクリプトテストを実行します。 `npm run test:all` はローカルFirestore EmulatorのRules検証も実行します。個別テスト・ビルド・静的検査の一覧は [npmコマンド早見表](docs/NPM_COMMANDS.md)、検証方針は [PRODUCT_QUALITY_BASELINE.md](docs/PRODUCT_QUALITY_BASELINE.md) を参照してください。
 
 ## 配備・データ保全
 
 **本番へ直接Wrangler deployを実行しないでください。** 確定済みStatic Assetsを失うおそれがあります。通常の開発・品質改善ではデプロイを実施しません。旧Firebase Hostingのnpm deployコマンドは誤実行防止のためエラー終了するようにしています。Workerのビルドは `npm run build:worker -- <新規出力先>` を使用してください。
 
 - [Data Workerの通常運用手順](cloudflare-data/README.md)
-- [Cloudflare切替・復旧手順](docs/CLOUDFLARE_CUTOVER_RUNBOOK.md)（過去の移行段階を含むため、実施前に現在の状態を確認）
+- [障害時の確認・復旧判断](docs/WORKER_RECOVERY.md)
+- [Cloudflare初回切替の履歴](docs/CLOUDFLARE_CUTOVER_RUNBOOK.md)（過去の移行段階を含むため、実施前に現在の状態を確認）
 - [製品品質の基準・ブランチ運用](docs/PRODUCT_QUALITY_BASELINE.md)
 
 承認済みのコード更新は署名付きの `static-code-cli.mjs` のplan/apply/verifyを使用します。失敗や応答不明時は無条件に再送・旧版へ戻さず、実配信版と確定状態を照合してください。

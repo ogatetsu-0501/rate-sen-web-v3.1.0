@@ -1,8 +1,9 @@
+import { MAX_PART_ADDITIONS_PER_PUBLICATION, MAX_PUBLISHED_PART_NAME_LENGTH } from "@shared/part-addition-limit.mjs";
 import type { PartsData, PartCategory, PartEntry, PlayerRecord } from "@shared/types";
 import { canEditPlayer } from "@shared/access";
 import { playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
 import type { ActiveWorkspaceDraft, StoredMasterDraft } from "@workspace/features/workspace-drafts/types";
-import type { CloudflarePreviewDeploymentStatus, ScopedMasterPublicationRequest, ValidatePlayerMasterInput } from "./types";
+import type { CloudflarePreviewDeploymentStatus, ResolvedMasterPublicationRevision, ScopedMasterPublicationRequest, ValidatePlayerMasterInput } from "./types";
 
 /** 純粋追加か確認し、既存パーツの変更を黙って無視しないようにします。 */
 export function collectPartAdditions(previous: PartsData, draft: PartsData): Pick<PartEntry, "type-id" | "name">[] {
@@ -25,9 +26,12 @@ export function collectPartAdditions(previous: PartsData, draft: PartsData): Pic
     });
   if (!hasSameCategories || !hasSameExistingParts) throw new Error("既存種類・パーツの変更は独立追加では公開できません。");
   const additions = draft.parts.filter(part => !oldParts.has(part["part-id"]));
-  const validAdditions = !!additions.length && additions.length <= 100
+  const hasValidAdditions = !!additions.length && additions.length <= MAX_PART_ADDITIONS_PER_PUBLICATION
     && additions.every(part => oldCategories.has(part["type-id"]) && !!part.enabled && !!part.name.trim());
-  if (!validAdditions) throw new Error("公開可能な追加パーツを確認してください。");
+  if (!hasValidAdditions) throw new Error("公開可能な追加パーツを確認してください。");
+  if (additions.some(part => part.name.trim().length > MAX_PUBLISHED_PART_NAME_LENGTH)) {
+    throw new Error(`公開する新規パーツ名は${MAX_PUBLISHED_PART_NAME_LENGTH}文字以内にしてください。`);
+  }
   // 採番はサーバーの確定値を使用し、端末の仮IDを送信しません。
   return additions.map(part => ({ "type-id": part["type-id"], name: part.name.trim() }));
 }
@@ -53,7 +57,7 @@ export function buildMasterPublicationRequest(draft: StoredMasterDraft, previous
 }
 
 /** 本人の固定下書きと一致する確定候補・配信記録だけを再利用します。 */
-export function resolveMasterPublicationRevision(draft: ActiveWorkspaceDraft, state: CloudflarePreviewDeploymentStatus): { revision: number; isPublished: boolean } | undefined {
+export function resolveMasterPublicationRevision(draft: ActiveWorkspaceDraft, state: CloudflarePreviewDeploymentStatus): ResolvedMasterPublicationRevision | undefined {
   const baseRevision = draft.document["base-revision"];
   const canRecoverLaterRevision = !!draft["is-publishing"] && !!draft["commit-started"];
   const matches = (record: Pick<CloudflarePreviewDeploymentStatus, "revision" | "draft-token" | "draft-target-id">) =>

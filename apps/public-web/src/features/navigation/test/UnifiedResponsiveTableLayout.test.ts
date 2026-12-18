@@ -2,10 +2,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const globalCss = readFileSync(
-  resolve(process.cwd(), "apps/public-web/src/styles.css"),
-  "utf8",
-);
+const publicSource = resolve(process.cwd(), "apps/public-web/src");
+const globalEntryCss = readFileSync(resolve(publicSource, "styles.css"), "utf8");
+const globalStylePaths = [...globalEntryCss.matchAll(/^@import "\.\/(styles\/[^"]+\.css)";$/gm)]
+  .map(([, path]) => path);
+const globalCss = globalStylePaths.map((path) => readFileSync(resolve(publicSource, path), "utf8")).join("\n");
 const analyticsCss = readFileSync(
   resolve(process.cwd(), "apps/public-web/src/features/statistics/personal-analytics.css"),
   "utf8",
@@ -21,10 +22,13 @@ const leagueCss = readFileSync(
 
 describe("unified responsive table layout", () => {
   it("全table-scroll配下の表を内容幅+横スクロールへ統一する", () => {
+    expect(globalStylePaths).toContain("styles/mobile-and-overflow.css");
     expect(globalCss).toContain("v6.1.1 unified intrinsic table layout");
-    expect(globalCss).toContain("width: max-content !important");
-    expect(globalCss).toContain("min-width: 100% !important");
-    expect(globalCss).toContain("table-layout: auto !important");
+    const declarations = /\.table-scroll > table\s*\{([^}]+)\}/.exec(globalCss)?.[1];
+    expect(declarations).toContain("width: max-content;");
+    expect(declarations).toContain("min-width: 100%;");
+    expect(declarations).toContain("max-width: none;");
+    expect(declarations).toContain("table-layout: auto;");
   });
 
   it("個人戦績・統計・リーグ表も同じ表レイアウトへ統一する", () => {

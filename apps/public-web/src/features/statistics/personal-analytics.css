@@ -151,7 +151,7 @@
   cursor: pointer;
 }
 
-.personal-analytics-feature-tabs button.active {
+.personal-analytics-feature-tabs button[aria-selected="true"] {
   border-color: currentColor;
   box-shadow: inset 0 0 0 1px currentColor;
 }
@@ -200,10 +200,6 @@
   width: 100%;
   max-width: 100%;
   overflow-x: auto;
-}
-
-.personal-analytics-trend-card .personal-analytics-table th:first-child {
-  width: 44%;
 }
 
 .personal-analytics-trend-card .personal-analytics-table th:not(:first-child),
@@ -421,31 +417,13 @@
   .personal-opponent-meeting__summary > div:last-child {
     justify-items: start;
   }
-}
 
-/* v6.1.0 personal analytics responsive cards */
-@media (max-width: 640px) {
-  .personal-analytics-trend-card .table-scroll {
-    overflow: visible;
-  }
-
-  .personal-analytics-trend-card .personal-analytics-table {
-    width: 100%;
-    max-width: 100%;
-    table-layout: auto;
-  }
-
-  .personal-analytics-trend-card .personal-analytics-table thead {
-    display: none;
-  }
-
+  /* Compact spacing for the trend table. */
   .personal-analytics-trend-card .personal-analytics-table tbody {
-    display: grid;
     gap: 10px;
   }
 
   .personal-analytics-trend-card .personal-analytics-table tr {
-    display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0;
     padding: 12px;
@@ -470,13 +448,11 @@
   }
 
   .personal-analytics-trend-card .personal-analytics-table td {
-    display: grid;
     align-content: start;
     gap: 4px;
   }
 
   .personal-analytics-trend-card .personal-analytics-table td::before {
-    content: attr(data-label);
     color: var(--gray);
     font-weight: 700;
   }
@@ -488,36 +464,36 @@
   min-width: 0;
   width: 100%;
   max-width: 100%;
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .personal-analytics-dashboard .personal-analytics-table,
 .personal-analytics-trend-card .personal-analytics-table,
 .personal-opponent-table {
-  display: table !important;
-  width: max-content !important;
-  min-width: 100% !important;
-  max-width: none !important;
-  table-layout: auto !important;
+  display: table;
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  table-layout: auto;
 }
 
 .personal-analytics-dashboard .personal-analytics-table thead,
 .personal-analytics-trend-card .personal-analytics-table thead,
 .personal-opponent-table thead {
-  display: table-header-group !important;
+  display: table-header-group;
 }
 
 .personal-analytics-dashboard .personal-analytics-table tbody,
 .personal-analytics-trend-card .personal-analytics-table tbody,
 .personal-opponent-table tbody {
-  display: table-row-group !important;
+  display: table-row-group;
 }
 
 .personal-analytics-dashboard .personal-analytics-table tr,
 .personal-analytics-trend-card .personal-analytics-table tr,
 .personal-opponent-table tr {
-  display: table-row !important;
+  display: table-row;
 }
 
 .personal-analytics-dashboard .personal-analytics-table th,
@@ -526,11 +502,11 @@
 .personal-analytics-trend-card .personal-analytics-table td,
 .personal-opponent-table th,
 .personal-opponent-table td {
-  display: table-cell !important;
-  width: auto !important;
+  display: table-cell;
+  width: auto;
   min-width: 0;
   max-width: none;
-  white-space: nowrap !important;
+  white-space: nowrap;
   word-break: normal;
   overflow-wrap: normal;
 }
@@ -538,6 +514,6 @@
 .personal-analytics-dashboard .personal-analytics-table td::before,
 .personal-analytics-trend-card .personal-analytics-table td::before,
 .personal-opponent-table td::before {
-  display: none !important;
-  content: none !important;
+  display: none;
+  content: none;
 }

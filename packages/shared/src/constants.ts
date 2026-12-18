@@ -1,10 +1,9 @@
 // 共通定数の既存公開入口。業務分野ごとの値は専用モジュールから参照します。
 export const APP_NAME = "BEYRate";
 export const PSEUDO_EMAIL_DOMAIN = "rate-sen.invalid";
-export { ANONYMOUS_DISPLAY_PREFIX } from "./public-player-name.mjs";
 
 export {
-  INITIAL_RATING, INITIAL_DEVIATION, INITIAL_VOLATILITY, VOLATILITY_TAU,
+  INITIAL_RATING, VOLATILITY_TAU,
   CONVERGENCE_EPSILON, RATING_SCALE, MAX_DEVIATION,
 } from "./constants/rating";
 export {

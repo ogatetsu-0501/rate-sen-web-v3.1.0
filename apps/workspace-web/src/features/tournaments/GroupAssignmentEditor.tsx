@@ -1,43 +1,39 @@
+import { useId } from "react";
 import { PRELIMINARY_GROUPS } from "@shared/constants";
-import type {
-  PlayerRecord,
-  PreliminaryGroupName,
-  PreliminaryLeagueCount,
-} from "@shared/types";
-import { participantSlotLabel, preliminaryLeagueDisplayName } from "./preliminaryDisplay";
+import type { PreliminaryGroupName } from "@shared/types";
+import { participantSlotLabel } from "@shared/preliminary";
+
+import type { GroupParticipantOption } from "./types";
+import { assignedTournamentPlayers } from "./tournamentGroupDraft";
 
 interface GroupAssignmentEditorProps {
-  leagueCount: PreliminaryLeagueCount;
   assignments: Partial<Record<PreliminaryGroupName, string[]>>;
-  participantIds: string[];
-  assignedPlayerIds: string[];
-  players: PlayerRecord[];
+  participantOptions: readonly GroupParticipantOption[];
   description: string;
   actionLabel: string;
   onDraw: () => void;
   onAssign: (groupName: PreliminaryGroupName, slotIndex: number, playerId: string) => void;
-  keyPrefix?: string;
 }
 
 export function GroupAssignmentEditor({
-  leagueCount,
   assignments,
-  participantIds,
-  assignedPlayerIds,
-  players,
+  participantOptions,
   description,
   actionLabel,
   onDraw,
   onAssign,
-  keyPrefix = "group",
 }: GroupAssignmentEditorProps) {
-  const playersById = new Map(players.map((player) => [player["management-id"], player]));
+  const editorId = useId();
+  const descriptionId = `${editorId}-description`;
+  const assignedIds = new Set(assignedTournamentPlayers(assignments));
+  const isAssignedToAnotherSlot = (playerId: string, current: string) =>
+    assignedIds.has(playerId) && current !== playerId;
 
   return (
-    <fieldset className="group-assignment-fieldset">
+    <fieldset className="group-assignment-fieldset" aria-describedby={descriptionId}>
       <legend>グループ配置</legend>
       <div className="group-assignment-heading">
-        <p className="field-note">{description}</p>
+        <p className="field-note" id={descriptionId}>{description}</p>
         <button className="secondary-action" type="button" onClick={onDraw}>{actionLabel}</button>
       </div>
       <div className="group-assignment-grid">
@@ -48,27 +44,37 @@ export function GroupAssignmentEditor({
           }
           return (
             <div className="group-assignment-card" key={groupName}>
-              <h4>{preliminaryLeagueDisplayName(leagueCount, groupName)}</h4>
-              {slots.map((assignedPlayerId, slotIndex) => (
-                <label key={`${keyPrefix}-${groupName}-${slotIndex + 1}`}>
-                  <span>{participantSlotLabel(slotIndex)}</span>
-                  <select
-                    value={assignedPlayerId}
-                    onChange={(event) => onAssign(groupName, slotIndex, event.target.value)}
-                  >
-                    <option value="">未配置</option>
-                    {participantIds.map((playerId) => (
-                      <option
-                        value={playerId}
-                        disabled={assignedPlayerIds.includes(playerId) && assignedPlayerId !== playerId}
-                        key={playerId}
-                      >
-                        {playersById.get(playerId)?.["player-name"] ?? playerId}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
+              <h4>{groupName}</h4>
+              {slots.map((assignedPlayerId, slotIndex) => {
+                const slotLabel = participantSlotLabel(slotIndex);
+                return (
+                  <label key={slotLabel}>
+                    <span>{slotLabel}</span>
+                    <select
+                      aria-label={`${groupName}リーグ ${slotLabel}枠`}
+                      value={assignedPlayerId}
+                      onChange={(event) => {
+                        const playerId = event.currentTarget.value;
+                        if (playerId === "" || (participantOptions.some(({ id }) => id === playerId)
+                          && !isAssignedToAnotherSlot(playerId, assignedPlayerId))) {
+                          onAssign(groupName, slotIndex, playerId);
+                        }
+                      }}
+                    >
+                      <option value="">未配置</option>
+                      {participantOptions.map(({ id: playerId, name }) => (
+                        <option
+                          value={playerId}
+                          disabled={isAssignedToAnotherSlot(playerId, assignedPlayerId)}
+                          key={playerId}
+                        >
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                );
+              })}
             </div>
           );
         })}

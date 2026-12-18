@@ -1,3 +1,4 @@
+import { fetchCliPublicDocument } from "./operations/cli-runtime.mjs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readActivePreviewVersion, readActivePreviewDeployment, inspectLegacyR2Bindings } from "./storage/static-assets-deployment.mjs";
@@ -10,7 +11,7 @@ const WRITER_SECRETS = ["UID", "EMAIL", "PASSWORD", "API_KEY"].map(name => "PLAY
 
 /** 公開URLへの読み取りにはCloudflareの認証情報を渡しません。 */
 async function readPublicJson(path, fetcher) {
-  const response = await fetcher(PREVIEW_ORIGIN + path, { method: "GET", cache: "no-store", redirect: "error" });
+  const response = await fetchCliPublicDocument(PREVIEW_ORIGIN, path, fetcher);
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("公開JSONの確認に失敗しました (HTTP " + response.status + ")。");
   return response.json();

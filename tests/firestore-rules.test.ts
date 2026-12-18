@@ -621,7 +621,7 @@ describe("Firestore Security Rules", () => {
       keys: {},
     }));
   });
-  it("旧詳細対戦分析は認証移行状態に関係なく直接書込みを禁止し、既存原本の読取りを維持する", async () => {
+  it("廃止済みの旧詳細対戦投稿は認証移行状態に関係なく読み書きできない", async () => {
     const database = testEnvironment.authenticatedContext(PLAYER_UID).firestore();
     const admin = testEnvironment.authenticatedContext(CONTROL_UID).firestore();
     const events = Array.from({ length: 50 }, () => ({ side: "left", finish: "spin" }));
@@ -634,7 +634,7 @@ describe("Firestore Security Rules", () => {
       "created-at": "2026-11-09T00:00:00.000Z",
     };
 
-    // 旧原本の保持を再現し、クライアントからの追加・更新・削除を拒否します。
+    // 旧データが残っている場合でも、クライアントからの読み書きは許可しません。
     await testEnvironment.withSecurityRulesDisabled(async context => {
       await setDoc(doc(context.firestore(), "battle-analysis-batches", "existing"), entry);
     });
@@ -647,7 +647,10 @@ describe("Firestore Security Rules", () => {
         });
       }
       const existing = doc(database, "battle-analysis-batches", "existing");
-      await assertSucceeds(getDoc(existing));
+      await assertFails(getDoc(existing));
+      await assertFails(getDocs(collection(database, "battle-analysis-batches")));
+      await assertFails(getDoc(doc(admin, "battle-analysis-batches", "existing")));
+      await assertFails(getDocs(collection(admin, "battle-analysis-batches")));
       await assertFails(setDoc(doc(database, "battle-analysis-batches", "new"), entry));
       await assertFails(setDoc(existing, { ...entry, "created-at": "2026-12-04T00:00:00.000Z" }));
       await assertFails(deleteDoc(existing));

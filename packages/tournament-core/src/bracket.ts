@@ -233,7 +233,7 @@ function quarterfinalResolution(
   return threeLeagueQuarterfinals(tournament, matches);
 }
 
-/** 従来の「予選→8人決勝」の決勝進行をそのまま維持します。 */
+/** 進出人数が既定の大会では、必要な0回戦やBYEを含む従来の固定組み合わせで決勝を進めます。 */
 function resolvePreliminaryFinals(
   tournament: TournamentRecord,
   matches: MatchRecord[],

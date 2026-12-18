@@ -1,3 +1,4 @@
+import { STATIC_RECONCILIATION_UNCONFIRMED } from "../../packages/shared/src/static-publication-messages.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
 import { createStaticCatalogVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "../storage/static-assets-deployment.mjs";
 
@@ -6,16 +7,16 @@ const DEFAULT_OPERATIONS = {
 };
 
 /** 最新の実配信版と照合してから予約を取得します。初期登録は移行処理に限定します。 */
-export async function reserveStaticPublication(namespace, config, owner, token, revision, operations = DEFAULT_OPERATIONS) {
+export async function reserveStaticPublication(namespace, config, owner, token, revision, operations = DEFAULT_OPERATIONS, coordinate = callPublicationCoordinator) {
   const active = await operations.active(config);
-  return callPublicationCoordinator(namespace, "reserve", { owner, token, revision, active });
+  return coordinate(namespace, "reserve", { owner, token, revision, active });
 }
 
 /** 検証済み完全ファイル一覧を公開します。データをDOに保存しません。 */
 export async function runStaticPublication(namespace, config, reservation, assets, operations = DEFAULT_OPERATIONS, verifyBeforeActivation = async () => {}) {
   const input = { owner: reservation.owner, fence: reservation.fence };
   let state = await callPublicationCoordinator(namespace, "start-upload", input);
-  let activationStarted = false;
+  let hasActivationStarted = false;
   try {
     const isCode = reservation.kind === "code";
     const nextRevision = state.revision + (isCode ? 0 : 1);
@@ -27,13 +28,13 @@ export async function runStaticPublication(namespace, config, reservation, asset
     await operations.activate(config, prepared, undefined, async () => {
       // 状態の書き込み応答が失われた場合も、切り替え要求を送らず照合待ちにします。
       await verifyBeforeActivation();
-      activationStarted = true;
+      hasActivationStarted = true;
       await callPublicationCoordinator(namespace, "begin-activation", input);
     });
     const active = await operations.active(config);
     return await callPublicationCoordinator(namespace, "complete", { ...input, active });
   } catch (error) {
-    if (!activationStarted) {
+    if (!hasActivationStarted) {
       // 準備中の失敗は候補を引き継がず、同じ確定版から再計算します。
       await callPublicationCoordinator(namespace, "release", input).catch(() => {});
       throw error;
@@ -50,7 +51,7 @@ export async function reconcileStaticPublication(namespace, config, operations =
   if (reservation?.phase !== "activation") throw new CoordinatorError("照合対象の配信処理がありません。");
   const active = await operations.active(config);
   if (active.versionId !== reservation.prepared.versionId) {
-    throw new CoordinatorError("配信結果が未確定です。別の公開は開始できません。", 503);
+    throw new CoordinatorError(STATIC_RECONCILIATION_UNCONFIRMED, 503);
   }
   return callPublicationCoordinator(namespace, "complete", {
     owner: reservation.owner, fence: reservation.fence, active,

@@ -1,4 +1,5 @@
-import { readWorkspaceConnection } from "@workspace/app/workspaceConnection";
+import { isConfirmedPublicationRevision } from "@workspace/features/publish/cloudflarePublicationProtocol";
+import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import { loadPrivateDataKeyDocument } from "@workspace/lib/firebase/privateData";
 import { loadPublishedPartsData } from "@workspace/features/parts/partsStore";
 import { loadConfirmedStaticWorkspace } from "@workspace/lib/publishedWorkspace";
@@ -21,8 +22,6 @@ export async function loadParallelPreview({ user, access }: ParallelPreviewProps
     loadPublishedPartsData(),
   ]);
   const after = await loadStaticPublicationStatus(base, token);
-  const isSameRevision = after.status === "published" && after.revision === revision
-    && after["published-revision"] === revision;
-  if (!isSameRevision) throw new Error("公開版が変更されました。再読み込みしてください。");
+  if (!isConfirmedPublicationRevision(after, revision)) throw new Error("公開版が変更されました。再読み込みしてください。");
   return { revision, data: { ...confirmed.data, players, "rating-replay-history": history }, parts, history };
 }

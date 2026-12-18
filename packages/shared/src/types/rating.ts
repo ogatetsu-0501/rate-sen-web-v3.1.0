@@ -24,7 +24,7 @@ export interface TournamentRatingResult {
 }
 
 /** 確定済み大会・手動リセットの直後の計算状態です。 */
-export interface RatingReplayCheckpoint {
+interface RatingReplayCheckpoint {
   "event-key": string;
   players: Record<string, RatingState>;
 }

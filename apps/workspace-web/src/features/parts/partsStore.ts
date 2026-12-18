@@ -1,13 +1,12 @@
+import { withReadDeadline } from "@shared/readDeadline";
+import { isPublishedParts } from "@shared/publishedPartsValidation";
+import { fetchPublishedDataResponse, fetchRequiredPublishedJson, readPublishedJson } from "@shared/publishedDataFetch";
 import { createInitialPartsData } from "@core/parts";
 import { currentTimestamp } from "@shared/date";
 import type { PartsData } from "@shared/types";
 
 const PARTS_DRAFT_KEY = "rate-sen-parts-draft-v1";
 const PARTS_DIRTY_KEY = "rate-sen-parts-dirty-v1";
-
-function dataSiteBaseUrl(): string {
-  return (import.meta.env.VITE_DATA_SITE_BASE_URL ?? "").replace(/\/$/, "");
-}
 
 function isPartsData(value: unknown): value is PartsData {
   if (typeof value !== "object" || value === null) {
@@ -62,21 +61,22 @@ export async function loadPartsDraft(allowMissingPublished = false): Promise<Par
     return normalizePartsData(parsed);
   }
 
-  const response = await fetch(`${dataSiteBaseUrl()}/data/parts.json`, {
-    cache: "no-store",
+  // 期限後に応答が届いても端末へ書き込まないよう、期限内は読取だけにします。
+  const result = await withReadDeadline("パーツマスター", async signal => {
+    const response = await fetchPublishedDataResponse(import.meta.env.VITE_DATA_SITE_BASE_URL, "/data/parts.json", signal);
+    if (response.status === 404 && allowMissingPublished) return { missing: true } as const;
+    const parsed = await readPublishedJson(response, status => `パーツマスターを読み込めませんでした (${status})。再読み込みしてください。`);
+    return { missing: false, parsed } as const;
   });
-  if (response.status === 404 && allowMissingPublished) {
+  if (result.missing) {
     // 公開データが存在しない初回セットアップだけ初期値を作ります。
     const initial = createInitialPartsData(currentTimestamp());
     localStorage.setItem(PARTS_DRAFT_KEY, JSON.stringify(initial));
     localStorage.setItem(PARTS_DIRTY_KEY, "true");
     return initial;
   }
-  if (!response.ok) {
-    throw new Error(`パーツマスターを読み込めませんでした (${response.status})。再読み込みしてください。`);
-  }
-  const parsed: unknown = await response.json();
-  if (!isPartsData(parsed)) {
+  const { parsed } = result;
+  if (!isPublishedParts(parsed)) {
     throw new Error("公開パーツマスターの形式が不正です。");
   }
   const normalized = normalizePartsData(parsed);
@@ -96,12 +96,9 @@ export function savePartsDraft(partsData: PartsData, updatedAt = currentTimestam
 
 /** 公開中のparts.jsonだけをキャッシュ無しで取得します。端末復旧時に使用します。 */
 export async function loadPublishedPartsData(): Promise<PartsData> {
-  const response = await fetch(`${dataSiteBaseUrl()}/data/parts.json`, { cache: "no-store" });
-  if (!response.ok) {
-    throw new Error(`公開済みパーツデータを取得できませんでした (${response.status})。`);
-  }
-  const parsed: unknown = await response.json();
-  if (!isPartsData(parsed)) {
+  const parsed = await withReadDeadline("公開済みパーツデータ", signal =>
+    fetchRequiredPublishedJson(import.meta.env.VITE_DATA_SITE_BASE_URL, "/data/parts.json", "公開済みパーツデータ", signal));
+  if (!isPublishedParts(parsed)) {
     throw new Error("公開済みパーツデータの形式が不正です。");
   }
   return normalizePartsData(parsed);
@@ -115,8 +112,4 @@ export function replacePartsDraftFromPublished(partsData: PartsData): void {
 
 export function isPartsDraftDirty(): boolean {
   return localStorage.getItem(PARTS_DIRTY_KEY) === "true";
-}
-
-export function markPartsDraftPublished(): void {
-  localStorage.setItem(PARTS_DIRTY_KEY, "false");
 }

@@ -1,3 +1,4 @@
+import { hasCanonicalSha256Hex } from "../packages/shared/src/sha256-hex-format.mjs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -7,7 +8,6 @@ import { sameBase, validBase } from "../cloudflare-data/static-code-cli.mjs";
 
 // 今回の監査起点。運用版の切替は別途承認するため、自動では変更しません。
 const BASELINE_COMMIT = "355f98365539591875689df7bc117b64f4b8ad3d";
-const DIGEST = /^[a-f0-9]{64}$/;
 
 /** 配信照合・退避・再ビルドの記録を比較するだけで、外部への書込みは行いません。 */
 export function verifyProductionBaseline({ sourceCommit, isClean, plan, bundle, verified, backup, preflight }) {
@@ -17,7 +17,7 @@ export function verifyProductionBaseline({ sourceCommit, isClean, plan, bundle, 
   // 計画に記録されたコードと、そのGit作業ツリーから再生成したコードを比較します。
   const codeDigest = createHash("sha256").update(bundle).digest("hex");
   const matchesCode = plan?.version === 1 && validBase(plan)
-    && typeof plan["code-digest"] === "string" && DIGEST.test(plan["code-digest"])
+    && typeof plan["code-digest"] === "string" && hasCanonicalSha256Hex(plan["code-digest"])
     && plan["code-digest"] === codeDigest && plan["code-size"] === bundle.length;
   if (!matchesCode) blockers.push("code-digest-mismatch");
 

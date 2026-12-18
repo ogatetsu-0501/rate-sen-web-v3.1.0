@@ -9,11 +9,9 @@ import type {
   PreliminaryGroupName,
   PreliminaryLeagueCount,
   RatingState,
-  ScheduledMatch,
   TournamentRecord,
 } from "@shared/types";
 import { createInitialRatingState } from "./glicko2";
-import { buildOptimizedPreliminarySchedule } from "./schedule";
 
 function ratingFor(
   playerId: string,
@@ -244,16 +242,6 @@ export function defaultPreliminaryMatchCountForLeagueSize(playerCount: number): 
   return defaultPreliminaryMatchCount(playerCount, 1);
 }
 
-/** 大会設定から、このリーグ人数で使う試合数を解決します。旧データは単一設定へフォールバックします。 */
-export function preliminaryMatchCountForLeagueSize(
-  tournament: TournamentRecord,
-  playerCount: number,
-): number {
-  const key = preliminaryLeagueSizeKey(playerCount);
-  return tournament["preliminary-match-counts-by-league-size"]?.[key]
-    ?? tournament["preliminary-match-count"];
-}
-
 /**
  * レート降順に並べ、同レートは先にランダム化します。
  * その後、各リーグ境界の2人だけを50%で入れ替えます。
@@ -301,11 +289,4 @@ export function assignPreliminaryGroups(
     groups[PRELIMINARY_GROUPS[leagueIndex]] = assignments[leagueIndex];
   }
   return groups;
-}
-
-/** 大会の全予選カードを、連戦回避を最優先し、その次に消化試合数が均等になる順序で返します。 */
-export function buildPreliminarySchedule(
-  tournament: TournamentRecord,
-): ScheduledMatch[] {
-  return buildOptimizedPreliminarySchedule(tournament);
 }

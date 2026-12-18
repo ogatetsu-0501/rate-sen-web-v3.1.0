@@ -64,4 +64,102 @@ describe("random team grouping with same-day pair avoidance", () => {
     expect(() => makeTeamGrouping(players, 13, day, [])).toThrow();
     expect(() => makeTeamGrouping([players[0], players[0]], 2, day, [])).toThrow();
   });
+
+  it("2〜12チームかつ参加者数以内だけを受け付け、不正な数では乱数を消費しない", () => {
+    for (let participantCount = 0; participantCount <= players.length; participantCount++) {
+      const participants = players.slice(0, participantCount);
+      for (const teamCount of [0, 1, 1.5, ...Array.from({ length: 12 }, (_, index) => index + 2), NaN, Infinity]) {
+        let draws = 0;
+        const draw = () => { draws++; return 0.25; };
+        if (Number.isInteger(teamCount) && teamCount >= 2 && teamCount <= 12 && teamCount <= participantCount) {
+          const result = makeTeamGrouping(participants, teamCount, day, [], draw);
+          expect(result.groups).toHaveLength(teamCount);
+          expect(result.groups.flat()).toHaveLength(participantCount);
+          expect(draws).toBe(participantCount - 1);
+        } else {
+          expect(() => makeTeamGrouping(participants, teamCount, day, [], draw))
+            .toThrow("チーム数は2〜12で、参加人数以下にしてください。");
+          expect(draws).toBe(0);
+        }
+      }
+    }
+  });
+
+  it.each([
+    {
+      label: "履歴なし",
+      participantCount: 7,
+      teamCount: 3,
+      seed: 13,
+      history: [],
+      expected: [["P7", "P6", "P5"], ["P1", "P4"], ["P3", "P2"]],
+      repeated: 0,
+      draws: 6,
+    },
+    {
+      label: "同日履歴あり",
+      participantCount: 12,
+      teamCount: 3,
+      seed: 7,
+      history: [asRound([["P1", "P2", "P3"], ["P4", "P5", "P6"], ["P7", "P8", "P9", "P10", "P11", "P12"]])],
+      expected: [["P1", "P12", "P6", "P8"], ["P2", "P4", "P11", "P10"], ["P3", "P9", "P5", "P7"]],
+      repeated: 3,
+      draws: 17989,
+    },
+    {
+      label: "重複を回避できない履歴",
+      participantCount: 4,
+      teamCount: 2,
+      seed: 17,
+      history: [asRound([["P1", "P2", "P3", "P4"]]), asRound([["P1", "P3"]])],
+      expected: [["P1", "P4"], ["P2", "P3"]],
+      repeated: 2,
+      draws: 10129,
+    },
+  ])("乱数列が同じなら探索の結果と乱数消費を維持する: $label", (testCase) => {
+    const random = seededRandom(testCase.seed);
+    const participants = players.slice(0, testCase.participantCount);
+    const before = JSON.stringify({ participants, history: testCase.history });
+    let draws = 0;
+    const result = makeTeamGrouping(participants, testCase.teamCount, day, testCase.history, () => {
+      draws += 1;
+      return random();
+    });
+    expect(ids(result)).toEqual(testCase.expected);
+    expect(result.repeatedPairs).toBe(testCase.repeated);
+    expect(draws).toBe(testCase.draws);
+    expect(JSON.stringify({ participants, history: testCase.history })).toBe(before);
+  });
+
+  it("複数ラウンドの24名で交換の再評価後も編成と乱数消費を維持する", () => {
+    const participants = Array.from({ length: 24 }, (_, index) => ({
+      id: `P${index + 1}`,
+      name: `選手${index + 1}`,
+    }));
+    const history = Array.from({ length: 5 }, (_, index) =>
+      asRound(ids(makeTeamGrouping(participants, 4, day, [], seededRandom(19 + index)))),
+    );
+    const before = JSON.stringify({ participants, history });
+    const random = seededRandom(7);
+    let draws = 0;
+    const result = makeTeamGrouping(participants, 4, day, history, () => {
+      draws += 1;
+      return random();
+    });
+
+    expect(ids(result)).toEqual([
+      ["P13", "P19", "P2", "P20", "P9", "P23"],
+      ["P16", "P14", "P1", "P12", "P5", "P10"],
+      ["P15", "P18", "P7", "P24", "P6", "P21"],
+      ["P3", "P11", "P8", "P4", "P17", "P22"],
+    ]);
+    expect(result.repeatedPairs).toBe(24);
+    expect(countRepeatedPairs(ids(result), sameDayPairFrequencies(history, day))).toBe(24);
+    expect(draws).toBe(65_716);
+    expect(JSON.stringify({ participants, history })).toBe(before);
+  });
+});
+
+it("日付未指定の案内も画面と同じチーム分け表記にする", () => {
+  expect(() => makeTeamGrouping(players, 3, "", [])).toThrow("チーム分けの日付が指定されていません。");
 });

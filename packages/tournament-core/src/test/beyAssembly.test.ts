@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { STATISTICS_PART_TYPE_IDS as T } from "@shared/constants";
 import type { PartEntry } from "@shared/types";
 import {
@@ -61,4 +61,13 @@ describe("ブレード・ラチェット・ビットの共通構成ルール", (
     expect(isCompatibleBeyAssembly(bey(T.blade, T.blade), parts)).toBe(false);
     expect(isCompatibleBeyAssembly(bey("invalid-part"), parts)).toBe(false);
   });
+});
+
+
+it("完成判定は同じパーツ一覧を一度だけ索引化する", () => {
+  const fixture = [...parts];
+  const builds = vi.spyOn(fixture, "map");
+  expect(isCompleteBeyAssembly(bey(T.blade, T.ratchet, T.bit), fixture)).toBe(true);
+  expect(builds).toHaveBeenCalledTimes(1);
+  builds.mockRestore();
 });

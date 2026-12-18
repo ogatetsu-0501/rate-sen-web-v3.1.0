@@ -2,17 +2,18 @@ import {
   analyzeThreeBeyOrders,
   buildThreeBeyMatchups,
 } from "./threeBeyPrediction";
+import { packThreeBeyRows } from "./threeBeyRowTransfer";
 import { compareThreeBeyStrategies } from "./threeBeyStrategies";
 import type { ThreeBeyOrderAnalysis, ThreeBeyStrategyComparison } from "./types";
-import type { ThreeBeyWorkerRequest, ThreeBeyWorkerResponse } from "./threeBeyWorkerTypes";
+import type { ThreeBeyWorkerRequest, ThreeBeyWorkerResponse } from "./types/threeBeyWorkerType";
 
 // Web Workerは画面とは独立したスレッドで計算します。
 // 前回の均衡を保持し、上位mだけが変わった際の線形計画の再実行を省きます。
 let cachedAnalysis: ThreeBeyOrderAnalysis | null = null;
 let cachedComparison: ThreeBeyStrategyComparison | null = null;
 
-function send(response: ThreeBeyWorkerResponse): void {
-  self.postMessage(response);
+function send(response: ThreeBeyWorkerResponse, transfer: Transferable[] = []): void {
+  self.postMessage(response, { transfer });
 }
 
 self.onmessage = (event: MessageEvent<ThreeBeyWorkerRequest>): void => {
@@ -27,11 +28,12 @@ self.onmessage = (event: MessageEvent<ThreeBeyWorkerRequest>): void => {
       );
       cachedAnalysis = analyzeThreeBeyOrders(matchups, request["target-points"]);
       cachedComparison = compareThreeBeyStrategies(cachedAnalysis, 1);
+      const rows = packThreeBeyRows(cachedAnalysis["all-rows"]);
       send({
         type: "calculated",
-        analysis: cachedAnalysis,
+        analysis: { ...cachedAnalysis, "all-rows": rows },
         comparison: cachedComparison,
-      });
+      }, [rows.orders.buffer, rows["win-rates"].buffer]);
       return;
     }
 
@@ -55,3 +57,4 @@ self.onmessage = (event: MessageEvent<ThreeBeyWorkerRequest>): void => {
     });
   }
 };
+

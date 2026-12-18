@@ -1,13 +1,6 @@
-import { PRELIMINARY_ROUND } from "@shared/constants";
-import type { ScheduledMatch } from "@shared/types";
+import { APP_NAME, PRELIMINARY_ROUND } from "@shared/constants";
+import type { GuestLeagueSheetProps } from "./types";
 import { guestParticipantLabel } from "./guestLeagueTemplate";
-
-interface GuestLeagueSheetProps {
-  title: string;
-  heldOn: string;
-  participantIds: string[];
-  matches: ScheduledMatch[];
-}
 
 const SUMMARY_HEADERS = ["勝数", "合計得点", "合計失点", "得失点差", "順位"] as const;
 
@@ -34,7 +27,7 @@ export function GuestLeagueSheet({
   return (
     <article className="guest-league-sheet" data-player-count={participantIds.length}>
       <header className="guest-league-sheet__header">
-        <h3>BeyRate</h3>
+        <h3>{APP_NAME}</h3>
       </header>
 
       <div className="guest-league-sheet__body">
@@ -87,10 +80,10 @@ export function GuestLeagueSheet({
 
                     return (
                       <td
+                        aria-label={hasMatch ? `第${match["match-order"]}試合、得点記入順 ${rowLabel} 対 ${columnLabel}` : "対戦なし"}
                         className={hasMatch
                           ? "guest-league-sheet__match-cell"
                           : "guest-league-sheet__match-cell guest-league-sheet__match-cell--disabled"}
-                        style={hasMatch ? undefined : { backgroundImage: "none" }}
                         key={columnPlayerId}
                       >
                         {hasMatch ? (
@@ -152,7 +145,6 @@ export function GuestLeagueSheet({
                             aria-hidden="true"
                             viewBox="0 0 100 100"
                             preserveAspectRatio="none"
-                            style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
                           >
                             <line
                               x1="0"

@@ -1,4 +1,6 @@
-import { createPinnedRotationBody, type PinnedRotationBody } from "./openingPhysics";
+import { createPinnedRotationBody } from "./openingPhysics";
+import type { FlickerStep, NormalizedPoint, PinnedLetterKey, PinnedRotationBody } from "./types";
+export type { EffectParticle, FlickerStep, NormalizedPoint, PinnedLetterKey } from "./types";
 
 export const OPENING_DURATION_MS = 5400;
 export const BASE_DROP_END_MS = 360;
@@ -18,29 +20,6 @@ export const FINAL_BLACKOUT_HOLD_END_MS = 4040;
 export const FINAL_REVEAL_END_MS = 4900;
 
 export const SOURCE_CANVAS_SIZE = 1536;
-
-export type PinnedLetterKey = "letter-b" | "letter-e-left" | "letter-r" | "letter-a" | "letter-t" | "letter-e-right";
-
-export interface NormalizedPoint {
-  x: number;
-  y: number;
-}
-
-export interface EffectParticle {
-  x: number;
-  y: number;
-  velocityX: number;
-  velocityY: number;
-  lifeSeconds: number;
-  maxLifeSeconds: number;
-  size: number;
-  kind: "spark" | "smoke";
-}
-
-export interface FlickerStep {
-  untilMs: number;
-  strength: number;
-}
 
 export const WHITE_TEXT_FLICKER_SEQUENCE: FlickerStep[] = [
   { untilMs: 54, strength: 0.06 }, { untilMs: 88, strength: 1 },

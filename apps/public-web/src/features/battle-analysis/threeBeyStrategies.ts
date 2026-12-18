@@ -67,13 +67,17 @@ function mixedOrders(
   orders: readonly (readonly number[])[],
   probabilities: readonly number[],
 ): ThreeBeyMixedOrder[] {
-  return orders
-    .map((order, index) => ({ order: [...order], probability: probabilities[index] }))
-    .filter((entry) => entry.probability > NASH_SUPPORT_TOLERANCE)
-    .sort((left, right) => {
-      const probabilityDifference = right.probability - left.probability;
-      return probabilityDifference || orderKey(left.order).localeCompare(orderKey(right.order));
-    });
+  const supported: ThreeBeyMixedOrder[] = [];
+  orders.forEach((order, index) => {
+    const probability = probabilities[index];
+    if (probability > NASH_SUPPORT_TOLERANCE) {
+      supported.push({ order: [...order], probability });
+    }
+  });
+  return supported.sort((left, right) => {
+    const probabilityDifference = right.probability - left.probability;
+    return probabilityDifference || orderKey(left.order).localeCompare(orderKey(right.order));
+  });
 }
 
 /**
@@ -128,22 +132,25 @@ export function compareThreeBeyStrategies(
     opponentMixed.length,
     Math.max(1, Math.trunc(requestedOpponentCount) || 1),
   );
-  const selected = opponentMixed.slice(0, opponentCount);
-  const probabilityTotal = selected.reduce((sum, entry) => sum + entry.probability, 0);
   const opponentIndexByKey = new Map(payoff["opponent-orders"].map((order, index) => {
     return [orderKey(order), index];
   }));
+  const selectedColumns: number[] = [];
+  let probabilityTotal = 0;
+  for (let index = 0; index < opponentCount; index += 1) {
+    const entry = opponentMixed[index];
+    const matrixIndex = opponentIndexByKey.get(orderKey(entry.order));
+    if (matrixIndex === undefined) return null;
+    probabilityTotal += entry.probability;
+    selectedColumns.push(matrixIndex);
+  }
 
   let bestRate = -Infinity;
   let bestOrder: number[] = [];
   for (let ownIndex = 0; ownIndex < payoff["own-orders"].length; ownIndex += 1) {
     let ownRate = 0;
-    for (const opponent of selected) {
-      const opponentIndex = opponentIndexByKey.get(orderKey(opponent.order));
-      if (opponentIndex === undefined) {
-        return null;
-      }
-      ownRate += matrix[ownIndex][opponentIndex] * opponent.probability / probabilityTotal;
+    for (let index = 0; index < selectedColumns.length; index += 1) {
+      ownRate += matrix[ownIndex][selectedColumns[index]] * opponentMixed[index].probability / probabilityTotal;
     }
     // 浮動小数点の丸め誤差で、ほぼ同率の出し順が入れ替わることを防ぎます。
     if (ownRate > bestRate + 1e-8) {

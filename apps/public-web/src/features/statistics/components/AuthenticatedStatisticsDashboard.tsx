@@ -1,31 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
-import type { User } from "firebase/auth";
-import type { ChartConfiguration } from "chart.js";
-import type { PartsData, PublicTournamentIndexEntry } from "@shared/types";
-import type { DerivedRankingEntry } from "@public/lib/publicData";
-import { ChartJsCanvas } from "@public/components/ChartJsCanvas";
+import { PUBLICATION_UPDATING_MESSAGE } from "@public/lib/personalScopeRevision";
+import { PublicFormError } from "@public/components/PublicFormError";
+import { PublicLoadingPanel } from "@public/components/PublicLoadingPanel";
+import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
+import { useMemo, useState } from "react";
+import { useStatisticsComparisonModel } from "../useStatisticsComparisonModel";
+import { ChartJsCanvas } from "./ChartJsCanvas";
 import { PersonalAnalyticsDashboard } from "./PersonalAnalyticsDashboard";
-import { BEY_FEATURE_LABELS, type BeyFeatureType } from "@public/lib/beyFeatures";
-import {
-  FEATURE_TYPE_OPTIONS,
-  buildFeatureOptions,
-  buildRatingRange,
-  buildStatisticsPerspectiveMatches,
-  filterMatchesByFeature,
-  filterReferenceMatches,
-  summarizeComparisonMatches,
-} from "../authenticatedStatistics";
-import type { StatisticsComparisonSummary } from "../types";
+import { BEY_FEATURE_LABELS } from "@public/lib/beyFeatures";
+import type { BeyFeatureType } from "@public/lib/beyFeatures";
+import { FEATURE_TYPE_OPTIONS } from "../authenticatedStatistics";
+import type { StatisticsComparisonSummary, StatisticsViewerContext } from "../types";
 import { useAuthenticatedStatisticsData } from "../useAuthenticatedStatisticsData";
-
-interface AuthenticatedStatisticsDashboardProps {
-  user: User;
-  parts: PartsData;
-  ranking: DerivedRankingEntry[];
-  tournaments: PublicTournamentIndexEntry[];
-  revision?: number;
-  playerNames: ReadonlyMap<string, string>;
-}
 
 interface ComparisonCardProps {
   label: string;
@@ -36,133 +21,15 @@ interface ComparisonCardProps {
 const DEFAULT_RANGE_MIN = "1500";
 const DEFAULT_RANGE_MAX = "";
 
-function optionalNumber(value: string): number | null {
-  if (!value.trim()) {
-    return null;
-  }
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : null;
-}
-
-function signedPoint(value: number): string {
-  return `${value > 0 ? "+" : ""}${value.toFixed(1)}pt`;
-}
-
 function ComparisonCard({ label, summary, detail }: ComparisonCardProps) {
   return (
     <article className="statistics-user-summary-card">
       <small>{label}</small>
-      <strong>{summary.winRate.toFixed(1)}%</strong>
+      <strong>{formatPercentValue(summary.winRate)}</strong>
       <span>{summary.wins}勝 {summary.losses}敗 / {summary.matches}試合</span>
       {detail && <em>{detail}</em>}
     </article>
   );
-}
-
-function winRateComparisonChart(
-  own: StatisticsComparisonSummary,
-  reference: StatisticsComparisonSummary,
-  all: StatisticsComparisonSummary,
-  rangeLabel: string,
-): ChartConfiguration<"bar"> {
-  return {
-    type: "bar",
-    data: {
-      labels: ["自分", rangeLabel, "全体"],
-      datasets: [{
-        label: "勝率",
-        data: [own.winRate, reference.winRate, all.winRate],
-        backgroundColor: ["#ff9d00", "#d8d8d2", "#656560"],
-        borderColor: ["#ffb326", "#f7f7f3", "#9a9a94"],
-        borderWidth: 1,
-        borderRadius: 5,
-      }],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      scales: {
-        y: {
-          beginAtZero: true,
-          max: 100,
-          ticks: { callback: (value: string | number) => `${value}%` },
-        },
-      },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          callbacks: {
-            label: (context: { raw: unknown }) => `勝率 ${Number(context.raw).toFixed(1)}%`,
-          },
-        },
-      },
-    },
-  };
-}
-
-function scoreComparisonChart(
-  own: StatisticsComparisonSummary,
-  reference: StatisticsComparisonSummary,
-  all: StatisticsComparisonSummary,
-  rangeLabel: string,
-): ChartConfiguration<"bar"> {
-  return {
-    type: "bar",
-    data: {
-      labels: ["自分", rangeLabel, "全体"],
-      datasets: [
-        {
-          label: "平均得点",
-          data: [own.averagePointsFor, reference.averagePointsFor, all.averagePointsFor],
-          backgroundColor: "#ff9d00",
-          borderColor: "#ffb326",
-          borderWidth: 1,
-          borderRadius: 4,
-        },
-        {
-          label: "平均失点",
-          data: [own.averagePointsAgainst, reference.averagePointsAgainst, all.averagePointsAgainst],
-          backgroundColor: "#d8d8d2",
-          borderColor: "#f7f7f3",
-          borderWidth: 1,
-          borderRadius: 4,
-        },
-        {
-          label: "平均得失点差",
-          data: [own.averagePointDifference, reference.averagePointDifference, all.averagePointDifference],
-          backgroundColor: "#656560",
-          borderColor: "#9a9a94",
-          borderWidth: 1,
-          borderRadius: 4,
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      scales: {
-        y: {
-          beginAtZero: true,
-          ticks: {
-            callback: (value: string | number) => Number(value).toFixed(1),
-          },
-        },
-      },
-      plugins: {
-        legend: {
-          position: "bottom",
-          labels: { boxWidth: 12, boxHeight: 12 },
-        },
-        tooltip: {
-          callbacks: {
-            label: (context: { dataset: { label?: string }; raw: unknown }) => {
-              return `${context.dataset.label ?? ""} ${Number(context.raw).toFixed(1)}`;
-            },
-          },
-        },
-      },
-    },
-  };
 }
 
 export function AuthenticatedStatisticsDashboard({
@@ -172,21 +39,23 @@ export function AuthenticatedStatisticsDashboard({
   tournaments,
   revision,
   playerNames,
-}: AuthenticatedStatisticsDashboardProps) {
+}: StatisticsViewerContext) {
   const {
     linkedPlayers,
     selectedPlayerId,
     setSelectedPlayerId,
     tournaments: decryptedTournaments,
-    isAdmin,
-    isLoading,
+    role,
+    isLoading, isPublicationUpdating,
     loadError,
   } = useAuthenticatedStatisticsData(user, tournaments, revision);
 
+  const isAdmin = !!role;
+  const isScopedAdmin = role === "admin";
   const [rangeMin, setRangeMin] = useState(DEFAULT_RANGE_MIN);
   const [rangeMax, setRangeMax] = useState(DEFAULT_RANGE_MAX);
   const [featureType, setFeatureType] = useState<BeyFeatureType>("blade-ratchet-bit");
-  const [featureKey, setFeatureKey] = useState("");
+  const [requestedFeatureKey, setFeatureKey] = useState("");
 
   const selectedPlayer = linkedPlayers.find((player) => {
     return player["management-id"] === selectedPlayerId;
@@ -202,99 +71,33 @@ export function AuthenticatedStatisticsDashboard({
   } : null, [decryptedTournaments, selectedPlayerId]);
   const rankingEntry = ranking.find((entry) => entry["player-id"] === selectedPlayerId) ?? null;
   const currentRating = rankingEntry?.rating ?? null;
-  const range = useMemo(
-    () => buildRatingRange(optionalNumber(rangeMin), optionalNumber(rangeMax)),
-    [rangeMax, rangeMin],
-  );
-
-  const allMatches = useMemo(
-    () => buildStatisticsPerspectiveMatches(decryptedTournaments),
-    [decryptedTournaments],
-  );
-  const ownMatches = useMemo(
-    () => allMatches.filter((match) => match.actorId === selectedPlayerId),
-    [allMatches, selectedPlayerId],
-  );
-  const referenceMatches = useMemo(
-    () => filterReferenceMatches(allMatches, selectedPlayerId, range),
-    [allMatches, range, selectedPlayerId],
-  );
-  const allReferenceMatches = useMemo(
-    () => allMatches.filter((match) => match.actorId !== selectedPlayerId),
-    [allMatches, selectedPlayerId],
-  );
-
-  const ownSummary = useMemo(() => summarizeComparisonMatches(ownMatches), [ownMatches]);
-  const referenceSummary = useMemo(
-    () => summarizeComparisonMatches(referenceMatches),
-    [referenceMatches],
-  );
-  const allSummary = useMemo(
-    () => summarizeComparisonMatches(allReferenceMatches),
-    [allReferenceMatches],
-  );
-
-  const featureOptions = useMemo(
-    () => buildFeatureOptions(ownMatches, parts, featureType),
-    [featureType, ownMatches, parts],
-  );
-
-  useEffect(() => {
-    if (!featureOptions.some((feature) => feature.key === featureKey)) {
-      setFeatureKey(featureOptions.at(0)?.key ?? "");
-    }
-  }, [featureKey, featureOptions]);
-
-  const selectedFeature = featureOptions.find((feature) => feature.key === featureKey) ?? null;
-  const ownFeatureSummary = useMemo(
-    () => summarizeComparisonMatches(filterMatchesByFeature(ownMatches, parts, featureType, featureKey)),
-    [featureKey, featureType, ownMatches, parts],
-  );
-  const referenceFeatureSummary = useMemo(
-    () => summarizeComparisonMatches(filterMatchesByFeature(referenceMatches, parts, featureType, featureKey)),
-    [featureKey, featureType, parts, referenceMatches],
-  );
-  const allFeatureSummary = useMemo(
-    () => summarizeComparisonMatches(filterMatchesByFeature(allReferenceMatches, parts, featureType, featureKey)),
-    [allReferenceMatches, featureKey, featureType, parts],
-  );
-
-  const overallChart = useMemo(
-    () => winRateComparisonChart(ownSummary, referenceSummary, allSummary, range.label),
-    [allSummary, ownSummary, range.label, referenceSummary],
-  );
-  const scoreChart = useMemo(
-    () => scoreComparisonChart(ownSummary, referenceSummary, allSummary, range.label),
-    [allSummary, ownSummary, range.label, referenceSummary],
-  );
-  const featureChart = useMemo(
-    () => winRateComparisonChart(
-      ownFeatureSummary,
-      referenceFeatureSummary,
-      allFeatureSummary,
-      range.label,
-    ),
-    [allFeatureSummary, ownFeatureSummary, range.label, referenceFeatureSummary],
-  );
-
-  if (isLoading) {
-    return (
-      <section className="statistics-user-dashboard">
-        <div className="statistics-section-heading">
-          <div><small>LOGIN / PERSONAL</small><h2>あなたの分析</h2></div>
-        </div>
-        <div className="data-panel loading-state">ログインユーザー向け統計を復号しています…</div>
-      </section>
-    );
+  const {
+    range, featureOptions, selectedFeature, featureKey, ownSummary, referenceSummary, allSummary,
+    ownFeatureSummary, referenceFeatureSummary, allFeatureSummary, overallChart, scoreChart, featureChart,
+  } = useStatisticsComparisonModel({
+    decryptedTournaments, selectedPlayerId, parts, rangeMin, rangeMax, featureType, requestedFeatureKey,
+  });
+  if (requestedFeatureKey !== featureKey) {
+    // 比較の3集計は表示する候補と同じキーで計算する。
+    setFeatureKey(featureKey);
   }
 
-  if (loadError) {
+  let comparisonDescription = "自分の全戦績を、指定した大会開始時レート帯と全体で比較します。";
+  if (isScopedAdmin) {
+    comparisonDescription = "選択したプレイヤーの担当大会での戦績を、指定した大会開始時レート帯と担当大会全体で比較します。";
+  } else if (isAdmin) {
+    comparisonDescription = "選択したプレイヤーの全戦績を、指定した大会開始時レート帯と全体で比較します。";
+  }
+
+  if (isLoading || loadError) {
     return (
-      <section className="statistics-user-dashboard">
+      <section className="statistics-user-dashboard" aria-labelledby="statistics-user-title">
         <div className="statistics-section-heading">
-          <div><small>LOGIN / PERSONAL</small><h2>あなたの分析</h2></div>
+          <div><small>LOGIN / PERSONAL</small><h2 id="statistics-user-title">あなたの分析</h2></div>
         </div>
-        <p className="form-error" role="alert">{loadError}</p>
+        {isLoading
+          ? <PublicLoadingPanel message={isPublicationUpdating ? PUBLICATION_UPDATING_MESSAGE : "ログインユーザー向け統計を復号しています…"} />
+          : <PublicFormError message={loadError} />}
       </section>
     );
   }
@@ -306,11 +109,11 @@ export function AuthenticatedStatisticsDashboard({
           <small>{isAdmin ? "ADMIN / PLAYER ANALYTICS" : "LOGIN / PERSONAL"}</small>
           <h2 id="statistics-user-title">{isAdmin ? "プレイヤー分析（管理者閲覧）" : "あなたの分析"}</h2>
         </div>
-        <p>{isAdmin ? "選択したプレイヤーの全戦績を、指定した大会開始時レート帯と全体で比較します。" : "自分の全戦績を、指定した大会開始時レート帯と全体で比較します。"} 復号データはブラウザのメモリ上だけで集計します。</p>
+        <p>{comparisonDescription} 復号データはブラウザのメモリ上だけで集計します。</p>
       </div>
 
       {isAdmin && (
-        <p className="statistics-admin-view-note"><strong>管理者閲覧モード：</strong> 全プレイヤーを切り替えて統計を確認できます。</p>
+        <p className="statistics-admin-view-note"><strong>管理者閲覧モード：</strong> {isScopedAdmin ? "担当する公開大会の参加選手を切り替えて統計を確認できます。" : "全プレイヤーを切り替えて統計を確認できます。"}</p>
       )}
 
       <div className="data-panel statistics-user-controls">
@@ -369,8 +172,8 @@ export function AuthenticatedStatisticsDashboard({
           <header><small>WIN RATE COMPARISON</small><h3>勝率比較</h3></header>
           <ChartJsCanvas ariaLabel={`自分、${range.label}、全体の勝率比較`} config={overallChart} height={300} />
           <dl className="statistics-comparison-details statistics-comparison-details--two">
-            <div><dt>自分 − {range.label}</dt><dd>{signedPoint(ownSummary.winRate - referenceSummary.winRate)}</dd></div>
-            <div><dt>自分 − 全体</dt><dd>{signedPoint(ownSummary.winRate - allSummary.winRate)}</dd></div>
+            <div><dt>自分 − {range.label}</dt><dd>{formatSignedPoints(ownSummary.winRate - referenceSummary.winRate)}</dd></div>
+            <div><dt>自分 − 全体</dt><dd>{formatSignedPoints(ownSummary.winRate - allSummary.winRate)}</dd></div>
           </dl>
         </article>
 
@@ -388,7 +191,10 @@ export function AuthenticatedStatisticsDashboard({
       <div className="data-panel statistics-feature-controls">
         <label>
           <span>分析単位</span>
-          <select value={featureType} onChange={(event) => setFeatureType(event.target.value as BeyFeatureType)}>
+          <select value={featureType} onChange={(event) => {
+            const option = FEATURE_TYPE_OPTIONS.find(({ value }) => value === event.currentTarget.value);
+            if (option) setFeatureType(option.value);
+          }}>
             {FEATURE_TYPE_OPTIONS.map((type) => <option value={type.value} key={type.value}>{type.label}</option>)}
           </select>
         </label>

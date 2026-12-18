@@ -1,3 +1,4 @@
+import { MIN_STATISTICS_TOP_LIMIT, MAX_STATISTICS_TOP_LIMIT } from "../../packages/shared/src/statistics-input.mjs";
 import { PublicationRequestError } from "../publication/publication-errors.mjs";
 
 const STATISTICS_PATH = "/data/statistics.json";
@@ -21,7 +22,7 @@ function validPeriod(period, scope, key) {
 }
 
 function validSettings(settings) {
-  return SCOPES.every(scope => Number.isSafeInteger(settings?.[scope]) && settings[scope] >= 1 && settings[scope] <= 100);
+  return SCOPES.every(scope => Number.isSafeInteger(settings?.[scope]) && settings[scope] >= MIN_STATISTICS_TOP_LIMIT && settings[scope] <= MAX_STATISTICS_TOP_LIMIT);
 }
 
 function periodMap(periods, scope, keys) {
@@ -52,13 +53,16 @@ export function planStatisticsUpdate(candidate, originals, nextTournaments, targ
 export function resolveStatisticsUpdate(input, plan) {
   const mode = input["statistics-mode"];
   const statistics = input.statistics;
-  // 旧ブラウザとの互換性を維持し、次回は全体生成から始めます。
+  // 旧ブラウザが方式を送らない場合は、統計をそのまま通し、この結果を差分再利用の対象にしません。
   if (mode === undefined) return { statistics, reusable: false };
   const isDelta = mode === "delta-v1";
-  if (!plan || (!isDelta && mode !== "full-v1") || (isDelta && !plan.canReuse)
-    || statistics?.version !== 1 || !validSettings(statistics.settings)
-    || !validPeriod(statistics.cumulative, "cumulative", "all")
-    || typeof statistics["generated-at"] !== "string") {
+  const isKnownMode = isDelta || mode === "full-v1";
+  const hasUsablePlan = !!plan && isKnownMode && (!isDelta || plan.canReuse);
+  const hasValidStatistics = hasUsablePlan && statistics?.version === 1
+    && validSettings(statistics.settings)
+    && validPeriod(statistics.cumulative, "cumulative", "all")
+    && typeof statistics["generated-at"] === "string";
+  if (!hasValidStatistics) {
     throw new PublicationRequestError("統計の更新形式が不正です。");
   }
   const selected = isDelta ? plan.selection : plan.nextOrder;

@@ -1,3 +1,4 @@
+import { hasOperationDigest, hasOperationUuid } from "./operation-plan-values.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { readConfiguredWriterMode } from "../auth/player-auth-writer.mjs";
 import { readStaticCodeBase, sameVersion, verifyVersionUpdateSignature } from "./static-code-publication.mjs";
@@ -8,8 +9,6 @@ import { createStaticAuthEnableVersion, activatePreviewAssetVersion, readActiveP
 import { runStaticPublication } from "../publication/static-publication-runner.mjs";
 import { staticDeploymentConfig } from "../publication/static-update.mjs";
 
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const DIGEST = /^[a-f0-9]{64}$/;
 const UID = /^[a-zA-Z0-9_-]{1,128}$/;
 const DEFAULT_OPERATIONS = { active: readActivePreviewDeployment, create: createStaticAuthEnableVersion,
   activate: activatePreviewAssetVersion, readMode: readConfiguredWriterMode, fetcher: fetch };
@@ -22,7 +21,7 @@ function decodeMode(value) {
     "source-digest": fields?.["source-digest"]?.stringValue, "target-digest": fields?.["target-digest"]?.stringValue };
   const valid = ["migration-pending", "active"].includes(phase) && UID.test(value.uid ?? "")
     && Number.isSafeInteger(revision) && revision >= 1
-    && ["catalog-digest", "source-digest", "target-digest"].every(key => typeof mode[key] === "string" && DIGEST.test(mode[key]));
+    && ["catalog-digest", "source-digest", "target-digest"].every(key => typeof mode[key] === "string" && hasOperationDigest(mode[key]));
   if (!valid) throw new PublicationRequestError("認証移行の照合情報が不正です。", 409);
   return mode;
 }
@@ -67,8 +66,8 @@ export async function enableStaticAuth(env, admin, input, operations = DEFAULT_O
   const active = input?.["expected-active"];
   const valid = !!input && Object.keys(input).length === keys.length && keys.every(key => Object.hasOwn(input, key))
     && Number.isSafeInteger(input["expected-revision"]) && input["expected-revision"] >= 1
-    && UUID.test(active?.versionId ?? "") && UUID.test(active?.deploymentId ?? "") && UUID.test(input["update-token"] ?? "")
-    && UID.test(input["writer-uid"] ?? "") && ["catalog-digest", "source-digest", "target-digest", "signature"].every(key => typeof input[key] === "string" && DIGEST.test(input[key]));
+    && hasOperationUuid(active?.versionId ?? "") && hasOperationUuid(active?.deploymentId ?? "") && hasOperationUuid(input["update-token"] ?? "")
+    && UID.test(input["writer-uid"] ?? "") && ["catalog-digest", "source-digest", "target-digest", "signature"].every(key => typeof input[key] === "string" && hasOperationDigest(input[key]));
   if (!valid || env.STATIC_MIGRATION_FREEZE !== "true" || env.STATIC_PLAYER_AUTH_ENABLED === "true") {
     throw new PublicationRequestError("認証機能の初回有効化条件が不正です。", 409);
   }

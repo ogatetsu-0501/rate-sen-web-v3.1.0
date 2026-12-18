@@ -15,7 +15,7 @@ export interface OpponentResult {
   score: number;
 }
 
-export interface GlickoUpdate {
+interface GlickoUpdate {
   state: RatingState;
   /** RD上限適用前の終了RD。試合別変動の復元に使用します。 */
   "contribution-deviation": number;

@@ -1,11 +1,14 @@
+import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
+import { sha256Hex } from "../../packages/shared/src/sha256-hex.mjs";
 import { mergeProposal, calculationRange } from "./tournament-proposal-validation.mjs";
 import { selectStates, readRatingUpdates, assertBrowserCommit, readBrowserStatisticsInputs } from "./tournament-commit-validation.mjs";
 import { readAdminJson, readMasterState, collectUsedPartIds } from "../masters/static-master-publication.mjs";
 import { readStaticJson, staticDeploymentConfig } from "../publication/static-update.mjs";
-import { readStaticCatalog, prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
+import { readPublicationCatalog, prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { reserveStaticPublication, runStaticPublication } from "../publication/static-publication-runner.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "../publication/static-publication-coordinator.mjs";
 import { sealAdminAsset } from "../admin/static-admin-crypto.mjs";
+import { adminReadAssets } from "../admin/static-admin-read.mjs";
 import { validateTournamentSnapshot } from "./validate.mjs";
 import { validateRatingHistory } from "../rating/rating-history-validation.mjs";
 import { snapshotCatalogEntry } from "./snapshot-catalog.mjs";
@@ -19,12 +22,10 @@ const STATISTICS = "/data/statistics.json";
 const STATE = "/data/admin/publication-state.json";
 const HISTORY = "/data/admin/rating-history.json";
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 /** 同じ申請だけを再送可能にするため、原本の代わりにハッシュを保持します。 */
 async function proposalDigest(payload) {
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(payload)));
-  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
+  return sha256Hex(new TextEncoder().encode(JSON.stringify(payload)));
 }
 
 function validateProposal(admin, payload) {
@@ -34,7 +35,7 @@ function validateProposal(admin, payload) {
   const id = payload?.tournament?.["tournament-id"];
   const valid = !!admin.uid && ["admin", "super-admin"].includes(admin.role)
     && Number.isSafeInteger(revision) && revision >= 1 && Number.isSafeInteger(targetRevision) && targetRevision >= 0
-    && typeof token === "string" && UUID.test(token) && typeof id === "string" && ID.test(id)
+    && typeof token === "string" && hasStandardUuid(token) && typeof id === "string" && ID.test(id)
     && payload.tournament.revision === targetRevision + 1
     && Object.keys(payload).every(field => ["expected-revision", "expected-tournament-revision", "draft-token", "tournament", "matches"].includes(field));
   if (!valid) throw new PublicationRequestError("大会変更申請が不正です。");
@@ -47,21 +48,27 @@ async function confirmedBase(env, revision) {
   if (!state?.["catalog-digest"] || state.revision !== revision || state.reservation?.phase === "activation") {
     throw new CoordinatorError("最新の確定公開版を確認してください。");
   }
-  return { state, catalog: await readStaticCatalog(env.STATIC_ASSETS, state) };
+  return { state, catalog: await readPublicationCatalog(env.STATIC_ASSETS, state) };
+}
+
+/** 大会計算の元データを読む間だけ、静的配信の通信失敗から内部文言を除く。 */
+function calculationReadEnv(env) {
+  return { STATIC_ASSETS: adminReadAssets(env.STATIC_ASSETS, "大会の計算に必要な確定データを読み取れません。") };
 }
 
 /** 原本要約から再計算範囲を決め、その範囲だけ復号します。 */
 async function buildScope(env, catalog, admin, proposal, keys) {
-  const storage = await readMasterState(env, catalog, keys);
-  const history = await readAdminJson(env, catalog, HISTORY, keys);
-  const index = await readStaticJson(env.STATIC_ASSETS, catalog, INDEX);
+  const readEnv = calculationReadEnv(env);
+  const storage = await readMasterState(readEnv, catalog, keys);
+  const history = await readAdminJson(readEnv, catalog, HISTORY, keys);
+  const index = await readStaticJson(readEnv.STATIC_ASSETS, catalog, INDEX);
   const masters = {
-    players: await readStaticJson(env.STATIC_ASSETS, catalog, "/data/players.json"),
-    parts: await readStaticJson(env.STATIC_ASSETS, catalog, "/data/parts.json"),
-    notices: await readStaticJson(env.STATIC_ASSETS, catalog, "/data/notices.json"),
+    players: await readStaticJson(readEnv.STATIC_ASSETS, catalog, "/data/players.json"),
+    parts: await readStaticJson(readEnv.STATIC_ASSETS, catalog, "/data/parts.json"),
+    notices: await readStaticJson(readEnv.STATIC_ASSETS, catalog, "/data/notices.json"),
   };
   // 読取は共通ハッシュ検証を通す。統計差分計画にはJSON文字列を使用します。
-  const statistics = await readStaticJson(env.STATIC_ASSETS, catalog, STATISTICS);
+  const statistics = await readStaticJson(readEnv.STATIC_ASSETS, catalog, STATISTICS);
   const attributes = storage["calculation-players"];
   const ids = new Set(attributes.map(player => player["management-id"]));
   const entries = storage["snapshot-catalog"];
@@ -83,7 +90,7 @@ async function buildScope(env, catalog, admin, proposal, keys) {
   const originals = new Map(entries.map(entry => [entry.tournament["tournament-id"], {
     id: entry.path, summary: entry, snapshot: { tournament: entry.tournament, matches: [] },
   }]));
-  validateRatingHistory(history, [...originals.values()].map(entry => entry.snapshot));
+  validateRatingHistory(history, Array.from(originals.values(), entry => entry.snapshot));
   const merged = mergeProposal(originals, proposal, admin);
   const range = calculationRange(merged.bundles, history);
   const updateIds = new Set(range["recalculated-tournament-ids"]);
@@ -91,7 +98,7 @@ async function buildScope(env, catalog, admin, proposal, keys) {
   for (const id of updateIds) {
     const original = originals.get(id);
     if (!original) continue;
-    const snapshot = await readAdminJson(env, catalog, original.id, keys);
+    const snapshot = await readAdminJson(readEnv, catalog, original.id, keys);
     validateTournamentSnapshot(snapshot);
     const summary = snapshotCatalogEntry(original.id, snapshot.tournament).tournament;
     const matches = snapshot.version === 2 && JSON.stringify(summary) === JSON.stringify(original.summary.tournament);
@@ -104,7 +111,7 @@ async function buildScope(env, catalog, admin, proposal, keys) {
   }
   const plan = planStatisticsUpdate({ files: { [STATISTICS]: JSON.stringify(statistics) },
     "statistics-reuse-version": storage["statistics-reuse-version"] },
-    [...originals.values()].map(entry => entry.snapshot.tournament), full.bundles.map(bundle => bundle.tournament), full.tournamentId);
+    Array.from(originals.values(), entry => entry.snapshot.tournament), full.bundles.map(bundle => bundle.tournament), full.tournamentId);
   return {
     ...range, revision: catalog.revision, proposalId: proposal["draft-token"], tournamentId: full.tournamentId,
     bundles: full.bundles, masters, settings: statistics.settings,
@@ -114,6 +121,7 @@ async function buildScope(env, catalog, admin, proposal, keys) {
   };
 }
 
+/** @returns {import("../../packages/shared/src/types/static-tournament-api.ts").StaticTournamentCalculationResponse} */
 function browserScope(scope) {
   const updated = new Set(scope["recalculated-tournament-ids"]);
   const { storage, "storage-base": base, ...response } = scope;
@@ -135,14 +143,16 @@ function trustedProposal(payload, reservation) {
   return { ...payload, "submitted-at": reservation["submitted-at"] };
 }
 
-/** 予約・申請ハッシュを固定し、計算入力をブラウザへ返します。 */
+/** 予約・申請ハッシュを固定し、計算入力をブラウザへ返します。正常要求の型は入口のJSON検証を置き換えません。
+ * @param {import("../../packages/shared/src/types/static-tournament-api.ts").StaticTournamentRequest} payload
+ */
 export async function loadStaticTournamentCalculation(env, admin, payload, keys, operations) {
   const revision = validateProposal(admin, payload);
   const { catalog } = await confirmedBase(env, revision);
   const namespace = env.PUBLICATION_COORDINATOR;
   // 権限・対象版を予約前にも検証し、無権限の申請でロックを取らないようにする。
   const digest = await proposalDigest(payload);
-  const storage = await readMasterState(env, catalog, keys);
+  const storage = await readMasterState(calculationReadEnv(env), catalog, keys);
   const summaries = new Map(storage["snapshot-catalog"].map(entry => [entry.tournament["tournament-id"], {
     snapshot: { tournament: entry.tournament, matches: [] },
   }]));
@@ -158,7 +168,12 @@ export async function loadStaticTournamentCalculation(env, admin, payload, keys,
   return browserScope(scope);
 }
 
-/** 端末生成JSON・再計算範囲・統計入力を照合し、変更対象の原本だけを暗号化して確定します。 */
+/** 端末生成JSON・再計算範囲・統計入力を照合し、変更対象の原本だけを暗号化して確定します。
+ * 正常要求の型は入口のJSON検証を置き換えません。
+ * @param {import("../../packages/shared/src/types/static-tournament-api.ts").StaticTournamentCommitRequest["proposal"]} payload
+ * @param {import("../../packages/shared/src/types/static-tournament-api.ts").StaticTournamentCommitRequest["commit"]} input
+ * @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticTournamentCommitResponse>}
+ */
 export async function commitStaticTournament(env, admin, payload, input, keys, publicKeys, operations) {
   const revision = validateProposal(admin, payload);
   const { state, catalog } = await confirmedBase(env, revision);

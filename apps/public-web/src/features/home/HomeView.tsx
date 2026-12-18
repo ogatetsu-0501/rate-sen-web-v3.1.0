@@ -1,9 +1,12 @@
-import { BRAND_LOGO_PATH } from "@public/constants";
+import { memo } from "react";
+import { PublicNoticeItems } from "@public/components/PublicNoticeItems";
+import { BRAND_LOGO_PATH, PAGE_LABELS } from "@public/constants";
 import { sortNotices } from "@shared/notices";
 import { TopOpeningAnimation } from "./TopOpeningAnimation";
 import { HomeFeaturePreview } from "./HomeFeaturePreview";
 import type { HomeViewProps } from "./types";
 
+const HOME_NOTICE_LIMIT = 5;
 const LINK_ITEMS = [
   {
     index: "01",
@@ -19,24 +22,21 @@ const LINK_ITEMS = [
   },
 ] as const;
 
-function displayDate(value: string): string {
-  return value.replaceAll("-", "/");
-}
-
 /** TOPページは最新5件のお知らせと、公式導線として使う外部リンクを表示します。 */
-export function HomeView({
+export const HomeView = memo(function HomeView({
   animationKey,
   notices,
   ranking,
   tournaments,
   statistics,
   playerNames,
-  onOpenNews,
   onNavigate,
+  onOpenNews,
+  newsMoreButtonRef,
 }: HomeViewProps) {
   const sortedNotices = sortNotices(notices);
-  const latestNotices = sortedNotices.slice(0, 5);
-  const hasMoreNotices = sortedNotices.length > 5;
+  const latestNotices = sortedNotices.slice(0, HOME_NOTICE_LIMIT);
+  const hasMoreNotices = sortedNotices.length > HOME_NOTICE_LIMIT;
 
   return (
     <section className="home-page" aria-labelledby="home-title">
@@ -63,27 +63,14 @@ export function HomeView({
 
       <section className="home-section" aria-labelledby="news-title">
         <header className="home-section__heading">
-          <div><p className="eyebrow">NEWS</p><h2 id="news-title">お知らせ</h2></div>
+          <div><p className="eyebrow">NEWS</p><h2 id="news-title">{PAGE_LABELS.news}</h2></div>
           <span>INFORMATION</span>
         </header>
         <div className="news-list home-news-list">
-          {!latestNotices.length && <p className="empty-state">お知らせはまだありません。</p>}
-          {latestNotices.map((notice) => (
-            <article className="news-item" key={notice["notice-id"]}>
-              <time dateTime={notice["published-on"]}>{displayDate(notice["published-on"])}</time>
-              {notice.url ? (
-                <a href={notice.url} target="_blank" rel="noreferrer">
-                  <strong>{notice.title}</strong>
-                  <span aria-hidden="true">↗</span>
-                </a>
-              ) : (
-                <strong>{notice.title}</strong>
-              )}
-            </article>
-          ))}
+          <PublicNoticeItems notices={latestNotices} />
         </div>
         {hasMoreNotices && (
-          <button className="home-more-button" type="button" onClick={onOpenNews}>
+          <button className="home-more-button" type="button" ref={newsMoreButtonRef} onClick={onOpenNews ?? (() => onNavigate("news"))}>
             <span>MORE NEWS</span>
             <strong>もっと見る</strong>
             <span aria-hidden="true">↗</span>
@@ -124,12 +111,12 @@ export function HomeView({
           <p>© 2026 BEYRate</p>
         </div>
         <nav className="home-legal-links" aria-label="サイト情報">
-          <a href="#terms">利用規約</a>
-          <a href="#privacy">プライバシーポリシー</a>
-          <a href="#about">このサイトについて</a>
-          <a href="#contact">お問い合わせ</a>
+          <a href="#terms">{PAGE_LABELS.terms}</a>
+          <a href="#privacy">{PAGE_LABELS.privacy}</a>
+          <a href="#about">{PAGE_LABELS.about}</a>
+          <a href="#contact">{PAGE_LABELS.contact}</a>
         </nav>
       </footer>
     </section>
   );
-}
+});
