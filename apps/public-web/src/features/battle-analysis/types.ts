@@ -8,7 +8,7 @@ export type { BattleEvent, BattleSide, FinishType } from "@shared/types/battle-s
 export type BattleBatchLoadState =
   | { status: "loading" }
   | { status: "unavailable"; error: string }
-  | { status: "ready"; hasUnreadableArchiveRows?: true };
+  | { status: "ready" };
 
 export interface BattleAnalysisBatch {
   version: 1;

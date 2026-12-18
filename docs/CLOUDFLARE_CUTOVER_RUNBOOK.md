@@ -39,7 +39,7 @@ node cloudflare-data/official-bootstrap-cli.mjs verify <output-dir>/report.json
 - PRの最新HEADで全CI成功を確認。ローカルで npm ci / npm run build / npm test / npm run test:rules / node --test cloudflare-data/test/*.test.mjs を確認。
 - 現行公開サイト、管理画面、R2の大会・詳細対戦、Firebaseのplayers/accounts/control-users/private-config、Auth紐付け、未確定下書きのバックアップ・照合を行う。管理用鍵・一般鍵・署名鍵・資格情報退避鍵・移行バックアップ鍵は別管理。Git作業ツリー外のアクセス制限されたローカル領域を使用する。
 - 大会・選手・パーツ・お知らせ・詳細対戦の全旧新書込み、初回パスワード設定、Auth/IAM直接操作、ダッシュボード配信を停止する。旧画面が一般利用者からアクセス可能なままなら、停止は保証されない。メンテナンス導線・旧クライアントの無効化を先に確認。
-- 旧詳細対戦の定期ワークフロー publish-battle-analysis と cleanup-battle-analysis を停止。実行中ジョブの終了を確認し、手動実行も禁止。移行完了後も旧同期を再開しない。
+- 旧詳細対戦の publish-battle-analysis と cleanup-battle-analysis は廃止済み。過去の版から再作成・再実行しない。
 - 未確定下書き/予約/配信結果不明がある場合は先に照合する。旧配信が最新の旧R2確定原本と一致しなければ停止。
 - CLIはNode 22以上。Firebase Admin SDKはリポジトリ外の管理用ディレクトリにインストール。Cloudflare認証トークン・Firebaseサービスアカウントはローカル管理に限定。
 - スーパー管理者の資格情報を要求するCLIは標準入力に JSON の login-id/password を受け取る。引数、シェル履歴、リポジトリ、ログに平文を書かない。FIREBASE_WEB_API_KEY と必要なときだけ STATIC_CODE_UPDATE_KEY を安全に設定する。HTTP本文を記録するログやプロキシは無効化する。
@@ -179,7 +179,7 @@ Pagesの「Preview」という配備区分と、アプリの「閲覧専用」�
 | 共通の Firebase Web 設定、App Check | 公開・管理の認証と Firestore。公開側の測定 ID は任意 | Preview と Production が別データを使うか。値や鍵を記録・共有しない |
 | 公開 JSON、管理 API、詳細対戦（読取・投稿）、個人 API、認証フラグ | 現行のビルド時設定。管理 API は HTTPS オリジンのみ。未設定・空文字は従来互換への分岐であり、安全な検証設定ではない | 4区分の実配備のコミット、入力、接続先、許可オリジン。名前に「preview」を含むだけでは隔離先と判断しない |
 | `VITE_DATA_HOSTING_SITE_ID`・`VITE_GOOGLE_OAUTH_CLIENT_ID` | 旧Hosting公開画面と公開処理から現在も参照 | 旧Hostingを使用する配備がないと確認できるまで維持 |
-| `VITE_BATTLE_ANALYSIS_DATA_BASE_URL` | 詳細対戦の従来公開データの読取から現在も参照 | 旧読み取りの利用有無と切り替え先。未確認なら維持 |
+| 旧 `VITE_BATTLE_ANALYSIS_DATA_BASE_URL` | 旧R2向け設定。現在の詳細対戦の読取・投稿では使用しない | 再設定せず、現行APIとStatic Assetsの接続のみ照合 |
 | `VITE_WORKSPACE_ENTRY_PATH`、公開データのキャッシュ時間 | 管理画面の入口／公開データのキャッシュ判定 | 既存の案内・保存済みQRからのリダイレクトは維持。URLを知られないことを認可とはみなさない |
 
 2026-12-16の公開Preview切り替え前の設定画面照合では、公開・管理のProductionはCloudflareのデータWorkerを指し、両Previewは旧Firebaseの本番データ向けURLを参照していた。管理Previewでは現行管理API設定が確認できず、隔離された書込試験先とはみなさない。これは当時のプロジェクト設定の記録で、新規の配備で埋め込まれた値や現在値を証明しない。隔離QAでの成功も、既存のCloudflare Previewの接続変更を意味しない。設定名を削除したり実配備値を書き換えたりする前に、実配備の照合と利用者の確認を行う。

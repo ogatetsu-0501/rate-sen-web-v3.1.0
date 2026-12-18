@@ -21,8 +21,7 @@ export function useBattleAnalysisBatches(userUid: string | undefined) {
     const confirmed = new Map<string, BattleAnalysisBatch>();
     confirmedDuringLoad.current = confirmed;
     setBatchLoadState({ status: "loading" });
-    let hasUnreadableArchiveRows: true | undefined;
-    void loadBattleAnalysisBatches(() => { hasUnreadableArchiveRows = true; })
+    void loadBattleAnalysisBatches()
       .then((items) => {
         if (!isActive) return;
         // 読み込み開始後に成功した投稿は、遅れて届いた一覧で消さない。
@@ -36,7 +35,7 @@ export function useBattleAnalysisBatches(userUid: string | undefined) {
           }
           setBatches(merged);
         }
-        setBatchLoadState({ status: "ready", ...(hasUnreadableArchiveRows ? { hasUnreadableArchiveRows } : {}) });
+        setBatchLoadState({ status: "ready" });
       })
       .catch((caughtError: unknown) => {
         if (isActive) {

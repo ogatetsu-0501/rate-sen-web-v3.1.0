@@ -5,11 +5,11 @@ import type { BattleAnalysisBatch } from "../types";
 
 const mocks = vi.hoisted(() => ({
   addDoc: vi.fn(), getDocs: vi.fn(), getDoc: vi.fn(), getIdToken: vi.fn(async () => "token"),
-  getFirebaseClients: vi.fn(), getPublicFirebaseCore: vi.fn(), collection: vi.fn(),
+  getFirebaseClients: vi.fn(), getPublicFirebaseCore: vi.fn(), collection: vi.fn(), doc: vi.fn(),
 }));
 vi.mock("firebase/firestore", () => ({
   addDoc: mocks.addDoc, getDocs: mocks.getDocs, getDoc: mocks.getDoc,
-  collection: mocks.collection, doc: vi.fn(),
+  collection: mocks.collection, doc: mocks.doc,
 }));
 vi.mock("@public/lib/firebase", () => ({ getFirebaseClients: mocks.getFirebaseClients }));
 vi.mock("@public/lib/firebase/coreClients", () => ({ getPublicFirebaseCore: mocks.getPublicFirebaseCore }));
@@ -53,8 +53,8 @@ describe("Cloudflare版の静的対戦JSON", () => {
     expect(mocks.addDoc).not.toHaveBeenCalled();
   });
 
-  it("静的JSONを取得・復号し、投稿APIとFirestore投稿一覧を読まない", async () => {
-    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "https://write.example.com");
+  it("投稿APIが未設定でも静的JSONを取得・復号し、Firestore投稿一覧を読まない", async () => {
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "");
     vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");
     const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(17)));
     const encrypted = await encryptJson(batch, "test", key);
@@ -69,6 +69,7 @@ describe("Cloudflare版の静的対戦JSON", () => {
       "https://static.example.com/data/battle-analysis/index.json",
       "https://static.example.com/data/battle-analysis/2026-11/" + id + ".json",
     ]);
+    expect(mocks.doc).toHaveBeenCalledExactlyOnceWith(database, "private-config", "private-data");
     expect(mocks.getDocs).not.toHaveBeenCalled();
     expect(mocks.getIdToken).not.toHaveBeenCalled();
   });
@@ -108,24 +109,21 @@ describe("Cloudflare版の静的対戦JSON", () => {
     expect(mocks.getDocs).not.toHaveBeenCalled();
   });
 
-  it.each([true, false])("詳細対戦の復号が失敗した場合は固定案内を出す（個別配信=%s）", async (current) => {
-    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", current ? "https://write.example.com" : "");
+  it("詳細対戦の復号が失敗した場合は固定案内を出す", async () => {
     vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");
-    vi.stubEnv("VITE_BATTLE_ANALYSIS_DATA_BASE_URL", "https://archive.example.com");
     const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(17)));
     const otherKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(18)));
-    const encrypted = await encryptJson(current ? batch : { batches: [batch] }, "test", key);
+    const encrypted = await encryptJson(batch, "test", key);
     mocks.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ keys: { test: otherKey } }) });
-    mocks.getDocs.mockResolvedValue({ docs: [] });
     const fetchMock = vi.fn<typeof fetch>();
-    if (current) fetchMock.mockResolvedValueOnce(Response.json({ version: 1, batches: [entry] }));
+    fetchMock.mockResolvedValueOnce(Response.json({ version: 1, batches: [entry] }));
     fetchMock.mockResolvedValueOnce(Response.json({ version: 1, "private-data": encrypted }));
     vi.stubGlobal("fetch", fetchMock);
     const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
     await expect(loadBattleAnalysisBatches()).rejects
       .toThrow("詳細対戦分析の保存データを開けませんでした。公開情報を再読み込みしてください。");
-    expect(fetchMock).toHaveBeenCalledTimes(current ? 2 : 1);
-    expect(mocks.getDocs).toHaveBeenCalledTimes(current ? 0 : 1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(mocks.getDocs).not.toHaveBeenCalled();
     expect(mocks.addDoc).not.toHaveBeenCalled();
   });
 
@@ -151,54 +149,17 @@ describe("Cloudflare版の静的対戦JSON", () => {
     expect(mocks.addDoc).not.toHaveBeenCalled();
   });
 
-  it("旧アーカイブでは404だけを未公開として扱い、既存のFirestore一覧を読む", async () => {
+  it("静的一覧が未設定なら旧R2の設定が残っていてもネットワークにアクセスしない", async () => {
     vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "");
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "");
     vi.stubEnv("VITE_BATTLE_ANALYSIS_DATA_BASE_URL", "https://archive.example.com");
-    mocks.getDocs.mockResolvedValue({ docs: [{ id, data: () => batch }] });
-    const fetchMock = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response(null, { status: 404 }))
-      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal("fetch", fetchMock);
     const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
-    await expect(loadBattleAnalysisBatches()).resolves.toEqual([batch]);
-    await expect(loadBattleAnalysisBatches()).rejects.toThrow("503");
-    expect(mocks.getDoc).not.toHaveBeenCalled();
-  });
-
-  it("旧アーカイブも文書形式を検証し、正常なv1は従来どおり復号する", async () => {
-    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "");
-    vi.stubEnv("VITE_BATTLE_ANALYSIS_DATA_BASE_URL", "https://archive.example.com");
-    const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(17)));
-    const encrypted = await encryptJson({ batches: [batch] }, "test", key);
-    mocks.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ keys: { test: key } }) });
-    mocks.getDocs.mockResolvedValue({ docs: [] });
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json(null))
-      .mockResolvedValueOnce(Response.json({ version: 1, "private-data": encrypted })));
-    const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
-    await expect(loadBattleAnalysisBatches()).rejects.toThrow("JSONの形式が不正");
-    expect(mocks.getDoc).not.toHaveBeenCalled();
-    await expect(loadBattleAnalysisBatches()).resolves.toEqual([batch]);
-  });
-
-  it("壊れた行だけ除外して旧アーカイブの正常行を維持し、一部失敗を通知する", async () => {
-    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "");
-    vi.stubEnv("VITE_BATTLE_ANALYSIS_DATA_BASE_URL", "https://archive.example.com");
-    const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(17)));
-    const legacy = { ...batch, "batch-id": undefined };
-    const encrypted = await encryptJson({ batches: [legacy, { ...batch, events: [] }] }, "test", key);
-    mocks.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ keys: { test: key } }) });
-    mocks.getDocs.mockResolvedValue({ docs: [{ id, data: () => batch }] });
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>()
-      .mockResolvedValue(Response.json({ version: 1, "private-data": encrypted })));
-    const notify = vi.fn();
-    const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
-    const records = await loadBattleAnalysisBatches(notify);
-    expect(records).toHaveLength(2);
-    expect(records[1]).toEqual(batch);
-    expect(records[0]?.["batch-id"]).toBeUndefined();
-    expect(records[0]?.events).toEqual(batch.events);
-    expect(notify).toHaveBeenCalledExactlyOnceWith();
+    await expect(loadBattleAnalysisBatches()).rejects.toThrow("静的JSON配信先が未設定");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mocks.getFirebaseClients).not.toHaveBeenCalled();
+    expect(mocks.getDocs).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -206,13 +167,10 @@ describe("Cloudflare版の静的対戦JSON", () => {
     { label: "詳細対戦一覧", path: "index", body: true },
     { label: "詳細対戦投稿", path: "item", body: false },
     { label: "詳細対戦投稿", path: "item", body: true },
-    { label: "詳細対戦アーカイブ", path: "archive", body: true },
   ])("$label の待ち時間を制限する (本文待ち: $body)", async ({ label, path, body }) => {
-    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", path === "archive" ? "" : "https://write.example.com");
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "https://write.example.com");
     vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");
-    vi.stubEnv("VITE_BATTLE_ANALYSIS_DATA_BASE_URL", "https://archive.example.com");
     mocks.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ keys: {} }) });
-    mocks.getDocs.mockResolvedValue({ docs: [] });
     const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
     vi.useFakeTimers();
     let seenSignal: AbortSignal | null | undefined;
@@ -266,20 +224,20 @@ describe("Cloudflare版の静的対戦JSON", () => {
     }
   });
 
-  it("旧版の投稿では従来のFirestoreコレクションを使い文書IDを返す", async () => {
-    vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "");
-    const fakeCollection = {};
-    mocks.collection.mockReturnValue(fakeCollection);
-    mocks.addDoc.mockResolvedValue({ id });
-    const { submitBattleAnalysisBatch } = await import("../battleAnalysisStore");
-    const input = { ...batch };
-    delete input["batch-id"];
-    await expect(submitBattleAnalysisBatch(input)).resolves.toEqual(batch);
-    expect(mocks.getFirebaseClients).toHaveBeenCalledOnce();
-    expect(mocks.collection).toHaveBeenCalledExactlyOnceWith(database, "battle-analysis-batches");
-    expect(mocks.addDoc).toHaveBeenCalledExactlyOnceWith(fakeCollection, input);
-    expect(mocks.getPublicFirebaseCore).not.toHaveBeenCalled();
-  });
+  it.each(["", "https://write.example.com/invalid"])(
+    "投稿APIが未設定または不正なら旧Firestoreに書き込まずエラーにする (%s)", async baseUrl => {
+      vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", baseUrl);
+      const fetchMock = vi.fn<typeof fetch>();
+      vi.stubGlobal("fetch", fetchMock);
+      const { submitBattleAnalysisBatch } = await import("../battleAnalysisStore");
+      await expect(submitBattleAnalysisBatch(batch)).rejects.toThrow("詳細対戦分析APIの接続設定が不正");
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(mocks.getFirebaseClients).not.toHaveBeenCalled();
+      expect(mocks.getPublicFirebaseCore).not.toHaveBeenCalled();
+      expect(mocks.addDoc).not.toHaveBeenCalled();
+      expect(localStorage.getItem("beyrate-analysis-pending-v1:" + batch["owner-id"])).toBeNull();
+    },
+  );
 
   it.each([201, 200] as const)("投稿成功 %s はラッパーなしの記録を返す", async (status) => {
     vi.stubEnv("VITE_BATTLE_ANALYSIS_API_BASE_URL", "https://write.example.com");
