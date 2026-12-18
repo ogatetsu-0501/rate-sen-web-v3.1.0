@@ -178,7 +178,7 @@ Pagesの「Preview」という配備区分と、アプリの「閲覧専用」�
 |---|---|---|
 | 共通の Firebase Web 設定、App Check | 公開・管理の認証と Firestore。公開側の測定 ID は任意 | Preview と Production が別データを使うか。値や鍵を記録・共有しない |
 | 公開 JSON、管理 API、詳細対戦（読取・投稿）、個人 API、認証フラグ | 現行のビルド時設定。管理 API は HTTPS オリジンのみ。未設定・空文字は従来互換への分岐であり、安全な検証設定ではない | 4区分の実配備のコミット、入力、接続先、許可オリジン。名前に「preview」を含むだけでは隔離先と判断しない |
-| `VITE_DATA_HOSTING_SITE_ID`・`VITE_GOOGLE_OAUTH_CLIENT_ID` | 旧Hosting公開画面と公開処理から現在も参照 | 旧Hostingを使用する配備がないと確認できるまで維持 |
+| `VITE_DATA_HOSTING_SITE_ID`・`VITE_GOOGLE_OAUTH_CLIENT_ID` | 旧Hostingの管理画面からの公開で使っていた設定。現行コードでは未使用 | 旧URL・印刷済みQRの転送設定は削除対象外 |
 | 旧 `VITE_BATTLE_ANALYSIS_DATA_BASE_URL` | 旧R2向け設定。現在の詳細対戦の読取・投稿では使用しない | 再設定せず、現行APIとStatic Assetsの接続のみ照合 |
 | `VITE_WORKSPACE_ENTRY_PATH`、公開データのキャッシュ時間 | 管理画面の入口／公開データのキャッシュ判定 | 既存の案内・保存済みQRからのリダイレクトは維持。URLを知られないことを認可とはみなさない |
 

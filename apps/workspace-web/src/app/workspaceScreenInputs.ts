@@ -52,7 +52,5 @@ export function workspaceScreenInputs(workspace: WorkspaceWithParts) {
     statisticsDraft: workspace.statisticsDraft,
     currentStatisticsSourceKey: workspace.currentStatisticsSourceKey,
     handleGenerateStatistics: workspace.handleGenerateStatistics,
-    handlePublishStaticData: workspace.handlePublishStaticData,
-    handleRepublishTournamentStaticData: workspace.handleRepublishTournamentStaticData,
   };
 }

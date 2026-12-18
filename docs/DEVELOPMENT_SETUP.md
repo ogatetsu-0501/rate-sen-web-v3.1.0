@@ -48,7 +48,6 @@ npm run dev:workspace
 | `VITE_STATIC_PLAYER_AUTH_ENABLED` | Worker接続先ありの場合の編集モード切替。false・未設定では並行確認用の閲覧専用。ブラウザのフラグだけでは権限は付かない |
 | `VITE_BATTLE_ANALYSIS_API_BASE_URL`, `VITE_BATTLE_ANALYSIS_STATIC_BASE_URL` | 詳細対戦分析のAPIと静的データの配信先 |
 | `VITE_STATIC_PERSONAL_API_BASE_URL` | ログイン本人の戦績・統計のWorker接続先 |
-| `VITE_DATA_HOSTING_SITE_ID`, `VITE_GOOGLE_OAUTH_CLIENT_ID` | 旧Hosting互換用。通常のCloudflare運用へ流用しない |
 
 Worker側の公開設定・Bindingは [`wrangler.static.jsonc`](../cloudflare-data/wrangler.static.jsonc) を参照。 `FIREBASE_PROJECT_ID`、`ALLOWED_ORIGINS`、`STATIC_MIGRATION_FREEZE` はブラウザの設定ではありません。`PUBLICATION_COORDINATOR` と `STATIC_ASSETS` はWorkerの構成要素です。Writer等の秘密はWorker側の秘密管理、本番CLIの認証情報は承認済みの運用端末のみで管理し、本番・検証・ローカル間で値を使い回しません。
 

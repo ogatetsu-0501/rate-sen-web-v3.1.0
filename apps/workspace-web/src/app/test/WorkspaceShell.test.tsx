@@ -20,9 +20,6 @@ vi.mock("@workspace/features/tournament-drafts/TournamentDraftPicker", () => ({
 vi.mock("@workspace/features/legacy-hosting/StatisticsAdminView", () => ({
   StatisticsAdminView: () => <div>手動統計生成</div>,
 }));
-vi.mock("@workspace/features/legacy-hosting/HostingPublishView", () => ({
-  HostingPublishView: () => <div>STATIC PUBLISH</div>,
-}));
 vi.mock("../useWorkspaceController", () => ({
   useWorkspaceController: vi.fn(),
 }));
@@ -149,7 +146,7 @@ describe("Cloudflare大会の保存・公開", () => {
     expect(actions.getAllByRole("button")).toHaveLength(2);
     expect(actions.queryByText("大会・ベイ登録・試合結果をまとめて一時保存します。")).not.toBeInTheDocument();
     expect(screen.queryByText("手動統計生成")).not.toBeInTheDocument();
-    expect(screen.queryByText("STATIC PUBLISH")).not.toBeInTheDocument();
+    expect(navigation.queryByRole("button", { name: "公開" })).not.toBeInTheDocument();
     fireEvent.click(actions.getByRole("button", { name: "一時保存" }));
     expect(save).toHaveBeenCalledTimes(1);
     expect(publish).not.toHaveBeenCalled();

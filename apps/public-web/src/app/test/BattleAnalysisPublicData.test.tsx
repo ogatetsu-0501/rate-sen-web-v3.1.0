@@ -52,7 +52,8 @@ function expectExactlyOnePublicRead(fetcher: ReturnType<typeof stubPublicRespons
 it("未ログインで分析を直接開いても公開データや対戦履歴は読まず、ランキングへの移動で公開データを取得する", async () => {
   const fetcher = stubPublicResponses();
   render(<App />);
-  expect(await screen.findByRole("button", { name: "ログインへ" })).toBeInTheDocument();
+  // 直接遷移では詳細対戦画面の分割チャンクが初回ロードされます。
+  expect(await screen.findByRole("button", { name: "ログインへ" }, { timeout: 5000 })).toBeInTheDocument();
   expect(fetcher).not.toHaveBeenCalled();
   expect(loadBattleAnalysisBatches).not.toHaveBeenCalled();
 

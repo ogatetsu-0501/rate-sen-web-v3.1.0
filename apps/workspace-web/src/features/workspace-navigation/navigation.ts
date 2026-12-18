@@ -1,8 +1,8 @@
-/** Cloudflareのみ管理対象ごとに集約し、Firebaseの旧タブは維持します。 */
+/** Cloudflareのみ管理対象ごとに集約し、Firebaseの残りの旧タブは維持します。 */
 const FIREBASE_NAVIGATION = [
   ["players", "選手"], ["parts", "パーツ"], ["tournaments", "大会"],
   ["beys", "ベイ登録"], ["matches", "結果"], ["export", "出力"],
-  ["notices", "お知らせ"], ["statistics", "統計"], ["publish", "公開"],
+  ["notices", "お知らせ"], ["statistics", "統計"],
   ["admin-users", "管理者"],
 ] as const;
 
@@ -12,7 +12,7 @@ const CLOUDFLARE_NAVIGATION = [
   ["export", "出力"], ["players", "選手"], ["parts", "パーツ管理"],
   ["tournaments", "大会"], ["notices", "お知らせ"], ["admin-users", "管理者"],
 ] as const satisfies ReadonlyArray<readonly [WorkspacePageKey, string]>;
-const SUPER_ADMIN_PAGES = new Set<WorkspacePageKey>(["parts", "notices", "statistics", "publish", "admin-users"]);
+const SUPER_ADMIN_PAGES = new Set<WorkspacePageKey>(["parts", "notices", "statistics", "admin-users"]);
 
 export function workspaceNavigation(isCloudflare: boolean, isSuperAdmin: boolean) {
   const pages = isCloudflare ? CLOUDFLARE_NAVIGATION : FIREBASE_NAVIGATION;
@@ -22,7 +22,7 @@ export function workspaceNavigation(isCloudflare: boolean, isSuperAdmin: boolean
 /** 旧コントローラーの画面遷移先を統合タブへ読み替えます。 */
 export function workspaceActivePage(page: WorkspacePageKey, isCloudflare: boolean): WorkspacePageKey {
   if (!isCloudflare) return page;
-  const isTournamentPage = ["beys", "matches", "statistics", "publish"].includes(page);
+  const isTournamentPage = ["beys", "matches", "statistics"].includes(page);
   return isTournamentPage ? "tournaments" : page;
 }
 
@@ -46,6 +46,5 @@ export function workspaceScreens(
     notices: canShowAdminPage && page === "notices",
     statistics: canShowAdminPage && !isCloudflare && page === "statistics",
     adminUsers: canShowAdminPage && page === "admin-users",
-    publish: canShowAdminPage && !isCloudflare && page === "publish",
   };
 }

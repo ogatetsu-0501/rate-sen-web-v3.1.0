@@ -9,7 +9,6 @@ import type {
   TournamentRecord,
   WorkspaceAccess,
 } from "@shared/types";
-import { buildPublicRatingStateData } from "@core/static-data";
 import { saveWorkspacePartsDraft } from "@workspace/features/parts/saveWorkspacePartsDraft";
 import { createWorkspaceNoticeActions } from "@workspace/features/notices/createWorkspaceNoticeActions";
 import {
@@ -41,7 +40,6 @@ import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
 import {
   isPartsDraftDirty,
   loadPublishedPartsData,
-  markPartsDraftPublished,
   replacePartsDraftFromPublished,
   savePartsDraft,
 } from "@workspace/features/parts/partsStore";
@@ -51,7 +49,6 @@ import {
 import {
   recalculateWorkspaceInWorker,
 } from "@workspace/lib/workspaceWorkerClient";
-import { createLegacyHostingActions } from "@workspace/features/legacy-hosting/createLegacyHostingActions";
 import { useWorkspaceStatisticsDraft } from "@workspace/features/statistics/useWorkspaceStatisticsDraft";
 import { loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
 import { createWorkspaceTournamentDraftStorage } from "@workspace/features/tournament-drafts/createWorkspaceTournamentDraftStorage";
@@ -301,23 +298,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     });
   }
 
-  const { handleRepublishTournamentStaticData, handlePublishStaticData } = createLegacyHostingActions({
-    data,
-    partsData,
-    unsyncedPlayerIds,
-    statisticsDraft,
-    currentStatisticsSourceKey,
-    assertCanManageGlobal,
-    setIsBusy,
-    setError,
-    onPublished: ({ publishData, ratingState }) => {
-      markPartsDraftPublished();
-      setPartsDirty(false);
-      setPublishedRatingState(buildPublicRatingStateData(publishData.players, ratingState));
-      setData(publishData);
-    },
-  });
-
   const handleLoadCloudflarePreviewStatus = useCallback(
     () => readWorkspacePublicationStatus(apiBaseUrl, access.uid),
     [access.uid, access.role, apiBaseUrl],
@@ -394,8 +374,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     handleDeleteNotice,
     handleRestoreTerminalDataFromCloud,
     handleGenerateStatistics,
-    handleRepublishTournamentStaticData,
-    handlePublishStaticData,
     handleSaveCloudflarePreview,
     handlePublishMasterDraft,
     handleRecoverTournamentPublication,
