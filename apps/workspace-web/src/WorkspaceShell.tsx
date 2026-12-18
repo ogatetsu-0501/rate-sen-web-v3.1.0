@@ -114,7 +114,7 @@ export function WorkspaceShell({ user, access, connection }: WorkspaceShellProps
         </div>
       </header>
 
-      <nav className={isStaticWorkspace ? "workspace-nav workspace-nav--integrated" : "workspace-nav workspace-nav--nine"} aria-label="操作メニュー">
+      <nav className={isStaticWorkspace ? "workspace-nav workspace-nav--integrated" : "workspace-nav workspace-nav--legacy"} aria-label="操作メニュー">
         {navigation.map(([page, label]) => (
           <button
             key={page}

@@ -9,7 +9,6 @@ import type {
   TournamentRecord,
   WorkspaceAccess,
 } from "@shared/types";
-import { buildPublicRatingStateData } from "@core/static-data";
 import { saveWorkspacePartsDraft } from "@workspace/features/parts/saveWorkspacePartsDraft";
 import { createWorkspaceNoticeActions } from "@workspace/features/notices/createWorkspaceNoticeActions";
 import {
@@ -41,7 +40,6 @@ import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
 import {
   isPartsDraftDirty,
   loadPublishedPartsData,
-  markPartsDraftPublished,
   replacePartsDraftFromPublished,
   savePartsDraft,
 } from "@workspace/features/parts/partsStore";
@@ -51,8 +49,6 @@ import {
 import {
   recalculateWorkspaceInWorker,
 } from "@workspace/lib/workspaceWorkerClient";
-import { createLegacyHostingActions } from "@workspace/features/legacy-hosting/createLegacyHostingActions";
-import { useWorkspaceStatisticsDraft } from "@workspace/features/statistics/useWorkspaceStatisticsDraft";
 import { loadTournamentDrafts, saveTournamentDraft } from "@workspace/features/tournament-drafts/firestoreDrafts";
 import { createWorkspaceTournamentDraftStorage } from "@workspace/features/tournament-drafts/createWorkspaceTournamentDraftStorage";
 import { restoreSelectedTournamentDraft } from "@workspace/features/tournament-drafts/restoreSelectedTournamentDraft";
@@ -153,16 +149,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
   const unsyncedPlayerIds = useMemo(() => {
     return dirtyPlayerIds(data.players, committedPlayers);
   }, [data.players, committedPlayers]);
-
-  const { statisticsDraft, currentStatisticsSourceKey, handleGenerateStatistics } = useWorkspaceStatisticsDraft({
-    tournaments: data.tournaments,
-    partsData,
-    captureCurrentCalculation: refreshGate.capture,
-    assertCanManageGlobal,
-    setIsBusy,
-    setError,
-    setStatus,
-  });
 
   async function runBusy(action: () => Promise<void>, successMessage: string, isCurrent?: () => boolean) {
     setError("");
@@ -301,23 +287,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     });
   }
 
-  const { handleRepublishTournamentStaticData, handlePublishStaticData } = createLegacyHostingActions({
-    data,
-    partsData,
-    unsyncedPlayerIds,
-    statisticsDraft,
-    currentStatisticsSourceKey,
-    assertCanManageGlobal,
-    setIsBusy,
-    setError,
-    onPublished: ({ publishData, ratingState }) => {
-      markPartsDraftPublished();
-      setPartsDirty(false);
-      setPublishedRatingState(buildPublicRatingStateData(publishData.players, ratingState));
-      setData(publishData);
-    },
-  });
-
   const handleLoadCloudflarePreviewStatus = useCallback(
     () => readWorkspacePublicationStatus(apiBaseUrl, access.uid),
     [access.uid, access.role, apiBaseUrl],
@@ -357,7 +326,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     pendingCredentials,
     partsData,
     partsDirty,
-    statisticsDraft,
     currentPage,
     setCurrentPage,
     selectedTournamentId,
@@ -371,7 +339,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     usedPartIds,
     unsyncedPlayerIds,
     protectedPlayerIds,
-    currentStatisticsSourceKey,
     refreshData,
     handleSavePlayerDraft,
     handleDeletePlayerDraft,
@@ -393,9 +360,6 @@ export function useWorkspaceController(access: WorkspaceAccess, { mode, apiBaseU
     handleSaveNotice,
     handleDeleteNotice,
     handleRestoreTerminalDataFromCloud,
-    handleGenerateStatistics,
-    handleRepublishTournamentStaticData,
-    handlePublishStaticData,
     handleSaveCloudflarePreview,
     handlePublishMasterDraft,
     handleRecoverTournamentPublication,

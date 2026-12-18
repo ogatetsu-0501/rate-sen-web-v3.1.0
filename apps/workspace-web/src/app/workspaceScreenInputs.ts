@@ -49,10 +49,5 @@ export function workspaceScreenInputs(workspace: WorkspaceWithParts) {
     handleSaveCloudflarePreview: workspace.handleSaveCloudflarePreview,
     handleSaveNotice: workspace.handleSaveNotice,
     handleDeleteNotice: workspace.handleDeleteNotice,
-    statisticsDraft: workspace.statisticsDraft,
-    currentStatisticsSourceKey: workspace.currentStatisticsSourceKey,
-    handleGenerateStatistics: workspace.handleGenerateStatistics,
-    handlePublishStaticData: workspace.handlePublishStaticData,
-    handleRepublishTournamentStaticData: workspace.handleRepublishTournamentStaticData,
   };
 }

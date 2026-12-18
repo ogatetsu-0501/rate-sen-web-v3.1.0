@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { calculateRatingFallbackInWorker, generateStatisticsInWorker, recalculateWorkspaceInWorker } from "../workspaceWorkerClient";
+import { buildBrowserStatisticsInWorker, calculateRatingFallbackInWorker, recalculateWorkspaceInWorker } from "../workspaceWorkerClient";
 import { PRELIMINARY_ROUND } from "@shared/constants";
 import { calculateWorkspaceRequest } from "@workspace/workers/workspaceCalculations";
 import * as calculations from "@workspace/workers/workspaceCalculations";
@@ -187,12 +187,26 @@ it.each([
   expect(worker.terminate).toHaveBeenCalledTimes(1);
 });
 
-it("統計計算の応答で結果が未添付なら、成功として返さない", async () => {
+it("Workerなしでも自動公開用の統計を生成する", async () => {
+  vi.stubGlobal("Worker", undefined);
+  const parts = { version: 1, "updated-at": "", categories: [], parts: [] };
+  const generatedAt = "2026-12-18T00:00:00.000Z";
+  await expect(buildBrowserStatisticsInWorker({ cached: [], bundles: [], parts, generatedAt }))
+    .resolves.toEqual({
+      statistics: {
+        version: 1, "generated-at": generatedAt, settings: { tournament: 10, month: 10, cumulative: 10 },
+        tournaments: [], months: [], cumulative: null,
+      },
+      "statistics-input-updates": [],
+    });
+});
+
+it("自動公開用の統計計算の応答で結果が未添付なら、成功として返さない", async () => {
   vi.stubGlobal("Worker", WorkerFixture);
   const parts = { version: 1, "updated-at": "", categories: [], parts: [] };
-  const pending = generateStatisticsInWorker([], parts, { tournament: 10, month: 10, cumulative: 10 }, "");
+  const pending = buildBrowserStatisticsInWorker({ cached: [], bundles: [], parts });
   const worker = WorkerFixture.instances[0];
-  worker.onmessage?.(new MessageEvent("message", { data: { type: "statistics-generated", data: null } }));
+  worker.onmessage?.(new MessageEvent("message", { data: { type: "browser-statistics-built", data: null } }));
   await expect(pending).rejects.toThrow("Workerの計算結果を受信できませんでした");
   expect(worker.terminate).toHaveBeenCalledOnce();
 });

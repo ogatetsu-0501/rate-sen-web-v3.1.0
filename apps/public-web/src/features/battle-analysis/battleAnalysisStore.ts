@@ -7,15 +7,12 @@ import type { EncryptedPayload } from "@shared/types";
 import type { BattleAnalysisBatch } from "./types";
 import { isValidAnalysisBatch } from "./battleAnalysis";
 
-const ARCHIVE_PATH = "/data/battle-analysis/batches.json";
-
 /** 公開JSONには復号可能なログインユーザー以外に対戦結果を見せない暗号ペイロードを保存します。 */
 interface PublishedAnalysisArchive {
   version: 1;
   "private-data": EncryptedPayload;
 }
 
-// Cloudflare版だけ明示設定し、Firebase版の既存投稿経路を変更しません。
 const CLOUDFLARE_API = (import.meta.env.VITE_BATTLE_ANALYSIS_API_BASE_URL ?? "").trim().replace(/\/$/, "");
 const PENDING_PREFIX = "beyrate-analysis-pending-v1:";
 const STATIC_ROOT = "/data/battle-analysis/";
@@ -57,7 +54,6 @@ function readAnalysisArchive(value: unknown): PublishedAnalysisArchive {
 }
 
 async function analysisRequest(batch: BattleAnalysisBatch): Promise<Response> {
-  if (!/^https:\/\/[a-z0-9.-]+$/i.test(CLOUDFLARE_API)) throw new Error("詳細対戦分析APIの接続設定が不正です。");
   const user = getPublicFirebaseCore().auth.currentUser;
   if (!user) throw new Error("ログインしてください。");
   const token = await user.getIdToken();
@@ -68,10 +64,7 @@ async function analysisRequest(batch: BattleAnalysisBatch): Promise<Response> {
 
 /** 同じ下書きの再送ではIDと作成時刻を保持し、応答喪失で二重投稿しません。 */
 export async function submitBattleAnalysisBatch(batch: BattleAnalysisBatch): Promise<BattleAnalysisBatch> {
-  if (!CLOUDFLARE_API) {
-    const { saveFirestoreAnalysisBatch } = await import("./battleAnalysisFirestore");
-    return saveFirestoreAnalysisBatch(batch);
-  }
+  if (!/^https:\/\/[a-z0-9.-]+$/i.test(CLOUDFLARE_API)) throw new Error("詳細対戦分析APIの接続設定が不正です。");
   const storageKey = PENDING_PREFIX + batch["owner-id"];
   const fingerprint = JSON.stringify([batch["left-bey"], batch["right-bey"], batch.events]);
   const saved = localStorage.getItem(storageKey);
@@ -104,7 +97,7 @@ function readStaticBattleJson(url: string, label: string, options: RequestInit):
 }
 
 /** Cloudflare版の読み取りは静的ファイルだけ。鍵取得は既存認証のまま維持します。 */
-async function loadCloudflareBatches(): Promise<BattleAnalysisBatch[]> {
+export async function loadBattleAnalysisBatches(): Promise<BattleAnalysisBatch[]> {
   const baseUrl = (import.meta.env.VITE_BATTLE_ANALYSIS_STATIC_BASE_URL ?? "").trim().replace(/\/$/, "");
   if (!/^https:\/\/[a-z0-9.-]+$/i.test(baseUrl)) throw new Error("詳細対戦分析の静的JSON配信先が未設定です。");
   const root = baseUrl + STATIC_ROOT;
@@ -131,56 +124,4 @@ async function loadCloudflareBatches(): Promise<BattleAnalysisBatch[]> {
     batches.push(...group);
   }
   return batches;
-}
-
-/** 公開済みデータを静的JSONから読み、既存の大会用暗号鍵で復号します。 */
-async function loadPublishedBatches(): Promise<BattleAnalysisBatch[]> {
-  // R2配信先を設定する前は既存のFirestoreから読み込みます。
-  // 未設定URLの404リライトHTMLをJSONとして解析しないための安全策です。
-  const baseUrl = (import.meta.env.VITE_BATTLE_ANALYSIS_DATA_BASE_URL ?? "").replace(/\/$/, "");
-  if (!baseUrl) {
-    return [];
-  }
-  const archive = await withPublicReadDeadline("詳細対戦アーカイブ", async signal => {
-    const response = await fetch(`${baseUrl}${ARCHIVE_PATH}`, { cache: "no-store", signal });
-    if (response.status === 404) {
-      // 初回のJSON公開前はFirestoreだけにデータがあります。
-      return null;
-    }
-    if (!response.ok) {
-      throw new Error(`詳細対戦分析のJSONを読み込めませんでした (${response.status})。`);
-    }
-    return readAnalysisArchive(await response.json());
-  });
-  if (!archive) return [];
-
-  const { loadAnalysisKeyDocument } = await import("./battleAnalysisFirestore");
-  const keyDocument = await loadAnalysisKeyDocument();
-  const keyId = archive["private-data"]["key-id"];
-  const key = keyDocument.keys[keyId];
-  if (!key) {
-    throw new Error("詳細対戦分析の復号鍵を取得できません。");
-  }
-  const data = await decryptJson<unknown>(archive["private-data"], key);
-  if (!isRecord(data) || !Array.isArray(data.batches)) throw new Error("詳細対戦分析の保存データの形式が不正です。");
-  return data.batches.filter(isValidAnalysisBatch);
-}
-
-/**
- * Cloudflare版の投稿一覧は静的JSONから読み込みます。
- * 旧版では公開済みJSONと未公開Firestoreを統合し、同じIDは1回だけ集計します。
- */
-export async function loadBattleAnalysisBatches(): Promise<BattleAnalysisBatch[]> {
-  if (CLOUDFLARE_API) return loadCloudflareBatches();
-  // 読込失敗を「履歴なし」と誤表示しないため、必ず両方の取得を検証します。
-  const [publishedBatches, pendingBatches] = await Promise.all([
-    loadPublishedBatches(),
-    import("./battleAnalysisFirestore").then(({ loadPendingFirestoreAnalysisBatches }) => loadPendingFirestoreAnalysisBatches()),
-  ]);
-  const byId = new Map<string, BattleAnalysisBatch>();
-  for (const batch of [...publishedBatches, ...pendingBatches]) {
-    const id = batch["batch-id"] ?? `${batch["owner-id"]}:${batch["created-at"]}`;
-    byId.set(id, batch);
-  }
-  return Array.from(byId.values());
 }

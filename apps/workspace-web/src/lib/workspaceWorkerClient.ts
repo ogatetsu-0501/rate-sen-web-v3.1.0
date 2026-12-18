@@ -1,9 +1,6 @@
 import type {
-  PartsData,
   PlayerRecord,
-  PublicStatisticsData,
   RatingState,
-  StatisticsTopNSettings,
   BuildBrowserStatisticsRequest,
   BrowserStatisticsResult,
 } from "@shared/types";
@@ -143,26 +140,6 @@ export async function recalculateWorkspaceInWorker(
     throw new Error("レート計算の応答形式が不正です。");
   }
   return { ...snapshot, ...result.data };
-}
-
-/** パーツ統計をバックグラウンドスレッドで構築します。 */
-export async function generateStatisticsInWorker(
-  tournaments: TournamentBundle[],
-  parts: PartsData,
-  settings: StatisticsTopNSettings,
-  generatedAt: string,
-): Promise<PublicStatisticsData> {
-  const result = await executeWorkspaceWorker({
-    type: "generate-statistics",
-    tournaments,
-    parts,
-    settings,
-    "generated-at": generatedAt,
-  });
-  if (result.type !== "statistics-generated") {
-    throw new Error("統計計算の応答形式が不正です。");
-  }
-  return result.data;
 }
 
 /** 保存レートが未作成のときの読み込み専用計算も画面外へ移します。 */

@@ -42,16 +42,6 @@ const NoticesView = lazy(async () => {
   return { default: module.NoticesView };
 });
 
-const StatisticsAdminView = lazy(async () => {
-  const module = await import("@workspace/features/legacy-hosting/StatisticsAdminView");
-  return { default: module.StatisticsAdminView };
-});
-
-const HostingPublishView = lazy(async () => {
-  const module = await import("@workspace/features/legacy-hosting/HostingPublishView");
-  return { default: module.HostingPublishView };
-});
-
 const AdminUsersView = lazy(async () => {
   const module = await import("@workspace/features/admin-users/AdminUsersView");
   return { default: module.AdminUsersView };
@@ -94,9 +84,6 @@ export function WorkspaceScreens({
   const selectedBundle = hasTournamentSelection
     ? tournaments.find(({ tournament }) => tournament["tournament-id"] === selectedTournamentId) ?? null
     : null;
-  const finalizedTournamentCount = screens.publish
-    ? workspace.data.tournaments.reduce((count, bundle) => count + (bundle.tournament["finalized-at"] ? 1 : 0), 0)
-    : 0;
   function renderMasterDraftPicker(kind: MasterDraftCollection, visible: boolean) {
     if (!isStaticWorkspace || !visible) return null;
     return (
@@ -207,29 +194,10 @@ export function WorkspaceScreens({
           onDelete={workspace.handleDeleteNotice}
         />
       )}
-      {screens.statistics && (
-        <StatisticsAdminView
-          draft={workspace.statisticsDraft}
-          currentSourceKey={workspace.currentStatisticsSourceKey}
-          isBusy={workspace.isBusy}
-          onGenerate={workspace.handleGenerateStatistics}
-        />
-      )}
       {screens.adminUsers && (
         isStaticWorkspace
           ? <StaticAdminUsersView currentUid={currentUid} players={workspace.committedPlayers} />
           : <AdminUsersView currentUid={currentUid} players={workspace.committedPlayers} />
-      )}
-      {screens.publish && (
-        <HostingPublishView
-          isBusy={workspace.isBusy}
-          partsDirty={workspace.partsDirty}
-          finalizedTournamentCount={finalizedTournamentCount}
-          statisticsGeneratedAt={workspace.statisticsDraft?.data["generated-at"] ?? ""}
-          statisticsIsCurrent={!!workspace.statisticsDraft && workspace.statisticsDraft["source-key"] === workspace.currentStatisticsSourceKey}
-          onPublish={workspace.handlePublishStaticData}
-          onRepublishTournaments={workspace.handleRepublishTournamentStaticData}
-        />
       )}
     </Suspense>
   );
