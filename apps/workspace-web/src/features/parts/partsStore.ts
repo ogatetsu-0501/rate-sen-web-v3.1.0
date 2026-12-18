@@ -113,7 +113,3 @@ export function replacePartsDraftFromPublished(partsData: PartsData): void {
 export function isPartsDraftDirty(): boolean {
   return localStorage.getItem(PARTS_DIRTY_KEY) === "true";
 }
-
-export function markPartsDraftPublished(): void {
-  localStorage.setItem(PARTS_DIRTY_KEY, "false");
-}
