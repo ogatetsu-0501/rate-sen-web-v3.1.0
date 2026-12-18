@@ -1,31 +1,20 @@
 import type {
-  PartsData,
   PlayerRecord,
-  PublicStatisticsData,
   RatingState,
-  StatisticsTopNSettings,
-  BuildStatisticsFromInputsRequest,
   BuildBrowserStatisticsRequest,
   BrowserStatisticsResult,
 } from "@shared/types";
 import type { PublicationAssetsInput, PublicationAssetsResult } from "@shared/publication-assets";
-import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
+import type { WorkspaceRatingInput, WorkspaceRatingResult } from "@workspace/features/rating/types";
+import type { TournamentBundle } from "@workspace/types/workspaceType";
 
 /** UIと管理Workerの間でやり取りする計算指示です。 */
 export type WorkspaceCalculationRequest =
   | { type: "build-publication-assets"; data: PublicationAssetsInput }
-  | { type: "generate-statistics-from-inputs"; data: BuildStatisticsFromInputsRequest }
   | { type: "build-browser-statistics"; data: BuildBrowserStatisticsRequest }
   | {
     type: "recalculate-workspace";
-    data: WorkspaceData;
-  }
-  | {
-    type: "generate-statistics";
-    tournaments: TournamentBundle[];
-    parts: PartsData;
-    settings: StatisticsTopNSettings;
-    "generated-at": string;
+    data: WorkspaceRatingInput;
   }
   | {
     type: "calculate-rating-fallback";
@@ -39,11 +28,7 @@ export type WorkspaceCalculationResponse =
   | { type: "browser-statistics-built"; data: BrowserStatisticsResult }
   | {
     type: "workspace-recalculated";
-    data: WorkspaceData;
-  }
-  | {
-    type: "statistics-generated";
-    data: PublicStatisticsData;
+    data: WorkspaceRatingResult;
   }
   | {
     type: "rating-fallback-calculated";

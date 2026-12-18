@@ -1,6 +1,6 @@
 # BEYRate Cloudflare切替手順（実行前レビュー用）
 
-> **移行時の履歴・初回導入用手順です。** 現行運用のコード更新には [Data Workerの通常運用手順](../cloudflare-data/README.md) と [品質・データ保全基準](PRODUCT_QUALITY_BASELINE.md) を使用してください。以下の初回配備・旧経路停止・認証移行を再実行しないこと。再実行が必要な障害時は確定状態を照合して別途承認を得ます。
+> **移行時の履歴・初回導入用手順です。** 現行運用のコード更新には [Data Workerの通常運用手順](../cloudflare-data/README.md) と [品質・データ保全基準](PRODUCT_QUALITY_BASELINE.md) を使用してください。障害の切り分けは [障害時の確認](WORKER_RECOVERY.md) から始めます。以下の初回配備・旧経路停止・認証移行を再実行しないこと。再実行が必要な障害時は確定状態を照合して別途承認を得ます。
 
 ## 最新方針：正式Firebase版から直接移行
 
@@ -39,7 +39,7 @@ node cloudflare-data/official-bootstrap-cli.mjs verify <output-dir>/report.json
 - PRの最新HEADで全CI成功を確認。ローカルで npm ci / npm run build / npm test / npm run test:rules / node --test cloudflare-data/test/*.test.mjs を確認。
 - 現行公開サイト、管理画面、R2の大会・詳細対戦、Firebaseのplayers/accounts/control-users/private-config、Auth紐付け、未確定下書きのバックアップ・照合を行う。管理用鍵・一般鍵・署名鍵・資格情報退避鍵・移行バックアップ鍵は別管理。Git作業ツリー外のアクセス制限されたローカル領域を使用する。
 - 大会・選手・パーツ・お知らせ・詳細対戦の全旧新書込み、初回パスワード設定、Auth/IAM直接操作、ダッシュボード配信を停止する。旧画面が一般利用者からアクセス可能なままなら、停止は保証されない。メンテナンス導線・旧クライアントの無効化を先に確認。
-- 旧詳細対戦の定期ワークフロー publish-battle-analysis と cleanup-battle-analysis を停止。実行中ジョブの終了を確認し、手動実行も禁止。移行完了後も旧同期を再開しない。
+- 旧詳細対戦の publish-battle-analysis と cleanup-battle-analysis は廃止済み。過去の版から再作成・再実行しない。
 - 未確定下書き/予約/配信結果不明がある場合は先に照合する。旧配信が最新の旧R2確定原本と一致しなければ停止。
 - CLIはNode 22以上。Firebase Admin SDKはリポジトリ外の管理用ディレクトリにインストール。Cloudflare認証トークン・Firebaseサービスアカウントはローカル管理に限定。
 - スーパー管理者の資格情報を要求するCLIは標準入力に JSON の login-id/password を受け取る。引数、シェル履歴、リポジトリ、ログに平文を書かない。FIREBASE_WEB_API_KEY と必要なときだけ STATIC_CODE_UPDATE_KEY を安全に設定する。HTTP本文を記録するログやプロキシは無効化する。
@@ -54,12 +54,11 @@ revision=1、published-revision=0、status=staged、配信チェックポイン�
 
 ## 1. DO導入前の退避と初回コード配備
 
-初回DO未導入の場合のみ。既にDOが導入済みの場合はこの段階を繰り返さず、現在の配信状態を確認する。
+ここは当時の記録。旧R2と配備設定は撤去済みのため再実行しない。現在の障害対応は [WORKER_RECOVERY.md](WORKER_RECOVERY.md) で確認する。
 
 ```powershell
 node cloudflare-data/bootstrap-worker-cli.mjs prepare <退避先> <旧公開revision>
 node cloudflare-data/bootstrap-worker-cli.mjs check <退避先> <旧公開revision> LEGACY_WRITES_STOPPED
-npx wrangler@4.168.0 deploy --config cloudflare-data/wrangler.jsonc --assets <退避先/assets> --keep-vars --var STATIC_MIGRATION_FREEZE:true --dry-run
 ```
 
 必要なWorker Secret (CF_ACCOUNT_ID, CF_API_TOKEN, STATIC_ADMIN_KEYS, STATIC_CODE_UPDATE_KEY) とDO/静的assets/旧R2 bindingの保持を確認。**初回DO導入の実配備は例外的な手動操作であり、dry-runの検証結果と実配備方法を確認して別途承認を得る。** 既存のassetsを付けないwrangler deployは厳禁。
@@ -146,6 +145,46 @@ Cloudflare Pagesのビルド環境にのみ設定する。旧Firebase Hostingの
 | VITE_STATIC_PERSONAL_API_BASE_URL | 同じWorkerオリジン（個人戦績・統計） |
 | VITE_STATIC_PLAYER_AUTH_ENABLED | 並行稼働中はfalseまたは未設定、正式切替完了後にtrue（公開・管理両方） |
 
+### PagesのPreviewとProductionを別々に照合する（#27 / No.04）
+
+Pagesの「Preview」という配備区分と、アプリの「閲覧専用」は別です。管理アプリの編集可否はビルド時の接続先とフラグで決まり、配備区分の名前だけで決まりません。
+
+| 管理アプリのビルド入力 | 候補コードの画面モード |
+|---|---|
+| Cloudflare API URLあり、認証フラグが未設定・空欄・`false`、または `true` 以外 | Cloudflare閲覧専用 |
+| Cloudflare API URLあり、認証フラグが厳密に `true` | Cloudflare編集画面を選択。実際の書込み可否はWorker・Firebase側でも検証する |
+| Cloudflare API URLが未設定または空文字 | 旧Hosting互換モード。Cloudflare閲覧専用の代わりにはならない |
+| Cloudflare API URLが空白だけ、または無効な値 | Cloudflare閲覧専用と判定するが、接続先がなく運用不可 |
+
+ダッシュボードで公開・管理の各プロジェクトについて、PreviewとProductionの計4区分を個別に読み取りで確認する。各区分の配備ブランチ・コミット、接続先が意図した環境か、認証フラグの状態を確認し、照合結果だけを記録する。特に、閲覧専用にするためにAPI URLを消さないこと。Previewの接続先に本番の公式データや管理用資格情報を流用しない。Workerの許可オリジンは実際の配備先と照合し、本番への書込み試験では確認しない。
+
+#### 読み取り専用Previewの判定（2026-12-17 JSTの整理）
+
+| 対象 | 確認済みの範囲 | 使用判断 |
+|---|---|---|
+| 公開Preview | 対象の配備1件で、合成データ用のQAへ切り替わり、Firebaseクライアント設定がビルドに入っていないことを確認した。 | その配備の読み取り確認のみ。後続ビルドや別URLへ結果を流用しない。 |
+| 通常の管理Preview | 専用QAのWorkerに対する対象Previewオリジンの許可が確認できず、通常の管理Previewは切り替えていない。 | 隔離済み・読み取り専用とは見なさない。ログイン・編集・公開テストに使わない。 |
+| 専用のQA管理環境 | 合成データ専用の別環境がある。 | 通常の管理Previewの代わりに設定が変わったという意味ではない。書込み試験には別途、対象と操作の承認が必要。 |
+| 公開・管理Production | Pagesの本番ブランチ・配備元をPreviewと区別して確認した。 | 接続・認証・許可オリジンが、現在の配備でも一致するかは別に確認する。 |
+
+管理Previewを読み取り専用として扱うには、**有効な専用QAのHTTPSオリジンを設定し、認証切替フラグが厳密な `true` でないこと**に加え、その配備URLとQA Workerの許可オリジンの完全一致が必要。API URLが未設定・空文字・無効（パスやクエリを含む等）なら、認証フラグにかかわらず管理画面入口は404画面を表示し、Firebase認証も編集・閲覧の処理も起動しない。
+
+合否を記録する単位は「配備区分と配備版」「接続先」「認証フラグ」「許可オリジン」。設定値・認証情報・実データは記録せず、一致／不一致／未確認だけを残す。照合で不一致または未確認があれば、設定を変えたり本番データで試したりせず、その区分の判定を保留する。
+
+### 環境変数棚卸しの判定基準（#27 / No.04・No.08）
+
+| 対象 | リポジトリで確認できる用途 | 配備先で別に確認すること |
+|---|---|---|
+| 共通の Firebase Web 設定、App Check | 公開・管理の認証と Firestore。公開側の測定 ID は任意 | Preview と Production が別データを使うか。値や鍵を記録・共有しない |
+| 公開 JSON、管理 API、詳細対戦（読取・投稿）、個人 API、認証フラグ | 現行のビルド時設定。管理 API は HTTPS オリジンのみ。未設定または無効なら管理画面は認証も起動しない | 4区分の実配備のコミット、入力、接続先、許可オリジン。名前に「preview」を含むだけでは隔離先と判断しない |
+| `VITE_DATA_HOSTING_SITE_ID`・`VITE_GOOGLE_OAUTH_CLIENT_ID` | 旧Hostingの管理画面からの公開で使っていた設定。現行コードでは未使用 | 旧URL・印刷済みQRの転送設定は削除対象外 |
+| 旧 `VITE_BATTLE_ANALYSIS_DATA_BASE_URL` | 旧R2向け設定。現在の詳細対戦の読取・投稿では使用しない | 再設定せず、現行APIとStatic Assetsの接続のみ照合 |
+| `VITE_WORKSPACE_ENTRY_PATH`、公開データのキャッシュ時間 | 管理画面の入口／公開データのキャッシュ判定 | 既存の案内・保存済みQRからのリダイレクトは維持。URLを知られないことを認可とはみなさない |
+
+2026-12-16の公開Preview切り替え前の設定画面照合では、公開・管理のProductionはCloudflareのデータWorkerを指し、両Previewは旧Firebaseの本番データ向けURLを参照していた。管理Previewでは現行管理API設定が確認できず、隔離された書込試験先とはみなさない。これは当時のプロジェクト設定の記録で、新規の配備で埋め込まれた値や現在値を証明しない。隔離QAでの成功も、既存のCloudflare Previewの接続変更を意味しない。設定名を削除したり実配備値を書き換えたりする前に、実配備の照合と利用者の確認を行う。
+
+候補コードのモード判定を合成設定で確認しても、配備済みの設定や自動配備条件は確認したことにならない。実値・秘密情報をGitや報告へ転記しない。
+
 既存FirebaseのWeb設定は維持。VITE_に管理鍵/専用Auth資格情報/Cloudflare APIトークン/サービスアカウントを入れない。npm run buildと配信先のビルドを確認し、旧フロント・サービスワーカー・キャッシュが旧APIを使わないことを確認。
 受入項目: 匿名名・大会一覧・全順位/レート・レート履歴・統計の全件比較、通常管理者の担当内外の権限、スーパー管理者、共有ID・本人戦績・初回設定・無効化、下書き復元、同時公開、応答喪失、詳細対戦再送。実データを書き換える試験は合成データの隔離環境か明示的に承認された試験対象だけで実施する。負荷・Firestore読み書き・Worker CPU/メモリも測定。
 全受入成功までは旧R2保持。切離し前の現時点の全静的JSONを再度退避する。
@@ -163,6 +202,37 @@ node cloudflare-data/static-r2-retirement-cli.mjs verify <retirement-plan.json>
 dry-runの出力名を実際に確認して、static-entryの単一ESMバンドル（外部モジュールなし）を使用する。直接deployは禁止。R2接続なし・公開revision/hash・実配信コードSHA256・認証状態・全機能を確認してから通常運用へ移行。バケット/オブジェクトは削除しない。旧R2 APIは410になる。
 コード更新は以後 static-code-cli.mjs の plan/apply/verify を使用し、同じ通常運用用バンドルを生成する。
 
+## 公開処理の合成負荷確認（No.136・本番計測前）
+
+現行CIの `npm run test:cloudflare` では、既存1大会と17大会の合成データで新規追加を検証する。既存大会の個別JSONの読み直しがなく、個別ファイルの追加は新大会の公開用・管理用だけであることを確認する。配備・本番接続・実データは不要。これとは別に、以下は旧R2時代の基準値の再現用で、現在のCIは実行しない。
+
+```sh
+BEYRATE_PUBLICATION_BENCHMARK=1 node --test --test-name-pattern='公開処理の負荷計測' cloudflare-data/test/scoped-tournament-publication.test.mjs
+```
+
+100大会でのサンプル（`2cd0091`、[専用CIのログ](https://github.com/ogatetsu-0501/rate-sen-web-v3.1.0/actions/runs/48291468711/job/148259749928)と同じ版のローカル再現）:
+
+| 更新 | 計算入力の原本GET | 確定の原本GET / PUT | 確定のNode CPU（CI / ローカル） |
+| --- | ---: | ---: | ---: |
+| 1大会 | 1 | 1 / 1 | 17.57 / 16.34 ms |
+| 10大会 | 10 | 10 / 10 | 17.68 / 17.68 ms |
+| 100大会 | 100 | 100 / 100 | 86.43 / 67.48 ms |
+
+原本操作数は両環境で一致。カタログなどを含む全読取り量が一定という意味ではない。最終行の最大RSSはCI 95,928 KiB・ローカル 83,696 KiBで、複数ケースを実行したNodeプロセス全体の累積ピーク。CPU・RSSはマシンとランタイムに左右され、Workerの実CPU・isolateのメモリや利用枠を示さない。実Workerの代表ケースを承認された検証環境で計測するまで、No.136は未完扱い。
+
+### Cloudflare実測の確認手順
+
+1. **通常利用の記録を読むだけ**。対象Worker・配備版・UTC期間を記録し、既存の [Workers Metrics](https://developers.cloudflare.com/workers/observability/metrics-and-analytics/) で実行件数、CPU時間・経過時間の分位点、メモリ使用量の分位点、CPU／メモリ上限超過件数を確認する。実リクエストや個票の閲覧・書き出しは不要。CPU時間はI/O待ちを含まない。メモリは呼び出し時にサンプリングされた共有isolate使用量で、リクエスト単体や瞬間最大値ではない。契約・対象・期間によりグラフまたは十分なサンプルが得られない場合は未確認と記録する。上限超過0件だけで余裕ありとは判定しない。
+2. **合成実測は別確認**。追加トラフィック・計測設定・配備・書き込みは実行前に対象と範囲を確認し、承認を得る。本番には負荷を送らない。専用QAのWorker・認証・DO・配信先が本番と分離されていることを確認し、合成1／10／100大会の代表ケースを、合意した低い回数・直列で実行する。版、UTC期間、件数、CPU／経過時間／メモリの分位点、エラー種別、公開リビジョンの照合結果を記録する。接続先・版の不一致、予期しない応答、CPU／メモリ上限超過があれば中止する。通常利用の集計やNodeの合成値だけではNo.136を完了にしない。
+
+
+#### 専用QAでの読み取り比較（未実施・承認用）
+
+- 対象は専用アカウント BEYRate QA の Data Worker のみ。通常の管理Pages Preview、本番Worker、公開QR経路は対象外。開始前に基準版・候補版それぞれのGit SHA、Worker配備ID、認証先、DO名前空間、Static Assetsの合成カタログのリビジョンとハッシュを照合する。両版で同じテスト利用者・合成大会・設定を使い、資格情報や応答本文は記録しない。QAであること、版の対応、合成データの一致のどれかを確認できなければ送信しない。
+- [Workers Previewsの計測](https://developers.cloudflare.com/workers/previews/test-and-debug/#metrics)では、PreviewごとのMetrics、または `isPreview: 1` とWorker名・`previewSlug`・UTC時刻で分けた集計を使える。同じPreview名への再配備と計測の混在を避ける。ただし[DO名前空間はPreviewごとに別](https://developers.cloudflare.com/workers/previews/resources/)。未初期化のPreviewや別内容のDOで比較しない。両版が既に比較可能な状態になければ中止し、専用QAの配備・合成初期化・復帰を別途承認するまで実行しない。QAの通常配備を100%ずつ直列で使う代替案も切替・復帰の承認が必要。
+- 承認する最初の実測範囲は、状態GETとrevision付きの同一合成大会原本GETを各5回×2版、**合計20 HTTP試行以内**。同時送信・自動再試行はしない。ヘルス確認などの追加HTTPをこの枠外で送らない。書き込み、保存、公開、配備設定変更は含まない。状態応答から対象revisionを照合し、対象と異なる応答、エラー、上限超過、発行版の切替、想定外トラフィックがあれば停止。枠を使い切っても自動延長しない。
+- 記録は版・UTC窓・照合済みリビジョン・試行数・集計件数・CPUと経過時間・共有isolateメモリの観測値・エラー種別に限る。集計の版や件数を照合できなければ比較不可。小標本のP99を性能保証や最大メモリの証拠にしない。これは読み取り2経路の疎通と初期傾向を見る試験で、大会確定の書き込みや負荷上限、No.136全体の合格判定は対象外。
+
 ## 停止・照合ルール
 
 - どの工程でもCI失敗、照合不一致、実配信の認証/権限失敗があれば次へ進まない。
@@ -170,3 +240,9 @@ dry-runの出力名を実際に確認して、static-entryの単一ESMバンド�
 - 初回静的移行のapply応答不明時は確定版とDO予約の実状態を確認する。super-adminの汎用reconcileは別の予約も対象になり得るため、対象処理の確認なしに呼ばない。
 - pending中だけ認証原本の保守的なrollbackが可能。active以降に旧Worker版・旧Firestoreバックアップを直接戻すと新しいデータが失われるため禁止。
 - まだ実環境でのVersions API・初回DO導入・Rules配備・Auth/Secret・フロント切替は検証していない。環境変数の実値、現在の旧公開revision、下書き、旧書込み停止方法を実施時に確認する。運用停止は複数サービス間の原子性を保証しないため必須。
+
+### 合成パーツ追加のスレッドCPU計測
+
+Node 24で `node scripts/benchmark-part-additions-cpu.mjs` を実行する。合成の既存3,000件に1・10・100件を追加する純粋な処理だけを測り、通信・保存・配備は行わない。単発の計測では分解能の影響が大きかったため、32回をまとめて1回分に換算する。順序を交替し、各条件3バッチの予熱後に21バッチを測る。CPU時間と経過時間は別々に表示し、P90はバッチ平均の分布であって実リクエストの遅延ではない。
+
+同じNode 24.24の独立した合成試行でも結果は変動した。スレッドCPU中央値は追加1・10・100件で約1.4・1.4・1.5msの回と、各約1.0msの回があった。経過時間中央値も約1.6〜1.9msの回と各約1.0msの回があり、小差から処理の優劣は判断できない。Worker isolateの実CPU・ピークメモリ・通信やストレージの待ち時間は測っていないため、No.136の本番相当の検証とは区別する。

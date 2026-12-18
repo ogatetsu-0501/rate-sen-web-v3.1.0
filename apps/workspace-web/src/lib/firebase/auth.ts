@@ -4,8 +4,8 @@ import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signOut,
-  type User,
 } from "firebase/auth";
+import type { User } from "firebase/auth";
 import { deleteApp, initializeApp } from "firebase/app";
 import { doc, getDoc } from "firebase/firestore";
 import { userIdToEmail } from "@shared/identity";

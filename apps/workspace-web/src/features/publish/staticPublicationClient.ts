@@ -1,109 +1,178 @@
+import { markPublicationPostTransportFailure } from "./publicationTransportFailure";
+import { STATIC_RECONCILIATION_UNCONFIRMED } from "@shared/static-publication-messages.mjs";
+import type { StaticEditableTournamentsResponse, StaticPublicationReleaseResponse, StaticPublicationReserveRequest, StaticPublicationReserveResponse } from "@shared/types/static-admin-api";
+import { isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
+import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
+import { withReadDeadline } from "@shared/readDeadline";
+import { STATIC_PUBLICATION_PATHS as PATHS } from "@shared/static-publication-paths.mjs";
 import type { PlayerRecord, RatingReplayHistory, WorkspaceAccess } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { CloudflarePreviewDeploymentStatus, ScopedTournamentCalculationInput, ScopedTournamentCommitResult,
   ScopedMasterPublicationRequest, StaticTournamentRequest, StaticTournamentCommitRequest } from "@workspace/features/publish/types";
-import { parseDeploymentStatus, validateConnection } from "./cloudflarePublicationProtocol";
+import { parseDeploymentStatus, parseEditableTournament, parseRatingHistory, validateConnection } from "./cloudflarePublicationProtocol";
+import { PublicationReflectionPending } from "./publicationReflection";
 
-const ROOT = "/api/preview/static";
 const MASTER_PATHS = {
-  "player-add": "/players/add",
-  "player-display-update": "/players/display",
-  "part-add": "/parts",
-  "notice-update": "/notices",
+  "player-add": PATHS.playerAdd,
+  "player-display-update": PATHS.playerDisplay,
+  "part-add": PATHS.parts,
+  "notice-update": PATHS.notices,
 } as const;
 
 /** 新形式専用の固定API。失敗してもR2へフォールバックしない。 */
 async function request(base: string, token: string, path: string, body?: object): Promise<unknown> {
-  const url = validateConnection(base, token) + ROOT + path;
-  const response = await fetch(url, {
-    method: body ? "POST" : "GET",
-    headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    cache: "no-store", redirect: "error",
-  });
+  const url = validateConnection(base, token) + path;
+  // 送信結果が不明な公開操作には、読取り期限や自動再試行を適用しません。
+  return body ? requestOnce(url, token, body)
+    : withReadDeadline("公開API", signal => requestOnce(url, token, undefined, signal, path === PATHS.status));
+}
+
+async function requestOnce(url: string, token: string, body?: object, signal?: AbortSignal, isStatusRead = false): Promise<unknown> {
+  // POSTの同期シリアライズ失敗と、送信後の通信失敗を区別します。
+  const post = body ? fetchAuthenticatedJson(url, token, { method: "POST", body, signal }) : undefined;
+  let response: Response;
+  try {
+    response = await (post ?? fetchAuthenticatedJson(url, token, { method: "GET", signal }));
+  } catch (error) {
+    // POSTは受理済みかもしれないため、読み取り向けの再試行案内に置き換えません。
+    if (post) {
+      markPublicationPostTransportFailure(error);
+      throw error;
+    }
+    signal?.throwIfAborted();
+    const target = isStatusRead ? "公開状態" : "管理用データ";
+    throw new Error(target + "を取得できませんでした。通信状態を確認して再試行してください。");
+  }
   if (!response.ok) {
+    // 認証済みの版指定GETのみ、Workerの反映途中エラーとして再照合できます。
+    if (!body && response.status === 409 && new URL(url).searchParams.has("revision")) {
+      const reason: unknown = await response.json().catch(() => null);
+      if (isResponseRecord(reason) && reason.error === "確定済み公開版を確認できません。") {
+        throw new PublicationReflectionPending();
+      }
+    }
+    // 照合APIの既知の結果だけ区別し、通常の503や想定外の本文はそのまま表示しない。
+    if (body && response.status === 503 && new URL(url).pathname === PATHS.reconcile
+      && /^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type")?.trim() ?? "")) {
+      const reason: unknown = await withReadDeadline("公開結果の照合", () => response.json()).catch(() => null);
+      if (isResponseRecord(reason) && reason.error === STATIC_RECONCILIATION_UNCONFIRMED) {
+        throw new Error(STATIC_RECONCILIATION_UNCONFIRMED);
+      }
+    }
     const message = response.status === 409 ? "公開処理が競合しています。最新の公開状態を確認してください。"
       : "Static Assetsの公開操作に失敗しました (HTTP " + response.status + ")。";
     throw new Error(message);
   }
-  return response.json();
+  try {
+    return await response.json();
+  } catch {
+    throw new Error("公開APIの応答を読み取れません。最新の公開状態を確認してください。");
+  }
 }
 
 export async function loadStaticPublicationStatus(base: string, token: string): Promise<CloudflarePreviewDeploymentStatus> {
-  return parseDeploymentStatus(await request(base, token, "/status"));
+  return parseDeploymentStatus(await request(base, token, PATHS.status));
 }
 
 /** 計算開始時に固定した申請を、そのまま確定リクエストにも使用する。 */
 export async function loadStaticTournamentCalculation(base: string, token: string, proposal: StaticTournamentRequest): Promise<ScopedTournamentCalculationInput> {
-  const result = await request(base, token, "/tournament-calculation", proposal) as ScopedTournamentCalculationInput;
-  const valid = result?.revision === proposal["expected-revision"] && result.proposalId === proposal["draft-token"]
+  const result = await request(base, token, PATHS.tournamentCalculation, proposal) as ScopedTournamentCalculationInput;
+  const isCalculationInputValid = result?.revision === proposal["expected-revision"] && result.proposalId === proposal["draft-token"]
     && result.tournamentId === proposal.tournament["tournament-id"] && result["asset-format"] === "static-v1"
     && result["statistics-input-mode"] === "browser-v1" && Array.isArray(result["rating-prefix"])
     && Array.isArray(result["statistics-inputs"]) && Array.isArray(result.bundles);
-  if (!valid) throw new Error("確定済み計算入力が一致しません。");
+  if (!isCalculationInputValid) throw new Error("確定済み計算入力が一致しません。");
   return result;
 }
 
-function parseCommit(value: unknown, revision: number): ScopedTournamentCommitResult {
-  const result = value as Partial<ScopedTournamentCommitResult>;
-  if (result?.revision !== revision + 1 || result.status !== "published"
-    || result["published-revision"] !== result.revision) throw new Error("公開完了を確認できません。");
-  return { revision: result.revision, status: "published", "published-revision": result.revision };
+function parseCommit(value: unknown, revision: number, format: "tournament" | "master"): ScopedTournamentCommitResult {
+  // マスターの確定応答はrevisionのみ、大会の確定応答はpublished-revisionも返します。
+  const publishedRevision = revision + 1;
+  const hasExpectedRevision = isResponseRecord(value) && value.revision === publishedRevision
+    && Number.isSafeInteger(publishedRevision);
+  const isConfirmed = hasExpectedRevision && value.status === "published"
+    && (format !== "tournament" || value["published-revision"] === publishedRevision);
+  if (!isConfirmed) {
+    throw new Error("公開完了を確認できません。最新の公開状態を確認してください。");
+  }
+  return { revision: publishedRevision, status: "published", "published-revision": publishedRevision };
 }
 
 /** 新APIは保存と配信を一度で確定するので、旧deploy APIを呼ばない。 */
 export async function commitStaticTournament(base: string, token: string, input: StaticTournamentCommitRequest): Promise<ScopedTournamentCommitResult> {
-  return parseCommit(await request(base, token, "/tournament-commit", input), input.proposal["expected-revision"]);
+  return parseCommit(await request(base, token, PATHS.tournamentCommit, input), input.proposal["expected-revision"], "tournament");
 }
 
 export async function publishStaticMaster(base: string, token: string, input: ScopedMasterPublicationRequest): Promise<ScopedTournamentCommitResult> {
-  const { kind, "reservation-token": reservation, ...payload } = input;
-  const result = await request(base, token, MASTER_PATHS[kind], payload) as { revision: number; status: string };
-  return parseCommit({ ...result, "published-revision": result.revision }, input["expected-revision"]);
+  const { kind, ...payload } = input;
+  delete payload["reservation-token"];
+  return parseCommit(await request(base, token, MASTER_PATHS[kind], payload), input["expected-revision"], "master");
 }
 
 /** 結果不明時は配信APIへの再POSTではなく、実配信版の照合だけを依頼する。 */
 export async function reconcileStaticPublication(base: string, token: string): Promise<CloudflarePreviewDeploymentStatus> {
-  await request(base, token, "/reconcile", {});
+  await request(base, token, PATHS.reconcile, {});
   return loadStaticPublicationStatus(base, token);
 }
 
 export async function releaseStaticReservation(base: string, token: string, draftToken: string): Promise<void> {
-  await request(base, token, "/release", { token: draftToken });
+  const result = await request(base, token, PATHS.release, { token: draftToken });
+  const released: StaticPublicationReleaseResponse["status"] = "released";
+  if (!isResponseRecord(result) || result.status !== released) {
+    throw new Error("公開予約の解除を確認できません。最新の公開状態を確認してください。");
+  }
+}
+
+/** 確定版を読み込む3経路では同じ公開番号の形式を使います。 */
+function assertPublishedRevision(revision: number): void {
+  if (!isPublishedRevisionNumber(revision)) throw new Error("公開番号が不正です。");
 }
 
 export async function loadStaticRatingHistory(base: string, token: string, revision: number): Promise<RatingReplayHistory> {
-  if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開番号が不正です。");
-  const result = await request(base, token, "/rating-history?revision=" + revision) as { revision: number; history: RatingReplayHistory };
-  if (result?.revision !== revision || result.history?.version !== 1
-    || !Array.isArray(result.history.checkpoints) || !Array.isArray(result.history.resets)) throw new Error("確定レート履歴が一致しません。");
-  return result.history;
+  assertPublishedRevision(revision);
+  return parseRatingHistory(await request(base, token, PATHS.ratingHistory + "?revision=" + revision), revision);
+}
+
+function isResponseRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** 同じ公開版と確認できた一覧だけを、個別の行検証へ渡します。 */
+function readRevisionList(value: unknown, revision: number, key: "tournament-ids" | "players", error: string): unknown[] {
+  const rows = isResponseRecord(value) && value.revision === revision ? value[key] : undefined;
+  if (!Array.isArray(rows)) throw new Error(error);
+  return rows;
 }
 
 /** マスターのFirestore確定前に、固定下書きトークンで予約します。 */
 export async function reserveStaticDraft(base: string, token: string, revision: number, draftToken: string): Promise<void> {
-  const result = await request(base, token, "/reserve", { "expected-revision": revision, token: draftToken }) as { token: string; "expires-at": number };
-  if (result?.token !== draftToken || !Number.isFinite(result["expires-at"])) throw new Error("公開予約の応答が不正です。");
+  const payload: StaticPublicationReserveRequest = { "expected-revision": revision, token: draftToken };
+  const result = await request(base, token, PATHS.reserve, payload);
+  if (!isExpectedReservation(result, draftToken)) {
+    throw new Error("公開予約の応答が不正です。");
+  }
+}
+
+function isExpectedReservation(value: unknown, token: string): value is StaticPublicationReserveResponse {
+  return isResponseRecord(value) && value.token === token && Number.isFinite(value["expires-at"]);
 }
 
 /** 編集権のある大会だけ管理用原本へ置換し、他大会の運営情報は取得しません。 */
 export async function loadStaticEditableTournaments(base: string, token: string, revision: number, bundles: TournamentBundle[]): Promise<TournamentBundle[]> {
-  const result = await request(base, token, "/editable-tournaments?revision=" + revision) as { revision: number; "tournament-ids": string[] };
-  const ids = result?.["tournament-ids"];
+  assertPublishedRevision(revision);
+  const error = "編集可能大会の一覧が不正です。";
+  const ids = readRevisionList(await request(base, token, PATHS.editableTournaments + "?revision=" + revision),
+    revision, "tournament-ids", error);
   const published = new Map(bundles.map(bundle => [bundle.tournament["tournament-id"], bundle]));
-  const valid = result?.revision === revision && Array.isArray(ids) && new Set(ids).size === ids.length
-    && ids.every(id => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && published.has(id));
-  if (!valid) throw new Error("編集可能大会の一覧が不正です。");
+  const isTournamentIdListValid = new Set(ids).size === ids.length
+    && ids.every((id): id is StaticEditableTournamentsResponse["tournament-ids"][number] => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && published.has(id));
+  if (!isTournamentIdListValid) throw new Error(error);
   const originals = new Map<string, TournamentBundle>();
   // 同時通信数を抑え、確定原本の大会ID・revisionを照合します。
   for (let start = 0; start < ids.length; start += 8) {
     const group = await Promise.all(ids.slice(start, start + 8).map(async id => {
-      const item = await request(base, token, "/tournaments/" + id + "?revision=" + revision) as TournamentBundle & { version: number };
-      const previous = published.get(id);
-      if (item?.version !== 2 || item.tournament?.["tournament-id"] !== id || item.tournament.revision !== previous?.tournament.revision
-        || !Array.isArray(item.matches)) throw new Error("管理用大会原本が一致しません。");
-      const { version, ...bundle } = item;
-      return [id, bundle] as const;
+      const item = await request(base, token, PATHS.tournamentPrefix + id + "?revision=" + revision);
+      return [id, parseEditableTournament(item, id, published.get(id)?.tournament.revision)] as const;
     }));
     for (const [id, bundle] of group) originals.set(id, bundle);
   }
@@ -113,37 +182,37 @@ export async function loadStaticEditableTournaments(base: string, token: string,
 
 /** 確定済み選手を取得する。他管理者のログイン属性は取得せず、既存画面の型に合わせて空欄にする。 */
 export async function loadStaticPlayers(base: string, token: string, revision: number, access: WorkspaceAccess): Promise<PlayerRecord[]> {
-  if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開番号が不正です。");
-  const result = await request(base, token, "/players?revision=" + revision) as { revision: number; players: Partial<PlayerRecord>[] };
-  if (result?.revision !== revision || !Array.isArray(result.players)) throw new Error("確定選手一覧が一致しません。");
+  assertPublishedRevision(revision);
+  const rows = readRevisionList(await request(base, token, PATHS.players + "?revision=" + revision),
+    revision, "players", "確定選手一覧が一致しません。");
   const ids = new Set<string>();
   const players: PlayerRecord[] = [];
-  for (const player of result.players) {
-    const id = player?.["management-id"];
-    const name = player?.["player-name"];
-    const owner = player?.["created-by-uid"];
-    const createdAt = player?.["created-at"];
-    const updatedAt = player?.["updated-at"];
-    const valid = typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && !ids.has(id)
+  for (const player of rows) {
+    if (!isResponseRecord(player)) throw new Error("確定選手の形式が不正です。");
+    const { "management-id": id, "player-name": name, "created-by-uid": owner,
+      "created-at": createdAt, "updated-at": updatedAt, "is-active": isActive, "is-anonymous": isAnonymous,
+      "is-rating-participant": isRatingParticipant, "is-login-enabled": isLoginEnabled } = player;
+    const isPlayerRecordValid = typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && !ids.has(id)
       && typeof name === "string" && !!name.trim()
       && (owner === undefined || typeof owner === "string")
       && typeof createdAt === "string" && Number.isFinite(Date.parse(createdAt))
       && typeof updatedAt === "string" && Number.isFinite(Date.parse(updatedAt))
-      && typeof player["is-active"] === "boolean" && typeof player["is-anonymous"] === "boolean"
-      && typeof player["is-rating-participant"] === "boolean" && typeof player["is-login-enabled"] === "boolean";
-    if (!valid) throw new Error("確定選手の形式が不正です。");
+      && typeof isActive === "boolean" && typeof isAnonymous === "boolean"
+      && typeof isRatingParticipant === "boolean" && typeof isLoginEnabled === "boolean";
+    if (!isPlayerRecordValid) throw new Error("確定選手の形式が不正です。");
     const canEdit = access.role === "super-admin" || owner === access.uid;
     const loginId = player["login-id"];
     const firebaseUid = player["firebase-uid"];
-    const validAuth = canEdit ? typeof loginId === "string" && typeof firebaseUid === "string"
+    const hasValidAuthFields = canEdit ? typeof loginId === "string" && typeof firebaseUid === "string"
       : !Object.hasOwn(player, "login-id") && !Object.hasOwn(player, "firebase-uid");
-    if (!validAuth) throw new Error("確定選手の認証属性が不正です。");
+    if (!hasValidAuthFields) throw new Error("確定選手の認証属性が不正です。");
     ids.add(id);
     players.push({
       "management-id": id, "player-name": name,
-      "is-active": player["is-active"] as boolean, "is-anonymous": player["is-anonymous"] as boolean,
-      "is-rating-participant": player["is-rating-participant"] as boolean, "is-login-enabled": player["is-login-enabled"] as boolean,
-      "created-at": createdAt, "updated-at": updatedAt, "login-id": loginId ?? "", "firebase-uid": firebaseUid ?? "",
+      "is-active": isActive, "is-anonymous": isAnonymous,
+      "is-rating-participant": isRatingParticipant, "is-login-enabled": isLoginEnabled,
+      "created-at": createdAt, "updated-at": updatedAt,
+      "login-id": typeof loginId === "string" ? loginId : "", "firebase-uid": typeof firebaseUid === "string" ? firebaseUid : "",
       ...(owner ? { "created-by-uid": owner } : {}),
     });
   }

@@ -1,8 +1,19 @@
+import { isNonNegativePublicationRevision } from "@shared/publicationRevision.mjs";
 import type { PlayerRecord } from "@shared/types";
 import type { DraftCleanupResult, DraftMetadata, MasterDraftCollection, MasterDraftDocument, MasterDraftValue, StoredMasterDraft, DraftTargetKeyInput, DraftRebaseInput } from "./types";
 
 const MAX_PAYLOAD_BYTES = 700_000;
 const ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
+const MASTER_DRAFT_COLLECTION_BY_KIND = {
+  player: "player-drafts", notice: "notice-drafts", parts: "parts-drafts",
+} as const satisfies {
+  [Kind in MasterDraftValue["kind"]]: Extract<MasterDraftCollection, `${Kind}-drafts`>;
+};
+
+/** 一時保存の区分は内容から決まり、呼び出し側では別に指定しません。 */
+export function masterDraftCollectionFor(value: MasterDraftValue): MasterDraftCollection {
+  return MASTER_DRAFT_COLLECTION_BY_KIND[value.kind];
+}
 
 /** Firestoreの1ドキュメント上限に余裕を持たせます。 */
 export function serializeDraft(value: unknown): string {
@@ -16,21 +27,26 @@ export function serializeDraft(value: unknown): string {
 export function isDraftMetadata(value: unknown, id: string): value is DraftMetadata {
   const document = value as DraftMetadata;
   return !!document && document.version === 1 && ID_PATTERN.test(id)
-    && Number.isSafeInteger(document["base-revision"]) && document["base-revision"] >= 0
+    && isNonNegativePublicationRevision(document["base-revision"])
     && (document["base-target-key"] === undefined || (typeof document["base-target-key"] === "string" && /^[a-f0-9]{64}$/.test(document["base-target-key"])))
     && typeof document["draft-token"] === "string" && !!document["draft-token"]
     && typeof document["saved-at"] === "string" && Number.isFinite(Date.parse(document["saved-at"]))
     && typeof document.payload === "string";
 }
 
-/** 同じ内容は再保存不要。別端末による更新や削除を上書きしません。 */
-export function resolveDraftWrite<T extends DraftMetadata>(existing: T | undefined, next: T, expectedToken?: string): T {
+/** 通常保存は同じ内容なら再書込せず、公開予約では現行トークンを照合して更新します。 */
+export function resolveDraftWrite<T extends DraftMetadata>(
+  existing: T | undefined, next: T, expectedToken?: string, intent: "save" | "reserve-publication" = "save",
+): T {
   if (existing) {
     const isSame = existing.payload === next.payload && existing["base-revision"] === next["base-revision"]
       && existing["base-target-key"] === next["base-target-key"];
-    if (isSame) return existing;
-    const canReplace = !!expectedToken && existing["draft-token"] === expectedToken;
-    if (!canReplace) throw new Error("別端末の一時保存があります。復元してから再度保存してください。");
+    if (isSame && intent === "save") return existing;
+    const hasCurrentToken = !!expectedToken && existing["draft-token"] === expectedToken;
+    if (!hasCurrentToken) {
+      throw new Error(isSame ? "一時保存が更新されています。再読み込みしてください。"
+        : "別端末の一時保存があります。復元してから再度保存してください。");
+    }
   } else if (expectedToken) {
     throw new Error("一時保存が削除されています。最新の公開情報を確認してください。");
   }
@@ -94,7 +110,7 @@ export function parseMasterDraft(value: unknown, id: string, collection: MasterD
   return { document, value: parsed as unknown as MasterDraftValue };
 }
 
-/** R2確定後の削除判定。トークンだけでなく基準版と内容も比較します。 */
+/** 削除や公開ロック変更前に、取得時のトークン・基準版・対象の比較値・本文・保存日時を照合します。 */
 export function draftCleanupDecision(value: unknown, id: string, expected: DraftMetadata): DraftCleanupResult {
   if (value === undefined) return "missing";
   if (!isDraftMetadata(value, id)) return "changed";

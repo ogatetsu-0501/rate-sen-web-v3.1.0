@@ -1,13 +1,5 @@
-/** 固定点を持つ文字の回転状態です。角度と角速度だけを保持し、平行移動はさせません。 */
-export interface PinnedRotationBody {
-  angleRadians: number;
-  angularVelocity: number;
-}
-
-interface PinnedRotationOptions {
-  damping: number;
-  returnStrength: number;
-}
+import type { ContinuousSpinOptions, PinnedRotationBody, PinnedRotationOptions } from "./types";
+export type { PinnedRotationBody } from "./types";
 
 const FULL_ROTATION_RADIANS = Math.PI * 2;
 
@@ -107,12 +99,6 @@ export function getSmashMotion(progress: number) {
     opacity: normalizedProgress >= 1 ? 0 : clampProgress(1 - fadeProgress),
     rotationDegrees: normalizedProgress * 420,
   };
-}
-
-interface ContinuousSpinOptions {
-  startMs: number;
-  stopMs: number;
-  rotations: number;
 }
 
 /**

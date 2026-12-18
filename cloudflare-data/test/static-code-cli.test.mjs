@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, createHash } from "node:crypto";
 import { planCodeUpdate, applyCodeUpdate, readCodeReceipt, verifyCodeUpdate, reconcileCodeUpdate } from "../static-code-cli.mjs";
-import { codeUpdateMessage } from "../static-code-signature.mjs";
+import { codeUpdateMessage } from "../operations/static-code-signature.mjs";
 
 const bundle = Buffer.from("export default { fetch() { return new Response('ok'); } };");
 const key = Buffer.alloc(32, 17).toString("base64");

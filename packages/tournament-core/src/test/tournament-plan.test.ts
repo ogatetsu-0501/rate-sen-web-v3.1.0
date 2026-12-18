@@ -23,6 +23,19 @@ describe("automaticTournamentPlan", () => {
     expect(automaticTournamentPlan(8)["match-counts-by-league-size"]["size-8"]).toBe(7);
   });
 
+  it.each([
+    { participants: 4.9, normalized: 4, format: "league-only", layout: "none" },
+    { participants: 5, normalized: 5, format: "league-and-tournament", layout: "eight-player-manual" },
+    { participants: 11.9, normalized: 11, format: "league-and-tournament", layout: "eight-player-manual" },
+    { participants: 12, normalized: 12, format: "league-and-tournament", layout: "three-league-standard" },
+  ])("$participants 人の入力から、人数と決勝方式を同じ基準で決める", ({ participants, normalized, format, layout }) => {
+    expect(automaticTournamentPlan(participants)).toMatchObject({
+      "participant-count": normalized,
+      "tournament-format": format,
+      "finals-layout": layout,
+    });
+  });
+
   it("複数リーグの8人枠は従来どおり6試合", () => {
     for (const count of [22, 23, 24]) {
       expect(automaticTournamentPlan(count)["match-counts-by-league-size"]["size-8"]).toBe(6);

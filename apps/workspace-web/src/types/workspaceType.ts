@@ -30,21 +30,5 @@ export interface WorkspaceData {
   "cloudflare-preview-revision"?: number;
 }
 
-export type WorkspacePageKey = "players" | "parts" | "tournaments" | "beys" | "matches" | "export" | "notices" | "statistics" | "publish" | "admin-users";
-
 /** 読込失敗と、正しく確認された初期状態を区別するための状態です。 */
-export type WorkspaceLoadState = "loading" | "ready" | "empty" | "failed";
-
-/** 公開データが明示的に存在しない場合だけ、初回利用として扱います。 */
-export type InitialPublishedWorkspaceResult =
-  | { state: "empty" }
-  | {
-    state: "ready";
-    data: Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">;
-  };
-
-/** 旧Hosting、移行中の閲覧専用、現行Static Assetsを明示的に区別します。 */
-export interface WorkspaceConnection {
-  mode: "legacy-hosting" | "static-read-only" | "static-active";
-  apiBaseUrl: string;
-}
+export type WorkspaceLoadState = "loading" | "reflecting" | "ready" | "empty" | "failed";

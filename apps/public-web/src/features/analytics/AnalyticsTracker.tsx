@@ -4,8 +4,8 @@ import type { PageKey } from "../navigation/types";
 import {
   trackPageView,
   trackStatisticsScope,
-  type StatisticsAnalyticsScope,
-} from "../../lib/analytics";
+} from "./analytics";
+import type { StatisticsAnalyticsScope } from "./types";
 
 const STATISTICS_SCOPE_BY_LABEL: Record<string, StatisticsAnalyticsScope> = {
   大会別: "tournament",

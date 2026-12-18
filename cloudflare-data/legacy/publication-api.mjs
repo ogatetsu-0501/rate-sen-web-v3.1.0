@@ -2,9 +2,9 @@ import { PublicationRequestError, assertGlobalPublisher } from "../publication/p
 export { PublicationRequestError, assertGlobalPublisher } from "../publication/publication-errors.mjs";
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";
 import { validateRatingHistory } from "../rating/rating-history-validation.mjs";
-import { buildPreviewPublicCatalog } from "../build-public-files.mjs";
-import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
-import { validateSnapshot, toTournamentSnapshot } from "../validate.mjs";
+import { buildPreviewPublicCatalog } from "../storage/build-public-files.mjs";
+import { snapshotCatalogEntry } from "../tournaments/snapshot-catalog.mjs";
+import { validateSnapshot, toTournamentSnapshot } from "../tournaments/validate.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
 
 const SNAPSHOT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

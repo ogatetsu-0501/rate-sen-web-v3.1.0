@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { transitionPublication } from "../publication/static-publication-coordinator.mjs";
-import { publishStaticWriterSecrets } from "../static-writer-secret-publication.mjs";
-import { writerSecretUpdateMessage } from "../static-writer-secret-signature.mjs";
+import { publishStaticWriterSecrets } from "../operations/static-writer-secret-publication.mjs";
+import { writerSecretUpdateMessage } from "../operations/static-writer-secret-signature.mjs";
 import { planWriterSecretUpdate, applyWriterSecretUpdate } from "../static-writer-secret-cli.mjs";
 
 const active = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };

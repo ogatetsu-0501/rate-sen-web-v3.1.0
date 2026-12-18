@@ -31,7 +31,7 @@ export async function loadCommittedPlayers(fromServer = false): Promise<PlayerRe
   const reference = collection(database, "players");
   const snapshot = fromServer ? await getDocsFromServer(reference) : await getDocs(reference);
   return snapshot.docs
-    .map((item) => normalizeStoredPlayer(item.data() as Record<string, unknown>))
+    .map((item) => normalizeStoredPlayer(item.data()))
     .sort((left, right) => left["management-id"].localeCompare(right["management-id"]));
 }
 

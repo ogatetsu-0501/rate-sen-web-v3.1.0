@@ -1,13 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PublicationCoordinator, callPublicationCoordinator, transitionPublication } from "../publication/static-publication-coordinator.mjs";
+import { handleAdminRoutes } from "../routes/admin-routes.mjs";
+import { respondWorkerError } from "../routes/worker-http.mjs";
+import { CoordinatorError, PublicationCoordinator, callPublicationCoordinator, transitionPublication } from "../publication/static-publication-coordinator.mjs";
 import { reserveStaticPublication, runStaticPublication, reconcileStaticPublication } from "../publication/static-publication-runner.mjs";
 import { MIGRATION_CONFIRMATION, publishInitialStaticMigration } from "../legacy/static-initial-publication.mjs";
 import { verifyConfirmedStaticAssets } from "../publication/static-asset-verification.mjs";
 import { prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
-import { reserveStaticDraft } from "../publication/static-publication-status.mjs";
-import { readStaticCodeBase, publishStaticCode, codeUpdateMessage, readStaticCodeReceipt, reconcileStaticCode } from "../static-code-publication.mjs";
-import { preserveStaticCatalog } from "../storage/static-data-catalog.mjs";
+import { releaseStaticDraftReservation, reserveStaticDraft } from "../publication/static-publication-status.mjs";
+import { readStaticCodeBase, publishStaticCode, codeUpdateMessage, readStaticCodeReceipt, reconcileStaticCode } from "../operations/static-code-publication.mjs";
 
 const base = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };
 const next = { versionId: "00000000-0000-4000-8000-000000000003", deploymentId: "00000000-0000-4000-8000-000000000004" };
@@ -42,8 +43,32 @@ function setup() {
     get() { return { fetch(url, options) { return new PublicationCoordinator({ storage }).fetch(new Request(url, options)); } }; },
   };
   const call = (action, input) => callPublicationCoordinator(namespace, action, input);
-  return { namespace, call, data };
+  return { namespace, call, data, storage };
 }
+
+test("内部の状態照会は一時的な保存先の停止を503で返し、復旧後は同じ状態を読める", async () => {
+  const { call, storage } = setup();
+  const initial = await call("initialize", { revision: 7, active: base });
+  const coordinator = new PublicationCoordinator({ storage });
+  const read = () => coordinator.fetch(new Request("https://local.example.test/transition", {
+    method: "POST", body: JSON.stringify({ action: "status" }),
+  }));
+  const ready = await read();
+  assert.equal(ready.status, 200);
+  assert.deepEqual(await ready.json(), initial);
+
+  const transaction = storage.transaction;
+  storage.transaction = async () => { throw new Error("合成の一時停止"); };
+  const message = "公開状態を更新できません。";
+  const unavailable = await read();
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(await unavailable.json(), { error: message });
+  await assert.rejects(call("status"), error =>
+    error instanceof CoordinatorError && error.status === 503 && error.message === message);
+
+  storage.transaction = transaction;
+  assert.deepEqual(await call("status"), initial);
+});
 
 test("異なる利用者の同時予約は一方だけ成功する", async () => {
   const { call } = setup();
@@ -410,4 +435,82 @@ test("他管理者の予約解除と公開対象の差し替えを拒否し、�
   await assert.rejects(() => call("release", { owner: "b", fence }), { status: 409 });
   await assert.rejects(() => call("bind-target", { owner: "a", fence, "draft-target-id": "tournament-b" }), { status: 409 });
   assert.deepEqual(await call("status"), bound);
+});
+
+test("公開制御の失敗本文が欠けてもHTTPステータスを保持し、自動再送しない", async () => {
+  const fallback = "公開制御のエラー内容を取得できません。";
+  for (const [status, body, message] of [
+    [503, "<html>unavailable</html>", fallback],
+    [409, "", fallback],
+    [502, "null", fallback],
+    [503, '{"error":42}', fallback],
+    [409, '{"error":"  "}', fallback],
+    [409, '{"error":"公開予約が競合しています。"}', "公開予約が競合しています。"],
+  ]) {
+    let calls = 0;
+    const namespace = {
+      idFromName: name => name,
+      get: () => ({ fetch: async () => {
+        calls++;
+        return new Response(body, { status });
+      } }),
+    };
+    await assert.rejects(() => callPublicationCoordinator(namespace, "status"),
+      error => error instanceof CoordinatorError && error.status === status && error.message === message);
+    assert.equal(calls, 1);
+  }
+});
+
+test("予約・解除の公開HTTPペイロードには内部の所有者・フェンスを含めない", async () => {
+  const { namespace, call } = setup();
+  await call("initialize", { revision: 7, active: base, "catalog-digest": "a".repeat(64) });
+  const env = { PUBLICATION_COORDINATOR: namespace };
+  const admin = { uid: "synthetic", role: "admin" };
+  /** @type {import("../../packages/shared/src/types/static-admin-api.ts").StaticPublicationReserveRequest} */
+  const request = { "expected-revision": 7, token: tokenA };
+  const result = await reserveStaticDraft(env, admin, request, { active: async () => base });
+  const reserved = await call("status");
+  assert.ok(Number.isFinite(result["expires-at"]));
+  assert.deepEqual(result, { token: tokenA, "expires-at": reserved.reservation["expires-at"] });
+  assert.deepEqual(await releaseStaticDraftReservation(env, admin, { token: tokenA }), { status: "released" });
+  assert.equal((await call("status")).reservation, null);
+});
+
+test("管理の予約・解除でDO通信例外を固定し、再送せず業務応答と元のHTTP分類を維持する", async t => {
+  const admin = { uid: "admin" };
+  const uncertain = "公開予約の処理結果を確認できません。公開状態を確認してください。";
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async () => {
+    calls.push("active");
+    return Response.json({ success: true, result: { deployments: [
+      { id: base.deploymentId, versions: [{ version_id: base.versionId, percentage: 100 }] },
+    ] } });
+  });
+  for (const [route, target, failure, status, message] of [
+    ["reserve", "status", new Error("private"), 401, "公開状態を取得できません。"],
+    ["reserve", "reserve", new Error("private"), 401, uncertain],
+    ["release", "release-reserved", new Error("private確認"), 400, uncertain],
+    ["release", "release-reserved", new SyntaxError("private"), 400, "JSONの形式が不正です。"],
+    ["reserve", "reserve", null, 409, "予約が競合しました。"],
+  ]) {
+    calls.length = 0;
+    const stub = { async fetch(_, options) {
+      const { action } = JSON.parse(options.body);
+      calls.push(action);
+      if (action !== target) return Response.json({ "catalog-digest": files["catalog-digest"] });
+      if (failure) throw failure;
+      return Response.json({ error: message }, { status });
+    } };
+    const env = { CF_ACCOUNT_ID: "a".repeat(32), CF_API_TOKEN: "synthetic",
+      PUBLICATION_COORDINATOR: { idFromName: name => name, get: () => stub } };
+    const url = new URL("https://example.invalid/api/preview/static/" + route);
+    const request = new Request(url, { method: "POST", body: JSON.stringify(
+      route === "reserve" ? { token: tokenA, "expected-revision": 7 } : { token: tokenA },
+    ) });
+    const response = await handleAdminRoutes(request, env, url, admin, "synthetic")
+      .catch(error => respondWorkerError(request, env, error));
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), { error: message });
+    assert.deepEqual(calls, target === "reserve" ? ["status", "active", "reserve"] : [target]);
+  }
 });

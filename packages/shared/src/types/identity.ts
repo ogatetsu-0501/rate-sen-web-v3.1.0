@@ -7,11 +7,6 @@ export interface WorkspaceAccess {
   role: WorkspaceRole;
 }
 
-export interface ControlUserRecord {
-  enabled: boolean;
-  role?: WorkspaceRole;
-}
-
 export interface PlayerRecord {
   "created-by-uid"?: string;
   "management-id": string;

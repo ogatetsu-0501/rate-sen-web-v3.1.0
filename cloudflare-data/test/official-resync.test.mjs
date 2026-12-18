@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { sealAdminAsset } from "../static-admin-crypto.mjs";
+import { sealAdminAsset } from "../admin/static-admin-crypto.mjs";
 import { transitionPublication, callPublicationCoordinator } from "../publication/static-publication-coordinator.mjs";
-import { prepareOfficialResync, officialResyncMessage, OFFICIAL_RESYNC_CONFIRMATION } from "../official-resync-package.mjs";
-import { publishOfficialResync, reconcileOfficialResync, readOfficialResyncReceipt } from "../official-resync.mjs";
+import { prepareOfficialResync, officialResyncMessage, OFFICIAL_RESYNC_CONFIRMATION } from "../operations/official-resync-package.mjs";
+import { publishOfficialResync, reconcileOfficialResync, readOfficialResyncReceipt } from "../operations/official-resync.mjs";
 import { planOfficialResync, applyOfficialResync, verifyOfficialResync } from "../official-resync-cli.mjs";
 
 const active = { versionId: "00000000-0000-4000-8000-000000000001", deploymentId: "00000000-0000-4000-8000-000000000002" };
@@ -175,4 +175,22 @@ test("同じ原本SHA256と基準カタログが一致する場合は公開番�
   assert.equal(result.revision, 1);
   assert.equal(result.unchanged, true);
   assert.equal(x.createCount(), 0);
+});
+
+test("同期索引は大会が1件以上あれば対戦0件を許し、両索引をそれぞれ照合する", async () => {
+  const changes = await buildChanges(1);
+  const battlePath = "/data/battle-analysis/index.json";
+  const index = JSON.parse(changes[INDEX]);
+  const prepared = await prepareOfficialResync(changes, 1);
+  assert.equal(prepared.catalog.revision, 1);
+  for (const [tournaments, battle] of [
+    [{ ...index, tournaments: [] }, { version: 1, batches: [] }],
+    [{ ...index, "publish-revision": 2 }, { version: 1, batches: [] }],
+    [index, { version: 1 }],
+    [{ ...index, tournaments: [] }, null],
+  ]) {
+    await assert.rejects(prepareOfficialResync({
+      ...changes, [INDEX]: JSON.stringify(tournaments), [battlePath]: JSON.stringify(battle),
+    }, 1), { message: "同期対象の索引が不正です。" });
+  }
 });

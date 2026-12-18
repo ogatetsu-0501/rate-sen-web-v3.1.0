@@ -1,36 +1,42 @@
+import { compareRatingEvents, ratingResetEventOrder, ratingTournamentEventOrder } from "@shared/rating-event-order.mjs";
 import type { PlayerRecord, RatingReplayHistory, RatingReplayResult, RatingState, RatingResetEvent, RatingReplayPrefixTournament } from "@shared/types";
-import { applyInactivityDeviation, calculateTournamentRatingPeriod, type TournamentWithMatches } from "./rating";
+import { applyInactivityDeviation, calculateTournamentRatingPeriod } from "./rating";
+import type { TournamentWithMatches } from "./rating";
 import { createInitialRatingState } from "./glicko2";
+import { MILLISECONDS_PER_DAY } from "./ratingTimeUnits";
 
-type Event = { key: string; date: string; created: string; bundle: TournamentWithMatches }
-  | { key: string; date: string; created: string; reset: RatingResetEvent };
+type Event = ({ bundle: TournamentWithMatches } | { reset: RatingResetEvent }) & ReturnType<typeof ratingTournamentEventOrder>;
 type ReplayEvent = Event | { key: string; date: string; created: string; prefix: RatingReplayPrefixTournament };
 
-/** 大会の変更・追加・削除・並び替えを順序付きキーの差分で検出します。 */
-export function ratingReplayEvents(bundles: TournamentWithMatches[], resets: RatingResetEvent[]): Event[] {
-  const events: Event[] = bundles.filter(bundle => !!bundle.tournament["finalized-at"]).map(bundle => {
-    const t = bundle.tournament;
-    return { key: JSON.stringify(["tournament", t["tournament-id"], t.revision, t["held-on"], t["created-at"]]),
-      date: t["held-on"], created: t["created-at"], bundle };
-  });
-  for (const reset of resets) {
-    events.push({ key: JSON.stringify(["reset", reset["reset-id"], reset["held-on"], reset["created-at"]]),
-      date: reset["held-on"], created: reset["created-at"], reset });
+function collectRatingReplayEvents(bundles: TournamentWithMatches[], resets: RatingResetEvent[]): Event[] {
+  const events: Event[] = [];
+  for (const bundle of bundles) {
+    if (bundle.tournament["finalized-at"]) {
+      events.push({ ...ratingTournamentEventOrder(bundle.tournament), bundle });
+    }
   }
-  return events.sort((a, b) => a.date.localeCompare(b.date) || a.created.localeCompare(b.created) || a.key.localeCompare(b.key));
+  for (const reset of resets) {
+    events.push({ ...ratingResetEventOrder(reset["reset-id"], reset["held-on"], reset["created-at"]), reset });
+  }
+  return events;
+}
+
+function replayEventTournament(event: ReplayEvent) {
+  if ("bundle" in event) return event.bundle.tournament;
+  if ("prefix" in event) return event.prefix;
+  return undefined;
 }
 
 /** 一致する先頭の確定結果を保持し、最初の差分から新RD方式で計算します。 */
 export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMatches[], history: RatingReplayHistory,
-  prefix: RatingReplayPrefixTournament[] = []): RatingReplayResult {
-  const events: ReplayEvent[] = ratingReplayEvents(bundles, history.resets);
+  prefix: RatingReplayPrefixTournament[] = []): RatingReplayResult & { lastBundleTournamentId: string } {
+  const events: ReplayEvent[] = collectRatingReplayEvents(bundles, history.resets);
   // 確定済み先頭大会はイベントキーと参加者だけで照合し、原本の試合を必要としません。
   for (const tournament of prefix) {
     if (!tournament["finalized-at"]) throw new Error("確定済み大会の要約が不正です。");
-    events.push({ key: JSON.stringify(["tournament", tournament["tournament-id"], tournament.revision,
-      tournament["held-on"], tournament["created-at"]]), date: tournament["held-on"], created: tournament["created-at"], prefix: tournament });
+    events.push({ ...ratingTournamentEventOrder(tournament), prefix: tournament });
   }
-  if (prefix.length) events.sort((a, b) => a.date.localeCompare(b.date) || a.created.localeCompare(b.created) || a.key.localeCompare(b.key));
+  events.sort(compareRatingEvents);
   const checkpoints: RatingReplayHistory["checkpoints"] = [];
   const results: RatingReplayResult["tournament-results"] = {};
   const ratings: RatingReplayResult["public-ratings-by-tournament"] = {};
@@ -38,13 +44,14 @@ export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMa
   const recalculated: string[] = [];
   let states: Record<string, RatingState> = {};
   let canReuse = true;
+  let lastBundleTournamentId = "";
 
   for (const [index, event] of events.entries()) {
     const checkpoint = history.checkpoints[index];
     canReuse = canReuse && checkpoint?.["event-key"] === event.key;
     if (canReuse) {
       // 共通形式の確定済み状態をそのまま使います。不足した日付を推測で補完しません。
-      const tournament = "bundle" in event ? event.bundle.tournament : "prefix" in event ? event.prefix : undefined;
+      const tournament = replayEventTournament(event);
       if (tournament) {
         const hasMissingDate = tournament["participant-ids"].some(id =>
           checkpoint.players[id]?.["last-participated-on"] !== event.date);
@@ -65,7 +72,7 @@ export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMa
       for (const player of participants) {
         const id = player["management-id"];
         const previousDate = states[id]?.["last-participated-on"];
-        const elapsed = previousDate ? (Date.parse(event.date) - Date.parse(previousDate)) / 86400000 : 0;
+        const elapsed = previousDate ? (Date.parse(event.date) - Date.parse(previousDate)) / MILLISECONDS_PER_DAY : 0;
         before[id] = applyInactivityDeviation(states[id] ?? createInitialRatingState(), elapsed);
       }
       const result = calculateTournamentRatingPeriod(participants, tournament, matches, before);
@@ -81,11 +88,13 @@ export function replayRatings(players: PlayerRecord[], bundles: TournamentWithMa
 
     // 確定済みチェックポイントの値を変更せず、参照用スナップショットを保持します。
     if ("bundle" in event) {
-      snapshots[event.bundle.tournament["tournament-id"]] = structuredClone(states);
+      lastBundleTournamentId = event.bundle.tournament["tournament-id"];
+      snapshots[lastBundleTournamentId] = structuredClone(states);
     }
     checkpoints.push({ "event-key": event.key, players: structuredClone(states) });
   }
   return {
+    lastBundleTournamentId,
     "current-states": states, "tournament-results": results,
     "public-ratings-by-tournament": ratings, snapshots,
     history: { version: 1, checkpoints, resets: history.resets },

@@ -1,10 +1,10 @@
+import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
-import { readStaticCatalog, readCatalogAsset, prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
+import { readPublicationCatalog, readCatalogAsset, prepareStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { reserveStaticPublication, runStaticPublication, reconcileStaticPublication } from "./static-publication-runner.mjs";
 import { PublicationRequestError } from "./publication-errors.mjs";
 
 const INDEX = "/data/tournaments/index.json";
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 export function staticDeploymentConfig(env) {
   return { accountId: env.CF_ACCOUNT_ID, apiToken: env.CF_API_TOKEN };
@@ -16,14 +16,14 @@ export async function readStaticJson(assets, catalog, path) {
 
 /** 既に公開済みの版を読み、変更だけを構築する。予約の時点で実配信版・revisionを再照合する。 */
 export async function publishStaticUpdate(env, owner, token, expectedRevision, buildChanges, operations, targetId) {
-  if (!owner || typeof token !== "string" || !UUID.test(token)) throw new PublicationRequestError("公開予約トークンが不正です。");
+  if (!owner || typeof token !== "string" || !hasStandardUuid(token)) throw new PublicationRequestError("公開予約トークンが不正です。");
   const namespace = env.PUBLICATION_COORDINATOR;
   const config = staticDeploymentConfig(env);
   const state = await callPublicationCoordinator(namespace, "status");
   if (!state?.["catalog-digest"]) throw new PublicationRequestError("静的データの移行が完了していません。", 503);
   if (state.reservation?.phase === "activation") throw new CoordinatorError("配信結果を照合してから再試行してください。", 409);
   if (expectedRevision !== null && expectedRevision !== state.revision) throw new CoordinatorError("最新の配信版からやり直してください。");
-  const catalog = await readStaticCatalog(env.STATIC_ASSETS, state);
+  const catalog = await readPublicationCatalog(env.STATIC_ASSETS, state);
   const result = await buildChanges(catalog);
   // 再送で既存データと一致した場合、公開版を増やさない。
   if (!result.changes) return { revision: state.revision, value: result.value, reused: true };
@@ -46,7 +46,8 @@ export async function publishStaticUpdate(env, owner, token, expectedRevision, b
   return { revision: confirmed.revision, value: result.value, reused: false };
 }
 
-/** 外部APIに再POSTせず実際の配信版を照合する。本人またはスーパー管理者のみ。 */
+/** 外部APIに再POSTせず実際の配信版を照合する。本人またはスーパー管理者のみ。
+ * @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticPublicationConfirmedResponse>} */
 export async function reconcileStaticUpdate(env, actor, operations) {
   const state = await callPublicationCoordinator(env.PUBLICATION_COORDINATOR, "status");
   const reservation = state?.reservation;

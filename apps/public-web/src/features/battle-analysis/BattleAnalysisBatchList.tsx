@@ -1,33 +1,20 @@
+import { PublicFormError } from "@public/components/PublicFormError";
 import { useMemo, useState } from "react";
-import type { PartsData } from "@shared/types";
-import type { BattleAnalysisBatch, BattleSide } from "./types";
+import type { BattleAnalysisBatchListProps } from "./types";
 import {
   calculateFinishDistribution,
   calculateFirstToNWinRate,
   FINISH_LABELS,
   FINISH_POINTS,
+  MAX_TARGET_POINTS,
 } from "./battleAnalysis";
+import { BattleFinishDistributionTable } from "./BattleFinishDistribution";
+import { BattleWinRatePair } from "./BattleWinRatePair";
+import { SIDE_LABELS } from "./battleAnalysisDisplay";
 
+const SAVED_BATCH_LIST_LABEL = "登録データ一覧";
 const PAGE_SIZE = 12;
-const SIDE_LABELS: Record<BattleSide, string> = {
-  left: "左ベイ",
-  right: "右ベイ",
-};
-
-/** JSON・Firestoreを統合した投稿は、投稿者を問わずカードで閲覧できます。 */
-interface BattleAnalysisBatchListProps {
-  batches: BattleAnalysisBatch[];
-  parts: PartsData;
-  targetPoints: number | null;
-  isLoading: boolean;
-}
-
-function percentage(value: number | null): string {
-  if (value === null) {
-    return "—";
-  }
-  return `${value.toFixed(1)}%`;
-}
+const BATCH_DATE_LENGTH = 10;
 
 /**
  * 送信済みの各50〜500件を1枚のカードとして表示します。
@@ -37,7 +24,8 @@ export function BattleAnalysisBatchList({
   batches,
   parts,
   targetPoints,
-  isLoading,
+  loadState,
+  onRetry,
 }: BattleAnalysisBatchListProps) {
   const [selectedId, setSelectedId] = useState("");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -74,11 +62,17 @@ export function BattleAnalysisBatchList({
   const hasMore = visibleCount < entries.length;
 
   return (
-    <section className="data-panel battle-analysis__sent-history" aria-label="登録データ一覧">
-      <h2>登録データ一覧（{entries.length}件）</h2>
+    <section className="data-panel battle-analysis__sent-history" aria-label={SAVED_BATCH_LIST_LABEL}>
+      <h2>{SAVED_BATCH_LIST_LABEL}{entries.length || loadState.status === "ready" ? `（${entries.length}件）` : ""}</h2>
       <p>自分や他のユーザーが送信した対戦記録です。カードを押すと、その投稿の期待勝率とフィニッシュ割合を確認できます。</p>
-      {isLoading && <p role="status">登録データを読み込んでいます…</p>}
-      {!isLoading && !entries.length && <p>登録済みの対戦記録はありません。</p>}
+      {loadState.status === "loading" && <p role="status">登録データを読み込んでいます…</p>}
+      {loadState.status === "unavailable" && (
+        <>
+          <PublicFormError message={loadState.error} />
+          <button type="button" className="secondary-button" onClick={onRetry}>登録データを再読み込み</button>
+        </>
+      )}
+      {loadState.status === "ready" && !entries.length && <p>登録済みの対戦記録はありません。</p>}
 
       {/* カードは投稿単位。別の投稿の勝敗は混ぜずに表示します。 */}
       {!!visibleEntries.length && (
@@ -96,7 +90,7 @@ export function BattleAnalysisBatchList({
                   onClick={() => setSelectedId(isSelected ? "" : entry.id)}
                 >
                   <strong>{entry.leftName} <span>vs</span> {entry.rightName}</strong>
-                  <small>登録日：{entry.batch["created-at"].slice(0, 10)}　記録数：{entry.batch.events.length}件</small>
+                  <small>登録日：{entry.batch["created-at"].slice(0, BATCH_DATE_LENGTH)}　記録数：{entry.batch.events.length}件</small>
                 </button>
               </div>
             );
@@ -108,7 +102,7 @@ export function BattleAnalysisBatchList({
           type="button"
           className="battle-analysis__more"
           onClick={() => setVisibleCount((current) => current + PAGE_SIZE)}
-        >さらに12件表示</button>
+        >さらに{PAGE_SIZE}件表示</button>
       )}
 
       {/* 詳細は選択したカードのイベントだけで集計します。 */}
@@ -119,39 +113,14 @@ export function BattleAnalysisBatchList({
           aria-label="対戦分析の詳細"
         >
           <h3>{selectedEntry.leftName} vs {selectedEntry.rightName}</h3>
-          <p>登録日：{selectedBatch["created-at"].slice(0, 10)} / 記録数：{selectedBatch.events.length}件</p>
+          <p>登録日：{selectedBatch["created-at"].slice(0, BATCH_DATE_LENGTH)} / 記録数：{selectedBatch.events.length}件</p>
 
           <h4>{targetPoints ? `${targetPoints}ポイント先取の期待勝率` : "期待勝率"}</h4>
-          <div className="battle-analysis__prediction">
-            <div>
-              <small>左ベイの予測勝率</small>
-              <strong>{percentage(expectedLeftRate)}</strong>
-            </div>
-            <div>
-              <small>右ベイの予測勝率</small>
-              <strong>{percentage(expectedLeftRate === null ? null : 100 - expectedLeftRate)}</strong>
-            </div>
-          </div>
-          {!targetPoints && <small>期待勝率を表示するには、先取ポイントを1〜20に設定してください。</small>}
+          <BattleWinRatePair leftWinRate={expectedLeftRate} />
+          {!targetPoints && <small>期待勝率を表示するには、先取ポイントを1〜{MAX_TARGET_POINTS}に設定してください。</small>}
 
           <h4>フィニッシュ割合（全{selectedBatch.events.length}件）</h4>
-          <div className="table-scroll">
-            <table className="ranking-table">
-              <thead>
-                <tr><th>勝った側</th><th>決まり手</th><th>件数</th><th>割合</th></tr>
-              </thead>
-              <tbody>
-                {distribution.map((row) => (
-                  <tr key={`${row.side}-${row.finish}`}>
-                    <th scope="row">{SIDE_LABELS[row.side]}</th>
-                    <td>{FINISH_LABELS[row.finish]}</td>
-                    <td>{row.count}件</td>
-                    <td>{percentage(row["percent-of-all"])}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <BattleFinishDistributionTable rows={distribution} percentLabel="割合" />
           <small>割合の分母は、このカードに登録された全シュート数です。</small>
 
           {/* 元の50件以上も順番どおりに確認できるようにします。 */}

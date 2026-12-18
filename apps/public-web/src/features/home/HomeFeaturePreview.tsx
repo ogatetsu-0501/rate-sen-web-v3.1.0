@@ -1,3 +1,7 @@
+import { competitionRanking, RANKING_PODIUM_LIMIT } from "@public/lib/competitionRanking";
+import { EMPTY_RANKING_MESSAGE, PAGE_LABELS } from "@public/constants";
+import { formatPercentValue } from "@shared/numberDisplay";
+import { formatDateWithSlashes } from "@shared/date";
 import type {
   PublicStatisticsData,
   PublicTournamentIndexEntry,
@@ -22,21 +26,6 @@ function pairKey(left: string, right: string): string {
   return [left, right].sort().join(":");
 }
 
-function rate(value: number | null): string {
-  return value === null ? "—" : `${value.toFixed(1)}%`;
-}
-
-function competitionRanks(entries: DerivedRankingEntry[]) {
-  let previousRating: number | null = null;
-  let previousRank = 0;
-  return entries.map((entry, index) => {
-    const rank = previousRating === entry.rating ? previousRank : index + 1;
-    previousRating = entry.rating;
-    previousRank = rank;
-    return { ...entry, rank };
-  });
-}
-
 function topAdoptedParts(statistics: PublicStatisticsData) {
   const cumulative = statistics.cumulative;
   if (!cumulative) {
@@ -50,7 +39,7 @@ function topBladeBitWinRates(statistics: PublicStatisticsData) {
   if (!group) {
     return [];
   }
-  return [...group.ranking]
+  return group.ranking
     .filter((entry) => entry["win-rate"] !== null)
     .sort((left, right) => {
       return (right["win-rate"] ?? -1) - (left["win-rate"] ?? -1)
@@ -98,29 +87,29 @@ function StatisticsRows({ rows }: {
 
 function RoundRobinSample() {
   return (
-    <div className="home-round-robin-preview" aria-label="8人6戦総当たり表サンプル">
+    <div className="home-round-robin-preview">
       <div className="home-round-robin-preview__caption">
         <strong>8人 / 1人6試合</strong>
         <span>斜線 = 対戦なし</span>
       </div>
       <div className="home-round-robin-preview__scroll">
-        <table>
+        <table aria-label="8人6戦総当たり表サンプル">
           <thead>
             <tr>
               <th aria-label="参加者" />
-              {SAMPLE_LABELS.map((label) => <th key={label}>{label}</th>)}
+              {SAMPLE_LABELS.map((label) => <th scope="col" key={label}>{label}</th>)}
             </tr>
           </thead>
           <tbody>
             {SAMPLE_LABELS.map((rowLabel) => (
               <tr key={rowLabel}>
-                <th>{rowLabel}</th>
+                <th scope="row">{rowLabel}</th>
                 {SAMPLE_LABELS.map((columnLabel) => {
-                  const disabled = rowLabel === columnLabel
+                  const isSampleMatchupDisabled = rowLabel === columnLabel
                     || SAMPLE_OMITTED_MATCHUPS.has(pairKey(rowLabel, columnLabel));
                   return (
-                    <td className={disabled ? "home-round-robin-preview__disabled" : undefined} key={columnLabel}>
-                      {disabled && (
+                    <td aria-label={isSampleMatchupDisabled ? "対戦なし" : "対戦あり"} className={isSampleMatchupDisabled ? "home-round-robin-preview__disabled" : undefined} key={columnLabel}>
+                      {isSampleMatchupDisabled && (
                         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                           <line x1="0" y1="0" x2="100" y2="100" />
                         </svg>
@@ -144,7 +133,11 @@ export function HomeFeaturePreview({
   playerNames,
   onNavigate,
 }: HomeFeaturePreviewProps) {
-  const podium = competitionRanks(ranking).slice(0, 3);
+  const podium: Array<DerivedRankingEntry & { rank: number }> = [];
+  for (const [entry, rank] of competitionRanking(ranking)) {
+    podium.push({ ...entry, rank });
+    if (podium.length === RANKING_PODIUM_LIMIT) break;
+  }
   const latestTournament = tournaments.at(0) ?? null;
   const adoptedParts = topAdoptedParts(statistics);
   const bladeBitWinRates = topBladeBitWinRates(statistics);
@@ -160,7 +153,7 @@ export function HomeFeaturePreview({
         <article className="home-feature-card home-feature-card--ranking">
           <header><small>RANKING</small><h3>レートランキング</h3></header>
           {!podium.length ? (
-            <p className="home-feature-card__empty">ランキングデータはまだありません。</p>
+            <p className="home-feature-card__empty">{EMPTY_RANKING_MESSAGE}</p>
           ) : (
             <ol className="home-feature-ranking-list">
               {podium.map((entry) => (
@@ -176,14 +169,14 @@ export function HomeFeaturePreview({
         </article>
 
         <article className="home-feature-card home-feature-card--history">
-          <header><small>RECENT RESULT</small><h3>大会履歴</h3></header>
+          <header><small>RECENT RESULT</small><h3>{PAGE_LABELS["tournament-history"]}</h3></header>
           {!latestTournament ? (
             <p className="home-feature-card__empty">確定済み大会はまだありません。</p>
           ) : (
             <>
               <div className="home-feature-tournament-title">
                 <strong>{latestTournament["tournament-name"]}</strong>
-                <span>{latestTournament["held-on"].replaceAll("-", "/")}</span>
+                <span>{formatDateWithSlashes(latestTournament["held-on"])}</span>
               </div>
               <ol className="home-feature-placement-list">
                 {latestTournament["top-four"].slice(0, 4).map((playerId, index) => (
@@ -207,7 +200,7 @@ export function HomeFeaturePreview({
                 rows={adoptedParts.map((row) => ({
                   key: row.key,
                   name: row.name,
-                  value: rate(row.adoptionRate),
+                  value: formatPercentValue(row.adoptionRate),
                 }))}
               />
             </section>
@@ -217,7 +210,7 @@ export function HomeFeaturePreview({
                 rows={bladeBitWinRates.map((row) => ({
                   key: row.key,
                   name: row.name,
-                  value: rate(row["win-rate"]),
+                  value: formatPercentValue(row["win-rate"]),
                 }))}
               />
             </section>

@@ -15,11 +15,17 @@ const doc: MasterDraftDocument = {
   payload: serializeDraft({ kind: "player", "base-player-key": "", player: draftPlayerRecord(player) }),
 };
 describe("共通一時保存", () => {
+  it("初期状態を表す基準版0を復元でき、数値形式は従来のまま", () => {
+    expect(parseMasterDraft({ ...doc, "base-revision": 0 }, "p1", "player-drafts").document["base-revision"]).toBe(0);
+    for (const revision of [-1, 1.5, "0", Number.MAX_SAFE_INTEGER + 1]) {
+      expect(() => parseMasterDraft({ ...doc, "base-revision": revision }, "p1", "player-drafts")).toThrow("一時保存情報が不正");
+    }
+  });
   it("許可項目だけ保存し資格情報を除外する", () => {
     expect(draftPlayerRecord({ ...player, password: "secret" } as PlayerRecord)).toEqual(player);
     expect(parseMasterDraft(doc, "p1", "player-drafts").value).toEqual({ kind: "player", "base-player-key": "", player });
   });
-  it("確定選手の変更を区別する", () => {
+  it("確定選手の名前が変わると下書きの基準キーも変わる", () => {
     expect(playerDraftBaseKey(player)).not.toBe(playerDraftBaseKey({ ...player, "player-name": "変更" }));
   });
   it("種類・IDの不一致を拒否し削除予定を復元する", () => {
@@ -28,7 +34,33 @@ describe("共通一時保存", () => {
     const deleted = { ...doc, payload: serializeDraft({ kind: "player", "base-player-key": "", player: null }) };
     expect(parseMasterDraft(deleted, "p1", "player-drafts").value).toEqual({ kind: "player", "base-player-key": "", player: null });
   });
-  it("パーツ・お知らせを検証する", () => {
+  it("新規選手の空の基準キーを保持し、選手本体のnullだけを削除予定として復元する", () => {
+    const baseKey = playerDraftBaseKey(undefined);
+    expect(baseKey).toBe("");
+    const value = { kind: "player", "base-player-key": baseKey, player: null };
+    const payload = serializeDraft(value);
+    expect(parseMasterDraft({ ...doc, payload }, "p1", "player-drafts").value).toStrictEqual(value);
+  });
+  it.each([
+    { label: "選手本体の欠落", baseKey: "", record: undefined },
+    { label: "選手本体の空文字", baseKey: "", record: "" },
+    { label: "基準キーの欠落", baseKey: undefined, record: null },
+    { label: "基準キーのnull", baseKey: null, record: null },
+  ])("$label は選手の削除予定として復元しない", ({ baseKey, record }) => {
+    const payload = JSON.stringify({ kind: "player", "base-player-key": baseKey, player: record });
+    expect(() => parseMasterDraft({ ...doc, payload }, "p1", "player-drafts")).toThrow("一時保存内容が不正");
+  });
+  it("お知らせの明示的なnullを削除予定として復元する", () => {
+    const value = { kind: "notice", notice: null } as const;
+    const deleted = { ...doc, payload: serializeDraft(value) };
+    expect(parseMasterDraft(deleted, "p1", "notice-drafts").value).toStrictEqual(value);
+  });
+  it.each([undefined, ""])("お知らせの欠落・空文字を削除予定とみなさない (notice: %j)", notice => {
+    // undefined は JSON 保存時に項目ごと省略される。
+    const payload = JSON.stringify({ kind: "notice", notice });
+    expect(() => parseMasterDraft({ ...doc, payload }, "p1", "notice-drafts")).toThrow("一時保存内容が不正");
+  });
+  it("パーツとお知らせの下書きを保存した内容どおりに復元する", () => {
     const parts = { version: 1, "updated-at": "", categories: [], parts: [] };
     expect(parseMasterDraft({ ...doc, "record-id": "master", payload: serializeDraft({ kind: "parts", parts }) }, "master", "parts-drafts").value).toEqual({ kind: "parts", parts });
     const notice = { "notice-id": "p1", "published-on": "2026-11-25", title: "検証", url: "", "created-at": "", "updated-at": "" };

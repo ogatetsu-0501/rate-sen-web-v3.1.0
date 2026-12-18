@@ -1,3 +1,4 @@
+import { isPlayerLoginIdFormat } from "../../packages/shared/src/player-login-id.mjs";
 import { PublicationRequestError } from "../publication/publication-errors.mjs";
 import { assertPlayerAuthGroups, toPlayerAuthRecord } from "./player-auth-record.mjs";
 
@@ -50,7 +51,7 @@ export function planPlayerAuthChange(admin, master, records, input, timestamp) {
   if (!matches) throw new PublicationRequestError("認証設定が変更されています。再読み込みしてください。", 409);
 
   const loginId = input["login-id"];
-  const validLoginId = loginId.trim() === loginId && !loginId.includes("@") && loginId.length <= 128;
+  const validLoginId = isPlayerLoginIdFormat(loginId);
   if (!validLoginId) throw new PublicationRequestError("ログインIDの形式が不正です。");
   if (current?.["firebase-uid"] && current["login-id"] !== loginId) {
     throw new PublicationRequestError("アカウント発行後のログインIDは変更できません。", 409);

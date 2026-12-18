@@ -1,4 +1,4 @@
-import { forwardRef, type CSSProperties } from "react";
+import { forwardRef } from "react";
 import { OPENING_CROP_LAYOUT } from "./openingCropLayout";
 
 const LAYER_PATHS = {
@@ -25,11 +25,10 @@ type OpeningLayerKey = keyof typeof LAYER_PATHS;
 interface OpeningLayerProps {
   layerKey: OpeningLayerKey;
   className: string;
-  style?: CSSProperties;
 }
 
 export const OpeningLayer = forwardRef<HTMLDivElement, OpeningLayerProps>(
-  function OpeningLayer({ layerKey, className, style }, ref) {
+  function OpeningLayer({ layerKey, className }, ref) {
     const crop = OPENING_CROP_LAYOUT[layerKey];
     return (
       <div
@@ -37,7 +36,6 @@ export const OpeningLayer = forwardRef<HTMLDivElement, OpeningLayerProps>(
         className={className}
         data-opening-layer={layerKey}
         style={{
-          ...style,
           left: `${crop.left}%`,
           top: `${crop.top}%`,
           width: `${crop.width}%`,

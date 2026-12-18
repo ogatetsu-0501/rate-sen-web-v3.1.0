@@ -1,5 +1,5 @@
-import { updateNoticeDocument, NOTICE_ID_PATTERN } from "../notice-update.mjs";
-export { updateNoticeDocument } from "../notice-update.mjs";
+import { updateNoticeDocument, NOTICE_ID_PATTERN } from "../notices/notice-update.mjs";
+export { updateNoticeDocument } from "../notices/notice-update.mjs";
 import { masterDraftContext, findMasterPublicationReceipt } from "./master-publication-receipt.mjs";
 import { withPublicationDomainLock } from "./publication-domain-locks.mjs";
 import { hydrateDomainCandidate } from "./publication-candidate-storage.mjs";

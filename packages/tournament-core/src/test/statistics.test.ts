@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import type { MatchRecord, PartsData, TournamentRecord } from "@shared/types";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import type {
+  BeyDefinition, MatchRecord, PartsData, StatisticsCustomGroup, StatisticsPartSection,
+  StatisticsScopeType, StatisticsTopNSettings, TournamentRecord,
+} from "@shared/types";
 import { buildPublicStatisticsData, buildStatisticsFromInputs, buildBrowserStatistics } from "@core/statistics";
 import { collectTournamentStatisticsInput } from "@shared/statistics-input.mjs";
 import { TOURNAMENT_BEY_COUNT } from "@shared/constants";
@@ -142,6 +145,14 @@ describe("public statistics", () => {
     expect(period["registered-bey-count"]).toBe(0);
   });
 
+  it("カスタム上位件数は範囲内の整数へ揃え、欠けた設定は10件にする", () => {
+    const bundles = [{ tournament: tournament(), matches: [] }];
+    expect(buildPublicStatisticsData(bundles, partsData, { tournament: 0, month: 101, cumulative: 3.75 }).settings)
+      .toEqual({ tournament: 1, month: 100, cumulative: 3 });
+    expect(buildPublicStatisticsData(bundles, partsData, { tournament: Infinity }).settings)
+      .toEqual({ tournament: 10, month: 10, cumulative: 10 });
+  });
+
   it("カスタム上位件数を期間別設定し、散布図用に平均との差を生成する", () => {
     const data = buildPublicStatisticsData(
       [{ tournament: tournament(), matches: [match("m1", "p1", "p2", 4, 2)] }],
@@ -200,11 +211,41 @@ it("差分統計は変更大会と対象月だけを生成し、累計は全体�
   const inputs = bundles.map(bundle => collectTournamentStatisticsInput(bundle, TOURNAMENT_BEY_COUNT));
   const full = buildStatisticsFromInputs({ inputs, parts: partsData });
   const delta = buildStatisticsFromInputs({ inputs, parts: partsData, selection: { "tournament-ids": ["t-2"], months: ["2026-11"] } });
+  expect(full.months.map(period => period["scope-key"])).toEqual(["2026-11", "2026-10"]);
   expect(delta.tournaments).toEqual(full.tournaments.filter(period => period["scope-key"] === "t-2"));
   expect(delta.months).toEqual(full.months.filter(period => period["scope-key"] === "2026-11"));
   expect(delta.cumulative).toEqual(full.cumulative);
 });
 
+
+it("ブラウザ集計の公開部分は期間別集計に限定し、参加者別入力は更新分に分ける", () => {
+  type Result = ReturnType<typeof buildBrowserStatistics>;
+  type Period = {
+    "scope-type": StatisticsScopeType;
+    "scope-key": string;
+    label: string;
+    "participant-entry-count": number;
+    "registered-entry-count": number;
+    "registered-bey-count": number;
+    "coverage-rate": number;
+    "match-count": number;
+    parts: StatisticsPartSection[];
+    customs: StatisticsCustomGroup[];
+  };
+  expectTypeOf<Result["statistics"]>().toEqualTypeOf<{
+    version: number;
+    "generated-at": string;
+    settings: StatisticsTopNSettings;
+    tournaments: Period[];
+    months: Period[];
+    cumulative: Period | null;
+  }>();
+  expectTypeOf<Result["statistics-input-updates"][number]["entries"][number]>().toEqualTypeOf<{
+    key: string;
+    beys: BeyDefinition[];
+    result: { wins: number; losses: number };
+  }>();
+});
 
 it("ブラウザ生成では変更大会だけ抽出し、全原本の集計と一致する", () => {
   const first = { tournament: tournament(), matches: [match("a", "p1", "p2", 4, 2)] };
@@ -214,4 +255,37 @@ it("ブラウザ生成では変更大会だけ抽出し、全原本の集計と�
   expect(result["statistics-input-updates"]).toEqual([collectTournamentStatisticsInput(next, TOURNAMENT_BEY_COUNT)]);
   expect(result.statistics).toEqual(buildPublicStatisticsData([first, next], partsData));
   expect(() => buildBrowserStatistics({ cached, bundles: [first], parts: partsData })).toThrow("重複");
+});
+
+it("同日同時刻の表示順を保ち、未確定を除いて対象大会だけを出しても累計は変えない", () => {
+  const make = (id: string, day: string, final = true) => ({
+    tournament: {
+      ...tournament(),
+      "tournament-id": id,
+      "held-on": day,
+      "created-at": day + "T00:00:00Z",
+      "finalized-at": final ? day + "T12:00:00Z" : "",
+    },
+    matches: [match("fixture-" + id, "p1", "p2", 4, 2)],
+  });
+  const bundles = [
+    make("new", "2026-11-11"), make("same-first", "2026-11-10"),
+    make("older", "2026-10-10"), make("same-second", "2026-11-10"),
+    make("draft", "2026-12-04", false),
+  ];
+  const inputs = bundles.map(bundle => collectTournamentStatisticsInput(bundle, TOURNAMENT_BEY_COUNT));
+  const original = structuredClone({ bundles, inputs });
+  const full = buildPublicStatisticsData(bundles, partsData);
+  expect(full.tournaments.map(period => period["scope-key"])).toEqual(["new", "same-second", "same-first", "older"]);
+  expect(full.months.map(period => period["scope-key"])).toEqual(["2026-11", "2026-10"]);
+  expect(full.cumulative?.["match-count"]).toBe(4);
+  expect(buildStatisticsFromInputs({ inputs, parts: partsData })).toEqual(full);
+  const delta = buildStatisticsFromInputs({
+    inputs, parts: partsData,
+    selection: { "tournament-ids": ["same-first", "draft", "same-second"], months: ["2026-11"] },
+  });
+  expect(delta.tournaments).toEqual(full.tournaments.slice(1, 3));
+  expect(delta.months).toEqual(full.months.slice(0, 1));
+  expect(delta.cumulative).toEqual(full.cumulative);
+  expect({ bundles, inputs }).toEqual(original);
 });

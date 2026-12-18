@@ -3,6 +3,7 @@ export * from "./finalsSettings";
 export * from "./glicko2";
 export * from "./league";
 export * from "./rating";
+export { privateRatingChangesByMatch } from "./rating";
 export * from "./ratingReplay";
 export * from "./schedule";
 export * from "./standings";

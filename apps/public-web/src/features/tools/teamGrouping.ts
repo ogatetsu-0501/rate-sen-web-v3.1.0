@@ -1,5 +1,13 @@
 import type { TeamParticipant, TeamRound, TeamGroupingResult } from "./types";
 
+export const MIN_TEAM_COUNT = 2;
+export const MAX_TEAM_COUNT = 12;
+
+export function canUseTeamCount(teamCount: number, participantCount: number): boolean {
+  const isSupportedCount = Number.isInteger(teamCount) && teamCount >= MIN_TEAM_COUNT && teamCount <= MAX_TEAM_COUNT;
+  return isSupportedCount && teamCount <= participantCount;
+}
+
 function pairKey(a: string, b: string): string {
   return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
 }
@@ -87,6 +95,90 @@ function distribute(players: readonly TeamParticipant[], teamCount: number, rand
   return groups;
 }
 
+interface ScoredGrouping {
+  groups: TeamParticipant[][];
+  score: Penalty;
+}
+
+function keepBetterGrouping(
+  groups: TeamParticipant[][],
+  score: Penalty,
+  best: ScoredGrouping,
+): ScoredGrouping {
+  return better(score, best.score) ? { groups: groups.map((group) => [...group]), score } : best;
+}
+
+function swapParticipants(a: TeamParticipant[], ai: number, b: TeamParticipant[], bi: number): void {
+  [a[ai], b[bi]] = [b[bi], a[ai]];
+}
+
+/** 差分でも総当たりと同じ整数結果になる範囲だけを最適化する。 */
+function canUsePenaltyDelta(participantCount: number, frequencies: ReadonlyMap<string, number>): boolean {
+  let maxFrequency = 0;
+  for (const count of frequencies.values()) maxFrequency = Math.max(maxFrequency, count);
+  const maxPairs = participantCount * (participantCount - 1) / 2;
+  return Number.isSafeInteger(maxPairs * maxFrequency ** 2);
+}
+
+function addReplacementPenalty(
+  score: Penalty,
+  group: readonly TeamParticipant[],
+  index: number,
+  incomingId: string,
+  frequencies: ReadonlyMap<string, number>,
+): void {
+  const previousId = group[index].id;
+  for (let i = 0; i < group.length; i += 1) {
+    if (i === index) continue;
+    const teammateId = group[i].id;
+    const previous = frequencies.get(pairKey(previousId, teammateId)) ?? 0;
+    const incoming = frequencies.get(pairKey(incomingId, teammateId)) ?? 0;
+    score.repeated += Number(incoming > 0) - Number(previous > 0);
+    score.frequency += incoming ** 2 - previous ** 2;
+  }
+}
+
+function improveCandidate(
+  groups: TeamParticipant[][],
+  frequencies: ReadonlyMap<string, number>,
+  steps: number,
+  random: () => number,
+  best: ScoredGrouping,
+  isPenaltyDeltaEnabled: boolean,
+): ScoredGrouping {
+  let current = penalty(groups, frequencies);
+  let result = keepBetterGrouping(groups, current, best);
+  if (result.score.repeated === 0) return result;
+
+  for (let step = 0; step < steps; step += 1) {
+    const a = Math.floor(random() * groups.length);
+    let b = Math.floor(random() * (groups.length - 1));
+    if (b >= a) b += 1;
+    const ai = Math.floor(random() * groups[a].length);
+    const bi = Math.floor(random() * groups[b].length);
+    const teamA = groups[a];
+    const teamB = groups[b];
+    let next: Penalty;
+    if (isPenaltyDeltaEnabled) {
+      next = { ...current };
+      addReplacementPenalty(next, teamA, ai, teamB[bi].id, frequencies);
+      addReplacementPenalty(next, teamB, bi, teamA[ai].id, frequencies);
+    } else {
+      swapParticipants(teamA, ai, teamB, bi);
+      next = penalty(groups, frequencies);
+    }
+    const isTiedScore = next.repeated === current.repeated && next.frequency === current.frequency;
+    if (better(next, current) || (isTiedScore && random() < 0.12)) {
+      if (isPenaltyDeltaEnabled) swapParticipants(teamA, ai, teamB, bi);
+      current = next;
+      result = keepBetterGrouping(groups, next, result);
+    } else if (!isPenaltyDeltaEnabled) {
+      swapParticipants(teamA, ai, teamB, bi);
+    }
+  }
+  return result;
+}
+
 /**
  * 完全ランダムな候補を複数生成してから、異なるチームの2人を交換して
  * 同日ペア再発の少ない候補を探します。最良候補が複数ならランダム性を残します。
@@ -99,10 +191,10 @@ export function makeTeamGrouping(
   history: readonly TeamRound[],
   random: () => number = Math.random,
 ): TeamGroupingResult {
-  if (!Number.isInteger(teamCount) || teamCount < 2 || teamCount > 12 || teamCount > participants.length) {
-    throw new Error("チーム数は2〜12で、参加人数以下にしてください。");
+  if (!canUseTeamCount(teamCount, participants.length)) {
+    throw new Error(`チーム数は${MIN_TEAM_COUNT}〜${MAX_TEAM_COUNT}で、参加人数以下にしてください。`);
   }
-  if (!date) throw new Error("組み分け日が指定されていません。");
+  if (!date) throw new Error("チーム分けの日付が指定されていません。");
   if (new Set(participants.map((p) => p.id)).size !== participants.length || participants.some((p) => !p.id)) {
     throw new Error("参加者が重複しているか、識別番号がありません。");
   }
@@ -113,44 +205,22 @@ export function makeTeamGrouping(
     return { groups: distribute(participants, teamCount, random), repeatedPairs: 0 };
   }
 
-  let best = distribute(participants, teamCount, random);
-  let bestScore = penalty(best, frequencies);
+  const initial = distribute(participants, teamCount, random);
+  let best: ScoredGrouping = { groups: initial, score: penalty(initial, frequencies) };
   const restarts = Math.min(60, Math.max(16, participants.length * 2));
   const steps = Math.min(700, Math.max(140, participants.length * 14));
 
-  for (let attempt = 0; attempt < restarts; attempt += 1) {
-    const groups = attempt === 0 ? best.map((group) => [...group]) : distribute(participants, teamCount, random);
-    let current = penalty(groups, frequencies);
-    if (better(current, bestScore)) {
-      best = groups.map((group) => [...group]);
-      bestScore = current;
-    }
-    if (bestScore.repeated === 0) break;
+  const isPenaltyDeltaEnabled = canUsePenaltyDelta(participants.length, frequencies);
 
-    for (let step = 0; step < steps; step += 1) {
-      const a = Math.floor(random() * teamCount);
-      let b = Math.floor(random() * (teamCount - 1));
-      if (b >= a) b += 1;
-      const ai = Math.floor(random() * groups[a].length);
-      const bi = Math.floor(random() * groups[b].length);
-      [groups[a][ai], groups[b][bi]] = [groups[b][bi], groups[a][ai]];
-      const next = penalty(groups, frequencies);
-      if (better(next, current) || (next.repeated === current.repeated && next.frequency === current.frequency && random() < 0.12)) {
-        current = next;
-        if (better(next, bestScore)) {
-          best = groups.map((group) => [...group]);
-          bestScore = next;
-        }
-      } else {
-        [groups[a][ai], groups[b][bi]] = [groups[b][bi], groups[a][ai]];
-      }
-    }
-    if (bestScore.repeated === 0) break;
+  for (let attempt = 0; attempt < restarts; attempt += 1) {
+    const groups = attempt === 0 ? best.groups.map((group) => [...group]) : distribute(participants, teamCount, random);
+    best = improveCandidate(groups, frequencies, steps, random, best, isPenaltyDeltaEnabled);
+    if (best.score.repeated === 0) break;
   }
 
   // A/B/Cラベルだけ毎回ランダムにする。ペア関係は変わりません。
   return {
-    groups: shuffle(best.map((group) => shuffle(group, random)), random),
-    repeatedPairs: bestScore.repeated,
+    groups: shuffle(best.groups.map((group) => shuffle(group, random)), random),
+    repeatedPairs: best.score.repeated,
   };
 }

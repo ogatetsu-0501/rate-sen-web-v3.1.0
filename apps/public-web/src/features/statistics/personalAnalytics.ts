@@ -12,7 +12,7 @@ import type {
   PersonalFeatureTrend,
   PersonalOpponentMeeting,
   PersonalOpponentSummary,
-} from "./personalAnalyticsTypes";
+} from "./types/personalAnalyticsType";
 
 export const PERSONAL_ANALYTICS_FEATURE_LABELS: Record<PersonalAnalyticsFeatureType, string> = BEY_FEATURE_LABELS;
 
@@ -24,22 +24,17 @@ function percentage(wins: number, matches: number): number {
   return matches ? roundOne((wins / matches) * 100) : 0;
 }
 
-function startRating(
-  tournament: PersonalAnalyticsData["tournaments"][number],
-  playerId: string,
-): number | null {
-  const rating = tournament.publicData.ratings.find((entry) => {
-    return entry["player-id"] === playerId;
-  });
-  return rating ? roundOne(rating.rating - rating["rating-change"]) : null;
-}
-
 export function buildPersonalAnalyticsMatches(
   personalData: PersonalAnalyticsData,
 ): PersonalAnalyticsMatch[] {
   const matches: PersonalAnalyticsMatch[] = [];
 
   for (const tournament of personalData.tournaments) {
+    const ratingsByPlayer = new Map<string, (typeof tournament.publicData.ratings)[number]>();
+    for (const rating of tournament.publicData.ratings) {
+      const id = rating["player-id"];
+      if (!ratingsByPlayer.has(id)) ratingsByPlayer.set(id, rating);
+    }
     for (const match of tournament.publicData.matches) {
       const isPlayer1 = match["player-1-id"] === personalData.playerId;
       const isPlayer2 = match["player-2-id"] === personalData.playerId;
@@ -53,6 +48,7 @@ export function buildPersonalAnalyticsMatches(
       }
 
       const opponentId = isPlayer1 ? match["player-2-id"] : match["player-1-id"];
+      const rating = ratingsByPlayer.get(opponentId);
       const ownScore = isPlayer1 ? score[0] : score[1];
       const opponentScore = isPlayer1 ? score[1] : score[0];
 
@@ -67,7 +63,7 @@ export function buildPersonalAnalyticsMatches(
         opponentScore,
         isWin: ownScore > opponentScore,
         phase: match.phase,
-        opponentStartRating: startRating(tournament, opponentId),
+        opponentStartRating: rating ? roundOne(rating.rating - rating["rating-change"]) : null,
         ownBeys: tournament.privateData["bey-entries"][personalData.playerId] ?? [],
         opponentBeys: tournament.privateData["bey-entries"][opponentId] ?? [],
       });
@@ -79,6 +75,13 @@ export function buildPersonalAnalyticsMatches(
       || right.matchOrder - left.matchOrder;
   });
 }
+
+export const PERSONAL_ANALYTICS_RATING_BOUNDARIES = {
+  lowerBandStart: 1400,
+  middleBandStart: 1500,
+  upperBandStart: 1600,
+  highestBandStart: 1700,
+} as const;
 
 function matchesRatingPreset(
   row: PersonalAnalyticsMatch,
@@ -96,19 +99,19 @@ function matchesRatingPreset(
     return false;
   }
   if (filters.ratingPreset === "under-1400") {
-    return rating < 1400;
+    return rating < PERSONAL_ANALYTICS_RATING_BOUNDARIES.lowerBandStart;
   }
   if (filters.ratingPreset === "1400-1499") {
-    return rating >= 1400 && rating < 1500;
+    return rating >= PERSONAL_ANALYTICS_RATING_BOUNDARIES.lowerBandStart && rating < PERSONAL_ANALYTICS_RATING_BOUNDARIES.middleBandStart;
   }
   if (filters.ratingPreset === "1500-1599") {
-    return rating >= 1500 && rating < 1600;
+    return rating >= PERSONAL_ANALYTICS_RATING_BOUNDARIES.middleBandStart && rating < PERSONAL_ANALYTICS_RATING_BOUNDARIES.upperBandStart;
   }
   if (filters.ratingPreset === "1600-1699") {
-    return rating >= 1600 && rating < 1700;
+    return rating >= PERSONAL_ANALYTICS_RATING_BOUNDARIES.upperBandStart && rating < PERSONAL_ANALYTICS_RATING_BOUNDARIES.highestBandStart;
   }
   if (filters.ratingPreset === "1700-plus") {
-    return rating >= 1700;
+    return rating >= PERSONAL_ANALYTICS_RATING_BOUNDARIES.highestBandStart;
   }
 
   const isBelowMinimum = filters.ratingMin !== null && rating < filters.ratingMin;
@@ -121,17 +124,17 @@ export function filterPersonalAnalyticsMatches(
   filters: PersonalAnalyticsFilters,
 ): PersonalAnalyticsMatch[] {
   return matches.filter((row) => {
-    const tournamentMatches = !filters.tournamentId
+    const isInTournament = !filters.tournamentId
       || row.tournamentId === filters.tournamentId;
-    const phaseMatches = filters.phase === "all"
+    const isInPhase = filters.phase === "all"
       || row.phase === filters.phase;
-    const fromMatches = !filters.from || row.heldOn >= filters.from;
-    const toMatches = !filters.to || row.heldOn <= filters.to;
+    const isOnOrAfterStart = !filters.from || row.heldOn >= filters.from;
+    const isOnOrBeforeEnd = !filters.to || row.heldOn <= filters.to;
 
-    return tournamentMatches
-      && phaseMatches
-      && fromMatches
-      && toMatches
+    return isInTournament
+      && isInPhase
+      && isOnOrAfterStart
+      && isOnOrBeforeEnd
       && matchesRatingPreset(row, filters);
   });
 }
@@ -139,22 +142,29 @@ export function filterPersonalAnalyticsMatches(
 export function summarizePersonalAnalytics(
   matches: PersonalAnalyticsMatch[],
 ): PersonalAnalyticsSummary {
-  const wins = matches.filter((row) => row.isWin).length;
-  const rated = matches
-    .map((row) => row.opponentStartRating)
-    .filter((rating): rating is number => rating !== null);
-  const pointsFor = matches.reduce((sum, row) => sum + row.ownScore, 0);
-  const pointsAgainst = matches.reduce((sum, row) => sum + row.opponentScore, 0);
+  let wins = 0;
+  let ratedMatches = 0;
+  let totalOpponentRating = 0;
+  let pointsFor = 0;
+  let pointsAgainst = 0;
+
+  for (const row of matches) {
+    if (row.isWin) wins += 1;
+    if (row.opponentStartRating !== null) {
+      ratedMatches += 1;
+      totalOpponentRating += row.opponentStartRating;
+    }
+    pointsFor += row.ownScore;
+    pointsAgainst += row.opponentScore;
+  }
 
   return {
     matches: matches.length,
     wins,
     losses: matches.length - wins,
     winRate: percentage(wins, matches.length),
-    averageOpponentRating: rated.length
-      ? roundOne(rated.reduce((sum, rating) => sum + rating, 0) / rated.length)
-      : null,
-    ratedMatches: rated.length,
+    averageOpponentRating: ratedMatches ? roundOne(totalOpponentRating / ratedMatches) : null,
+    ratedMatches,
     pointsFor,
     pointsAgainst,
   };
@@ -191,28 +201,42 @@ export function buildPersonalFeatureTrends(
     }
   }
 
-  return [...accumulators.entries()]
-    .map(([key, value]) => {
-      const matchCount = value.wins + value.losses;
-      const winRate = percentage(value.wins, matchCount);
-      return {
-        key,
-        name: value.name,
-        type,
-        source,
-        matches: matchCount,
-        wins: value.wins,
-        losses: value.losses,
-        winRate,
-        delta: roundOne(winRate - baselineWinRate),
-      };
-    })
-    .filter((row) => row.matches >= minimumSample)
-    .sort((left, right) => {
-      return left.delta - right.delta
-        || right.matches - left.matches
-        || left.name.localeCompare(right.name, "ja");
+  const rows: PersonalFeatureTrend[] = [];
+  for (const [key, value] of accumulators) {
+    const matchCount = value.wins + value.losses;
+    if (!(matchCount >= minimumSample)) continue;
+    const winRate = percentage(value.wins, matchCount);
+    rows.push({
+      key,
+      name: value.name,
+      type,
+      source,
+      matches: matchCount,
+      wins: value.wins,
+      losses: value.losses,
+      winRate,
+      delta: roundOne(winRate - baselineWinRate),
     });
+  }
+  return rows.sort((left, right) => {
+    return left.delta - right.delta
+      || right.matches - left.matches
+      || left.name.localeCompare(right.name, "ja");
+  });
+}
+
+const DISPLAYED_TRENDS_PER_SIDE = 8;
+
+/** 平均を上回る傾向は差と試合数順、下回る傾向は集計済みの順で表示する。 */
+export function splitPersonalFeatureTrends(rows: readonly PersonalFeatureTrend[]) {
+  const higher: PersonalFeatureTrend[] = [];
+  const lower: PersonalFeatureTrend[] = [];
+  for (const row of rows) {
+    if (row.delta > 0) higher.push(row);
+    else if (row.delta < 0 && lower.length < DISPLAYED_TRENDS_PER_SIDE) lower.push(row);
+  }
+  higher.sort((left, right) => right.delta - left.delta || right.matches - left.matches);
+  return { higher: higher.slice(0, DISPLAYED_TRENDS_PER_SIDE), lower };
 }
 
 export function buildPersonalOpponentSummaries(
@@ -256,25 +280,23 @@ export function buildPersonalOpponentSummaries(
     byOpponent.set(match.opponentId, current);
   }
 
-  return [...byOpponent.entries()]
-    .map(([opponentId, value]) => {
-      const matchCount = value.wins + value.losses;
-      return {
-        opponentId,
-        matches: matchCount,
-        wins: value.wins,
-        losses: value.losses,
-        winRate: percentage(value.wins, matchCount),
-        pointsFor: value.pointsFor,
-        pointsAgainst: value.pointsAgainst,
-        meetings: [...value.meetings].sort((left, right) => {
-          return right.heldOn.localeCompare(left.heldOn);
-        }),
-      };
-    })
-    .sort((left, right) => {
-      return right.matches - left.matches
-        || left.winRate - right.winRate
-        || left.opponentId.localeCompare(right.opponentId);
-    });
+  return Array.from(byOpponent, ([opponentId, value]) => {
+    const matchCount = value.wins + value.losses;
+    return {
+      opponentId,
+      matches: matchCount,
+      wins: value.wins,
+      losses: value.losses,
+      winRate: percentage(value.wins, matchCount),
+      pointsFor: value.pointsFor,
+      pointsAgainst: value.pointsAgainst,
+      meetings: value.meetings.sort((left, right) => {
+        return right.heldOn.localeCompare(left.heldOn);
+      }),
+    };
+  }).sort((left, right) => {
+    return right.matches - left.matches
+      || left.winRate - right.winRate
+      || left.opponentId.localeCompare(right.opponentId);
+  });
 }

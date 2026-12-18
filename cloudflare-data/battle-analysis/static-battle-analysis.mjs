@@ -18,7 +18,7 @@ function validIndexEntry(entry) {
   return !!match && match[1] === entry["batch-id"] && Object.keys(entry).length === 2;
 }
 
-export function validateBattleIndex(index, catalog) {
+function validateBattleIndex(index, catalog) {
   const entries = index?.batches;
   const valid = index?.version === 1 && Array.isArray(entries)
     && entries.every(entry => validIndexEntry(entry) && Object.hasOwn(catalog.manifest, entry["asset-path"]))

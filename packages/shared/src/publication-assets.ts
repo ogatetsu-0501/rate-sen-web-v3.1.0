@@ -1,6 +1,8 @@
 import type { PrivateDataKeyDocument } from "./types";
-import { buildTournamentAsset, buildStaticTournamentAsset, type TournamentAssetInput } from "./tournament-asset.mjs";
-import { buildAssetManifest, type AssetManifestResult } from "./asset-manifest.mjs";
+import { buildTournamentAsset, buildStaticTournamentAsset } from "./tournament-asset.mjs";
+import type { TournamentAssetInput } from "./tournament-asset.mjs";
+import { buildAssetManifest } from "./asset-manifest.mjs";
+import type { AssetManifestResult } from "./asset-manifest.mjs";
 
 /** 再計算対象の大会と既に生成済みの差分JSONをまとめる入力です。 */
 export interface PublicationAssetsInput {

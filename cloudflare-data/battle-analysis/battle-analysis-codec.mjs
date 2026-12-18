@@ -1,3 +1,4 @@
+import { MAX_SUBMISSION_EVENTS, MIN_SUBMISSION_EVENTS } from "../../packages/shared/src/battle-analysis-count.mjs";
 import { PublicationRequestError } from "../publication/publication-errors.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -22,7 +23,7 @@ export function validateAnalysisBatch(value, uid, isImport = false) {
     && (isImport || value["owner-id"] === uid)
     && typeof value["created-at"] === "string" && Number.isFinite(Date.parse(value["created-at"]))
     && validBey(value["left-bey"]) && validBey(value["right-bey"])
-    && Array.isArray(value.events) && value.events.length >= 50 && value.events.length <= 500
+    && Array.isArray(value.events) && value.events.length >= MIN_SUBMISSION_EVENTS && value.events.length <= MAX_SUBMISSION_EVENTS
     && value.events.every(event => hasFields(event, ["side", "finish"])
       && SIDES.includes(event.side) && FINISHES.includes(event.finish));
   if (!valid) throw new PublicationRequestError("詳細対戦投稿の形式または所有者が不正です。");

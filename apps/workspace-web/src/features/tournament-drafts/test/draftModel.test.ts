@@ -14,6 +14,13 @@ const draft: TournamentDraftDocument = {
   payload: serializeTournamentDraft(bundle),
 };
 describe("大会一時保存", () => {
+  it("下書きの基準版0と、大会自体の正の編集番号を区別する", () => {
+    expect(parseTournamentDraft({ ...draft, "base-revision": 0 }, "t-1").bundle).toEqual(bundle);
+    for (const revision of [0, -1, 1.5, "1", Number.MAX_SAFE_INTEGER + 1]) {
+      const payload = JSON.stringify({ ...bundle, tournament: { ...bundle.tournament, revision } });
+      expect(() => parseTournamentDraft({ ...draft, payload }, "t-1")).toThrow("一時保存内容が不正");
+    }
+  });
   it("未確定大会を復元し、派生レートは含めない", () => {
     expect(parseTournamentDraft(draft, "t-1").bundle).toEqual(bundle);
     expect(serializeTournamentDraft({ ...bundle, "rating-changes-by-match": {} })).toBe(draft.payload);

@@ -86,7 +86,7 @@ function tournamentFilePath(tournament) {
 }
 
 /**
- * 試合結果の公開部分には選手IDと対戦順のみを残します。
+ * 確定済み試合の公開部分には、試合ID・選手IDと、進行情報（段階・組・回戦・対戦順・不戦フラグ）を残します。
  * スコアはprivate-dataに保存し、採用ベイも平文には出しません。
  */
 function buildPublicData(snapshot) {

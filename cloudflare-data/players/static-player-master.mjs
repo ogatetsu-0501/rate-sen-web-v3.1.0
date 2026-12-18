@@ -1,5 +1,6 @@
+import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
 import { publicPlayerName } from "../../packages/shared/src/public-player-name.mjs";
-import { sealAdminAsset, openAdminAsset } from "../static-admin-crypto.mjs";
+import { sealAdminAsset, openAdminAsset } from "../admin/static-admin-crypto.mjs";
 import { readCatalogAsset } from "../storage/static-data-catalog.mjs";
 import { PublicationRequestError } from "../publication/publication-errors.mjs";
 import { assertPlayerAuthGroups } from "../auth/player-auth-record.mjs";
@@ -127,7 +128,7 @@ export async function loadMigrationPlayers(admin, token, projectId, fetcher = fe
 export async function loadStaticPlayerDraft(admin, token, projectId, id, draftToken, revision, fetcher = fetch) {
   const valid = typeof admin.uid === "string" && ID.test(admin.uid) && ["admin", "super-admin"].includes(admin.role)
     && typeof id === "string" && ID.test(id) && typeof draftToken === "string"
-    && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(draftToken)
+    && hasStandardUuid(draftToken)
     && Number.isSafeInteger(revision) && revision >= 1;
   if (!valid) throw new PublicationRequestError("選手の下書き取得条件が不正です。");
   const documentPath = "projects/" + projectId + "/databases/(default)/documents/workspace-drafts/" + admin.uid;
@@ -206,6 +207,7 @@ export async function buildStaticDisplayPlayerMaster(publicData, calculationPlay
 }
 
 /** 管理者の選手閲覧は維持。ログイン属性は本人の担当選手とスーパー管理者に限ります。 */
+/** @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticAdminPlayersResponse["players"]>} */
 export async function readStaticAdminPlayers(assets, catalog, admin, keys) {
   const canRead = !!admin.uid && ["admin", "super-admin"].includes(admin.role);
   if (!canRead) throw new PublicationRequestError("選手原本の閲覧権限がありません。", 403);

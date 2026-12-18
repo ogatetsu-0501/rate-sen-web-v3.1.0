@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { signInPlayerAuthWriter } from "./player-auth-writer.mjs";
 
 import { WRITER_PROJECT, validateWriterCredentials } from "./player-auth-writer-credentials.mjs";
-export { WRITER_PROJECT, WRITER_CREDENTIAL_CONTEXT, validateWriterCredentials, writerSecretValues } from "./player-auth-writer-credentials.mjs";
+export { WRITER_CREDENTIAL_CONTEXT, validateWriterCredentials, writerSecretValues } from "./player-auth-writer-credentials.mjs";
 const PREFIX = "auth-writer-";
 const DOMAIN = "@beyrate-worker.invalid";
 const CLAIM = "player-auth-writer";

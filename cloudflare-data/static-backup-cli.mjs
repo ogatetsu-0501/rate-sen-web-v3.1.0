@@ -1,9 +1,11 @@
+import { OPERATION_SUFFIXES as OP_PATHS } from "./operations/operation-paths.mjs";
+import { fetchCliPublicDocument, printCliJson, runCliMain } from "./operations/cli-runtime.mjs";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, basename, relative, resolve, isAbsolute, join, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { CATALOG_PATH, preserveStaticCatalog, readCatalogAsset } from "./storage/static-data-catalog.mjs";
 import { PREVIEW_ORIGIN, requestVersionUpdate, validBase, sameBase } from "./static-code-cli.mjs";
-import { readMigrationCredentials, signInMigrationAdmin } from "./initial-migration-auth.mjs";
+import { readMigrationCredentials, signInMigrationAdmin } from "./migration/initial-migration-auth.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -22,7 +24,7 @@ async function createBackupDirectory(directory) {
 
 /** APIによる照合結果と、現在の公開版が同じことを確認します。 */
 async function verifyPublished(token, base, fetcher) {
-  const result = await requestVersionUpdate(token, "/static-migration/verify",
+  const result = await requestVersionUpdate(token, OP_PATHS.verify,
     { "expected-revision": base["expected-revision"] }, fetcher);
   const valid = result?.status === "verified" && result.revision === base["expected-revision"]
     && result["catalog-digest"] === base["catalog-digest"]
@@ -37,13 +39,13 @@ async function verifyPublished(token, base, fetcher) {
  * 秘密鍵・管理者トークン・復号した選手情報は保存しません。
  */
 export async function backupStaticData(token, directory, fetcher = fetch) {
-  const base = await requestVersionUpdate(token, "/static/code-update/base", undefined, fetcher);
+  const base = await requestVersionUpdate(token, OP_PATHS.codeUpdateBase, undefined, fetcher);
   if (!validBase(base)) throw new Error("基準公開版が不正です。");
   const state = { revision: base["expected-revision"], "catalog-digest": base["catalog-digest"] };
   const assets = { fetch(request) {
     const pathname = new URL(request.url).pathname;
     // カタログ検証済みのパスだけを固定オリジンから取得。認証ヘッダーは送信しません。
-    return fetcher(PREVIEW_ORIGIN + pathname, { method: "GET", cache: "no-store", redirect: "error" });
+    return fetchCliPublicDocument(PREVIEW_ORIGIN, pathname, fetcher);
   } };
   const prepared = await preserveStaticCatalog(assets, state);
   const output = await createBackupDirectory(directory);
@@ -65,7 +67,7 @@ export async function backupStaticData(token, directory, fetcher = fetch) {
   for (const path of Object.keys(local.catalog.manifest)) await readCatalogAsset(saved, local.catalog, path);
 
   const verified = await verifyPublished(token, base, fetcher);
-  const after = await requestVersionUpdate(token, "/static/code-update/base", undefined, fetcher);
+  const after = await requestVersionUpdate(token, OP_PATHS.codeUpdateBase, undefined, fetcher);
   if (!sameBase(base, after) || verified["file-count"] !== Object.keys(prepared.manifest).length) {
     throw new Error("退避中に配信版が変更されました。");
   }
@@ -75,19 +77,17 @@ export async function backupStaticData(token, directory, fetcher = fetch) {
   return report;
 }
 
-async function main() {
-  const args = process.argv.slice(2);
+async function main(argv) {
+  const args = argv;
   if (args.length !== 1 || !args[0]) throw new Error("Usage: node static-backup-cli.mjs <new-backup-directory>");
   const credentials = await readMigrationCredentials(process.stdin);
   const token = await signInMigrationAdmin(process.env.FIREBASE_WEB_API_KEY, credentials);
   const report = await backupStaticData(token, args[0]);
-  console.log(JSON.stringify(report, null, 2));
+  printCliJson(report);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(() => {
-    // 外部APIの任意の本文や管理者資格情報はログへ出しません。
-    console.error("静的JSON退避を完了できません。report.jsonのないフォルダは使用せず、新規退避先で再検証してください。");
-    process.exitCode = 1;
-  });
-}
+void runCliMain(import.meta.url, main, () => {
+  // 外部APIの任意の本文や管理者資格情報はログへ出しません。
+  console.error("静的JSON退避を完了できません。report.jsonのないフォルダは使用せず、新規退避先で再検証してください。");
+  process.exitCode = 1;
+});

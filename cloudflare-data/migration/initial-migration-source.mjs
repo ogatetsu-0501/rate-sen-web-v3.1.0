@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-export const SOURCE_URL = "https://beyrate-prod-data.web.app/data/";
+const SOURCE_URL = "https://beyrate-prod-data.web.app/data/";
 export const INDEX_PATH = "tournaments/index.json";
 export const MASTER_PATHS = ["players.json", "parts.json", "rating-state.json", "statistics.json", "notices.json"];
 
@@ -15,7 +15,7 @@ export async function assertMigrationSourceCurrent(publicDir, fetcher = fetch) {
   const months = new Set(index.tournaments.map(entry => entry.month));
   const hasValidMonths = [...months].every(month => typeof month === "string" && /^\d{4}-\d{2}$/.test(month));
   if (!hasValidMonths) throw new Error("移行元の開催月が不正です。");
-  const paths = [INDEX_PATH, ...MASTER_PATHS, ...[...months].map(month => "tournaments/" + month + ".json")];
+  const paths = [INDEX_PATH, ...MASTER_PATHS, ...Array.from(months, month => "tournaments/" + month + ".json")];
 
   // JSONのキー順や空白だけの違いは無視し、値や暗号文の変更は停止条件とします。
   const changed = [];

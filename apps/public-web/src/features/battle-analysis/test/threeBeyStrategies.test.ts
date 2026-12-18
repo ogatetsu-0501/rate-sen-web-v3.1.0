@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ThreeBeyOrderAnalysis } from "../types";
 import { compareThreeBeyStrategies } from "../threeBeyStrategies";
 
@@ -106,4 +106,28 @@ describe("3ベイ出し順のナッシュ均衡と対抗戦略", () => {
     duplicate["all-rows"][0] = duplicate["all-rows"][1];
     expect(compareThreeBeyStrategies(duplicate, 1)).toBeNull();
   });
+});
+
+it("均衡確率が許容差以下の出し順は複製せず、表示する出し順は元データから独立させる", () => {
+  const analysis = sampleAnalysis();
+  const solved = compareThreeBeyStrategies(analysis, 1);
+  if (!solved) throw new Error("合成の均衡を取得できません");
+  const droppedOwn = analysis["own-rankings"][0]["own-order"];
+  const keptOwn = analysis["own-rankings"][1]["own-order"];
+  const droppedOpponent = analysis["all-rows"][1]["opponent-order"];
+  const droppedScans = [droppedOwn, droppedOpponent].map(order => vi.spyOn(order, Symbol.iterator));
+  const equilibrium = {
+    ...solved.equilibrium,
+    "own-probabilities": [1e-8, 1 - 1e-8],
+    "opponent-probabilities": [1, 0],
+  };
+
+  const result = compareThreeBeyStrategies(analysis, 2, equilibrium);
+  expect(result?.["own-nash-orders"]).toEqual([{ order: keptOwn, probability: 1 - 1e-8 }]);
+  expect(result?.["own-nash-orders"][0].order).not.toBe(keptOwn);
+  expect(result?.["opponent-nash-orders"]).toEqual([{ order: [0, 1, 2], probability: 1 }]);
+  expect(result?.["own-best-response-vs-opponent-top"]).toEqual({
+    "opponent-count": 1, "own-order": keptOwn, "own-win-rate": 50,
+  });
+  for (const scan of droppedScans) expect(scan).not.toHaveBeenCalled();
 });

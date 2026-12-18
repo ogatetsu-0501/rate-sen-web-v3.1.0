@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PartsData, PlayerRecord } from "@shared/types";
 import { playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
-import { buildMasterPublicationRequest, collectPartAdditions, resolveMasterPublicationRevision, validatePlayerMasterPublication } from "../masterPublication";
 import type { ActiveWorkspaceDraft, StoredMasterDraft } from "@workspace/features/workspace-drafts/types";
+import { buildMasterPublicationRequest, collectPartAdditions, resolveMasterPublicationRevision, validatePlayerMasterPublication } from "../masterPublication";
 import type { CloudflarePreviewDeploymentStatus } from "../types";
 
 const previous: PartsData = {
@@ -17,6 +17,29 @@ describe("パーツ下書きから独立追加を抽出する", () => {
     draft.categories[0]["next-part-number"] = 3;
     draft.parts.push({ "part-id": "Bl-0002", "type-id": "Bl", "part-name-id": "0002", name: "追加", enabled: true });
     expect(collectPartAdditions(previous, draft)).toEqual([{ "type-id": "Bl", name: "追加" }]);
+  });
+  it.each([0, 100, 101])("追加%s件の公開上限を守る", count => {
+    const draft = structuredClone(previous);
+    const additions = Array.from({ length: count }, (_, index) => {
+      const id = String(index + 2).padStart(4, "0");
+      return { "part-id": "Bl-" + id, "type-id": "Bl", "part-name-id": id, name: "追加" + id, enabled: true };
+    });
+    draft.parts.push(...additions);
+    if (count === 100) {
+      expect(collectPartAdditions(previous, draft)).toEqual(additions.map(({ name }) => ({ "type-id": "Bl", name })));
+    } else {
+      expect(() => collectPartAdditions(previous, draft)).toThrow("公開可能な追加パーツ");
+    }
+  });
+  it.each([200, 201])("追加パーツ名は前後の空白を除いて%s文字", length => {
+    const draft = structuredClone(previous);
+    const name = "合".repeat(length);
+    draft.parts.push({ "part-id": "Bl-0002", "type-id": "Bl", "part-name-id": "0002", name: "　" + name + " ", enabled: true });
+    if (length === 200) {
+      expect(collectPartAdditions(previous, draft)).toEqual([{ "type-id": "Bl", name }]);
+    } else {
+      expect(() => collectPartAdditions(previous, draft)).toThrow("公開する新規パーツ名は200文字以内");
+    }
   });
   it("名称変更・削除・種類変更を純粋追加として扱わない", () => {
     const renamed = structuredClone(previous);

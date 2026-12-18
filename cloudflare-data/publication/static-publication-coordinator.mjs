@@ -1,11 +1,13 @@
+import { isNonNegativePublicationRevision } from "../../packages/shared/src/publicationRevision.mjs";
+import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
+import { hasCanonicalSha256Hex } from "../../packages/shared/src/sha256-hex-format.mjs";
+import { legacyWorkerErrorStatus } from "./publication-errors.mjs";
 // Static Assetsの公開状態だけを保持します。大会・対戦原本・鍵は保存しません。
 const STATE_KEY = "publication-state";
 const COORDINATOR_NAME = "static-assets-publication";
 const LEASE_MS = 15 * 60 * 1000;
 // Firestoreのトランザクション上限270秒より長い確定保護期間を設定します。
 const AUTH_COMMIT_LEASE_MS = 6 * 60 * 1000;
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const DIGEST = /^[a-f0-9]{64}$/;
 
 export class CoordinatorError extends Error {
   constructor(message, status = 409) {
@@ -15,8 +17,8 @@ export class CoordinatorError extends Error {
 }
 
 function validVersion(value) {
-  return typeof value?.versionId === "string" && UUID.test(value.versionId)
-    && typeof value.deploymentId === "string" && UUID.test(value.deploymentId);
+  return typeof value?.versionId === "string" && hasStandardUuid(value.versionId)
+    && typeof value.deploymentId === "string" && hasStandardUuid(value.deploymentId);
 }
 
 function sameVersion(left, right) {
@@ -42,8 +44,8 @@ function assertReservation(state, input, now) {
 /** 配信済み版の初期登録は信頼済みWorkerからだけ実行し、既存状態の上書きを禁止します。 */
 function initialize(state, input) {
   const digest = input["catalog-digest"] ?? null;
-  const validDigest = digest === null || (typeof digest === "string" && DIGEST.test(digest));
-  if (!Number.isSafeInteger(input.revision) || input.revision < 0 || !validVersion(input.active) || !validDigest) {
+  const validDigest = digest === null || (typeof digest === "string" && hasCanonicalSha256Hex(digest));
+  if (!isNonNegativePublicationRevision(input.revision) || !validVersion(input.active) || !validDigest) {
     throw new CoordinatorError("初期公開状態が不正です。", 400);
   }
   if (state) {
@@ -57,8 +59,8 @@ function initialize(state, input) {
 
 /** 同一配信先に対する更新は、最新版と照合してから一つだけ予約します。 */
 function reserve(state, input, now, kind) {
-  const valid = validOwner(input.owner) && typeof input.token === "string" && UUID.test(input.token)
-    && Number.isSafeInteger(input.revision) && input.revision >= 0 && validVersion(input.active);
+  const valid = validOwner(input.owner) && typeof input.token === "string" && hasStandardUuid(input.token)
+    && isNonNegativePublicationRevision(input.revision) && validVersion(input.active);
   if (!valid) throw new CoordinatorError("公開予約の入力が不正です。", 400);
   if (state.revision !== input.revision || !sameVersion(state.active, input.active)) {
     throw new CoordinatorError("最新の配信版から計算し直してください。");
@@ -66,7 +68,7 @@ function reserve(state, input, now, kind) {
   if (["code", "auth", "official-sync"].includes(kind) && (!state["catalog-digest"] || input["catalog-digest"] !== state["catalog-digest"])) {
     throw new CoordinatorError("更新の基準データが一致しません。");
   }
-  if (kind === "official-sync" && (!DIGEST.test(input["source-digest"] ?? "") || !DIGEST.test(input["next-catalog-digest"] ?? ""))) {
+  if (kind === "official-sync" && (!hasCanonicalSha256Hex(input["source-digest"] ?? "") || !hasCanonicalSha256Hex(input["next-catalog-digest"] ?? ""))) {
     throw new CoordinatorError("同期の照合値が不正です。", 400);
   }
   const current = state.reservation;
@@ -111,7 +113,7 @@ function advance(state, action, input, now) {
   }
   if (action === "bind-proposal" && phase === "reserved") {
     const digest = input["proposal-digest"];
-    if (typeof digest !== "string" || !DIGEST.test(digest)) throw new CoordinatorError("大会申請のハッシュが不正です。", 400);
+    if (typeof digest !== "string" || !hasCanonicalSha256Hex(digest)) throw new CoordinatorError("大会申請のハッシュが不正です。", 400);
     if (reservation["proposal-digest"]) {
       if (reservation["proposal-digest"] !== digest) throw new CoordinatorError("予約済み大会申請が変更されています。");
       return state;
@@ -123,11 +125,11 @@ function advance(state, action, input, now) {
   }
   if (action === "prepare" && phase === "upload") {
     const prepared = input.prepared;
-    const valid = typeof prepared?.versionId === "string" && UUID.test(prepared.versionId)
+    const valid = typeof prepared?.versionId === "string" && hasStandardUuid(prepared.versionId)
       && prepared.versionId !== state.active.versionId
       && prepared.previousVersionId === state.active.versionId
       && prepared.previousDeploymentId === state.active.deploymentId
-      && typeof input["catalog-digest"] === "string" && DIGEST.test(input["catalog-digest"]);
+      && typeof input["catalog-digest"] === "string" && hasCanonicalSha256Hex(input["catalog-digest"]);
     const keepsCatalog = reservation.kind !== "code" || input["catalog-digest"] === state["catalog-digest"];
     const matchesSync = reservation.kind !== "official-sync" || input["catalog-digest"] === reservation["next-catalog-digest"];
     if (!valid || !keepsCatalog || !matchesSync) throw new CoordinatorError("準備済み配信版の基準が一致しません。");
@@ -168,7 +170,7 @@ export function transitionPublication(state, action, input, now = Date.now()) {
   // 正式Firebaseから直接配備した初回版は未登録の場合だけ確定します。
   if (action === "initialize-official") {
     if (state) throw new CoordinatorError("初回公開状態は既に登録済みです。");
-    if (input.revision !== 1 || !DIGEST.test(input["catalog-digest"] ?? "")) throw new CoordinatorError("初回公開状態が不正です。", 400);
+    if (input.revision !== 1 || !hasCanonicalSha256Hex(input["catalog-digest"] ?? "")) throw new CoordinatorError("初回公開状態が不正です。", 400);
     return initialize(state, input);
   }
   if (action === "status") return state ?? null;
@@ -232,7 +234,23 @@ export async function callPublicationCoordinator(namespace, action, input = {}) 
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ action, input }),
   });
-  const result = await response.json();
-  if (!response.ok) throw new CoordinatorError(result.error, response.status);
-  return result;
+  if (response.ok) return response.json();
+  // 内部障害の非JSON応答を、利用者のJSON構文エラー（400）に変換しない。
+  const result = await response.json().catch(() => null);
+  const message = typeof result?.error === "string" && result.error.trim()
+    ? result.error
+    : "公開制御のエラー内容を取得できません。";
+  throw new CoordinatorError(message, response.status);
+}
+
+/** 読み取り専用。公開可否の判定は変えず、通信例外の内部文言だけを固定します。 */
+export async function readPublicationCoordinatorStatus(namespace, ownerContext) {
+  try {
+    return ownerContext === undefined
+      ? await callPublicationCoordinator(namespace, "status")
+      : await callPublicationCoordinator(namespace, "status-for-owner", ownerContext);
+  } catch (error) {
+    if (!(error instanceof Error) || error instanceof SyntaxError || error instanceof CoordinatorError) throw error;
+    throw new CoordinatorError("公開状態を取得できません。", legacyWorkerErrorStatus(error));
+  }
 }

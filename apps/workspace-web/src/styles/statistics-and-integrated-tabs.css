@@ -1,0 +1,21 @@
+/* --------------------------------------------------------------------------
+   管理タブ
+   -------------------------------------------------------------------------- */
+.workspace-nav--legacy {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+@media (max-width: 1180px) {
+  .workspace-nav--legacy {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+
+/* Cloudflare版の統合タブ。帳票の印刷スタイルは変更しません。 */
+.workspace-nav--integrated { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.workspace-submenu { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; }
+.workspace-submenu button[aria-pressed="true"] { border-color: var(--workspace-accent); color: var(--workspace-accent); }
+.integrated-tournament-fields { display: grid; gap: 16px; }
+@media (max-width: 720px) {
+  .workspace-nav--integrated { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

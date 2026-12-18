@@ -1,29 +1,28 @@
-import { useEffect, useMemo, useState } from "react";
-import type { PartsData } from "@shared/types";
-import { formatHeldOn } from "../../../lib/date";
+import { personalDeltaClass } from "@public/lib/personalDeltaDisplay";
+import { PAGE_LABELS } from "@public/constants";
+import { formatPercentValue, formatSignedPoints } from "@shared/numberDisplay";
+import { useId, useMemo, useState } from "react";
+import { moveHorizontalTab } from "@public/components/horizontalTabs";
+import { PersonalAnalyticsOpponentSection } from "./PersonalAnalyticsOpponentSection";
 import {
   buildPersonalAnalyticsMatches,
   buildPersonalFeatureTrends,
   buildPersonalOpponentSummaries,
   filterPersonalAnalyticsMatches,
   PERSONAL_ANALYTICS_FEATURE_LABELS,
+  PERSONAL_ANALYTICS_RATING_BOUNDARIES,
   summarizePersonalAnalytics,
+  splitPersonalFeatureTrends,
 } from "../personalAnalytics";
 import type {
-  PersonalAnalyticsData,
+  PersonalAnalyticsDashboardProps,
   PersonalAnalyticsFeatureType,
   PersonalAnalyticsFilters,
   PersonalAnalyticsRatingPreset,
-  PersonalOpponentSummary,
-} from "../personalAnalyticsTypes";
+} from "../types/personalAnalyticsType";
 import "../personal-analytics.css";
 
-interface PersonalAnalyticsDashboardProps {
-  personalData: PersonalAnalyticsData;
-  parts: PartsData;
-  playerNames: ReadonlyMap<string, string>;
-  partNames: ReadonlyMap<string, string>;
-}
+const MINIMUM_SAMPLE_UPPER_LIMIT = 99;
 
 const FEATURE_TYPES: PersonalAnalyticsFeatureType[] = [
   "blade",
@@ -34,13 +33,21 @@ const FEATURE_TYPES: PersonalAnalyticsFeatureType[] = [
   "bit",
 ];
 
-const RATING_PRESETS: Array<{ value: PersonalAnalyticsRatingPreset; label: string }> = [
+const { lowerBandStart, middleBandStart, upperBandStart, highestBandStart } = PERSONAL_ANALYTICS_RATING_BOUNDARIES;
+
+const PHASE_OPTIONS: ReadonlyArray<{ value: PersonalAnalyticsFilters["phase"]; label: string }> = [
+  { value: "all", label: "予選＋決勝" },
+  { value: "qualifying", label: "予選のみ" },
+  { value: "final", label: "決勝のみ" },
+];
+
+const RATING_PRESETS: ReadonlyArray<{ value: PersonalAnalyticsRatingPreset; label: string }> = [
   { value: "all", label: "すべて" },
-  { value: "under-1400", label: "1400未満" },
-  { value: "1400-1499", label: "1400〜1499" },
-  { value: "1500-1599", label: "1500〜1599" },
-  { value: "1600-1699", label: "1600〜1699" },
-  { value: "1700-plus", label: "1700以上" },
+  { value: "under-1400", label: `${lowerBandStart}未満` },
+  { value: "1400-1499", label: `${lowerBandStart}〜${middleBandStart - 1}` },
+  { value: "1500-1599", label: `${middleBandStart}〜${upperBandStart - 1}` },
+  { value: "1600-1699", label: `${upperBandStart}〜${highestBandStart - 1}` },
+  { value: "1700-plus", label: `${highestBandStart}以上` },
   { value: "unrated", label: "レート対象外 / 不明" },
   { value: "custom", label: "範囲指定" },
 ];
@@ -51,23 +58,6 @@ function optionalNumber(value: string): number | null {
   }
   const numeric = Number(value);
   return Number.isFinite(numeric) ? numeric : null;
-}
-
-function signedPoint(value: number): string {
-  return `${value > 0 ? "+" : ""}${value.toFixed(1)}pt`;
-}
-
-function scoreClass(isWin: boolean): string {
-  return isWin
-    ? "personal-analytics-result personal-analytics-result--win"
-    : "personal-analytics-result personal-analytics-result--loss";
-}
-
-function beyText(
-  parts: { parts: string[] },
-  partNames: ReadonlyMap<string, string>,
-): string {
-  return parts.parts.map((partId) => partNames.get(partId) ?? partId).join(" / ");
 }
 
 function TrendTable({
@@ -99,9 +89,9 @@ function TrendTable({
               {rows.map((row) => (
                 <tr key={`${row.source}:${row.type}:${row.key}`}>
                   <th scope="row" data-label="登録構成の特徴">{row.name}</th>
-                  <td data-label="勝率">{row.winRate.toFixed(1)}%</td>
-                  <td data-label="平均との差" className={row.delta > 0 ? "personal-value--up" : row.delta < 0 ? "personal-value--down" : ""}>
-                    {signedPoint(row.delta)}
+                  <td data-label="勝率">{formatPercentValue(row.winRate)}</td>
+                  <td data-label="平均との差" className={personalDeltaClass(row.delta)}>
+                    {formatSignedPoints(row.delta)}
                   </td>
                   <td data-label="勝敗">{row.wins}-{row.losses}<small>{row.matches}試合</small></td>
                 </tr>
@@ -110,58 +100,6 @@ function TrendTable({
           </table>
         </div>
       )}
-    </article>
-  );
-}
-
-function OpponentDetail({
-  summary,
-  playerNames,
-  partNames,
-}: {
-  summary: PersonalOpponentSummary;
-  playerNames: ReadonlyMap<string, string>;
-  partNames: ReadonlyMap<string, string>;
-}) {
-  const opponentName = playerNames.get(summary.opponentId) ?? summary.opponentId;
-
-  return (
-    <article className="data-panel personal-opponent-detail">
-      <header className="personal-opponent-detail__header">
-        <div>
-          <span>OPPONENT DETAIL</span>
-          <h3>{opponentName}</h3>
-        </div>
-        <dl>
-          <div><dt>対戦</dt><dd>{summary.matches}</dd></div>
-          <div><dt>勝敗</dt><dd>{summary.wins}-{summary.losses}</dd></div>
-          <div><dt>勝率</dt><dd>{summary.winRate.toFixed(1)}%</dd></div>
-          <div><dt>得失点</dt><dd>{summary.pointsFor}-{summary.pointsAgainst}</dd></div>
-        </dl>
-      </header>
-
-      <div className="personal-opponent-meetings">
-        {summary.meetings.map((meeting) => (
-          <section key={meeting.matchId}>
-            <div className="personal-opponent-meeting__summary">
-              <div>
-                <strong>{formatHeldOn(meeting.heldOn)}｜{meeting.tournamentName}</strong>
-                <span>{meeting.phase === "qualifying" ? "予選" : "決勝"} / 相手開始レート {meeting.opponentStartRating ?? "—"}</span>
-              </div>
-              <div>
-                <strong>{meeting.ownScore} - {meeting.opponentScore}</strong>
-                <span className={scoreClass(meeting.isWin)}>{meeting.isWin ? "勝ち" : "負け"}</span>
-              </div>
-            </div>
-            <div className="personal-opponent-meeting__beys">
-              <strong>相手の登録ベイ</strong>
-              {meeting.opponentBeys.length ? meeting.opponentBeys.map((bey, index) => (
-                <span key={`${meeting.matchId}:${index}`}>#{index + 1} {beyText(bey, partNames)}</span>
-              )) : <span>登録なし</span>}
-            </div>
-          </section>
-        ))}
-      </div>
     </article>
   );
 }
@@ -185,7 +123,7 @@ export function PersonalAnalyticsDashboard({
   const [ratingMax, setRatingMax] = useState("");
   const [minimumSample, setMinimumSample] = useState(3);
   const [featureType, setFeatureType] = useState<PersonalAnalyticsFeatureType>("blade-ratchet-bit");
-  const [selectedOpponentId, setSelectedOpponentId] = useState("");
+  const featureTabId = useId();
 
   const allMatches = useMemo(
     () => buildPersonalAnalyticsMatches(personalData),
@@ -229,45 +167,17 @@ export function PersonalAnalyticsDashboard({
     summary.winRate,
   ), [featureType, filteredMatches, minimumSample, parts, summary.winRate]);
 
-  const easyOpponentTrends = useMemo(
-    () => [...opponentTrends]
-      .filter((row) => row.delta > 0)
-      .sort((left, right) => right.delta - left.delta || right.matches - left.matches)
-      .slice(0, 8),
-    [opponentTrends],
+  const { higher: easyOpponentTrends, lower: hardOpponentTrends } = useMemo(
+    () => splitPersonalFeatureTrends(opponentTrends), [opponentTrends],
   );
-  const hardOpponentTrends = useMemo(
-    () => opponentTrends
-      .filter((row) => row.delta < 0)
-      .slice(0, 8),
-    [opponentTrends],
-  );
-  const ownHighPerformingTrends = useMemo(
-    () => [...ownTrends]
-      .filter((row) => row.delta > 0)
-      .sort((left, right) => right.delta - left.delta || right.matches - left.matches)
-      .slice(0, 8),
-    [ownTrends],
-  );
-  const ownUnderperformingTrends = useMemo(
-    () => ownTrends
-      .filter((row) => row.delta < 0)
-      .slice(0, 8),
-    [ownTrends],
+  const { higher: ownHighPerformingTrends, lower: ownUnderperformingTrends } = useMemo(
+    () => splitPersonalFeatureTrends(ownTrends), [ownTrends],
   );
 
   const opponents = useMemo(
     () => buildPersonalOpponentSummaries(filteredMatches),
     [filteredMatches],
   );
-  const selectedOpponent = opponents.find((row) => row.opponentId === selectedOpponentId) ?? null;
-
-  useEffect(() => {
-    if (selectedOpponentId && !opponents.some((row) => row.opponentId === selectedOpponentId)) {
-      setSelectedOpponentId("");
-    }
-  }, [opponents, selectedOpponentId]);
-
   const tournamentOptions = useMemo(
     () => [...personalData.tournaments]
       .sort((left, right) => right.index["held-on"].localeCompare(left.index["held-on"])),
@@ -290,7 +200,7 @@ export function PersonalAnalyticsDashboard({
       <div className="personal-analytics-title">
         <div>
           <span>PERSONAL ANALYTICS</span>
-          <h2>詳細対戦分析</h2>
+          <h2>{PAGE_LABELS["battle-analysis"]}</h2>
         </div>
         <p>
           登録ベイと勝敗の相関を分析します。
@@ -317,11 +227,14 @@ export function PersonalAnalyticsDashboard({
             <span>試合区分</span>
             <select
               value={phase}
-              onChange={(event) => setPhase(event.target.value as PersonalAnalyticsFilters["phase"])}
+              onChange={(event) => {
+                const selection = PHASE_OPTIONS.find(option => option.value === event.target.value);
+                if (selection) setPhase(selection.value);
+              }}
             >
-              <option value="all">予選＋決勝</option>
-              <option value="qualifying">予選のみ</option>
-              <option value="final">決勝のみ</option>
+              {PHASE_OPTIONS.map((option) => (
+                <option value={option.value} key={option.value}>{option.label}</option>
+              ))}
             </select>
           </label>
           <label>
@@ -336,7 +249,10 @@ export function PersonalAnalyticsDashboard({
             <span>相手の大会開始レート</span>
             <select
               value={ratingPreset}
-              onChange={(event) => setRatingPreset(event.target.value as PersonalAnalyticsRatingPreset)}
+              onChange={(event) => {
+                const selection = RATING_PRESETS.find(option => option.value === event.target.value);
+                if (selection) setRatingPreset(selection.value);
+              }}
             >
               {RATING_PRESETS.map((preset) => (
                 <option value={preset.value} key={preset.value}>{preset.label}</option>
@@ -370,11 +286,11 @@ export function PersonalAnalyticsDashboard({
             <input
               type="number"
               min={1}
-              max={99}
+              max={MINIMUM_SAMPLE_UPPER_LIMIT}
               value={minimumSample}
               onChange={(event) => {
                 const next = Number.parseInt(event.target.value, 10);
-                setMinimumSample(Number.isNaN(next) ? 1 : Math.min(99, Math.max(1, next)));
+                setMinimumSample(Number.isNaN(next) ? 1 : Math.min(MINIMUM_SAMPLE_UPPER_LIMIT, Math.max(1, next)));
               }}
             />
           </label>
@@ -392,7 +308,7 @@ export function PersonalAnalyticsDashboard({
         </article>
         <article className="data-panel">
           <span>対象勝率</span>
-          <strong>{summary.winRate.toFixed(1)}%</strong>
+          <strong>{formatPercentValue(summary.winRate)}</strong>
           <small>傾向差の基準</small>
         </article>
         <article className="data-panel">
@@ -407,13 +323,15 @@ export function PersonalAnalyticsDashboard({
         </article>
       </div>
 
-      <div className="personal-analytics-feature-tabs" role="tablist" aria-label="構成分析の単位">
+      <div className="personal-analytics-feature-tabs" role="tablist" aria-label="構成分析の単位" onKeyDown={moveHorizontalTab}>
         {FEATURE_TYPES.map((type) => (
           <button
             type="button"
             role="tab"
+            id={`${featureTabId}-tab-${type}`}
+            aria-controls={`${featureTabId}-panel-${type}`}
             aria-selected={featureType === type}
-            className={featureType === type ? "active" : ""}
+            tabIndex={featureType === type ? 0 : -1}
             onClick={() => setFeatureType(type)}
             key={type}
           >
@@ -422,92 +340,55 @@ export function PersonalAnalyticsDashboard({
         ))}
       </div>
 
-      <p className="personal-analytics-delta-note">
+      <p className="personal-analytics-delta-note" id={`${featureTabId}-note`}>
         傾向差 ＝ 該当する登録構成を含む試合の勝率 − 現在の絞り込み条件における自分の平均勝率。
         同じ特徴が3ベイ内に複数あっても1試合につき1回だけ数えます。
       </p>
 
-      <div className="personal-analytics-trend-grid">
-        <TrendTable
-          title="相手登録構成：得意傾向"
-          note="この特徴を相手の登録3ベイが含む試合で、自分の勝率が平均より高い順。"
-          rows={easyOpponentTrends}
-          tone="good"
-        />
-        <TrendTable
-          title="相手登録構成：苦手傾向"
-          note="この特徴を相手の登録3ベイが含む試合で、自分の勝率が平均より低い順。"
-          rows={hardOpponentTrends}
-          tone="bad"
-        />
-        <TrendTable
-          title="自分の登録構成：高調傾向"
-          note="自分の登録3ベイがこの特徴を含む大会で、自分の平均より勝率が高い順。"
-          rows={ownHighPerformingTrends}
-          tone="good"
-        />
-        <TrendTable
-          title="自分の登録構成：低調傾向"
-          note="自分の登録3ベイがこの特徴を含む大会で、自分の勝率が平均より低い順。"
-          rows={ownUnderperformingTrends}
-          tone="neutral"
-        />
-      </div>
-
-      <div className="personal-analytics-section-heading">
-        <div>
-          <span>HEAD TO HEAD</span>
-          <h3>対戦相手別</h3>
-        </div>
-        <p>相手を選ぶと、大会ごとのスコア・相手開始レート・その大会での登録ベイを確認できます。</p>
-      </div>
-
-      {!opponents.length ? (
-        <div className="data-panel empty-state"><p>現在の条件に該当する対戦はありません。</p></div>
-      ) : (
-        <>
-          <div className="data-panel table-scroll">
-            <table className="personal-analytics-table personal-opponent-table">
-              <thead>
-                <tr><th>対戦相手</th><th>対戦</th><th>勝敗</th><th>勝率</th><th>得失点</th><th>詳細</th></tr>
-              </thead>
-              <tbody>
-                {opponents.map((opponent) => (
-                  <tr key={opponent.opponentId}>
-                    <th scope="row">{playerNames.get(opponent.opponentId) ?? opponent.opponentId}</th>
-                    <td>{opponent.matches}</td>
-                    <td>{opponent.wins}-{opponent.losses}</td>
-                    <td>{opponent.winRate.toFixed(1)}%</td>
-                    <td>{opponent.pointsFor}-{opponent.pointsAgainst}</td>
-                    <td>
-                      <button
-                        className="personal-analytics-detail-button"
-                        type="button"
-                        aria-pressed={selectedOpponentId === opponent.opponentId}
-                        onClick={() => {
-                          setSelectedOpponentId((current) => {
-                            return current === opponent.opponentId ? "" : opponent.opponentId;
-                          });
-                        }}
-                      >
-                        {selectedOpponentId === opponent.opponentId ? "閉じる" : "見る"}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {FEATURE_TYPES.map(type => {
+        const isActive = featureType === type;
+        return (
+          <div
+            key={type}
+            id={`${featureTabId}-panel-${type}`}
+            role="tabpanel"
+            aria-labelledby={`${featureTabId}-tab-${type}`}
+            aria-describedby={`${featureTabId}-note`}
+            hidden={!isActive}
+            tabIndex={isActive ? 0 : -1}
+            className={isActive ? "personal-analytics-trend-grid" : undefined}
+          >
+            {isActive && <>
+              <TrendTable
+                title="相手登録構成：得意傾向"
+                note="この特徴を相手の登録3ベイが含む試合で、自分の勝率が平均より高い順。"
+                rows={easyOpponentTrends}
+                tone="good"
+              />
+              <TrendTable
+                title="相手登録構成：苦手傾向"
+                note="この特徴を相手の登録3ベイが含む試合で、自分の勝率が平均より低い順。"
+                rows={hardOpponentTrends}
+                tone="bad"
+              />
+              <TrendTable
+                title="自分の登録構成：高調傾向"
+                note="自分の登録3ベイがこの特徴を含む大会で、自分の平均より勝率が高い順。"
+                rows={ownHighPerformingTrends}
+                tone="good"
+              />
+              <TrendTable
+                title="自分の登録構成：低調傾向"
+                note="自分の登録3ベイがこの特徴を含む大会で、自分の勝率が平均より低い順。"
+                rows={ownUnderperformingTrends}
+                tone="neutral"
+              />
+            </>}
           </div>
+        );
+      })}
 
-          {selectedOpponent && (
-            <OpponentDetail
-              summary={selectedOpponent}
-              playerNames={playerNames}
-              partNames={partNames}
-            />
-          )}
-        </>
-      )}
+      <PersonalAnalyticsOpponentSection opponents={opponents} playerNames={playerNames} partNames={partNames} />
     </section>
   );
 }

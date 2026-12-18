@@ -5,10 +5,14 @@ import { AUTH_REGISTRY_PATH, validatePlayerAuthRegistry, assertRegistryRecords, 
 const AUTH_FIELDS = ["management-id", "created-by-uid", "login-id", "firebase-uid", "is-login-enabled", "updated-at", "publication-draft-token"];
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
+function encodeFieldValue(value) {
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(item => ({ stringValue: item })) } };
+  if (typeof value === "boolean") return { booleanValue: value };
+  return { stringValue: value };
+}
+
 function encodeFields(record) {
-  return Object.fromEntries(Object.entries(record).map(([field, value]) =>
-    [field, Array.isArray(value) ? { arrayValue: { values: value.map(item => ({ stringValue: item })) } }
-      : typeof value === "boolean" ? { booleanValue: value } : { stringValue: value }]));
+  return Object.fromEntries(Object.entries(record).map(([field, value]) => [field, encodeFieldValue(value)]));
 }
 
 /** 認証項目だけを復元し、旧表示マスターの値で欠損を補完しません。 */
@@ -130,7 +134,7 @@ export async function updatePlayerAuthentication(admin, master, token, projectId
   if (!start.ok) throw new PublicationRequestError("認証更新を開始できません。", 503);
   const transaction = (await start.json()).transaction;
   if (typeof transaction !== "string" || !transaction) throw new PublicationRequestError("認証更新の応答が不正です。", 503);
-  let commitStarted = false;
+  let hasCommitStarted = false;
   try {
     // 同一トランザクションで権限と登録一覧を取得し、取消し・新規発行との競合を検出します。
     await assertCurrentAdmin(root, headers, admin, fetcher, transaction);
@@ -179,7 +183,7 @@ export async function updatePlayerAuthentication(admin, master, token, projectId
     // Firestoreトランザクション開始後、外部確定の直前に公開予約を再確認します。
     await beforeCommit();
     // 確定応答が失われても自動再送しません。再読込で新状態を確認させます。
-    commitStarted = true;
+    hasCommitStarted = true;
     let response;
     try { response = await post(":commit", { transaction, writes }); }
     catch { throw new PublicationRequestError("認証更新の結果を確認できません。再読み込みしてください。", 503); }
@@ -190,7 +194,7 @@ export async function updatePlayerAuthentication(admin, master, token, projectId
     return { changed: true, player: plan.player };
   } catch (error) {
     // 送信前だけロールバックします。確定送信後は成功・失敗の結果を推測しません。
-    if (!commitStarted) await post(":rollback", { transaction }).catch(() => undefined);
+    if (!hasCommitStarted) await post(":rollback", { transaction }).catch(() => undefined);
     throw error;
   }
 }

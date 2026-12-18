@@ -1,7 +1,7 @@
 import { createInitialRatingState } from "../../packages/shared/src/initial-rating-state.mjs";
 import { PublicationRequestError, PublicationConflictError } from "../publication/publication-errors.mjs";
 import { validStates } from "../rating/rating-history-validation.mjs";
-import { validateBrowserStatisticsInput } from "../snapshot-catalog.mjs";
+import { validateBrowserStatisticsInput } from "./snapshot-catalog.mjs";
 
 function isRecord(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);

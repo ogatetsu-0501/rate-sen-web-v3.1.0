@@ -1,7 +1,7 @@
 import { readFile, realpath } from "node:fs/promises";
 import { dirname, relative, resolve, isAbsolute, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { readBackupKey, saveMigrationBackup, decryptMigrationBackup } from "./player-auth-migration-backup.mjs";
+import { readBackupKey, saveMigrationBackup, decryptMigrationBackup } from "./migration/player-auth-migration-backup.mjs";
 import { withMigrationFirebase } from "./player-auth-migration-cli.mjs";
 import { createWriterCredentials, provisionWriter, WRITER_CREDENTIAL_CONTEXT, validateWriterCredentials } from "./auth/player-auth-writer-provision.mjs";
 

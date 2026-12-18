@@ -67,7 +67,28 @@ describe("personal match rating changes", () => {
     const row = buildPersonalMatchRows(data)[0];
     expect(row.ownRatingChange).toBe(22.2);
     expect(row.opponentRatingChange).toBeCloseTo(-(row.ownRatingChange ?? 0), 10);
+    const player2 = { ...data, playerId: "b" };
+    const before = structuredClone(player2);
+    expect(buildPersonalMatchRows(player2)[0]).toMatchObject({
+      opponentId: "a", ownScore: 2, opponentScore: 4, isWin: false,
+      ownRatingChange: row.opponentRatingChange, opponentRatingChange: row.ownRatingChange,
+    });
+    expect(player2).toEqual(before);
+
+    // 同点でも表示の勝敗と寄与度の既存ルールは別に維持します。
+    privateData.results.m1 = [2, 2];
+    expect(buildPersonalMatchRows(player2)[0]).toMatchObject({
+      ownScore: 2, opponentScore: 2, isWin: false, ownRatingChange: 22.2, opponentRatingChange: -22.2,
+    });
+
+    privateData["rating-changes-by-match"] = { m1: { a: 5.6, b: -7.8 } };
+    privateData["match-rating-basis"] = { a: basis };
+    expect(buildPersonalMatchRows(player2)[0]).toMatchObject({ ownRatingChange: -7.8, opponentRatingChange: 5.6 });
+
+    privateData["match-rating-basis"] = { a: basis, b: basis };
     data.tournaments[0].publicData.matches[0]["is-forfeit"] = true;
+    expect(buildPersonalMatchRows(player2)[0]).toMatchObject({ ownRatingChange: -7.8, opponentRatingChange: 5.6 });
+    delete privateData["rating-changes-by-match"];
     expect(buildPersonalMatchRows(data)[0].ownRatingChange).toBeNull();
   });
 });

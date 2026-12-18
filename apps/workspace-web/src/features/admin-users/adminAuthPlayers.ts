@@ -16,9 +16,9 @@ export function joinAdminAuthPlayers({ players, links, accounts }: AdminAuthJoin
     const uid = data["firebase-uid"] ?? "";
     const loginId = data["login-id"] ?? "";
     const enabled = data["is-login-enabled"];
-    const valid = data["management-id"] === id && typeof uid === "string" && typeof loginId === "string"
+    const isPlayerAuthRecordValid = data["management-id"] === id && typeof uid === "string" && typeof loginId === "string"
       && (enabled === undefined || typeof enabled === "boolean");
-    if (!valid) throw new Error("選手認証原本が不正です。");
+    if (!isPlayerAuthRecordValid) throw new Error("選手認証原本が不正です。");
     if (!uid) continue;
     const otherLogin = loginByUid.get(uid);
     const otherUid = uidByLogin.get(loginId.toLowerCase());

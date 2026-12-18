@@ -5,9 +5,9 @@ import { loadScopedPublicationInput } from "./scoped-publication.mjs";
 import { readTournamentProposal, assertTournamentProposalBase, assertTournamentRecoveryBase } from "./tournament-proposals.mjs";
 import { readPublicationHead, stagePublication, PublicationConflictError } from "./publication-store.mjs";
 import { PublicationRequestError } from "./publication-api.mjs";
-import { buildTournamentAsset, buildTournamentIndexEntry, acceptPreparedTournamentAsset } from "../build-public-files.mjs";
-import { validateTournamentSnapshot } from "../validate.mjs";
-import { snapshotCatalogEntry } from "../snapshot-catalog.mjs";
+import { buildTournamentAsset, buildTournamentIndexEntry, acceptPreparedTournamentAsset } from "../storage/build-public-files.mjs";
+import { validateTournamentSnapshot } from "../tournaments/validate.mjs";
+import { snapshotCatalogEntry } from "../tournaments/snapshot-catalog.mjs";
 import { resolveStatisticsUpdate } from "../statistics/statistics-delta.mjs";
 
 const INDEX_PATH = "/data/tournaments/index.json";
@@ -84,7 +84,7 @@ async function stageLockedTournamentPublication(bucket, admin, proposalId, input
   };
   const files = { ...previousFiles };
   const entries = new Map(index.tournaments.map(entry => [entry["tournament-id"], entry]));
-  const ids = new Map([...originals].map(([id, entry]) => [id, entry.id]));
+  const ids = new Map(Array.from(originals, ([id, entry]) => [id, entry.id]));
   const pending = [];
   const key = await loadKey();
   for (const bundle of scope.bundles) {
@@ -146,7 +146,7 @@ async function stageLockedTournamentPublication(bucket, admin, proposalId, input
   }
   // 更新後の大会情報と原本IDを対応させ、次回の全原本再読込を省きます。
   const bundleById = new Map(scope.bundles.map(bundle => [bundle.tournament["tournament-id"], bundle]));
-  const snapshotCatalog = [...ids].map(([id, snapshotId]) => {
+  const snapshotCatalog = Array.from(ids, ([id, snapshotId]) => {
     const original = originals.get(id);
     const bundle = bundleById.get(id);
     const generated = browserStatistics?.get(id);

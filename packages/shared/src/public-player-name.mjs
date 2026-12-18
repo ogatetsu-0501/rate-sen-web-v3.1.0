@@ -1,6 +1,10 @@
-export const ANONYMOUS_DISPLAY_PREFIX = "ユーザー";
+const ANONYMOUS_DISPLAY_PREFIX = "ユーザー";
 
-/** 公開名だけを返し、匿名設定時には実名を出力しません。 */
+/**
+ * 公開名だけを返し、匿名設定時には実名を出力しません。
+ * @param {Pick<import("./types").PlayerRecord, "is-anonymous" | "management-id" | "player-name">} player
+ * @returns {string}
+ */
 export function publicPlayerName(player) {
   if (!player["is-anonymous"]) return player["player-name"];
   const playerId = player["management-id"];

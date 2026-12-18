@@ -1,5 +1,5 @@
 import { validateRatingHistory } from "../rating/rating-history-validation.mjs";
-import { validateSnapshot } from "../validate.mjs";
+import { validateSnapshot } from "../tournaments/validate.mjs";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PREVIEW_HOST_PATTERN = /^https:\/\/beyrate-data-preview\.[a-z0-9-]+\.workers\.dev$/;
@@ -16,7 +16,7 @@ export async function stageInitialMigration(input, apiBaseUrl, idToken, fetcher 
   const hasInitialInput = input?.["expected-revision"] === 0 && Array.isArray(snapshots) && !!snapshots.length;
   if (!hasInitialInput) throw new Error("初回移行用の入力が不正です。");
   validateRatingHistory(input["rating-replay-history"], snapshots);
-  const serialized = snapshots.map(snapshot => validateSnapshot(snapshot));
+  const serialized = snapshots.map(validateSnapshot);
 
   // 認証情報を他のホストへ転送しないため、リダイレクトは禁止します。
   const headers = { authorization: "Bearer " + idToken, "content-type": "application/json" };
