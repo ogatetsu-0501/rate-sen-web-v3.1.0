@@ -349,26 +349,36 @@ const fixture = JSON.parse(await readFile(new URL("../fixtures/sample-snapshot.j
 const generalKeys = { "active-key-id": "general", keys: { general: Buffer.alloc(32, 7).toString("base64") } };
 const STATS = "/data/statistics.json";
 
-async function tournamentSetup(extra = {}) {
+async function tournamentSetup(extra = {}, earlierCount = 0) {
   const old = { version: 2, tournament: { ...fixture.tournament, "tournament-id": "old", "held-on": "2026-10-20",
     "created-at": "2026-10-01T00:00:00Z", "owner-uid": "other", "created-by-uid": "other", "manager-uids": [] },
     matches: fixture.matches };
-  const asset = await buildStaticTournamentAsset(old, generalKeys);
-  const path = "/data/admin/tournaments/old.json";
-  const history = { version: 1, resets: [], checkpoints: ratingHistoryEventKeys([old], []).map(key => ({
+  const earlier = Array.from({ length: earlierCount }, (_, i) => ({
+    ...old, tournament: { ...old.tournament, "tournament-id": "earlier-" + i,
+      "held-on": "2026-10-" + String(i + 2).padStart(2, "0") },
+  }));
+  const published = await Promise.all([...earlier, old].map(async snapshot => {
+    const path = "/data/admin/tournaments/" + snapshot.tournament["tournament-id"] + ".json";
+    const asset = await buildStaticTournamentAsset(snapshot, generalKeys);
+    return { snapshot, path, asset, sealed: await sealAdminAsset(path, snapshot, keys) };
+  }));
+  const { path, asset } = published.at(-1);
+  const history = { version: 1, resets: [], checkpoints: ratingHistoryEventKeys([...earlier, old], []).map(key => ({
     "event-key": key, players: fixture["rating-state"].players,
   })) };
   const state = { version: 1, "statistics-reuse-version": null,
     "calculation-players": ["0001", "0002"].map(id => ({ "management-id": id, "created-at": "2026-09-01T00:00:00Z", "is-rating-participant": true })),
-    "snapshot-catalog": [{ path, tournament: snapshotCatalogEntry(path, old.tournament).tournament,
-      "statistics-input": collectTournamentStatisticsInput(old), "used-part-ids": [] }],
+    "snapshot-catalog": published.map(row => ({ path: row.path, tournament: snapshotCatalogEntry(row.path, row.snapshot.tournament).tournament,
+      "statistics-input": collectTournamentStatisticsInput(row.snapshot), "used-part-ids": [] })),
   };
   const context = await setup({
-    [INDEX]: JSON.stringify({ version: 2, "publish-revision": 7, tournaments: [buildTournamentIndexEntry(old.tournament, asset.path)] }),
+    [INDEX]: JSON.stringify({ version: 2, "publish-revision": 7,
+      tournaments: published.slice().reverse().map(row => buildTournamentIndexEntry(row.snapshot.tournament, row.asset.path)) }),
     [PLAYERS]: JSON.stringify({ players: ["0001", "0002"].map(id => ({ "player-id": id, "public-name": id, "is-active": true })) }),
     [PARTS]: '{"parts":[]}', [STATS]: JSON.stringify(fixture.statistics),
     [STATE]: await sealAdminAsset(STATE, state, keys), [HISTORY]: await sealAdminAsset(HISTORY, history, keys),
-    [path]: await sealAdminAsset(path, old, keys), [asset.path]: JSON.stringify(asset.data), ...extra,
+    ...Object.fromEntries(published.flatMap(row => [[row.path, row.sealed], [row.asset.path, JSON.stringify(row.asset.data)]])),
+    ...extra,
   });
   const proposal = { "expected-revision": 7, "expected-tournament-revision": 0, "draft-token": uuid(400),
     tournament: { ...fixture.tournament, "tournament-id": "new", "owner-uid": "forged" }, matches: fixture.matches };
@@ -464,6 +474,49 @@ test("新大会を計算・公開し、先行大会と履歴を維持する。�
   assert.equal(JSON.parse(files().get(INDEX)).tournaments.length, 2);
   assert.equal((await openAdminAsset(HISTORY, files().get(HISTORY), keys)).checkpoints.length, 2);
 });
+
+for (const priorCount of [1, 17]) {
+  test(`大会 ${priorCount} 件の後に追加しても、既存原本を読まず新大会のアセットだけ追加する`, async () => {
+    const { env, operations, proposal, files, creates } = await tournamentSetup({}, priorCount - 1);
+    const oldManifest = JSON.parse(files().get(CATALOG_PATH)).manifest;
+    const isTournamentAsset = path => /^\/data\/(?:admin\/tournaments\/|tournaments\/\d{4}-\d{2}\/)/.test(path);
+    const originalReads = [];
+    let serviceReads = true;
+    const measuredEnv = { ...env, STATIC_ASSETS: { async fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (serviceReads && isTournamentAsset(path)) originalReads.push(path);
+      return env.STATIC_ASSETS.fetch(request);
+    } } };
+    const localOps = { ...operations, async create(...args) {
+      // 配信のモックは全ファイル本体を確認するため、サービス側の必要な読み取りとは分けて数える。
+      serviceReads = false;
+      try { return await operations.create(...args); }
+      finally { serviceReads = true; }
+    } };
+
+    const scope = await loadStaticTournamentCalculation(measuredEnv, playerAdmin, proposal, keys, localOps);
+    assert.equal(scope["rating-prefix"].length, priorCount);
+    assert.deepEqual(scope["recalculated-tournament-ids"], ["new"]);
+    assert.deepEqual(scope.bundles.map(row => row.tournament["tournament-id"]), ["new"]);
+    assert.deepEqual(originalReads, []);
+    assert.equal(creates(), 0);
+
+    const input = await commitInput(scope);
+    const result = await commitStaticTournament(measuredEnv, playerAdmin, proposal, input, keys, generalKeys, localOps);
+    assert.equal(result["published-revision"], 8);
+    assert.equal(creates(), 1);
+    assert.deepEqual(originalReads, []);
+    const nextManifest = JSON.parse(files().get(CATALOG_PATH)).manifest;
+    const originalPaths = Object.keys(oldManifest).filter(isTournamentAsset);
+    assert.equal(originalPaths.length, priorCount * 2);
+    for (const path of originalPaths) assert.deepEqual(nextManifest[path], oldManifest[path], path);
+    assert.deepEqual(Object.keys(nextManifest).filter(path => isTournamentAsset(path) && !Object.hasOwn(oldManifest, path)).sort(), [
+      "/data/admin/tournaments/new.json",
+      "/data/tournaments/2026-11/new.json",
+    ]);
+    assert.equal(JSON.parse(files().get(INDEX)).tournaments.length, priorCount + 1);
+  });
+}
 
 test("選手・大会・お知らせの確定後、公開JSONに匿名者の本名と運営用情報が含まれない", async () => {
   const owner = { uid: "synthetic-owner-private", role: "admin" };

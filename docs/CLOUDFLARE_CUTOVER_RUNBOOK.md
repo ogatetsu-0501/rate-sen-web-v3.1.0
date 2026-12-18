@@ -54,12 +54,11 @@ revision=1、published-revision=0、status=staged、配信チェックポイン�
 
 ## 1. DO導入前の退避と初回コード配備
 
-初回DO未導入の場合のみ。既にDOが導入済みの場合はこの段階を繰り返さず、現在の配信状態を確認する。
+ここは当時の記録。旧R2と配備設定は撤去済みのため再実行しない。現在の障害対応は [WORKER_RECOVERY.md](WORKER_RECOVERY.md) で確認する。
 
 ```powershell
 node cloudflare-data/bootstrap-worker-cli.mjs prepare <退避先> <旧公開revision>
 node cloudflare-data/bootstrap-worker-cli.mjs check <退避先> <旧公開revision> LEGACY_WRITES_STOPPED
-npx wrangler@4.168.0 deploy --config cloudflare-data/wrangler.jsonc --assets <退避先/assets> --keep-vars --var STATIC_MIGRATION_FREEZE:true --dry-run
 ```
 
 必要なWorker Secret (CF_ACCOUNT_ID, CF_API_TOKEN, STATIC_ADMIN_KEYS, STATIC_CODE_UPDATE_KEY) とDO/静的assets/旧R2 bindingの保持を確認。**初回DO導入の実配備は例外的な手動操作であり、dry-runの検証結果と実配備方法を確認して別途承認を得る。** 既存のassetsを付けないwrangler deployは厳禁。
@@ -168,7 +167,7 @@ Pagesの「Preview」という配備区分と、アプリの「閲覧専用」�
 | 専用のQA管理環境 | 合成データ専用の別環境がある。 | 通常の管理Previewの代わりに設定が変わったという意味ではない。書込み試験には別途、対象と操作の承認が必要。 |
 | 公開・管理Production | Pagesの本番ブランチ・配備元をPreviewと区別して確認した。 | 接続・認証・許可オリジンが、現在の配備でも一致するかは別に確認する。 |
 
-管理Previewを読み取り専用として扱うには、**有効な専用QAのHTTPSオリジンを設定し、認証切替フラグが厳密な `true` でないこと**に加え、その配備URLとQA Workerの許可オリジンの完全一致が必要。認証フラグだけを `false` にしても、API URLが未設定・空文字なら旧Hosting互換画面へ入る。空白だけのURLや、パス・クエリ等を含む無効なURLは閲覧専用でも接続できない。
+管理Previewを読み取り専用として扱うには、**有効な専用QAのHTTPSオリジンを設定し、認証切替フラグが厳密な `true` でないこと**に加え、その配備URLとQA Workerの許可オリジンの完全一致が必要。API URLが未設定・空文字・無効（パスやクエリを含む等）なら、認証フラグにかかわらず管理画面入口は404画面を表示し、Firebase認証も編集・閲覧の処理も起動しない。
 
 合否を記録する単位は「配備区分と配備版」「接続先」「認証フラグ」「許可オリジン」。設定値・認証情報・実データは記録せず、一致／不一致／未確認だけを残す。照合で不一致または未確認があれば、設定を変えたり本番データで試したりせず、その区分の判定を保留する。
 
@@ -177,7 +176,7 @@ Pagesの「Preview」という配備区分と、アプリの「閲覧専用」�
 | 対象 | リポジトリで確認できる用途 | 配備先で別に確認すること |
 |---|---|---|
 | 共通の Firebase Web 設定、App Check | 公開・管理の認証と Firestore。公開側の測定 ID は任意 | Preview と Production が別データを使うか。値や鍵を記録・共有しない |
-| 公開 JSON、管理 API、詳細対戦（読取・投稿）、個人 API、認証フラグ | 現行のビルド時設定。管理 API は HTTPS オリジンのみ。未設定・空文字は従来互換への分岐であり、安全な検証設定ではない | 4区分の実配備のコミット、入力、接続先、許可オリジン。名前に「preview」を含むだけでは隔離先と判断しない |
+| 公開 JSON、管理 API、詳細対戦（読取・投稿）、個人 API、認証フラグ | 現行のビルド時設定。管理 API は HTTPS オリジンのみ。未設定または無効なら管理画面は認証も起動しない | 4区分の実配備のコミット、入力、接続先、許可オリジン。名前に「preview」を含むだけでは隔離先と判断しない |
 | `VITE_DATA_HOSTING_SITE_ID`・`VITE_GOOGLE_OAUTH_CLIENT_ID` | 旧Hostingの管理画面からの公開で使っていた設定。現行コードでは未使用 | 旧URL・印刷済みQRの転送設定は削除対象外 |
 | 旧 `VITE_BATTLE_ANALYSIS_DATA_BASE_URL` | 旧R2向け設定。現在の詳細対戦の読取・投稿では使用しない | 再設定せず、現行APIとStatic Assetsの接続のみ照合 |
 | `VITE_WORKSPACE_ENTRY_PATH`、公開データのキャッシュ時間 | 管理画面の入口／公開データのキャッシュ判定 | 既存の案内・保存済みQRからのリダイレクトは維持。URLを知られないことを認可とはみなさない |
@@ -205,7 +204,7 @@ dry-runの出力名を実際に確認して、static-entryの単一ESMバンド�
 
 ## 公開処理の合成負荷確認（No.136・本番計測前）
 
-モックR2と合成大会だけを使用する。配備・本番接続・実データは不要。
+現行CIの `npm run test:cloudflare` では、既存1大会と17大会の合成データで新規追加を検証する。既存大会の個別JSONの読み直しがなく、個別ファイルの追加は新大会の公開用・管理用だけであることを確認する。配備・本番接続・実データは不要。これとは別に、以下は旧R2時代の基準値の再現用で、現在のCIは実行しない。
 
 ```sh
 BEYRATE_PUBLICATION_BENCHMARK=1 node --test --test-name-pattern='公開処理の負荷計測' cloudflare-data/test/scoped-tournament-publication.test.mjs

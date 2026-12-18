@@ -44,6 +44,7 @@ test("ValidateのRulesジョブは隔離したローカルFirestoreでだけ実�
 // 固定の品質CIに限定する。ホスト側のPages設定や任意のYAMLの解釈は対象外。
 const browserFields = {
   VITE_WORKSPACE_ENTRY_PATH: "/fixture-workspace",
+  VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL: "https://workspace-api-fixture.invalid",
   VITE_FIREBASE_API_KEY: "fixture-key-not-a-credential",
   VITE_FIREBASE_AUTH_DOMAIN: "fixture.invalid",
   VITE_FIREBASE_PROJECT_ID: "demo-beyrate-browser-fixture",

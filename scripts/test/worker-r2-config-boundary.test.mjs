@@ -22,20 +22,17 @@ function isStaticConfig(config) {
     Object.values(config.env ?? {}).every((env) => !Object.hasOwn(env, "main") || env.main === config.main);
 }
 
-test("現行Workerの設定はR2を持たず、旧大会R2は互換入口だけに残す", async () => {
+test("現行WorkerにR2がなく、既定名の旧配備設定も置かない", async () => {
   const directory = new URL("../../cloudflare-data/", import.meta.url);
   const load = async (name) => readConfig(name, await readFile(new URL(name, directory), "utf8"));
   const current = await load("wrangler.static.jsonc");
-  const historical = await load("wrangler.jsonc");
+  await assert.rejects(load("wrangler.jsonc"), { code: "ENOENT" });
 
   assert.ok(isStaticConfig(current), "現行設定の入口・静的データ・排他・R2分離");
-  assert.equal(historical.main, "./entry.mjs");
-  assert.ok(historical.r2_buckets?.some(({ binding }) => binding === "TOURNAMENT_R2"));
-  assert.ok(historical.r2_buckets?.some(({ binding }) => binding === "BATTLE_ANALYSIS_R2"));
-
-  assert.equal(isStaticConfig({ ...current, main: historical.main }), false);
+  const legacyEntry = "./entry.mjs";
+  assert.equal(isStaticConfig({ ...current, main: legacyEntry }), false);
   const sample = [{ binding: "DUMMY_R2", bucket_name: "fixture" }];
   assert.equal(isStaticConfig({ ...current, r2_buckets: sample }), false);
   assert.equal(isStaticConfig({ ...current, env: { preview: { r2_buckets: sample } } }), false);
-  assert.equal(isStaticConfig({ ...current, env: { preview: { main: historical.main } } }), false);
+  assert.equal(isStaticConfig({ ...current, env: { preview: { main: legacyEntry } } }), false);
 });

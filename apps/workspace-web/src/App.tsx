@@ -18,8 +18,12 @@ export default function App() {
   if (!isWorkspaceEntryPath()) {
     return <NotFound />;
   }
-  // 並行稼働中は編集コントローラ自体を起動しません。下書き復旧・自動保存も実行されません。
   const connection = readWorkspaceConnection();
+  // 接続先の欠落・誤設定では、旧管理画面だけでなくFirebase認証も起動しません。
+  if (!connection.apiBaseUrl || connection.mode === "legacy-hosting") {
+    return <NotFound />;
+  }
+  // 並行稼働中は編集コントローラ自体を起動しません。下書き復旧・自動保存も実行されません。
   return (
     <AuthGate>
       {(user, access) => connection.mode === "static-read-only"
