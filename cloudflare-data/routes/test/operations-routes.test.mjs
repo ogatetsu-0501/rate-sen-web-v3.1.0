@@ -11,14 +11,13 @@ async function route(path, body, role = "super-admin", options = env) {
   const url = new URL(path, "https://local.example.test");
   const request = new Request(url, { method: "POST", body, headers: { origin } });
   try {
-    return await handleOperationsRoutes(request, options, url, { uid: "synthetic", role }, "fixture");
+    return await handleOperationsRoutes(request, options, url, { uid: "synthetic", role });
   } catch (error) {
     return respondWorkerError(request, options, error);
   }
 }
 
 for (const [path, validationStatus] of [
-  [OPERATION_PATHS.authActivation, 409],
   [OPERATION_PATHS.writerSecretUpdate, 409],
   [OPERATION_PATHS.r2Retirement, 403],
 ]) {

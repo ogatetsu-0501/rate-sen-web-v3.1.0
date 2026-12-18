@@ -9,6 +9,7 @@ import { handleAdminRoutes } from "./routes/admin-routes.mjs";
 export function isStaticWorkerRoute(pathname) {
   // 完了済みのレート形式移行は認証や保存処理へ進ませません。
   if (pathname === OP_PATHS.retiredRatingSchema) return false;
+  // 旧入口からも初回登録の廃止応答へ委譲します。
   return pathname === "/api/health" || pathname.startsWith(STATIC_PUBLICATION_ROOT + "/")
     || pathname === OP_PATHS.verify
     || pathname === OP_PATHS.officialBootstrap;
@@ -16,15 +17,17 @@ export function isStaticWorkerRoute(pathname) {
 
 // 並行稼働中は旧Firebaseを正本とし、静的配信の登録・照合・署名付き運用準備だけを許可します。
 const PREVIEW_PREPARATION_POST_PATHS = new Set([
-  OP_PATHS.officialBootstrap,
   OP_PATHS.verify,
   OP_PATHS.codeUpdate,
   OP_PATHS.codeUpdateReconcile,
   OP_PATHS.writerSecretUpdate,
-  OP_PATHS.authActivation,
-  OP_PATHS.officialResync,
   OP_PATHS.officialResyncReconcile,
 ]);
+
+function isRetiredInitialMigration(pathname, method) {
+  return pathname === OP_PATHS.officialBootstrap || (method === "POST"
+    && (pathname === OP_PATHS.officialResync || pathname === OP_PATHS.authActivation));
+}
 
 export default {
   async fetch(request, env) {
@@ -36,20 +39,14 @@ export default {
       const retired = url.pathname.startsWith("/api/preview/");
       return respond(request, env, { error: retired ? "旧公開・移行APIは終了しました。" : "APIが見つかりません。" }, retired ? 410 : 404);
     }
-    // 認証移行の有効化までは通常データの更新と公開予約を拒否します。
-    // 旧Firebase側のRules・Auth・書込み経路は変更しません。
+    // 初回操作は切替フラグにかかわらず、認証・本文解析・ストレージ接続より前に停止します。
+    if (isRetiredInitialMigration(url.pathname, request.method)) {
+      return respond(request, env, { error: "初回移行APIは終了しました。" }, 410);
+    }
+    // 認証を有効にしていない環境で通常データを更新しない制約は維持します。
     const isPreparation = request.method === "POST" && PREVIEW_PREPARATION_POST_PATHS.has(url.pathname);
     const isRead = request.method === "GET" || request.method === "HEAD";
     const isPreviewReadOnly = env.STATIC_PLAYER_AUTH_ENABLED !== "true";
-    // 認証切替後は初回登録・再同期・認証有効化の再実行を入口で拒否します。
-    // 状態照合・応答喪失時のreceipt/reconcile・R2解除は引き続き利用可能です。
-    const isBootstrap = url.pathname === OP_PATHS.officialBootstrap;
-    const isMigrationApply = request.method === "POST"
-      && (url.pathname === OP_PATHS.officialResync
-        || url.pathname === OP_PATHS.authActivation);
-    if (!isPreviewReadOnly && (isBootstrap || isMigrationApply)) {
-      return respond(request, env, { error: "認証切替済みのため初回移行APIは終了しました。" }, 410);
-    }
     if (isPreviewReadOnly && !isRead && !isPreparation) {
       return respond(request, env, { error: "並行稼働中のため、新配信先の更新はまだ有効化されていません。" }, 409);
     }
@@ -60,7 +57,7 @@ export default {
 
       // 管理者認証を通過してから運用・管理APIを実行します。
       const { admin, token } = await authenticate(request, env);
-      const operationsResponse = await handleOperationsRoutes(request, env, url, admin, token);
+      const operationsResponse = await handleOperationsRoutes(request, env, url, admin);
       if (operationsResponse) return operationsResponse;
       const adminResponse = await handleAdminRoutes(request, env, url, admin, token);
       if (adminResponse) return adminResponse;

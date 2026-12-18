@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../static-entry.mjs";
+import legacyWorker from "../entry.mjs";
 import { isStaticWorkerRoute } from "../static-worker.mjs";
 import { OPERATION_PATHS as OP_PATHS } from "../operations/operation-paths.mjs";
 
@@ -22,7 +23,7 @@ test("通常運用入口では凍結フラグに関係なく旧公開・再移�
 test("R2のない環境でも新APIと配信照合を維持し、認証なしでは拒否する", async () => {
   const env = { FIREBASE_PROJECT_ID: "beyrate-prod" };
   const paths = ["/api/preview/static/status", "/api/preview/static/players", "/api/preview/static/personal-scope",
-    "/api/preview/static/battle-analysis/batches", "/api/preview/static-migration/verify", "/api/preview/static-migration/official-bootstrap"];
+    "/api/preview/static/battle-analysis/batches", "/api/preview/static-migration/verify"];
   for (const path of paths) {
     assert.ok(isStaticWorkerRoute(path));
     const response = await worker.fetch(new Request("https://preview.example.com" + path), env);
@@ -33,7 +34,7 @@ test("R2のない環境でも新APIと配信照合を維持し、認証なしで
   assert.equal((await worker.fetch(new Request("https://preview.example.com/api/unknown"), env)).status, 404);
 });
 
-test("並行稼働中は新配信先の通常更新を停止し、初回登録と署名付き準備の認証経路は維持する", async () => {
+test("並行稼働中は新配信先の通常更新を停止し、現行運用の認証経路は維持する", async () => {
   const env = { FIREBASE_PROJECT_ID: "beyrate-prod" };
   const updates = ["/api/preview/static/battle-analysis/batches", "/api/preview/static/tournament-commit",
     "/api/preview/static/tournament-calculation", "/api/preview/static/players/add", "/api/preview/static/players/display",
@@ -44,10 +45,9 @@ test("並行稼働中は新配信先の通常更新を停止し、初回登録�
     assert.equal((await worker.fetch(request(), env)).status, 409);
     assert.equal((await worker.fetch(request(), { ...env, STATIC_PLAYER_AUTH_ENABLED: "true" })).status, 401);
   }
-  const preparation = ["/api/preview/static-migration/official-bootstrap", "/api/preview/static-migration/verify",
+  const preparation = ["/api/preview/static-migration/verify",
     "/api/preview/static/code-update", "/api/preview/static/code-update/reconcile",
-    "/api/preview/static/writer-secret-update", "/api/preview/static/auth-activation",
-    "/api/preview/static/official-resync", "/api/preview/static/official-resync/reconcile"];
+    "/api/preview/static/writer-secret-update", "/api/preview/static/official-resync/reconcile"];
   for (const path of preparation) {
     const response = await worker.fetch(new Request("https://preview.example.com" + path, { method: "POST" }), env);
     assert.equal(response.status, 401);
@@ -68,25 +68,38 @@ test("完了済みレート形式移行APIを410で終了する", async () => {
   }
 });
 
-/** 認証切替後の再移行を、外部認証・保存処理に接続する前に停止します。 */
-test("認証切替後は初回移行を拒否し、照合・復旧・通常運用経路を維持する", async () => {
-  const env = { STATIC_PLAYER_AUTH_ENABLED: "true", ALLOWED_ORIGINS: "" };
+test("切替状態を問わず、初回移行は両入口で認証・本文解析の前に410を返す", async (t) => {
+  const network = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("この検査から外部通信を行いません");
+  });
   const blocked = [
-    ["GET", "/api/preview/static-migration/official-bootstrap"],
-    ["POST", "/api/preview/static-migration/official-bootstrap"],
-    ["POST", "/api/preview/static/official-resync"],
-    ["POST", "/api/preview/static/auth-activation"],
+    ["GET", OP_PATHS.officialBootstrap],
+    ["HEAD", OP_PATHS.officialBootstrap],
+    ["POST", OP_PATHS.officialBootstrap],
+    ["POST", OP_PATHS.officialResync],
+    ["POST", OP_PATHS.authActivation],
   ];
-  for (const [method, path] of blocked) {
-    const guarded = new Proxy(env, { get(target, property) {
-      assert.ok(["STATIC_PLAYER_AUTH_ENABLED", "ALLOWED_ORIGINS"].includes(property));
+  for (const flag of [undefined, "false", "TRUE", " true ", "true"]) {
+    const env = new Proxy({ STATIC_PLAYER_AUTH_ENABLED: flag, ALLOWED_ORIGINS: "" }, { get(target, property) {
+      assert.equal(property, "ALLOWED_ORIGINS");
       return target[property];
     } });
-    const response = await worker.fetch(new Request("https://preview.example.com" + path, { method }), guarded);
-    assert.equal(response.status, 410);
-    assert.match((await response.json()).error, /終了/);
+    for (const entry of [worker, legacyWorker]) {
+      for (const [method, path] of blocked) {
+        const request = new Request("https://preview.example.com" + path, { method,
+          headers: { authorization: "Bearer deliberately-unusable-test-token" },
+          ...(method === "POST" ? { body: "{" } : {}) });
+        const response = await entry.fetch(request, env);
+        assert.equal(response.status, 410, path);
+        if (method !== "HEAD") assert.match((await response.json()).error, /終了/);
+      }
+    }
   }
+  assert.equal(network.mock.callCount(), 0);
+});
 
+test("認証切替後も照合・復旧・通常運用経路を維持する", async () => {
+  const env = { STATIC_PLAYER_AUTH_ENABLED: "true", ALLOWED_ORIGINS: "" };
   // これらの経路は従来の認証へ進むため、未認証の要求は401になります。
   const preserved = [
     ["POST", "/api/preview/static-migration/verify"],
@@ -105,18 +118,13 @@ test("認証切替後は初回移行を拒否し、照合・復旧・通常運�
   }
 });
 
-/** 古い画面や復旧CLIが残っていても、切替状態によって適用と照合を混同しません。 */
-test("移行の適用は厳密な切替値でのみ閉じ、コード更新の結果確認は切替前後で維持する", async (t) => {
+test("コード更新の結果確認は認証切替の前後で維持する", async (t) => {
   const network = t.mock.method(globalThis, "fetch", async () => {
     throw new Error("この検査から外部通信を行いません");
   });
   const request = (method, path) => new Request("https://preview.example.invalid" + path, { method });
   for (const flag of [undefined, "false", "TRUE", " true ", "true"]) {
     const env = { STATIC_PLAYER_AUTH_ENABLED: flag, ALLOWED_ORIGINS: "" };
-    const status = flag === "true" ? 410 : 401;
-    for (const path of [OP_PATHS.officialBootstrap, OP_PATHS.officialResync, OP_PATHS.authActivation]) {
-      assert.equal((await worker.fetch(request("POST", path), env)).status, status, path);
-    }
     for (const [method, path] of [
       ["GET", OP_PATHS.codeUpdateBase],
       ["GET", OP_PATHS.codeUpdateReceipt],

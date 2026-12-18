@@ -1,28 +1,16 @@
 import { OPERATION_PATHS as OP_PATHS } from "../operations/operation-paths.mjs";
 import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
-import { loadAnalysisKeys } from "../battle-analysis/battle-analysis-codec.mjs";
 import { verifyConfirmedStaticAssets } from "../publication/static-asset-verification.mjs";
-import { inspectOfficialBootstrap, registerOfficialBootstrap } from "../operations/official-bootstrap.mjs";
-import { publishOfficialResync, readOfficialResyncReceipt, reconcileOfficialResync } from "../operations/official-resync.mjs";
-import { MAX_RESYNC_REQUEST_BYTES } from "../operations/official-resync-package.mjs";
+import { readOfficialResyncReceipt, reconcileOfficialResync } from "../operations/official-resync.mjs";
 import { CoordinatorError } from "../publication/static-publication-coordinator.mjs";
 import { readRequestTextWithLimit, respond } from "./worker-http.mjs";
-import { loadAdminKeyDocument } from "../admin/static-admin-crypto.mjs";
 import { readStaticCodeBase, publishStaticCode, readStaticCodeReceipt, reconcileStaticCode } from "../operations/static-code-publication.mjs";
 import { publishStaticWriterSecrets } from "../operations/static-writer-secret-publication.mjs";
-import { inspectStaticAuthActivation, enableStaticAuth } from "../operations/static-auth-activation.mjs";
+import { inspectStaticAuthActivation } from "../operations/static-auth-activation.mjs";
 import { inspectR2Retirement, retireStaticR2 } from "../operations/static-r2-retirement.mjs";
 
 /** 管理者認証後の配備・移行照合・署名付き運用操作を担当します。 */
-export async function handleOperationsRoutes(request, env, url, admin, token) {
-  // ローカルで準備した正式Firebase初回版の登録。既存状態の上書きは不可。
-  if (url.pathname === OP_PATHS.officialBootstrap && ["GET", "POST"].includes(request.method)) {
-    assertGlobalPublisher(admin);
-    const keys = loadAdminKeyDocument(env, await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID));
-    if (request.method === "GET") return respond(request, env, await inspectOfficialBootstrap(env, admin, keys));
-    const source = await readRequestTextWithLimit(request, 4096, "初回登録の入力が大きすぎます。");
-    return respond(request, env, await registerOfficialBootstrap(env, admin, JSON.parse(source), keys));
-  }
+export async function handleOperationsRoutes(request, env, url, admin) {
   // R2切離し後も全静的ファイルの照合APIは維持します。
   if (url.pathname === OP_PATHS.verify && request.method === "POST") {
     assertGlobalPublisher(admin);
@@ -30,12 +18,6 @@ export async function handleOperationsRoutes(request, env, url, admin, token) {
     const revision = input?.["expected-revision"];
     if (!Number.isSafeInteger(revision) || revision < 1 || revision >= Number.MAX_SAFE_INTEGER) throw new PublicationRequestError("基準公開リビジョンが不正です。");
     return respond(request, env, await verifyConfirmedStaticAssets(env, admin, revision));
-  }
-  // 正式版の再同期は署名済み運用者のみ。通常の投稿・公開は引き続き停止します。
-  if (url.pathname === OP_PATHS.officialResync && request.method === "POST") {
-    assertGlobalPublisher(admin);
-    const source = await readRequestTextWithLimit(request, MAX_RESYNC_REQUEST_BYTES, "同期候補が上限を超えています。");
-    return respond(request, env, await publishOfficialResync(env, admin, JSON.parse(source)));
   }
   if (url.pathname === OP_PATHS.officialResyncReceipt && request.method === "GET") {
     return respond(request, env, await readOfficialResyncReceipt(env, admin, url.searchParams.get("token")));
@@ -56,16 +38,6 @@ export async function handleOperationsRoutes(request, env, url, admin, token) {
   }
   if (url.pathname === OP_PATHS.authActivation && request.method === "GET") {
     return respond(request, env, await inspectStaticAuthActivation(env, admin));
-  }
-  if (url.pathname === OP_PATHS.authActivation && request.method === "POST") {
-    assertGlobalPublisher(admin);
-    const source = await readRequestTextWithLimit(request, 4096, "認証有効化の入力が大きすぎます。");
-    const input = JSON.parse(source);
-    try { return respond(request, env, await enableStaticAuth(env, admin, input)); }
-    catch (error) {
-      if (error instanceof PublicationRequestError || error instanceof CoordinatorError) throw error;
-      throw new PublicationRequestError("認証機能の有効化を確認できません。", 503);
-    }
   }
   if (url.pathname === OP_PATHS.writerSecretUpdate && request.method === "POST") {
     assertGlobalPublisher(admin);
