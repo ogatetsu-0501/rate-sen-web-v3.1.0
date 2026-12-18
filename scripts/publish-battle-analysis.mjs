@@ -1,3 +1,4 @@
+import { hasCanonicalSha256Hex } from "../packages/shared/src/sha256-hex-format.mjs";
 import { createCipheriv, createDecipheriv, createHash, createSign, randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -352,7 +353,7 @@ async function cleanup() {
     throw new Error("削除実行の明示的な確認文字列が一致しません。");
   }
   const expectedHash = requiredEnv("BATTLE_ANALYSIS_EXPECTED_SHA256");
-  if (!/^[a-f0-9]{64}$/.test(expectedHash)) {
+  if (!hasCanonicalSha256Hex(expectedHash)) {
     throw new Error("期待するSHA-256には64文字の16進数を指定してください。");
   }
 

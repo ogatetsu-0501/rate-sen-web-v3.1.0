@@ -1,43 +1,11 @@
-import { buildPublicStatisticsData, recalculateRatings } from "@core/index";
-import { recalculateWorkspaceData } from "@workspace/lib/ratingWorkspace";
-import type {
-  WorkspaceCalculationRequest,
-  WorkspaceCalculationResponse,
-} from "./workspaceCalculationTypes";
+import { calculateWorkspaceRequest } from "./workspaceCalculations";
+import type { WorkspaceCalculationRequest, WorkspaceCalculationResponse } from "./workspaceCalculationTypes";
 
-/**
- * 管理画面の計算専用Workerです。
- * ReactやFirebaseを操作せず、受け取ったデータを計算して結果だけを返します。
- */
-self.onmessage = (event: MessageEvent<WorkspaceCalculationRequest>): void => {
-  const request = event.data;
+/** ReactやFirebaseを操作せず、受け取ったデータの計算結果を返す。 */
+self.onmessage = async (event: MessageEvent<WorkspaceCalculationRequest>): Promise<void> => {
   let response: WorkspaceCalculationResponse;
-
   try {
-    if (request.type === "recalculate-workspace") {
-      response = {
-        type: "workspace-recalculated",
-        data: recalculateWorkspaceData(request.data),
-      };
-    } else if (request.type === "generate-statistics") {
-      response = {
-        type: "statistics-generated",
-        data: buildPublicStatisticsData(
-          request.tournaments,
-          request.parts,
-          request.settings,
-          request["generated-at"],
-        ),
-      };
-    } else {
-      response = {
-        type: "rating-fallback-calculated",
-        "current-states": recalculateRatings(
-          request.players,
-          request.tournaments,
-        )["current-states"],
-      };
-    }
+    response = await calculateWorkspaceRequest(event.data);
   } catch (error) {
     response = {
       type: "calculation-error",
@@ -46,6 +14,5 @@ self.onmessage = (event: MessageEvent<WorkspaceCalculationRequest>): void => {
         : "管理画面の計算を完了できませんでした。",
     };
   }
-
   self.postMessage(response);
 };

@@ -1,6 +1,8 @@
 import { AuthGate } from "@workspace/features/auth/AuthGate";
-import { isWorkspaceEntryPath } from "@workspace/lib/path";
+import { isWorkspaceEntryPath } from "@workspace/app/workspaceEntryPath";
 import { WorkspaceShell } from "./WorkspaceShell";
+import { ParallelPreview } from "@workspace/features/parallel-preview/ParallelPreview";
+import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 
 function NotFound() {
   return (
@@ -16,9 +18,13 @@ export default function App() {
   if (!isWorkspaceEntryPath()) {
     return <NotFound />;
   }
+  // 並行稼働中は編集コントローラ自体を起動しません。下書き復旧・自動保存も実行されません。
+  const connection = readWorkspaceConnection();
   return (
     <AuthGate>
-      {(user, access) => <WorkspaceShell key={user.uid} user={user} access={access} />}
+      {(user, access) => connection.mode === "static-read-only"
+        ? <ParallelPreview key={user.uid} user={user} access={access} />
+        : <WorkspaceShell key={user.uid} user={user} access={access} connection={connection} />}
     </AuthGate>
   );
 }

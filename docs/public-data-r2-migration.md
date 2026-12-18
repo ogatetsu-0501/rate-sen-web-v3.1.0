@@ -1,5 +1,7 @@
 # 公開JSONのR2移行 — 第1段階（読み取り・バックアップ・照合）
 
+> **旧Firebase Hosting → R2移行の履歴です。** 現行の確定Static Assets全体を退避・照合する場合は [品質基準](PRODUCT_QUALITY_BASELINE.md) に記載された static-backup-cli を使用してください。以下は旧公開元の読み取り監査手順としてのみ保持します。
+
 ## 目的
 Firebase Hostingの公開JSONをR2へ移行する前に、SHA-256付きの読み取り専用バックアップを作成します。
 

@@ -1,3 +1,4 @@
+import { PAGE_LABELS } from "@public/constants";
 import type { LegalViewProps } from "./types";
 
 const CONTACT_URL = "https://x.com/GatcheesT/";
@@ -224,10 +225,10 @@ function ContactContent() {
 }
 
 const PAGE_META = {
-  terms: { eyebrow: "TERMS OF USE", title: "利用規約" },
-  privacy: { eyebrow: "PRIVACY POLICY", title: "プライバシーポリシー" },
-  about: { eyebrow: "ABOUT THIS SITE", title: "このサイトについて" },
-  contact: { eyebrow: "CONTACT", title: "お問い合わせ" },
+  terms: { eyebrow: "TERMS OF USE", title: PAGE_LABELS.terms },
+  privacy: { eyebrow: "PRIVACY POLICY", title: PAGE_LABELS.privacy },
+  about: { eyebrow: "ABOUT THIS SITE", title: PAGE_LABELS.about },
+  contact: { eyebrow: "CONTACT", title: PAGE_LABELS.contact },
 } as const;
 
 /** 規約・プライバシー・権利表記・問い合わせを共通レイアウトで表示します。 */

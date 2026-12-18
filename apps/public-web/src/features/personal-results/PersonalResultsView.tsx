@@ -1,21 +1,22 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { PUBLICATION_UPDATING_MESSAGE } from "@public/lib/personalScopeRevision";
+import type { FormEvent } from "react";
 import type { User } from "firebase/auth";
-import type { BeyDefinition } from "@shared/types";
-import { formatHeldOn } from "../../lib/date";
+import { formErrorMessage } from "@shared/formErrorMessage";
+import { PAGE_LABELS } from "@public/constants";
+import { PublicFormError } from "@public/components/PublicFormError";
+import { PublicLoadingPanel } from "@public/components/PublicLoadingPanel";
+import { useMemo, useState } from "react";
 import {
   signInWithLoginId,
   signOutCurrentUser,
   userIdFromEmail,
 } from "../../lib/firebase";
-import {
-  buildOwnPartUsage,
-  buildPersonalMatchRows,
-  buildPersonalRatingHistory,
-} from "./personalStats";
 import { setInitialPasswordForLoginId } from "./initialPassword";
+import { isParallelStaticPreview } from "@shared/staticPreview";
 import type {
   PersonalResultsViewProps,
 } from "./types";
+import { PersonalResultsSections } from "./PersonalResultsSections";
 import { usePersonalResultsData } from "./usePersonalResultsData";
 import "./personal-results.css";
 
@@ -23,32 +24,12 @@ function displayLoginId(user: User): string {
   return user.email ? userIdFromEmail(user.email) : "user";
 }
 
-function beyText(
-  bey: BeyDefinition,
-  partNames: Map<string, string>,
-): string {
-  return bey.parts.map((partId) => partNames.get(partId) ?? partId).join(" / ");
-}
-
-function ratingChangeText(value: number | null): string {
-  if (value === null) {
-    return "—";
-  }
-  if (value > 0) {
-    return `+${value}`;
-  }
-  if (value < 0) {
-    return `${value}`;
-  }
-  return "±0";
-}
-
-
 /**
- * ログイン後、参加大会の月別JSONだけを取得してprivate-dataを月1回復号します。
+ * 参加大会の非公開データは大会ごとに復号し、旧形式では同じ月の復号結果を共有します。
  * スコアも採用ベイも大会単位のデータから画面上で本人分へ絞り込みます。
  */
 export function PersonalResultsView({ firebaseError, publicData, user }: PersonalResultsViewProps) {
+  const canSetInitialPassword = !isParallelStaticPreview(import.meta.env.VITE_STATIC_PERSONAL_API_BASE_URL, import.meta.env.VITE_STATIC_PLAYER_AUTH_ENABLED);
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [isSigningIn, setIsSigningIn] = useState(false);
@@ -71,10 +52,12 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
     selectedPlayerId,
     setSelectedPlayerId,
     personalData,
-    isAdmin,
-    isLoading,
+    role,
+    isLoading, isPublicationUpdating,
     loadError,
-  } = usePersonalResultsData(user, publicData.tournaments.tournaments);
+  } = usePersonalResultsData(isSettingInitialPassword ? null : user, publicData.tournaments.tournaments, publicData.tournaments["publish-revision"]);
+
+  const isAdmin = !!role;
 
   async function handleSignIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -86,7 +69,9 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
       setPassword("");
     } catch {
       setLoginError(
-        "認証できませんでした。IDまたはパスワードを確認してください。パスワード未設定の場合は初回パスワード設定を利用してください。",
+        canSetInitialPassword
+          ? "認証できませんでした。IDまたはパスワードを確認してください。パスワード未設定の場合は初回パスワード設定を利用してください。"
+          : "認証できませんでした。IDまたはパスワードを確認してください。初回設定は正式サイトで行ってください。",
       );
     } finally {
       setIsSigningIn(false);
@@ -96,6 +81,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
   async function handleInitialPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setInitialPasswordError("");
+    if (!canSetInitialPassword) return;
 
     if (initialPassword !== initialPasswordConfirmation) {
       setInitialPasswordError("パスワード確認が一致していません。");
@@ -105,38 +91,19 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
     setIsSettingInitialPassword(true);
     try {
       await setInitialPasswordForLoginId(loginId.trim(), initialPassword);
+      setIsInitialPasswordMode(false);
       setPassword("");
       setInitialPassword("");
       setInitialPasswordConfirmation("");
     } catch (caughtError) {
-      setInitialPasswordError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : "初回パスワードを設定できませんでした。",
-      );
+      setInitialPasswordError(formErrorMessage(caughtError, "初回パスワードを設定できませんでした。"));
     } finally {
       setIsSettingInitialPassword(false);
     }
   }
 
-  const matchRows = useMemo(
-    () => personalData ? buildPersonalMatchRows(personalData) : [],
-    [personalData],
-  );
-  const ratingHistory = useMemo(
-    () => personalData
-      ? buildPersonalRatingHistory(personalData.tournaments, personalData.playerId)
-      : [],
-    [personalData],
-  );
-  const adoptionStats = useMemo(
-    () => personalData
-      ? buildOwnPartUsage(personalData.tournaments, personalData.playerId)
-      : [],
-    [personalData],
-  );
-
-  if (!user) {
+  // Auth作成直後はまだ認証紐付けが確定していないため、初回設定画面を維持します。
+  if (!user || isSettingInitialPassword) {
     return (
       <section className="page-section" aria-labelledby="personal-title">
         <header className="page-heading">
@@ -146,7 +113,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
           </div>
           <p className="page-lead">
             {isInitialPasswordMode
-              ? "運営から受け取ったログインIDに、自分で最初のパスワードを設定します。"
+              ? "運営から受け取ったログインIDに、自分で最初のパスワードを設定します。設定途中で中断した場合も再試行できます。"
               : "登録済みのログインIDで、自分の対戦結果と採用ベイの記録を確認できます。"}
           </p>
         </header>
@@ -188,10 +155,10 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
                 />
               </label>
               <p className="login-mode-note">
-                ログインIDだけ発行済みで、まだパスワードを設定していない方が対象です。
+                ログインIDだけ発行済みの方、または初回設定が中断した方が対象です。再試行時は前回と同じパスワードを入力してください。
               </p>
               {!!firebaseError && <p className="form-error">{firebaseError}</p>}
-              {!!initialPasswordError && <p className="form-error">{initialPasswordError}</p>}
+              <PublicFormError message={initialPasswordError} />
               <button
                 className="primary-button"
                 type="submit"
@@ -207,6 +174,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
               <button
                 className="secondary-button"
                 type="button"
+                disabled={isSettingInitialPassword}
                 onClick={() => {
                   setIsInitialPasswordMode(false);
                   setInitialPassword("");
@@ -243,19 +211,21 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
                 />
               </label>
               {!!firebaseError && <p className="form-error">{firebaseError}</p>}
-              {!!loginError && <p className="form-error">{loginError}</p>}
+              <PublicFormError message={loginError} />
               <button className="primary-button" type="submit" disabled={isSigningIn || !loginId || !password}>{isSigningIn ? "ログイン中…" : "ログイン"}</button>
-              <button
-                className="secondary-button"
-                type="button"
-                onClick={() => {
-                  setIsInitialPasswordMode(true);
-                  setLoginError("");
-                  setPassword("");
-                }}
-              >
-                パスワード未設定の方はこちら
-              </button>
+              {canSetInitialPassword ? (
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => {
+                    setIsInitialPasswordMode(true);
+                    setLoginError("");
+                    setPassword("");
+                  }}
+                >
+                  パスワード未設定の方はこちら
+                </button>
+              ) : <p className="login-mode-note">初回パスワード設定は正式サイトで行ってください。</p>}
             </form>
           )}
         </div>
@@ -263,27 +233,19 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
     );
   }
 
-  const rowsByTournament = new Map<string, typeof matchRows>();
-  for (const row of matchRows) {
-    const list = rowsByTournament.get(row.tournamentId) ?? [];
-    list.push(row);
-    rowsByTournament.set(row.tournamentId, list);
-  }
-
-  const tournamentById = new Map(
-    personalData?.tournaments.map((tournament) => [tournament.index["tournament-id"], tournament]) ?? [],
-  );
   return (
     <section className="page-section" aria-labelledby="personal-title">
       <header className="page-heading personal-heading">
         <div>
           <p className="eyebrow">{isAdmin ? "ADMIN PLAYER VIEW" : "MY PAGE"}</p>
-          <h1 id="personal-title">{isAdmin ? "個人戦績" : "マイページ"}</h1>
+          <h1 id="personal-title">{isAdmin ? "個人戦績" : PAGE_LABELS["personal-results"]}</h1>
           <p className="signed-in-user">{displayLoginId(user)} としてログイン中</p>
           {isAdmin && (
             <p className="personal-admin-view-note">
               <strong>管理者閲覧モード</strong>
-              <span>全プレイヤーの個人戦績を閲覧できます。本人としてログインする機能ではありません。</span>
+              <span>{role === "admin"
+                ? "担当する公開大会の参加選手について、担当大会の戦績を閲覧できます。"
+                : "全プレイヤーの個人戦績を閲覧できます。"}本人としてログインする機能ではありません。</span>
             </p>
           )}
           {!!linkedPlayers.length && (
@@ -306,114 +268,11 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
         <button className="secondary-button" type="button" onClick={() => void signOutCurrentUser()}>ログアウト</button>
       </header>
 
-      {isLoading && <div className="data-panel loading-state">月別戦績データを読み込んでいます…</div>}
-      {!!loadError && <p className="form-error" role="alert">{loadError}</p>}
+      {isLoading && <PublicLoadingPanel message={isPublicationUpdating ? PUBLICATION_UPDATING_MESSAGE : "月別戦績データを読み込んでいます…"} />}
+      <PublicFormError message={loadError} />
 
       {personalData && !isLoading && (
-        <>
-          <section className="personal-subsection">
-            <h2>レート推移</h2>
-            {!ratingHistory.length ? (
-              <div className="data-panel empty-state"><p>レート履歴はまだありません。</p></div>
-            ) : (
-              <div className="data-panel table-scroll">
-                <table className="ranking-table personal-rating-history-table">
-                  <thead><tr><th>開催日</th><th>大会</th><th>順位</th><th>大会後レート</th><th>変動</th></tr></thead>
-                  <tbody>{ratingHistory.map((row) => (
-                    <tr key={row.tournamentId}>
-                      <td>{formatHeldOn(row.heldOn)}</td>
-                      <th scope="row">{row.tournamentName}</th>
-                      <td>{row.placement ? `${row.placement}位` : "—"}</td>
-                      <td className="rating-number">{row.rating}</td>
-                      <td className={row.ratingChange > 0 ? "personal-value--up" : row.ratingChange < 0 ? "personal-value--down" : ""}>
-                        {ratingChangeText(row.ratingChange)}
-                      </td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
-            )}
-          </section>
-
-          <section className="personal-subsection">
-            <h2>過去の戦績</h2>
-            <p className="personal-subsection-note">レート変動は、1大会を1期間として計算するGlicko-2の大会後変動を、各試合の寄与に分解した値です。</p>
-            {!rowsByTournament.size ? (
-              <div className="data-panel empty-state"><p>戦績はまだありません。</p></div>
-            ) : (
-              <div className="personal-tournament-list">
-                {[...rowsByTournament.entries()].map(([tournamentId, rows]) => {
-                  const tournament = tournamentById.get(tournamentId);
-                  const ownBeys = tournament?.privateData["bey-entries"][personalData.playerId] ?? [];
-                  const wins = rows.filter((row) => row.isWin).length;
-                  const placementIndex = tournament?.publicData["placement-player-ids"].indexOf(personalData.playerId) ?? -1;
-                  const placement = placementIndex >= 0 ? placementIndex + 1 : null;
-
-                  return (
-                    <article className="data-panel personal-results-panel" key={tournamentId}>
-                      <header className="personal-tournament-header">
-                        <p>{tournament ? formatHeldOn(tournament.index["held-on"]) : ""}</p>
-                        <h2>{tournament?.index["tournament-name"] ?? tournamentId}</h2>
-                        <span>{rows.length}試合 / {wins}勝{rows.length - wins}敗{placement ? ` / ${placement}位` : ""}</span>
-                      </header>
-                      <div className="registered-beys">
-                        <strong>自分の登録ベイ</strong>
-                        {ownBeys.length
-                          ? ownBeys.map((bey, index) => <span key={index}>#{index + 1} {beyText(bey, partNames)}</span>)
-                          : <span>この大会ではベイ登録なし</span>}
-                      </div>
-                      <div className="table-scroll">
-                        <table className="personal-table">
-                          <thead><tr><th>区分</th><th>対戦相手</th><th>スコア</th><th>結果</th><th>レート変動</th><th>相手の登録ベイ</th></tr></thead>
-                          <tbody>{rows.map((row) => {
-                            const opponentBeys = tournament?.privateData["bey-entries"][row.opponentId] ?? [];
-                            return (
-                              <tr key={row.matchId}>
-                                <td>{row.phaseLabel}</td>
-                                <th scope="row">{playerNames.get(row.opponentId) ?? row.opponentId}</th>
-                                <td>{row.ownScore} - {row.opponentScore}</td>
-                                <td><span className={row.isWin ? "result-badge result-badge--win" : "result-badge result-badge--loss"}>{row.isWin ? "勝ち" : "負け"}</span></td>
-                                <td className="personal-match-rating-change">
-                                  <span className={row.ownRatingChange !== null && row.ownRatingChange > 0 ? "personal-value--up" : row.ownRatingChange !== null && row.ownRatingChange < 0 ? "personal-value--down" : ""}><small>自分</small><b>{ratingChangeText(row.ownRatingChange)}</b></span>
-                                  <span className={row.opponentRatingChange !== null && row.opponentRatingChange > 0 ? "personal-value--up" : row.opponentRatingChange !== null && row.opponentRatingChange < 0 ? "personal-value--down" : ""}><small>相手</small><b>{ratingChangeText(row.opponentRatingChange)}</b></span>
-                                </td>
-                                <td>{opponentBeys.length
-                                  ? opponentBeys.map((bey, index) => <span className="bey-line" key={index}>#{index + 1} {beyText(bey, partNames)}</span>)
-                                  : <span className="bey-line">登録なし</span>}
-                                </td>
-                              </tr>
-                            );
-                          })}</tbody>
-                        </table>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          <section className="personal-subsection">
-            <h2>自分の採用パーツ</h2>
-            <p className="personal-subsection-note">本人が大会で登録したベイだけを集計しています。</p>
-            {!adoptionStats.length ? (
-              <div className="data-panel empty-state"><p>ベイ登録データはまだありません。</p></div>
-            ) : (
-              <div className="data-panel table-scroll">
-                <table className="ranking-table">
-                  <thead><tr><th>パーツ</th><th>採用ベイ数</th><th>採用率</th></tr></thead>
-                  <tbody>{adoptionStats.map((stat) => (
-                    <tr key={stat.partId}>
-                      <th scope="row">{partNames.get(stat.partId) ?? stat.partId}</th>
-                      <td>{stat.count}</td>
-                      <td>{stat.rate}%</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        </>
+        <PersonalResultsSections data={personalData} playerNames={playerNames} partNames={partNames} />
       )}
     </section>
   );

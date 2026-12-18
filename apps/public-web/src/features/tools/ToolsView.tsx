@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
+import { PAGE_LABELS } from "@public/constants";
+import { PublicErrorNotice } from "../../components/PublicErrorNotice";
+import { PublicLoadingPanel } from "../../components/PublicLoadingPanel";
 import { GuestLeagueSheet } from "./GuestLeagueSheet";
 import { TeamBuilder } from "./TeamBuilder";
-import type { PublicDataBundle } from "../../lib/publicData";
+import type { ToolsViewProps } from "./types";
 import {
   buildGuestLeagueTemplate,
   defaultGuestMatchCount,
@@ -18,7 +21,7 @@ const PARTICIPANT_COUNT_OPTIONS = Array.from(
 );
 
 /** ログイン不要で使える大会運営補助ツールをまとめます。 */
-export function ToolsView({ publicData }: { publicData: PublicDataBundle }) {
+export function ToolsView({ roster }: ToolsViewProps) {
   const [title, setTitle] = useState("");
   const [heldOn, setHeldOn] = useState("");
   const [participantCount, setParticipantCount] = useState(DEFAULT_PARTICIPANT_COUNT);
@@ -33,12 +36,16 @@ export function ToolsView({ publicData }: { publicData: PublicDataBundle }) {
     return buildGuestLeagueTemplate(participantCount, matchCount);
   }, [participantCount, matchCount]);
 
-  function changeParticipantCount(nextValue: number) {
-    const normalizedCount = Number.isInteger(nextValue)
-      ? Math.min(MAX_GUEST_PARTICIPANTS, Math.max(MIN_GUEST_PARTICIPANTS, nextValue))
-      : DEFAULT_PARTICIPANT_COUNT;
-    setParticipantCount(normalizedCount);
-    setMatchCount(defaultGuestMatchCount(normalizedCount));
+  function changeParticipantCount(value: string) {
+    const selected = PARTICIPANT_COUNT_OPTIONS.find((count) => String(count) === value);
+    if (selected === undefined) return;
+    setParticipantCount(selected);
+    setMatchCount(defaultGuestMatchCount(selected));
+  }
+
+  function changeMatchCount(value: string) {
+    const selected = availableMatchCounts.find((count) => String(count) === value);
+    if (selected !== undefined) setMatchCount(selected);
   }
 
   function printSheet() {
@@ -61,11 +68,18 @@ export function ToolsView({ publicData }: { publicData: PublicDataBundle }) {
     <section className="content-section tools-page" aria-labelledby="tools-page-title">
       <header className="page-hero page-hero--compact tools-page__hero">
         <p className="eyebrow">TOOLS / EVENT SUPPORT</p>
-        <h1 id="tools-page-title">ツール</h1>
+        <h1 id="tools-page-title">{PAGE_LABELS.tools}</h1>
         <p>ログインなしで使える、大会・交流会向けの補助ツールです。</p>
       </header>
 
-      <TeamBuilder publicData={publicData} />
+      {(roster.error || !roster.players) && (
+        <div className="no-guest-tool-print">
+          {roster.error ? <PublicErrorNotice message={roster.error}
+            retry={{ label: "選手一覧を再試行", onClick: () => void roster.retry() }} />
+            : <PublicLoadingPanel message="選手一覧を読み込んでいます…" />}
+        </div>
+      )}
+      {roster.players && <TeamBuilder players={roster.players.players} />}
 
       <section className="data-panel guest-tool-card no-guest-tool-print" aria-labelledby="round-robin-tool-title">
         <div className="guest-tool-card__heading">
@@ -104,7 +118,7 @@ export function ToolsView({ publicData }: { publicData: PublicDataBundle }) {
             <span>参加人数</span>
             <select
               value={participantCount}
-              onChange={(event) => changeParticipantCount(Number(event.target.value))}
+              onChange={(event) => changeParticipantCount(event.target.value)}
             >
               {PARTICIPANT_COUNT_OPTIONS.map((value) => (
                 <option value={value} key={value}>{value}人</option>
@@ -117,7 +131,7 @@ export function ToolsView({ publicData }: { publicData: PublicDataBundle }) {
             <span>1人あたりの試合数</span>
             <select
               value={matchCount}
-              onChange={(event) => setMatchCount(Number(event.target.value))}
+              onChange={(event) => changeMatchCount(event.target.value)}
             >
               {availableMatchCounts.map((value) => (
                 <option value={value} key={value}>{value}試合</option>

@@ -1,9 +1,4 @@
-import type {
-  PlayerRecord,
-  TournamentRecord,
-  WorkspaceAccess,
-  WorkspaceRole,
-} from "./types";
+import type { PlayerRecord, TournamentRecord, WorkspaceAccess, WorkspaceRole } from "./types";
 
 /** 未移行の有効な管理者は、既存権限を維持するためスーパー管理者として扱います。 */
 export function resolveWorkspaceRole(role: unknown): WorkspaceRole | null {

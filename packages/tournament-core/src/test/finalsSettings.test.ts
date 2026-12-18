@@ -81,6 +81,18 @@ describe("大会別の決勝進出人数", () => {
     });
   });
 
+  it("明示した0名は設定に残し、省略したリーグと同様に決勝枠を作らない", () => {
+    const explicitZero = tournament({ A: 0, B: 2 });
+    const omitted = tournament({ B: 2 });
+
+    expect(finalsAdvanceCounts(explicitZero)).toStrictEqual({ A: 0, B: 2 });
+    expect(finalsAdvanceCounts(omitted)).toStrictEqual({ B: 2 });
+    for (const configured of [explicitZero, omitted]) {
+      expect(() => validateTournament(configured)).not.toThrow();
+      expect(customFinalsSeedLabels(configured)).toEqual(["B1", "B2"]);
+    }
+  });
+
   it("3位決定戦なしなら準決勝後に決勝へ進み、1・2位まで確定する", () => {
     const custom = tournament({ A: 2, B: 2 });
     custom["finals-third-place-match"] = false;

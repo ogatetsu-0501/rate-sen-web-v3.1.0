@@ -1,10 +1,17 @@
-import { useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
+import { PAGE_LABELS } from "@public/constants";
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
 import type { MonthlyTournamentEntry, PublicTournamentIndexEntry } from "@shared/types";
+import { PublicErrorNotice } from "../../components/PublicErrorNotice";
 import { formatHeldOn } from "../../lib/date";
 import { loadTournamentDetail } from "../../lib/publicData";
 import type { TournamentHistoryViewProps } from "./types";
+
+type TournamentDetailState =
+  | { status: "idle" | "loading" }
+  | { status: "failed"; error: string }
+  | { status: "loaded"; detail: MonthlyTournamentEntry };
 
 function TournamentCard({
   tournament,
@@ -13,26 +20,37 @@ function TournamentCard({
   tournament: PublicTournamentIndexEntry;
   playerNames: Map<string, string>;
 }) {
-  const [detail, setDetail] = useState<MonthlyTournamentEntry | null>(null);
-  const [error, setError] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const summaryRef = useRef<HTMLElement>(null);
+  const [detailState, setDetailState] = useState<TournamentDetailState>({ status: "idle" });
 
   async function loadDetail() {
-    if (detail || isLoading) {
+    if (detailState.status === "loaded" || detailState.status === "loading") {
       return;
     }
-    setIsLoading(true);
-    setError("");
+    setDetailState({ status: "loading" });
     try {
-      setDetail(await loadTournamentDetail(tournament.month, tournament["tournament-id"]));
+      setDetailState({ status: "loaded", detail: await loadTournamentDetail(tournament) });
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "大会詳細を取得できませんでした。");
-    } finally {
-      setIsLoading(false);
+      const error = caughtError instanceof Error ? caughtError.message : "";
+      setDetailState({ status: "failed", error: error || "大会詳細を取得できませんでした。" });
     }
   }
 
-  const participantIdSet = new Set(tournament["participant-ids"]);
+  const detail = detailState.status === "loaded" ? detailState.detail : null;
+  const participantIds = tournament["participant-ids"];
+  const participantRatings = useMemo(() => {
+    if (!detail) return [];
+    const participantIdSet = new Set(participantIds);
+    return detail.ratings.filter((rating) => participantIdSet.has(rating["player-id"]));
+  }, [detail, participantIds]);
+  // 公開詳細に予選順位がない場合も、利用できるレートの表示は続けます。
+  const preliminaryRanks = detail ? PRELIMINARY_GROUPS.flatMap((groupName) => {
+    const playerIds: unknown = detail["confirmed-preliminary-rankings"]?.[groupName];
+    return Array.isArray(playerIds) && playerIds.length > 0
+      && playerIds.every((id): id is string => typeof id === "string")
+      ? [{ groupName, playerIds }]
+      : [];
+  }) : [];
 
   return (
     <article className="tournament-card">
@@ -55,40 +73,41 @@ function TournamentCard({
           void loadDetail();
         }
       }}>
-        <summary>大会詳細 <span>{tournament["participant-ids"].length}名参加</span></summary>
+        <summary ref={summaryRef}>大会詳細 <span>{tournament["participant-ids"].length}名参加</span></summary>
         <div className="tournament-participants">
           <strong>参加者</strong>
           <p>{tournament["participant-ids"].map((playerId) => playerNames.get(playerId) ?? playerId).join(" / ")}</p>
         </div>
-        {isLoading && <p className="loading-state">大会詳細を読み込み中…</p>}
-        {!!error && <p className="global-error" role="alert">{error}</p>}
+        {detailState.status === "loading" && <p className="loading-state" role="status">大会詳細を読み込み中…</p>}
+        {detailState.status === "failed" && (
+          <PublicErrorNotice message={detailState.error}
+            retry={{
+              label: "大会詳細を再読み込み",
+              onClick: () => {
+                summaryRef.current?.focus();
+                void loadDetail();
+              },
+            }} />
+        )}
         {detail && (
           <>
-            {PRELIMINARY_GROUPS.some((groupName) => {
-              return !!detail["confirmed-preliminary-rankings"][groupName]?.length;
-            }) && (
+            {!!preliminaryRanks.length && (
               <section className="preliminary-rankings" aria-label="予選順位">
                 <h3>予選順位</h3>
                 <div className="preliminary-ranking-grid">
-                  {PRELIMINARY_GROUPS.map((groupName) => {
-                    const playerIds = detail["confirmed-preliminary-rankings"][groupName] ?? [];
-                    if (!playerIds.length) {
-                      return null;
-                    }
-                    return (
-                      <section className="preliminary-ranking-group" key={groupName}>
-                        <h4>{preliminaryLeagueDisplayName(detail["preliminary-league-count"], groupName)}</h4>
-                        <ol>
-                          {playerIds.map((playerId, index) => (
-                            <li key={playerId}>
-                              <span className="preliminary-rank-number">{index + 1}位</span>
-                              <span>{playerNames.get(playerId) ?? playerId}</span>
-                            </li>
-                          ))}
-                        </ol>
-                      </section>
-                    );
-                  })}
+                  {preliminaryRanks.map(({ groupName, playerIds }) => (
+                    <section className="preliminary-ranking-group" key={groupName}>
+                      <h4>{preliminaryLeagueDisplayName(detail["preliminary-league-count"], groupName)}</h4>
+                      <ol>
+                        {playerIds.map((playerId, index) => (
+                          <li key={playerId}>
+                            <span className="preliminary-rank-number">{index + 1}位</span>
+                            <span>{playerNames.get(playerId) ?? playerId}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </section>
+                  ))}
                 </div>
               </section>
             )}
@@ -96,9 +115,7 @@ function TournamentCard({
             <div className="table-scroll">
               <table className="rating-change-table">
                 <thead><tr><th>選手</th><th>大会終了時レート</th><th>変動</th></tr></thead>
-                <tbody>{detail.ratings
-                  .filter((rating) => participantIdSet.has(rating["player-id"]))
-                  .map((rating) => (
+                <tbody>{participantRatings.map((rating) => (
                     <tr key={rating["player-id"]}>
                       <th scope="row">{playerNames.get(rating["player-id"]) ?? rating["player-id"]}</th>
                       <td>{rating.rating}</td>
@@ -116,17 +133,30 @@ function TournamentCard({
   );
 }
 
-/** 大会一覧はindex.json、詳細データは大会を開いた時だけ該当月JSONから取得します。 */
-export function TournamentHistoryView({ tournaments, playerNames }: TournamentHistoryViewProps) {
+/** 大会を開くと、大会別JSONまたは旧形式の月別JSONから詳細を読み込みます。 */
+export const TournamentHistoryView = memo(function TournamentHistoryView({ tournaments, catalogVersion, playerNames }: TournamentHistoryViewProps) {
   return (
     <section className="page-section" aria-labelledby="history-title">
       <header className="page-heading">
-        <div><p className="eyebrow">TOURNAMENT ARCHIVE</p><h1 id="history-title">大会履歴</h1></div>
+        <div><p className="eyebrow">TOURNAMENT ARCHIVE</p><h1 id="history-title">{PAGE_LABELS["tournament-history"]}</h1></div>
         <p className="page-lead">これまでの大会結果を確認できます。</p>
       </header>
       {!tournaments.length
         ? <div className="data-panel empty-state"><p>確定済みの大会はまだありません。</p></div>
-        : <div className="tournament-list">{tournaments.map((tournament) => <TournamentCard key={tournament["tournament-id"]} tournament={tournament} playerNames={playerNames} />)}</div>}
+        : (
+          <div className="tournament-list">
+            {tournaments.map((tournament) => (
+              <TournamentCard
+                // 公開版をまたいで、開いた詳細や通信中の旧結果を引き継がない。
+                key={JSON.stringify([
+                  catalogVersion, tournament["tournament-id"], tournament["held-on"], tournament["asset-path"],
+                ])}
+                tournament={tournament}
+                playerNames={playerNames}
+              />
+            ))}
+          </div>
+        )}
     </section>
   );
-}
+});

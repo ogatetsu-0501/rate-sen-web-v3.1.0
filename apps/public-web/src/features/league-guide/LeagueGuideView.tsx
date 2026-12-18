@@ -1,7 +1,11 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useId, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
+import { PAGE_LABELS } from "@public/constants";
+import { moveHorizontalTab } from "@public/components/horizontalTabs";
 import "./league-guide.css";
 
-type BracketKind = "4" | "8" | "12";
+const BRACKET_KINDS = ["4", "8", "12"] as const;
+type BracketKind = typeof BRACKET_KINDS[number];
 
 interface FormatRow {
   participantCount: number;
@@ -45,7 +49,6 @@ const CANVAS_HEIGHT = 1000;
 const ENTRY_WIDTH = 315;
 const ENTRY_HEIGHT = 50;
 const SCORE_SIZE = 50;
-const THIRD_NAME_WIDTH = 271;
 
 function formatRows(): FormatRow[] {
   const rows: FormatRow[] = [];
@@ -86,7 +89,9 @@ function formatRows(): FormatRow[] {
     const a = Math.ceil(participantCount / 3);
     const b = Math.ceil((participantCount - a) / 2);
     const c = participantCount - a - b;
-    const aAdvance = participantCount === 12 ? 4 : participantCount <= 15 ? 5 : 6;
+    let aAdvance = 6;
+    if (participantCount === 12) aAdvance = 4;
+    else if (participantCount <= 15) aAdvance = 5;
     rows.push({
       participantCount,
       leagueLabel: "3リーグ",
@@ -324,13 +329,11 @@ function BracketSample({ kind }: { kind: BracketKind }) {
 
         <h4 className="league-guide-bracket__third-title">3位決定戦</h4>
         <span
-          className="league-guide-bracket__third-name"
-          style={absoluteStyle(340, 910, THIRD_NAME_WIDTH, ENTRY_HEIGHT)}
+          className="league-guide-bracket__third-name league-guide-bracket__third-name--left"
           aria-label="3位決定戦左記入欄"
         />
         <span
-          className="league-guide-bracket__third-name"
-          style={absoluteStyle(803, 910, THIRD_NAME_WIDTH, ENTRY_HEIGHT)}
+          className="league-guide-bracket__third-name league-guide-bracket__third-name--right"
           aria-label="3位決定戦右記入欄"
         />
       </div>
@@ -340,23 +343,25 @@ function BracketSample({ kind }: { kind: BracketKind }) {
 }
 
 export function LeagueGuideView() {
+  const bracketTabId = useId();
+  const formatTableTitleId = useId();
   const [currentCount, setCurrentCount] = useState<number | null>(null);
-  const [nearOnly, setNearOnly] = useState(false);
+  const [showOnlyNearbyParticipantCounts, setShowOnlyNearbyParticipantCounts] = useState(false);
   const [bracketKind, setBracketKind] = useState<BracketKind>("4");
 
   const visibleRows = useMemo(() => {
-    if (!nearOnly || currentCount === null) {
+    if (!showOnlyNearbyParticipantCounts || currentCount === null) {
       return FORMAT_ROWS;
     }
     return FORMAT_ROWS.filter((row) => Math.abs(row.participantCount - currentCount) <= 2);
-  }, [currentCount, nearOnly]);
+  }, [currentCount, showOnlyNearbyParticipantCounts]);
 
   return (
     <section className="page-section league-guide-page" aria-labelledby="league-guide-title">
       <header className="page-heading league-guide-heading">
         <div>
           <p className="eyebrow">LEAGUE GUIDE</p>
-          <h1 id="league-guide-title">リーグ分け早見表</h1>
+          <h1 id="league-guide-title">{PAGE_LABELS["league-guide"]}</h1>
         </div>
         <p className="page-lead">
           参加人数から、予選リーグの人数・決勝進出条件・使用するトーナメント表を確認できます。
@@ -388,9 +393,9 @@ export function LeagueGuideView() {
         <label className="league-guide-selector__check">
           <input
             type="checkbox"
-            checked={nearOnly}
+            checked={showOnlyNearbyParticipantCounts}
             disabled={currentCount === null}
-            onChange={(event) => setNearOnly(event.target.checked)}
+            onChange={(event) => setShowOnlyNearbyParticipantCounts(event.target.checked)}
           />
           <span>現在人数の±2人だけ表示</span>
         </label>
@@ -400,12 +405,12 @@ export function LeagueGuideView() {
         <header className="league-guide-panel-title">
           <div>
             <span>FORMAT MATRIX</span>
-            <h2>参加人数別の大会形式</h2>
+            <h2 id={formatTableTitleId}>参加人数別の大会形式</h2>
           </div>
           <strong>2–24 PLAYERS</strong>
         </header>
         <p className="league-guide-scroll-hint" aria-hidden="true">← 横にスワイプして全項目を表示 →</p>
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-labelledby={formatTableTitleId} tabIndex={0}>
           <table className="league-guide-table">
             <thead>
               <tr>
@@ -440,8 +445,8 @@ export function LeagueGuideView() {
         <div className="league-guide-exception">
           <b>EXCEPTION</b>
           <div>
-            <strong>8人リーグは各自6試合</strong>
-            <p>8人リーグだけは完全総当たり7試合ではなく、各プレイヤー6試合で実施します。</p>
+            <strong>1リーグ8人は各自7試合</strong>
+            <p>参加者8人の1リーグは完全総当たりで各自7試合。複数リーグに8人の枠がある場合は従来どおり各自6試合です。</p>
           </div>
           <div>
             <strong>12〜15人はBYE（不戦勝）あり</strong>
@@ -484,12 +489,15 @@ export function LeagueGuideView() {
             <h2>BEYRate トーナメント表サンプル</h2>
           </div>
         </header>
-        <div className="league-guide-bracket-tabs" role="tablist" aria-label="トーナメント表を選択">
-          {(["4", "8", "12"] as BracketKind[]).map((kind) => (
+        <div className="league-guide-bracket-tabs" role="tablist" aria-label="トーナメント表を選択" onKeyDown={moveHorizontalTab}>
+          {BRACKET_KINDS.map((kind) => (
             <button
               type="button"
               role="tab"
+              id={`${bracketTabId}-tab-${kind}`}
+              aria-controls={`${bracketTabId}-panel-${kind}`}
               aria-selected={bracketKind === kind}
+              tabIndex={bracketKind === kind ? 0 : -1}
               className={bracketKind === kind ? "league-guide-bracket-tab league-guide-bracket-tab--active" : "league-guide-bracket-tab"}
               onClick={() => setBracketKind(kind)}
               key={kind}
@@ -498,9 +506,22 @@ export function LeagueGuideView() {
             </button>
           ))}
         </div>
-        <div className="league-guide-bracket-wrap">
-          <BracketSample kind={bracketKind} />
-        </div>
+        {BRACKET_KINDS.map(kind => {
+          const isActive = bracketKind === kind;
+          return (
+            <div
+              key={kind}
+              id={`${bracketTabId}-panel-${kind}`}
+              role="tabpanel"
+              aria-labelledby={`${bracketTabId}-tab-${kind}`}
+              tabIndex={isActive ? 0 : -1}
+              hidden={!isActive}
+              className={isActive ? "league-guide-bracket-wrap" : undefined}
+            >
+              {isActive && <BracketSample kind={kind} />}
+            </div>
+          );
+        })}
       </section>
     </section>
   );

@@ -4,8 +4,22 @@ import type {
   TournamentFormat,
   TournamentRecord,
 } from "@shared/types";
-import type { TournamentBracketSpec } from "./types";
 import { customFinalsSeedLabels, hasCustomFinalsAdvanceCounts } from "@core/finalsSettings";
+import type {
+  TournamentBracketLayoutKind,
+  TournamentBracketMatchTemplate,
+  TournamentBracketRoundTemplate,
+  TournamentBracketSpec,
+  TournamentBracketTemplate,
+} from "./types";
+
+// 独立した帳票ツールの人数範囲。ラウンド名や大会の登録上限とは別に扱います。
+export const MIN_SEEDED_BRACKET_PARTICIPANTS = 2;
+export const MAX_SEEDED_BRACKET_PARTICIPANTS = 32;
+
+export function normalizeSeededBracketParticipantCount(participantCount: number): number {
+  return Math.min(MAX_SEEDED_BRACKET_PARTICIPANTS, Math.max(MIN_SEEDED_BRACKET_PARTICIPANTS, Math.floor(participantCount)));
+}
 
 export const TOURNAMENT_BRACKET_SPEC_LABELS: Record<TournamentBracketSpec, string> = {
   "one-league-standard": "1リーグ・上位4人（8人用紙）",
@@ -15,26 +29,6 @@ export const TOURNAMENT_BRACKET_SPEC_LABELS: Record<TournamentBracketSpec, strin
   "three-league-balanced": "3リーグ・均等",
   seeded: "シード式（S1〜）",
 };
-
-export interface TournamentBracketMatchTemplate {
-  "match-label": string;
-  slots: [string, string];
-}
-
-export interface TournamentBracketRoundTemplate {
-  "round-label": string;
-  matches: TournamentBracketMatchTemplate[];
-}
-
-export type TournamentBracketLayoutKind =
-  | "eight-player-manual"
-  | "three-league-standard";
-
-export interface TournamentBracketTemplate {
-  rounds: TournamentBracketRoundTemplate[];
-  "third-place-slots": [string, string] | null;
-  "layout-kind"?: TournamentBracketLayoutKind;
-}
 
 function nextPowerOfTwo(value: number): number {
   let size = 2;
@@ -236,7 +230,7 @@ export function buildTournamentBracketTemplateForSpec(
   seededParticipantCount: number,
 ): TournamentBracketTemplate {
   if (spec === "seeded") {
-    const normalizedParticipantCount = Math.min(32, Math.max(2, Math.floor(seededParticipantCount)));
+    const normalizedParticipantCount = normalizeSeededBracketParticipantCount(seededParticipantCount);
     return seededTournamentTemplate(normalizedParticipantCount);
   }
 

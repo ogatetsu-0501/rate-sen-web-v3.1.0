@@ -1,5 +1,7 @@
 # Firebase Hosting → Cloudflare Pages のパスワード自動入力引き継ぎ
 
+> **ドメイン移行時の認証情報共有設定の記録です。** 現行の共有設定を確認するために保持しています。以下の旧Firebase Hosting配備手順を通常のCloudflareコード更新には使用しないでください。DALの変更は対象ドメインと既存設定の照合・別途承認が必要です。
+
 ## 対象と制約
 
 Firebase Authenticationのセッションは引き継ぎません。Googleパスワードマネージャーの保存済みID・パスワードを新ドメインでも候補表示するための **Digital Asset Links (DAL)** のみ設定します。

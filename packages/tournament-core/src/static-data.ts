@@ -1,8 +1,8 @@
 import {
-  ANONYMOUS_DISPLAY_PREFIX,
   PRELIMINARY_ROUND,
   STATIC_DATA_PATHS,
 } from "@shared/constants";
+import { publicPlayerName } from "@shared/public-player-name.mjs";
 import { encryptJson } from "@shared/crypto";
 import type {
   MatchRecord,
@@ -19,24 +19,22 @@ import type {
   TournamentRatingResult,
   TournamentRecord,
 } from "@shared/types";
-import { recalculateRatings, type TournamentWithMatches } from "./rating";
+import { privateRatingChangesByMatch, recalculateRatings } from "./rating";
+import type { TournamentWithMatches } from "./rating";
 
-function anonymousPlayerName(playerId: string): string {
-  const numericId = Number.parseInt(playerId, 10);
-  const displayId = Number.isNaN(numericId)
-    ? playerId
-    : String(numericId).padStart(3, "0");
-  return `${ANONYMOUS_DISPLAY_PREFIX}${displayId}`;
-}
+export { privateRatingChangesByMatch } from "./rating";
 
-function publicPlayerName(player: PlayerRecord): string {
-  return player["is-anonymous"]
-    ? anonymousPlayerName(player["management-id"])
-    : player["player-name"];
-}
-
-function latestTimestamp(values: string[]): string {
-  return values.filter((value) => !!value).sort().at(-1) ?? "";
+function latestTimestamp<T>(values: readonly T[], readTimestamp: (value: T) => string): string {
+  // 以前の文字列ソートと同じ順序の最大値だけが必要です。
+  const latest = values.reduce<string | undefined>((current, value) => {
+    if (current === undefined) return undefined;
+    const timestamp = readTimestamp(value);
+    if (!timestamp) return current;
+    if (typeof timestamp !== "string") return undefined;
+    return timestamp > current ? timestamp : current;
+  }, "");
+  // 古い端末データが型に従わない場合に限り、元の比較を維持します。
+  return latest ?? values.map(readTimestamp).filter(Boolean).sort().at(-1) ?? "";
 }
 
 function finalizedTournamentBundles(
@@ -55,9 +53,10 @@ function tournamentMonth(tournament: TournamentRecord): string {
 }
 
 function publicMatches(matches: MatchRecord[]): MonthlyTournamentEntry["matches"] {
-  return matches
-    .filter((match) => match.status === "completed")
-    .map((match) => ({
+  const completed: MonthlyTournamentEntry["matches"] = [];
+  matches.forEach((match) => {
+    if (match.status !== "completed") return;
+    completed.push({
       "match-id": match["match-id"],
       "player-1-id": match["player-1-management-id"],
       "player-2-id": match["player-2-management-id"],
@@ -66,7 +65,9 @@ function publicMatches(matches: MatchRecord[]): MonthlyTournamentEntry["matches"
       round: match["round-name"],
       "match-order": match["match-order"],
       "is-forfeit": match["is-forfeit"],
-    }));
+    });
+  });
+  return completed;
 }
 
 function privateResults(matches: MatchRecord[]): Record<string, [number, number]> {
@@ -89,7 +90,7 @@ function privateResults(matches: MatchRecord[]): Record<string, [number, number]
 export function buildPublicPlayersData(players: PlayerRecord[]): PublicPlayersData {
   return {
     version: 1,
-    "generated-at": latestTimestamp(players.map((player) => player["updated-at"])),
+    "generated-at": latestTimestamp(players, player => player["updated-at"]),
     players: players.map((player) => ({
       "player-id": player["management-id"],
       "public-name": publicPlayerName(player),
@@ -144,7 +145,7 @@ export function buildTournamentIndexData(
   const finalized = finalizedTournamentBundles(tournaments).toReversed();
   return {
     version: 1,
-    "generated-at": latestTimestamp(finalized.map(({ tournament }) => tournament["finalized-at"])),
+    "generated-at": latestTimestamp(finalized, ({ tournament }) => tournament["finalized-at"]),
     tournaments: finalized.map(({ tournament }) => ({
       "tournament-id": tournament["tournament-id"],
       "tournament-name": tournament["tournament-name"],
@@ -195,24 +196,6 @@ function buildMonthlyPublicEntry(
   };
 }
 
-function privateRatingChangesByMatch(
-  ratingResult: TournamentRatingResult | undefined,
-): Record<string, Record<string, number>> {
-  const byMatch: Record<string, Record<string, number>> = {};
-  if (!ratingResult) {
-    return byMatch;
-  }
-
-  for (const playerRating of Object.values(ratingResult.players)) {
-    for (const [matchId, change] of Object.entries(playerRating["match-rating-changes"] ?? {})) {
-      const matchChanges = byMatch[matchId] ?? {};
-      matchChanges[playerRating["management-id"]] = Math.round(change * 10) / 10;
-      byMatch[matchId] = matchChanges;
-    }
-  }
-  return byMatch;
-}
-
 /**
  * 月ごとに公開部分を平文、スコア・採用ベイ・運営専用設定を1つの共通鍵で暗号化します。
  * 物理ファイルは月単位ですが、復号後も大会IDごとの論理構造を維持します。
@@ -245,7 +228,7 @@ export async function buildMonthlyTournamentData(
     };
   }
 
-  const generatedAt = latestTimestamp(bundles.map(({ tournament }) => tournament["updated-at"]));
+  const generatedAt = latestTimestamp(bundles, ({ tournament }) => tournament["updated-at"]);
   return {
     version: 1,
     month,

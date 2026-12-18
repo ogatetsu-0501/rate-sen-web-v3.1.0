@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { battleBatchHttpOutcome } from "../public-routes.mjs";
+import { readRequestTextWithLimit, respond, respondWorkerError } from "../worker-http.mjs";
+import { PublicationConflictError, PublicationRequestError } from "../../publication/publication-errors.mjs";
+import { CoordinatorError } from "../../publication/static-publication-coordinator.mjs";
+
+const allowedOrigin = "https://workspace.example.test";
+const unrelatedOrigin = "https://elsewhere.example.test";
+const env = { ALLOWED_ORIGINS: allowedOrigin };
+
+test("JSONの成功・エラー応答に同じ形式・非キャッシュ指定を付ける", async () => {
+  const request = new Request("https://local.example.test/api/synthetic", { headers: { origin: allowedOrigin } });
+  const ok = respond(request, env, { sample: true });
+  const conflict = respondWorkerError(request, env, new PublicationConflictError());
+  for (const response of [ok, conflict]) {
+    assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(response.headers.get("access-control-allow-origin"), allowedOrigin);
+    assert.equal(response.headers.get("vary"), "Origin");
+  }
+  assert.equal(ok.status, 200);
+  assert.equal(conflict.status, 409);
+  assert.equal(typeof (await conflict.json()).error, "string");
+});
+
+test("未許可のOriginにはCORSを付けず、業務エラーの応答形式は維持する", async () => {
+  const request = new Request("https://local.example.test/api/synthetic", { headers: { origin: unrelatedOrigin } });
+  const response = respondWorkerError(request, env, new PublicationRequestError("合成の確認項目", 400));
+  assert.equal(response.status, 400);
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
+  assert.deepEqual(await response.json(), { error: "合成の確認項目" });
+});
+
+test("同じ文言でも公開制御・要求エラーの既定または指定ステータスをHTTP応答に保持する", async () => {
+  const request = new Request("https://local.example.test/api/synthetic");
+  const message = "合成の確認項目";
+  const cases = [
+    [new CoordinatorError(message), 409],
+    [new CoordinatorError(message, 400), 400],
+    [new CoordinatorError(message, 503), 503],
+    [new PublicationRequestError(message), 400],
+    [new PublicationRequestError(message, 503), 503],
+  ];
+  for (const [error, status] of cases) {
+    const response = respondWorkerError(request, env, error);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await response.json(), { error: message });
+  }
+});
+
+test("形式エラー・既知の入力エラー・その他のエラーで従来の応答を返す", async () => {
+  const request = new Request("https://local.example.test/api/synthetic", { headers: { origin: allowedOrigin } });
+  const cases = [
+    [new SyntaxError("合成の形式詳細"), 400, "JSONの形式が不正です。"],
+    [new Error("合成の入力が不足しています。"), 400, "合成の入力が不足しています。"],
+    [new Error("合成のお知らせ"), 401, "合成のお知らせ"],
+    ["合成の例外値", 401, "処理に失敗しました。"],
+  ];
+  for (const [error, status, message] of cases) {
+    const response = respondWorkerError(request, env, error);
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), { error: message });
+  }
+});
+
+test("入力上限は文字数ではなくUTF-8バイトで照合し、境界に収まる通常のJSONを返す", async () => {
+  const body = JSON.stringify({ name: "合成大会" });
+  const exactBytes = new TextEncoder().encode(body).byteLength;
+  assert.ok(exactBytes > body.length);
+  const request = () => new Request("https://local.example.test/api/synthetic", { method: "POST", body });
+  const message = "合成のサイズ上限です。";
+  assert.equal(await readRequestTextWithLimit(request(), exactBytes, message), body);
+  let response;
+  try {
+    await readRequestTextWithLimit(request(), exactBytes - 1, message);
+    assert.fail("容量上限の照合が必要");
+  } catch (error) {
+    assert.ok(error instanceof PublicationRequestError);
+    response = respondWorkerError(request(), env, error);
+  }
+  assert.equal(response.status, 413);
+  assert.deepEqual(await response.json(), { error: message });
+});
+
+test("詳細対戦は新規受理で201、同じ投稿の再利用で200を返し、本文は同じ投稿本体にする", async () => {
+  const batch = {
+    version: 1,
+    "batch-id": "00000000-0000-4000-8000-000000000101",
+    "owner-id": "fixture-owner",
+    "left-bey": { parts: ["Bl-A", "Ra-A", "Bi-A"] },
+    "right-bey": { parts: ["Bl-B", "Ra-B", "Bi-B"] },
+    events: Array.from({ length: 50 }, () => ({ side: "left", finish: "spin" })),
+    "created-at": "2026-11-26T00:00:00Z",
+  };
+  const request = new Request("https://local.example.test/api/synthetic", { method: "POST" });
+
+  for (const [reused, expectedStatus] of [[false, 201], [true, 200]]) {
+    const { status, body } = battleBatchHttpOutcome({ reused, value: batch, revision: 8 });
+    const response = respond(request, env, body, status);
+    assert.equal(response.status, expectedStatus);
+    assert.deepEqual(await response.json(), batch);
+  }
+});

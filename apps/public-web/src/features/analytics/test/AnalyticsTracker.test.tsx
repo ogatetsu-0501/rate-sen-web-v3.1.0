@@ -6,7 +6,7 @@ const analyticsMocks = vi.hoisted(() => ({
   trackStatisticsScope: vi.fn(),
 }));
 
-vi.mock("../../../lib/analytics", () => analyticsMocks);
+vi.mock("../analytics", () => analyticsMocks);
 
 import { AnalyticsTracker } from "../AnalyticsTracker";
 

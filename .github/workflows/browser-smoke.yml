@@ -1,0 +1,45 @@
+name: Browser smoke
+
+on:
+  pull_request:
+    paths:
+      - "apps/**"
+      - "packages/**"
+      - "scripts/browser-smoke.mjs"
+      - "vite.*.config.ts"
+      - "package*.json"
+      - ".github/workflows/browser-smoke.yml"
+  workflow_dispatch:
+
+concurrency:
+  # Only a newer verification of the same PR supersedes the earlier run.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      VITE_WORKSPACE_ENTRY_PATH: /fixture-workspace
+      VITE_FIREBASE_API_KEY: fixture-key-not-a-credential
+      VITE_FIREBASE_AUTH_DOMAIN: fixture.invalid
+      VITE_FIREBASE_PROJECT_ID: demo-beyrate-browser-fixture
+      VITE_FIREBASE_STORAGE_BUCKET: fixture.invalid
+      VITE_FIREBASE_MESSAGING_SENDER_ID: "000000000000"
+      VITE_FIREBASE_APP_ID: "1:000000000000:web:0000000000000000000000"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: google-chrome --version
+      - run: npm run test:browser

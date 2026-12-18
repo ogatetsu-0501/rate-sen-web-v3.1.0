@@ -1,0 +1,1 @@
+export const MAX_PART_ADDITIONS_PER_PUBLICATION: number;

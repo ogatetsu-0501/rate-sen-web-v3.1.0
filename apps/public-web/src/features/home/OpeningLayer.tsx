@@ -1,4 +1,4 @@
-import { forwardRef, type CSSProperties } from "react";
+import { forwardRef } from "react";
 import { OPENING_CROP_LAYOUT } from "./openingCropLayout";
 
 const LAYER_PATHS = {
@@ -20,16 +20,15 @@ const LAYER_PATHS = {
   "lightning-big": "/brand/opening-v4-trimmed/lightning-big.png",
 } as const;
 
-export type OpeningLayerKey = keyof typeof LAYER_PATHS;
+type OpeningLayerKey = keyof typeof LAYER_PATHS;
 
 interface OpeningLayerProps {
   layerKey: OpeningLayerKey;
   className: string;
-  style?: CSSProperties;
 }
 
 export const OpeningLayer = forwardRef<HTMLDivElement, OpeningLayerProps>(
-  function OpeningLayer({ layerKey, className, style }, ref) {
+  function OpeningLayer({ layerKey, className }, ref) {
     const crop = OPENING_CROP_LAYOUT[layerKey];
     return (
       <div
@@ -37,7 +36,6 @@ export const OpeningLayer = forwardRef<HTMLDivElement, OpeningLayerProps>(
         className={className}
         data-opening-layer={layerKey}
         style={{
-          ...style,
           left: `${crop.left}%`,
           top: `${crop.top}%`,
           width: `${crop.width}%`,
@@ -57,4 +55,3 @@ export const OpeningLayer = forwardRef<HTMLDivElement, OpeningLayerProps>(
   },
 );
 
-export const OPENING_LAYER_PATHS = Object.values(LAYER_PATHS);

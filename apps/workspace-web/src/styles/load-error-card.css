@@ -1,0 +1,16 @@
+.load-error-card {
+  width: min(100%, 460px);
+  display: grid;
+  gap: 12px;
+  padding: 22px;
+  border: 1px solid #4a3336;
+  border-radius: 14px;
+  background: #171417;
+  color: #eef2f7;
+  text-align: left;
+}
+
+.load-error-card > span {
+  color: #ffb2b2;
+  line-height: 1.6;
+}

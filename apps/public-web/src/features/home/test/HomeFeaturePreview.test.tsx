@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { PublicStatisticsData } from "@shared/types";
 import { HomeFeaturePreview } from "../HomeFeaturePreview";
@@ -90,7 +90,10 @@ describe("HomeFeaturePreview", () => {
     expect(screen.getByText("ブレードA")).toBeInTheDocument();
     expect(screen.queryByText("プラロックチップ")).not.toBeInTheDocument();
     expect(screen.getByText("A × X")).toBeInTheDocument();
-    expect(screen.getByLabelText("8人6戦総当たり表サンプル")).toBeInTheDocument();
+    const sample = within(screen.getByRole("table", { name: "8人6戦総当たり表サンプル" }));
+    expect(sample.getAllByRole("cell", { name: "対戦なし" })).toHaveLength(16);
+    expect(sample.getAllByRole("cell", { name: "対戦あり" })).toHaveLength(48);
+    expect(sample.getAllByRole("rowheader")).toHaveLength(8);
 
     fireEvent.click(screen.getByRole("button", { name: /ランキングを詳しく見る/ }));
     fireEvent.click(screen.getByRole("button", { name: /総当たり表の作成はこちら/ }));
@@ -100,4 +103,33 @@ describe("HomeFeaturePreview", () => {
     expect(onNavigate).toHaveBeenNthCalledWith(2, "tools");
     expect(onNavigate).toHaveBeenNthCalledWith(3, "personal-results");
   });
+
+  it("勝率未集計の行を除いて表示順を整え、元のランキングは並べ替えない", () => {
+    const data = structuredClone(statistics);
+    const custom = data.cumulative!.customs[0];
+    const [first, second, third] = custom.ranking;
+    const unplayed = { ...first, key: "unplayed", name: "未集計", "win-rate": null, "match-count": 0 };
+    const source = [third, unplayed, second, first];
+    Object.freeze(source);
+    custom.ranking = source;
+
+    render(<HomeFeaturePreview ranking={[]} tournaments={[]} statistics={data} playerNames={new Map()} onNavigate={vi.fn()} />);
+    expect(screen.getByText("ランキングデータはまだありません。")).toBeInTheDocument();
+
+    const high = screen.getByText("A × X");
+    const low = screen.getByText("C × Z");
+    expect(high.compareDocumentPosition(low) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(high.closest("section") ?? document.body).queryByText("未集計")).not.toBeInTheDocument();
+    expect(custom.ranking.map(row => row.key)).toEqual(["c3", "unplayed", "c2", "c1"]);
+  });
+});
+
+it.each([2, 3, 4])("ランキングが%d名でも同率を含む先頭3名までを表示する", (count) => {
+  const ranking = [1700, 1600, 1500, 1500].slice(0, count).map((rating, index) => ({
+    "player-id": `p-${index + 1}`, rating, "rating-change": 0,
+  }));
+  render(<HomeFeaturePreview ranking={ranking} playerNames={new Map()} tournaments={[]} statistics={statistics} onNavigate={vi.fn()} />);
+  const card = screen.getByRole("heading", { name: "レートランキング" }).closest("article")!;
+  const rows = within(card).getAllByRole("listitem");
+  expect(rows.map(row => row.querySelector("strong")?.textContent)).toEqual(["p-1", "p-2", "p-3"].slice(0, count));
 });

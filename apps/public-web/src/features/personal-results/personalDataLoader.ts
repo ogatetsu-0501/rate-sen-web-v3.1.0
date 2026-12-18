@@ -2,21 +2,11 @@ import type { PrivateDataKeyDocument, PublicTournamentIndexEntry } from "@shared
 import { loadDecryptedTournamentData } from "@public/lib/privateTournamentData";
 import type { LoadedPersonalData } from "./types";
 
-function participatingTournaments(
-  tournaments: PublicTournamentIndexEntry[],
-  playerId: string,
-): PublicTournamentIndexEntry[] {
-  return tournaments.filter((tournament) => tournament["participant-ids"].includes(playerId));
-}
-
 export async function loadPersonalTournamentData(
-  tournaments: PublicTournamentIndexEntry[],
+  participatingTournaments: PublicTournamentIndexEntry[],
   playerId: string,
   keyDocument: PrivateDataKeyDocument,
 ): Promise<LoadedPersonalData> {
-  const loadedTournaments = await loadDecryptedTournamentData(
-    participatingTournaments(tournaments, playerId),
-    keyDocument,
-  );
+  const loadedTournaments = await loadDecryptedTournamentData(participatingTournaments, keyDocument);
   return { playerId, tournaments: loadedTournaments };
 }
