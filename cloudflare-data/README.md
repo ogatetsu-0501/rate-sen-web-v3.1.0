@@ -41,6 +41,13 @@ npm run build:worker -- <新規ビルド先>
 
 `/api/preview/static-migration/verify` は名称にmigrationを含みますが、現在もコード更新・バックアップの全静的JSON照合に利用する互換APIです。移行専用の初回配備処理とは分離して維持します。
 
+
+### 初回移行専用の操作
+
+通常のWorkerでは、初回登録（GET/POST `/api/preview/static-migration/official-bootstrap`）、初回の再同期（POST `/api/preview/static/official-resync`）、初回の認証有効化（POST `/api/preview/static/auth-activation`）は実行しません。旧クライアントにも廃止と分かるよう、候補版は認証前に410を返します。
+
+全件照合 `/api/preview/static-migration/verify`、認証状態のGET、既存の処理結果を確認するreceipt/reconcile、静的バックアップと署名付きコード更新はそのままです。この変更は候補のソースについてのものです。本番Workerの切り替えは別途承認と現行版・復旧版の照合が必要です。
+
 ### 実行前に接続先を判定する（No.04）
 
 - **ローカル・CIの確認だけ**なら `npm run build:worker -- <新規出力先>`。これは固定のdry-runで、配備も本番認証も行いません。PagesのPreviewやローカルの `.env.local` を使っていても、運用CLIの接続先が切り替わるわけではありません。

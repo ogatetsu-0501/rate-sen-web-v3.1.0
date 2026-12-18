@@ -65,7 +65,7 @@ test("運用のロール判定と共通エラー変換は403の形を保持す�
   // 入口の認証を模擬せず、下位の運用ハンドラに合成済みの管理者アクターを渡す。
   const path = OPERATION_PATHS.verify;
   const req = request(path, "POST");
-  const response = await handleOperationsRoutes(req, env, url(path), { uid: "fixture", role: "admin" }, "fixture")
+  const response = await handleOperationsRoutes(req, env, url(path), { uid: "fixture", role: "admin" })
     .catch(error => respondWorkerError(req, env, error));
   await expectJson(response, 403, { error: "全体公開の権限がありません。" });
 });
