@@ -160,4 +160,62 @@ describe("大会公開の開始条件", () => {
     expect(config.recover).not.toHaveBeenCalled();
     expect(config.onError).toHaveBeenCalledWith(failure.message);
   });
+  it.each(["calculation", "commit"] as const)("Workerの固定エラーを実クライアントで受けても大会下書きを保持する: %s", async (phase) => {
+    const config = prepareAttempt();
+    const actual = await vi.importActual<typeof import("../staticPublicationClient")>("../staticPublicationClient");
+    const fixedMessage = "大会の計算に必要な確定データを読み取れません。";
+    const endpoint = "/api/preview/static/tournament-" + phase;
+    const fail = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+      expect(url.origin).toBe("https://fixture.invalid");
+      expect(url.pathname).toBe(endpoint);
+      return Response.json({ error: fixedMessage }, { status: 400 });
+    });
+    const draft = { "draft-kind": "tournament-drafts" as const, "target-id": "test", document: fixedDraft };
+    if (phase === "calculation") {
+      vi.mocked(loadStaticTournamentCalculation).mockImplementation(actual.loadStaticTournamentCalculation);
+      vi.mocked(loadActiveWorkspaceDraft).mockResolvedValueOnce(undefined).mockResolvedValueOnce(draft);
+    } else {
+      vi.mocked(commitStaticTournament).mockImplementation(actual.commitStaticTournament);
+    }
+    vi.stubGlobal("fetch", fail);
+    try {
+      await expect(publishWorkspaceTournament(config)).rejects.toThrow(phase === "calculation"
+        ? fixedMessage : "Static Assetsの公開操作に失敗しました (HTTP 400)。");
+      expect(fail).toHaveBeenCalledTimes(1);
+      expect(saveTournamentDraft).toHaveBeenCalledTimes(1);
+      expect(deleteMatchingWorkspaceDraft).not.toHaveBeenCalled();
+      expect(config.refreshData).not.toHaveBeenCalled();
+      if (phase === "calculation") {
+        expect(config.onActiveDraft).toHaveBeenLastCalledWith(draft);
+        expect(config.onError).toHaveBeenCalledWith(fixedMessage);
+        expect(commitStaticTournament).not.toHaveBeenCalled();
+      } else {
+        const retained = { ...draft, "is-publishing": true, "commit-started": true, "proposal-id": "fixed-proposal" };
+        expect(config.onActiveDraft).toHaveBeenLastCalledWith(retained);
+        expect(config.onError).toHaveBeenCalledWith(expect.stringContaining("一時保存を保持しました"));
+        vi.mocked(loadActiveWorkspaceDraft).mockResolvedValueOnce(retained);
+        await publishWorkspaceTournament(config);
+        expect(config.recover).toHaveBeenCalledTimes(1);
+        expect(fail).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("計算エラー本文が未知の文言なら詳細を表示しない", async () => {
+    const config = prepareAttempt();
+    const actual = await vi.importActual<typeof import("../staticPublicationClient")>("../staticPublicationClient");
+    vi.mocked(loadStaticTournamentCalculation).mockImplementation(actual.loadStaticTournamentCalculation);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "合成の内部エラー" }, { status: 400 })));
+    try {
+      await expect(publishWorkspaceTournament(config)).rejects.toThrow("Static Assetsの公開操作に失敗しました (HTTP 400)。");
+      expect(config.onError).not.toHaveBeenCalledWith(expect.stringContaining("合成の内部エラー"));
+      expect(deleteMatchingWorkspaceDraft).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
 });
