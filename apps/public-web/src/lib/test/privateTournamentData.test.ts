@@ -88,10 +88,33 @@ describe("本人大会の復号済みデータ", () => {
     await vi.waitFor(() => expect(services.loadMonth).toHaveBeenCalledTimes(2));
     rejectPrevious(new Error("旧本文の読み取りが失敗"));
     const [oldRead, newRead] = await reads;
-    expect(oldRead).toEqual({ status: "rejected", reason: new Error("旧本文の読み取りが失敗") });
+    expect(oldRead).toEqual({ status: "rejected", reason: new Error("大会の非公開データを読み取れませんでした。") });
     expect(newRead).toMatchObject({ status: "fulfilled", value: [{ privateData: { results: { playable: [4, 1] } } }] });
     await loadDecryptedTournamentData([legacy], keys);
     expect(services.decrypt).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([legacy, current])("$tournament-id の復号例外だけを共通の日本語案内にする", async index => {
+    services.decrypt.mockRejectedValueOnce(new Error("synthetic reader dependency detail"));
+    await expect(loadDecryptedTournamentData([index], keys))
+      .rejects.toThrow(/^大会の非公開データを読み取れませんでした。$/);
+    if (index === legacy) services.decrypt.mockResolvedValueOnce(monthlyResult([4, 0]));
+    else services.decrypt.mockResolvedValueOnce({ results: { playable: [4, 0] }, "bey-entries": {} });
+    const [loaded] = await loadDecryptedTournamentData([index], keys);
+    expect(loaded.privateData.results).toStrictEqual({ playable: [4, 0] });
+  });
+
+  it.each([legacy, current])("$tournament-id の鍵不足を復号エラー扱いにしない", async index => {
+    await expect(loadDecryptedTournamentData([index], { ...keys, keys: {} })).rejects.toThrow(/復号鍵.*見つかりません/);
+    expect(services.decrypt).not.toHaveBeenCalled();
+  });
+
+  it.each([legacy, current])("$tournament-id の既存404案内を変更しない", async index => {
+    const reason = new Error("公開データを取得できませんでした (404)。");
+    const load = index === legacy ? services.loadMonth : services.loadAsset;
+    load.mockRejectedValueOnce(reason);
+    await expect(loadDecryptedTournamentData([index], keys)).rejects.toBe(reason);
+    expect(services.decrypt).not.toHaveBeenCalled();
   });
 
   it.each([
