@@ -146,6 +146,7 @@ async function buildThirtyTwoBracketMarkup() {
     assert.equal([...markup.matchAll(/data-third-place-name=/g)].length, 2);
     assert.equal([...markup.matchAll(/aria-label="優勝"/g)].length, 1);
     assert.doesNotMatch(markup, /優勝者記入欄/);
+    assert.doesNotMatch(markup, />(?:ベスト32|ベスト16|準々決勝|準決勝|決勝)<\/text>/);
     return markup;
   } finally {
     await vite.close();

@@ -94,7 +94,6 @@ export function ThirtyTwoPlayerBracket({ template }: TournamentBracketSheetProps
   const entries = [];
   const segments = [];
   const scores = [];
-  const roundHeadings = [];
   for (const right of [false, true]) {
     const sideStart = right ? 16 : 0;
     const nameEdge = NAME_X + NAME_WIDTH;
@@ -117,7 +116,6 @@ export function ThirtyTwoPlayerBracket({ template }: TournamentBracketSheetProps
       const currentYs: number[] = [];
       const round = template.rounds[roundIndex];
       const sideMatchOffset = right ? previousYs.length / 2 : 0;
-      roundHeadings.push(<text key={`${right}-${roundIndex}`} className="bracket-32__round-label" x={(sourceX + targetX) / 2} y={54}>{round["round-label"]}</text>);
       for (let index = 0; index < previousYs.length; index += 2) {
         const top = previousYs[index];
         const bottom = previousYs[index + 1];
@@ -140,12 +138,10 @@ export function ThirtyTwoPlayerBracket({ template }: TournamentBracketSheetProps
       <text className="bracket-32__brand" x={24} y={26}>BEYRate</text>
       <text className="bracket-32__title" x={CENTER_X} y={26}>32人トーナメント表</text>
       <text className="bracket-32__note" x={WIDTH - 24} y={26}>名前・得点を記入／勝者は結線をたどる</text>
-      {roundHeadings}
       {segments}
       <path className="bracket-32__branch" data-match-label="決勝1" d={`M ${SEMIFINAL_X} ${finalY} H ${WIDTH - SEMIFINAL_X} M ${CENTER_X} ${finalY} V 388`} />
       {entries}
       {scores}
-      <text className="bracket-32__round-label" x={CENTER_X} y={515}>決勝</text>
       <Score x={(SEMIFINAL_X + CENTER_X) / 2} lineY={finalY} side="above" label="決勝1 1" />
       <Score x={WIDTH - (SEMIFINAL_X + CENTER_X) / 2} lineY={finalY} side="above" label="決勝1 2" />
       <svg x={CENTER_X - 85} y={296} width={170} height={112} viewBox="0 0 64 42" role="img" aria-label="優勝">
