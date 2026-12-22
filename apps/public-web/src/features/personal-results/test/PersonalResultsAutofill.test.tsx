@@ -125,7 +125,7 @@ it("読込完了後の戦績は大会順・対戦順と0点／変動なし／未
 });
 
 it.each([
-  ["admin", "担当する公開大会の参加選手について、担当大会の戦績を閲覧できます。"],
+  ["admin", "本人と担当する公開大会の参加選手について、過去の全戦績を閲覧できます。"],
   ["super-admin", "全プレイヤーの個人戦績を閲覧できます。"],
 ] as const)("個人戦績の閲覧案内は %s の取得範囲と一致する", (role, message) => {
   const user = { uid: "fixture-role", email: "fixture@fixture.invalid" } as User;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadLinkedPlayerIds, readStaticPersonalScope } from "../static-personal-scope.mjs";
+import { loadAdminLinkedPlayerIds, loadLinkedPlayerIds, readStaticPersonalScope } from "../static-personal-scope.mjs";
 import { buildStaticPlayerMaster, ADMIN_PLAYERS_PATH } from "../static-player-master.mjs";
 import { sealAdminAsset } from "../../admin/static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "../../storage/static-data-catalog.mjs";
@@ -21,8 +21,7 @@ const summary = (id, owner, manager, participants) => ({ path: "/data/admin/tour
   "used-part-ids": [] });
 
 // 管理専用原本と一般向け一覧を別々のファイルとして用意します。
-async function setup() {
-  const entries = [summary("own", "other", ["admin"], ["0001", "0002"]), summary("other", "other", [], ["0003", "0004"])];
+async function setup(entries = [summary("own", "other", ["admin"], ["0001", "0002"]), summary("other", "other", [], ["0003", "0004"])]) {
   const files = {
     [ADMIN_PLAYERS_PATH]: await buildStaticPlayerMaster(published, attributes, players, keys),
     "/data/players.json": JSON.stringify(published),
@@ -62,11 +61,13 @@ test("共有アカウントの現在の有効な紐付けだけを使用する",
   assert.deepEqual(empty.players, []);
 });
 
-test("通常管理者は共同管理大会の参加者だけ、スーパー管理者は全選手を取得する", async () => {
+test("通常管理者は共同管理大会の参加者、スーパー管理者は全選手を取得する", async () => {
   const { env, catalog } = await setup();
-  const noQuery = () => assert.fail("管理者は一般アカウントの紐付けを取得しない");
-  const result = await readStaticPersonalScope(env, catalog, { uid: "admin", role: "admin" }, keys, noQuery);
+  const noQuery = () => assert.fail("スーパー管理者には一般アカウントの紐付けを取得しない");
+  const result = await readStaticPersonalScope(env, catalog, { uid: "admin", role: "admin" }, keys, async () => new Set());
   assert.deepEqual(result["tournament-ids"], ["own"]);
+  assert.deepEqual(result["own-player-ids"], []);
+  assert.deepEqual(result["managed-tournament-ids"], ["own"]);
   assert.deepEqual(result.players.map(p => p["management-id"]), ["0001", "0002"]);
   const superResult = await readStaticPersonalScope(env, catalog, { uid: "super", role: "super-admin" }, keys, noQuery);
   assert.equal(superResult.players.length, 4);
@@ -74,6 +75,58 @@ test("通常管理者は共同管理大会の参加者だけ、スーパー管�
   await assert.rejects(() => readStaticPersonalScope(env, catalog, { uid: "", role: "super-admin" }, keys, noQuery), { status: 403 });
 });
 
+test("担当大会がない通常管理者でも本人の過去大会と本人の名前を取得する", async () => {
+  const { env, catalog } = await setup();
+  const result = await readStaticPersonalScope(env, catalog, { uid: "new-admin", role: "admin" }, keys,
+    async () => new Set(["0004"]));
+  assert.deepEqual(result["own-player-ids"], ["0004"]);
+  assert.deepEqual(result["managed-tournament-ids"], []);
+  assert.deepEqual(result["tournament-ids"], ["other"]);
+  assert.deepEqual(result.players.map(p => p["management-id"]), ["0004"]);
+});
+test("未出場の本人も選べるが、未担当大会は取得しない", async () => {
+  const { env, catalog } = await setup([summary("outside", "other", [], ["0001","0002"])]);
+  const r = await readStaticPersonalScope(env, catalog, { uid: "new-admin", role: "admin" }, keys,
+    async () => new Set(["0004"]));
+  assert.deepEqual(r.players.map(p => p["management-id"]), ["0004"]);
+  assert.deepEqual(r["tournament-ids"], []);
+});
+test("主担当・共同担当の選手と本人の全履歴を取得し、過去大会の他選手へ閲覧権限を伝播しない", async () => {
+  const {env,catalog}=await setup([
+    summary("owner", "admin", [], ["0001"]),
+    summary("co", "other", ["admin"], ["0002"]),
+    summary("history", "other", [], ["0001","0003"]),
+    summary("self", "other", [], ["0004"]),
+    summary("unrelated", "other", [], ["0003"]),
+  ]);
+  const r=await readStaticPersonalScope(env,catalog,{uid:"admin",role:"admin"},keys,async()=>new Set(["0004","0002","missing"]));
+  assert.deepEqual(r["own-player-ids"],["0002","0004"]);
+  assert.deepEqual(r["managed-tournament-ids"],["owner","co"]);
+  assert.deepEqual(r["tournament-ids"],["owner","co","history","self"]);
+  assert.deepEqual(r.players.map(p=>p["management-id"]),["0002","0004","0001"]);
+  assert.equal(JSON.stringify(r).includes("別の匿名者"),false);
+});
+test("管理者の一般アカウント未登録・停止と通信不良を区別し、登録済み本人のUIDだけ照会する", async()=>{
+  const root="projects/test/databases/(default)/documents";
+  for(const response of [new Response(null,{status:404}),Response.json({name:root+"/accounts/user",fields:{enabled:{booleanValue:false}}})]){
+    let calls=0;
+    assert.deepEqual(await loadAdminLinkedPlayerIds("token","test","user",async()=>{calls++;return response;}),new Set());
+    assert.equal(calls,1);
+  }
+  let calls=0;
+  const linked=await loadAdminLinkedPlayerIds("token","test","user",async(url,opts)=>{
+    calls++;
+    assert.equal(opts.headers.authorization,"Bearer token");
+    if(calls===1){
+      assert.equal(url,"https://firestore.googleapis.com/v1/"+root+"/accounts/user");
+      return Response.json({name:root+"/accounts/user",fields:{enabled:{booleanValue:true}}});
+    }
+    assert.ok(url.endsWith(":runQuery"));
+    return Response.json([linkedRow("0001")]);
+  });
+  assert.deepEqual(linked,new Set(["0001"]));assert.equal(calls,2);
+  await assert.rejects(loadAdminLinkedPlayerIds("token","test","user",async()=>new Response(null,{status:503})),{status:503});
+});
 function linkedRow(id, uid = "user", enabled = true) {
   return { document: { name: "projects/test/databases/(default)/documents/players/" + id, fields: {
     "management-id": { stringValue: id }, "firebase-uid": { stringValue: uid }, "is-login-enabled": { booleanValue: enabled },

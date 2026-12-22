@@ -84,7 +84,7 @@ export function AuthenticatedStatisticsDashboard({
 
   let comparisonDescription = "自分の全戦績を、指定した大会開始時レート帯と全体で比較します。";
   if (isScopedAdmin) {
-    comparisonDescription = "選択したプレイヤーの担当大会での戦績を、指定した大会開始時レート帯と担当大会全体で比較します。";
+    comparisonDescription = "選択したプレイヤーの全戦績を、指定した大会開始時レート帯と閲覧対象選手の参加大会全体で比較します。";
   } else if (isAdmin) {
     comparisonDescription = "選択したプレイヤーの全戦績を、指定した大会開始時レート帯と全体で比較します。";
   }
@@ -113,7 +113,7 @@ export function AuthenticatedStatisticsDashboard({
       </div>
 
       {isAdmin && (
-        <p className="statistics-admin-view-note"><strong>管理者閲覧モード：</strong> {isScopedAdmin ? "担当する公開大会の参加選手を切り替えて統計を確認できます。" : "全プレイヤーを切り替えて統計を確認できます。"}</p>
+        <p className="statistics-admin-view-note"><strong>管理者閲覧モード：</strong> {isScopedAdmin ? "本人と担当する公開大会の参加選手を切り替えて、過去の全統計を確認できます。" : "全プレイヤーを切り替えて統計を確認できます。"}</p>
       )}
 
       <div className="data-panel statistics-user-controls">

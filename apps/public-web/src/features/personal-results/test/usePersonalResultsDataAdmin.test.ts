@@ -110,7 +110,7 @@ describe("usePersonalResultsData player scope", () => {
   });
 
   it.each([
-    { role: "admin", message: "担当する公開大会の参加選手がまだ登録されていません。" },
+    { role: "admin", message: "本人に紐づく選手、または担当大会の参加選手がまだ登録されていません。" },
     { role: "super-admin", message: "管理対象のプレイヤーが登録されていません。" },
     { role: null, message: "このアカウントに表示できるブレーダーが登録されていません。" },
   ])("選手がいない場合はロール $role の案内を表示する", async ({ role, message }) => {
@@ -301,8 +301,8 @@ describe("usePersonalResultsData player scope", () => {
     act(() => result.current.setSelectedPlayerId("002"));
     await waitFor(() => expect(result.current.personalData?.playerId).toBe("002"));
   });
-  it("通常管理者は担当大会の参加者と対象大会だけを個人戦績で表示する", async () => {
-    const players = [player("001", "A"), player("002", "B"), player("003", "C")];
+  it("通常管理者は本人と担当大会の参加者の過去戦績だけを表示する", async () => {
+    const players = [player("001", "A"), player("002", "B"), player("003", "C"), player("004", "本人", "viewer-uid")];
     const index: PublicTournamentIndexEntry[] = [{
       "tournament-id": "own-tournament",
       "tournament-name": "自分の大会",
@@ -319,15 +319,35 @@ describe("usePersonalResultsData player scope", () => {
       "created-by-uid": "someone-else",
       "held-on": "2026-11-11",
       month: "2026-11",
+      "participant-ids": ["001", "003"],
+      "top-four": [],
+    }, {
+      "tournament-id": "own-history",
+      "tournament-name": "本人の過去大会",
+      "held-on": "2026-10-01",
+      month: "2026-10",
+      "participant-ids": ["004", "003"],
+      "top-four": [],
+    }, {
+      "tournament-id": "outsider-only",
+      "tournament-name": "対象外",
+      "held-on": "2026-10-02",
+      month: "2026-10",
       "participant-ids": ["003"],
       "top-four": [],
     }];
+    mocks.loadPersonalAccount.mockResolvedValue({ enabled: true });
     mocks.loadPublicWorkspaceRole.mockResolvedValue("admin");
     mocks.loadAllPlayersForAdmin.mockResolvedValue(players);
     const { result } = renderHook(() => usePersonalResultsData(user, index));
-    await waitFor(() => expect(result.current.linkedPlayers).toHaveLength(2));
+    await waitFor(() => expect(result.current.linkedPlayers).toHaveLength(3));
     await waitFor(() => expect(mocks.loadPersonalTournamentData).toHaveBeenCalled());
-    expect(mocks.loadPersonalTournamentData.mock.calls[0][0]).toEqual([index[0]]);
+    expect(result.current.selectedPlayerId).toBe("004");
+    expect(mocks.loadPersonalTournamentData.mock.calls[0][0]).toEqual([index[2]]);
+    act(() => result.current.setSelectedPlayerId("003"));
+    expect(result.current.selectedPlayerId).toBe("004");
+    act(() => result.current.setSelectedPlayerId("001"));
+    await waitFor(() => expect(mocks.loadPersonalTournamentData).toHaveBeenLastCalledWith([index[0], index[1]], "001", expect.anything()));
     expect(result.current.role).toBe("admin");
   });
 
