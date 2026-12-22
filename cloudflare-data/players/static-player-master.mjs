@@ -1,5 +1,6 @@
 import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
 import { publicPlayerName } from "../../packages/shared/src/public-player-name.mjs";
+import { withAdminReadAssetErrorMessage } from "../admin/static-admin-asset-read.mjs";
 import { sealAdminAsset, openAdminAsset } from "../admin/static-admin-crypto.mjs";
 import { readCatalogAsset } from "../storage/static-data-catalog.mjs";
 import { PublicationRequestError } from "../publication/publication-errors.mjs";
@@ -210,8 +211,9 @@ export async function buildStaticDisplayPlayerMaster(publicData, calculationPlay
 export async function readStaticAdminPlayers(assets, catalog, admin, keys) {
   const canRead = !!admin.uid && ["admin", "super-admin"].includes(admin.role);
   if (!canRead) throw new PublicationRequestError("選手原本の閲覧権限がありません。", 403);
-  const players = await loadStaticPlayerOriginals(assets, catalog, keys);
-  const { text } = await readCatalogAsset(assets, catalog, "/data/players.json");
+  const readAssets = withAdminReadAssetErrorMessage(assets, "確定選手一覧を読み取れません。");
+  const players = await loadStaticPlayerOriginals(readAssets, catalog, keys);
+  const { text } = await readCatalogAsset(readAssets, catalog, "/data/players.json");
   const publicData = JSON.parse(text);
   const attributes = players.map(player => ({ "management-id": player["management-id"],
     "created-at": player["created-at"], "is-rating-participant": player["is-rating-participant"] }));

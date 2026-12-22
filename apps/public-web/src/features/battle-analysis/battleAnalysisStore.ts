@@ -90,9 +90,20 @@ export async function submitBattleAnalysisBatch(batch: BattleAnalysisBatch): Pro
 
 function readStaticBattleJson(url: string, label: string, options: RequestInit): Promise<unknown> {
   return withPublicReadDeadline(label, async signal => {
-    const response = await fetch(url, { ...options, signal });
-    if (!response.ok) throw new Error(`${label}のJSONを取得できません。`);
-    return response.json();
+    const unavailable = () => new Error(`${label}のJSONを取得できません。`);
+    let response: Response;
+    try {
+      response = await fetch(url, { ...options, signal });
+    } catch {
+      throw unavailable();
+    }
+    if (!response.ok) throw unavailable();
+    try {
+      return await response.json();
+    } catch (error) {
+      if (error instanceof SyntaxError) throw new Error(`${label}のJSONの形式が不正です。`);
+      throw unavailable();
+    }
   });
 }
 
@@ -117,7 +128,12 @@ export async function loadBattleAnalysisBatches(): Promise<BattleAnalysisBatch[]
       const keyId = archive["private-data"]["key-id"];
       const key = Object.hasOwn(keyDocument.keys, keyId) && keyDocument.keys[keyId];
       if (!key) throw new Error("詳細対戦分析の復号鍵が不足しています。");
-      const batch = await decryptJson<unknown>(archive["private-data"], key);
+      let batch: unknown;
+      try {
+        batch = await decryptJson<unknown>(archive["private-data"], key);
+      } catch {
+        throw new Error("詳細対戦投稿の非公開データを読み取れませんでした。");
+      }
       if (!isValidAnalysisBatch(batch) || batch["batch-id"] !== id) throw new Error("詳細対戦投稿の内容が一致しません。");
       return batch;
     }));

@@ -1,8 +1,9 @@
 import { readCatalogAsset, readStaticCatalog } from "../storage/static-data-catalog.mjs";
+import { withAdminReadAssetErrorMessage } from "./static-admin-asset-read.mjs";
 import { openAdminAsset } from "./static-admin-crypto.mjs";
-import { callPublicationCoordinator, CoordinatorError } from "../publication/static-publication-coordinator.mjs";
+import { callPublicationCoordinator } from "../publication/static-publication-coordinator.mjs";
 import { validateTournamentSnapshot } from "../tournaments/validate.mjs";
-import { PublicationConflictError, PublicationRequestError, legacyWorkerErrorStatus } from "../publication/publication-errors.mjs";
+import { PublicationRequestError } from "../publication/publication-errors.mjs";
 import { validStates } from "../rating/rating-history-validation.mjs";
 import { readMasterState } from "../masters/static-master-publication.mjs";
 
@@ -15,24 +16,6 @@ export async function loadConfirmedStaticCatalog(env, revision) {
     throw new PublicationRequestError("確定済み公開版を確認できません。", 409);
   }
   return readStaticCatalog(env.STATIC_ASSETS, state);
-}
-
-/** 読み取り先の呼び出し自体の一般例外だけを、対象ごとの固定文にする。 */
-function withAdminReadAssetErrorMessage(assets, message) {
-  if (typeof assets?.fetch !== "function") return assets;
-  return {
-    async fetch(request) {
-      try {
-        return await assets.fetch(request);
-      } catch (error) {
-        if (!(error instanceof Error) || error instanceof SyntaxError
-          || error instanceof PublicationRequestError || error instanceof PublicationConflictError || error instanceof CoordinatorError) {
-          throw error;
-        }
-        throw new PublicationRequestError(message, legacyWorkerErrorStatus(error));
-      }
-    },
-  };
 }
 
 /** 管理専用原本は本人・共同管理者・スーパー管理者だけが取得できます。 */
