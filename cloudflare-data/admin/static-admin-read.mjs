@@ -17,8 +17,8 @@ export async function loadConfirmedStaticCatalog(env, revision) {
   return readStaticCatalog(env.STATIC_ASSETS, state);
 }
 
-/** 大会原本では配信元の呼び出し自体の一般例外だけを固定文にする。 */
-function tournamentReadAssets(assets) {
+/** 読み取り先の呼び出し自体の一般例外だけを、対象ごとの固定文にする。 */
+function withAdminReadAssetErrorMessage(assets, message) {
   if (typeof assets?.fetch !== "function") return assets;
   return {
     async fetch(request) {
@@ -29,7 +29,7 @@ function tournamentReadAssets(assets) {
           || error instanceof PublicationRequestError || error instanceof PublicationConflictError || error instanceof CoordinatorError) {
           throw error;
         }
-        throw new PublicationRequestError("確定大会原本を読み取れません。", legacyWorkerErrorStatus(error));
+        throw new PublicationRequestError(message, legacyWorkerErrorStatus(error));
       }
     },
   };
@@ -40,7 +40,7 @@ export async function readStaticAdminTournament(assets, catalog, admin, id, keys
   if (typeof id !== "string" || !ID.test(id)) throw new PublicationRequestError("大会IDが不正です。");
   const path = "/data/admin/tournaments/" + id + ".json";
   if (!Object.hasOwn(catalog.manifest, path)) throw new PublicationRequestError("大会原本がありません。", 404);
-  const { text } = await readCatalogAsset(tournamentReadAssets(assets), catalog, path);
+  const { text } = await readCatalogAsset(withAdminReadAssetErrorMessage(assets, "確定大会原本を読み取れません。"), catalog, path);
   const snapshot = await openAdminAsset(path, text, keys);
   validateTournamentSnapshot(snapshot);
   const tournament = snapshot.tournament;
@@ -61,7 +61,7 @@ function canReadTournament(admin, tournament) {
 export async function readStaticRatingHistory(assets, catalog, admin, keys) {
   if (!admin.uid || !["admin", "super-admin"].includes(admin.role)) throw new PublicationRequestError("レート履歴の閲覧権限がありません。", 403);
   const path = "/data/admin/rating-history.json";
-  const { text } = await readCatalogAsset(assets, catalog, path);
+  const { text } = await readCatalogAsset(withAdminReadAssetErrorMessage(assets, "確定レート履歴を読み取れません。"), catalog, path);
   const history = await openAdminAsset(path, text, keys);
   const valid = history?.version === 1 && Array.isArray(history.resets) && Array.isArray(history.checkpoints)
     && history.checkpoints.every(checkpoint => typeof checkpoint?.["event-key"] === "string" && validStates(checkpoint.players));
