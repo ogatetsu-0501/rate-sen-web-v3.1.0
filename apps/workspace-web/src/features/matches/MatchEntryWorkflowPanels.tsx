@@ -28,6 +28,7 @@ export function MatchEntryWorkflowPanels({
           <div>
             <strong>{preliminary.label}</strong>
             <span>{preliminary.completed}/{preliminary.total}試合</span>
+            {!preliminary.isFinalized && <p className="field-note">勝利数・得失点差・合計得点の順。同率時は同率者間の3項目を、順位差がつくたびに勝利数から再判定し、最後にじゃんけん。</p>}
           </div>
           {!preliminary.isFinalized ? (
             <button className="secondary-action" type="button" disabled={actionsDisabled} ref={preliminaryTriggerRef} onClick={onConfirmPreliminary}>

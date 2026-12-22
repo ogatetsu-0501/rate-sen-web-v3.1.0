@@ -8,7 +8,7 @@ import type {
   PreliminaryGroupName,
   TournamentRecord,
 } from "@shared/types";
-import { unresolvedJankenGroups, validatePreliminaryResultsComplete } from "@core/standings";
+import { unresolvedJankenTieGroups, validatePreliminaryResultsComplete } from "@core/standings";
 import type { TournamentSelectionOption } from "@workspace/features/tournaments/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { preliminaryLeagueDisplayName } from "@shared/preliminary";
@@ -74,7 +74,7 @@ function TournamentMatchEntry({
     return new Map(players.map((player) => [player["management-id"], player]));
   }, [players]);
   const [error, setError] = useState("");
-  const [jankenDrafts, setJankenDrafts] = useState<Partial<Record<PreliminaryGroupName, string[]>>>({});
+  const [jankenDrafts, setJankenDrafts] = useState<Partial<Record<PreliminaryGroupName, string[][]>>>({});
   const [isJankenOpen, setIsJankenOpen] = useState(false);
   const entryTitleRef = useRef<HTMLHeadingElement>(null);
   const jankenTitleRef = useRef<HTMLHeadingElement>(null);
@@ -99,27 +99,27 @@ function TournamentMatchEntry({
     setError("");
     try {
       validatePreliminaryResultsComplete(bundle.tournament, bundle.matches);
-      const unresolved = unresolvedJankenGroups(bundle.tournament, bundle.matches);
+      const unresolved = unresolvedJankenTieGroups(bundle.tournament, bundle.matches);
       if (Object.keys(unresolved).length) {
         jankenFinalizedRef.current = false;
         setJankenDrafts(unresolved);
         setIsJankenOpen(true);
         return;
       }
-      void finalizePreliminary(bundle.tournament);
+      void finalizePreliminary(bundle.tournament, {});
     } catch (caughtError) {
       setError(formErrorMessage(caughtError, "予選順位を確定できませんでした。"));
     }
   }
 
-  async function finalizePreliminary(baseTournament: TournamentRecord) {
+  async function finalizePreliminary(baseTournament: TournamentRecord, drafts = jankenDrafts) {
     if (!bundle) {
       return;
     }
     setError("");
     try {
       const finalizedTournament = preparePreliminaryFinalization(
-        baseTournament, bundle.matches, jankenDrafts, currentTimestamp(),
+        baseTournament, bundle.matches, Object.fromEntries(Object.entries(drafts).map(([group, ties]) => [group, ties.flat()])), currentTimestamp(),
       );
       await onFinalizePreliminary(finalizedTournament, bundle.matches);
       if (isJankenOpen) jankenFinalizedRef.current = true;
@@ -161,11 +161,13 @@ function TournamentMatchEntry({
 
   function moveJankenPlayer(
     groupName: PreliminaryGroupName,
+    tieIndex: number,
     playerIndex: number,
     direction: -1 | 1,
     control: HTMLButtonElement,
   ) {
-    const values = [...(jankenDrafts[groupName] ?? [])];
+    const groups = [...(jankenDrafts[groupName] ?? [])];
+    const values = [...(groups[tieIndex] ?? [])];
     const targetIndex = playerIndex + direction;
     const isOutside = targetIndex < 0 || targetIndex >= values.length;
     if (isOutside) {
@@ -175,7 +177,8 @@ function TournamentMatchEntry({
     const currentValue = values[playerIndex];
     values[playerIndex] = values[targetIndex];
     values[targetIndex] = currentValue;
-    setJankenDrafts({ ...jankenDrafts, [groupName]: values });
+    groups[tieIndex] = values;
+    setJankenDrafts({ ...jankenDrafts, [groupName]: groups });
   }
 
   const tournament = bundle?.tournament;
