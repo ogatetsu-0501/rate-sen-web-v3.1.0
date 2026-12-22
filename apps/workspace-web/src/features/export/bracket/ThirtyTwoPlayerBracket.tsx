@@ -55,17 +55,21 @@ function Score({ x, lineY, side, label, firstRound = false }: ScoreProps) {
   );
 }
 
-function ThirdPlace({ y }: { y: number }) {
+function ThirdPlace() {
+  // 8人用紙と同じ左右の名前欄、中央の結線とその上のスコア欄を紙の下端へ置く。
+  // 最終選手欄の下に確保した空間なので、32人のトーナメント木と交わらない。
+  const lineY = 960;
+  const leftEdge = CENTER_X - 102;
+  const rightEdge = CENTER_X + 102;
+  const nameWidth = 271;
   return (
     <g aria-label="3位決定戦">
-      <text className="bracket-32__round-label" x={CENTER_X} y={y}>3位決定戦</text>
-      {[0, 1].map((index) => (
-        <g key={index} aria-label={`準決勝${index + 1}敗者 名前・得点記入欄`}>
-          <rect className="bracket-32__box" x={CENTER_X - 91} y={y + 15 + 42 * index} width={182} height={36} />
-          <line className="bracket-32__box-line" x1={CENTER_X + 52} y1={y + 15 + 42 * index} x2={CENTER_X + 52} y2={y + 51 + 42 * index} />
-          <text className="bracket-32__score-label" x={CENTER_X + 72} y={y + 33 + 42 * index}>スコア</text>
-        </g>
-      ))}
+      <text className="bracket-32__round-label" x={CENTER_X} y={903}>3位決定戦</text>
+      <path className="bracket-32__branch" data-third-place-connector="true" d={`M ${leftEdge} ${lineY} H ${rightEdge} M ${CENTER_X} ${lineY} V 918`} />
+      <rect className="bracket-32__box" data-third-place-name="1" x={leftEdge - nameWidth} y={lineY - NAME_HEIGHT / 2} width={nameWidth} height={NAME_HEIGHT} aria-label="準決勝1敗者 名前記入欄" />
+      <rect className="bracket-32__box" data-third-place-name="2" x={rightEdge} y={lineY - NAME_HEIGHT / 2} width={nameWidth} height={NAME_HEIGHT} aria-label="準決勝2敗者 名前記入欄" />
+      <Score x={(leftEdge + CENTER_X) / 2} lineY={lineY} side="above" label="3位決定戦 1" />
+      <Score x={(rightEdge + CENTER_X) / 2} lineY={lineY} side="above" label="3位決定戦 2" />
     </g>
   );
 }
@@ -145,9 +149,9 @@ export function ThirtyTwoPlayerBracket({ template }: TournamentBracketSheetProps
       <Score x={WIDTH - (SEMIFINAL_X + CENTER_X) / 2} lineY={finalY} side="above" label="決勝1 2" />
       <text className="bracket-32__round-label" x={CENTER_X} y={323}>優勝</text>
       <rect className="bracket-32__box" x={CENTER_X - 91} y={338} width={182} height={50} aria-label="優勝者記入欄" />
-      {includeThirdPlace && <ThirdPlace y={620} />}
+      {includeThirdPlace && <ThirdPlace />}
       {(includeThirdPlace ? [1, 2, 3, 4] : [1, 2]).map((place) => (
-        <Place key={place} place={place} y={773 + 39 * (place - 1)} />
+        <Place key={place} place={place} y={98 + 39 * (place - 1)} />
       ))}
     </svg>
   );

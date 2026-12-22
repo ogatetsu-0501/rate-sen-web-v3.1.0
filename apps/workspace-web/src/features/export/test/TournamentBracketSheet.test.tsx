@@ -46,7 +46,7 @@ describe("TournamentBracketSheet", () => {
     expect(tree.querySelectorAll('[data-slot-position]')).toHaveLength(32);
     expect(tree.querySelectorAll('[data-slot-label="BYE"]')).toHaveLength(32 - participants);
     expect(tree.querySelectorAll('[data-match-label]')).toHaveLength(31);
-    expect(tree.querySelectorAll('[data-score-label]')).toHaveLength(62);
+    expect(tree.querySelectorAll('[data-score-label]')).toHaveLength(64);
     // スコア欄が結線の途中に乗らず、既存紙と同じ上下に置かれることを確認する。
     for (const score of tree.querySelectorAll('[data-score-label]')) {
       const rect = score.querySelector("rect");
@@ -75,9 +75,22 @@ describe("TournamentBracketSheet", () => {
     const tree = screen.getByLabelText("32人トーナメント表");
     expect([...tree.querySelectorAll('[data-slot-position]')].map(slot => slot.getAttribute("data-slot-label")))
       .toEqual(Array.from({ length: 32 }, (_, index) => String(index + 1)));
-    expect(screen.getByLabelText("3位決定戦")).toBeInTheDocument();
+    const third = screen.getByLabelText("3位決定戦");
+    const left = third.querySelector('[data-third-place-name="1"]');
+    const right = third.querySelector('[data-third-place-name="2"]');
+    expect(left).toBeInTheDocument();
+    expect(right).toBeInTheDocument();
+    const leftEdge = Number(left?.getAttribute("x")) + Number(left?.getAttribute("width"));
+    const rightEdge = Number(right?.getAttribute("x"));
+    const centerY = Number(left?.getAttribute("y")) + Number(left?.getAttribute("height")) / 2;
+    expect(Number(right?.getAttribute("y")) + Number(right?.getAttribute("height")) / 2).toBe(centerY);
+    expect(third.querySelector('[data-third-place-connector]')).toHaveAttribute("d", `M ${leftEdge} ${centerY} H ${rightEdge} M ${(leftEdge + rightEdge) / 2} ${centerY} V 918`);
+    expect(third.querySelectorAll('[data-score-side="above"]')).toHaveLength(2);
     rerender(<TournamentBracketSheet template={{ ...template, "third-place-slots": null }} />);
     expect(screen.queryByLabelText("3位決定戦")).not.toBeInTheDocument();
+    expect(tree.querySelector('[data-third-place-connector]')).not.toBeInTheDocument();
+    expect(tree.querySelectorAll('[data-third-place-name]')).toHaveLength(0);
+    expect(tree.querySelectorAll('[data-score-label]')).toHaveLength(62);
     expect(screen.queryByLabelText("4位記入欄")).not.toBeInTheDocument();
     expect(screen.getByLabelText("優勝者記入欄")).toBeInTheDocument();
   });
