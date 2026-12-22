@@ -1,14 +1,28 @@
-import type { WorkspaceData } from "@workspace/types/workspaceType";
+import type { WorkspaceData, WorkspaceDraftSnapshot } from "@workspace/types/workspaceType";
 
 const DATABASE_NAME = "rate-sen-workspace-v3.5";
 const DATABASE_VERSION = 1;
 const STORE_NAME = "workspace-state";
 const LEGACY_KEY = "current";
 
-/**
- * アカウント別に下書きを保存します。
- * 未公開データはアカウントごとに独立し、別の利用者へ自動的に引き継がせません。
- */
+/** 最新の保存形式です。revisionは異なるタブ間の更新衝突を検出するために使用します。 */
+interface StoredWorkspaceDraft {
+  data: WorkspaceData;
+  revision: string;
+}
+
+/** 以前の保存形式はWorkspaceDataをそのままIndexedDBに保存していました。 */
+type PersistedWorkspace = StoredWorkspaceDraft | Partial<WorkspaceData>;
+
+/** 他のタブでデータが更新された場合は、古い下書きによる上書きを禁止します。 */
+export class WorkspaceDraftConflictError extends Error {
+  constructor() {
+    super("この端末の別タブで下書きが更新されました。上書きを防ぐため保存を停止しました。別タブの編集内容を確認してから再読み込みしてください。");
+    this.name = "WorkspaceDraftConflictError";
+  }
+}
+
+/** 同じ端末でもアカウントごとに下書きを分離します。 */
 function draftKey(accountUid: string): string {
   if (!accountUid) {
     throw new Error("管理者アカウントを確認できません。");
@@ -30,7 +44,7 @@ function openDatabase(): Promise<IDBDatabase> {
   });
 }
 
-/** 保存されている大会・選手が揃っているか検証し、旧型だけを補正します。 */
+/** 古いWorkspaceDataでも読み込めるようにし、破損した値は書き戻しません。 */
 function normalizeStoredWorkspace(stored: Partial<WorkspaceData>): WorkspaceData {
   const hasValidNotices = stored.notices === undefined || Array.isArray(stored.notices);
   const hasInvalidCollections = !Array.isArray(stored.players)
@@ -48,23 +62,56 @@ function normalizeStoredWorkspace(stored: Partial<WorkspaceData>): WorkspaceData
 }
 
 /**
- * 大会運営の作業状態を管理者UIDごとのキーから読み込みます。
- * 旧共通キーは初回のスーパー管理者だけが、一つのトランザクション内で移動します。
- * 移動後は旧キーを削除し、次の管理者に未公開データが見えないようにします。
+ * 新旧いずれの保存形式からも、データと改訂番号を取得します。
+ * 旧形式のrevisionは空文字とし、初回保存時に新形式へ移行します。
+ */
+export function readWorkspaceSnapshot(
+  stored: PersistedWorkspace | undefined,
+): WorkspaceDraftSnapshot {
+  if (!stored) {
+    return { data: null, revision: "" };
+  }
+  if ("data" in stored && "revision" in stored) {
+    const isValidRevision = typeof stored.revision === "string" && !!stored.revision;
+    if (!isValidRevision) {
+      throw new Error("端末内の下書き改訂番号が不正です。");
+    }
+    return {
+      data: normalizeStoredWorkspace(stored.data),
+      revision: stored.revision,
+    };
+  }
+  return {
+    data: normalizeStoredWorkspace(stored),
+    revision: "",
+  };
+}
+
+/** 保存対象が読み込み時と同じ版か判定し、別タブの変更を上書きしません。 */
+export function assertWorkspaceRevision(
+  expectedRevision: string,
+  stored: PersistedWorkspace | undefined,
+): void {
+  const actualRevision = readWorkspaceSnapshot(stored).revision;
+  if (actualRevision !== expectedRevision) {
+    throw new WorkspaceDraftConflictError();
+  }
+}
+
+/**
+ * 管理者の端末内下書きを復元します。
+ * 旧共通キーはスーパー管理者だけが一度移行し、元の共通キーを削除します。
  */
 export async function loadWorkspaceDraft(
   accountUid: string,
   canMigrateLegacy = false,
-): Promise<WorkspaceData | null> {
+): Promise<WorkspaceDraftSnapshot> {
   const database = await openDatabase();
   try {
-    return await new Promise<WorkspaceData | null>((resolve, reject) => {
-      const transaction = database.transaction(
-        STORE_NAME,
-        canMigrateLegacy ? "readwrite" : "readonly",
-      );
+    return await new Promise<WorkspaceDraftSnapshot>((resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, canMigrateLegacy ? "readwrite" : "readonly");
       const store = transaction.objectStore(STORE_NAME);
-      let loaded: WorkspaceData | null = null;
+      let loaded: WorkspaceDraftSnapshot = { data: null, revision: "" };
 
       transaction.addEventListener("complete", () => resolve(loaded));
       transaction.addEventListener("error", () => {
@@ -77,34 +124,30 @@ export async function loadWorkspaceDraft(
       const request = store.get(draftKey(accountUid));
       request.addEventListener("success", () => {
         try {
-          const stored = request.result as Partial<WorkspaceData> | undefined;
-          if (stored) {
-            loaded = normalizeStoredWorkspace(stored);
-            return;
-          }
-          if (!canMigrateLegacy) {
+          loaded = readWorkspaceSnapshot(request.result as PersistedWorkspace | undefined);
+          if (loaded.data || !canMigrateLegacy) {
             return;
           }
 
           const legacyRequest = store.get(LEGACY_KEY);
           legacyRequest.addEventListener("success", () => {
             try {
-              const legacy = legacyRequest.result as Partial<WorkspaceData> | undefined;
-              if (!legacy) {
+              const legacy = readWorkspaceSnapshot(legacyRequest.result as PersistedWorkspace | undefined);
+              if (!legacy.data) {
                 return;
               }
-              loaded = normalizeStoredWorkspace(legacy);
-              // 新キーへの移動と旧キーの削除は同時コミットです。
-              store.put(structuredClone(loaded), draftKey(accountUid));
+              // 移行と旧キー削除を同じトランザクションで行います。
+              loaded = { data: legacy.data, revision: crypto.randomUUID() };
+              store.put({ data: loaded.data, revision: loaded.revision }, draftKey(accountUid));
               store.delete(LEGACY_KEY);
-            } catch (error) {
+            } catch (caughtError) {
               transaction.abort();
-              reject(error);
+              reject(caughtError);
             }
           });
-        } catch (error) {
+        } catch (caughtError) {
           transaction.abort();
-          reject(error);
+          reject(caughtError);
         }
       });
       request.addEventListener("error", () => {
@@ -116,16 +159,43 @@ export async function loadWorkspaceDraft(
   }
 }
 
-/** 選手の未反映編集・大会・試合・レート計算状態を端末内へ自動保存します。 */
-export async function saveWorkspaceDraft(accountUid: string, data: WorkspaceData): Promise<void> {
+/**
+ * IndexedDBの同一トランザクション内で既存の改訂番号を比較してから保存します。
+ * 複数タブが同時に保存しても、先に保存したタブの内容は上書きされません。
+ */
+export async function saveWorkspaceDraft(
+  accountUid: string,
+  data: WorkspaceData,
+  expectedRevision: string,
+): Promise<string> {
   const database = await openDatabase();
   try {
-    await new Promise<void>((resolve, reject) => {
+    return await new Promise<string>((resolve, reject) => {
       const transaction = database.transaction(STORE_NAME, "readwrite");
-      transaction.objectStore(STORE_NAME).put(structuredClone(data), draftKey(accountUid));
-      transaction.addEventListener("complete", () => resolve());
-      transaction.addEventListener("error", () => reject(transaction.error ?? new Error("端末内データを保存できませんでした。")));
-      transaction.addEventListener("abort", () => reject(transaction.error ?? new Error("端末内データの保存が中断されました。")));
+      const store = transaction.objectStore(STORE_NAME);
+      const nextRevision = crypto.randomUUID();
+
+      transaction.addEventListener("complete", () => resolve(nextRevision));
+      transaction.addEventListener("error", () => {
+        reject(transaction.error ?? new Error("端末内データを保存できませんでした。"));
+      });
+      transaction.addEventListener("abort", () => {
+        reject(transaction.error ?? new Error("端末内データの保存が中断されました。"));
+      });
+
+      const request = store.get(draftKey(accountUid));
+      request.addEventListener("success", () => {
+        try {
+          assertWorkspaceRevision(expectedRevision, request.result as PersistedWorkspace | undefined);
+          store.put({
+            data: structuredClone(data),
+            revision: nextRevision,
+          } satisfies StoredWorkspaceDraft, draftKey(accountUid));
+        } catch (caughtError) {
+          transaction.abort();
+          reject(caughtError);
+        }
+      });
     });
   } finally {
     database.close();
