@@ -438,6 +438,43 @@ it("じゃんけん順位の保存エラーをダイアログ内に表示し、�
   ]);
 });
 
+it("別々の完全同率組は個別のじゃんけん欄に分け、組をまたぐ移動はできない", async () => {
+  const ids = ["player-a", "player-b", "player-c", "player-d", "player-e", "player-f"];
+  const pairs = [[0, 1], [1, 2], [2, 0], [3, 4], [4, 5], [5, 3],
+    ...[0, 1, 2].flatMap(a => [3, 4, 5].map(b => [a, b]))];
+  const bundle = {
+    tournament: { ...tournamentRecord(), "participant-ids": ids, "preliminary-groups": { A: ids }, "preliminary-match-count": 5 },
+    matches: pairs.map(([a, b], index) => ({ ...workspaceMatch(), "match-id": `tie-${index}`,
+      "player-1-management-id": ids[a], "player-2-management-id": ids[b], "player-1-score": 4, "player-2-score": 0,
+      "match-order": index + 1, status: "completed" as const })),
+  };
+  const finalize = vi.fn(async (_tournament: TournamentRecord) => {});
+  render(<MatchEntryFixture players={players} tournaments={[bundle]} selectedTournamentId="tournament-1" isBusy={false}
+    onSelectTournament={vi.fn()} onSaveMatch={vi.fn()} onFinalizePreliminary={finalize} onFinalizeTournament={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: /順位を確認・確定/ }));
+  const modal = screen.getByRole("dialog");
+  expect(within(modal).getByRole("heading", { name: "同率組 1" })).toBeInTheDocument();
+  expect(within(modal).getByRole("heading", { name: "同率組 2" })).toBeInTheDocument();
+  expect(within(modal).getByRole("button", { name: "player-cを下へ" })).toBeDisabled();
+  expect(within(modal).getByRole("button", { name: "player-dを上へ" })).toBeDisabled();
+  fireEvent.click(within(modal).getByRole("button", { name: "player-b｜ベータを上へ" }));
+  fireEvent.click(within(modal).getByRole("button", { name: "player-eを上へ" }));
+  fireEvent.click(within(modal).getByRole("button", { name: "この順で確定" }));
+  await waitFor(() => expect(finalize).toHaveBeenCalledTimes(1));
+  expect(finalize.mock.calls[0][0]["confirmed-preliminary-rankings"].A).toEqual([ids[1], ids[0], ids[2], ids[4], ids[3], ids[5]]);
+});
+
+it("確定済み大会の順位は保存済み順を優先し、ルール変更で並び替えない", () => {
+  const bundle = { tournament: { ...tournamentRecord(), "preliminary-finalized-at": "2026-10-08T10:00:00Z",
+    "confirmed-preliminary-rankings": { A: ["player-b", "player-a"] } },
+    matches: [{ ...workspaceMatch(), "player-1-score": 4, "player-2-score": 0, status: "completed" as const }] };
+  render(<MatchEntryFixture players={players} tournaments={[bundle]} selectedTournamentId="tournament-1" isBusy={false}
+    onSelectTournament={vi.fn()} onSaveMatch={vi.fn()} onFinalizePreliminary={vi.fn()} onFinalizeTournament={vi.fn()} />);
+  const rows = within(screen.getByRole("article")).getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent("ベータ");
+  expect(rows[1]).toHaveTextContent("アルファ");
+});
+
 it("理由のない試合結果保存の失敗も知らせ、同じカードと得点で再試行できる", async () => {
   const onSaveMatch = vi.fn(async (_tournamentId: string, _match: MatchRecord) => {})
     .mockRejectedValueOnce(new Error("   "));
