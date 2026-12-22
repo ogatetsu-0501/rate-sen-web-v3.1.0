@@ -543,8 +543,8 @@ describe("選手一時保存のセッション切替", () => {
       return draft;
     });
     service.readSnapshot
-      .mockResolvedValueOnce({ ...snapshot(7), loadedData: { ...data(7), players: [original] } })
-      .mockResolvedValueOnce({ ...snapshot(9), loadedData: { ...data(9), players: [newest] } });
+      .mockResolvedValueOnce({ ...snapshot(7), loadedData: { ...data(7), players: [original] }, committed: [original] })
+      .mockResolvedValueOnce({ ...snapshot(9), loadedData: { ...data(9), players: [newest] }, committed: [newest] });
     service.saveMasterDraft.mockResolvedValue({ "draft-token": "fixture-player-draft" });
     service.readPublicationSession.mockReturnValue(undefined);
 
@@ -642,7 +642,7 @@ describe("選手一時保存のセッション切替", () => {
       expect(result.current.data.players).toEqual(operation === "save" ? [{ ...edited, "created-by-uid": original["created-by-uid"] }] : []);
       expect(result.current.pendingCredentials).toEqual(operation === "save" ? [credential] : []);
       expect(result.current.activeDraft).toMatchObject({ "target-id": id, document: { "draft-token": "fixture-player-draft" } });
-      expect(service.readPublicationSession).toHaveBeenCalledTimes(shouldPublish ? 1 : 0);
+      expect(service.readPublicationSession).toHaveBeenCalledTimes(operation === "delete" || shouldPublish ? 1 : 0);
     }
   });
 });
