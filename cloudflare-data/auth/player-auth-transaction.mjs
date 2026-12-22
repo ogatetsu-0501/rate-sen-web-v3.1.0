@@ -38,10 +38,9 @@ function decodeRecord(document, root) {
 }
 
 /** 専用Workerは登録一覧と操作管理者の現在の権限を読み取ります。 */
-async function loadRegistry(root, headers, fetcher, transaction) {
-  const query = transaction ? "?" + new URLSearchParams({ transaction }) : "";
+async function loadRegistry(root, headers, fetcher, versions) {
   const name = root + "/" + AUTH_REGISTRY_PATH;
-  const response = await fetcher("https://firestore.googleapis.com/v1/" + name + query, { headers, redirect: "error", cache: "no-store" });
+  const response = await fetcher("https://firestore.googleapis.com/v1/" + name, { headers, redirect: "error", cache: "no-store" });
   if (!response.ok) throw new PublicationRequestError("認証原本の登録一覧を取得できません。", 409);
   const document = await response.json();
   const fields = document?.fields;
@@ -53,13 +52,13 @@ async function loadRegistry(root, headers, fetcher, transaction) {
   const registry = { "player-ids": (values.values ?? []).map(value => value?.stringValue),
     "last-added-id": fields["last-added-id"]?.stringValue };
   validatePlayerAuthRegistry(registry);
+  if (versions) recordReadVersion(versions, document);
   return registry;
 }
 
-async function assertCurrentAdmin(root, headers, admin, fetcher, transaction) {
+async function assertCurrentAdmin(root, headers, admin, fetcher, versions) {
   const name = root + "/control-users/" + encodeURIComponent(admin.uid);
-  const query = transaction ? "?" + new URLSearchParams({ transaction }) : "";
-  const response = await fetcher("https://firestore.googleapis.com/v1/" + name + query, { headers, redirect: "error", cache: "no-store" });
+  const response = await fetcher("https://firestore.googleapis.com/v1/" + name, { headers, redirect: "error", cache: "no-store" });
   if (!response.ok) throw new PublicationRequestError("現在の管理者権限を確認できません。", 403);
   const document = await response.json();
   const role = document?.fields?.role?.stringValue;
@@ -68,6 +67,7 @@ async function assertCurrentAdmin(root, headers, admin, fetcher, transaction) {
     || (Object.hasOwn(document.fields, "role") && typeof role !== "string") || currentRole !== admin.role) {
     throw new PublicationRequestError("管理者権限が変更されています。再読み込みしてください。", 403);
   }
+  if (versions) recordReadVersion(versions, document);
 }
 
 /** 現在の認証原本を1件取得します。静的原本の古い認証値は使用しません。 */
@@ -102,17 +102,34 @@ export async function readPlayerAuthentication(admin, master, token, projectId, 
   return record;
 }
 
-function updateWrite(name, record, exists) {
+/** Firestore Web SDK同様、読取り時のサーバーバージョンを確定条件にします。 */
+function recordReadVersion(versions, document) {
+  const time = document?.updateTime;
+  if (typeof document?.name !== "string" || typeof time !== "string"
+    || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(time) || !Number.isFinite(Date.parse(time))
+    || (versions.has(document.name) && versions.get(document.name) !== time)) {
+    throw new PublicationRequestError("認証原本の更新基準を確認できません。", 409);
+  }
+  versions.set(document.name, time);
+}
+
+function versionPrecondition(versions, name) {
+  if (!versions.has(name)) throw new PublicationRequestError("認証原本の更新基準を確認できません。", 409);
+  return { updateTime: versions.get(name) };
+}
+
+function updateWrite(name, record, currentDocument) {
   return {
     update: { name, fields: encodeFields(record) },
     // 切替前の旧表示フィールドを消さず、認証設定だけを更新します。
     updateMask: { fieldPaths: Object.keys(record).map(field => "`" + field + "`") },
-    currentDocument: { exists },
+    currentDocument,
   };
 }
 
 /**
- * Firestoreの読み書きを単一トランザクションにまとめます。
+ * Firebase IDトークンではサーバー用readWriteトランザクションの開始が拒否されます。
+ * Web SDK同様、読取った全原本の更新時刻条件・verifyを単一のatomic commitで照合します。
  * admin/masterはWorkerで検証した認証済み管理者・確定静的原本を受け取ります。
  * 初回設定用の空UID発行、既存UIDへの追加、選手単位の有効化/無効化だけを扱います。
  * 旧経路停止・Rules移行後のAPI接続用。サービスアカウント鍵は使用しません。
@@ -130,71 +147,70 @@ export async function updatePlayerAuthentication(admin, master, token, projectId
   const post = (path, body) => fetcher(url + path, {
     method: "POST", headers, body: JSON.stringify(body), redirect: "error", cache: "no-store",
   });
-  const start = await post(":beginTransaction", { options: { readWrite: {} } });
-  if (!start.ok) throw new PublicationRequestError("認証更新を開始できません。", 503);
-  const transaction = (await start.json()).transaction;
-  if (typeof transaction !== "string" || !transaction) throw new PublicationRequestError("認証更新の応答が不正です。", 503);
-  let hasCommitStarted = false;
-  try {
-    // 同一トランザクションで権限と登録一覧を取得し、取消し・新規発行との競合を検出します。
-    await assertCurrentAdmin(root, headers, admin, fetcher, transaction);
-    const registry = await loadRegistry(root, headers, fetcher, transaction);
-    // 共有ログインの大小文字・UID衝突を全件検出し、読み取った状態で確定します。
-    const query = await post(":runQuery", { transaction, structuredQuery: {
-      from: [{ collectionId: "players" }],
-      select: { fields: AUTH_FIELDS.map(field => ({ fieldPath: "`" + field + "`" })) },
-    } });
-    if (!query.ok) throw new PublicationRequestError("認証原本を取得できません。", 503);
-    const rows = await query.json();
-    if (!Array.isArray(rows)) throw new PublicationRequestError("認証原本の応答が不正です。", 503);
-    const records = [];
-    for (const row of rows) {
-      if (row?.document) records.push(decodeRecord(row.document, root));
-      else if (!row || row.error || typeof row.readTime !== "string") {
-        throw new PublicationRequestError("認証原本の応答が不正です。", 503);
-      }
+  const versions = new Map();
+  // 読んだ権限・登録一覧・全原本の版を確定時に照合し、取消し・新規発行との競合を検出します。
+  await assertCurrentAdmin(root, headers, admin, fetcher, versions);
+  const registry = await loadRegistry(root, headers, fetcher, versions);
+  // 共有ログインの大小文字・UID衝突を全件検出し、読み取った状態で確定します。
+  const query = await post(":runQuery", { structuredQuery: {
+    from: [{ collectionId: "players" }],
+    select: { fields: AUTH_FIELDS.map(field => ({ fieldPath: "`" + field + "`" })) },
+  } });
+  if (!query.ok) throw new PublicationRequestError("認証原本を取得できません。", 503);
+  const rows = await query.json();
+  if (!Array.isArray(rows)) throw new PublicationRequestError("認証原本の応答が不正です。", 503);
+  const records = [];
+  for (const row of rows) {
+    if (row?.document) {
+      records.push(decodeRecord(row.document, root));
+      recordReadVersion(versions, row.document);
     }
-    assertRegistryRecords(registry, records);
-    const timestamp = new Date().toISOString();
-    const plan = planPlayerAuthChange(admin, master, records, input, timestamp);
-    const writes = [];
-    if (plan["player-changed"]) {
-      writes.push(updateWrite(root + "/players/" + plan.player["management-id"], plan.player, plan["player-exists"]));
+    else if (!row || row.error || typeof row.readTime !== "string") {
+      throw new PublicationRequestError("認証原本の応答が不正です。", 503);
     }
-    if (!plan["player-exists"]) {
-      // 作成済みIDの記録と認証原本は常に一緒に確定します。
-      writes.push(updateWrite(root + "/" + AUTH_REGISTRY_PATH, appendPlayerAuthRegistry(registry, input["player-id"]), true));
-    }
-    if (plan.uid) {
-      const response = await fetcher(url + "/accounts/" + encodeURIComponent(plan.uid) + "?" + new URLSearchParams({
-        transaction,
-      }), { headers, redirect: "error", cache: "no-store" });
-      if (!response.ok) throw new PublicationRequestError("既存アカウントを取得できません。", response.status === 404 ? 409 : 503);
-      const document = await response.json();
-      if (document?.name !== root + "/accounts/" + plan.uid) throw new PublicationRequestError("アカウントの応答が不正です。", 503);
-      const account = { "player-id": document.fields?.["player-id"]?.stringValue, enabled: document.fields?.enabled?.booleanValue };
-      const next = planLinkedAccountChange(plan, account, timestamp);
-      if (next) writes.push(updateWrite(root + "/accounts/" + plan.uid, next, true));
-    }
-    if (!writes.length) {
-      await post(":rollback", { transaction });
-      return { changed: false, player: plan.player };
-    }
-    // Firestoreトランザクション開始後、外部確定の直前に公開予約を再確認します。
-    await beforeCommit();
-    // 確定応答が失われても自動再送しません。再読込で新状態を確認させます。
-    hasCommitStarted = true;
-    let response;
-    try { response = await post(":commit", { transaction, writes }); }
-    catch { throw new PublicationRequestError("認証更新の結果を確認できません。再読み込みしてください。", 503); }
-    if (!response.ok) {
-      if (response.status === 409) throw new PublicationRequestError("認証設定が競合しました。再読み込みしてください。", 409);
-      throw new PublicationRequestError("認証更新を確認できません。再読み込みしてください。", 503);
-    }
-    return { changed: true, player: plan.player };
-  } catch (error) {
-    // 送信前だけロールバックします。確定送信後は成功・失敗の結果を推測しません。
-    if (!hasCommitStarted) await post(":rollback", { transaction }).catch(() => undefined);
-    throw error;
   }
+  assertRegistryRecords(registry, records);
+  const timestamp = new Date().toISOString();
+  const plan = planPlayerAuthChange(admin, master, records, input, timestamp);
+  const writes = [];
+  if (plan["player-changed"]) {
+    const name = root + "/players/" + plan.player["management-id"];
+    writes.push(updateWrite(name, plan.player, plan["player-exists"] ? versionPrecondition(versions, name) : { exists: false }));
+  }
+  if (!plan["player-exists"]) {
+    // 作成済みIDの記録と認証原本は常に一緒に確定します。
+    const name = root + "/" + AUTH_REGISTRY_PATH;
+    writes.push(updateWrite(name, appendPlayerAuthRegistry(registry, input["player-id"]), versionPrecondition(versions, name)));
+  }
+  if (plan.uid) {
+    const response = await fetcher(url + "/accounts/" + encodeURIComponent(plan.uid), { headers, redirect: "error", cache: "no-store" });
+    if (!response.ok) throw new PublicationRequestError("既存アカウントを取得できません。", response.status === 404 ? 409 : 503);
+    const document = await response.json();
+    if (document?.name !== root + "/accounts/" + plan.uid) throw new PublicationRequestError("アカウントの応答が不正です。", 503);
+    recordReadVersion(versions, document);
+    const account = { "player-id": document.fields?.["player-id"]?.stringValue, enabled: document.fields?.enabled?.booleanValue };
+    const next = planLinkedAccountChange(plan, account, timestamp);
+    if (next) writes.push(updateWrite(document.name, next, versionPrecondition(versions, document.name)));
+  }
+  if (!writes.length) return { changed: false, player: plan.player };
+  // 更新しない管理者・登録一覧・認証原本・アカウントも読取り時の版から変化していないことを要求。
+  // 新規原本は exists:false と登録一覧の updateTime の両方で競合を防ぎます。
+  const changedNames = new Set(writes.map(write => write.update.name));
+  for (const [name, updateTime] of versions) {
+    if (!changedNames.has(name)) writes.push({ verify: name, currentDocument: { updateTime } });
+  }
+  // 外部確定の直前に公開予約を再確認します。
+  await beforeCommit();
+  // 確定応答が失われても自動再送しません。再読込で新状態を確認させます。
+  let response;
+  try { response = await post(":commit", { writes }); }
+  catch { throw new PublicationRequestError("認証更新の結果を確認できません。再読み込みしてください。", 503); }
+  if (!response.ok) {
+    const failure = response.status === 400 ? await response.json().catch(() => null) : null;
+    if (response.status === 409 || failure?.error?.status === "FAILED_PRECONDITION") {
+      throw new PublicationRequestError("認証設定が競合しました。再読み込みしてください。", 409);
+    }
+    throw new PublicationRequestError("認証更新を確認できません。再読み込みしてください。", 503);
+  }
+  return { changed: true, player: plan.player };
 }
