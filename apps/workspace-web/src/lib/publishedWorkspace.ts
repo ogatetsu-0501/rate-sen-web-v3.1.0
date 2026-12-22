@@ -27,7 +27,7 @@ export type InitialPublishedWorkspaceResult =
   | { state: "empty" }
   | {
     state: "ready";
-    data: Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">;
+    data: Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision" | "player-id-floor">;
   };
 
 function fetchJson(path: string): Promise<unknown> {
@@ -136,7 +136,7 @@ function reconstructBundle(
  * インデックスとレートの両方が404の場合だけ、初回セットアップと判定します。
  * 一方だけが欠落する状態やJSON形式の不正は、空データではなく障害です。
  */
-type WorkspacePublishedTournamentIndex = Pick<PublicTournamentIndexData, "version" | "tournaments" | "publish-revision">;
+type WorkspacePublishedTournamentIndex = Pick<PublicTournamentIndexData, "version" | "tournaments" | "publish-revision" | "player-id-floor">;
 
 function isWorkspacePublishedTournamentIndex(value: unknown): value is WorkspacePublishedTournamentIndex {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -144,6 +144,7 @@ function isWorkspacePublishedTournamentIndex(value: unknown): value is Workspace
   // 管理の復元は生成時刻を使わないため、省略されている確定一覧も受け付けます。
   return (index.version === 1 || index.version === 2)
     && (index["publish-revision"] === undefined || Number.isSafeInteger(index["publish-revision"]))
+    && (index["player-id-floor"] === undefined || (typeof index["player-id-floor"] === "number" && Number.isSafeInteger(index["player-id-floor"]) && index["player-id-floor"] >= 0))
     && Array.isArray(index.tournaments) && index.tournaments.every(isPublicTournamentIndexEntry);
 }
 
@@ -265,7 +266,7 @@ async function reconstructPublishedData(
   ratingState: RatingStateDocument,
   noticesData: NoticesData | null,
   loadKeys: LoadPrivateDataKeys,
-): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">> {
+): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision" | "player-id-floor">> {
   // 旧月別形式と新しい大会別形式で、パス照合と復号順序を独立して保ちます。
   const tournaments = indexData.version === 2
     ? await loadPerTournamentBundles(indexData.tournaments, loadKeys)
@@ -310,7 +311,7 @@ export async function loadInitialPublishedWorkspaceData(
 /** 端末の明示的な復元操作では公開データが揃っていない場合に失敗させます。 */
 export async function loadPublishedWorkspaceData(
   keyDocument: PrivateDataKeyDocument,
-): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">> {
+): Promise<Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision" | "player-id-floor">> {
   const headers = await readPublishedHeaders();
   if (!headers.index) {
     throw new Error("復元できる公開大会データがありません。");
@@ -328,6 +329,7 @@ type ConfirmedStaticWorkspaceResult = {
   data: Pick<WorkspaceData, "tournaments" | "notices"> & {
     "rating-state": RatingStateDocument;
     "cloudflare-preview-revision": number;
+    "player-id-floor"?: number;
   };
 };
 
@@ -360,6 +362,6 @@ export async function loadConfirmedStaticWorkspace(
   if (!isConfirmedPublicationRevision(after, before.revision)) throw new Error("公開状態を照合してください。");
   return {
     state: "ready",
-    data: { ...data, tournaments, "rating-state": headers.ratingState, "cloudflare-preview-revision": before.revision },
+    data: { ...data, tournaments, "rating-state": headers.ratingState, "cloudflare-preview-revision": before.revision, ...(headers.index["player-id-floor"] === undefined ? {} : { "player-id-floor": headers.index["player-id-floor"] }) },
   };
 }

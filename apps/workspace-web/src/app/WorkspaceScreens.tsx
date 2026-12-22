@@ -101,6 +101,7 @@ export function WorkspaceScreens({
           integrated={isStaticWorkspace}
           authSettings={authSettings}
           players={workspace.data.players}
+          playerIdFloor={workspace.data["player-id-floor"]}
           committedPlayers={workspace.committedPlayers}
           pendingCredentials={workspace.pendingCredentials}
           dirtyPlayerIds={workspace.unsyncedPlayerIds}

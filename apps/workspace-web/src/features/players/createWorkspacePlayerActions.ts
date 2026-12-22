@@ -50,6 +50,10 @@ export function createWorkspacePlayerActions({
       return;
     }
     const isCurrentDelete = captureCurrent();
+    let savedToken = "";
+    if (isStaticWorkspace && !committedPlayers.some(player => player["management-id"] === playerId)) {
+      throw new Error("未公開選手は一時保存を破棄してください。");
+    }
     await runBusy(async () => {
       const updatedData = await recalculateWorkspaceInWorker({
         ...data,
@@ -58,7 +62,7 @@ export function createWorkspacePlayerActions({
       if (!isCurrentDelete()) return;
       if (isStaticWorkspace) {
         const committed = committedPlayers.find(item => item["management-id"] === playerId);
-        await persistMasterDraft(playerId, {
+        savedToken = await persistMasterDraft(playerId, {
           kind: "player", "base-player-key": playerDraftBaseKey(committed), player: null,
         }, isCurrentDelete);
       }
@@ -68,6 +72,7 @@ export function createWorkspacePlayerActions({
         return current.filter((credential) => credential["player-id"] !== playerId);
       });
     }, isStaticWorkspace ? "選手の削除予定をFirestoreへ一時保存しました。" : deletion.message, isCurrentDelete);
+    if (isCurrentDelete() && isStaticWorkspace && savedToken) await handlePublishMasterDraft(savedToken);
   }
 
   async function handleApplyPlayers(): Promise<void> {

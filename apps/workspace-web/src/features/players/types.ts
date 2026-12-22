@@ -24,6 +24,7 @@ export interface PlayersViewProps {
   isBusy: boolean;
   integrated?: boolean;
   authSettings?: PlayerAuthSettingsContext;
+  playerIdFloor?: number;
   canEditPlayer?: (player: PlayerRecord) => boolean;
   onSaveDraft: (
     player: PlayerRecord,

@@ -39,7 +39,8 @@ it("欠席回数は表示せず公開中の最終参加日を表示する", asyn
   fireEvent.click(screen.getByRole("button", { name: /選手A/ }));
   expect(await screen.findByText("2026/11/10")).toBeInTheDocument();
   expect(screen.queryByText("欠席回数")).not.toBeInTheDocument();
-  expect(screen.queryByText(/過去大会への参加履歴があるため削除できません/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "選手を削除" })).toBeDisabled();
+  expect(screen.getByText(/過去大会への参加履歴があるため、この選手は削除できません/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "一時保存" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "公開" })).toBeInTheDocument();
   cleanup();
@@ -189,4 +190,26 @@ it("同じ選手の入力エラーは維持し、別選手に切り替えたら�
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(onSaveDraft).not.toHaveBeenCalled();
   cleanup();
+});
+
+it("確定済み未参加選手だけ削除を押せる。削除済みIDの採番を再利用しない", async () => {
+  const player: PlayerRecord = {
+    "management-id": "0002", "player-name": "削除候補", "is-anonymous": false,
+    "is-active": true, "is-rating-participant": true, "login-id": "", "firebase-uid": "",
+    "is-login-enabled": true, "created-at": "2026-12-23T00:00:00Z", "updated-at": "2026-12-23T00:00:00Z",
+  };
+  const onDelete = vi.fn(async () => {});
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  render(<PlayersView integrated players={[player]} committedPlayers={[player]} playerIdFloor={6}
+    pendingCredentials={[]} dirtyPlayerIds={[]} protectedPlayerIds={new Set()} publishedRatingState={null}
+    isBusy={false} onSaveDraft={vi.fn(async () => {})} onDeleteDraft={onDelete} onApply={vi.fn(async () => {})} />);
+  expect(screen.getByRole("textbox", { name: "識別ID" })).toHaveValue("0007");
+  fireEvent.click(screen.getByRole("button", { name: /削除候補/ }));
+  const button = screen.getByRole("button", { name: "選手を削除" });
+  expect(button).toBeEnabled();
+  fireEvent.click(button);
+  expect(confirm).toHaveBeenCalled();
+  await waitFor(() => expect(onDelete).toHaveBeenCalledWith("0002"));
+  cleanup();
+  confirm.mockRestore();
 });

@@ -60,3 +60,11 @@ it("他の管理者の選手の編集と、現行モードでの旧Firestore反�
   expect(t.applyPlayersToFirebase).not.toHaveBeenCalled();
   expect(t.setError).toHaveBeenCalledWith("Cloudflare版の個別確定処理は準備中です。");
 });
+
+it("確定選手の削除は一時保存で得た同じトークンで公開する", async () => {
+  const t = setup();
+  await t.actions.handleDeletePlayerDraft("p1");
+  expect(t.persistMasterDraft).toHaveBeenCalledWith("p1", expect.objectContaining({ kind: "player", player: null }), expect.any(Function));
+  expect(t.handlePublishMasterDraft).toHaveBeenCalledExactlyOnceWith("fixture-draft-token");
+  expect(t.applyPlayersToFirebase).not.toHaveBeenCalled();
+});

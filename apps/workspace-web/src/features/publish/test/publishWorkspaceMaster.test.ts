@@ -4,6 +4,7 @@ import { draftTargetKey, parseMasterDraft } from "@workspace/features/workspace-
 import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft, saveMasterDraft } from "@workspace/features/workspace-drafts/firestoreDrafts";
 import type { ActiveWorkspaceDraft, MasterDraftDocument } from "@workspace/features/workspace-drafts/types";
 import { publishWorkspaceMaster } from "../publishWorkspaceMaster";
+import { PlayerDeletionRejected } from "../publicationTransportFailure";
 import { buildMasterPublicationRequest } from "../masterPublication";
 import { loadPublishedPartsData } from "@workspace/features/parts/partsStore";
 import { loadStaticPublicationStatus, publishStaticMaster, reserveStaticDraft } from "../staticPublicationClient";
@@ -111,6 +112,25 @@ describe("編集対象と公開基準を照合してからマスターを公開"
     expect(saveMasterDraft).not.toHaveBeenCalled();
     expect(publishStaticMaster).not.toHaveBeenCalled();
     expect(deleteMatchingWorkspaceDraft).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("削除拒否時に配信版を照合し、公開結果が不明なら下書きを維持する (%s)", async reserved => {
+    const config = setup();
+    const fixed = { ...document, "record-id": "p1" };
+    vi.mocked(loadActiveWorkspaceDraft).mockResolvedValue({
+      "draft-kind": "player-drafts", "target-id": "p1", document: fixed, "is-publishing": true, "commit-started": true, "proposal-id": "current",
+    });
+    vi.mocked(parseMasterDraft).mockReturnValue({ document: fixed, value: { kind: "player", "base-player-key": "base", player: null } });
+    const published = { status: "published", revision: 4, "published-revision": 4, "updated-at": "", "error-code": "", "publication-reserved": false } as const;
+    vi.mocked(loadStaticPublicationStatus).mockResolvedValueOnce(published).mockResolvedValueOnce({ ...published, "publication-reserved": reserved });
+    vi.mocked(buildMasterPublicationRequest).mockReturnValue({ kind: "player-delete", "player-id": "p1", "expected-revision": 4, "draft-token": "current" });
+    vi.mocked(publishStaticMaster).mockRejectedValue(new PlayerDeletionRejected("ログイン登録済みの選手は削除できません。"));
+    vi.mocked(deleteMatchingWorkspaceDraft).mockResolvedValue("deleted");
+    await publishWorkspaceMaster(config);
+    expect(config.onError).toHaveBeenCalledWith("ログイン登録済みの選手は削除できません。");
+    if (reserved) expect(deleteMatchingWorkspaceDraft).not.toHaveBeenCalled();
+    else expect(deleteMatchingWorkspaceDraft).toHaveBeenCalledWith(expect.objectContaining({ id: "p1", allowPublishing: true, expected: fixed }));
+    expect(config.refreshData).toHaveBeenCalledTimes(reserved ? 0 : 1);
   });
 
 });

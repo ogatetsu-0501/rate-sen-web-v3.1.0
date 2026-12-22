@@ -4,7 +4,7 @@ import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWo
 
 export type TerminalRestoreSnapshot = Awaited<ReturnType<typeof loadTerminalRestoreSnapshot>>;
 
-type PublishedWorkspace = Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision">;
+type PublishedWorkspace = Pick<WorkspaceData, "tournaments" | "notices" | "rating-state" | "cloudflare-preview-revision" | "player-id-floor">;
 
 interface TerminalRestoreSources {
   ensurePrivateDataKeyDocument: () => Promise<PrivateDataKeyDocument>;
@@ -39,6 +39,7 @@ export async function loadTerminalRestoreSnapshot(isStaticWorkspace: boolean, so
     notices: published.notices,
     "rating-state": published["rating-state"],
     "cloudflare-preview-revision": published["cloudflare-preview-revision"],
+    ...(published["player-id-floor"] === undefined ? {} : { "player-id-floor": published["player-id-floor"] }),
   };
 
   return { restoredData, publishedParts };

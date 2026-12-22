@@ -12,11 +12,12 @@ import { LegacyPlayerLoginPanel } from "./LegacyPlayerLoginPanel";
 import { PlayerPublishedRatingCard } from "./PlayerPublishedRatingCard";
 import { PLAYER_DELETE_ERRORS } from "./playerDraftChanges";
 import { preparePlayerDraft } from "./preparePlayerDraft";
+import { requestPlayerAuth } from "./playerAuthClient";
 
-function emptyPlayer(players: PlayerRecord[]): PlayerRecord {
+function emptyPlayer(players: PlayerRecord[], floor = 0): PlayerRecord {
   const timestamp = currentTimestamp();
   return {
-    "management-id": nextManagementId(players),
+    "management-id": nextManagementId(players, floor),
     "player-name": "",
     "is-anonymous": false,
     "login-id": "",
@@ -60,15 +61,17 @@ export function PlayersView({
   onApply,
   integrated = false,
   authSettings,
+  playerIdFloor = 0,
 }: PlayersViewProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const selectionVersion = useRef(0);
   const loadedIntegratedPlayer = useRef<PlayerRecord | null>(null);
-  const [draft, setDraft] = useState<PlayerRecord>(() => emptyPlayer(players));
+  const [draft, setDraft] = useState<PlayerRecord>(() => emptyPlayer(players, playerIdFloor));
   const [createLoginAccount, setCreateLoginAccount] = useState(false);
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [error, setError] = useState("");
+  const [checkingDelete, setCheckingDelete] = useState(false);
   const dirtyIdSet = useMemo(() => new Set(dirtyPlayerIds), [dirtyPlayerIds]);
   const committedById = useMemo(() => new Map(
     committedPlayers.map((player) => [player["management-id"], player]),
@@ -85,7 +88,7 @@ export function PlayersView({
   useEffect(() => {
     if (!selectedPlayerId) {
       loadedIntegratedPlayer.current = null;
-      const next = emptyPlayer(players);
+      const next = emptyPlayer(players, playerIdFloor);
       setDraft(next);
       setCreateLoginAccount(false);
       setPassword("");
@@ -108,7 +111,7 @@ export function PlayersView({
     setCreateLoginAccount(!!selectedPlayer["login-id"] || !!selectedPlayer["firebase-uid"]);
     setPassword(credential?.password ?? "");
     setPasswordConfirmation(credential?.password ?? "");
-  }, [players, selectedPlayerId, pendingCredentials, integrated]);
+  }, [players, selectedPlayerId, pendingCredentials, integrated, playerIdFloor]);
 
   function selectPlayer(id: string) {
     if (id !== selectedPlayerId) setError("");
@@ -118,7 +121,7 @@ export function PlayersView({
 
   function resetForNewPlayer() {
     selectPlayer("");
-    setDraft(emptyPlayer(players));
+    setDraft(emptyPlayer(players, playerIdFloor));
     setCreateLoginAccount(false);
     setPassword("");
     setPasswordConfirmation("");
@@ -151,9 +154,10 @@ export function PlayersView({
   const selectedPlayer = players.find((player) => {
     return player["management-id"] === draft["management-id"];
   });
-  const hasTournamentHistory = protectedPlayerIds.has(draft["management-id"]);
+  const hasTournamentHistory = protectedPlayerIds.has(draft["management-id"])
+    || !!publishedRatingState?.players[draft["management-id"]]?.["last-participated-on"];
   const isEditable = !selectedPlayer || !canEditPlayer || canEditPlayer(selectedPlayer);
-  const canDeletePlayer = isEditable && !hasTournamentHistory && !hasIssuedAccount;
+  const canDeletePlayer = isEditable && !hasTournamentHistory && !hasIssuedAccount && (!integrated || !!committedPlayer);
   // 選択切替直後も表示用下書きではなく、現在選択している確定選手の権限を確認します。
   const authTarget = committedById.get(selectedPlayerId);
   const canManageAuth = !!authTarget && !!canEditPlayer && canEditPlayer(authTarget);
@@ -174,7 +178,7 @@ export function PlayersView({
     : [];
 
   async function handleDeleteDraft() {
-    if (!selectedPlayer) {
+    if (!selectedPlayer || !canDeletePlayer || checkingDelete) {
       return;
     }
     if (hasTournamentHistory) {
@@ -188,7 +192,7 @@ export function PlayersView({
 
     let cloudMessage = "まだFirestoreへ反映していない選手なので、端末内の下書きだけを削除します。";
     if (integrated) {
-      cloudMessage = "削除予定をFirestoreに一時保存します。確定マスターは変更しません。";
+      cloudMessage = "過去大会への参加履歴とログイン登録がない場合だけ、確定マスターと公開データから削除します。削除した識別IDは再利用しません。";
     } else if (committedPlayer) {
       cloudMessage = "次に「Firestoreに反映」を実行すると、Firestoreのplayersからも削除されます。公開JSONは次の「公開」で更新されます。";
     }
@@ -201,12 +205,21 @@ export function PlayersView({
 
     const version = ++selectionVersion.current;
     try {
+      if (integrated && authSettings) {
+        setCheckingDelete(true);
+        const auth = await requestPlayerAuth(authSettings, selectedPlayer["management-id"]);
+        if (version !== selectionVersion.current) return;
+        if (auth.auth?.["login-id"] || auth.auth?.["firebase-uid"]) {
+          setError("ログイン登録済みの選手は削除できません。");
+          return;
+        }
+      }
       await onDeleteDraft(selectedPlayer["management-id"]);
       if (version === selectionVersion.current) resetForNewPlayer();
     } catch (caughtError) {
       if (version !== selectionVersion.current) return;
       setError(formErrorMessage(caughtError, "選手を削除できませんでした。"));
-    }
+    } finally { setCheckingDelete(false); }
   }
 
   let saveLabel = "変更を端末内に保存";
@@ -232,7 +245,7 @@ export function PlayersView({
           >
             {isBusy ? "反映中…" : "Firestoreに反映"}
           </button>}
-          {integrated && <p className="field-note">削除・既存選手のレート対象変更は未対応です。ログイン設定は確定済み選手に対して別途行います。</p>}
+          {integrated && <p className="field-note">未参加・ログイン未登録の確定選手は削除できます。既存選手のレート対象変更は未対応です。ログイン設定は確定済み選手に対して別途行います。</p>}
           <button className="secondary-action" type="button" onClick={resetForNewPlayer}>
             新規追加
           </button>
@@ -324,15 +337,15 @@ export function PlayersView({
 
           {<WorkspaceFormError message={error} />}
           <div className="player-editor-actions">
-            <button className={integrated ? "secondary-action" : "primary-action"} type="submit" value="save" disabled={isBusy}>
+            <button className={integrated ? "secondary-action" : "primary-action"} type="submit" value="save" disabled={isBusy || checkingDelete}>
               {saveLabel}
             </button>
-            {integrated && <button className="primary-action" type="submit" value="publish" disabled={isBusy}>公開</button>}
-            {!integrated && !!selectedPlayer && (
+            {integrated && <button className="primary-action" type="submit" value="publish" disabled={isBusy || checkingDelete}>公開</button>}
+            {!!selectedPlayer && (!integrated || !!committedPlayer) && (
               <button
                 className="danger-button"
                 type="button"
-                disabled={isBusy || !canDeletePlayer}
+                disabled={isBusy || checkingDelete || !canDeletePlayer}
                 title={deleteUnavailableReason}
                 onClick={handleDeleteDraft}
               >
@@ -340,12 +353,12 @@ export function PlayersView({
               </button>
             )}
           </div>
-          {!integrated && !!selectedPlayer && hasTournamentHistory && (
+          {!!selectedPlayer && hasTournamentHistory && (
             <p className="field-note field-note--warning">
               過去大会への参加履歴があるため、この選手は削除できません。必要な場合は大会参加候補から外してください。
             </p>
           )}
-          {!integrated && !!selectedPlayer && !hasTournamentHistory && hasIssuedAccount && (
+          {!!selectedPlayer && !hasTournamentHistory && hasIssuedAccount && (
             <p className="field-note field-note--warning">
               ログインアカウント発行済みのため、この選手は削除できません。利用を止める場合は「BEYRateログインを有効にする」をOFFにしてください。
             </p>

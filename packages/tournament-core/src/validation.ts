@@ -141,10 +141,10 @@ export function validateTournament(tournament: TournamentRecord): void {
 }
 
 /** 0001形式の次管理名を返します。 */
-export function nextManagementId(players: PlayerRecord[]): string {
+export function nextManagementId(players: PlayerRecord[], floor = 0): string {
   const largestId = players.reduce((largest, player) => {
     const numericId = Number.parseInt(player["management-id"], 10);
     return Number.isNaN(numericId) ? largest : Math.max(largest, numericId);
-  }, 0);
+  }, floor);
   return String(largestId + 1).padStart(4, "0");
 }

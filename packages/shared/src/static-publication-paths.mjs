@@ -11,6 +11,7 @@ export const STATIC_PUBLICATION_PATHS = Object.freeze({
   playerPrefix: STATIC_PUBLICATION_ROOT + "/players/",
   playerAdd: STATIC_PUBLICATION_ROOT + "/players/add",
   playerDisplay: STATIC_PUBLICATION_ROOT + "/players/display",
+  playerDelete: STATIC_PUBLICATION_ROOT + "/players/delete",
   notices: STATIC_PUBLICATION_ROOT + "/notices",
   players: STATIC_PUBLICATION_ROOT + "/players",
   ratingHistory: STATIC_PUBLICATION_ROOT + "/rating-history",

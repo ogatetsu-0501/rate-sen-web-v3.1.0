@@ -6,7 +6,7 @@ import { readCatalogAsset } from "../storage/static-data-catalog.mjs";
 import { ADMIN_PLAYERS_PATH, loadStaticPlayerOriginals, buildStaticPlayerMaster, assertStaticPlayerMaster, matchesStaticPlayerBase } from "../players/static-player-master.mjs";
 import { createInitialRatingState } from "../../packages/shared/src/initial-rating-state.mjs";
 import { publicPlayerName } from "../../packages/shared/src/public-player-name.mjs";
-import { validStates } from "../rating/rating-history-validation.mjs";
+import { validStates, validateRatingHistory } from "../rating/rating-history-validation.mjs";
 
 const STATE_PATH = "/data/admin/publication-state.json";
 const PLAYERS_PATH = "/data/players.json";
@@ -50,7 +50,11 @@ export async function readMasterState(env, catalog, keys) {
         && Array.isArray(entry.tournament["participant-ids"])
         && Array.isArray(entry["used-part-ids"]) && entry["used-part-ids"].every(part => typeof part === "string");
     });
-  if (!valid) throw new PublicationRequestError("確定済み大会・選手の要約が不正です。", 503);
+  const retired = state?.["retired-player-ids"] ?? [];
+  if (!valid || !Array.isArray(retired) || !retired.every(id => typeof id === "string" && ID.test(id))
+    || new Set(retired).size !== retired.length || attributes.some(player => retired.includes(player["management-id"]))) {
+    throw new PublicationRequestError("確定済み大会・選手の要約が不正です。", 503);
+  }
   return state;
 }
 
@@ -128,7 +132,7 @@ export async function publishStaticPlayer(env, admin, input, keys, loadPlayer, i
       const history = await readAdminJson(env, catalog, HISTORY_PATH, keys);
       if (!validStates(rating?.players) || history?.version !== 1 || !Array.isArray(history.checkpoints)
         || history.checkpoints.some(checkpoint => !validStates(checkpoint.players))) throw new PublicationRequestError("確定レート履歴が不足しています。", 503);
-      const used = Object.hasOwn(rating.players, id)
+      const used = (state["retired-player-ids"] ?? []).includes(id) || Object.hasOwn(rating.players, id)
         || history.checkpoints.some(checkpoint => Object.hasOwn(checkpoint.players, id))
         || state["snapshot-catalog"].some(item => item.tournament["participant-ids"].includes(id));
       if (used) throw new PublicationRequestError("使用済み選手IDを新規登録できません。", 409);
@@ -139,5 +143,92 @@ export async function publishStaticPlayer(env, admin, input, keys, loadPlayer, i
       }
     }
     return { changes, value: entry };
+  }, operations, id);
+}
+
+/** 一度も大会に参加していない選手だけを同一公開版から削除。採番履歴と他の全選手を維持します。 */
+export async function deleteStaticPlayer(env, admin, input, keys, loadPlayer, readAuth, operations) {
+  if (!admin.uid || !["admin", "super-admin"].includes(admin.role)) throw new PublicationRequestError("選手の編集権限がありません。", 403);
+  const revision = validateInput(input, ["expected-revision", "draft-token", "player-id"]);
+  const id = input["player-id"];
+  if (typeof id !== "string" || !ID.test(id)) throw new PublicationRequestError("選手IDが不正です。");
+  return publishStaticUpdate(env, admin.uid, input["draft-token"], revision, async catalog => {
+    const state = await readMasterState(env, catalog, keys);
+    const previous = await readStaticJson(env.STATIC_ASSETS, catalog, PLAYERS_PATH);
+    const originals = await loadStaticPlayerOriginals(env.STATIC_ASSETS, catalog, keys);
+    const attributes = state["calculation-players"];
+    assertStaticPlayerMaster(previous, attributes, originals);
+    const existing = originals.find(player => player["management-id"] === id);
+    if (!existing) throw new PublicationRequestError("確定選手がありません。", 409);
+    if (admin.role !== "super-admin" && existing["created-by-uid"] !== admin.uid) {
+      throw new PublicationRequestError("この選手の編集権限がありません。", 403);
+    }
+    const draft = await loadPlayer(id);
+    if (draft?.player !== null || draft.token !== input["draft-token"] || !matchesStaticPlayerBase(existing, draft["base-player-key"])) {
+      throw new PublicationRequestError("固定済み削除下書きと確定選手が一致しません。", 409);
+    }
+    const index = await readStaticJson(env.STATIC_ASSETS, catalog, "/data/tournaments/index.json");
+    const summaries = state["snapshot-catalog"].map(item => item.tournament);
+    if (!Array.isArray(index.tournaments) || index["publish-revision"] !== catalog.revision
+      || index.tournaments.length !== summaries.length
+      || new Set(index.tournaments.map(item => item["tournament-id"])).size !== summaries.length
+      || summaries.some(summary => {
+        const entry = index.tournaments.find(item => item["tournament-id"] === summary["tournament-id"]);
+        return !entry || !Array.isArray(entry["participant-ids"]) || JSON.stringify(entry["participant-ids"]) !== JSON.stringify(summary["participant-ids"]);
+      })) throw new PublicationRequestError("大会一覧と管理用要約が一致しません。", 503);
+    if (summaries.some(tournament => tournament["participant-ids"].includes(id))) {
+      throw new PublicationRequestError("過去大会への参加履歴がある選手は削除できません。", 409);
+    }
+    // 実際の認証原本を確認。静的原本v2の空欄だけで未発行とは判断しません。
+    const verifyAuth = async () => {
+      const auth = await readAuth(catalog, id);
+      if (existing["login-id"] || existing["firebase-uid"] || auth?.auth?.["login-id"] || auth?.auth?.["firebase-uid"]) {
+        throw new PublicationRequestError("ログイン登録済みの選手は削除できません。", 409);
+      }
+      if (!auth || auth.revision !== catalog.revision || auth["player-id"] !== id || auth.auth === undefined) {
+        throw new PublicationRequestError("選手の認証設定を確認できません。", 503);
+      }
+    };
+    await verifyAuth();
+    const rating = await readStaticJson(env.STATIC_ASSETS, catalog, RATING_PATH);
+    const history = await readAdminJson(env, catalog, HISTORY_PATH, keys);
+    if (!validStates(rating?.players) || history?.version !== 1 || !Array.isArray(history.checkpoints)
+      || history.checkpoints.some(checkpoint => !validStates(checkpoint.players))) {
+      throw new PublicationRequestError("確定レート履歴が不足しています。", 503);
+    }
+    validateRatingHistory(history, summaries.map(tournament => ({ tournament })));
+    const initial = createInitialRatingState();
+    const isUnused = state => !state || (state.rating === initial.rating && state.deviation === initial.deviation && state.volatility === initial.volatility
+      && !state["last-participated-on"] && Object.keys(state).every(key => ["rating", "deviation", "volatility", "last-participated-on"].includes(key)));
+    if (!isUnused(rating.players[id]) || history.checkpoints.some(checkpoint => !isUnused(checkpoint.players[id]))) {
+      throw new PublicationRequestError("確定レート履歴がある選手は削除できません。", 409);
+    }
+    const without = records => records.filter(record => record["management-id"] !== id);
+    const nextOriginals = without(originals);
+    const nextAttributes = without(attributes);
+    const timestamp = new Date().toISOString();
+    const next = { ...previous, "generated-at": timestamp, players: previous.players.filter(player => player["player-id"] !== id) };
+    const changes = {
+      [PLAYERS_PATH]: JSON.stringify(next),
+      [ADMIN_PLAYERS_PATH]: await buildStaticPlayerMaster(next, nextAttributes, nextOriginals, keys),
+      [STATE_PATH]: await sealAdminAsset(STATE_PATH, { ...state, "calculation-players": nextAttributes,
+        "retired-player-ids": [...(state["retired-player-ids"] ?? []), id] }, keys),
+    };
+    if (Object.hasOwn(rating.players, id)) {
+      delete rating.players[id];
+      changes[RATING_PATH] = JSON.stringify({ ...rating, "updated-at": timestamp });
+    }
+    if (history.checkpoints.some(checkpoint => Object.hasOwn(checkpoint.players, id))) {
+      for (const checkpoint of history.checkpoints) delete checkpoint.players[id];
+      changes[HISTORY_PATH] = await sealAdminAsset(HISTORY_PATH, history, keys);
+    }
+    // 削除後もIDを再採番しない。古い下書きで別人の履歴を混ぜない。
+    const floor = index["player-id-floor"] ?? 0;
+    if (!Number.isSafeInteger(floor) || floor < 0) throw new PublicationRequestError("選手採番基準が不正です。", 503);
+    const numericId = /^\d+$/.test(id) ? Number(id) : 0;
+    if (!Number.isSafeInteger(numericId)) throw new PublicationRequestError("選手IDが不正です。");
+    return { changes, value: { "player-id": id }, playerIdFloor: Math.max(floor, numericId),
+      // 公開予約による排他の下で、実際の切替直前にも認証原本を確認します。
+      verifyBeforeActivation: verifyAuth };
   }, operations, id);
 }

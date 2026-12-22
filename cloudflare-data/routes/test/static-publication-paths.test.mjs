@@ -14,6 +14,7 @@ test("shared publication routes preserve the previously shipped URL contract", (
     playerPrefix: "/api/preview/static/players/",
     playerAdd: "/api/preview/static/players/add",
     playerDisplay: "/api/preview/static/players/display",
+    playerDelete: "/api/preview/static/players/delete",
     notices: "/api/preview/static/notices",
     players: "/api/preview/static/players",
     ratingHistory: "/api/preview/static/rating-history",

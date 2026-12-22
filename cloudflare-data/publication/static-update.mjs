@@ -35,14 +35,17 @@ export async function publishStaticUpdate(env, owner, token, expectedRevision, b
   }
   if (Object.hasOwn(result.changes, INDEX)) throw new PublicationRequestError("大会一覧の直接更新は許可されていません。");
   const revision = state.revision + 1;
-  result.changes[INDEX] = JSON.stringify({ ...index, "publish-revision": revision, "generated-at": new Date().toISOString() });
+  const floor = result.playerIdFloor;
+  if (floor !== undefined && (!Number.isSafeInteger(floor) || floor < 0)) throw new PublicationRequestError("選手採番基準が不正です。");
+  result.changes[INDEX] = JSON.stringify({ ...index, ...(floor === undefined ? {} : { "player-id-floor": floor }),
+    "publish-revision": revision, "generated-at": new Date().toISOString() });
   const prepared = await prepareStaticCatalog(env.STATIC_ASSETS, catalog, revision, result.changes);
   const reserved = await reserveStaticPublication(namespace, config, owner, token, state.revision, operations);
   if (reserved.reservation["proposal-digest"]) throw new CoordinatorError("大会公開の予約を他の更新には使用できません。");
   const bound = targetId ? await callPublicationCoordinator(namespace, "bind-target", {
     owner, fence: reserved.reservation.fence, "draft-target-id": targetId,
   }) : reserved;
-  const confirmed = await runStaticPublication(namespace, config, bound.reservation, prepared, operations);
+  const confirmed = await runStaticPublication(namespace, config, bound.reservation, prepared, operations, result.verifyBeforeActivation);
   return { revision: confirmed.revision, value: result.value, reused: false };
 }
 
