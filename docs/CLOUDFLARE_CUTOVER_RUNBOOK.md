@@ -39,7 +39,7 @@ node cloudflare-data/official-bootstrap-cli.mjs verify <output-dir>/report.json
 - PRの最新HEADで全CI成功を確認。ローカルで npm ci / npm run build / npm test / npm run test:rules / node --test cloudflare-data/test/*.test.mjs を確認。
 - 現行公開サイト、管理画面、R2の大会・詳細対戦、Firebaseのplayers/accounts/control-users/private-config、Auth紐付け、未確定下書きのバックアップ・照合を行う。管理用鍵・一般鍵・署名鍵・資格情報退避鍵・移行バックアップ鍵は別管理。Git作業ツリー外のアクセス制限されたローカル領域を使用する。
 - 大会・選手・パーツ・お知らせ・詳細対戦の全旧新書込み、初回パスワード設定、Auth/IAM直接操作、ダッシュボード配信を停止する。旧画面が一般利用者からアクセス可能なままなら、停止は保証されない。メンテナンス導線・旧クライアントの無効化を先に確認。
-- 旧詳細対戦の定期ワークフロー publish-battle-analysis と cleanup-battle-analysis を停止。実行中ジョブの終了を確認し、手動実行も禁止。移行完了後も旧同期を再開しない。
+- 旧詳細対戦の publish-battle-analysis と cleanup-battle-analysis は廃止済み。過去の版から再作成・再実行しない。
 - 未確定下書き/予約/配信結果不明がある場合は先に照合する。旧配信が最新の旧R2確定原本と一致しなければ停止。
 - CLIはNode 22以上。Firebase Admin SDKはリポジトリ外の管理用ディレクトリにインストール。Cloudflare認証トークン・Firebaseサービスアカウントはローカル管理に限定。
 - スーパー管理者の資格情報を要求するCLIは標準入力に JSON の login-id/password を受け取る。引数、シェル履歴、リポジトリ、ログに平文を書かない。FIREBASE_WEB_API_KEY と必要なときだけ STATIC_CODE_UPDATE_KEY を安全に設定する。HTTP本文を記録するログやプロキシは無効化する。
@@ -54,12 +54,11 @@ revision=1、published-revision=0、status=staged、配信チェックポイン�
 
 ## 1. DO導入前の退避と初回コード配備
 
-初回DO未導入の場合のみ。既にDOが導入済みの場合はこの段階を繰り返さず、現在の配信状態を確認する。
+ここは当時の移行記録。旧R2と旧配備設定は撤去済みのため再実行しない。現在の障害対応は [WORKER_RECOVERY.md](WORKER_RECOVERY.md) を参照。
 
 ```powershell
 node cloudflare-data/bootstrap-worker-cli.mjs prepare <退避先> <旧公開revision>
 node cloudflare-data/bootstrap-worker-cli.mjs check <退避先> <旧公開revision> LEGACY_WRITES_STOPPED
-npx wrangler@4.168.0 deploy --config cloudflare-data/wrangler.jsonc --assets <退避先/assets> --keep-vars --var STATIC_MIGRATION_FREEZE:true --dry-run
 ```
 
 必要なWorker Secret (CF_ACCOUNT_ID, CF_API_TOKEN, STATIC_ADMIN_KEYS, STATIC_CODE_UPDATE_KEY) とDO/静的assets/旧R2 bindingの保持を確認。**初回DO導入の実配備は例外的な手動操作であり、dry-runの検証結果と実配備方法を確認して別途承認を得る。** 既存のassetsを付けないwrangler deployは厳禁。
@@ -180,7 +179,7 @@ dry-runの出力名を実際に確認して、static-entryの単一ESMバンド�
 
 ## 公開処理の合成負荷確認（No.136・本番計測前）
 
-モックR2と合成大会だけを使用する。配備・本番接続・実データは不要。
+現行CIの npm run test:cloudflare では合成データで既存大会を変更せず新規追加することを確認する。下記は旧R2時代の手動再現用で通常CIからは切り離した。配備・本番接続・実データは不要。
 
 ```sh
 BEYRATE_PUBLICATION_BENCHMARK=1 node --test --test-name-pattern='公開処理の負荷計測' cloudflare-data/test/scoped-tournament-publication.test.mjs

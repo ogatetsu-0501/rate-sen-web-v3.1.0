@@ -1,4 +1,4 @@
-import { MAX_PART_ADDITIONS_PER_PUBLICATION } from "../../packages/shared/src/part-addition-limit.mjs";
+import { MAX_PART_ADDITIONS_PER_PUBLICATION, MAX_PUBLISHED_PART_NAME_LENGTH } from "../../packages/shared/src/part-addition-limit.mjs";
 import { PublicationRequestError } from "../publication/publication-errors.mjs";
 
 const TYPE_ID = /^[a-zA-Z0-9_-]{1,32}$/;
@@ -34,7 +34,7 @@ export function appendParts(previous, additions) {
     const category = categories.get(typeId);
     const nameKey = JSON.stringify([typeId, name]);
     const isValid = hasFields && typeof typeId === "string" && TYPE_ID.test(typeId)
-      && !!category && !!name && name.length <= 200 && !names.has(nameKey);
+      && !!category && !!name && name.length <= MAX_PUBLISHED_PART_NAME_LENGTH && !names.has(nameKey);
     if (!isValid) throw new PublicationRequestError("既存種類または新規パーツ名を確認してください。");
 
     // 削除済みIDを再利用しないよう、採番カウンターと既存最大値の両方を使用します。

@@ -1,3 +1,4 @@
+import { publicationFailureMessage } from "./publicationTransportFailure";
 import type { WorkspacePublicationActionsOptions } from "./types";
 
 export function createWorkspacePublicationActions({
@@ -77,7 +78,7 @@ export function createWorkspacePublicationActions({
         loadConfirmedWorkspace, refreshData, onProgress,
       });
     } catch (error) {
-      setError(error instanceof Error ? error.message : "大会の公開復旧に失敗しました。");
+      setError(publicationFailureMessage(error, "大会の公開復旧に失敗しました。"));
     } finally {
       setIsBusy(false);
     }

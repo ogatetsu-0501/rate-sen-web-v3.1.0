@@ -2,6 +2,7 @@ import { deferred } from "@shared/test/fixtures/deferred";
 import { workspaceEmptyParts } from "@workspace/test/fixtures/workspaceParts";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { User } from "firebase/auth";
 import type { PartsData, WorkspaceAccess } from "@shared/types";
 import type { ActiveWorkspaceDraft } from "@workspace/features/workspace-drafts/types";
 import type { TournamentDraftDocument } from "@workspace/features/tournament-drafts/types";
@@ -10,7 +11,6 @@ import { tournamentPlayer } from "@workspace/features/tournaments/test/fixtures/
 import { draftTargetKey, playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
 import { useWorkspaceController } from "../useWorkspaceController";
 import App from "../../App";
-import type { User } from "firebase/auth";
 import { ensurePrivateDataKeyDocument, loadWorkspaceAccess, observeWorkspaceUser, signInWorkspace, signOutWorkspace } from "@workspace/lib/firebase";
 
 const service = vi.hoisted(() => ({
@@ -424,6 +424,22 @@ describe("端末復元のセッション切替", () => {
       confirm.mockRestore();
     }
   });
+});
+
+it("廃止した手動統計の端末キャッシュには触れず、現行の管理画面を読み込む", async () => {
+  const key = "rate-sen-statistics-draft-v1";
+  localStorage.setItem(key, "{fixture-retired-cache}");
+  const read = vi.spyOn(Storage.prototype, "getItem");
+  try {
+    service.readSnapshot.mockResolvedValueOnce(snapshot(7));
+    const { result } = renderHook(() => useWorkspaceController(access, connection));
+    await waitFor(() => expect(result.current.loadState).toBe("ready"));
+    expect(read).not.toHaveBeenCalledWith(key);
+    expect(localStorage.getItem(key)).toBe("{fixture-retired-cache}");
+  } finally {
+    read.mockRestore();
+    localStorage.removeItem(key);
+  }
 });
 
 describe("パーツ一時保存と管理画面のセッション", () => {

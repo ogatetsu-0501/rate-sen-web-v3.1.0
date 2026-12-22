@@ -23,7 +23,7 @@ function PersonalTournamentMatches({
 }: PersonalTournamentMatchesProps) {
   const ownBeys = tournament?.privateData["bey-entries"][playerId] ?? [];
   const { matches, wins, losses } = summarizePersonalMatchRecord(rows);
-  const placementIndex = tournament?.publicData["placement-player-ids"].indexOf(playerId) ?? -1;
+  const placementIndex = tournament?.publicData["placement-player-ids"]?.indexOf(playerId) ?? -1;
   const placement = placementIndex >= 0 ? placementIndex + 1 : null;
 
   return (

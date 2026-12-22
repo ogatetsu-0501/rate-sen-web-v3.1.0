@@ -101,6 +101,21 @@ describe("Static Assets個人データの取得", () => {
     for (let i = 0; i < 4; i++) await expect(loadStaticPersonalScope(base, user, tournaments, 7)).rejects.toThrow();
   });
 
+  it("閲覧範囲のトークン取得・通信失敗は内部の理由を出さない", async () => {
+    const failed = new Error("synthetic-internal-diagnostic");
+    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(failed);
+    vi.stubGlobal("fetch", fetcher);
+    const expiredUser = { ...user, getIdToken: vi.fn().mockRejectedValue(failed) } as User;
+    await expect(loadStaticPersonalScope(base, expiredUser, tournaments, 7)).rejects.toMatchObject({
+      message: "個人データを読み込むためのログイン情報を確認できませんでした。",
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+    await expect(loadStaticPersonalScope(base, user, tournaments, 7)).rejects.toMatchObject({
+      message: "個人データを取得できませんでした。通信状態を確認して再試行してください。",
+    });
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
   it("新API失敗時に旧Firestoreへフォールバックしない", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({}, { status: 409 }));
     vi.stubGlobal("fetch", fetcher);

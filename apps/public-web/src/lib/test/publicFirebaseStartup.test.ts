@@ -82,3 +82,12 @@ it("App Check未設定の場合も同じ既定Appを使い、DBとApp Checkは�
   expect(getFirebaseClients().database).toBe(fixture.database);
   expect(fixture.initializeAppCheck).not.toHaveBeenCalled();
 });
+
+it("認証監視の初期化に失敗したら内部理由を表示せず再登録しない", async () => {
+  const { observePublicUser } = await import("../firebase/auth");
+  fixture.subscribe.mockImplementationOnce(() => { throw new Error("synthetic SDK error"); });
+  const listener = vi.fn();
+  expect(() => observePublicUser(listener)).toThrow("ログイン機能を初期化できませんでした。");
+  expect(fixture.subscribe).toHaveBeenCalledTimes(1);
+  expect(listener).not.toHaveBeenCalled();
+});

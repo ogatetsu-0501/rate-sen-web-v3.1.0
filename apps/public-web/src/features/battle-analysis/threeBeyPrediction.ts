@@ -54,11 +54,6 @@ export function generateThreeBeyOrders(targetPoints: number): number[][] {
   return orders;
 }
 
-/** 従来の4pt先取呼び出し向け互換ラッパーです。 */
-export function generateSevenMatchOrders(): number[][] {
-  return generateThreeBeyOrders(DEFAULT_THREE_BEY_TARGET_POINTS);
-}
-
 /** 通常の2ベイ検証投稿を利用し、1・2・3点ごとの6事象の頻度を集計します。 */
 export function buildThreeBeyMatchups(
   ownBeys: readonly BeyDefinition[],

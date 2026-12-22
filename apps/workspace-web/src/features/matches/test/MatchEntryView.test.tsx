@@ -4,10 +4,10 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { describe, expect, it, vi } from "vitest";
 import * as standingsCore from "@core/standings";
 import * as bracketCore from "@core/bracket";
+import type { ComponentProps } from "react";
 import type { MatchRecord, TournamentRecord } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { tournamentPlayer } from "../../tournaments/test/fixtures/tournamentPlayer";
-import type { ComponentProps } from "react";
 import { tournamentSelectionOptions } from "../../tournaments/tournamentSelectionOptions";
 import { MatchEntryView } from "../MatchEntryView";
 

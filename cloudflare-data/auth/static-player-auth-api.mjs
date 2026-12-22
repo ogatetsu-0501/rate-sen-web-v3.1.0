@@ -3,7 +3,7 @@ import { loadStaticPlayerOriginals } from "../players/static-player-master.mjs";
 import { readPlayerAuthentication, updatePlayerAuthentication } from "./player-auth-transaction.mjs";
 import { loadPlayerAuthWriterToken } from "./player-auth-writer.mjs";
 import { callPublicationCoordinator } from "../publication/static-publication-coordinator.mjs";
-import { readStaticCatalog } from "../storage/static-data-catalog.mjs";
+import { readPublicationCatalog } from "../storage/static-data-catalog.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
@@ -35,7 +35,9 @@ function authState(record) {
     "is-login-enabled": record["is-login-enabled"] };
 }
 
-/** 認証設定だけを返し、実名・所有者などは返しません。 */
+/** 認証設定だけを返し、実名・所有者などは返しません。
+ * @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").PlayerAuthReadResponse>}
+ */
 export async function readStaticPlayerAuth(env, catalog, admin, keys, id, fetcher = fetch, loadWriter = loadPlayerAuthWriterToken) {
   assertStaticPlayerAuthEnabled(env);
   const master = await loadAuthTarget(env, catalog, admin, keys, id);
@@ -44,7 +46,9 @@ export async function readStaticPlayerAuth(env, catalog, admin, keys, id, fetche
   return { revision: catalog.revision, "player-id": id, auth: authState(record) };
 }
 
-/** 公開リビジョンを変更せず、認証原本だけを更新します。 */
+/** 公開リビジョンを変更せず、認証原本だけを更新します。
+ * @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").PlayerAuthWriteResponse>}
+ */
 export async function changeStaticPlayerAuth(env, catalog, admin, keys, id, input, fetcher = fetch, loadWriter = loadPlayerAuthWriterToken, beforeCommit = async () => {}) {
   assertStaticPlayerAuthEnabled(env);
   if (input?.["player-id"] !== id) throw new PublicationRequestError("選手IDが一致しません。");
@@ -76,7 +80,7 @@ export async function withStaticPlayerAuthReservation(env, admin, revision, oper
   let hasCommitPossiblyStarted = false;
   let hasSucceeded = false;
   try {
-    const catalog = await readStaticCatalog(env.STATIC_ASSETS, reserved);
+    const catalog = await readPublicationCatalog(env.STATIC_ASSETS, reserved);
     const result = await operation(catalog, async () => {
       // DO応答が失われた場合も保守的に予約を残します。
       hasCommitPossiblyStarted = true;

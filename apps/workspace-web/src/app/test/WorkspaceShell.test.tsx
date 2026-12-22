@@ -187,3 +187,30 @@ it("パーツの取得が終わっていなければ他の読込状態が完了�
   fireEvent.click(screen.getByRole("button", { name: "再読み込み" }));
   expect(refresh).toHaveBeenCalledTimes(1);
 });
+
+describe("通常の管理画面の役割別表示", () => {
+  afterEach(cleanup);
+
+  it.each(["admin", "super-admin"] as const)("確定データ読込後、%s に合うメニューを表示する", role => {
+    const access = { uid: "synthetic-manager", role };
+    mockedController.mockReturnValue({
+      isLoading: false, loadState: "ready", isBusy: false, currentPage: "tournaments",
+      partsData: {}, data: { tournaments: [], notices: [], players: [] },
+    } as unknown as ReturnType<typeof useWorkspaceController>);
+    render(<WorkspaceShell user={user} access={access} connection={connection} />);
+
+    const nav = within(screen.getByRole("navigation", { name: "操作メニュー" }));
+    for (const name of ["出力", "選手", "大会"]) {
+      expect(nav.getByRole("button", { name })).toBeVisible();
+    }
+    for (const name of ["パーツ管理", "お知らせ", "管理者"]) {
+      const button = nav.queryByRole("button", { name });
+      if (role === "super-admin") expect(button).toBeVisible();
+      else expect(button).not.toBeInTheDocument();
+    }
+    const restore = screen.queryByRole("button", { name: "クラウドから端末復元" });
+    if (role === "super-admin") expect(restore).toBeVisible();
+    else expect(restore).not.toBeInTheDocument();
+    expect(mockedController).toHaveBeenCalledWith(access, connection);
+  });
+});

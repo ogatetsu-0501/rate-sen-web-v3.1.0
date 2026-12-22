@@ -44,7 +44,7 @@ npm run dev:workspace
 | `VITE_FIREBASE_MEASUREMENT_ID` | アクセス分析の測定ID。未設定では無効 |
 | `VITE_WORKSPACE_ENTRY_PATH` | 管理画面の入口 |
 | `VITE_DATA_SITE_BASE_URL`, `VITE_PUBLIC_DATA_CACHE_TTL_MS` | 公開JSONの配信先とクライアントキャッシュの保持時間（ミリ秒） |
-| `VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL` | 確定済みデータや管理操作のWorker接続先。空欄は旧Hostingモード |
+| `VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL` | 確定済みデータや管理操作のWorker接続先。未設定・無効なら認証前404。旧Hostingへのフォールバックはしない |
 | `VITE_STATIC_PLAYER_AUTH_ENABLED` | Worker接続先ありの場合の編集モード切替。false・未設定では並行確認用の閲覧専用。ブラウザのフラグだけでは権限は付かない |
 | `VITE_BATTLE_ANALYSIS_API_BASE_URL`, `VITE_BATTLE_ANALYSIS_STATIC_BASE_URL` | 詳細対戦分析のAPIと静的データの配信先 |
 | `VITE_STATIC_PERSONAL_API_BASE_URL` | ログイン本人の戦績・統計のWorker接続先 |

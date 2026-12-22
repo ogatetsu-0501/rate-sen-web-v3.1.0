@@ -294,6 +294,20 @@ test("移行凍結中は旧公開・旧詳細対戦APIを停止する", async ()
   assert.equal(health.status, 200);
 });
 
+test("旧詳細対戦の投稿とインポートは凍結フラグに頼らず書き込みを拒否する", async () => {
+  const env = {
+    BATTLE_ANALYSIS_R2: {
+      async put() { assert.fail("廃止済みR2へ書き込まないこと"); },
+    },
+  };
+  for (const suffix of ["", "/import"]) {
+    const url = "https://preview.example.com/api/preview/battle-analysis/batches" + suffix;
+    const request = () => new Request(url, { method: "POST" });
+    assert.equal((await worker.fetch(request(), env)).status, 410);
+    assert.equal((await worker.fetch(request(), { ...env, STATIC_MIGRATION_FREEZE: "true" })).status, 409);
+  }
+});
+
 test("認証設定APIは移行完了フラグと旧経路停止が揃うまで拒否する", async () => {
   const storage = mockEnvironment("super-admin");
   try {

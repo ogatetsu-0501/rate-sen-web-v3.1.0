@@ -15,10 +15,27 @@ const syntheticPlayer = "CI合成選手X1";
 const noticeTitles = Array.from({ length: 6 }, (_, index) => `CI合成お知らせ${6 - index}`);
 const monthlyStatisticsLabel = "CI合成月別統計";
 const cumulativeStatisticsLabel = "CI合成累計統計";
+function scatterGroup(type, label, key) {
+  const entries = key ? [{
+    key, name: "CI合成" + key, parts: ["CI合成ブレード", key],
+    "adoption-count": 2, "adoption-denominator": 4, "adoption-rate": 50,
+    wins: 1, losses: 1, "match-count": 2, "win-rate": 50, "adoption-delta": 0, "win-rate-delta": 0,
+  }] : [];
+  return {
+    type, label, "top-limit": 10, "average-adoption-rate": key ? 50 : 0,
+    "overall-win-rate": key ? 50 : null, ranking: entries, scatter: entries,
+  };
+}
+
 const cumulativeStatistics = {
   "scope-type": "cumulative", "scope-key": "fixture-total", label: cumulativeStatisticsLabel,
   "participant-entry-count": 4, "registered-entry-count": 4, "registered-bey-count": 12,
-  "coverage-rate": 100, "match-count": 2, customs: [],
+  "coverage-rate": 100, "match-count": 2,
+  customs: [
+    scatterGroup("blade-bit", "ブレード × ビット", "A"),
+    scatterGroup("blade-ratchet", "ブレード × ラチェット", "B"),
+    scatterGroup("blade-ratchet-bit", "ブレード × ラチェット × ビット", null),
+  ],
   parts: [{
     key: "blade", label: "ブレード", "sort-order": 1, "denominator-label": "全登録枠",
     rows: [{ key: "fixture-blade", name: "CI合成ブレード",
@@ -676,6 +693,45 @@ async function verifySignedValueStyles({ evaluate }) {
   assert.notEqual(styles[2], styles[1], "The valid comparison range must keep its neutral hint.");
 }
 
+async function verifyScatterKeyboard({ evaluate, send }) {
+  const tabs = 'document.querySelectorAll(".statistics-custom-tabs button")';
+  const point = 'document.querySelector(".statistics-scatter__point")';
+  const select = 'document.querySelector(".statistics-scatter__controls select")';
+  const press = async (key, code, windowsVirtualKeyCode) => {
+    const event = { key, code, windowsVirtualKeyCode };
+    await send("Input.dispatchKeyEvent", { ...event, type: "keyDown" });
+    await send("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
+  };
+  const enterPlot = async () => {
+    await evaluate(`${tabs}[2].focus()`);
+    await press("Tab", "Tab", 9);
+    assert.ok(await evaluate(`document.activeElement === ${point} && ${point}?.getAttribute("role") === "button"`),
+      "Tab must reach the SVG scatter point from the last custom group button.");
+  };
+  await enterPlot();
+  await press(" ", "Space", 32);
+  assert.ok(await until(() => evaluate(`${point}?.getAttribute("aria-pressed") === "true" && ${select}?.value === "A"
+    && document.querySelector(".statistics-scatter__selection strong")?.textContent === "CI合成A"`), 3000),
+  "Space must select the point and synchronize the selector and live detail.");
+
+  // Programmatic tab activation changes the dataset without first moving focus away from the SVG.
+  await evaluate(`${tabs}[1].click()`);
+  assert.ok(await until(() => evaluate(`document.activeElement === ${select} && ${select}?.value === ""
+    && ${point}?.getAttribute("aria-label") === "CI合成Bを選択" && !document.querySelector(".statistics-scatter__selection")`), 3000),
+  "When the focused point disappears, the replacement selector must receive focus without stale details.");
+  await enterPlot();
+  await press("Enter", "Enter", 13);
+  assert.ok(await until(() => evaluate(`${select}?.value === "B"`), 3000), "Enter must select the replacement point.");
+  await evaluate(`${tabs}[2].click()`);
+  assert.ok(await until(() => evaluate(`document.activeElement.matches(".statistics-scatter-card .statistics-empty")`), 3000),
+    "When no points remain, focus must move to the empty message.");
+  await evaluate(`${tabs}[0].click()`);
+  await enterPlot();
+  await evaluate(`${tabs}[1].focus(); ${tabs}[1].click()`);
+  assert.ok(await until(() => evaluate(`${point}?.getAttribute("aria-label") === "CI合成Bを選択"
+    && document.activeElement === ${tabs}[1]`), 3000), "A user who left the plot must retain focus on the group button.");
+}
+
 async function verifyPublicStatistics({ evaluate, send }) {
   await verifyMobileViewport({ evaluate });
   const chartSelector = '.statistics-page canvas[role="img"][aria-label="採用率上位パーツ"]';
@@ -705,6 +761,7 @@ async function verifyPublicStatistics({ evaluate, send }) {
     ?.textContent?.includes(${JSON.stringify(cumulativeStatisticsLabel)})`), 4000),
   "Enter must update the displayed statistics scope.");
   assert.ok(await until(chartDrawn, 6000), "The cumulative adoption chart must paint its bar.");
+  await verifyScatterKeyboard({ evaluate, send });
   await evaluate('location.hash = "#ranking"');
   assert.ok(await until(() => evaluate(`document.querySelector("#ranking-title")
     && document.body.textContent.includes(${JSON.stringify(syntheticPlayer)}) && !document.querySelector(".statistics-page")`), 5000),

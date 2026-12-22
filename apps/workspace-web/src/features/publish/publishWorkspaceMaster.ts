@@ -1,3 +1,4 @@
+import { publicationFailureMessage } from "./publicationTransportFailure";
 import { releaseUncommittedPublicationDraft, releasePublicationReservation } from "./publicationCleanup";
 import { loadPublishedPartsData } from "@workspace/features/parts/partsStore";
 import { draftTargetKey, parseMasterDraft } from "@workspace/features/workspace-drafts/draftModel";
@@ -148,7 +149,7 @@ export async function publishWorkspaceMaster({
     await releaseUncommittedPublicationDraft({
       lock: publicationLock, hasCommitStarted, onActiveDraft, onStatus,
     });
-    onError(caughtError instanceof Error ? caughtError.message : "マスター公開に失敗しました。");
+    onError(publicationFailureMessage(caughtError, "マスター公開に失敗しました。"));
   } finally {
     await releasePublicationReservation(apiBaseUrl, reservationAuthToken, reservationToken);
   }

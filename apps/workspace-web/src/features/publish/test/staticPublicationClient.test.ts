@@ -1,3 +1,4 @@
+import { publicationFailureMessage } from "../publicationTransportFailure";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
   reconcileStaticPublication, releaseStaticReservation, reserveStaticDraft, loadStaticPlayers, loadStaticRatingHistory, loadStaticEditableTournaments } from "@workspace/features/publish/staticPublicationClient";
@@ -63,6 +64,31 @@ describe("Static Assets公開クライアント", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["配信結果が未確定です。別の公開は開始できません。", "配信結果が未確定です。別の公開は開始できません。"],
+    ["synthetic dependency error", "Static Assetsの公開操作に失敗しました (HTTP 503)。"],
+  ])("照合HTTP 503では配信未確定と通常障害を区別し、送信を繰り返さない", async (error, expected) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ error }, { status: 503 }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(reconcileStaticPublication(base, "token")).rejects.toThrow(expected);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0]?.[0]).toBe(base + "/api/preview/static/reconcile");
+    expect(fetcher.mock.calls[0]?.[1]?.method).toBe("POST");
+  });
+
+  it.each([
+    ["text/html", "<html>synthetic proxy error</html>"],
+    ["application/json", "{malformed"],
+  ])("照合HTTP 503の不明な本文は共通案内にし、再送しない", async (contentType, body) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(body, { status: 503, headers: { "content-type": contentType } }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    await expect(reconcileStaticPublication(base, "token"))
+      .rejects.toThrow("Static Assetsの公開操作に失敗しました (HTTP 503)。");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it("結果不明は照合API、計算中断は解除APIだけを呼ぶ", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ revision: 8, status: "published" }))
       .mockResolvedValueOnce(Response.json(state)).mockResolvedValueOnce(Response.json({ status: "released" }));
@@ -71,6 +97,13 @@ describe("Static Assets公開クライアント", () => {
     await releaseStaticReservation(base, "token", draftToken);
     expect(fetcher.mock.calls.map(call => call[0])).toEqual([base + "/api/preview/static/reconcile", base + "/api/preview/static/status", base + "/api/preview/static/release"]);
     expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body))).toEqual({ token: draftToken });
+  });
+
+  it.each([null, {}, { status: "pending" }])("解除応答が %j なら成功と扱わず、送信は1回に限る", async result => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(result));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(releaseStaticReservation(base, "token", draftToken)).rejects.toThrow("公開予約の解除を確認できません");
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it.each(["headers", "body"] as const)("GETの%sが停止した場合に同じ30秒で中断し、手動で再取得できる", async phase => {
@@ -104,6 +137,31 @@ describe("Static Assets公開クライアント", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+
+  it("管理データGETの通信失敗は固定案内にし、結果未確認の公開POSTでは既存の例外を維持する", async () => {
+    const cause = new TypeError("合成通信エラー");
+    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(cause);
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticRatingHistory(base, "token", 7)).rejects.toThrow(
+      "管理用データを取得できませんでした。通信状態を確認して再試行してください。",
+    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await expect(commitStaticTournament(base, "token", { proposal, commit })).rejects.toBe(cause);
+    expect(publicationFailureMessage(cause, "公開結果を確認できません。")).toBe("公開結果を確認できません。");
+    expect(publicationFailureMessage(new Error("別端末で公開準備中です。再読み込みしてください。"), "公開結果を確認できません。"))
+      .toBe("別端末で公開準備中です。再読み込みしてください。");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("公開状態GETの通信失敗は内部の例外理由を出さず自動再送しない", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new Error("synthetic-transport-detail"));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadStaticPublicationStatus(base, "token")).rejects.toMatchObject({
+      message: "公開状態を取得できませんでした。通信状態を確認して再試行してください。",
+    });
+    expect(fetcher).toHaveBeenCalledOnce();
   });
 
   it("未移行時に旧R2の状態を取得しない", async () => {
@@ -249,6 +307,32 @@ describe("編集用の大会原本の読み取り", () => {
     await expect(loadStaticEditableTournaments(base, "token", 7, input)).rejects.toThrow("管理用大会原本が一致しません。");
     expect(input).toEqual(previous);
     expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("大会詳細GETで旧原本のスコア欠落・現行原本のnull・0点を区別して保持する", async () => {
+    const old = original("old");
+    const [match] = old.matches;
+    const legacy = { ...old, matches: [{
+      "match-id": match["match-id"], "player-1-management-id": "p1", "player-2-management-id": "p2",
+    }] };
+    const current = original("current");
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ revision: 7, "tournament-ids": ["old", "current"] } satisfies StaticEditableTournamentsResponse))
+      .mockResolvedValueOnce(Response.json(legacy))
+      .mockResolvedValueOnce(Response.json(current));
+    vi.stubGlobal("fetch", fetcher);
+
+    const [readOld, readCurrent] = await loadStaticEditableTournaments(base, "token", 7, [
+      publicBundle("old"), publicBundle("current"),
+    ]);
+    expect(Object.hasOwn(readOld.matches[0], "player-1-score")).toBe(false);
+    expect(Object.hasOwn(readOld.matches[0], "player-2-score")).toBe(false);
+    expect(readCurrent.matches[0]).toMatchObject({ "player-1-score": 0, "player-2-score": null });
+    expect(fetcher.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
+      [base + "/api/preview/static/editable-tournaments?revision=7", "GET"],
+      [base + "/api/preview/static/tournaments/old?revision=7", "GET"],
+      [base + "/api/preview/static/tournaments/current?revision=7", "GET"],
+    ]);
   });
 });
 

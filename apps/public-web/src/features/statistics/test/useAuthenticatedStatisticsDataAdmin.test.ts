@@ -1,3 +1,4 @@
+import { PrivateDataKeyNotReadyError } from "@public/lib/privateDataKeyError";
 import { deferred } from "@shared/test/fixtures/deferred";
 import { player } from "@public/test/fixtures/adminPlayer";
 import { act, renderHook, waitFor } from "@testing-library/react";
@@ -189,14 +190,18 @@ describe("useAuthenticatedStatisticsData player scope", () => {
     },
   );
 
-  it("取得が空の理由で失敗しても状態は失敗になり、再読込が必要と分かる", async () => {
+  it.each([
+    [new Error(), "ログインユーザー向け統計を読み込めませんでした。"],
+    [new Error("synthetic Firebase internal detail"), "ログインユーザー向け統計を読み込めませんでした。"],
+    [new PrivateDataKeyNotReadyError(), "非公開データ閲覧用の鍵がまだ準備されていません。"],
+  ])("鍵取得失敗では内部理由を出さず、鍵未準備の案内は維持する (%s)", async (error, message) => {
     mocks.loadPublicWorkspaceRole.mockResolvedValue("super-admin");
     mocks.loadAllPlayersForAdmin.mockResolvedValue([player("001", "A")]);
-    mocks.loadPrivateDataKeys.mockRejectedValueOnce(new Error());
+    mocks.loadPrivateDataKeys.mockRejectedValueOnce(error);
     const index = [tournament.index];
     const { result } = renderHook(() => useAuthenticatedStatisticsData(user, index));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.loadError).toBe("ログインユーザー向け統計を読み込めませんでした。");
+    expect(result.current.loadError).toBe(message);
     expect(result.current.linkedPlayers).toEqual([]);
     expect(mocks.loadDecryptedTournamentData).not.toHaveBeenCalled();
   });

@@ -1,10 +1,12 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
+import { saveWorkspaceDraft, WorkspaceStorageError } from "@workspace/lib/workspaceStore";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 import { useWorkspaceDraftAutosave } from "../useWorkspaceDraftAutosave";
 
-vi.mock("@workspace/lib/workspaceStore", () => ({ saveWorkspaceDraft: vi.fn() }));
+vi.mock("@workspace/lib/workspaceStore", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@workspace/lib/workspaceStore")>(), saveWorkspaceDraft: vi.fn(),
+}));
 const save = vi.mocked(saveWorkspaceDraft);
 const fixture: WorkspaceData = { players: [], tournaments: [], notices: [], "rating-state": null };
 
@@ -39,7 +41,17 @@ describe("管理下書きの端末自動保存", () => {
     expect(save).toHaveBeenLastCalledWith("fixture-user", next);
     await act(async () => { old.reject(new Error("old error")); });
     expect(setError).not.toHaveBeenCalled();
-    await act(async () => { current.reject(new Error("current error")); });
-    expect(setError).toHaveBeenCalledWith("current error");
+    await act(async () => { current.reject(new DOMException("synthetic storage diagnostic", "QuotaExceededError")); });
+    expect(setError).toHaveBeenCalledExactlyOnceWith("端末内へ自動保存できませんでした。");
+  });
+  it("端末保存が定義した案内はそのまま表示する", async () => {
+    const error = new WorkspaceStorageError("端末内データの保存が中断されました。");
+    save.mockRejectedValueOnce(error);
+    const setError = vi.fn();
+    renderHook(() => useWorkspaceDraftAutosave({
+      accountUid: "fixture-user", data: fixture, isLoading: false, loadState: "ready", setError,
+    }));
+    await act(async () => {});
+    expect(setError).toHaveBeenCalledExactlyOnceWith(error.message);
   });
 });

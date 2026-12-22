@@ -4,6 +4,7 @@ import type { PublicTournamentIndexEntry } from "@shared/types";
 import { loadPersonalScopeWithRecovery } from "@public/lib/personalScopeRecovery";
 import { noVisiblePlayersMessage } from "@public/lib/personalScopeDisplay";
 import type { PersonalScope, PersonalScopePlayer } from "@public/lib/personalScopeTypes";
+import { PrivateDataKeyNotReadyError } from "@public/lib/privateDataKeyError";
 import { loadPrivateDataKeys } from "@public/lib/firebase";
 import { loadDecryptedTournamentData } from "@public/lib/privateTournamentData";
 import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
@@ -53,7 +54,11 @@ export function useAuthenticatedStatisticsData(
         }
         let loadedTournaments = NO_TOURNAMENTS;
         if (managedTournaments.length > 0) {
-          const keyDocument = await loadPrivateDataKeys();
+          const keyDocument = await loadPrivateDataKeys().catch((error: unknown) => {
+            if (error instanceof PrivateDataKeyNotReadyError) throw error;
+            // Firebaseの内部理由は表示せず、統計画面の案内に置き換える。
+            throw new Error("ログインユーザー向け統計を読み込めませんでした。");
+          });
           if (isCancelled) return;
           loadedTournaments = await loadDecryptedTournamentData(managedTournaments, keyDocument);
           if (isCancelled) return;

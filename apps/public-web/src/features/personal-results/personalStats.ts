@@ -204,7 +204,7 @@ export function buildPersonalRatingHistory(
     const rating = tournament.publicData.ratings.find((entry) => entry["player-id"] === playerId);
     if (!rating) continue;
 
-    const placementIndex = tournament.publicData["placement-player-ids"].indexOf(playerId);
+    const placementIndex = tournament.publicData["placement-player-ids"]?.indexOf(playerId) ?? -1;
     history.push({
       tournamentId: tournament.index["tournament-id"],
       tournamentName: tournament.index["tournament-name"],

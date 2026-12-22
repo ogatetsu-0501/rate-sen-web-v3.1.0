@@ -36,3 +36,7 @@
 共通ルールは、異常時の有効な説明を維持し、空の理由は操作別に補うこと。公開と管理は同じ文言選択処理を使い、フォームの通知は `role="alert"` を持つ既存部品で各画面内に表示する。外部データや権限の検証を画面の入力チェックで代替しない。エラー通知だけでフォーカスを移動させず、業務上のダイアログを閉じた後の復帰は個別の回帰で保つ。
 
 回帰の入口: [選手](../apps/workspace-web/src/features/players/test/PlayersView.test.tsx)（空白の名前・明示のない送信）、[帳票](../apps/workspace-web/src/features/export/test/ExportView.test.tsx)、[管理認証](../apps/workspace-web/src/features/auth/test/AuthGate.test.tsx)、[公開ログイン](../apps/public-web/src/features/personal-results/test/PersonalResultsAutofill.test.tsx)、[対戦送信](../apps/public-web/src/features/battle-analysis/test/BattleAnalysisView.test.tsx)（確認取消し・無理由の失敗・記録保持）。合成フォームと既存CIで確認する。実機の読み上げ、公開／管理APIの入力サイズと権限の統一、実アカウントによる一時保存・復元、本番配信の検証は別項目。
+
+## 2026-12-22 最終更新
+
+現行Workerの固定業務案内と未知の内部例外の区別は WORKER_API_CONTRACT.md に記録。公開ログイン・個人成績、管理認証・データ取得、公開POSTと一時保存について、既知の競合、無再送、結果照合を維持しながら想定外の通信・依存失敗を定型化する。通常の入力内容・原本はログ出力しない。

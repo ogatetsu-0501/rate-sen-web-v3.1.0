@@ -4,7 +4,11 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const modules = [
+  "asset-manifest.mjs",
   "statistics-input.mjs",
+  "uuid-format.mjs",
+  "sha256-hex-format.mjs",
+  "sha256-hex.mjs",
   "part-addition-limit.mjs",
   "notice-publication-fields.mjs",
   "initial-rating-state.mjs",
@@ -15,8 +19,11 @@ const modules = [
   "static-publication-paths.mjs",
 ];
 
-test("配備処理を呼び出さず、純粋な共有JavaScriptの実装を厳格に型検査する", () => {
-  const paths = modules.map(name => fileURLToPath(new URL("../../packages/shared/src/" + name, import.meta.url)));
+test("配備処理を呼び出さず、純粋な共有JavaScriptと公開エラー境界を厳格に型検査する", () => {
+  const paths = [
+    ...modules.map(name => fileURLToPath(new URL("../../packages/shared/src/" + name, import.meta.url))),
+    fileURLToPath(new URL("../../cloudflare-data/publication/publication-errors.mjs", import.meta.url)),
+  ];
   const program = ts.createProgram(paths, {
     allowJs: true,
     checkJs: true,

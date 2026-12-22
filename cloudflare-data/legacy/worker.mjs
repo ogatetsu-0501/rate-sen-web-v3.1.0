@@ -1,11 +1,10 @@
 // R2からの移行完了まで使用する互換入口。通常運用ルートはstatic-workerへ委譲します。
 import staticWorker, { isStaticWorkerRoute } from "../static-worker.mjs";
-import { assertWorkspaceAdmin, assertEnabledAccount } from "../auth/auth.mjs";
 import { assertGlobalPublisher, preparePublication, loadPublicationKey, PublicationRequestError } from "./publication-api.mjs";
-import { saveAnalysisBatch, loadAnalysisKeys } from "./battle-analysis-storage.mjs";
+import { loadAnalysisKeys } from "../battle-analysis/battle-analysis-codec.mjs";
 import { isLegacyPublicationFrozen, readMigrationBase, publishInitialStaticMigration } from "./static-initial-publication.mjs";
 import { loadMigrationPlayers } from "../players/static-player-master.mjs";
-import { respond, authenticateUser, authenticate, respondWorkerError } from "../routes/worker-http.mjs";
+import { respond, authenticate, respondWorkerError } from "../routes/worker-http.mjs";
 import { validateSnapshot, buildPreviewStatistics } from "../tournaments/validate.mjs";
 import { loadPublishedRatingHistory } from "./rating-history.mjs";
 import { migrateTournamentSnapshots } from "./migrate-tournament-snapshots.mjs";
@@ -88,24 +87,8 @@ export default {
         return respond(request, env, { error: "旧公開経路は停止しています。" }, 409);
       }
       const analysisPath = "/api/preview/battle-analysis/batches";
-      const isAnalysis = url.pathname === analysisPath;
-      const isImport = url.pathname === analysisPath + "/import";
-      if (isAnalysis || isImport) {
-        const { uid, token } = await authenticateUser(request, env);
-        if (isImport) {
-          const admin = await assertWorkspaceAdmin(token, env.FIREBASE_PROJECT_ID, uid);
-          assertGlobalPublisher(admin);
-        } else {
-          await assertEnabledAccount(token, env.FIREBASE_PROJECT_ID, uid);
-        }
-        if (request.method === "POST") {
-          const source = await request.text();
-          if (new TextEncoder().encode(source).byteLength > 64 * 1024) return respond(request, env, { error: "詳細対戦投稿が大きすぎます。" }, 413);
-          const keys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
-          const batch = await saveAnalysisBatch(env.BATTLE_ANALYSIS_R2, JSON.parse(source), uid, keys, isImport);
-          return respond(request, env, batch, 201);
-        }
-        return respond(request, env, { error: "APIが見つかりません。" }, 404);
+      if (url.pathname === analysisPath || url.pathname === analysisPath + "/import") {
+        return respond(request, env, { error: "旧詳細対戦の投稿経路は廃止されました。" }, 410);
       }
       const { admin, token } = await authenticate(request, env);
       // 初回移行はスーパー管理者専用。dry-runでは実データを更新しません。

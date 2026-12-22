@@ -1,5 +1,6 @@
 import type { User } from "firebase/auth";
 import type { Dispatch, SetStateAction } from "react";
+import type { PlayerAuthState } from "@shared/types/static-admin-api";
 import type {
   PendingLoginCredential,
   PlayerRecord,
@@ -10,6 +11,8 @@ import type {
 import type { applyPlayersToFirebase as applyLegacyPlayers } from "@workspace/lib/firebase";
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 import type { MasterDraftValue } from "@workspace/features/workspace-drafts/types";
+
+export type { PlayerAuthReadResponse, PlayerAuthState, PlayerAuthWriteResponse } from "@shared/types/static-admin-api";
 
 export interface PlayersViewProps {
   players: PlayerRecord[];
@@ -31,13 +34,6 @@ export interface PlayersViewProps {
   onApply: () => Promise<void>;
 }
 
-/** 公開用下書きとは独立した認証状態です。 */
-export interface PlayerAuthState {
-  "login-id": string;
-  "firebase-uid": string;
-  "is-login-enabled": boolean;
-}
-
 export interface PlayerAuthSettingsContext {
   baseUrl: string;
   revision: number;
@@ -55,13 +51,6 @@ export interface PlayerAuthChange {
   "login-id": string;
   "is-login-enabled": boolean;
   "expected-auth": PlayerAuthState | null;
-}
-
-export interface PlayerAuthResponse {
-  revision: number;
-  "player-id": string;
-  auth: PlayerAuthState | null;
-  changed?: boolean;
 }
 
 export interface PlayerMasterListProps {
@@ -113,12 +102,6 @@ export interface WorkspacePlayerActionsOptions {
   setError: (message: string) => void;
   setStatus: (message: string) => void;
 }
-
-export type PlayerAuthReadResponse = Omit<PlayerAuthResponse, "changed">;
-export type PlayerAuthWriteResponse = Omit<PlayerAuthReadResponse, "auth"> & {
-  auth: PlayerAuthState;
-  changed: boolean;
-};
 
 export interface PreparePlayerDraftDeletionOptions {
   access: WorkspaceAccess;

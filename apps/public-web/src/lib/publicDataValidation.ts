@@ -8,6 +8,7 @@ import type {
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
 import { isPublishedParts } from "@shared/publishedPartsValidation";
 import { isPublicTournamentIndexEntry } from "@shared/publishedTournamentIndexValidation";
+import { MAX_STATISTICS_TOP_LIMIT, MIN_STATISTICS_TOP_LIMIT } from "@shared/statistics-input.mjs";
 import type { PublicDataBundle } from "./publicDataTypes";
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -110,33 +111,41 @@ function isStatisticsPart(value: unknown): boolean {
       || (Array.isArray(value["sub-rows"]) && value["sub-rows"].every(isStatisticsMetricRow)));
 }
 
+function isStatisticsTopLimit(value: unknown): boolean {
+  return typeof value === "number" && Number.isInteger(value)
+    && value >= MIN_STATISTICS_TOP_LIMIT && value <= MAX_STATISTICS_TOP_LIMIT;
+}
+
 function isStatisticsCustom(value: unknown): boolean {
   return isRecord(value) && typeof value.type === "string" && ["blade-bit", "blade-ratchet", "blade-ratchet-bit"].includes(value.type)
     && typeof value.label === "string"
-    && hasFiniteFields(value, ["top-limit", "average-adoption-rate"])
+    && isStatisticsTopLimit(value["top-limit"]) && isFiniteNumber(value["average-adoption-rate"])
     && (value["overall-win-rate"] === null || isFiniteNumber(value["overall-win-rate"]))
     && Array.isArray(value.ranking) && value.ranking.every(isStatisticsCustomRow)
     && Array.isArray(value.scatter) && value.scatter.every(isStatisticsCustomRow);
 }
 
-function isRegistrationCount(value: unknown): boolean {
+function isStatisticsCount(value: unknown): boolean {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isStatisticsPeriod(period: unknown, scope: string): boolean {
   return isRecord(period) && period["scope-type"] === scope
     && typeof period["scope-key"] === "string" && typeof period.label === "string"
-    && isRegistrationCount(period["registered-entry-count"])
-    && isRegistrationCount(period["registered-bey-count"])
-    && hasFiniteFields(period, ["participant-entry-count", "coverage-rate", "match-count"])
+    && isStatisticsCount(period["registered-entry-count"])
+    && isStatisticsCount(period["registered-bey-count"])
+    && isStatisticsCount(period["participant-entry-count"])
+    && isStatisticsCount(period["match-count"])
+    && isFiniteNumber(period["coverage-rate"])
     && Array.isArray(period.parts) && period.parts.every(isStatisticsPart)
     && Array.isArray(period.customs) && period.customs.every(isStatisticsCustom);
 }
 
 export function isPublishedStatistics(value: unknown): value is PublicStatisticsData {
   if (!isRecord(value) || !isRecord(value.settings)) return false;
+  const settings = value.settings;
   return hasDocumentHeader(value, "generated-at")
-    && hasFiniteFields(value.settings, ["tournament", "month", "cumulative"])
+    && ["tournament", "month", "cumulative"].every(key => isStatisticsTopLimit(settings[key]))
     && Array.isArray(value.tournaments) && value.tournaments.every(period => isStatisticsPeriod(period, "tournament"))
     && Array.isArray(value.months) && value.months.every(period => isStatisticsPeriod(period, "month"))
     && (value.cumulative === null || isStatisticsPeriod(value.cumulative, "cumulative"));

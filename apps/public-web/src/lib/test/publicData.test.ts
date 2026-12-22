@@ -3,7 +3,6 @@ import {
   isPublicDataCacheFresh,
   loadTournamentDetail,
   loadTournamentAssetV2,
-  loadMonthlyTournamentData,
   readPublicDataCache,
   refreshPublicData,
   retryPublicStatistics,
@@ -270,6 +269,16 @@ describe("Cloudflare大会別JSON", () => {
     }
   });
 
+  it.each([{}, { "asset-path": "" }])("大会別パスがなければ月別JSONへ戻らず、通信前に拒否する", async (path) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(loadTournamentDetail({
+      "tournament-id": "sample", "tournament-name": "合成大会", "held-on": "2026-11-20",
+      month: "2026-11", "participant-ids": [], "top-four": [], ...path,
+    })).rejects.toThrow("パスが不正");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("不正な大会パスは通信前に拒否する", async () => {
     // インデックスが不正でも任意のURLへアクセスしないことを確認します。
     const fetchMock = vi.fn();
@@ -403,24 +412,29 @@ describe("公開の選手・レート・パーツ・お知らせの受け取り"
 });
 
 describe("公開月別JSONと任意統計", () => {
-  it.each(["省略", "空の内訳", "不正な採用率"])("公開統計の行と任意の内訳を検証する（%s）", async (mode) => {
-    const invalid = mode === "不正な採用率";
+  it.each(["省略", "空の内訳", "不正な採用率", "不正な上限設定", "不正なカスタム上限", "件数ゼロ", "不正な負の参加件数", "不正な小数の試合件数"])("公開統計の行と任意の内訳を検証する（%s）", async (mode) => {
+    const invalid = mode.startsWith("不正");
     const row = {
       key: "sample", name: "合成パーツ", "adoption-count": 1, "adoption-denominator": 2,
-      "adoption-rate": invalid ? "broken" : 50, wins: 2, losses: 1, "match-count": 3, "win-rate": null,
+      "adoption-rate": mode === "不正な採用率" ? "broken" : 50, wins: 2, losses: 1, "match-count": 3, "win-rate": null,
     };
     const tournament = {
       "scope-type": "tournament", "scope-key": "fixture", label: "合成大会",
-      "participant-entry-count": 2, "registered-entry-count": 2, "registered-bey-count": 3,
-      "coverage-rate": 100, "match-count": 1,
+      "participant-entry-count": mode === "不正な負の参加件数" ? -1 : mode === "件数ゼロ" ? 0 : 2,
+      "registered-entry-count": mode === "件数ゼロ" ? 0 : 2, "registered-bey-count": mode === "件数ゼロ" ? 0 : 3,
+      "coverage-rate": mode === "件数ゼロ" ? 0 : 100,
+      "match-count": mode === "不正な小数の試合件数" ? 1.5 : mode === "件数ゼロ" ? 0 : 1,
       parts: [{ key: "blade", label: "ブレード", "sort-order": 1, "denominator-label": "合成", rows: [row],
         ...(mode === "空の内訳" ? { "sub-rows": [] } : {}),
       }],
-      customs: [],
+      customs: [{
+        type: "blade-bit", label: "合成カスタム", "top-limit": mode === "不正なカスタム上限" ? 0 : 5,
+        "average-adoption-rate": 0, "overall-win-rate": null, ranking: [], scatter: [],
+      }],
     };
     vi.stubGlobal("fetch", vi.fn(async (path: string) => publicDocumentFixture(path, {
       "/data/statistics.json": {
-        version: 1, "generated-at": "2026-12-08", settings: { tournament: 5, month: 5, cumulative: 5 },
+        version: 1, "generated-at": "2026-12-08", settings: { tournament: 5, month: 5, cumulative: mode === "不正な上限設定" ? 1.5 : 5 },
         tournaments: [tournament], months: [], cumulative: null,
       },
     })));
@@ -428,24 +442,11 @@ describe("公開月別JSONと任意統計", () => {
     expect(data.statistics.tournaments).toEqual(invalid ? [] : [tournament]);
     expect(data.statisticsUnavailable).toBe(invalid ? true : undefined);
     expect(data.ranking).toEqual([]);
+    expect(readPublicDataCache()?.data.statistics.tournaments).toEqual(invalid ? [] : [tournament]);
   });
   afterEach(() => {
     localStorage.clear();
     vi.unstubAllGlobals();
-  });
-
-  it("要求月と異なる月別JSONをキャッシュせず、同じ月を再試行できる", async () => {
-    const envelope = {
-      version: 1, "generated-at": "", tournaments: {},
-      "private-data": { "key-id": "fixture", iv: "", ciphertext: "" },
-    };
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(Response.json({ ...envelope, month: "2026-01" }))
-      .mockResolvedValueOnce(Response.json({ ...envelope, month: "2026-04" }));
-    vi.stubGlobal("fetch", fetchMock);
-    await expect(loadMonthlyTournamentData("2026-04")).rejects.toThrow("公開月別大会データの形式");
-    await expect(loadMonthlyTournamentData("2026-04")).resolves.toMatchObject({ month: "2026-04" });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("統計だけの一時的な失敗では直前の統計を保持し、再試行で更新する", async () => {
@@ -601,16 +602,14 @@ describe("公開データの同時再読込", () => {
     expect(fetchMock).toHaveBeenCalledTimes(12);
   });
 
-  it.each(["大会別", "月別（パス未設定）", "月別（パス空文字）"])("%s: ランキングの前回比と大会画面を開く操作が同じ通信を使う", async (format) => {
+  it("ランキングの前回比と大会画面を開く操作が同じ個別大会JSONの通信を使う", async () => {
     const month = "2026-03";
     const id = "concurrent-ranking-history";
     const heldOn = "2026-03-03";
-    const path = format === "大会別" ? `/data/tournaments/${month}/${id}.json` : `/data/tournaments/${month}.json`;
+    const path = `/data/tournaments/${month}/${id}.json`;
     const index = {
       "tournament-id": id, "tournament-name": "合成大会", "held-on": heldOn, month,
-      "participant-ids": ["0001"], "top-four": [],
-      ...(format === "大会別" ? { "asset-path": path } : {}),
-      ...(format === "月別（パス空文字）" ? { "asset-path": "" } : {}),
+      "participant-ids": ["0001"], "top-four": [], "asset-path": path,
     };
     const detail = {
       "tournament-name": "合成大会", "held-on": heldOn, "participant-ids": ["0001"],
@@ -629,11 +628,9 @@ describe("公開データの同時再読込", () => {
     vi.stubGlobal("fetch", fetchMock);
     const loadingRanking = refreshPublicData();
     const loadingHistory = loadTournamentDetail(index);
-    respond(Response.json(format === "大会別" ? {
+    respond(Response.json({
       version: 2, revision: 1, "tournament-id": id, "tournament-name": "合成大会", "held-on": heldOn,
       "public-data": detail, "private-data": envelope,
-    } : {
-      version: 1, month, "generated-at": "", tournaments: { [id]: detail }, "private-data": envelope,
     }));
     await expect(loadingHistory).resolves.toMatchObject(detail);
     await expect(loadingRanking).resolves.toMatchObject({ ranking: [{ "rating-change": 20 }] });
@@ -718,48 +715,15 @@ describe("公開データを再読込した後の大会キャッシュ", () => {
     "participant-ids": [], "top-four": [], "asset-path": "/data/tournaments/2026-02/cache-fixture.json",
   };
   const envelope = { "key-id": "fixture", iv: "", ciphertext: "" };
-  const cases = [
-    {
-      type: "月別", load: () => loadMonthlyTournamentData(month), path: "/data/tournaments/2026-02.json",
-      body: { version: 1, month, "generated-at": "", tournaments: {}, "private-data": envelope },
-    },
-    {
-      type: "大会別", load: () => loadTournamentAssetV2(index), path: index["asset-path"],
-      body: {
-        version: 2, revision: 1, "tournament-id": index["tournament-id"], "tournament-name": index["tournament-name"],
-        "held-on": index["held-on"], "private-data": envelope,
-        "public-data": { "held-on": index["held-on"], "participant-ids": [], matches: [], ratings: [] },
-      },
-    },
-  ];
+  const load = () => loadTournamentAssetV2(index);
+  const path = index["asset-path"];
+  const body = {
+    version: 2, revision: 1, "tournament-id": index["tournament-id"], "tournament-name": index["tournament-name"],
+    "held-on": index["held-on"], "private-data": envelope,
+    "public-data": { "held-on": index["held-on"], "participant-ids": [], matches: [], ratings: [] },
+  };
 
-  it("全体更新前に共有した月別JSONが遅れて一覧とずれても、更新後の同月キャッシュを消さない", async () => {
-    const { "asset-path": path, ...monthlyIndex } = index;
-    const monthlyPath = path.slice(0, path.lastIndexOf("/")) + ".json";
-    const detail = { "held-on": index["held-on"], "participant-ids": [], matches: [], ratings: [] };
-    const response = (tournaments: object) => Response.json({
-      version: 1, month, "generated-at": "", tournaments, "private-data": envelope,
-    });
-    let finishOld!: (response: Response) => void;
-    const oldResponse = new Promise<Response>(resolve => { finishOld = resolve; });
-    let requests = 0;
-    vi.stubGlobal("fetch", vi.fn((url: string) => {
-      if (url !== monthlyPath) return Promise.resolve(publicDocumentFixture(url));
-      requests += 1;
-      return requests === 1 ? oldResponse : Promise.resolve(response({ [index["tournament-id"]]: detail }));
-    }));
-    await refreshPublicData();
-    const oldReaders = [loadTournamentDetail(monthlyIndex), loadTournamentDetail(monthlyIndex)];
-    await refreshPublicData();
-    const latest = loadMonthlyTournamentData(month);
-    await expect(loadTournamentDetail(monthlyIndex)).resolves.toMatchObject(detail);
-    finishOld(response({}));
-    await Promise.all(oldReaders.map(reader => expect(reader).rejects.toThrow("月別データに見つかりません")));
-    expect(loadMonthlyTournamentData(month)).toBe(latest);
-    expect(requests).toBe(2);
-  });
-
-  it.each(cases)("$type: 必須JSONの再読込が失敗した場合は大会キャッシュを保ち、成功時だけ入れ替える", async ({ load, path, body }) => {
+  it("必須JSONの再読込が失敗した場合は大会キャッシュを保ち、成功時だけ入れ替える", async () => {
     let playersResponse: Promise<Response> | undefined;
     let failStatistics = false;
     let fixtureRequests = 0;
@@ -800,7 +764,7 @@ describe("公開データを再読込した後の大会キャッシュ", () => {
     expect(fixtureRequests).toBe(2);
   });
 
-  it.each(cases)("$type: 古い通信の失敗は再読込後のキャッシュを消さない", async ({ load, path, body }) => {
+  it("古い通信の失敗は再読込後のキャッシュを消さない", async () => {
     let rejectOld: (error: Error) => void = () => { throw new Error("fixture not started"); };
     const oldResponse = new Promise<Response>((_, reject) => { rejectOld = reject; });
     let fixtureRequests = 0;
@@ -809,6 +773,7 @@ describe("公開データを再読込した後の大会キャッシュ", () => {
       fixtureRequests += 1;
       return fixtureRequests === 1 ? oldResponse : Promise.resolve(Response.json(body));
     }));
+    await refreshPublicData();
     const staleResult = expect(load()).rejects.toThrow("old fixture response");
     await refreshPublicData();
     const fresh = load();
@@ -817,31 +782,5 @@ describe("公開データを再読込した後の大会キャッシュ", () => {
     await staleResult;
     expect(load()).toBe(fresh);
     expect(fixtureRequests).toBe(2);
-  });
-});
-
-
-describe("月別キャッシュと一覧のずれ", () => {
-  afterEach(() => { vi.unstubAllGlobals(); });
-  it.each(["欠落", "開催日変更"])("%s: 一覧に合わない月別JSONを次の操作で再取得する", async (reason) => {
-    const month = reason === "欠落" ? "2026-07" : "2026-08";
-    const index = {
-      "tournament-id": "retry", "tournament-name": "合成大会", "held-on": month + "-02", month,
-      "participant-ids": ["0001"], "top-four": [],
-    };
-    const detail = {
-      "tournament-name": "合成大会", "held-on": index["held-on"], "participant-ids": ["0001"],
-      matches: [], ratings: [],
-    };
-    const response = (tournaments: object) => Response.json({
-      version: 1, month, "generated-at": "", tournaments, "private-data": { "key-id": "fixture", iv: "", ciphertext: "" },
-    });
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(response(reason === "欠落" ? {} : { retry: { ...detail, "held-on": month + "-01" } }))
-      .mockResolvedValueOnce(response({ retry: detail }));
-    vi.stubGlobal("fetch", fetchMock);
-    await expect(loadTournamentDetail(index)).rejects.toThrow("月別データ");
-    await expect(loadTournamentDetail(index)).resolves.toEqual(detail);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

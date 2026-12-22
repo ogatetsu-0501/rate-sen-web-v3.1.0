@@ -11,6 +11,8 @@ interface FirebaseCoreClients {
   appCheck?: AppCheck;
 }
 
+export class PublicFirebaseConfigurationError extends Error {}
+
 let clients: FirebaseCoreClients | undefined;
 
 function readFirebaseConfig(): FirebaseOptions {
@@ -23,7 +25,7 @@ function readFirebaseConfig(): FirebaseOptions {
     appId: import.meta.env.VITE_FIREBASE_APP_ID,
   };
   if (Object.values(requiredConfig).some((value) => !value)) {
-    throw new Error("Firebaseの接続設定がまだ完了していません。");
+    throw new PublicFirebaseConfigurationError("Firebaseの接続設定がまだ完了していません。");
   }
   const measurementId = import.meta.env.VITE_FIREBASE_MEASUREMENT_ID;
   return { ...requiredConfig, ...(measurementId ? { measurementId } : {}) };

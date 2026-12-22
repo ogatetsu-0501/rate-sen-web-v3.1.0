@@ -1,10 +1,15 @@
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "firebase/auth";
 import type { User, UserCredential } from "firebase/auth";
 import { userIdToEmail } from "@shared/identity";
-import { getPublicFirebaseCore } from "./coreClients";
+import { getPublicFirebaseCore, PublicFirebaseConfigurationError } from "./coreClients";
 
 export function observePublicUser(listener: (user: User | null) => void): () => void {
-  return onAuthStateChanged(getPublicFirebaseCore().auth, listener);
+  try {
+    return onAuthStateChanged(getPublicFirebaseCore().auth, listener);
+  } catch (error) {
+    if (error instanceof PublicFirebaseConfigurationError) throw error;
+    throw new Error("ログイン機能を初期化できませんでした。");
+  }
 }
 
 export function signInWithLoginId(userId: string, password: string): Promise<UserCredential> {

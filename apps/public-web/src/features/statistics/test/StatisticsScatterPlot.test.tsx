@@ -60,3 +60,33 @@ it("複数の散布図を表示しても各点の説明が他の図と混ざら�
   expect(first).toHaveAccessibleDescription(/採用率.*勝率.*-20/);
   expect(second).toHaveAccessibleDescription(/採用率.*勝率.*\+50/);
 });
+
+it("フォーカス中の点が消えたら選択欄に戻り、全点が消えたら空の説明へ移る", () => {
+  const { rerender } = render(<StatisticsScatterPlot entries={[alpha, beta]} />);
+  screen.getByRole("button", { name: "合成Aを選択" }).focus();
+  rerender(<StatisticsScatterPlot entries={[beta]} />);
+  expect(screen.getByLabelText("ポイントのカスタム")).toHaveFocus();
+  screen.getByRole("button", { name: "合成Bを選択" }).focus();
+  rerender(<StatisticsScatterPlot entries={[noResult]} />);
+  expect(screen.getByText("勝敗データのあるカスタムがありません。")).toHaveFocus();
+});
+
+it("他の操作に移ったフォーカスを点が消えるときに奪わない", () => {
+  const view = (entries: StatisticsCustomEntry[]) => <><button type="button">別の操作</button><StatisticsScatterPlot entries={entries} /></>;
+  const { rerender } = render(view([alpha, beta]));
+  screen.getByRole("button", { name: "合成Aを選択" }).focus();
+  const other = screen.getByRole("button", { name: "別の操作" });
+  other.focus();
+  rerender(view([beta]));
+  expect(other).toHaveFocus();
+});
+
+it("先にフォーカスを点から外した場合は、後日の更新で選択欄を強制しない", async () => {
+  const { rerender } = render(<StatisticsScatterPlot entries={[alpha, beta]} />);
+  const point = screen.getByRole("button", { name: "合成Aを選択" });
+  point.focus();
+  point.blur();
+  await Promise.resolve();
+  rerender(<StatisticsScatterPlot entries={[beta]} />);
+  expect(document.body).toHaveFocus();
+});

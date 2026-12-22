@@ -35,15 +35,9 @@ jobs:
         with:
           node-version: "22"
 
-      # R2とFirebaseはすべてモック化しているため、本番環境にはアクセスしません。
+      # 現行Static Assetsの大会追加と更新範囲も、全Workerテストで合成データのみを使って検証します。
       - name: Test authenticated Worker and snapshot schema
         run: npm run test:cloudflare
-
-      # 合成データの大会総数と更新数を変えて、CPU・R2操作数・通信量を計測します。
-      - name: Measure publication scaling with synthetic data
-        env:
-          BEYRATE_PUBLICATION_BENCHMARK: "1"
-        run: node --test --test-name-pattern="公開処理の負荷計測" cloudflare-data/test/scoped-tournament-publication.test.mjs
 
       # 実際のWranglerでも配備せずバンドルを生成できることを検証します。
       - name: Build Worker bundle without deployment

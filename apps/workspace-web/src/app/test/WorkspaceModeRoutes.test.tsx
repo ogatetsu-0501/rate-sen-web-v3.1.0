@@ -6,6 +6,7 @@ import type { WorkspaceAccess } from "@shared/types";
 import { readWorkspaceConnection } from "@workspace/lib/workspaceConnection";
 import App from "../../App";
 import { useWorkspaceController } from "../useWorkspaceController";
+import { AuthGate } from "@workspace/features/auth/AuthGate";
 
 vi.mock("@workspace/lib/workspaceConnection", async importOriginal => {
   const original = await importOriginal<typeof import("@workspace/lib/workspaceConnection")>();
@@ -13,8 +14,8 @@ vi.mock("@workspace/lib/workspaceConnection", async importOriginal => {
 });
 vi.mock("@workspace/app/workspaceEntryPath", () => ({ isWorkspaceEntryPath: () => true }));
 vi.mock("@workspace/features/auth/AuthGate", () => ({
-  AuthGate: ({ children }: { children: (user: User, access: WorkspaceAccess) => ReactNode }) =>
-    children({ uid: "fixture", email: "fixture@example.invalid" } as User, { uid: "fixture", role: "super-admin" }),
+  AuthGate: vi.fn(({ children }: { children: (user: User, access: WorkspaceAccess) => ReactNode }) =>
+    children({ uid: "fixture", email: "fixture@example.invalid" } as User, { uid: "fixture", role: "super-admin" })),
 }));
 vi.mock("@workspace/features/parallel-preview/ParallelPreview", () => ({
   ParallelPreview: () => <main aria-label="閲覧専用">閲覧のみ</main>,
@@ -42,6 +43,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   vi.mocked(useWorkspaceController).mockClear();
+  vi.mocked(AuthGate).mockClear();
   vi.mocked(readWorkspaceConnection).mockClear();
 });
 
@@ -83,23 +85,18 @@ describe("接続モード別の管理画面", () => {
     expect(confirmRestore).toHaveBeenCalledTimes(2);
   });
 
-  it.each(screens)("旧Hostingの%sには現行の下書き入口を出さない", async (page, label) => {
-    vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", undefined);
-    vi.stubEnv("VITE_STATIC_PLAYER_AUTH_ENABLED", "true");
-    const { load, restore } = stubController(page);
-    render(<App />);
-    expect(await screen.findByText(`${label}画面 旧Hosting`)).toBeInTheDocument();
-    const navigation = within(screen.getByRole("navigation", { name: "操作メニュー" }));
-    expect(navigation.queryByRole("button", { name: "公開" })).not.toBeInTheDocument();
-    expect(navigation.queryByRole("button", { name: "統計" })).not.toBeInTheDocument();
-    expect(readWorkspaceConnection).toHaveBeenCalledTimes(1);
-    expect(useWorkspaceController).toHaveBeenCalledWith({ uid: "fixture", role: "super-admin" }, {
-      mode: "legacy-hosting", apiBaseUrl: "",
-    });
-    expect(screen.queryByRole("region", { name: /一時保存から復元/ })).not.toBeInTheDocument();
-    expect(load).not.toHaveBeenCalled();
-    expect(restore).not.toHaveBeenCalled();
-  });
+  it.each([undefined, "", "  ", "http://fixture.invalid", "https://fixture.invalid/api"])(
+    "接続先がないか無効な場合（%s）は認証・読取・編集を起動せず404を返す", endpoint => {
+      vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", endpoint);
+      vi.stubEnv("VITE_STATIC_PLAYER_AUTH_ENABLED", "true");
+      render(<App />);
+      expect(screen.getByRole("heading", { name: "404" })).toBeInTheDocument();
+      expect(readWorkspaceConnection).toHaveBeenCalledTimes(1);
+      expect(AuthGate).not.toHaveBeenCalled();
+      expect(useWorkspaceController).not.toHaveBeenCalled();
+      expect(screen.queryByRole("main", { name: "閲覧専用" })).not.toBeInTheDocument();
+    },
+  );
 
   it("選手からパーツへ移動したら開いていた一覧を引き継がず、処理中には読み込まない", async () => {
     vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", "https://fixture.example.invalid");
@@ -125,6 +122,7 @@ describe("接続モード別の管理画面", () => {
     const { load, restore } = stubController("players");
     render(<App />);
     expect(screen.getByRole("main", { name: "閲覧専用" })).toBeInTheDocument();
+    expect(AuthGate).toHaveBeenCalledOnce();
     expect(screen.queryByRole("navigation", { name: "操作メニュー" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: /一時保存から復元/ })).not.toBeInTheDocument();
     expect(readWorkspaceConnection).toHaveBeenCalledTimes(1);

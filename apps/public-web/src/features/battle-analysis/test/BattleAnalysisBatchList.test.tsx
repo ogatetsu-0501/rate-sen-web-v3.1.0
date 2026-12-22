@@ -36,3 +36,18 @@ it.each([
     }
   }
 });
+
+it("読み込みに失敗したときに空の一覧と誤表示せず、再試行できる", () => {
+  const retry = vi.fn();
+  const props = {
+    parts: { version: 1, "updated-at": "", categories: [], parts: [] },
+    targetPoints: null, onRetry: retry, batches: [],
+  };
+  const { rerender } = render(<BattleAnalysisBatchList {...props}
+    loadState={{ status: "unavailable", error: "詳細対戦一覧のJSONを取得できません。" }} />);
+  expect(screen.queryByText("登録済みの対戦記録はありません。")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "登録データを再読み込み" }));
+  expect(retry).toHaveBeenCalledOnce();
+  rerender(<BattleAnalysisBatchList {...props} loadState={{ status: "ready" }} />);
+  expect(screen.getByText("登録済みの対戦記録はありません。")).toBeInTheDocument();
+});

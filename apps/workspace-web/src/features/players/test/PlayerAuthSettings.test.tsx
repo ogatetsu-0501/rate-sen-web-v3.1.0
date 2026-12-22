@@ -28,6 +28,27 @@ describe("独立ログイン設定フォーム", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it.each(["fixture@example.invalid", "a".repeat(129)])("形式が違うIDは保存前に案内し、そのまま修正できる", async invalid => {
+    const valid = "B".repeat(128);
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001", auth: null }))
+      .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001", changed: true,
+        auth: { "login-id": valid, "firebase-uid": "", "is-login-enabled": true } }));
+    vi.stubGlobal("fetch", fetcher);
+    render(<PlayerAuthSettings context={context} playerId="0001" isBusy={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "ログイン設定を取得" }));
+    const input = await screen.findByRole("textbox", { name: "ログインID" });
+    fireEvent.change(input, { target: { value: invalid } });
+    fireEvent.click(screen.getByRole("button", { name: "ログイン設定を保存" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("ログインIDの形式が不正です。");
+    expect(fetcher).toHaveBeenCalledOnce();
+    fireEvent.change(input, { target: { value: " " + valid + " " } });
+    fireEvent.click(screen.getByRole("button", { name: "ログイン設定を保存" }));
+    await screen.findByRole("status");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))["login-id"]).toBe(valid);
+  });
+
   it("既発行IDの変更を禁止し、競合後は再取得まで保存ボタンを表示しない", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001",
@@ -44,9 +65,9 @@ describe("独立ログイン設定フォーム", () => {
     expect(screen.getByRole("button", { name: "ログイン設定を取得" })).toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
-  it("取得時に空の例外を受け取ってもエラーと再取得操作を表示する", async () => {
+  it.each(["", "synthetic transport detail"])("取得失敗時に内部理由を表示せず再取得できる (%s)", async detail => {
     const fetcher = vi.fn<typeof fetch>()
-      .mockRejectedValueOnce(new Error(""))
+      .mockRejectedValueOnce(new Error(detail))
       .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001", auth: null }));
     vi.stubGlobal("fetch", fetcher);
     render(<PlayerAuthSettings context={context} playerId="0001" isBusy={false} />);
@@ -61,9 +82,9 @@ describe("独立ログイン設定フォーム", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
-  it("保存時に理由なしで失敗しても自動再送せず、再取得を案内する", async () => {
+  it.each(["  ", "synthetic Firebase token detail"])("保存時にログイン情報を取得できない場合も内部理由を出さず再取得を案内する (%s)", async detail => {
     const getIdToken = vi.fn<() => Promise<string>>()
-      .mockResolvedValueOnce("token").mockRejectedValueOnce(new Error("  "));
+      .mockResolvedValueOnce("token").mockRejectedValueOnce(new Error(detail));
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ revision: 7, "player-id": "0001", auth: null }));
     vi.stubGlobal("fetch", fetcher);

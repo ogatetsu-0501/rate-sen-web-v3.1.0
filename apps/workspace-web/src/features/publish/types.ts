@@ -1,4 +1,6 @@
-import type { MatchRatingBasis, MatchRecord, NoticesData, PartsData, PublicPlayersData, PublicStatisticsData, RatingStateDocument, RatingReplayHistory, TournamentRecord, RatingReplayPrefixTournament, TournamentStatisticsInput, StatisticsDeltaPlan } from "@shared/types";
+import type { StaticTournamentCalculationResponse } from "@shared/types/static-tournament-api";
+import type { StaticPublicationStatusCommon, StaticPublicationStatusResponse, StaticTournamentCommitResponse } from "@shared/types/static-admin-api";
+import type { MatchRatingBasis, MatchRecord, NoticesData, PartsData, PublicPlayersData, PublicStatisticsData, RatingStateDocument, RatingReplayHistory, TournamentRecord } from "@shared/types";
 import type { ActiveWorkspaceDraft, DraftCleanupInput } from "@workspace/features/workspace-drafts/types";
 import type { InitialPublishedWorkspaceResult } from "@workspace/lib/publishedWorkspace";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
@@ -8,6 +10,8 @@ import type { recoverTournamentPublication } from "./recoverTournamentPublicatio
 import type { readWorkspacePublicationSession } from "./workspacePublicationSession";
 
 /** 管理者端末で計算済みの大会を、検証用Workerへ渡す単位です。 */
+export type { StaticTournamentCommitInput as ScopedTournamentCommitInput, StaticTournamentCommitRequest, StaticTournamentRequest } from "@shared/types/static-tournament-api";
+
 export interface CloudflarePreviewSnapshot {
   version: 1;
   tournament: TournamentRecord;
@@ -49,16 +53,12 @@ export interface CloudflarePreviewPublicationResult {
 }
 
 /** R2で管理する公開処理の状態。配信済み番号は候補番号とは独立します。 */
-export interface CloudflarePreviewDeploymentStatus {
-  revision: number;
-  status: "empty" | "staged" | "publishing" | "published" | "failed" | "activation-uncertain";
-  "published-revision": number;
+export interface CloudflarePreviewDeploymentStatus extends StaticPublicationStatusCommon {
+  status: StaticPublicationStatusResponse["status"] | "empty" | "staged" | "publishing" | "failed";
   "publication-reserved"?: boolean;
-  "updated-at": string;
   "error-code": string;
   "draft-token"?: string;
   "draft-target-id"?: string;
-  "published-draft-receipt"?: { revision: number; "draft-token": string; "draft-target-id": string };
 }
 
 /** 公開対象大会だけを送信し、他の下書きを混ぜないための入力です。 */
@@ -71,48 +71,12 @@ export interface ScopedTournamentRequest {
   matches: MatchRecord[];
 }
 
-export interface ScopedTournamentCalculationInput {
-  revision: number;
-  proposalId: string;
-  tournamentId: string;
-  bundles: import("@workspace/types/workspaceType").TournamentBundle[];
-  /** 新APIは更新対象外の原本を返さず、確定済み履歴の照合用要約を返します。 */
-  "rating-prefix": RatingReplayPrefixTournament[];
-  "statistics-inputs": TournamentStatisticsInput[];
-  "statistics-input-mode": "browser-v1";
-  "asset-format"?: "static-v1";
-  "statistics-delta-plan"?: StatisticsDeltaPlan;
-  masters: { players: PublicPlayersData; parts: PartsData; notices: NoticesData };
-  settings: import("@shared/types").StatisticsTopNSettings;
-  "calculation-players": Pick<import("@shared/types").PlayerRecord, "management-id" | "created-at" | "is-rating-participant">[];
-  "rating-replay-history": RatingReplayHistory;
-  "recalculation-start-index": number;
-  "recalculated-tournament-ids": string[];
-  "checkpoint-event-keys": string[];
-}
-
-export interface ScopedTournamentCommitInput {
-  "reservation-token"?: string;
-  "recalculate-from-latest"?: boolean;
-  "expected-revision": number;
-  "rating-updates": {
-    "tournament-id": string;
-    "public-ratings": NonNullable<TournamentRecord["public-ratings"]>;
-    "match-rating-basis": Record<string, MatchRatingBasis>;
-    /** 管理者ブラウザが暗号化・生成した大会JSONです。 */
-    "prepared-asset": string;
-  }[];
-  checkpoints: RatingReplayHistory["checkpoints"];
-  "rating-state": RatingStateDocument;
-  statistics: PublicStatisticsData;
-  "statistics-mode": "full-v1" | "delta-v1";
-  "statistics-input-updates": TournamentStatisticsInput[];
-}
+/** 現行wireと旧クライアントの計算入力を区別する。復元原本は既存検証後に使う。 */
+export type ScopedTournamentCalculationInput = Omit<StaticTournamentCalculationResponse<TournamentBundle>, "asset-format">
+  & { "asset-format"?: "static-v1" };
 
 /** 確定操作の正常な返り値に、状態照会用の「要照合」や公開途中は含めません。 */
-export type ScopedTournamentCommitResult = Pick<CloudflarePreviewDeploymentStatus, "revision" | "published-revision"> & {
-  status: "published";
-};
+export type ScopedTournamentCommitResult = StaticTournamentCommitResponse;
 
 /** マスター公開は保存済み下書きのトークンを使い、再送でも同じ候補を参照します。 */
 export type ScopedMasterPublicationRequest = {
@@ -129,14 +93,6 @@ export interface ValidatePlayerMasterInput {
   access: import("@shared/types").WorkspaceAccess;
   value: Extract<import("@workspace/features/workspace-drafts/types").MasterDraftValue, { kind: "player" }>;
   current?: import("@shared/types").PlayerRecord;
-}
-
-
-/** 新Static Assets経路では、下書きトークンと確定大会revisionを必須にする。 */
-export type StaticTournamentRequest = Omit<ScopedTournamentRequest, "reservation-token" | "draft-token"> & { "draft-token": string };
-export interface StaticTournamentCommitRequest {
-  proposal: StaticTournamentRequest;
-  commit: ScopedTournamentCommitInput;
 }
 
 export interface ResolvedMasterPublicationRevision {

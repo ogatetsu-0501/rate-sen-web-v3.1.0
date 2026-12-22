@@ -1,3 +1,6 @@
+import type { StaticEditableTournamentsResponse, StaticPublicationReleaseResponse, StaticPublicationReserveRequest, StaticPublicationReserveResponse } from "@shared/types/static-admin-api";
+import { STATIC_RECONCILIATION_UNCONFIRMED } from "@shared/static-publication-messages.mjs";
+import { markPublicationPostTransportFailure } from "./publicationTransportFailure";
 import { isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
 import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
 import { withReadDeadline } from "@shared/readDeadline";
@@ -27,11 +30,22 @@ async function request(base: string, token: string, path: string, body?: object)
   const url = validateConnection(base, token) + path;
   // 送信結果が不明な公開操作には、読取り期限や自動再試行を適用しません。
   return body ? requestOnce(url, token, body)
-    : withReadDeadline("公開API", signal => requestOnce(url, token, undefined, signal));
+    : withReadDeadline("公開API", signal => requestOnce(url, token, undefined, signal, path === PATHS.status));
 }
 
-async function requestOnce(url: string, token: string, body?: object, signal?: AbortSignal): Promise<unknown> {
-  const response = await fetchAuthenticatedJson(url, token, { method: body ? "POST" : "GET", body, signal });
+async function requestOnce(url: string, token: string, body?: object, signal?: AbortSignal, isStatusRead = false): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetchAuthenticatedJson(url, token, { method: body ? "POST" : "GET", body, signal });
+  } catch (error) {
+    if (body) {
+      markPublicationPostTransportFailure(error);
+      throw error;
+    }
+    signal?.throwIfAborted();
+    const target = isStatusRead ? "公開状態" : "管理用データ";
+    throw new Error(target + "を取得できませんでした。通信状態を確認して再試行してください。");
+  }
   if (!response.ok) {
     // 認証済みの版指定GETのみ、Workerの反映途中エラーとして再照合できます。
     if (!body && response.status === 409 && new URL(url).searchParams.has("revision")) {
@@ -46,6 +60,14 @@ async function requestOnce(url: string, token: string, body?: object, signal?: A
       const reason: unknown = await response.json().catch(() => null);
       if (isResponseRecord(reason) && typeof reason.error === "string" && TOURNAMENT_CALCULATION_HINTS.has(reason.error)) {
         throw new Error(reason.error);
+      }
+    }
+    // 確定結果が不明な間は、別の公開を案内しません。
+    if (body && response.status === 503 && new URL(url).pathname === PATHS.reconcile
+      && /^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type")?.trim() ?? "")) {
+      const reason: unknown = await withReadDeadline("公開結果の照合", () => response.json()).catch(() => null);
+      if (isResponseRecord(reason) && reason.error === STATIC_RECONCILIATION_UNCONFIRMED) {
+        throw new Error(STATIC_RECONCILIATION_UNCONFIRMED);
       }
     }
     const message = response.status === 409 ? "公開処理が競合しています。最新の公開状態を確認してください。"
@@ -105,7 +127,11 @@ export async function reconcileStaticPublication(base: string, token: string): P
 }
 
 export async function releaseStaticReservation(base: string, token: string, draftToken: string): Promise<void> {
-  await request(base, token, PATHS.release, { token: draftToken });
+  const result = await request(base, token, PATHS.release, { token: draftToken });
+  const released: StaticPublicationReleaseResponse["status"] = "released";
+  if (!isResponseRecord(result) || result.status !== released) {
+    throw new Error("公開予約の解除を確認できません。最新の公開状態を確認してください。");
+  }
 }
 
 /** 確定版を読み込む3経路では同じ公開番号の形式を使います。 */
@@ -131,10 +157,15 @@ function readRevisionList(value: unknown, revision: number, key: "tournament-ids
 
 /** マスターのFirestore確定前に、固定下書きトークンで予約します。 */
 export async function reserveStaticDraft(base: string, token: string, revision: number, draftToken: string): Promise<void> {
-  const result = await request(base, token, PATHS.reserve, { "expected-revision": revision, token: draftToken });
-  if (!isResponseRecord(result) || result.token !== draftToken || !Number.isFinite(result["expires-at"])) {
+  const payload: StaticPublicationReserveRequest = { "expected-revision": revision, token: draftToken };
+  const result = await request(base, token, PATHS.reserve, payload);
+  if (!isExpectedReservation(result, draftToken)) {
     throw new Error("公開予約の応答が不正です。");
   }
+}
+
+function isExpectedReservation(value: unknown, token: string): value is StaticPublicationReserveResponse {
+  return isResponseRecord(value) && value.token === token && Number.isFinite(value["expires-at"]);
 }
 
 /** 編集権のある大会だけ管理用原本へ置換し、他大会の運営情報は取得しません。 */
@@ -145,7 +176,7 @@ export async function loadStaticEditableTournaments(base: string, token: string,
     revision, "tournament-ids", error);
   const published = new Map(bundles.map(bundle => [bundle.tournament["tournament-id"], bundle]));
   const isTournamentIdListValid = new Set(ids).size === ids.length
-    && ids.every((id): id is string => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && published.has(id));
+    && ids.every((id): id is StaticEditableTournamentsResponse["tournament-ids"][number] => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && published.has(id));
   if (!isTournamentIdListValid) throw new Error(error);
   const originals = new Map<string, TournamentBundle>();
   // 同時通信数を抑え、確定原本の大会ID・revisionを照合します。

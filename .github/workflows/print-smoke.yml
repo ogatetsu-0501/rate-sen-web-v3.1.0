@@ -38,9 +38,14 @@ jobs:
           node-version: "22"
           cache: npm
       - name: Install PDF verification utilities and Japanese fonts
+        shell: bash
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y poppler-utils fonts-noto-cjk
+          # Both packages are in Ubuntu; unrelated runner package feeds must not block this step.
+          ubuntu_sources=/etc/apt/sources.list.d/ubuntu.sources
+          test -r "$ubuntu_sources"
+          apt_sources=(-o "Dir::Etc::sourcelist=$ubuntu_sources" -o "Dir::Etc::sourceparts=-")
+          sudo apt-get "${apt_sources[@]}" -o APT::Update::Error-Mode=any update -qq
+          sudo apt-get "${apt_sources[@]}" install -y poppler-utils fonts-noto-cjk
       - name: Build both workspace stylesheets
         run: |
           npm ci --prefix stylesheet-baseline
