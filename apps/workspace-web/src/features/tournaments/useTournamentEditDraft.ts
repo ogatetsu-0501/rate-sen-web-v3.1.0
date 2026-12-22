@@ -18,6 +18,7 @@ export function useTournamentEditDraft({
   });
   const [editTournamentFormat, setEditTournamentFormat] = useState<TournamentFormat>("league-and-tournament");
   const [editTournamentSeedPlayerIds, setEditTournamentSeedPlayerIds] = useState<string[]>([]);
+  const [editRatingPrioritySeeding, setEditRatingPrioritySeeding] = useState(false);
   const [editLeagueCount, setEditLeagueCount] = useState<PreliminaryLeagueCount>(1);
   const [editMatchCount, setEditMatchCount] = useState(0);
   const [editMatchCountsByLeagueSize, setEditMatchCountsByLeagueSize] = useState<PreliminaryMatchCountsByLeagueSize>({});
@@ -43,6 +44,7 @@ export function useTournamentEditDraft({
     setEditParticipantIds(form.participantIds);
     setEditTournamentFormat(form.tournamentFormat);
     setEditTournamentSeedPlayerIds(form.tournamentSeedPlayerIds);
+    setEditRatingPrioritySeeding(form.ratingPrioritySeeding);
     setEditGroupAssignments(form.groupAssignments);
     setEditLeagueCount(form.leagueCount);
     setEditMatchCount(form.matchCount);
@@ -104,6 +106,8 @@ export function useTournamentEditDraft({
     setEditTournamentFormat,
     editTournamentSeedPlayerIds,
     setEditTournamentSeedPlayerIds,
+    editRatingPrioritySeeding,
+    setEditRatingPrioritySeeding,
     editLeagueCount,
     setEditLeagueCount,
     editMatchCount,

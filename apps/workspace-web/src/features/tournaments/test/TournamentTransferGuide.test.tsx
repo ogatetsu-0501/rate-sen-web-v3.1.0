@@ -40,6 +40,23 @@ describe("TournamentTransferGuide", () => {
     expect(screen.getByText(/A5 → a5｜A5選手/)).toBeInTheDocument();
   });
 
+  it("レート優先トーナメントは32人用紙の番号と保存済みの空き枠を転記する", () => {
+    const slots = ["s1", null, null, null, ...Array.from({ length: 28 }, (_, index) => `p${index + 1}`)];
+    const record = {
+      ...tournament(),
+      "tournament-format": "tournament-only" as const,
+      "tournament-seed-slots": slots,
+      "participant-ids": slots.filter((id): id is string => id !== null),
+    };
+    render(<TournamentTransferGuide tournament={record} players={[tournamentPlayer("s1", "高レート選手"), tournamentPlayer("p28", "最終枠選手")]} />);
+    expect(screen.getByText(/帳票出力の32人用紙/)).toBeInTheDocument();
+    expect(screen.getByText("1枠").parentElement).toHaveTextContent("s1｜高レート選手");
+    expect(screen.getByText("2枠").parentElement).toHaveTextContent("BYE");
+    expect(screen.getByText("3枠").parentElement).toHaveTextContent("BYE");
+    expect(screen.getByText("4枠").parentElement).toHaveTextContent("BYE");
+    expect(screen.getByText("32枠").parentElement).toHaveTextContent("p28｜最終枠選手");
+  });
+
   it("固定BYE・未確定・確定済みの欠員を区別する", () => {
     const pending: TournamentRecord = {
       ...tournament(),

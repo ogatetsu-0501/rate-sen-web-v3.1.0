@@ -173,6 +173,7 @@ function buildMonthlyPublicEntry(
     "participant-ids": [...tournament["participant-ids"]],
     "tournament-format": tournament["tournament-format"] ?? "league-and-tournament",
     "tournament-seed-player-ids": [...(tournament["tournament-seed-player-ids"] ?? [])],
+    ...(tournament["tournament-seed-slots"] ? { "tournament-seed-slots": [...tournament["tournament-seed-slots"]] } : {}),
     "preliminary-league-count": tournament["preliminary-league-count"],
     "preliminary-match-count": tournament["preliminary-match-count"],
     "preliminary-match-counts-by-league-size": structuredClone(

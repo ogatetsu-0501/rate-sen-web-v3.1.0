@@ -46,6 +46,25 @@ describe("ExportView", () => {
     fireEvent.click(screen.getByRole("button", { name: "トーナメント表を作成" }));
     expect(screen.getByText("BRACKET PREVIEW")).toBeInTheDocument();
   });
+  it("32人用紙を選んで画面から独立したトーナメント表を印刷できる", () => {
+    render(<ExportView players={PLAYERS} />);
+    const print = vi.spyOn(window, "print").mockImplementation(() => {
+      expect(document.body).toHaveClass("print-tournament-bracket");
+      expect(screen.getByLabelText("32人トーナメント表").querySelectorAll('[data-slot-position]')).toHaveLength(32);
+    });
+    try {
+      fireEvent.change(screen.getByRole("combobox", { name: "トーナメント仕様" }), { target: { value: "thirty-two-player-manual" } });
+      expect(screen.getByRole("option", { name: "32人トーナメント（32人用紙）" })).toBeInTheDocument();
+      expect(screen.queryByRole("spinbutton", { name: "参加人数" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "トーナメント表を作成" }));
+      fireEvent.click(screen.getByRole("button", { name: "A4横で印刷・PDF保存" }));
+      expect(print).toHaveBeenCalledTimes(1);
+      expect(document.body).not.toHaveClass("print-tournament-bracket");
+    } finally {
+      print.mockRestore();
+    }
+  });
+
   it("シード式は2〜32人に補正し、人数入力を変更したら古いプレビューを消す", () => {
     render(<ExportView players={PLAYERS} />);
     fireEvent.change(screen.getByRole("combobox", { name: "トーナメント仕様" }), { target: { value: "seeded" } });

@@ -1,5 +1,6 @@
 import { assignPreliminaryGroups, preliminaryAssignmentRatingStates, seedTournamentPlayers } from "@core/league";
 import type { TournamentRecord } from "@shared/types";
+import { buildRatingPriorityBracket } from "@core/rating-priority-bracket";
 import { configuredFinalsAdvanceCounts, createTournamentId, normalizedFinalsMode } from "./tournamentFormModel";
 
 import { hasCompleteTournamentAssignments } from "./tournamentGroupDraft";
@@ -7,7 +8,7 @@ import type { TournamentCreationInput } from "./types";
 
 /** 作成フォームの入力を、公開・保存に使う大会レコードへ変換します。 */
 export function buildTournamentCreationRecord({
-  name, heldOn, participantIds, groupAssignments, tournamentFormat,
+  name, heldOn, participantIds, groupAssignments, tournamentFormat, ratingPrioritySeeding,
   leagueCount, matchCount, matchCountsByLeagueSize, finalsMode, finalsCounts, finalsThirdPlaceMatch,
   collectBeyData, grantsNextPlacementRatingProtection, ratingStates, previousTournaments, timestamp,
 }: TournamentCreationInput): TournamentRecord {
@@ -25,6 +26,7 @@ export function buildTournamentCreationRecord({
   const isTournamentOnly = tournamentFormat === "tournament-only";
   let resolvedGroupAssignments = groupAssignments;
   let tournamentSeedPlayerIds: string[] = [];
+  let tournamentSeedSlots: Array<string | null> | undefined;
   // 手動で全員を配置済みなら、レート履歴の参照は抽選ボタン側だけでよい。
   if (hasIncompleteAssignments || isTournamentOnly) {
     const assignmentRatingStates = preliminaryAssignmentRatingStates(
@@ -45,11 +47,14 @@ export function buildTournamentCreationRecord({
         leagueCount,
       );
     } else {
-      tournamentSeedPlayerIds = seedTournamentPlayers(
-        participantIds,
-        assignmentRatingStates,
-        `tournament-seed:${tournamentId}:${crypto.randomUUID()}`,
-      );
+      const seed = `tournament-seed:${tournamentId}:${crypto.randomUUID()}`;
+      if (ratingPrioritySeeding) {
+        const bracket = buildRatingPriorityBracket(participantIds, assignmentRatingStates, seed);
+        tournamentSeedPlayerIds = bracket.seedPlayerIds;
+        tournamentSeedSlots = bracket.slots;
+      } else {
+        tournamentSeedPlayerIds = seedTournamentPlayers(participantIds, assignmentRatingStates, seed);
+      }
     }
   }
 
@@ -60,6 +65,7 @@ export function buildTournamentCreationRecord({
     "participant-ids": participantIds,
     "tournament-format": tournamentFormat,
     "tournament-seed-player-ids": tournamentSeedPlayerIds,
+    ...(tournamentSeedSlots ? { "tournament-seed-slots": tournamentSeedSlots } : {}),
     "preliminary-league-count": leagueCount,
     "preliminary-match-count": hasPreliminary ? matchCount : 0,
     "preliminary-match-counts-by-league-size": hasPreliminary ? matchCountsByLeagueSize : {},

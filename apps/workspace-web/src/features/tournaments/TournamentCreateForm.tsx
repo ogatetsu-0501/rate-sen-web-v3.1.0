@@ -8,6 +8,7 @@ import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
 import { useGroupParticipantOptions } from "./useGroupParticipantOptions";
 import { TournamentFinalsControls } from "./TournamentFinalsControls";
 import { TournamentIdentityFields } from "./TournamentIdentityFields";
+import { TournamentSeedModeControl } from "./TournamentSeedModeControl";
 import { TournamentPreliminaryControls } from "./TournamentPreliminaryControls";
 import { formatCapacityPreview, PLACEMENT_RATING_PROTECTION_TEXT, ROUND_ROBIN_FINAL_RESULT_NOTE } from "./tournamentFormModel";
 import type { useTournamentCreateDraft } from "./useTournamentCreateDraft";
@@ -69,6 +70,8 @@ export function TournamentCreateForm({
     participantIds,
     groupAssignments,
     tournamentFormat,
+    ratingPrioritySeeding,
+    setRatingPrioritySeeding,
     leagueCount,
     matchCount,
     matchCountsByLeagueSize,
@@ -119,6 +122,9 @@ export function TournamentCreateForm({
           onHeldOnChange={setHeldOn}
           onFormatChange={changeTournamentFormat}
         />
+        {!hasPreliminary && (
+          <TournamentSeedModeControl enabled={ratingPrioritySeeding} onChange={setRatingPrioritySeeding} />
+        )}
         {hasPreliminary && (
           <TournamentPreliminaryControls
             leagueCount={leagueCount}
@@ -184,7 +190,10 @@ export function TournamentCreateForm({
         </p>
       ) : (
         <p className="field-note">
-          参加者を組み分け用レートの高い順にシードし、1位と2位は決勝まで、1〜4位は準決勝まで当たらない配置にします。最大{MAX_TOURNAMENT_ONLY_PARTICIPANTS}名です。
+          {ratingPrioritySeeding
+            ? "1500以下は均等抽選し、1500超は上位ほど低レートと対戦・空き枠から最大2回戦免除。追加ラウンドは作りません。"
+            : "参加者を組み分け用レートの高い順にシードし、1位と2位は決勝まで、1〜4位は準決勝まで当たらない配置にします。"}
+          最大{MAX_TOURNAMENT_ONLY_PARTICIPANTS}名です。
         </p>
       )}
 

@@ -16,6 +16,7 @@ export function useTournamentEditSubmission({
     editGroupAssignments,
     editTournamentFormat,
     editTournamentSeedPlayerIds,
+    editRatingPrioritySeeding,
     editLeagueCount,
     editMatchCount,
     editMatchCountsByLeagueSize,
@@ -42,7 +43,7 @@ export function useTournamentEditSubmission({
     try {
       const prepared = prepareTournamentUpdate({
         currentTournament, editTournamentId, editName, editHeldOn, editParticipantIds,
-        editTournamentFormat, editTournamentSeedPlayerIds, editLeagueCount, editMatchCount,
+        editTournamentFormat, editTournamentSeedPlayerIds, editRatingPrioritySeeding, editLeagueCount, editMatchCount,
         editMatchCountsByLeagueSize, editGroupAssignments, editFinalsMode, editFinalsCounts,
         editFinalsThirdPlaceMatch, editCollectBeyData, editGrantsNextPlacementRatingProtection,
         editPlacements, ratingStates,

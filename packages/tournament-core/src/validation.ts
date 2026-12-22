@@ -5,6 +5,7 @@ import {
 } from "@shared/constants";
 import type { MatchRecord, PlayerRecord, PreliminaryGroupName, TournamentRecord } from "@shared/types";
 import { finalsAdvanceCounts } from "./finalsSettings";
+import { isRatingPriorityBracketSlots } from "@shared/tournament-seed-slots.mjs";
 import {
   availablePreliminaryMatchCounts,
   leagueCapacitiesFor,
@@ -85,7 +86,14 @@ export function validateTournament(tournament: TournamentRecord): void {
     if (hasInvalidSeeds) {
       throw new Error("トーナメントのシード配置を参加者全員分設定してください。");
     }
+    if (tournament["tournament-seed-slots"] !== undefined
+      && !isRatingPriorityBracketSlots(tournament["tournament-seed-slots"], tournament["participant-ids"])) {
+      throw new Error("トーナメントの試合枠が不正です。");
+    }
     return;
+  }
+  if (tournament["tournament-seed-slots"] !== undefined) {
+    throw new Error("レート優先配置はトーナメントのみの大会に設定してください。");
   }
 
   if (isLeagueOnly && tournament["preliminary-league-count"] !== 1) {

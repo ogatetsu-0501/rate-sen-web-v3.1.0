@@ -9,6 +9,7 @@ const PUBLIC_TOURNAMENT_FIELDS = [
   "participant-ids",
   "tournament-format",
   "tournament-seed-player-ids",
+  "tournament-seed-slots",
   "preliminary-league-count",
   "preliminary-match-count",
   "preliminary-match-counts-by-league-size",

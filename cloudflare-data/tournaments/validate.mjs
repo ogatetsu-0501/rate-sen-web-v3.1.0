@@ -1,3 +1,4 @@
+import { isRatingPriorityBracketSlots } from "../../packages/shared/src/tournament-seed-slots.mjs";
 import { PublicWorkerError } from "../publication/publication-errors.mjs";
 /**
  * プレビュー用に受け取る確定データの形を検証します。
@@ -48,6 +49,13 @@ function validateSnapshotData(value, allowTournamentOnly) {
 
   if (!hasId || !hasName || !hasDate || !hasParticipants || !isFinalized || !isValidRevision) {
     throw new PublicWorkerError("確定済み大会のID・名称・日付・参加者・リビジョンを確認してください。");
+  }
+
+  if (tournament["tournament-seed-slots"] !== undefined && (
+    tournament["tournament-format"] !== "tournament-only"
+    || !isRatingPriorityBracketSlots(tournament["tournament-seed-slots"], tournament["participant-ids"])
+  )) {
+    throw new PublicWorkerError("トーナメントの試合枠が不正です。");
   }
 
   // 旧全体公開の入力契約は維持します。大会専用原本には全体計算結果を要求しません。
