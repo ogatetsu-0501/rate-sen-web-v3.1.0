@@ -1,3 +1,4 @@
+import type { StaticEditableTournamentsResponse } from "@shared/types/static-admin-api";
 import { publicationFailureMessage } from "../publicationTransportFailure";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { loadStaticPublicationStatus, loadStaticTournamentCalculation, commitStaticTournament, publishStaticMaster,
