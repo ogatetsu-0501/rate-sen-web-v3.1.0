@@ -47,7 +47,10 @@ describe("TournamentBracketSheet", () => {
     expect(tree.querySelectorAll('[data-slot-label="BYE"]')).toHaveLength(32 - participants);
     expect(tree.querySelectorAll('[data-match-label]')).toHaveLength(31);
     expect(tree.querySelectorAll('[data-score-label]')).toHaveLength(64);
-    for (const heading of ["ベスト32", "ベスト16", "準々決勝", "準決勝", "決勝"]) {
+    const brand = screen.getByText("BEYRate", { exact: true });
+    expect(brand).toHaveAttribute("x", "707");
+    expect(brand).toHaveAttribute("y", "39");
+    for (const heading of ["32人トーナメント表", "名前・得点を記入／勝者は結線をたどる", "ベスト32", "ベスト16", "準々決勝", "準決勝", "決勝"]) {
       expect(screen.queryByText(heading, { exact: true })).not.toBeInTheDocument();
     }
     // スコア欄が結線の途中に乗らず、既存紙と同じ上下に置かれることを確認する。

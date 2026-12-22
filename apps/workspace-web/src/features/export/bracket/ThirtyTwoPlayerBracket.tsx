@@ -135,9 +135,7 @@ export function ThirtyTwoPlayerBracket({ template }: TournamentBracketSheetProps
   const includeThirdPlace = !!template["third-place-slots"];
   return (
     <svg className="bracket-32" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="32人トーナメント表">
-      <text className="bracket-32__brand" x={24} y={26}>BEYRate</text>
-      <text className="bracket-32__title" x={CENTER_X} y={26}>32人トーナメント表</text>
-      <text className="bracket-32__note" x={WIDTH - 24} y={26}>名前・得点を記入／勝者は結線をたどる</text>
+      <text className="bracket-32__brand" x={CENTER_X} y={39}>BEYRate</text>
       {segments}
       <path className="bracket-32__branch" data-match-label="決勝1" d={`M ${SEMIFINAL_X} ${finalY} H ${WIDTH - SEMIFINAL_X} M ${CENTER_X} ${finalY} V 388`} />
       {entries}

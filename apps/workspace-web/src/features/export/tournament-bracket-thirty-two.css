@@ -33,19 +33,12 @@
   stroke-linejoin: round;
 }
 
-.bracket-32__brand,
-.bracket-32__title {
-  font-size: 25px;
-  font-weight: 800;
-}
-
+/* 8人用紙と同じ上部中央のBEYRate表記。印刷用紙に人数・説明文は入れない。 */
 .bracket-32 .bracket-32__brand {
-  text-anchor: start;
-}
-
-.bracket-32 .bracket-32__note {
-  font-size: 17px;
-  text-anchor: end;
+  fill: #20242b;
+  font-family: "Meiryo", "メイリオ", sans-serif;
+  font-size: 28px;
+  font-weight: 700;
 }
 
 .bracket-32__round-label,
