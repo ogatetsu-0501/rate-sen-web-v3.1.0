@@ -1,3 +1,4 @@
+import { PublicWorkerError } from "../publication/publication-errors.mjs";
 import { hasStandardUuid } from "../../packages/shared/src/uuid-format.mjs";
 import { uploadPreviewAssets, uploadPreparedPreviewAssets } from "./static-assets-upload.mjs";
 import { writerSecretValues } from "../auth/player-auth-writer-credentials.mjs";
@@ -12,7 +13,7 @@ const VERSION_SETTINGS = ["compatibility_date", "compatibility_flags", "limits",
 function createClient(config, fetcher) {
   const hasAccount = typeof config?.accountId === "string" && /^[0-9a-f]{32}$/i.test(config.accountId);
   if (!hasAccount || !config.apiToken) {
-    throw new Error("Cloudflareプレビュー用の認証設定が不足しています。");
+    throw new PublicWorkerError("Cloudflareプレビュー用の認証設定が不足しています。");
   }
   const root = API_ROOT + "/accounts/" + config.accountId + "/workers/";
   return async (path, method = "GET", body) => {
@@ -22,9 +23,9 @@ function createClient(config, fetcher) {
     };
     if (body) options.body = JSON.stringify(body);
     const response = await fetcher(root + path, { ...options, redirect: "error", cache: "no-store" });
-    if (!response.ok) throw new Error("Cloudflareバージョン操作に失敗しました (HTTP " + response.status + ")。");
+    if (!response.ok) throw new PublicWorkerError("Cloudflareバージョン操作に失敗しました (HTTP " + response.status + ")。");
     const envelope = await response.json();
-    if (!envelope.success || !envelope.result) throw new Error("Cloudflareバージョン操作の応答が不正です。");
+    if (!envelope.success || !envelope.result) throw new PublicWorkerError("Cloudflareバージョン操作の応答が不正です。");
     return envelope.result;
   };
 }
@@ -36,7 +37,7 @@ async function activeDeployment(client) {
   const versions = current?.versions;
   const isSingleVersion = Array.isArray(versions) && versions.length === 1 && versions[0].percentage === 100;
   if (!isSingleVersion || !hasStandardUuid(versions[0].version_id ?? "") || !hasStandardUuid(current.id ?? "")) {
-    throw new Error("単一の配信中Workerバージョンを確認できません。");
+    throw new PublicWorkerError("単一の配信中Workerバージョンを確認できません。");
   }
   return { deploymentId: current.id, versionId: versions[0].version_id };
 }
@@ -58,7 +59,7 @@ function cloneVersion(base, completionToken, revision) {
     && assetConfig.not_found_handling === "none";
   const hasCompatibility = typeof base.compatibility_date === "string" && !!base.compatibility_date;
   if (!hasHeaders || !validBindings || !validRouting || !hasCompatibility) {
-    throw new Error("基準Workerのコード・ヘッダー・設定・バインディングが不足しています。");
+    throw new PublicWorkerError("基準Workerのコード・ヘッダー・設定・バインディングが不足しています。");
   }
 
   const settings = {};
@@ -86,7 +87,7 @@ function cloneVersion(base, completionToken, revision) {
  */
 export async function createPreviewAssetVersion(config, files, revision, fetcher = fetch, storedManifest) {
   return createVersion(config, revision, fetcher, () => uploadPreviewAssets(config, files, fetcher, storedManifest), (_metadata, base) => {
-    if (!base.bindings.some(binding => binding.name === "TOURNAMENT_R2")) throw new Error("旧R2公開のバインディングが不足しています。");
+    if (!base.bindings.some(binding => binding.name === "TOURNAMENT_R2")) throw new PublicWorkerError("旧R2公開のバインディングが不足しています。");
   });
 }
 
@@ -96,13 +97,13 @@ export async function createStaticCatalogVersion(config, prepared, revision, fet
 }
 
 async function createVersion(config, revision, fetcher, uploadAssets, replaceCode, verifyCreated) {
-  if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("公開リビジョンが不正です。");
+  if (!Number.isSafeInteger(revision) || revision < 1) throw new PublicWorkerError("公開リビジョンが不正です。");
   const client = createClient(config, fetcher);
   const active = await activeDeployment(client);
   // JSON形式のバージョンAPIは旧scripts APIではなくworkers APIを使用します。
   const versionPath = "workers/" + SCRIPT_NAME + "/versions";
   const base = await client(versionPath + "/" + active.versionId + "?include=modules");
-  if (base.id !== active.versionId) throw new Error("基準Workerバージョンが一致しません。");
+  if (base.id !== active.versionId) throw new PublicWorkerError("基準Workerバージョンが一致しません。");
   // 不足設定がある場合は差分アップロードの前に停止します。
   const metadata = cloneVersion(base, "", revision);
   if (replaceCode) replaceCode(metadata, base);
@@ -110,11 +111,11 @@ async function createVersion(config, revision, fetcher, uploadAssets, replaceCod
   metadata.assets.jwt = upload.completionToken;
   const created = await client(versionPath + "?deploy=false", "POST", metadata);
   if (!hasStandardUuid(created.id ?? "") || created.id === active.versionId) {
-    throw new Error("新規Workerバージョンを確認できません。");
+    throw new PublicWorkerError("新規Workerバージョンを確認できません。");
   }
   if (verifyCreated) {
     const candidate = await client(versionPath + "/" + created.id + "?include=modules");
-    if (candidate.id !== created.id) throw new Error("新規Workerバージョンが一致しません。");
+    if (candidate.id !== created.id) throw new PublicWorkerError("新規Workerバージョンが一致しません。");
     verifyCreated(candidate, metadata);
   }
   return {
@@ -131,9 +132,9 @@ export async function createStaticWriterSecretVersion(config, prepared, revision
   const values = writerSecretValues(credentials);
   return createVersion(config, revision, fetcher, () => uploadPreparedPreviewAssets(config, prepared, fetcher), (metadata, base) => {
     const required = ["PUBLICATION_COORDINATOR", "STATIC_ASSETS", "STATIC_ADMIN_KEYS", "STATIC_CODE_UPDATE_KEY", "STATIC_MIGRATION_FREEZE"];
-    if (!required.every(name => base.bindings.some(binding => binding.name === name))) throw new Error("認証Secret更新に必要なバインディングが不足しています。");
+    if (!required.every(name => base.bindings.some(binding => binding.name === name))) throw new PublicWorkerError("認証Secret更新に必要なバインディングが不足しています。");
     // 初回設定限定。既存の資格情報を誤って上書きしない。
-    if (base.bindings.some(binding => Object.hasOwn(values, binding.name))) throw new Error("認証Secretが設定済みです。");
+    if (base.bindings.some(binding => Object.hasOwn(values, binding.name))) throw new PublicWorkerError("認証Secretが設定済みです。");
     for (const [name, value] of Object.entries(values)) metadata.bindings.push({ name, type: "secret_text", text: value });
     metadata.annotations = { "workers/message": "BEYRate preview writer secret installation (data " + revision + ")" };
   });
@@ -146,7 +147,7 @@ export async function createStaticAuthEnableVersion(config, prepared, revision, 
     const secrets = ["UID", "EMAIL", "PASSWORD", "API_KEY"].map(name => "PLAYER_AUTH_WRITER_" + name);
     if (!required.every(name => base.bindings.some(binding => binding.name === name))
       || !secrets.every(name => base.bindings.some(binding => binding.name === name && binding.type === "secret_text"))) {
-      throw new Error("認証機能の有効化に必要な設定が不足しています。");
+      throw new PublicWorkerError("認証機能の有効化に必要な設定が不足しています。");
     }
     metadata.bindings = metadata.bindings.filter(binding => binding.name !== "STATIC_PLAYER_AUTH_ENABLED");
     metadata.bindings.push({ name: "STATIC_PLAYER_AUTH_ENABLED", type: "plain_text", text: "true" });
@@ -157,9 +158,9 @@ export async function createStaticAuthEnableVersion(config, prepared, revision, 
 /** コード差替え時にも、既存のヘッダーと共通設定を維持します。 */
 function replaceWorkerCode(metadata, base, revision, code) {
   const required = ["PUBLICATION_COORDINATOR", "STATIC_ASSETS", "STATIC_ADMIN_KEYS", "STATIC_CODE_UPDATE_KEY", "STATIC_MIGRATION_FREEZE"];
-  if (!required.every(name => base.bindings.some(binding => binding.name === name))) throw new Error("コード更新に必要なバインディングが不足しています。");
+  if (!required.every(name => base.bindings.some(binding => binding.name === name))) throw new PublicWorkerError("コード更新に必要なバインディングが不足しています。");
   if (typeof code !== "string" || !code || code.length > 2 * 1024 * 1024 || !/^[A-Za-z0-9+/]+={0,2}$/.test(code) || code.length % 4) {
-    throw new Error("コード更新のモジュールが不正です。");
+    throw new PublicWorkerError("コード更新のモジュールが不正です。");
   }
   const headers = metadata.modules.find(module => module.name === "_headers");
   metadata.main_module = "entry.js";
@@ -182,10 +183,10 @@ export function inspectLegacyR2Bindings(version) {
   const bindings = version?.bindings;
   const valid = Array.isArray(bindings) && bindings.every(binding => typeof binding.name === "string" && !!binding.name)
     && new Set(bindings.map(binding => binding.name)).size === bindings.length;
-  if (!valid) throw new Error("Workerバインディングを確認できません。");
+  if (!valid) throw new PublicWorkerError("Workerバインディングを確認できません。");
   const r2 = bindings.filter(hasR2Binding);
   if (r2.some(binding => !LEGACY_R2_BINDINGS.includes(binding.name) || binding.type !== "r2_bucket")) {
-    throw new Error("想定外のR2バインディングがあります。");
+    throw new PublicWorkerError("想定外のR2バインディングがあります。");
   }
   return r2.map(binding => binding.name).sort();
 }
@@ -194,7 +195,7 @@ function assertR2RetirementPrerequisites(base) {
   const r2 = inspectLegacyR2Bindings(base);
   const required = ["STATIC_PLAYER_AUTH_ENABLED", ...["UID", "EMAIL", "PASSWORD", "API_KEY"].map(name => "PLAYER_AUTH_WRITER_" + name)];
   if (r2.length !== LEGACY_R2_BINDINGS.length || !required.every(name => base.bindings.some(binding => binding.name === name))) {
-    throw new Error("R2切離しに必要な設定が不足しています。");
+    throw new PublicWorkerError("R2切離しに必要な設定が不足しています。");
   }
 }
 
@@ -214,7 +215,7 @@ export async function createStaticR2FreeCodeVersion(config, prepared, revision, 
       && metadata.modules.every(module => candidate.modules.some(value => value.name === module.name
         && value.content_type === module.content_type && value.content_base64 === module.content_base64));
     if (inspectLegacyR2Bindings(candidate).length || !sameNames || !sameModules) {
-      throw new Error("R2切離し候補版のコードまたはバインディングが一致しません。");
+      throw new PublicWorkerError("R2切離し候補版のコードまたはバインディングが一致しません。");
     }
   });
 }
@@ -227,7 +228,7 @@ export async function createStaticR2FreeCodeVersion(config, prepared, revision, 
 export async function activatePreviewAssetVersion(config, prepared, fetcher = fetch, beforeSwitch = async () => {}) {
   if (!hasStandardUuid(prepared?.versionId ?? "") || !hasStandardUuid(prepared.previousVersionId ?? "")
     || !hasStandardUuid(prepared.previousDeploymentId ?? "")) {
-    throw new Error("配信対象のバージョン情報が不正です。");
+    throw new PublicWorkerError("配信対象のバージョン情報が不正です。");
   }
   const client = createClient(config, fetcher);
   const active = await activeDeployment(client);
@@ -237,14 +238,14 @@ export async function activatePreviewAssetVersion(config, prepared, fetcher = fe
   }
   const isSameBase = active.versionId === prepared.previousVersionId
     && active.deploymentId === prepared.previousDeploymentId;
-  if (!isSameBase) throw new Error("配信中Workerが変更されています。配信切り替えを中止しました。");
+  if (!isSameBase) throw new PublicWorkerError("配信中Workerが変更されています。配信切り替えを中止しました。");
   // 外部POSTの直前で確定記録を保存します。失敗したら配信要求そのものを送りません。
   await beforeSwitch();
   const result = await client("scripts/" + SCRIPT_NAME + "/deployments", "POST", {
     strategy: "percentage",
     versions: [{ version_id: prepared.versionId, percentage: 100 }],
   });
-  if (!hasStandardUuid(result.id ?? "")) throw new Error("配信切り替えの結果を確認できません。");
+  if (!hasStandardUuid(result.id ?? "")) throw new PublicWorkerError("配信切り替えの結果を確認できません。");
   return { deploymentId: result.id, versionId: prepared.versionId };
 }
 
@@ -253,7 +254,7 @@ export async function readActivePreviewVersion(config, fetcher = fetch) {
   const client = createClient(config, fetcher);
   const active = await activeDeployment(client);
   const version = await client("workers/" + SCRIPT_NAME + "/versions/" + active.versionId + "?include=modules");
-  if (version.id !== active.versionId) throw new Error("基準Workerバージョンが一致しません。");
+  if (version.id !== active.versionId) throw new PublicWorkerError("基準Workerバージョンが一致しません。");
   return { active, version };
 }
 

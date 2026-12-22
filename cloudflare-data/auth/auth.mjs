@@ -1,3 +1,4 @@
+import { PublicWorkerError } from "../publication/publication-errors.mjs";
 /**
  * Firebase AuthenticationのIDトークンをRS256で検証します。
  * JWTのペイロードを読み取るだけで認証済みと扱ってはいけません。
@@ -20,24 +21,24 @@ function decodeJson(value) {
 export async function verifyFirebaseIdTokenClaims(token, projectId, fetcher = fetch) {
   const segments = token.split(".");
   if (segments.length !== 3) {
-    throw new Error("Firebase IDトークンの形式が不正です。");
+    throw new PublicWorkerError("Firebase IDトークンの形式が不正です。");
   }
   const [encodedHeader, encodedPayload, encodedSignature] = segments;
   const header = decodeJson(encodedHeader);
   const claims = decodeJson(encodedPayload);
   const hasExpectedHeader = header.alg === "RS256" && typeof header.kid === "string";
   if (!hasExpectedHeader) {
-    throw new Error("Firebase署名アルゴリズムが不正です。");
+    throw new PublicWorkerError("Firebase署名アルゴリズムが不正です。");
   }
 
   const response = await fetcher(FIREBASE_JWKS_URL);
   if (!response.ok) {
-    throw new Error("Firebase公開鍵を取得できません。");
+    throw new PublicWorkerError("Firebase公開鍵を取得できません。");
   }
   const jwks = await response.json();
   const jwk = jwks.keys?.find((candidate) => candidate.kid === header.kid);
   if (!jwk) {
-    throw new Error("Firebase公開鍵が一致しません。");
+    throw new PublicWorkerError("Firebase公開鍵が一致しません。");
   }
   const publicKey = await crypto.subtle.importKey(
     "jwk",
@@ -54,7 +55,7 @@ export async function verifyFirebaseIdTokenClaims(token, projectId, fetcher = fe
     source,
   );
   if (!isVerified) {
-    throw new Error("Firebase IDトークンの署名が不正です。");
+    throw new PublicWorkerError("Firebase IDトークンの署名が不正です。");
   }
 
   const now = Math.floor(Date.now() / 1000);
@@ -70,7 +71,7 @@ export async function verifyFirebaseIdTokenClaims(token, projectId, fetcher = fe
     && typeof claims.auth_time === "number"
     && claims.auth_time <= now;
   if (!isValidClaims) {
-    throw new Error("Firebase IDトークンの発行元・有効期限が不正です。");
+    throw new PublicWorkerError("Firebase IDトークンの発行元・有効期限が不正です。");
   }
   return claims;
 }
@@ -90,7 +91,7 @@ export async function assertWorkspaceAdmin(token, projectId, uid, fetcher = fetc
     headers: { authorization: `Bearer ${token}` },
   });
   if (!response.ok) {
-    throw new Error("管理者権限の読み取りに失敗しました。");
+    throw new PublicWorkerError("管理者権限の読み取りに失敗しました。");
   }
   const document = await response.json();
   const fields = document.fields ?? {};
@@ -98,7 +99,7 @@ export async function assertWorkspaceAdmin(token, projectId, uid, fetcher = fetc
   const role = fields.role?.stringValue;
   const hasAllowedRole = !role || role === "admin" || role === "super-admin";
   if (!isEnabled || !hasAllowedRole) {
-    throw new Error("有効な管理者アカウントではありません。");
+    throw new PublicWorkerError("有効な管理者アカウントではありません。");
   }
   return { uid, role: role || "super-admin" };
 }
@@ -110,6 +111,6 @@ export async function assertEnabledAccount(token, projectId, uid, fetcher = fetc
     + "/databases/(default)/documents/accounts/" + encodeURIComponent(uid);
   const response = await fetcher(endpoint, { headers: { authorization: "Bearer " + token } });
   if (!response.ok || (await response.json()).fields?.enabled?.booleanValue !== true) {
-    throw new Error("有効なアカウントではありません。");
+    throw new PublicWorkerError("有効なアカウントではありません。");
   }
 }

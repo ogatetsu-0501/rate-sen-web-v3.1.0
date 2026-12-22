@@ -4,6 +4,10 @@ import { hasCanonicalSha256Hex } from "../../packages/shared/src/sha256-hex-form
 import { encodeAsset, isManifestEntry } from "../../packages/shared/src/asset-manifest.mjs";
 import { isAdminAssetPath, validateAdminEnvelope } from "../admin/static-admin-crypto.mjs";
 
+import { PublicWorkerError, PublicationRequestError, legacyWorkerErrorStatus } from "../publication/publication-errors.mjs";
+
+class FixedCatalogReadError extends Error {}
+
 export const CATALOG_PATH = "/data/catalog.json";
 const HEALTH_PATH = "/data/health.json";
 const HEALTH_CONTENT = '{"status":"preview","schema-version":1,"note":"synthetic-assets-only"}\n';
@@ -27,28 +31,40 @@ function validateCatalog(value, revision) {
     && !!manifest && typeof manifest === "object" && !Array.isArray(manifest)
     && Object.keys(manifest).length < MAX_FILES && Object.hasOwn(manifest, HEALTH_PATH)
     && Object.entries(manifest).every(([path, entry]) => isDataPath(path) && isManifestEntry(entry));
-  if (!valid) throw new Error("静的データ一覧が不正です。");
+  if (!valid) throw new FixedCatalogReadError("静的データ一覧が不正です。");
   return value;
 }
 
 /** Static Assets bindingからだけ読み込み、外部の任意URLにはアクセスしません。 */
 async function readAsset(assets, path) {
-  if (!assets || typeof assets.fetch !== "function") throw new Error("静的データの読み取り設定が不足しています。");
+  if (!assets || typeof assets.fetch !== "function") throw new FixedCatalogReadError("静的データの読み取り設定が不足しています。");
   const response = await assets.fetch(new Request("https://static-assets.internal" + path, { redirect: "error" }));
-  if (!response.ok) throw new Error("確定済み静的JSONを取得できません。");
+  if (!response.ok) throw new FixedCatalogReadError("確定済み静的JSONを取得できません。");
   return response.text();
 }
 
 async function readVerifiedCatalogText(assets, state) {
   const expected = state?.["catalog-digest"];
-  if (typeof expected !== "string" || !hasCanonicalSha256Hex(expected)) throw new Error("静的データの移行が完了していません。");
+  if (typeof expected !== "string" || !hasCanonicalSha256Hex(expected)) throw new FixedCatalogReadError("静的データの移行が完了していません。");
   const text = await readAsset(assets, CATALOG_PATH);
-  if (await digest(text) !== expected) throw new Error("確定済み静的データ一覧が一致しません。");
+  if (await digest(text) !== expected) throw new FixedCatalogReadError("確定済み静的データ一覧が一致しません。");
   return { catalog: validateCatalog(JSON.parse(text), state.revision), text };
 }
 
 export async function readStaticCatalog(assets, state) {
   return (await readVerifiedCatalogText(assets, state)).catalog;
+}
+
+/** 通常の管理公開でのみ、配信元の失敗と要求本文の検証を区別します。 */
+export async function readPublicationCatalog(assets, state) {
+  try {
+    return await readStaticCatalog(assets, state);
+  } catch (error) {
+    const message = error instanceof FixedCatalogReadError
+      ? error.message
+      : "確定済み静的データ一覧を読み取れません。";
+    throw new PublicationRequestError(message, legacyWorkerErrorStatus(error));
+  }
 }
 
 /** コード更新では元のcatalogを1バイトも変更せず、全ファイルを同じmanifestで再登録します。 */
@@ -62,7 +78,7 @@ export async function preserveStaticCatalog(assets, state) {
     async get(hash) {
       if (hash === original.entry.hash) return original.base64;
       const path = paths.get(hash);
-      if (!path) throw new Error("静的データのハッシュが不正です。");
+      if (!path) throw new PublicWorkerError("静的データのハッシュが不正です。");
       return (await readCatalogAsset(assets, catalog, path)).base64;
     },
   };
@@ -70,11 +86,11 @@ export async function preserveStaticCatalog(assets, state) {
 
 /** 必要なファイルだけ読み取り、確定済みハッシュとサイズを照合します。 */
 export async function readCatalogAsset(assets, catalog, path) {
-  if (!isDataPath(path) || !Object.hasOwn(catalog.manifest, path)) throw new Error("静的JSONの参照が不正です。");
+  if (!isDataPath(path) || !Object.hasOwn(catalog.manifest, path)) throw new PublicWorkerError("静的JSONの参照が不正です。");
   const text = await readAsset(assets, path);
   const { entry, base64 } = await encodeAsset(text);
   const expected = catalog.manifest[path];
-  if (entry.hash !== expected.hash || entry.size !== expected.size) throw new Error("確定済み静的JSONの内容が一致しません。");
+  if (entry.hash !== expected.hash || entry.size !== expected.size) throw new PublicWorkerError("確定済み静的JSONの内容が一致しません。");
   return { text, base64 };
 }
 
@@ -89,7 +105,7 @@ function isCatalogDelta(changes, removed) {
 export async function prepareStaticCatalog(assets, previous, revision, changes, removed = []) {
   const isRevisionValid = isPublishedRevisionNumber(revision) && (!previous || revision === previous.revision + 1);
   if (!isRevisionValid || !isCatalogDelta(changes, removed)) {
-    throw new Error("静的データ更新の入力が不正です。");
+    throw new PublicWorkerError("静的データ更新の入力が不正です。");
   }
   if (previous) validateCatalog(previous, previous.revision);
   const manifest = { ...previous?.manifest };
@@ -97,15 +113,15 @@ export async function prepareStaticCatalog(assets, previous, revision, changes, 
   const deleted = new Set(removed);
   for (const path of deleted) {
     if (!isDataPath(path) || path === HEALTH_PATH || !Object.hasOwn(manifest, path) || Object.hasOwn(changes, path)) {
-      throw new Error("静的データの削除対象が不正です。");
+      throw new PublicWorkerError("静的データの削除対象が不正です。");
     }
     delete manifest[path];
   }
   const entries = Object.entries(changes);
-  if (Object.hasOwn(changes, HEALTH_PATH)) throw new Error("ヘルスチェックを変更できません。");
+  if (Object.hasOwn(changes, HEALTH_PATH)) throw new PublicWorkerError("ヘルスチェックを変更できません。");
   if (!previous) entries.push([HEALTH_PATH, HEALTH_CONTENT]);
   for (const [path, text] of entries) {
-    if (!isDataPath(path) || typeof text !== "string") throw new Error("静的データのパスまたは形式が不正です。");
+    if (!isDataPath(path) || typeof text !== "string") throw new PublicWorkerError("静的データのパスまたは形式が不正です。");
     const value = JSON.parse(text);
     if (isAdminAssetPath(path)) validateAdminEnvelope(value);
     const { entry, base64 } = await encodeAsset(text);
@@ -128,7 +144,7 @@ export async function prepareStaticCatalog(assets, previous, revision, changes, 
     async get(hash) {
       if (byHash.has(hash)) return byHash.get(hash);
       const path = oldPaths.get(hash);
-      if (!path) throw new Error("静的データのハッシュが不正です。");
+      if (!path) throw new PublicWorkerError("静的データのハッシュが不正です。");
       const asset = await readCatalogAsset(assets, previous, path);
       return asset.base64;
     },

@@ -4,6 +4,9 @@ import { ADMIN_PLAYERS_PATH, loadMigrationPlayers, buildStaticPlayerMaster, read
 import { openAdminAsset, sealAdminAsset } from "../../admin/static-admin-crypto.mjs";
 import { prepareStaticCatalog } from "../../storage/static-data-catalog.mjs";
 
+import { PublicationRequestError } from "../../publication/publication-errors.mjs";
+import { respondWorkerError } from "../../routes/worker-http.mjs";
+
 const keys = { "active-key-id": "admin", keys: { admin: Buffer.alloc(32, 11).toString("base64") } };
 const owner = { uid: "owner", role: "admin" };
 const superAdmin = { uid: "super", role: "super-admin" };
@@ -113,6 +116,34 @@ test("匿名者の本名は管理専用暗号文、認証属性は暗号文に�
   files["/data/players.json"] = JSON.stringify(inconsistent);
   const changed = await prepareStaticCatalog(undefined, undefined, 1, files);
   await assert.rejects(() => readStaticAdminPlayers(assets, changed.catalog, owner, keys), /一致/);
+});
+
+test("管理選手一覧の二つの配信読み取りだけを固定案内にしHTTP分類を維持する", async () => {
+  const text = await buildStaticPlayerMaster(publicData, calculation, players, keys);
+  const files = { [ADMIN_PLAYERS_PATH]: text, "/data/players.json": JSON.stringify(publicData) };
+  const { catalog } = await prepareStaticCatalog(undefined, undefined, 1, files);
+  const request = new Request("https://fixture.invalid/api/preview/static/players?revision=1");
+  let calls = 0;
+
+  for (const [failedPath, reason, status, message] of [
+    [ADMIN_PLAYERS_PATH, new TypeError("synthetic dependency issue"), 401, "確定選手一覧を読み取れません。"],
+    ["/data/players.json", new Error("合成設定が不足しています"), 400, "確定選手一覧を読み取れません。"],
+    [ADMIN_PLAYERS_PATH, new PublicationRequestError("既存の合成業務エラー", 409), 409, "既存の合成業務エラー"],
+  ]) {
+    const assets = { async fetch(req) {
+      calls++;
+      const path = new URL(req.url).pathname;
+      if (path === failedPath) throw reason;
+      return new Response(files[path]);
+    } };
+    const response = await readStaticAdminPlayers(assets, catalog, owner, keys).catch(error => respondWorkerError(request, {}, error));
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await response.json(), { error: message });
+  }
+  assert.equal(calls, 4);
+  const forbiddenAssets = { async fetch() { assert.fail("権限のない利用者では配信先を呼ばない"); } };
+  await assert.rejects(readStaticAdminPlayers(forbiddenAssets, catalog, { ...owner, role: "user" }, keys), { status: 403 });
 });
 
 test("未公開の追加・匿名名不一致・計算属性変更を拒否する", async () => {

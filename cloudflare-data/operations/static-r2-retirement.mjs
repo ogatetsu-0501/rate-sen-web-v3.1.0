@@ -1,5 +1,5 @@
 import { sha256Hex } from "../../packages/shared/src/sha256-hex.mjs";
-import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
+import { PublicWorkerError, assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { inspectStaticAuthActivation } from "./static-auth-activation.mjs";
 import { loadPlayerAuthWriterToken } from "../auth/player-auth-writer.mjs";
 import { publishSignedStaticCode, sameVersion, verifyVersionUpdateSignature } from "./static-code-publication.mjs";
@@ -15,7 +15,7 @@ const DEFAULT_OPERATIONS = { create: createStaticR2FreeCodeVersion, active: read
 
 async function codeDigest(version) {
   const main = version.modules?.find(module => module.name === version.main_module);
-  if (typeof main?.content_base64 !== "string" || !main.content_base64) throw new Error("実配信コードを確認できません。");
+  if (typeof main?.content_base64 !== "string" || !main.content_base64) throw new PublicWorkerError("実配信コードを確認できません。");
   const bytes = Uint8Array.from(atob(main.content_base64), char => char.charCodeAt(0));
   return sha256Hex(bytes);
 }

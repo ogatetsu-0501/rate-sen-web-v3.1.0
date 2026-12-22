@@ -1,3 +1,4 @@
+import { PublicWorkerError } from "../publication/publication-errors.mjs";
 const UID = /^[a-zA-Z0-9_-]{1,128}$/;
 
 /** Firestoreに残す認証用の項目だけを取り出します。表示名やレート属性は含めません。 */
@@ -28,20 +29,20 @@ export function assertPlayerAuthGroups(players) {
     const uid = record["firebase-uid"];
     const hasValidTypes = typeof loginId === "string" && typeof uid === "string"
       && typeof record["is-login-enabled"] === "boolean";
-    if (!hasValidTypes) throw new Error("認証項目の型が不正です。");
+    if (!hasValidTypes) throw new PublicWorkerError("認証項目の型が不正です。");
     if (!loginId) {
-      if (uid) throw new Error("ログインIDがない選手にFirebase UIDが紐付いています。");
+      if (uid) throw new PublicWorkerError("ログインIDがない選手にFirebase UIDが紐付いています。");
       continue;
     }
     // Firebaseのメール認証とFirestoreの完全一致検索の違いによる取り違えを防ぎます。
     const isValidLogin = loginId.trim() === loginId && !!loginId.trim() && !loginId.includes("@");
-    if (!isValidLogin || (uid && !UID.test(uid))) throw new Error("ログインIDまたはFirebase UIDの形式が不正です。");
+    if (!isValidLogin || (uid && !UID.test(uid))) throw new PublicWorkerError("ログインIDまたはFirebase UIDの形式が不正です。");
     const key = loginId.toLowerCase();
     const group = groups.get(key);
-    if (group && group.loginId !== loginId) throw new Error("共有ログインIDの大文字・小文字が一致しません。");
-    if (group?.uid && uid && group.uid !== uid) throw new Error("共有ログインIDに複数のFirebase UIDが紐付いています。");
+    if (group && group.loginId !== loginId) throw new PublicWorkerError("共有ログインIDの大文字・小文字が一致しません。");
+    if (group?.uid && uid && group.uid !== uid) throw new PublicWorkerError("共有ログインIDに複数のFirebase UIDが紐付いています。");
     const previousLogin = uid ? loginByUid.get(uid) : undefined;
-    if (previousLogin && previousLogin !== key) throw new Error("同じFirebase UIDに異なるログインIDが紐付いています。");
+    if (previousLogin && previousLogin !== key) throw new PublicWorkerError("同じFirebase UIDに異なるログインIDが紐付いています。");
     if (uid) loginByUid.set(uid, key);
     groups.set(key, { loginId, uid: group?.uid || uid });
   }

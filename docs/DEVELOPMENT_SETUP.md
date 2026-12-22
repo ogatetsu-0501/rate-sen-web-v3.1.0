@@ -48,18 +48,19 @@ npm run dev:workspace
 | `VITE_STATIC_PLAYER_AUTH_ENABLED` | Worker接続先ありの場合の編集モード切替。false・未設定では並行確認用の閲覧専用。ブラウザのフラグだけでは権限は付かない |
 | `VITE_BATTLE_ANALYSIS_API_BASE_URL`, `VITE_BATTLE_ANALYSIS_STATIC_BASE_URL` | 詳細対戦分析のAPIと静的データの配信先 |
 | `VITE_STATIC_PERSONAL_API_BASE_URL` | ログイン本人の戦績・統計のWorker接続先 |
-| `VITE_DATA_HOSTING_SITE_ID`, `VITE_GOOGLE_OAUTH_CLIENT_ID`, `VITE_BATTLE_ANALYSIS_DATA_BASE_URL` | 旧Hosting / R2互換用。通常のCloudflare運用へ流用しない |
 
 Worker側の公開設定・Bindingは [`wrangler.static.jsonc`](../cloudflare-data/wrangler.static.jsonc) を参照。 `FIREBASE_PROJECT_ID`、`ALLOWED_ORIGINS`、`STATIC_MIGRATION_FREEZE` はブラウザの設定ではありません。`PUBLICATION_COORDINATOR` と `STATIC_ASSETS` はWorkerの構成要素です。Writer等の秘密はWorker側の秘密管理、本番CLIの認証情報は承認済みの運用端末のみで管理し、本番・検証・ローカル間で値を使い回しません。
 
 公開クライアント設定の例と一覧は、通常テストで `import.meta.env.VITE_…` の直接参照、ブラウザCI設定と照合します。テストはGit管理下のソースだけを読み、実際の `.env.local`、Worker Secrets、CIの資格情報は読みません。
 
-公開・管理のソースが直接読む `import.meta.env.VITE_*` と `.env.example` は両向きに検査します。テストやCIだけを理由に例へ残しません。旧Hosting・R2互換の3設定は、現在も旧経路にコード上の読み取り箇所があるので、実運用の撤去判断までは残します。設定値や運用環境の有効状態を検査するものではありません。
+公開・管理のソースが直接読む `import.meta.env.VITE_*` と `.env.example` は両向きに検査します。テストやCIだけを理由に例へ残しません。旧Hosting・R2互換の3設定は現行Webソースの通常参照から削除済みです。移行履歴の文書や古いブランチは現行の設定として扱いません。設定値や運用環境の有効状態を検査するものではありません。
 
 Worker・運用端末・テストの環境変数名、用途と秘密情報の置き場所は [Worker・CLI設定一覧](WORKER_CLI_SETTINGS.md) を参照してください。
 
 通常のコード更新と障害時の確認については [Data Workerの運用](../cloudflare-data/README.md) と [切替・復旧手順](CLOUDFLARE_CUTOVER_RUNBOOK.md) を参照してください。品質改善時に本番へ直接Wrangler deployを実行しません。
 
 品質CIの4ワークフローに対し、配備環境指定・GitHub Secrets参照・直接配備コマンドがないことと、チェックアウトに認証情報を残さないことを `npm run test:scripts` で検査します。現行Rulesテストは `demo-` プロジェクトのエミュレーター、Workerは固定dry-runを使用します。この検査はリポジトリ内のCI定義が対象で、本番や手動検証の実際の構成は確認しません。
+
+2026-12-22の実環境照合：公開Previewは検証用Workerに接続し、Firebase 7登録は全て空欄。管理Previewは本番とは異なる検証用Firebase Web設定・Worker接続先を使用し、静的認証フラグfalse（閲覧専用）。公開・管理Productionは本番接続先を維持。専用QAでは合成データと独立した認証・配備を使用し、通常品質CIは合成/Emulator/固定dry-runのまま。本番署名CLIは承認済み端末に限定し、設定値は記録しない。
 
 同じPRの品質CIが重なったときは、同じワークフローの古い実行だけが新しい実行に置き換わります。別PRや手動実行は中断しません。CIの検査項目や起動条件は変えていません。[GitHub Actionsの実行グループ](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)

@@ -1,3 +1,6 @@
+/** 固定された業務案内だけをHTTP本文へ出す。依存先の例外とは区別する。 */
+export class PublicWorkerError extends Error {}
+
 export class PublicationRequestError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -19,3 +22,9 @@ export class PublicationConflictError extends Error {
   }
 }
 
+
+/** 既存の一般例外のHTTP分類。利用者向け文言の置き換えとは分ける。 */
+export function legacyWorkerErrorStatus(error) {
+  return error instanceof SyntaxError || (error instanceof Error && /不足|確認|超え|存在/.test(error.message))
+    ? 400 : 401;
+}

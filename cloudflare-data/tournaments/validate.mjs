@@ -1,3 +1,4 @@
+import { PublicWorkerError } from "../publication/publication-errors.mjs";
 /**
  * プレビュー用に受け取る確定データの形を検証します。
  * 大会の順位・レート・統計は管理者端末で計算済みであることが前提です。
@@ -18,7 +19,7 @@ function isString(value) {
  */
 function validateSnapshotData(value, allowTournamentOnly) {
   if (!isRecord(value)) {
-    throw new Error("スナップショットはJSONオブジェクトで指定してください。");
+    throw new PublicWorkerError("スナップショットはJSONオブジェクトで指定してください。");
   }
 
   const isTournamentOnly = allowTournamentOnly && value.version === 2;
@@ -29,12 +30,12 @@ function validateSnapshotData(value, allowTournamentOnly) {
   const hasStatistics = isRecord(value.statistics);
   const hasGlobalResults = hasRatings && hasStatistics;
   if (!isValidVersion || !hasTournament || !hasMatches || (!isTournamentOnly && !hasGlobalResults)) {
-    throw new Error("version/tournament/matches/rating-state/statisticsが不足しています。");
+    throw new PublicWorkerError("version/tournament/matches/rating-state/statisticsが不足しています。");
   }
   // 新原本には大会固有のデータだけを保存します。全体データの再混入も拒否します。
   const tournamentFields = new Set(["version", "tournament", "matches", "match-rating-basis", "rating-changes-by-match"]);
   if (isTournamentOnly && Object.keys(value).some(key => !tournamentFields.has(key))) {
-    throw new Error("大会原本の保存項目を確認してください。");
+    throw new PublicWorkerError("大会原本の保存項目を確認してください。");
   }
 
   const tournament = value.tournament;
@@ -46,7 +47,7 @@ function validateSnapshotData(value, allowTournamentOnly) {
   const isValidRevision = Number.isSafeInteger(tournament.revision) && tournament.revision >= 1;
 
   if (!hasId || !hasName || !hasDate || !hasParticipants || !isFinalized || !isValidRevision) {
-    throw new Error("確定済み大会のID・名称・日付・参加者・リビジョンを確認してください。");
+    throw new PublicWorkerError("確定済み大会のID・名称・日付・参加者・リビジョンを確認してください。");
   }
 
   // 旧全体公開の入力契約は維持します。大会専用原本には全体計算結果を要求しません。
@@ -56,7 +57,7 @@ function validateSnapshotData(value, allowTournamentOnly) {
       && Array.isArray(value.statistics.months)
       && isRecord(value.statistics.cumulative);
     if (!hasPlayerStates || !hasStatPeriods) {
-      throw new Error("管理者端末の計算済みレート・統計が不足しています。");
+      throw new PublicWorkerError("管理者端末の計算済みレート・統計が不足しています。");
     }
   }
 
@@ -71,13 +72,13 @@ function validateSnapshotData(value, allowTournamentOnly) {
     return !hasMatchId || !hasPlayers;
   });
   if (hasInvalidMatch) {
-    throw new Error("大会の参加者に存在しない対戦者が含まれています。");
+    throw new PublicWorkerError("大会の参加者に存在しない対戦者が含まれています。");
   }
 
   const text = JSON.stringify(value);
   const isWithinLimit = new TextEncoder().encode(text).byteLength <= MAX_SNAPSHOT_BYTES;
   if (!isWithinLimit) {
-    throw new Error("スナップショットが2MiBを超えています。");
+    throw new PublicWorkerError("スナップショットが2MiBを超えています。");
   }
   return text;
 }

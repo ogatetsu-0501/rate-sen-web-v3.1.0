@@ -1,6 +1,7 @@
 import { readCatalogAsset, readStaticCatalog } from "../storage/static-data-catalog.mjs";
+import { withAdminReadAssetErrorMessage } from "./static-admin-asset-read.mjs";
 import { openAdminAsset } from "./static-admin-crypto.mjs";
-import { callPublicationCoordinator } from "../publication/static-publication-coordinator.mjs";
+import { readPublicationCoordinatorStatus } from "../publication/static-publication-coordinator.mjs";
 import { validateTournamentSnapshot } from "../tournaments/validate.mjs";
 import { PublicationRequestError } from "../publication/publication-errors.mjs";
 import { validStates } from "../rating/rating-history-validation.mjs";
@@ -10,11 +11,11 @@ const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
 /** DOと静的カタログを照合して、指定された確定リビジョンだけを読みます。 */
 export async function loadConfirmedStaticCatalog(env, revision) {
-  const state = await callPublicationCoordinator(env.PUBLICATION_COORDINATOR, "status");
+  const state = await readPublicationCoordinatorStatus(env.PUBLICATION_COORDINATOR);
   if (!state || state.revision !== revision || state.reservation?.phase === "activation") {
     throw new PublicationRequestError("確定済み公開版を確認できません。", 409);
   }
-  return readStaticCatalog(env.STATIC_ASSETS, state);
+  return readStaticCatalog(withAdminReadAssetErrorMessage(env.STATIC_ASSETS, "管理用データを読み取れません。"), state);
 }
 
 /** 管理専用原本は本人・共同管理者・スーパー管理者だけが取得できます。 */
@@ -22,7 +23,7 @@ export async function readStaticAdminTournament(assets, catalog, admin, id, keys
   if (typeof id !== "string" || !ID.test(id)) throw new PublicationRequestError("大会IDが不正です。");
   const path = "/data/admin/tournaments/" + id + ".json";
   if (!Object.hasOwn(catalog.manifest, path)) throw new PublicationRequestError("大会原本がありません。", 404);
-  const { text } = await readCatalogAsset(assets, catalog, path);
+  const { text } = await readCatalogAsset(withAdminReadAssetErrorMessage(assets, "確定大会原本を読み取れません。"), catalog, path);
   const snapshot = await openAdminAsset(path, text, keys);
   validateTournamentSnapshot(snapshot);
   const tournament = snapshot.tournament;
@@ -43,7 +44,7 @@ function canReadTournament(admin, tournament) {
 export async function readStaticRatingHistory(assets, catalog, admin, keys) {
   if (!admin.uid || !["admin", "super-admin"].includes(admin.role)) throw new PublicationRequestError("レート履歴の閲覧権限がありません。", 403);
   const path = "/data/admin/rating-history.json";
-  const { text } = await readCatalogAsset(assets, catalog, path);
+  const { text } = await readCatalogAsset(withAdminReadAssetErrorMessage(assets, "確定レート履歴を読み取れません。"), catalog, path);
   const history = await openAdminAsset(path, text, keys);
   const valid = history?.version === 1 && Array.isArray(history.resets) && Array.isArray(history.checkpoints)
     && history.checkpoints.every(checkpoint => typeof checkpoint?.["event-key"] === "string" && validStates(checkpoint.players));

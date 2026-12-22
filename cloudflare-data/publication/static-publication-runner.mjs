@@ -6,9 +6,9 @@ const DEFAULT_OPERATIONS = {
 };
 
 /** 最新の実配信版と照合してから予約を取得します。初期登録は移行処理に限定します。 */
-export async function reserveStaticPublication(namespace, config, owner, token, revision, operations = DEFAULT_OPERATIONS) {
+export async function reserveStaticPublication(namespace, config, owner, token, revision, operations = DEFAULT_OPERATIONS, coordinate = callPublicationCoordinator) {
   const active = await operations.active(config);
-  return callPublicationCoordinator(namespace, "reserve", { owner, token, revision, active });
+  return coordinate(namespace, "reserve", { owner, token, revision, active });
 }
 
 /** 検証済み完全ファイル一覧を公開します。データをDOに保存しません。 */

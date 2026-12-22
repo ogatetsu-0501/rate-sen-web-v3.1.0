@@ -1,5 +1,5 @@
 import { verifyFirebaseIdToken, assertWorkspaceAdmin } from "../auth/auth.mjs";
-import { PublicationRequestError, PublicationConflictError } from "../publication/publication-errors.mjs";
+import { PublicWorkerError, PublicationRequestError, PublicationConflictError, legacyWorkerErrorStatus } from "../publication/publication-errors.mjs";
 import { CoordinatorError } from "../publication/static-publication-coordinator.mjs";
 
 /** 認証・CORS・エラー応答を旧移行入口と通常運用入口で共有します。 */
@@ -17,13 +17,40 @@ export function corsHeaders(request, env) {
   };
 }
 
-/** 本文をUTF-8バイトで照合し、ルートごとの上限とエラー文言を維持します。 */
+/** ストリームを順に復号し、既存のUTF-8上限を超えた時点で受信を中断します。 */
 export async function readRequestTextWithLimit(request, maxBytes, tooLargeMessage) {
-  const source = await request.text();
-  if (new TextEncoder().encode(source).byteLength > maxBytes) {
-    throw new PublicationRequestError(tooLargeMessage, 413);
+  if (request.bodyUsed) throw new TypeError("Request body already used");
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  const parts = [];
+  let bytes = 0;
+  function append(text) {
+    if (!text) return;
+    bytes += encoder.encode(text).byteLength;
+    if (bytes > maxBytes) throw new PublicationRequestError(tooLargeMessage, 413);
+    parts.push(text);
   }
-  return source;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      // 大きな受信チャンクも小分けで処理。分割UTF-8・BOM・不正バイトは
+      // request.text() と同じ TextDecoder の規則を保つ。
+      for (let start = 0; start < value.byteLength; start += 16 * 1024) {
+        append(decoder.decode(value.subarray(start, start + 16 * 1024), { stream: true }));
+      }
+    }
+    append(decoder.decode());
+    return parts.join("");
+  } catch (error) {
+    // キャンセル完了を待って応答が止まらないようにし、元のエラーを維持。
+    void reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 export function respond(request, env, value, status = 200) {
@@ -43,7 +70,7 @@ export async function authenticateUser(request, env) {
   const header = request.headers.get("authorization") ?? "";
   const matches = /^Bearer (\S+)$/.exec(header);
   if (!matches) {
-    throw new Error("Firebase IDトークンが必要です。");
+    throw new PublicWorkerError("Firebase IDトークンが必要です。");
   }
   const token = matches[1];
   const uid = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID);
@@ -56,9 +83,23 @@ export async function authenticate(request, env) {
   return { admin, token };
 }
 
+// Workerと画面で共用する既存の資産検証は依存方向を維持するため、
+// 共通モジュールの固定案内だけを許可する。任意の例外本文は許可しない。
+const SHARED_ASSET_MESSAGES = new Set([
+  "公開ファイルがありません。",
+  "公開ファイルのパスまたは形式が不正です。",
+  "公開ファイルが25MiBを超えています。",
+  "保存済みアセット情報が不正です。",
+  "アップロード対象のハッシュが不正です。",
+  "保存済みアセットの内容が一致しません。",
+  "暗号鍵が指定されていません。",
+  "暗号鍵はAES-256用の32バイトが必要です。",
+  "大会IDに使用できない文字が含まれています。",
+]);
+
 function workerErrorMessage(error, isSyntaxError) {
   if (isSyntaxError) return "JSONの形式が不正です。";
-  if (error instanceof Error) return error.message;
+  if (error instanceof PublicWorkerError || (error instanceof Error && SHARED_ASSET_MESSAGES.has(error.message))) return error.message;
   return "処理に失敗しました。";
 }
 
@@ -68,10 +109,7 @@ export function respondWorkerError(request, env, error) {
     return respond(request, env, { error: error.message }, error.status);
   }
   const isSyntaxError = error instanceof SyntaxError;
-  const isValidationError = error instanceof Error && (
-    /不足|確認|超え|存在/.test(error.message)
-  );
-  const status = isSyntaxError || isValidationError ? 400 : 401;
+  const status = legacyWorkerErrorStatus(error);
   return respond(request, env, {
     error: workerErrorMessage(error, isSyntaxError),
   }, status);

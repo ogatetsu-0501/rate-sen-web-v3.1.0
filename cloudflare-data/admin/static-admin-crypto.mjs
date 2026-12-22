@@ -1,3 +1,4 @@
+import { PublicWorkerError } from "../publication/publication-errors.mjs";
 // 管理専用の静的データはWorkerだけが持つ鍵で暗号化します。
 // 一般利用者・通常管理者のブラウザへ管理用の共通鍵を配布しません。
 const KEY_ID = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -33,7 +34,7 @@ export function validateAdminEnvelope(value) {
     && typeof data["key-id"] === "string" && KEY_ID.test(data["key-id"])
     && typeof data.iv === "string" && typeof data.ciphertext === "string";
   if (!valid || decode(data.iv).length !== 12 || decode(data.ciphertext).length < 16) {
-    throw new Error("管理専用JSONの暗号化形式が不正です。");
+    throw new PublicWorkerError("管理専用JSONの暗号化形式が不正です。");
   }
   return data;
 }
@@ -44,30 +45,30 @@ export function loadAdminKeyDocument(env, publicKeys) {
   try {
     value = JSON.parse(env.STATIC_ADMIN_KEYS ?? "");
   } catch {
-    throw new Error("管理専用鍵の設定が不足しています。");
+    throw new PublicWorkerError("管理専用鍵の設定が不足しています。");
   }
   const keys = value?.keys;
   const activeId = value?.["active-key-id"];
   const valid = typeof activeId === "string" && KEY_ID.test(activeId)
     && !!keys && typeof keys === "object" && !Array.isArray(keys) && Object.hasOwn(keys, activeId)
     && Object.entries(keys).every(([id, key]) => KEY_ID.test(id) && typeof key === "string" && decode(key).length === 32);
-  if (!valid || !publicKeys?.keys) throw new Error("管理専用鍵または一般用鍵の設定が不正です。");
+  if (!valid || !publicKeys?.keys) throw new PublicWorkerError("管理専用鍵または一般用鍵の設定が不正です。");
   // Base64表記の違いによる同一鍵の見逃しを防ぎます。
   const publicValues = new Set(Object.values(publicKeys.keys).map(key => encode(decode(key))));
   if (Object.entries(keys).some(([id, key]) => Object.hasOwn(publicKeys.keys, id) || publicValues.has(encode(decode(key))))) {
-    throw new Error("管理専用鍵と一般用鍵は分離してください。");
+    throw new PublicWorkerError("管理専用鍵と一般用鍵は分離してください。");
   }
   return value;
 }
 
 async function importKey(document, id) {
   const raw = Object.hasOwn(document.keys, id) && document.keys[id];
-  if (!raw) throw new Error("管理専用復号鍵が見つかりません。");
+  if (!raw) throw new PublicWorkerError("管理専用復号鍵が見つかりません。");
   return crypto.subtle.importKey("raw", decode(raw), "AES-GCM", false, ["encrypt", "decrypt"]);
 }
 
 function context(path, id) {
-  if (!isAdminAssetPath(path)) throw new Error("管理専用JSONのパスが不正です。");
+  if (!isAdminAssetPath(path)) throw new PublicWorkerError("管理専用JSONのパスが不正です。");
   // 別大会・別ファイルへ暗号文を移しても復号できないようにします。
   return encoder.encode(JSON.stringify(["beyrate-static-admin-v1", path, id]));
 }
