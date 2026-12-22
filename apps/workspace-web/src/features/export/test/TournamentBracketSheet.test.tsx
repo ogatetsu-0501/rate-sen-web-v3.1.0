@@ -53,13 +53,39 @@ describe("TournamentBracketSheet", () => {
     for (const heading of ["32人トーナメント表", "名前・得点を記入／勝者は結線をたどる", "ベスト32", "ベスト16", "準々決勝", "準決勝", "決勝"]) {
       expect(screen.queryByText(heading, { exact: true })).not.toBeInTheDocument();
     }
-    // スコア欄が結線の途中に乗らず、既存紙と同じ上下に置かれることを確認する。
+    // 名前欄に連結する1回戦32欄と、それ以外の結線外の上下配置を確認する。
+    expect(tree.querySelectorAll('[data-score-side="inline"]')).toHaveLength(32);
     for (const score of tree.querySelectorAll('[data-score-label]')) {
       const rect = score.querySelector("rect");
       const top = Number(rect?.getAttribute("y"));
       const height = Number(rect?.getAttribute("height"));
       const line = Number(score.getAttribute("data-line-y"));
-      if (score.getAttribute("data-score-side") === "above") expect(top + height).toBeLessThan(line);
+      const side = score.getAttribute("data-score-side");
+      if (side === "inline") {
+        const x = Number(rect?.getAttribute("x"));
+        const width = Number(rect?.getAttribute("width"));
+        const right = x > 707;
+        expect(height).toBeGreaterThanOrEqual(40);
+        expect(width).toBeGreaterThanOrEqual(40);
+        expect(top + height / 2).toBe(line);
+        const entry = [...tree.querySelectorAll('[data-slot-position] rect')].find(name =>
+          Number(name.getAttribute("y")) === top && (Number(name.getAttribute("x")) > 707) === right);
+        expect(entry).toBeInTheDocument();
+        expect(Number(entry?.getAttribute("height"))).toBe(height);
+        expect(Number(entry?.getAttribute("width"))).toBe(210);
+        const entryX = Number(entry?.getAttribute("x"));
+        expect(right ? x + width : x).toBe(right ? entryX : entryX + 210);
+        // 番号欄は左右とも紙の外側。名前記入欄をスコア欄のすぐ隣にする。
+        const entryGroup = entry?.parentElement;
+        expect(Number(entryGroup?.querySelector("line")?.getAttribute("x1"))).toBe(right ? entryX + 210 - 44 : entryX + 44);
+        expect(Number(entryGroup?.querySelector("text")?.getAttribute("x"))).toBe(right ? entryX + 210 - 22 : entryX + 22);
+        const edge = right ? x : x + width;
+        const label = score.getAttribute("data-score-label") ?? "";
+        const match = tree.querySelector(`[data-match-label="${label.replace(/ [12]$/, "")}"]`);
+        const path = match?.getAttribute("d") ?? "";
+        if (label.endsWith(" 1")) expect(path.startsWith(`M ${edge} ${line} H `)).toBe(true);
+        else expect(path.endsWith(`V ${line} H ${edge}`)).toBe(true);
+      } else if (side === "above") expect(top + height).toBeLessThan(line);
       else expect(top).toBeGreaterThan(line);
     }
     const scores = [...tree.querySelectorAll('[data-score-label] rect')];

@@ -7,10 +7,8 @@ const HEIGHT = 1000;
 const NAME_X = 24;
 const NAME_WIDTH = 210;
 const NAME_HEIGHT = 40;
-const FIRST_ROUND_SCORE_WIDTH = 36;
-// 32人用紙は隣接する試合のスコア欄同士が重ならない高さに抑える。
-const FIRST_ROUND_SCORE_HEIGHT = 22;
-const FIRST_ROUND_SCORE_GAP = 3;
+// 1回戦のスコアは名前欄へ連結し、名前欄と同じ高さを確保する。
+const FIRST_ROUND_SCORE_WIDTH = 42;
 const LATER_SCORE_SIZE = 38;
 const LATER_SCORE_GAP = 7;
 const SEMIFINAL_X = 590;
@@ -23,13 +21,15 @@ function mirroredX(x: number, right: boolean) {
   return right ? WIDTH - x : x;
 }
 
-function Entry({ x, y, label, position }: { x: number; y: number; label: string; position: number }) {
+function Entry({ x, y, label, position, right }: { x: number; y: number; label: string; position: number; right: boolean }) {
   const top = y - NAME_HEIGHT / 2;
+  const dividerX = right ? x + NAME_WIDTH - 44 : x + 44;
+  const labelX = right ? x + NAME_WIDTH - 22 : x + 22;
   return (
     <g data-slot-position={position} data-slot-label={label} aria-label={`${position}枠 ${label} 名前記入欄`}>
       <rect className="bracket-32__box" x={x} y={top} width={NAME_WIDTH} height={NAME_HEIGHT} />
-      <line className="bracket-32__box-line" x1={x + 44} y1={top} x2={x + 44} y2={top + NAME_HEIGHT} />
-      <text className="bracket-32__slot-label" x={x + 22} y={y}>{label}</text>
+      <line className="bracket-32__box-line" x1={dividerX} y1={top} x2={dividerX} y2={top + NAME_HEIGHT} />
+      <text className="bracket-32__slot-label" x={labelX} y={y}>{label}</text>
     </g>
   );
 }
@@ -37,17 +37,16 @@ function Entry({ x, y, label, position }: { x: number; y: number; label: string;
 interface ScoreProps {
   x: number;
   lineY: number;
-  side: "above" | "below";
+  side: "above" | "below" | "inline";
   label: string;
-  firstRound?: boolean;
 }
 
-function Score({ x, lineY, side, label, firstRound = false }: ScoreProps) {
-  // 8人用紙と同様、線を横切らず上側出場者のスコアは結線上、下側は結線下に置く。
-  const width = firstRound ? FIRST_ROUND_SCORE_WIDTH : LATER_SCORE_SIZE;
-  const height = firstRound ? FIRST_ROUND_SCORE_HEIGHT : LATER_SCORE_SIZE;
-  const gap = firstRound ? FIRST_ROUND_SCORE_GAP : LATER_SCORE_GAP;
-  const top = side === "above" ? lineY - gap - height : lineY + gap;
+function Score({ x, lineY, side, label }: ScoreProps) {
+  // 1回戦だけ名前欄に連結する。以後は従来の8人用紙と同じ上下配置。
+  const inline = side === "inline";
+  const width = inline ? FIRST_ROUND_SCORE_WIDTH : LATER_SCORE_SIZE;
+  const height = inline ? NAME_HEIGHT : LATER_SCORE_SIZE;
+  const top = inline ? lineY - height / 2 : side === "above" ? lineY - LATER_SCORE_GAP - height : lineY + LATER_SCORE_GAP;
   return (
     <g data-score-label={label} data-line-y={lineY} data-score-side={side} aria-label={`${label} 得点記入欄`}>
       <rect className="bracket-32__box" x={x - width / 2} y={top} width={width} height={height} />
@@ -102,17 +101,19 @@ export function ThirtyTwoPlayerBracket({ template }: TournamentBracketSheetProps
 
     for (let index = 0; index < previousYs.length; index += 1) {
       const position = sideStart + index + 1;
-      entries.push(<Entry key={position} position={position} label={labels[position - 1]} x={right ? WIDTH - nameEdge : NAME_X} y={previousYs[index]} />);
+      entries.push(<Entry key={position} position={position} label={labels[position - 1]} right={right} x={right ? WIDTH - nameEdge : NAME_X} y={previousYs[index]} />);
     }
 
     for (let roundIndex = 0; roundIndex < ROUND_X.length; roundIndex += 1) {
       const nextX = ROUND_X[roundIndex];
-      const sourceX = mirroredX(previousX, right);
-      const targetX = mirroredX(nextX, right);
       const first = roundIndex === 0;
-      const scoreWidth = first ? FIRST_ROUND_SCORE_WIDTH : LATER_SCORE_SIZE;
-      // スコア欄の横位置は出場枠・直前の対戦の結線端にそろえる。
-      const scoreX = sourceX + (right ? -1 : 1) * (6 + scoreWidth / 2);
+      // 1回戦は名前欄＋スコア欄の内側端から線を出す。スコア欄を結線で横切らない。
+      const sourceX = mirroredX(previousX + (first ? FIRST_ROUND_SCORE_WIDTH : 0), right);
+      const targetX = mirroredX(nextX, right);
+      const direction = right ? -1 : 1;
+      const scoreX = first
+        ? sourceX - direction * FIRST_ROUND_SCORE_WIDTH / 2
+        : sourceX + direction * (6 + LATER_SCORE_SIZE / 2);
       const currentYs: number[] = [];
       const round = template.rounds[roundIndex];
       const sideMatchOffset = right ? previousYs.length / 2 : 0;
@@ -122,8 +123,8 @@ export function ThirtyTwoPlayerBracket({ template }: TournamentBracketSheetProps
         const match = round.matches[sideMatchOffset + index / 2];
         const label = match["match-label"];
         segments.push(<path key={label} data-match-label={label} className="bracket-32__branch" d={`M ${sourceX} ${top} H ${targetX} V ${bottom} H ${sourceX}`} />);
-        scores.push(<Score key={`${label}-1`} x={scoreX} lineY={top} side="above" label={`${label} 1`} firstRound={first} />);
-        scores.push(<Score key={`${label}-2`} x={scoreX} lineY={bottom} side="below" label={`${label} 2`} firstRound={first} />);
+        scores.push(<Score key={`${label}-1`} x={scoreX} lineY={top} side={first ? "inline" : "above"} label={`${label} 1`} />);
+        scores.push(<Score key={`${label}-2`} x={scoreX} lineY={bottom} side={first ? "inline" : "below"} label={`${label} 2`} />);
         currentYs.push((top + bottom) / 2);
       }
       previousYs = currentYs;
