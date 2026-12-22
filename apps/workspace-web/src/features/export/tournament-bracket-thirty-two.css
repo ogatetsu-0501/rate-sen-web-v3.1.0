@@ -1,0 +1,82 @@
+/* 32人の用紙は左右の名前枠とトーナメントの結線をひとつの座標系で印刷する。 */
+.tournament-bracket-sheet[data-layout="thirty-two-player"] {
+  padding: 0;
+  overflow-x: auto;
+}
+
+.bracket-32 {
+  display: block;
+  min-width: 980px;
+  width: 100%;
+  height: auto;
+  background: #fff;
+  color: #252525;
+}
+
+.bracket-32 text {
+  fill: currentColor;
+  dominant-baseline: middle;
+  text-anchor: middle;
+}
+
+.bracket-32__box,
+.bracket-32__box-line {
+  fill: #fff;
+  stroke: #222;
+  stroke-width: 2;
+}
+
+.bracket-32__branch {
+  fill: none;
+  stroke: #aeb2b8;
+  stroke-width: 5.5;
+  stroke-linejoin: round;
+}
+
+.bracket-32__brand,
+.bracket-32__title {
+  font-size: 25px;
+  font-weight: 800;
+}
+
+.bracket-32 .bracket-32__brand {
+  text-anchor: start;
+}
+
+.bracket-32 .bracket-32__note {
+  font-size: 17px;
+  text-anchor: end;
+}
+
+.bracket-32__round-label,
+.bracket-32__slot-label {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.bracket-32 .bracket-32__score-label {
+  fill: #9ba5b3;
+  font-size: 10.5px;
+}
+
+@media print {
+  body.print-tournament-bracket .tournament-bracket-sheet[data-layout="thirty-two-player"] {
+    display: block;
+    grid-template-rows: minmax(0, 1fr);
+    width: 274.36mm;
+    max-width: 274.36mm;
+    height: 194mm;
+    max-height: 194mm;
+    margin: 0 auto;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    overflow: hidden;
+  }
+
+  body.print-tournament-bracket .bracket-32 {
+    min-width: 0;
+    width: 274.36mm;
+    height: 194mm;
+  }
+}

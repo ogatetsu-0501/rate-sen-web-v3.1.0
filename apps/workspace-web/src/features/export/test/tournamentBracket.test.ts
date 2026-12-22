@@ -67,6 +67,17 @@ describe("buildTournamentBracketTemplate", () => {
     expect(template?.rounds.at(-1)?.["round-label"]).toBe("決勝");
   });
 
+  it("保存済みのレート優先配置の2回戦免除も実際の空き枠どおりに印刷する", () => {
+    const record = tournament({
+      "tournament-format": "tournament-only",
+      "participant-ids": ["1", "2", "3", "4", "5"],
+      "tournament-seed-player-ids": ["1", "2", "3", "4", "5"],
+      "tournament-seed-slots": ["1", null, null, null, "2", "5", "3", "4"],
+    });
+    expect(buildTournamentBracketTemplate(record)?.rounds[0].matches.flatMap(match => match.slots))
+      .toEqual(["S1", "BYE", "BYE", "BYE", "S2", "S5", "S3", "S4"]);
+  });
+
   it("トーナメントのみ8人では1位と2位シードを別の山へ置く", () => {
     const template = buildTournamentBracketTemplate(tournament({
       "tournament-format": "tournament-only",
@@ -103,6 +114,18 @@ describe("buildTournamentBracketTemplateForSpec", () => {
       expect(seedCount).toBe(expected);
     },
   );
+
+  it("32人用紙は指定人数と無関係に32枠・31試合を作る", () => {
+    const template = buildTournamentBracketTemplateForSpec("thirty-two-player-manual", 4);
+    expect(template["layout-kind"]).toBe("thirty-two-player");
+    expect(template.rounds.map(round => round.matches.length)).toEqual([16, 8, 4, 2, 1]);
+    expect(template.rounds[0].matches.flatMap(match => match.slots)).toEqual(Array.from({ length: 32 }, (_, index) => String(index + 1)));
+    for (let roundIndex = 1; roundIndex < template.rounds.length; roundIndex += 1) {
+      const previous = template.rounds[roundIndex - 1];
+      expect(template.rounds[roundIndex].matches.flatMap(match => match.slots))
+        .toEqual(previous.matches.map(match => `${match["match-label"]}勝者`));
+    }
+  });
 
   it("シード式は選択人数に合わせてS1から配置する", () => {
     const template = buildTournamentBracketTemplateForSpec("seeded", 8);

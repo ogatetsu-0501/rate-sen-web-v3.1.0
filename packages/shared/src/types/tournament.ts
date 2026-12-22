@@ -39,6 +39,8 @@ export interface TournamentRecord {
   "participant-ids": string[];
   "tournament-format"?: TournamentFormat;
   "tournament-seed-player-ids"?: string[];
+  /** レート優先方式の初戦枠。未設定の大会は従来の標準シード配置。 */
+  "tournament-seed-slots"?: Array<string | null>;
   "preliminary-league-count": PreliminaryLeagueCount;
   "preliminary-match-count": number;
   "preliminary-match-counts-by-league-size"?: PreliminaryMatchCountsByLeagueSize;

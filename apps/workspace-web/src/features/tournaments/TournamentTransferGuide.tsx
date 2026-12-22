@@ -103,7 +103,34 @@ export const TournamentTransferGuide = memo(function TournamentTransferGuide({
 }: TournamentTransferGuideProps) {
   const format = tournamentFormatOf(tournament);
   if (format === "tournament-only") {
-    return null;
+    const seedSlots = tournament["tournament-seed-slots"];
+    if (!seedSlots) return null;
+    const playersById = new Map(players.map((player) => [player["management-id"], player]));
+    const groups = [seedSlots.slice(0, seedSlots.length / 2), seedSlots.slice(seedSlots.length / 2)];
+    return (
+      <fieldset className="group-assignment-fieldset">
+        <legend>紙への転記ガイド</legend>
+        <p className="field-note">
+          {seedSlots.length === 32
+            ? "帳票出力の32人用紙へ、番号順に配置を転記してください。"
+            : "トーナメント表の左・右それぞれ上から順に配置を転記してください。"}
+          BYEは不戦勝の空き枠です。
+        </p>
+        <div className="group-assignment-grid">
+          {groups.map((group, groupIndex) => (
+            <article key={groupIndex} className="group-assignment-card">
+              <h4>{groupIndex === 0 ? "左" : "右"}の山（上から）</h4>
+              <ol>
+                {group.map((id, index) => {
+                  const position = groupIndex * seedSlots.length / 2 + index + 1;
+                  return <li key={position}><strong>{position}枠</strong><span> → {id === null ? "BYE" : playerLabel(playersById, id)}</span></li>;
+                })}
+              </ol>
+            </article>
+          ))}
+        </div>
+      </fieldset>
+    );
   }
   const playersById = new Map(players.map((player) => [player["management-id"], player]));
   const hasFinals = format === "league-and-tournament";

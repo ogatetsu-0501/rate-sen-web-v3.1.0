@@ -82,3 +82,15 @@ it("修正時に実際の枠へ全員が入っていれば、保存入力で配�
   if ("error" in prepared) throw Error(prepared.error);
   expect(prepared.nextTournament["preliminary-groups"]).toEqual({ A: ["02", "01"] });
 });
+
+it("レート優先方式の配置は大会名だけ変更しても保持し、方式変更のときだけ再生成する", () => {
+  const priority = { ...current, "tournament-seed-slots": ["01", "02"] };
+  const preserved = prepareTournamentUpdate({ ...draft, currentTournament: priority, editRatingPrioritySeeding: true });
+  if ("error" in preserved) throw Error(preserved.error);
+  expect(preserved.nextTournament["tournament-seed-slots"]).toEqual(["01", "02"]);
+  expect(buildTournamentUpdateSubmission(priority, preserved).structureChanged).toBe(false);
+  const changed = prepareTournamentUpdate({ ...draft, currentTournament: priority, editRatingPrioritySeeding: false });
+  if ("error" in changed) throw Error(changed.error);
+  expect(changed.nextTournament["tournament-seed-slots"]).toBeUndefined();
+  expect(buildTournamentUpdateSubmission(priority, changed).structureChanged).toBe(true);
+});

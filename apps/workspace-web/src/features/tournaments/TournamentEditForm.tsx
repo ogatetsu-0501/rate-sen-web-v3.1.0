@@ -9,6 +9,7 @@ import { GroupAssignmentEditor } from "./GroupAssignmentEditor";
 import { useGroupParticipantOptions } from "./useGroupParticipantOptions";
 import { TournamentFinalsControls } from "./TournamentFinalsControls";
 import { TournamentIdentityFields } from "./TournamentIdentityFields";
+import { TournamentSeedModeControl } from "./TournamentSeedModeControl";
 import { TournamentPreliminaryControls } from "./TournamentPreliminaryControls";
 import { TournamentTransferGuide } from "./TournamentTransferGuide";
 import { formatCapacityPreview, PLACEMENT_RATING_PROTECTION_TEXT, ROUND_ROBIN_FINAL_RESULT_NOTE, preliminaryFormOptions } from "./tournamentFormModel";
@@ -48,6 +49,8 @@ export function TournamentEditForm({
     editGroupAssignments,
     editTournamentFormat,
     editTournamentSeedPlayerIds,
+    editRatingPrioritySeeding,
+    setEditRatingPrioritySeeding,
     editLeagueCount,
     editMatchCount,
     setEditMatchCount,
@@ -113,6 +116,9 @@ export function TournamentEditForm({
           onHeldOnChange={setEditHeldOn}
           onFormatChange={changeEditTournamentFormat}
         />
+        {!hasPreliminary && (
+          <TournamentSeedModeControl enabled={editRatingPrioritySeeding} onChange={setEditRatingPrioritySeeding} />
+        )}
         {hasPreliminary && (
           <TournamentPreliminaryControls
             leagueCount={editLeagueCount}
@@ -182,7 +188,8 @@ export function TournamentEditForm({
         </p>
       ) : (
         <p className="field-note">
-          レート順のシード配置です。参加者または開催日を変更した場合は、保存時に組み分け用レートからシードを再計算します。
+          {editRatingPrioritySeeding ? "1500以下を均等抽選する段階シード方式です。" : "レート順の標準シード配置です。"}
+          参加者・開催日・シード方式を変更した場合は、保存時に組み分け用レートからシードを再計算します。
         </p>
       )}
       <fieldset className="participant-fieldset">

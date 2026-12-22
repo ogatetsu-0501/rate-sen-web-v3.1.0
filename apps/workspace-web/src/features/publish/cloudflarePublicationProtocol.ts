@@ -1,3 +1,4 @@
+import { isRatingPriorityBracketSlots } from "@shared/tournament-seed-slots.mjs";
 import { isNonNegativePublicationRevision, isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
 import type { StaticAdminRatingHistoryResponse } from "@shared/types/static-admin-api";
 import type { RatingReplayHistory, RatingState } from "@shared/types";
@@ -118,6 +119,10 @@ export function parseEditableTournament(value: unknown, id: string, revision: nu
   const hasParticipantIds = Array.isArray(participantIds)
     && participantIds.every((player: unknown) => typeof player === "string");
   if (!hasParticipantIds || !Array.isArray(value.matches)) throw invalid();
+  if (tournament["tournament-seed-slots"] !== undefined && (
+    tournament["tournament-format"] !== "tournament-only"
+    || !isRatingPriorityBracketSlots(tournament["tournament-seed-slots"], participantIds)
+  )) throw invalid();
   const participants = new Set<unknown>(participantIds);
   // 旧原本の未入力スコアは維持し、値があるときだけ数値型を要求します。
   const isScore = (score: unknown) => score === null || score === undefined || Number.isFinite(score);

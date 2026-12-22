@@ -76,6 +76,7 @@ function reconstructBundle(
     "participant-ids": [...publicEntry["participant-ids"]],
     "tournament-format": publicEntry["tournament-format"] ?? "league-and-tournament",
     "tournament-seed-player-ids": [...(publicEntry["tournament-seed-player-ids"] ?? [])],
+    ...(publicEntry["tournament-seed-slots"] ? { "tournament-seed-slots": [...publicEntry["tournament-seed-slots"]] } : {}),
     "preliminary-league-count": publicEntry["preliminary-league-count"],
     "preliminary-match-count": publicEntry["preliminary-match-count"],
     "preliminary-match-counts-by-league-size": structuredClone(

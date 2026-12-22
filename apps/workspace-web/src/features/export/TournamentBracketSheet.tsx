@@ -1,20 +1,24 @@
 import type { TournamentBracketSheetProps } from "./types";
 import { BilateralBracket, StandardBracket } from "./bracket/FlowBrackets";
 import { EightPlayerManualBracket, isThreeLeagueStandardBracket, ThreeLeagueStandardBracket } from "./bracket/CanvasBrackets";
+import { ThirtyTwoPlayerBracket } from "./bracket/ThirtyTwoPlayerBracket";
 import "./tournament-bracket-bilateral.css";
 import "./print/tournament-bracket-bilateral.css";
 import "./tournament-bracket-three-league-standard.css";
 import "./print/tournament-bracket-three-league-standard.css";
+import "./tournament-bracket-thirty-two.css";
 
 const BRACKET_LAYOUTS = {
   "eight-player-manual": { Bracket: EightPlayerManualBracket, showsHeader: false },
   "three-league-standard": { Bracket: ThreeLeagueStandardBracket, showsHeader: false },
+  "thirty-two-player": { Bracket: ThirtyTwoPlayerBracket, showsHeader: false },
   bilateral: { Bracket: BilateralBracket, showsHeader: true },
   standard: { Bracket: StandardBracket, showsHeader: true },
 } as const;
 
 function bracketLayout(template: TournamentBracketSheetProps["template"]): keyof typeof BRACKET_LAYOUTS {
   if (template["layout-kind"] === "eight-player-manual") return "eight-player-manual";
+  if (template["layout-kind"] === "thirty-two-player") return "thirty-two-player";
   if (isThreeLeagueStandardBracket(template)) return "three-league-standard";
   const { rounds } = template;
   const semifinalRound = rounds.at(-2);

@@ -27,6 +27,7 @@ export type TournamentBracketSpec =
   | "two-league-balanced"
   | "three-league-standard"
   | "three-league-balanced"
+  | "thirty-two-player-manual"
   | "seeded";
 
 export interface TournamentBracketMatchTemplate {
@@ -41,7 +42,8 @@ export interface TournamentBracketRoundTemplate {
 
 export type TournamentBracketLayoutKind =
   | "eight-player-manual"
-  | "three-league-standard";
+  | "three-league-standard"
+  | "thirty-two-player";
 
 export interface TournamentBracketTemplate {
   rounds: TournamentBracketRoundTemplate[];

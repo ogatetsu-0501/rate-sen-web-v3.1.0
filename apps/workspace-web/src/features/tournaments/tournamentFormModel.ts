@@ -171,7 +171,8 @@ export function tournamentStructureLabel(tournament: TournamentRecord): string {
   const beyCollection = tournament["collect-bey-data"] === false ? "ベイ収集なし" : "ベイ収集あり";
   if (tournamentFormat === "tournament-only") {
     const thirdPlace = tournament["finals-third-place-match"] === false ? "3位決定戦なし" : "3位決定戦あり";
-    return `トーナメントのみ / ${thirdPlace} / ${beyCollection}`;
+    const format = tournament["tournament-seed-slots"] ? "トーナメントのみ（レート優先）" : "トーナメントのみ";
+    return `${format} / ${thirdPlace} / ${beyCollection}`;
   }
   if (tournamentFormat === "league-only") {
     return `総当たりのみ / ${tournamentMatchCountSummary(tournament)} / ${beyCollection}`;
@@ -193,6 +194,7 @@ export function tournamentEditFormValues(tournament: TournamentRecord) {
     participantIds: [...tournament["participant-ids"]],
     tournamentFormat: tournament["tournament-format"] ?? "league-and-tournament",
     tournamentSeedPlayerIds: [...(tournament["tournament-seed-player-ids"] ?? [])],
+    ratingPrioritySeeding: tournament["tournament-seed-slots"] !== undefined,
     groupAssignments: Object.fromEntries(PRELIMINARY_GROUPS.map(groupName => [
       groupName, [...(tournament["preliminary-groups"][groupName] ?? [])],
     ])),

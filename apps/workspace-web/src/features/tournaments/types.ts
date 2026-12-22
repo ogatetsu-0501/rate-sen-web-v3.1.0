@@ -25,6 +25,7 @@ export interface TournamentUpdateInput {
   "participant-ids": string[];
   "tournament-format": TournamentFormat;
   "tournament-seed-player-ids": string[];
+  "tournament-seed-slots"?: Array<string | null>;
   "preliminary-league-count": PreliminaryLeagueCount;
   "preliminary-match-count": number;
   "preliminary-match-counts-by-league-size": PreliminaryMatchCountsByLeagueSize;
@@ -113,6 +114,7 @@ export interface TournamentCreationInput {
   participantIds: string[];
   groupAssignments: TournamentRecord["preliminary-groups"];
   tournamentFormat: TournamentFormat;
+  ratingPrioritySeeding?: boolean;
   leagueCount: PreliminaryLeagueCount;
   matchCount: number;
   matchCountsByLeagueSize: PreliminaryMatchCountsByLeagueSize;
@@ -134,6 +136,7 @@ export interface TournamentUpdateDraft {
   editParticipantIds: string[];
   editTournamentFormat: TournamentFormat;
   editTournamentSeedPlayerIds: string[];
+  editRatingPrioritySeeding?: boolean;
   editLeagueCount: PreliminaryLeagueCount;
   editMatchCount: number;
   editMatchCountsByLeagueSize: PreliminaryMatchCountsByLeagueSize;

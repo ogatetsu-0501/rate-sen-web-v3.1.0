@@ -719,3 +719,28 @@ it("配信確認済みの新しい版と古い一覧が一時混在したら、�
     expect(requests.mock.calls.every(([, options]) => options?.method === undefined || options.method === "GET")).toBe(true);
   } finally { vi.useRealTimers(); }
 });
+
+it("段階シードの空欄を含む配置を公開形式 v2 から復元し、不正な配置は拒否する", async () => {
+  const ids = ["p1", "p2", "p3", "p4", "p5"];
+  const slots = ["p1", null, null, null, "p2", "p5", "p3", "p4"];
+  const source: TournamentRecord = {
+    ...tournament(), "tournament-format": "tournament-only", "participant-ids": ids,
+    "tournament-seed-player-ids": ids, "tournament-seed-slots": slots,
+  };
+  const monthly = await buildMonthlyTournamentData("2026-11", [{ tournament: source, matches: matches() }], keyDocument);
+  const plaintext = JSON.parse(monthly["private-data"].ciphertext);
+  const indexEntry = { ...index.tournaments[0], "participant-ids": ids, "asset-path": "/data/tournaments/2026-11/sample.json" };
+  const asset = {
+    version: 2, "tournament-id": "sample", "tournament-name": source["tournament-name"], "held-on": source["held-on"],
+    revision: source.revision, "public-data": monthly.tournaments.sample,
+    "private-data": { ...monthly["private-data"], ciphertext: JSON.stringify(plaintext.tournaments.sample) },
+  };
+  stubPublishedFiles({
+    "/data/tournaments/index.json": { ...index, version: 2, "publish-revision": 9, tournaments: [indexEntry] },
+    "/data/rating-state.json": ratings,
+    [indexEntry["asset-path"]]: asset,
+  });
+  expect((await loadPublishedWorkspaceData(keyDocument)).tournaments[0].tournament["tournament-seed-slots"]).toEqual(slots);
+  asset["public-data"]["tournament-seed-slots"] = [...slots.slice(1), "unknown"];
+  await expect(loadPublishedWorkspaceData(keyDocument)).rejects.toThrow("の公開大会属性の形式が不正です。");
+});

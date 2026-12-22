@@ -120,3 +120,31 @@ it("大会情報の入力では選手行を作り直さず、最新の参加順�
   });
   expect(unrelatedRowEvaluations).toBe(0);
 });
+
+it("レート優先モードを実際の作成フォームから選び、段階シードを大会データとして保存する", async () => {
+  const ids = Array.from({ length: 21 }, (_, i) => `p${i + 1}`);
+  const ratingStates = Object.fromEntries(ids.map((id, i) => [
+    id, { rating: [1800, 1750, 1700, 1650, 1600, 1575, 1550, 1525][i] ?? 1450, deviation: 50, volatility: 0.06 },
+  ]));
+  const onCreate = vi.fn(async (_bundle: TournamentBundle) => {});
+  const roster = ids.map(id => tournamentPlayer(id, id, true));
+  render(<TournamentsView mode="create" ratingStates={ratingStates} tournaments={[]} isBusy={false}
+    players={roster} onCreate={onCreate} onOpen={vi.fn()} onDelete={vi.fn(async () => {})} onUpdate={vi.fn(async () => {})} />);
+  fireEvent.change(screen.getByRole("combobox", { name: "大会形式" }), { target: { value: "tournament-only" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "トーナメントの組み分け" }), { target: { value: "rating-priority" } });
+  fireEvent.change(screen.getByLabelText("大会名"), { target: { value: "段階シード大会" } });
+  for (const box of screen.getByRole("group", { name: /^参加者/ }).querySelectorAll('input[type="checkbox"]')) fireEvent.click(box);
+  fireEvent.click(screen.getByRole("button", { name: "シードを確定して大会を作成" }));
+  await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
+  const tournament = onCreate.mock.calls[0][0].tournament;
+  expect(tournament["tournament-format"]).toBe("tournament-only");
+  const slots = tournament["tournament-seed-slots"]!;
+  expect(slots).toHaveLength(32);
+  expect(slots.filter(id => id === null)).toHaveLength(11);
+  expect(new Set(slots.filter(Boolean))).toEqual(new Set(ids));
+  for (const id of ids.slice(0, 3)) {
+    const start = Math.floor(slots.indexOf(id) / 4) * 4;
+    expect(slots.slice(start, start + 4).filter(Boolean)).toEqual([id]);
+  }
+  expect(screen.getByRole("combobox", { name: "大会形式" })).toHaveValue("league-and-tournament");
+});

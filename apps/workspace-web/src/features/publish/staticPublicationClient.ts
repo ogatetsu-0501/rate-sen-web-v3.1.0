@@ -183,7 +183,13 @@ export async function loadStaticEditableTournaments(base: string, token: string,
   for (let start = 0; start < ids.length; start += 8) {
     const group = await Promise.all(ids.slice(start, start + 8).map(async id => {
       const item = await request(base, token, PATHS.tournamentPrefix + id + "?revision=" + revision);
-      return [id, parseEditableTournament(item, id, published.get(id)?.tournament.revision)] as const;
+      const publishedTournament = published.get(id)?.tournament;
+      const original = parseEditableTournament(item, id, publishedTournament?.revision);
+      if (JSON.stringify(original.tournament["tournament-seed-slots"])
+        !== JSON.stringify(publishedTournament?.["tournament-seed-slots"])) {
+        throw new Error("管理用大会原本のシード配置が公開済み大会と一致しません。");
+      }
+      return [id, original] as const;
     }));
     for (const [id, bundle] of group) originals.set(id, bundle);
   }

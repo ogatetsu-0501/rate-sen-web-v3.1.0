@@ -1,5 +1,7 @@
 import { preliminaryAssignmentRatingStates, seedTournamentPlayers } from "@core/league";
 import { validateTournament } from "@core/validation";
+import { buildRatingPriorityBracket } from "@core/rating-priority-bracket";
+import { isRatingPriorityBracketSlots } from "@shared/tournament-seed-slots.mjs";
 import type { TournamentRecord } from "@shared/types";
 import { tournamentStructureChanged } from "./tournamentEditApplication";
 import { participantKey } from "./tournamentEditingModel";
@@ -10,7 +12,7 @@ import { hasCompleteTournamentAssignments } from "./tournamentGroupDraft";
 /** 編集内容を確認し、必要な場合だけシードを再計算します。 */
 export function prepareTournamentUpdate({
   currentTournament, editTournamentId, editName, editHeldOn, editParticipantIds,
-  editTournamentFormat, editTournamentSeedPlayerIds, editLeagueCount, editMatchCount,
+  editTournamentFormat, editTournamentSeedPlayerIds, editRatingPrioritySeeding, editLeagueCount, editMatchCount,
   editMatchCountsByLeagueSize, editGroupAssignments, editFinalsMode, editFinalsCounts,
   editFinalsThirdPlaceMatch, editCollectBeyData, editGrantsNextPlacementRatingProtection,
   editPlacements, ratingStates, previousTournaments,
@@ -60,10 +62,15 @@ export function prepareTournamentUpdate({
     && new Set(currentSeedPlayerIds).size === editParticipantIds.length
     && editParticipantIds.every((playerId) => currentSeedPlayerIds.includes(playerId));
   const isTournamentOnly = editTournamentFormat === "tournament-only";
-  const hasChangedSeedInputs = hasChangedFormat || hasChangedParticipants || hasChangedDate;
-  const shouldReseedTournament = isTournamentOnly && (hasChangedSeedInputs || !hasValidCurrentSeeds);
+  const currentSlots = currentTournament["tournament-seed-slots"];
+  const useRatingPriority = editRatingPrioritySeeding ?? (currentSlots !== undefined);
+  const hasChangedSeedInputs = hasChangedFormat || hasChangedParticipants || hasChangedDate
+    || useRatingPriority !== (currentSlots !== undefined);
+  const hasValidCurrentSlots = !useRatingPriority || isRatingPriorityBracketSlots(currentSlots, editParticipantIds);
+  const shouldReseedTournament = isTournamentOnly && (hasChangedSeedInputs || !hasValidCurrentSeeds || !hasValidCurrentSlots);
 
   let nextTournamentSeedPlayerIds: string[] = [];
+  let nextTournamentSeedSlots: Array<string | null> | undefined;
   if (isTournamentOnly) {
     if (shouldReseedTournament) {
       const assignmentRatingStates = preliminaryAssignmentRatingStates(
@@ -76,13 +83,17 @@ export function prepareTournamentUpdate({
           "created-at": currentTournament["created-at"],
         },
       );
-      nextTournamentSeedPlayerIds = seedTournamentPlayers(
-        editParticipantIds,
-        assignmentRatingStates,
-        `edit-tournament-seed:${editTournamentId}:${crypto.randomUUID()}`,
-      );
+      const seed = `edit-tournament-seed:${editTournamentId}:${crypto.randomUUID()}`;
+      if (useRatingPriority) {
+        const bracket = buildRatingPriorityBracket(editParticipantIds, assignmentRatingStates, seed);
+        nextTournamentSeedPlayerIds = bracket.seedPlayerIds;
+        nextTournamentSeedSlots = bracket.slots;
+      } else {
+        nextTournamentSeedPlayerIds = seedTournamentPlayers(editParticipantIds, assignmentRatingStates, seed);
+      }
     } else {
       nextTournamentSeedPlayerIds = [...currentSeedPlayerIds];
+      if (useRatingPriority && currentSlots) nextTournamentSeedSlots = [...currentSlots];
     }
   }
 
@@ -93,6 +104,7 @@ export function prepareTournamentUpdate({
     "participant-ids": editParticipantIds,
     "tournament-format": editTournamentFormat,
     "tournament-seed-player-ids": nextTournamentSeedPlayerIds,
+    "tournament-seed-slots": nextTournamentSeedSlots,
     "preliminary-league-count": editLeagueCount,
     "preliminary-match-count": hasPreliminary ? editMatchCount : 0,
     "preliminary-match-counts-by-league-size": hasPreliminary ? editMatchCountsByLeagueSize : {},
@@ -120,6 +132,7 @@ export function buildTournamentUpdateSubmission(
     "participant-ids": nextTournament["participant-ids"],
     "tournament-format": nextTournament["tournament-format"] ?? "league-and-tournament",
     "tournament-seed-player-ids": nextTournamentSeedPlayerIds,
+    "tournament-seed-slots": nextTournament["tournament-seed-slots"],
     "preliminary-league-count": nextTournament["preliminary-league-count"],
     "preliminary-match-count": nextTournament["preliminary-match-count"],
     "preliminary-match-counts-by-league-size": nextTournament["preliminary-match-counts-by-league-size"] ?? {},

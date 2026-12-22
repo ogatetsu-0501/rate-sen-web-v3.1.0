@@ -12,7 +12,8 @@ export function tournamentStructureChanged(current: TournamentRecord, input: Tou
   const currentTournamentFormat = current["tournament-format"] ?? "league-and-tournament";
   const hasChangedFormat = currentTournamentFormat !== input["tournament-format"];
   const hasChangedSeed = (current["tournament-seed-player-ids"] ?? []).join(":")
-    !== input["tournament-seed-player-ids"].join(":");
+    !== input["tournament-seed-player-ids"].join(":")
+    || JSON.stringify(current["tournament-seed-slots"]) !== JSON.stringify(input["tournament-seed-slots"]);
   const hasChangedLeagueCount = current["preliminary-league-count"]
     !== input["preliminary-league-count"];
   const hasChangedMatchCount = current["preliminary-match-count"]
@@ -64,6 +65,7 @@ export function buildEditedTournamentBundle(
       "participant-ids": [...input["participant-ids"]],
       "tournament-format": input["tournament-format"],
       "tournament-seed-player-ids": [...input["tournament-seed-player-ids"]],
+      "tournament-seed-slots": input["tournament-seed-slots"]?.slice(),
       "preliminary-league-count": input["preliminary-league-count"],
       "preliminary-match-count": input["preliminary-match-count"],
       "preliminary-match-counts-by-league-size": structuredClone(
@@ -106,6 +108,7 @@ export function buildEditedTournamentBundle(
     "participant-ids": [...input["participant-ids"]],
     "tournament-format": input["tournament-format"],
     "tournament-seed-player-ids": [...input["tournament-seed-player-ids"]],
+    "tournament-seed-slots": input["tournament-seed-slots"]?.slice(),
     "preliminary-league-count": input["preliminary-league-count"],
     "preliminary-match-count": input["preliminary-match-count"],
     "preliminary-match-counts-by-league-size": structuredClone(

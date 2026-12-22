@@ -27,6 +27,7 @@ export const TOURNAMENT_BRACKET_SPEC_LABELS: Record<TournamentBracketSpec, strin
   "two-league-balanced": "2リーグ・均等",
   "three-league-standard": "3リーグ・通常",
   "three-league-balanced": "3リーグ・均等",
+  "thirty-two-player-manual": "32人トーナメント（32人用紙）",
   seeded: "シード式（S1〜）",
 };
 
@@ -80,12 +81,7 @@ function winnerLabels(round: TournamentBracketRoundTemplate): string[] {
   return round.matches.map((_, index) => `${round["round-label"]}${index + 1}勝者`);
 }
 
-function seededTournamentTemplate(participantCount: number, qualifierLabels?: string[]): TournamentBracketTemplate {
-  const bracketSize = nextPowerOfTwo(participantCount);
-  const seedOrder = standardSeedSlotOrder(bracketSize);
-  const firstLabels = seedOrder.map((seed) => {
-    return seed <= participantCount ? qualifierLabels?.[seed - 1] ?? `S${seed}` : "BYE";
-  });
+function tournamentTemplateFromSlots(firstLabels: string[], participantCount: number): TournamentBracketTemplate {
   const rounds: TournamentBracketRoundTemplate[] = [];
   let labels = firstLabels;
   let earlyRoundNumber = 1;
@@ -106,7 +102,16 @@ function seededTournamentTemplate(participantCount: number, qualifierLabels?: st
   return {
     rounds,
     "third-place-slots": participantCount >= 4 ? ["準決勝1敗者", "準決勝2敗者"] : null,
+    ...(firstLabels.length === 32 ? { "layout-kind": "thirty-two-player" as const } : {}),
   };
+}
+
+function seededTournamentTemplate(participantCount: number, qualifierLabels?: string[]): TournamentBracketTemplate {
+  const bracketSize = nextPowerOfTwo(participantCount);
+  const seedOrder = standardSeedSlotOrder(bracketSize);
+  return tournamentTemplateFromSlots(seedOrder.map((seed) => (
+    seed <= participantCount ? qualifierLabels?.[seed - 1] ?? `S${seed}` : "BYE"
+  )), participantCount);
 }
 
 /**
@@ -200,7 +205,11 @@ export function buildTournamentBracketTemplate(tournament: TournamentRecord): To
     return null;
   }
   if (format === "tournament-only") {
-    const template = seededTournamentTemplate(tournament["participant-ids"].length);
+    const slots = tournament["tournament-seed-slots"];
+    const rankedIds = tournament["tournament-seed-player-ids"] ?? [];
+    const template = slots
+      ? tournamentTemplateFromSlots(slots.map((id) => id === null ? "BYE" : `S${rankedIds.indexOf(id) + 1}`), tournament["participant-ids"].length)
+      : seededTournamentTemplate(tournament["participant-ids"].length);
     return tournament["finals-third-place-match"] === false
       ? { ...template, "third-place-slots": null }
       : template;
@@ -229,6 +238,9 @@ export function buildTournamentBracketTemplateForSpec(
   spec: TournamentBracketSpec,
   seededParticipantCount: number,
 ): TournamentBracketTemplate {
+  if (spec === "thirty-two-player-manual") {
+    return tournamentTemplateFromSlots(Array.from({ length: 32 }, (_, index) => String(index + 1)), 32);
+  }
   if (spec === "seeded") {
     const normalizedParticipantCount = normalizeSeededBracketParticipantCount(seededParticipantCount);
     return seededTournamentTemplate(normalizedParticipantCount);

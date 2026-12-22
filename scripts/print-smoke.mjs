@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, mkdir, readFile, writeFile, rm, copyFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm, copyFile, readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -124,6 +124,92 @@ async function printOne(variant, links, scenario) {
   return pages;
 }
 
+async function buildThirtyTwoBracketMarkup() {
+  const require = createRequire(join(candidateRoot, "package.json"));
+  const { createElement } = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const vite = await createServer({
+    configFile: join(candidateRoot, "vite.workspace.config.ts"),
+    server: { middlewareMode: true, hmr: false },
+    optimizeDeps: { noDiscovery: true, include: [] },
+    appType: "custom",
+  });
+  try {
+    const { TournamentBracketSheet } = await vite.ssrLoadModule("/src/features/export/TournamentBracketSheet.tsx");
+    const { buildTournamentBracketTemplateForSpec } = await vite.ssrLoadModule("/src/features/export/tournamentBracket.ts");
+    const template = buildTournamentBracketTemplateForSpec("thirty-two-player-manual", 32);
+    const markup = renderToStaticMarkup(createElement(TournamentBracketSheet, { template }));
+    assert.equal([...markup.matchAll(/data-slot-position="[0-9]+"/g)].length, 32);
+    assert.equal([...markup.matchAll(/data-match-label=/g)].length, 31);
+    assert.equal([...markup.matchAll(/data-score-label=/g)].length, 62);
+    return markup;
+  } finally {
+    await vite.close();
+  }
+}
+
+async function thirtyTwoBracketStyleLinks(links) {
+  // Lazy-loaded帳票画面のCSSも、実際の候補ビルドから読み込む。
+  const assets = join(roots.candidate, "assets");
+  let found = false;
+  for (const file of await readdir(assets)) {
+    if (!/^[a-zA-Z0-9_.-]+\.css$/.test(file)) continue;
+    const path = join(assets, file);
+    if (!(await readFile(path, "utf8")).includes(".bracket-32")) continue;
+    found = true;
+    const url = pathToFileURL(path).href;
+    if (!links.includes(url)) links += '<link rel="stylesheet" href="' + url + '">';
+  }
+  assert.ok(found, "Missing 32-player bracket stylesheet in candidate build");
+  return links;
+}
+
+function assertPageFilledWithBracket(pgm) {
+  // ページ数・用紙向きだけの確認では図全体が極小になった場合を検出できない。
+  // 90 DPIのPGMで外側の名前枠と下段まで実際に描画されていることを確認する。
+  const header = /^P5\s+(\d+)\s+(\d+)\s+255\r?\n/.exec(pgm.subarray(0, 128).toString("ascii"));
+  assert.ok(header, "Invalid grayscale bracket image");
+  const width = Number(header[1]);
+  const height = Number(header[2]);
+  const pixels = pgm.subarray(header[0].length);
+  assert.equal(pixels.length, width * height);
+  let minX = width, maxX = -1, minY = height, maxY = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (pixels[y * width + x] >= 128) continue;
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+    }
+  }
+  assert.ok(minX < width * 0.15 && maxX > width * 0.85, "32-player bracket does not span the page width");
+  assert.ok(minY < height * 0.15 && maxY > height * 0.75, "32-player bracket does not fill the page height");
+}
+
+async function verifyThirtyTwoBracketPrint(candidateCss) {
+  const markup = await buildThirtyTwoBracketMarkup();
+  const links = await thirtyTwoBracketStyleLinks(candidateCss);
+  const stem = join(temp, "candidate-bracket-32");
+  const webPage = stem + ".html";
+  const csp = "default-src 'none'; style-src file: 'unsafe-inline'; img-src file: data:; font-src file: data:;";
+  await writeFile(webPage, '<!doctype html><html lang="ja"><meta charset="utf-8">' +
+    '<meta http-equiv="Content-Security-Policy" content="' + csp + '">' + links +
+    '<body class="print-tournament-bracket"><div class="workspace-shell"><main class="workspace-main">' +
+    '<section class="workspace-section"><p>CIWORKSPACECONTROL</p>' + markup + '</section></main></div></body></html>');
+  const pdf = await renderFixturePdf({
+    run, chrome: process.env.CHROME_BIN || "google-chrome", stem, webPage,
+    label: "candidate 32-player bracket",
+  });
+  const { stdout: info } = await run("pdfinfo", [pdf], { env: { ...process.env, LC_ALL: "C" } });
+  assert.match(info, /^Pages:\s+1\s*$/m);
+  assert.match(info, /^Page size:\s+84\d(?:\.\d+)? x 59\d(?:\.\d+)? pts \(A4\)/m);
+  const { stdout: extracted } = await run("pdftotext", [pdf, "-"]);
+  assert.doesNotMatch(extracted, /CIWORKSPACECONTROL/);
+  await run("pdftoppm", ["-gray", "-r", "90", "-singlefile", pdf, stem]);
+  assertPageFilledWithBracket(await readFile(stem + ".pgm"));
+  await copyFile(pdf, join(output, "candidate-bracket-32.pdf"));
+  console.log("32-player bracket: one A4 landscape page; 32 entry fields, 31 matches; full-page rendering verified.");
+}
+
 try {
   await mkdir(output, { recursive: true });
   const baselineMarkup = await buildFixtureMarkup(baselineRoot, "baseline");
@@ -140,6 +226,7 @@ try {
     console.log(scenario.slug + ": " + scenario.leagues + " A4 landscape page(s), " +
       scenario.pairs + " match rows per league; baseline and candidate pixels match.");
   }
+  await verifyThirtyTwoBracketPrint(candidateCss);
 } finally {
   await rm(temp, { recursive: true, force: true, maxRetries: 3 });
 }

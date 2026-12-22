@@ -23,6 +23,7 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
     return createEmptyGroupAssignments(0, 1);
   });
   const [tournamentFormat, setTournamentFormat] = useState<TournamentFormat>("league-and-tournament");
+  const [ratingPrioritySeeding, setRatingPrioritySeeding] = useState(false);
   const [leagueCount, setLeagueCount] = useState<PreliminaryLeagueCount>(1);
   const [matchCountsByLeagueSize, setMatchCountsByLeagueSize] = useState<PreliminaryMatchCountsByLeagueSize>({});
   // 保存形式が求める既定試合数は、自動計画のリーグ別設定から求める。
@@ -152,6 +153,7 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
     setParticipantIds([]);
     setGroupAssignments(createEmptyGroupAssignments(0, 1));
     setTournamentFormat("league-and-tournament");
+    setRatingPrioritySeeding(false);
     setLeagueCount(1);
     setMatchCountsByLeagueSize({});
     setBlankLeagueTemplates([]);
@@ -175,6 +177,8 @@ export function useTournamentCreateDraft({ ratingStates, tournaments, setError }
       participantIds,
       groupAssignments,
       tournamentFormat,
+      ratingPrioritySeeding,
+      setRatingPrioritySeeding,
       leagueCount,
       matchCount,
       matchCountsByLeagueSize,

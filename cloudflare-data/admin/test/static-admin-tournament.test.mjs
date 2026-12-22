@@ -135,3 +135,21 @@ test("大会原本の取得と本文読取の例外は元のHTTP分類のまま�
   await assert.rejects(readStaticAdminTournament({}, { manifest: {} }, { uid: "fixture-admin", role: "admin" }, id, {}),
     { status: 404, message: "大会原本がありません。" });
 });
+
+test("管理者原本で段階シードの空欄と配置順を変更せず返す", async () => {
+  const keys = { "active-key-id": "fixture", keys: { fixture: Buffer.alloc(32, 21).toString("base64") } };
+  const ids = ["p1", "p2", "p3", "p4", "p5"];
+  const slots = ["p1", null, null, null, "p2", "p5", "p3", "p4"];
+  const snapshot = {
+    version: 2,
+    tournament: { "tournament-id": "fixture", "tournament-name": "合成大会", "held-on": "2026-09-12",
+      "finalized-at": "2026-09-12T09:00:00Z", revision: 2, "participant-ids": ids, "created-by-uid": actor.uid,
+      "tournament-format": "tournament-only", "tournament-seed-player-ids": ids, "tournament-seed-slots": slots },
+    matches: [],
+  };
+  const original = toTournamentSnapshot(snapshot);
+  const text = await sealAdminAsset(path, original, keys);
+  const { catalog } = await prepareStaticCatalog(undefined, undefined, 7, { [path]: text });
+  const result = await readStaticAdminTournament({ fetch: async () => new Response(text) }, catalog, actor, "fixture", keys);
+  assert.deepEqual(result.tournament["tournament-seed-slots"], slots);
+});

@@ -52,3 +52,21 @@ test("Static Assets大会の一覧・公開面・一般向け詳細に管理専�
   }
   assert.ok(!text.includes("fixture-admin-"));
 });
+
+test("段階シードの初戦枠を公開データに保持し、原本と異なる枠を拒否する", async () => {
+  const snapshot = structuredClone(fixture);
+  const ids = ["p1", "p2", "p3", "p4", "p5"];
+  const slots = ["p1", null, null, null, "p2", "p5", "p3", "p4"];
+  Object.assign(snapshot.tournament, {
+    "tournament-format": "tournament-only", "participant-ids": ids,
+    "tournament-seed-player-ids": ids, "tournament-seed-slots": slots,
+  });
+  snapshot.matches = [];
+  const asset = await buildStaticTournamentAsset(snapshot, keys);
+  const accepted = await acceptPreparedTournamentAsset(snapshot, keys, JSON.stringify(asset.data), { staticFormat: true });
+  assert.deepEqual(accepted.data["public-data"]["tournament-seed-slots"], slots);
+  asset.data["public-data"]["tournament-seed-slots"] = [...slots.slice(1), slots[0]];
+  await assert.rejects(acceptPreparedTournamentAsset(snapshot, keys, JSON.stringify(asset.data), { staticFormat: true }), /公開項目が一致しません/);
+  snapshot.tournament["tournament-seed-slots"] = [...slots.slice(1), "unknown"];
+  await assert.rejects(acceptPreparedTournamentAsset(snapshot, keys, JSON.stringify(accepted.data), { staticFormat: true }), /試合枠が不正/);
+});

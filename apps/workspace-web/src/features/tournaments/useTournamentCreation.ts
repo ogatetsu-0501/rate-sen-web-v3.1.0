@@ -22,6 +22,7 @@ export function useTournamentCreation({
     participantIds,
     groupAssignments,
     tournamentFormat,
+    ratingPrioritySeeding,
     leagueCount,
     matchCount,
     matchCountsByLeagueSize,
@@ -38,7 +39,7 @@ export function useTournamentCreation({
     try {
       const timestamp = currentTimestamp();
       const tournament = buildTournamentCreationRecord({
-        name, heldOn, participantIds, groupAssignments, tournamentFormat,
+        name, heldOn, participantIds, groupAssignments, tournamentFormat, ratingPrioritySeeding,
         leagueCount, matchCount, matchCountsByLeagueSize, finalsMode, finalsCounts, finalsThirdPlaceMatch,
         collectBeyData, grantsNextPlacementRatingProtection, ratingStates,
         previousTournaments: tournaments.map((bundle) => bundle.tournament),

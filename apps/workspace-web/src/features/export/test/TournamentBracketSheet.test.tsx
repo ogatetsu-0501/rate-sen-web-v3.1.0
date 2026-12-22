@@ -30,13 +30,56 @@ describe("TournamentBracketSheet", () => {
   it.each([
     { participants: 4, rounds: "2", layout: "bilateral" },
     { participants: 8, rounds: "3", layout: "bilateral" },
-    { participants: 32, rounds: "5", layout: "standard" },
   ])("シード式$participants人は従来どおり$layoutの用紙を使う", ({ participants, rounds, layout }) => {
     const template = buildTournamentBracketTemplateForSpec("seeded", participants);
     const { container } = render(<TournamentBracketSheet template={template} />);
     expect(container.querySelector(`[data-layout="${layout}"]`)).toHaveAttribute("data-round-count", rounds);
     expect(screen.getByText("名前・勝敗・得点を記入")).toBeInTheDocument();
     expect(screen.getByText("決勝")).toBeInTheDocument();
+  });
+
+  it.each([17, 30, 32])("32枠シード式 (%i人) は左右の結線と記入欄を表示する", (participants) => {
+    const template = buildTournamentBracketTemplateForSpec("seeded", participants);
+    const { container } = render(<TournamentBracketSheet template={template} />);
+    const tree = screen.getByLabelText("32人トーナメント表");
+    expect(container.querySelector('[data-layout="thirty-two-player"]')).toHaveAttribute("data-round-count", "5");
+    expect(tree.querySelectorAll('[data-slot-position]')).toHaveLength(32);
+    expect(tree.querySelectorAll('[data-slot-label="BYE"]')).toHaveLength(32 - participants);
+    expect(tree.querySelectorAll('[data-match-label]')).toHaveLength(31);
+    expect(tree.querySelectorAll('[data-score-label]')).toHaveLength(62);
+    // スコア欄が結線の途中に乗らず、既存紙と同じ上下に置かれることを確認する。
+    for (const score of tree.querySelectorAll('[data-score-label]')) {
+      const rect = score.querySelector("rect");
+      const top = Number(rect?.getAttribute("y"));
+      const height = Number(rect?.getAttribute("height"));
+      const line = Number(score.getAttribute("data-line-y"));
+      if (score.getAttribute("data-score-side") === "above") expect(top + height).toBeLessThan(line);
+      else expect(top).toBeGreaterThan(line);
+    }
+    const scores = [...tree.querySelectorAll('[data-score-label] rect')];
+    for (const [index, rect] of scores.entries()) {
+      const box = (node: Element) => ({ x: Number(node.getAttribute("x")), y: Number(node.getAttribute("y")), w: Number(node.getAttribute("width")), h: Number(node.getAttribute("height")) });
+      const a = box(rect);
+      for (const next of scores.slice(index + 1)) {
+        const b = box(next);
+        expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(false);
+      }
+    }
+    expect(screen.getByLabelText("優勝者記入欄")).toBeInTheDocument();
+    expect(screen.getByLabelText("4位記入欄")).toBeInTheDocument();
+  });
+
+  it("32人用紙は上下の各枠を番号で識別でき、3位決定戦も記入できる", () => {
+    const template = buildTournamentBracketTemplateForSpec("thirty-two-player-manual", 2);
+    const { rerender } = render(<TournamentBracketSheet template={template} />);
+    const tree = screen.getByLabelText("32人トーナメント表");
+    expect([...tree.querySelectorAll('[data-slot-position]')].map(slot => slot.getAttribute("data-slot-label")))
+      .toEqual(Array.from({ length: 32 }, (_, index) => String(index + 1)));
+    expect(screen.getByLabelText("3位決定戦")).toBeInTheDocument();
+    rerender(<TournamentBracketSheet template={{ ...template, "third-place-slots": null }} />);
+    expect(screen.queryByLabelText("3位決定戦")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("4位記入欄")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("優勝者記入欄")).toBeInTheDocument();
   });
 
   it("3リーグ通常方式は配置エディタ確定版レイアウトを表示する", () => {

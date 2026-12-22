@@ -1,3 +1,5 @@
+import { isRatingPriorityBracketSlots } from "@shared/tournament-seed-slots.mjs";
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
@@ -23,6 +25,10 @@ export function assertPublishedTournamentMetadata(value: unknown, id: string): v
       || value["tournament-format"] === "league-only" || value["tournament-format"] === "tournament-only")
     && ["created-by-uid", "owner-uid"].every(key => value[key] == null || typeof value[key] === "string")
     && ["manager-uids", "tournament-seed-player-ids"].every(key => value[key] == null || isStringList(value[key]))
+    && (value["tournament-seed-slots"] === undefined || (
+      value["tournament-format"] === "tournament-only"
+      && isRatingPriorityBracketSlots(value["tournament-seed-slots"], value["participant-ids"])
+    ))
     && ["finals-third-place-match", "collect-bey-data"].every(key => value[key] == null || typeof value[key] === "boolean")
     && ["preliminary-groups", "group-janken-orders", "confirmed-preliminary-rankings"].every(key => isLeagueMap(value[key]))
     && ["preliminary-match-counts-by-league-size", "finals-advance-counts"].every(key => {
