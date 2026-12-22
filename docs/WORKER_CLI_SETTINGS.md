@@ -9,7 +9,7 @@
 | `FIREBASE_PROJECT_ID`, `ALLOWED_ORIGINS` | 対象Firebaseプロジェクトと許可オリジン。環境ごとのWorker設定。 |
 | `STATIC_MIGRATION_FREEZE` | 旧経路の凍結の前提を示す。切替前だけでなく、新しい選手認証・R2切離し・運用バンドルの照合でも必要。これだけで旧FirebaseのRulesや配備は変わらない。 |
 | `STATIC_PLAYER_AUTH_ENABLED` | 新しい選手認証と通常更新の有効状態。選手認証は凍結フラグも必要。どちらも稼働状態を照合し、移行完了だけを理由に削除しない。 |
-| `STATIC_BOOTSTRAP_CATALOG_DIGEST` | 初期登録時に想定している配信カタログの照合値。通常のブラウザ設定ではない。 |
+| `STATIC_BOOTSTRAP_CATALOG_DIGEST` | 初回移行の履歴用。初回移行API停止後、稼働Workerから2026-12-22に削除済み。現行設定として登録しない。 |
 | `PUBLICATION_COORDINATOR`, `STATIC_ASSETS` | 公開を直列化するDurable Objectsと、確定済み配信ファイルのBinding。 |
 | `CF_ACCOUNT_ID`, `CF_API_TOKEN` | WorkerがCloudflareの配信版を照合・更新する際のアカウント識別子とAPIトークン。トークンはWorker Secret。 |
 | `STATIC_ADMIN_KEYS`, `STATIC_CODE_UPDATE_KEY` | 管理データの暗号鍵情報と署名付き運用の検証鍵。Worker Secret。 |

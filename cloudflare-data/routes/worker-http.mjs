@@ -20,10 +20,30 @@ export function corsHeaders(request, env) {
 /** 本文をUTF-8バイトで照合し、ルートごとの上限とエラー文言を維持します。 */
 export async function readRequestTextWithLimit(request, maxBytes, tooLargeMessage) {
   const source = await request.text();
-  if (new TextEncoder().encode(source).byteLength > maxBytes) {
+  if (exceedsUtf8Limit(source, maxBytes)) {
     throw new PublicationRequestError(tooLargeMessage, 413);
   }
   return source;
+}
+
+// request.text() の復号結果が基準。本文全体の再エンコード用配列は作らない。
+function exceedsUtf8Limit(source, maxBytes) {
+  // UTF-16 の各コード単位は UTF-8 で 1〜3 バイト相当。
+  if (source.length > maxBytes) return true;
+  if (source.length * 3 <= maxBytes) return false;
+
+  const encoder = new TextEncoder();
+  let bytes = 0;
+  for (let start = 0; start < source.length;) {
+    let end = Math.min(start + 16 * 1024, source.length);
+    const last = source.charCodeAt(end - 1);
+    // サロゲートペアを別々に変換すると置換文字 2 個分になってしまう。
+    if (end < source.length && last >= 0xd800 && last <= 0xdbff) end -= 1;
+    bytes += encoder.encode(source.slice(start, end)).byteLength;
+    if (bytes > maxBytes) return true;
+    start = end;
+  }
+  return false;
 }
 
 export function respond(request, env, value, status = 200) {

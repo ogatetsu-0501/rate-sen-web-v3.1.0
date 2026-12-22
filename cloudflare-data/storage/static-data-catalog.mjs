@@ -4,6 +4,10 @@ import { hasCanonicalSha256Hex } from "../../packages/shared/src/sha256-hex-form
 import { encodeAsset, isManifestEntry } from "../../packages/shared/src/asset-manifest.mjs";
 import { isAdminAssetPath, validateAdminEnvelope } from "../admin/static-admin-crypto.mjs";
 
+import { PublicationRequestError, legacyWorkerErrorStatus } from "../publication/publication-errors.mjs";
+
+class FixedCatalogReadError extends Error {}
+
 export const CATALOG_PATH = "/data/catalog.json";
 const HEALTH_PATH = "/data/health.json";
 const HEALTH_CONTENT = '{"status":"preview","schema-version":1,"note":"synthetic-assets-only"}\n';
@@ -27,28 +31,40 @@ function validateCatalog(value, revision) {
     && !!manifest && typeof manifest === "object" && !Array.isArray(manifest)
     && Object.keys(manifest).length < MAX_FILES && Object.hasOwn(manifest, HEALTH_PATH)
     && Object.entries(manifest).every(([path, entry]) => isDataPath(path) && isManifestEntry(entry));
-  if (!valid) throw new Error("静的データ一覧が不正です。");
+  if (!valid) throw new FixedCatalogReadError("静的データ一覧が不正です。");
   return value;
 }
 
 /** Static Assets bindingからだけ読み込み、外部の任意URLにはアクセスしません。 */
 async function readAsset(assets, path) {
-  if (!assets || typeof assets.fetch !== "function") throw new Error("静的データの読み取り設定が不足しています。");
+  if (!assets || typeof assets.fetch !== "function") throw new FixedCatalogReadError("静的データの読み取り設定が不足しています。");
   const response = await assets.fetch(new Request("https://static-assets.internal" + path, { redirect: "error" }));
-  if (!response.ok) throw new Error("確定済み静的JSONを取得できません。");
+  if (!response.ok) throw new FixedCatalogReadError("確定済み静的JSONを取得できません。");
   return response.text();
 }
 
 async function readVerifiedCatalogText(assets, state) {
   const expected = state?.["catalog-digest"];
-  if (typeof expected !== "string" || !hasCanonicalSha256Hex(expected)) throw new Error("静的データの移行が完了していません。");
+  if (typeof expected !== "string" || !hasCanonicalSha256Hex(expected)) throw new FixedCatalogReadError("静的データの移行が完了していません。");
   const text = await readAsset(assets, CATALOG_PATH);
-  if (await digest(text) !== expected) throw new Error("確定済み静的データ一覧が一致しません。");
+  if (await digest(text) !== expected) throw new FixedCatalogReadError("確定済み静的データ一覧が一致しません。");
   return { catalog: validateCatalog(JSON.parse(text), state.revision), text };
 }
 
 export async function readStaticCatalog(assets, state) {
   return (await readVerifiedCatalogText(assets, state)).catalog;
+}
+
+/** 通常の管理公開でのみ、配信元の失敗と要求本文の検証を区別します。 */
+export async function readPublicationCatalog(assets, state) {
+  try {
+    return await readStaticCatalog(assets, state);
+  } catch (error) {
+    const message = error instanceof FixedCatalogReadError
+      ? error.message
+      : "確定済み静的データ一覧を読み取れません。";
+    throw new PublicationRequestError(message, legacyWorkerErrorStatus(error));
+  }
 }
 
 /** コード更新では元のcatalogを1バイトも変更せず、全ファイルを同じmanifestで再登録します。 */
