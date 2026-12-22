@@ -213,9 +213,17 @@ service cloud.firestore {
     }
 
     match /battle-analysis-batches/{batchId} {
-      allow read: if isEnabledCurrentAccount();
+      // 登録データの閲覧はR2の暗号化JSONに統一し、ブラウザからの読み取りを禁止します。
+      // バックエンドのサービスアカウントはこのRulesを経由せずに公開待ち投稿を取得できます。
+      allow read: if false;
       allow create: if isEnabledCurrentAccount() && isValidAnalysisBatch();
-      allow update, delete: if false;
+
+      // 通信が切れたときは同じID・同じ内容の再送だけ許可します。
+      // 投稿内容の改変や別ユーザーによる上書きは禁止します。
+      allow update: if isEnabledCurrentAccount()
+        && resource.data["owner-id"] == request.auth.uid
+        && request.resource.data == resource.data;
+      allow delete: if false;
     }
 
     match /{document=**} {

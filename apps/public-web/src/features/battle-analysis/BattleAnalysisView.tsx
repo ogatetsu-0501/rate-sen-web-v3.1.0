@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BeyDefinition, PartsData } from "@shared/types";
 import { canAddPartToBey } from "@core/beyAssembly";
 import type { BattleAnalysisDraft, BattleAnalysisViewProps, BattleSide, FinishType, BattleAnalysisBatch } from "./types";
@@ -19,7 +19,14 @@ import {
   isValidBattleEvent,
   validateAnalysisBey,
 } from "./battleAnalysis";
-import { loadBattleAnalysisBatches, submitBattleAnalysisBatch } from "./battleAnalysisStore";
+import {
+  clearBattleAnalysisKeyCache,
+  countUnsentBattleAnalysisSubmissions,
+  loadBattleAnalysisBatches,
+  readCachedBattleAnalysisBatches,
+  retryBattleAnalysisLocalSubmissions,
+  submitBattleAnalysisBatch,
+} from "./battleAnalysisStore";
 import "./battle-analysis.css";
 import { ThreeBeyOrderView } from "./ThreeBeyOrderView";
 import { BattleAnalysisBatchList } from "./BattleAnalysisBatchList";
@@ -93,6 +100,10 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
   const targetPoints = hasValidTarget ? parsedTarget : null;
   const [batches, setBatches] = useState<BattleAnalysisBatch[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [cachedAt, setCachedAt] = useState<number | null>(null);
+  const [unsentCount, setUnsentCount] = useState(0);
+  const refreshRequestId = useRef(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -109,32 +120,123 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     }
   }, [draft, user?.uid]);
 
-  useEffect(() => {
+  /** 10分キャッシュを使い、手動更新時だけ有効期限を無視してR2を取得します。 */
+  const refreshBattleAnalysis = useCallback(async (forceRefresh = false): Promise<void> => {
     if (!user) {
-      setBatches([]);
       return;
     }
-    let active = true;
+    const requestId = ++refreshRequestId.current;
+    setIsRefreshing(true);
+    try {
+      const result = await loadBattleAnalysisBatches(forceRefresh);
+      if (requestId !== refreshRequestId.current) {
+        return;
+      }
+      setBatches(result.batches);
+      setCachedAt(result["cached-at"]);
+      setError(result["refresh-error"] ?? "");
+      setUnsentCount(await countUnsentBattleAnalysisSubmissions(user.uid));
+    } catch (caughtError) {
+      if (requestId === refreshRequestId.current) {
+        setError(caughtError instanceof Error ? caughtError.message : "詳細対戦分析JSONを取得できませんでした。");
+      }
+    } finally {
+      if (requestId === refreshRequestId.current) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    }
+  }, [user?.uid]);
+
+  /** 画面表示時はまず端末内のキャッシュを出し、その後に期限切れなら最新JSONを取得します。 */
+  useEffect(() => {
+    if (!user) {
+      refreshRequestId.current += 1;
+      clearBattleAnalysisKeyCache();
+      setBatches([]);
+      setCachedAt(null);
+      setUnsentCount(0);
+      setIsLoading(false);
+      return;
+    }
+    let isActive = true;
     setIsLoading(true);
     setError("");
-    void loadBattleAnalysisBatches()
-      .then((items) => {
-        if (active) {
-          setBatches(items);
+    void readCachedBattleAnalysisBatches()
+      .then((result) => {
+        if (isActive) {
+          setBatches(result.batches);
+          setCachedAt(result["cached-at"]);
         }
       })
-      .catch((caughtError: unknown) => {
-        if (active) {
-          setError(caughtError instanceof Error ? caughtError.message : "サーバー記録を取得できませんでした。");
-        }
+      .catch(() => {
+        // キャッシュが無い・破損している場合でも、次のR2取得で復旧を試みます。
       })
       .finally(() => {
-        if (active) {
-          setIsLoading(false);
+        if (isActive) {
+          void countUnsentBattleAnalysisSubmissions(user.uid)
+            .then((count) => { if (isActive) setUnsentCount(count); })
+            .catch(() => { /* 次の通信処理でエラーを表示します。 */ });
+          void refreshBattleAnalysis();
         }
       });
-    return () => { active = false; };
-  }, [user?.uid]);
+    return () => {
+      isActive = false;
+      refreshRequestId.current += 1;
+    };
+  }, [user?.uid, refreshBattleAnalysis]);
+
+  /** 開いたまま10分経過した場合やタブ復帰時にもキャッシュ期限を検査します。 */
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible" && !isRefreshing) {
+        void refreshBattleAnalysis();
+      }
+    }, 60_000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && !isRefreshing) {
+        void refreshBattleAnalysis();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [user?.uid, isRefreshing, refreshBattleAnalysis]);
+
+  /** Firestoreへの送信が途中で切れた場合、同じ投稿IDで再送します。 */
+  async function retryUnsentBatches(): Promise<void> {
+    if (!user || isSubmitting) {
+      return;
+    }
+    setIsSubmitting(true);
+    setError("");
+    try {
+      const uploaded = await retryBattleAnalysisLocalSubmissions(user.uid);
+      setMessage(`${uploaded.length}件の投稿を再送しました。`);
+      // 失敗前の投稿と同一の入力だけをクリアし、後から追加した記録は保持します。
+      setDraft((current) => {
+        const matchesUploaded = uploaded.some((batch) =>
+          JSON.stringify({
+            "left-bey": batch["left-bey"],
+            "right-bey": batch["right-bey"],
+            events: batch.events,
+          }) === JSON.stringify(current),
+        );
+        return matchesUploaded ? { ...current, events: [] } : current;
+      });
+      setUnsentCount(await countUnsentBattleAnalysisSubmissions(user.uid));
+      await refreshBattleAnalysis();
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "投稿の再送に失敗しました。");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
 
   const categories = useMemo(
     () => parts.categories.filter((category) => category.enabled)
@@ -153,7 +255,7 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
     && draft.events.length < MAX_SUBMISSION_EVENTS && !isSubmitting;
   const canSubmit = !!user && isLeftValid && isRightValid
     && draft.events.length >= MIN_SUBMISSION_EVENTS
-    && draft.events.length <= MAX_SUBMISSION_EVENTS && !isSubmitting;
+    && draft.events.length <= MAX_SUBMISSION_EVENTS && !isSubmitting && !unsentCount;
 
   const ownWinRate = useMemo(
     () => calculateFirstToNWinRate(draft.events, targetPoints ?? 0),
@@ -295,12 +397,16 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
       "created-at": new Date().toISOString(),
     };
     try {
-      await submitBattleAnalysisBatch(batch);
-      setBatches((current) => [...current, batch]);
+      const submittedBatch = await submitBattleAnalysisBatch(batch);
+      setBatches((current) => {
+        const hasBatch = current.some((item) => item["batch-id"] === submittedBatch["batch-id"]);
+        return hasBatch ? current : [...current, submittedBatch];
+      });
       setDraft((current) => ({ ...current, events: [] }));
       setMessage(`${batch.events.length}件を送信しました。大会データには反映されません。`);
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "送信に失敗しました。");
+      void countUnsentBattleAnalysisSubmissions(user.uid).then(setUnsentCount).catch(() => {});
     } finally {
       setIsSubmitting(false);
     }
@@ -478,7 +584,18 @@ export function BattleAnalysisView({ user, parts, onOpenLogin }: BattleAnalysisV
         parts={parts}
         targetPoints={targetPoints}
         isLoading={isLoading}
+        isRefreshing={isRefreshing}
+        cachedAt={cachedAt}
+        onRefresh={() => void refreshBattleAnalysis(true)}
       />
+      {!!unsentCount && (
+        <section className="data-panel" aria-label="未送信の投稿">
+          <p>通信が完了していない投稿が{unsentCount}件あります。端末内に保存されています。</p>
+          <button type="button" disabled={isSubmitting} onClick={() => void retryUnsentBatches()}>
+            {isSubmitting ? "再送中…" : "未送信の投稿を再送"}
+          </button>
+        </section>
+      )}
 
       <section className="data-panel battle-analysis__comparison">
         <div className="battle-analysis__section-head">

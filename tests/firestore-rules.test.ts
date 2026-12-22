@@ -357,7 +357,8 @@ describe("Firestore Security Rules", () => {
       ...entry,
       "right-bey": { parts: ["RaBl-glory", "Bi-LR"] },
     }));
-    await assertSucceeds(getDoc(doc(database, "battle-analysis-batches", "valid")));
+    // 対戦データは閲覧にFirestoreを使わず、サーバー側で公開JSONへ統合します。
+    await assertFails(getDoc(doc(database, "battle-analysis-batches", "valid")));
     await assertFails(setDoc(doc(database, "battle-analysis-batches", "too-short"), {
       ...entry,
       events: events.slice(0, 49),
@@ -366,7 +367,12 @@ describe("Firestore Security Rules", () => {
       ...entry,
       "owner-id": OTHER_UID,
     }));
-    await assertFails(setDoc(doc(database, "battle-analysis-batches", "valid"), entry));
+    // 同じIDでの通信再送は許可し、内容の改変は拒否します。
+    await assertSucceeds(setDoc(doc(database, "battle-analysis-batches", "valid"), entry));
+    await assertFails(setDoc(doc(database, "battle-analysis-batches", "valid"), {
+      ...entry,
+      "created-at": "2026-11-10T00:00:00.000Z",
+    }));
   });
 
   it("詳細対戦分析の記録は未ログイン・無効アカウントからアクセスできない", async () => {

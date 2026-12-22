@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { User } from "firebase/auth";
 import type { PartsData } from "@shared/types";
@@ -6,8 +6,12 @@ import { BattleAnalysisView } from "../BattleAnalysisView";
 import { loadBattleAnalysisBatches, submitBattleAnalysisBatch } from "../battleAnalysisStore";
 
 vi.mock("../battleAnalysisStore", () => ({
-  loadBattleAnalysisBatches: vi.fn(async () => []),
-  submitBattleAnalysisBatch: vi.fn(async () => {}),
+  loadBattleAnalysisBatches: vi.fn(async () => ({ batches: [], "cached-at": null, "is-fresh": false })),
+  readCachedBattleAnalysisBatches: vi.fn(async () => ({ batches: [], "cached-at": null, "is-fresh": false })),
+  countUnsentBattleAnalysisSubmissions: vi.fn(async () => 0),
+  retryBattleAnalysisLocalSubmissions: vi.fn(async () => 0),
+  clearBattleAnalysisKeyCache: vi.fn(),
+  submitBattleAnalysisBatch: vi.fn(async (batch) => batch),
 }));
 
 const parts: PartsData = {
@@ -47,7 +51,7 @@ describe("BattleAnalysisView", () => {
   it("他ユーザーの送信済み50件も登録カードとして表示し、クリックで期待勝率と割合を確認できる", async () => {
     const user = { uid: "viewer-user" } as User;
     localStorage.removeItem("beyrate-battle-analysis-draft-v1:" + user.uid);
-    vi.mocked(loadBattleAnalysisBatches).mockResolvedValueOnce([{
+    vi.mocked(loadBattleAnalysisBatches).mockResolvedValueOnce({ batches: [{
       version: 1,
       "batch-id": "another-owner-batch",
       "owner-id": "different-user",
@@ -55,7 +59,7 @@ describe("BattleAnalysisView", () => {
       "right-bey": { parts: ["RaBl-A", "Bi-LR"] },
       events: Array.from({ length: 50 }, () => ({ side: "right" as const, finish: "burst" as const })),
       "created-at": "2026-11-10T10:00:00Z",
-    }]);
+    }], "cached-at": Date.now(), "is-fresh": true });
     render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
     const card = await screen.findByRole("button", { name: /対戦カード：ブレードA.*vs.*グローリーワルキューレ/ });
     expect(card).toBeInTheDocument();
@@ -75,7 +79,7 @@ describe("BattleAnalysisView", () => {
   it("別の投稿は混合せず、その投稿の50件だけを表示する", async () => {
     const user = { uid: "other-batches-viewer" } as User;
     localStorage.removeItem("beyrate-battle-analysis-draft-v1:" + user.uid);
-    vi.mocked(loadBattleAnalysisBatches).mockResolvedValueOnce([
+    vi.mocked(loadBattleAnalysisBatches).mockResolvedValueOnce({ batches: [
       {
         version: 1,
         "batch-id": "left-wins",
@@ -94,7 +98,7 @@ describe("BattleAnalysisView", () => {
         events: Array.from({ length: 50 }, () => ({ side: "right" as const, finish: "over" as const })),
         "created-at": "2026-11-10T10:00:00Z",
       },
-    ]);
+    ], "cached-at": Date.now(), "is-fresh": true });
     render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
     const cards = await screen.findAllByRole("button", { name: /^対戦カード：/ });
     expect(cards).toHaveLength(2);
@@ -203,6 +207,22 @@ describe("BattleAnalysisView", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("heading", { name: "自分の3ベイ（1～3）" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "相手の3ベイ（4～6）" })).toBeInTheDocument();
+  });
+
+  it("更新ボタンを押すとキャッシュ期限を無視してJSONを再取得する", async () => {
+    const user = { uid: "manual-refresh-test" } as User;
+    localStorage.removeItem("beyrate-battle-analysis-draft-v1:" + user.uid);
+    const fetchBatches = vi.mocked(loadBattleAnalysisBatches);
+    fetchBatches.mockClear();
+
+    render(<BattleAnalysisView user={user} parts={parts} onOpenLogin={vi.fn()} />);
+    const refreshButton = screen.getByRole("button", { name: "今すぐ更新" });
+    expect(refreshButton).toBeInTheDocument();
+    expect(screen.queryByText("暗号化JSONのキャッシュから表示中")).not.toBeInTheDocument();
+    fireEvent.click(refreshButton);
+    await waitFor(() => {
+      expect(fetchBatches).toHaveBeenCalledWith(true);
+    });
   });
 
 });

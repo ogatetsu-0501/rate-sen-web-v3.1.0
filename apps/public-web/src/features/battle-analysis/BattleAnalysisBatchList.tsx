@@ -20,6 +20,9 @@ interface BattleAnalysisBatchListProps {
   parts: PartsData;
   targetPoints: number | null;
   isLoading: boolean;
+  isRefreshing: boolean;
+  cachedAt: number | null;
+  onRefresh: () => void;
 }
 
 function percentage(value: number | null): string {
@@ -38,6 +41,9 @@ export function BattleAnalysisBatchList({
   parts,
   targetPoints,
   isLoading,
+  isRefreshing,
+  cachedAt,
+  onRefresh,
 }: BattleAnalysisBatchListProps) {
   const [selectedId, setSelectedId] = useState("");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -75,7 +81,15 @@ export function BattleAnalysisBatchList({
 
   return (
     <section className="data-panel battle-analysis__sent-history" aria-label="登録データ一覧">
-      <h2>登録データ一覧（{entries.length}件）</h2>
+      <div className="battle-analysis__section-head">
+        <h2>登録データ一覧（{entries.length}件）</h2>
+        <div>
+          {!!cachedAt && <small>最終更新：{new Date(cachedAt).toLocaleString("ja-JP")}</small>}
+          <button type="button" onClick={onRefresh} disabled={isRefreshing}>
+            {isRefreshing ? "更新中…" : "今すぐ更新"}
+          </button>
+        </div>
+      </div>
       <p>自分や他のユーザーが送信した対戦記録です。カードを押すと、その投稿の期待勝率とフィニッシュ割合を確認できます。</p>
       {isLoading && <p role="status">登録データを読み込んでいます…</p>}
       {!isLoading && !entries.length && <p>登録済みの対戦記録はありません。</p>}
