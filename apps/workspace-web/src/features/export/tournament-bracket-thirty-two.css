@@ -36,6 +36,7 @@
 /* 8人用紙と同じ上部中央のBEYRate表記。印刷用紙に人数・説明文は入れない。 */
 .bracket-32 .bracket-32__brand {
   fill: #20242b;
+  text-anchor: middle;
   font-family: "Meiryo", "メイリオ", sans-serif;
   font-size: 28px;
   font-weight: 700;
