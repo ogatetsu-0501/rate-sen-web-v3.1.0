@@ -10,3 +10,5 @@ export * from "./validation";
 export * from "./parts";
 export * from "./static-data";
 export * from "./statistics";
+export * from "./publication";
+export type * from "./types/publicationType";

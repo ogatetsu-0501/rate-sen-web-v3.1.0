@@ -11,6 +11,12 @@ export interface TournamentBundle {
   matches: MatchRecord[];
 }
 
+/** ローカル下書きと、同時更新検出に使用する保存リビジョンです。 */
+export interface WorkspaceDraftSnapshot {
+  data: WorkspaceData | null;
+  revision: string;
+}
+
 export interface WorkspaceData {
   players: PlayerRecord[];
   tournaments: TournamentBundle[];

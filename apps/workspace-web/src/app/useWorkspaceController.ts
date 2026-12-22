@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PRELIMINARY_GROUPS, PRELIMINARY_ROUND, STATIC_DATA_PATHS } from "@shared/constants";
 import { currentTimestamp } from "@shared/date";
 import { canEditPlayer, canEditTournament, canManageGlobalData } from "@shared/access";
@@ -33,6 +33,11 @@ import {
 } from "@workspace/lib/firebase";
 import { deployStaticDataToHosting } from "@workspace/lib/hostingPublisher";
 import { listAdminUsers } from "@workspace/lib/firebase/adminUsers";
+import {
+  listManagedTournamentDrafts,
+  publishTournamentToCloud,
+  saveTournamentDraftToCloud,
+} from "@workspace/lib/firebase/tournamentPublication";
 import { prepareTournamentStaticRepublishFiles } from "@workspace/lib/tournamentStaticRepublish";
 import {
   isPartsDraftDirty,
@@ -57,7 +62,7 @@ import {
   saveStatisticsDraft,
   statisticsSourceKey,
 } from "@workspace/lib/statisticsStore";
-import { loadWorkspaceDraft, saveWorkspaceDraft } from "@workspace/lib/workspaceStore";
+import { loadWorkspaceDraft, saveWorkspaceDraft, WorkspaceDraftConflictError } from "@workspace/lib/workspaceStore";
 import type {
   TournamentBundle,
   WorkspaceData,
@@ -94,6 +99,16 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  // 旧大会のFirestore移行・権限確認が終わるまでは新しい公開APIを有効にしません。
+  const publicationEnabled = import.meta.env.VITE_TOURNAMENT_PUBLICATION_ENABLED === "true";
+  const [managedRevisions, setManagedRevisions] = useState<Record<string, number>>({});
+  const [managedConflictIds, setManagedConflictIds] = useState<string[]>([]);
+  // 保存処理を直列化し、同じタブ自身の連続保存を誤って競合扱いしないようにします。
+  const draftRevisionRef = useRef("");
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const hasDraftConflictRef = useRef(false);
+  // 読み込み直後の変更なしデータで改訂番号を進めないようにします。
+  const skipRestoredAutoSaveRef = useRef(false);
   // 権限チェック関数は安定した参照にして、大会フォームの再初期化を防ぎます。
   const canEditTournamentForAccess = useCallback(
     (tournament: TournamentRecord) => canEditTournament(access, tournament),
@@ -101,26 +116,36 @@ export function useWorkspaceController(access: WorkspaceAccess) {
   );
 
   async function refreshData() {
+    // 端末の保存キューが排出されてから再読込します。
+    await saveQueueRef.current;
     setError("");
     setStatus("");
     setLoadState("loading");
     setIsLoading(true);
     try {
       // IndexedDB下書きの有無を先に確認し、初回起動と復元を区別します。
-      const [committed, localDraft, currentPublishedRatingState] = await Promise.all([
+      const [committed, localDraft, currentPublishedRatingState, managedRecords] = await Promise.all([
         loadCommittedPlayers(),
         loadWorkspaceDraft(access.uid, canManageGlobalData(access)),
         loadPublishedRatingState().catch(() => null),
+        publicationEnabled ? listManagedTournamentDrafts() : Promise.resolve([]),
       ]);
+      // クラウドの改訂番号を取得し、同時編集を保存API側で検出できるようにします。
+      setManagedRevisions(Object.fromEntries(managedRecords.map((record) => [
+        record["tournament-id"],
+        record["saved-revision"],
+      ])));
 
       let loadedData: WorkspaceData;
+      draftRevisionRef.current = localDraft.revision;
+      hasDraftConflictRef.current = false;
       let resolvedLoadState: WorkspaceLoadState = "ready";
       let allowInitialParts = false;
 
-      if (localDraft) {
+      if (localDraft.data) {
         loadedData = {
-          ...localDraft,
-          players: mergeCommittedAuthFields(localDraft.players, committed),
+          ...localDraft.data,
+          players: mergeCommittedAuthFields(localDraft.data.players, committed),
         };
       } else {
         const initial = await loadInitialPublishedWorkspaceData(ensurePrivateDataKeyDocument);
@@ -142,12 +167,33 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         }
       }
 
+      // 端末に存在しない管理用下書きはFirestoreから追加します。
+      // 端末側に既存の未保存編集がある場合は勝手に上書きしません。
+      const localById = new Map(
+        loadedData.tournaments.map((bundle) => [bundle.tournament["tournament-id"], bundle]),
+      );
+      const conflictingIds: string[] = [];
+      for (const record of managedRecords) {
+        const local = localById.get(record["tournament-id"]);
+        if (!local) {
+          loadedData.tournaments.push(record.saved);
+          continue;
+        }
+        const hasDifferentDraft = JSON.stringify(local) !== JSON.stringify(record.saved);
+        if (hasDifferentDraft) {
+          // 端末の編集中データを勝手に消さず、明示的な復元までサーバー保存を拒否します。
+          conflictingIds.push(record["tournament-id"]);
+        }
+      }
+      setManagedConflictIds(conflictingIds);
+
       // パーツも正常に読み込めてから管理画面と自動保存を解放します。
       const loadedParts = await loadPartsDraft(allowInitialParts);
       setCommittedPlayers(committed);
       setPublishedRatingState(currentPublishedRatingState);
       setPartsData(loadedParts);
       setPartsDirty(isPartsDraftDirty());
+      skipRestoredAutoSaveRef.current = true;
       setData(loadedData);
       setSelectedTournamentId((current) => {
         const isCurrentPresent = loadedData.tournaments.some((bundle) => {
@@ -177,8 +223,27 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     if (!canSaveDraft) {
       return;
     }
-    void saveWorkspaceDraft(access.uid, data).catch((caughtError) => {
-      setError(caughtError instanceof Error ? caughtError.message : "端末内へ自動保存できませんでした。");
+    if (skipRestoredAutoSaveRef.current) {
+      skipRestoredAutoSaveRef.current = false;
+      return;
+    }
+    // 連続した入力を順番に保存します。改訂番号が変わっていれば保存を完全停止します。
+    saveQueueRef.current = saveQueueRef.current.then(async () => {
+      if (hasDraftConflictRef.current) {
+        return;
+      }
+      try {
+        draftRevisionRef.current = await saveWorkspaceDraft(
+          access.uid,
+          data,
+          draftRevisionRef.current,
+        );
+      } catch (caughtError) {
+        hasDraftConflictRef.current = true;
+        setError(caughtError instanceof Error ? caughtError.message : "端末内へ自動保存できませんでした。");
+        // 更新競合や保存失敗を無視して公開・編集を続けないようフェイルクローズします。
+        setLoadState("failed");
+      }
     });
   }, [data, isLoading, loadState, access.uid]);
 
@@ -396,6 +461,13 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       const createdBundle = tournamentFormat === "tournament-only"
         ? ensureNextFinalMatch(ownedBundle)
         : ownedBundle;
+      if (publicationEnabled) {
+        const result = await saveTournamentDraftToCloud(createdBundle, 0);
+        setManagedRevisions((current) => ({
+          ...current,
+          [result["tournament-id"]]: result["saved-revision"],
+        }));
+      }
       setData((currentData) => ({
         ...currentData,
         tournaments: [createdBundle, ...currentData.tournaments],
@@ -446,7 +518,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }, "大会の主担当・共同管理者を更新しました。公開済み大会は次回の公開時に反映されます。");
   }
 
-  async function handleUpdateTournament(input: TournamentUpdateInput) {
+  async function handleUpdateTournament(input: TournamentUpdateInput): Promise<TournamentBundle> {
     const targetBundle = data.tournaments.find((bundle) => {
       return bundle.tournament["tournament-id"] === input["tournament-id"];
     });
@@ -494,6 +566,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
       successMessage = "開催日を変更し、全確定大会のレートを再計算しました。";
     }
 
+    let updatedBundle: TournamentBundle | null = null;
     await runBusy(async () => {
       const timestamp = currentTimestamp();
       const wasFinalized = !!targetBundle.tournament["finalized-at"];
@@ -553,6 +626,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         if (wasFinalized) {
           nextData = await recalculateWorkspaceInWorker(nextData);
         }
+        updatedBundle = resetBundle;
         setData(nextData);
         setSelectedTournamentId(resetTournament["tournament-id"]);
         setCurrentPage("matches");
@@ -583,15 +657,112 @@ export function useWorkspaceController(access: WorkspaceAccess) {
         "updated-at": timestamp,
         revision: targetBundle.tournament.revision + 1,
       };
-      let nextData = replaceTournamentBundle(data, {
+      updatedBundle = {
         tournament: updatedTournament,
         matches: targetBundle.matches,
-      });
+      };
+      let nextData = replaceTournamentBundle(data, updatedBundle);
       if (wasFinalized && dateChanged) {
         nextData = await recalculateWorkspaceInWorker(nextData);
       }
       setData(nextData);
     }, successMessage);
+    if (!updatedBundle) {
+      throw new Error("大会情報の更新結果を取得できませんでした。");
+    }
+    return updatedBundle;
+  }
+
+  /**
+   * 管理用FireStoreへ保存します。一般公開のJSONは変更しません。
+   * 既存のクラウド改訂番号をもとに、他の管理者による上書きを検出します。
+   */
+  async function handleSaveManagedTournament(bundle: TournamentBundle): Promise<void> {
+    assertCanEditTournament(bundle.tournament);
+    await assertDraftIsCurrent();
+    if (!publicationEnabled) {
+      throw new Error("大会別保存APIはまだ有効化されていません。");
+    }
+    const id = bundle.tournament["tournament-id"];
+    if (managedConflictIds.includes(id)) {
+      throw new Error("この大会はクラウドと端末で内容が異なります。クラウド原稿との競合を確認してください。");
+    }
+    await runBusy(async () => {
+      const result = await saveTournamentDraftToCloud(bundle, managedRevisions[id] ?? 0);
+      setManagedRevisions((current) => ({
+        ...current,
+        [id]: result["saved-revision"],
+      }));
+    }, "大会情報をFirestoreへ保存しました。一般公開データは変更していません。");
+  }
+
+  /**
+   * 保存ボタンを押していなくても、画面の現時点の内容をサーバーへ送り、
+   * 全大会の統計・レートを再計算してHostingを更新します。
+   */
+  async function handlePublishManagedTournament(bundle: TournamentBundle): Promise<void> {
+    assertCanEditTournament(bundle.tournament);
+    await assertDraftIsCurrent();
+    if (!publicationEnabled) {
+      throw new Error("大会別公開APIはまだ有効化されていません。");
+    }
+    const id = bundle.tournament["tournament-id"];
+    if (managedConflictIds.includes(id)) {
+      throw new Error("この大会はクラウドと端末で内容が異なります。公開前に競合を解決してください。");
+    }
+    await runBusy(async () => {
+      try {
+        const result = await publishTournamentToCloud(bundle, managedRevisions[id] ?? 0);
+        setManagedRevisions((current) => ({
+          ...current,
+          [id]: result["saved-revision"],
+        }));
+      } catch (caughtError) {
+        // 公開処理が失敗しても、Firestoreへの保存が成功している場合があります。
+        // Functionsから返る保存済み改訂番号を採用し、再試行時の誤った競合を防ぎます。
+        const details = caughtError && typeof caughtError === "object" && "details" in caughtError
+          ? caughtError.details
+          : null;
+        const hasDetails = !!details && typeof details === "object" && !Array.isArray(details);
+        if (hasDetails) {
+          const savedRevision = (details as Record<string, unknown>)["saved-revision"];
+          const hasSavedRevision = Number.isSafeInteger(savedRevision) && Number(savedRevision) > 0;
+          if (hasSavedRevision) {
+            setManagedRevisions((current) => ({
+              ...current,
+              [id]: Number(savedRevision),
+            }));
+          }
+        }
+        throw caughtError;
+      }
+    }, "大会を保存し、全大会のレートと統計を更新して公開しました。");
+  }
+
+  /** 端末下書きとの違いを確認したうえで、明示操作に限りクラウド原稿を採用します。 */
+  async function handleRestoreManagedTournament(tournamentId: string): Promise<void> {
+    if (!publicationEnabled) {
+      return;
+    }
+    const confirmed = window.confirm(
+      "この大会の端末内の未保存編集を破棄し、Firestoreに保存された原稿で置き換えます。続けますか？",
+    );
+    if (!confirmed) {
+      return;
+    }
+    await runBusy(async () => {
+      const records = await listManagedTournamentDrafts();
+      const record = records.find((candidate) => candidate["tournament-id"] === tournamentId);
+      if (!record) {
+        throw new Error("クラウド側の大会情報を確認できませんでした。");
+      }
+      setData((current) => replaceTournamentBundle(current, record.saved));
+      setManagedRevisions((current) => ({
+        ...current,
+        [tournamentId]: record["saved-revision"],
+      }));
+      setManagedConflictIds((current) => current.filter((id) => id !== tournamentId));
+    }, "Firestoreに保存された大会情報を端末へ読み込みました。");
   }
 
   async function handleSaveBeyTournament(tournament: TournamentRecord) {
@@ -873,11 +1044,28 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     }
   }
 
+  async function assertDraftIsCurrent(): Promise<void> {
+    await saveQueueRef.current;
+    if (hasDraftConflictRef.current) {
+      throw new WorkspaceDraftConflictError();
+    }
+    const stored = await loadWorkspaceDraft(access.uid);
+    const isCurrent = stored.revision === draftRevisionRef.current;
+    if (!isCurrent) {
+      const error = new WorkspaceDraftConflictError();
+      hasDraftConflictRef.current = true;
+      setError(error.message);
+      setLoadState("failed");
+      throw error;
+    }
+  }
+
   async function handleRepublishTournamentStaticData(
     accessToken: string,
     onProgress: (message: string) => void,
   ) {
     assertCanManageGlobal();
+    await assertDraftIsCurrent();
     if (!partsData) {
       throw new Error("パーツマスターを読み込めていません。");
     }
@@ -919,6 +1107,7 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     onProgress: (message: string) => void,
   ) {
     assertCanManageGlobal();
+    await assertDraftIsCurrent();
     if (!partsData) {
       throw new Error("パーツマスターを読み込めていません。");
     }
@@ -1004,6 +1193,11 @@ export function useWorkspaceController(access: WorkspaceAccess) {
     handleCreateTournament,
     handleUpdateTournament,
     handleUpdateTournamentManagers,
+    publicationEnabled,
+    managedConflictIds,
+    handleSaveManagedTournament,
+    handlePublishManagedTournament,
+    handleRestoreManagedTournament,
     handleSaveBeyTournament,
     handleDeleteTournament,
     handleSaveMatch,

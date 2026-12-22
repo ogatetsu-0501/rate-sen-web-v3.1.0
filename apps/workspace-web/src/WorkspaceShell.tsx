@@ -173,6 +173,11 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
             onOpen={workspace.openTournament}
             onDelete={workspace.handleDeleteTournament}
             onUpdate={workspace.handleUpdateTournament}
+            publicationEnabled={workspace.publicationEnabled}
+            onSaveManaged={workspace.handleSaveManagedTournament}
+            onPublishManaged={workspace.handlePublishManagedTournament}
+            managedConflictIds={workspace.managedConflictIds}
+            onRestoreManaged={workspace.handleRestoreManagedTournament}
           />
         )}
         {workspace.currentPage === "beys" && (
@@ -223,6 +228,7 @@ export function WorkspaceShell({ user, access }: WorkspaceShellProps) {
         )}
         {isSuperAdmin && workspace.currentPage === "publish" && (
           <PublishView
+            publicationEnabled={workspace.publicationEnabled}
             isBusy={workspace.isBusy}
             partsDirty={workspace.partsDirty}
             finalizedTournamentCount={finalizedTournamentCount}
