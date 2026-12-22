@@ -23,6 +23,15 @@ export interface PersonalTournamentData {
   tournaments: DecryptedTournamentData[];
 }
 
+/** 復号の技術エラーだけを案内に変換し、鍵不足・形式検証・取得失敗は呼び出し側で扱う。 */
+async function decryptTournamentPayload(payload: Parameters<typeof decryptJson>[0], key: string): Promise<unknown> {
+  try {
+    return await decryptJson<unknown>(payload, key);
+  } catch {
+    throw new Error("大会の非公開データを読み取れませんでした。");
+  }
+}
+
 function decryptMonthlyData(
   monthlyData: MonthlyTournamentData,
   keyDocument: PrivateDataKeyDocument,
@@ -43,7 +52,7 @@ function decryptMonthlyData(
     return cached;
   }
 
-  const request = decryptJson<unknown>(monthlyData["private-data"], key)
+  const request = decryptTournamentPayload(monthlyData["private-data"], key)
     .then(value => readPrivateTournamentMonth(value, monthlyData.month))
     .catch((error: unknown) => {
       if (monthCache.get(keyDocument) === request) monthCache.delete(keyDocument);
@@ -83,7 +92,7 @@ async function decryptTournamentAsset(
     throw new Error(`大会 ${index["tournament-id"]} の復号鍵が見つかりません。`);
   }
 
-  const privateData = readViewerEntry(await decryptJson<unknown>(encrypted, key), index["tournament-id"]);
+  const privateData = readViewerEntry(await decryptTournamentPayload(encrypted, key), index["tournament-id"]);
   return { index, publicData: asset["public-data"], privateData };
 }
 

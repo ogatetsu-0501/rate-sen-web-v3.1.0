@@ -31,6 +31,7 @@ describe("Cloudflare版の静的対戦JSON", () => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     vi.resetModules();
+    vi.restoreAllMocks();
     vi.clearAllMocks();
     localStorage.clear();
   });
@@ -105,6 +106,42 @@ describe("Cloudflare版の静的対戦JSON", () => {
     await expect(loadBattleAnalysisBatches()).rejects.toThrow("JSONの形式が不正");
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(mocks.getDocs).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [() => Promise.reject(new TypeError("synthetic transport detail")), "詳細対戦一覧のJSONを取得できません。"],
+    [() => Promise.resolve(new Response(null, { status: 404 })), "詳細対戦一覧のJSONを取得できません。"],
+    [() => Promise.resolve(new Response("broken JSON")), "詳細対戦一覧のJSONの形式が不正です。"],
+  ])("一覧の依存失敗と形式エラーを区別する (%#)", async (response, message) => {
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");
+    const fetchMock = vi.fn<typeof fetch>().mockImplementationOnce(response);
+    vi.stubGlobal("fetch", fetchMock);
+    const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
+    await expect(loadBattleAnalysisBatches()).rejects.toThrow(message);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(mocks.getDoc).not.toHaveBeenCalled();
+  });
+
+  it("鍵不足と復号ライブラリの依存失敗を区別する", async () => {
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");
+    const dependency = await import("@shared/crypto");
+    const decrypt = vi.spyOn(dependency, "decryptJson").mockRejectedValue(new Error("synthetic reader dependency detail"));
+    const archive = { version: 1, "private-data": { "key-id": "test", iv: "", ciphertext: "" } };
+    const fetchMock = vi.fn<typeof fetch>();
+    for (let read = 0; read < 2; read++) {
+      fetchMock.mockResolvedValueOnce(Response.json({ version: 1, batches: [entry] }))
+        .mockResolvedValueOnce(Response.json(archive));
+    }
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.getDoc.mockResolvedValueOnce({ exists: () => true, data: () => ({ keys: {} }) })
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({ keys: { test: "fixture" } }) });
+    const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
+    await expect(loadBattleAnalysisBatches()).rejects.toThrow("詳細対戦分析の復号鍵が不足しています。");
+    expect(decrypt).not.toHaveBeenCalled();
+    await expect(loadBattleAnalysisBatches()).rejects.toThrow("詳細対戦投稿の非公開データを読み取れませんでした。");
+    expect(decrypt).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[1]?.cache).toBe("no-store");
+    expect(fetchMock.mock.calls[1]?.[1]?.cache).toBeUndefined();
   });
 
   it("静的JSON配信先が未設定なら旧R2やFirestoreに接続しない", async () => {

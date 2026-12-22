@@ -16,6 +16,12 @@ const MASTER_PATHS = {
   "notice-update": PATHS.notices,
 } as const;
 
+const TOURNAMENT_CALCULATION_HINTS = new Set([
+  "大会変更申請が不正です。",
+  "大会の計算に必要な確定データを読み取れません。",
+  "大会処理に必要な鍵の読み取り準備に失敗しました。",
+]);
+
 /** 新形式専用の固定API。失敗してもR2へフォールバックしない。 */
 async function request(base: string, token: string, path: string, body?: object): Promise<unknown> {
   const url = validateConnection(base, token) + path;
@@ -32,6 +38,14 @@ async function requestOnce(url: string, token: string, body?: object, signal?: A
       const reason: unknown = await response.json().catch(() => null);
       if (isResponseRecord(reason) && reason.error === "確定済み公開版を確認できません。") {
         throw new PublicationReflectionPending();
+      }
+    }
+    // 計算準備の既知の固定案内だけを表示し、確定結果不明時の復旧案内は変えません。
+    if (body && (response.status === 400 || response.status === 401)
+      && new URL(url).pathname === PATHS.tournamentCalculation) {
+      const reason: unknown = await response.json().catch(() => null);
+      if (isResponseRecord(reason) && typeof reason.error === "string" && TOURNAMENT_CALCULATION_HINTS.has(reason.error)) {
+        throw new Error(reason.error);
       }
     }
     const message = response.status === 409 ? "公開処理が競合しています。最新の公開状態を確認してください。"
