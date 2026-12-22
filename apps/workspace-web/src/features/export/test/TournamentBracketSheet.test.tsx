@@ -65,7 +65,8 @@ describe("TournamentBracketSheet", () => {
         expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(false);
       }
     }
-    expect(screen.getByLabelText("優勝者記入欄")).toBeInTheDocument();
+    expect(screen.getByLabelText("優勝")).toBeInTheDocument();
+    expect(screen.queryByLabelText("優勝者記入欄")).not.toBeInTheDocument();
     expect(screen.getByLabelText("4位記入欄")).toBeInTheDocument();
   });
 
@@ -92,7 +93,18 @@ describe("TournamentBracketSheet", () => {
     expect(tree.querySelectorAll('[data-third-place-name]')).toHaveLength(0);
     expect(tree.querySelectorAll('[data-score-label]')).toHaveLength(62);
     expect(screen.queryByLabelText("4位記入欄")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("優勝者記入欄")).toBeInTheDocument();
+    expect(screen.getByLabelText("優勝")).toBeInTheDocument();
+    expect(screen.queryByLabelText("優勝者記入欄")).not.toBeInTheDocument();
+  });
+
+  it("32人用紙は8人用紙と同じ王冠模様を使う", () => {
+    const { rerender } = render(<TournamentBracketSheet template={buildTournamentBracketTemplateForSpec("two-league-standard", 8)} />);
+    const oldPath = screen.getByLabelText("優勝").querySelector("path")?.getAttribute("d");
+    expect(oldPath).toBeTruthy();
+    rerender(<TournamentBracketSheet template={buildTournamentBracketTemplateForSpec("thirty-two-player-manual", 32)} />);
+    expect(screen.getByLabelText("優勝").querySelector("path")).toHaveAttribute("d", oldPath);
+    expect(screen.queryByLabelText("優勝者記入欄")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("1位記入欄")).toBeInTheDocument();
   });
 
   it("3リーグ通常方式は配置エディタ確定版レイアウトを表示する", () => {

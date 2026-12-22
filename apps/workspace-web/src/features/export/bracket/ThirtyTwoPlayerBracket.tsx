@@ -1,4 +1,5 @@
 import type { TournamentBracketSheetProps } from "../types";
+import { TournamentCrownShape } from "./BracketFields";
 
 // A4横比率のキャンバスを左右16枠に分け、線と記入欄を同じ座標系で描きます。
 const WIDTH = 1414;
@@ -147,8 +148,9 @@ export function ThirtyTwoPlayerBracket({ template }: TournamentBracketSheetProps
       <text className="bracket-32__round-label" x={CENTER_X} y={515}>決勝</text>
       <Score x={(SEMIFINAL_X + CENTER_X) / 2} lineY={finalY} side="above" label="決勝1 1" />
       <Score x={WIDTH - (SEMIFINAL_X + CENTER_X) / 2} lineY={finalY} side="above" label="決勝1 2" />
-      <text className="bracket-32__round-label" x={CENTER_X} y={323}>優勝</text>
-      <rect className="bracket-32__box" x={CENTER_X - 91} y={338} width={182} height={50} aria-label="優勝者記入欄" />
+      <svg x={CENTER_X - 85} y={296} width={170} height={112} viewBox="0 0 64 42" role="img" aria-label="優勝">
+        <TournamentCrownShape />
+      </svg>
       {includeThirdPlace && <ThirdPlace />}
       {(includeThirdPlace ? [1, 2, 3, 4] : [1, 2]).map((place) => (
         <Place key={place} place={place} y={98 + 39 * (place - 1)} />

@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { TournamentBracketMatchTemplate, TournamentBracketTemplate, TournamentBracketSheetProps } from "../types";
-import { PlacementFields } from "./BracketFields";
+import { PlacementFields, TournamentCrownShape } from "./BracketFields";
 
 const THREE_LEAGUE_CANVAS_WIDTH = 1414;
 const THREE_LEAGUE_CANVAS_HEIGHT = 1000;
@@ -115,7 +115,7 @@ function ThreeLeagueCrown() {
       role="img"
       aria-label="優勝"
     >
-      <path d="M7 10 L19 25 L31 8 L43 25 L57 10 L52 34 L12 34 Z" />
+      <TournamentCrownShape />
     </svg>
   );
 }

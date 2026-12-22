@@ -59,3 +59,8 @@ export function PlacementFields({ includeThirdPlace }: { includeThirdPlace: bool
     </section>
   );
 }
+
+/** 手書き用紙に共通する優勝の王冠。従来の8人・3リーグ用紙で用いている図形です。 */
+export function TournamentCrownShape() {
+  return <path d="M7 10 L19 25 L31 8 L43 25 L57 10 L52 34 L12 34 Z" fill="#20242b" stroke="#20242b" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />;
+}

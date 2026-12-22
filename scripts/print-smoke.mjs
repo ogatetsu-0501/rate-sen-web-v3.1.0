@@ -144,6 +144,8 @@ async function buildThirtyTwoBracketMarkup() {
     assert.equal([...markup.matchAll(/data-score-label=/g)].length, 64);
     assert.equal([...markup.matchAll(/data-third-place-connector=/g)].length, 1);
     assert.equal([...markup.matchAll(/data-third-place-name=/g)].length, 2);
+    assert.equal([...markup.matchAll(/aria-label="優勝"/g)].length, 1);
+    assert.doesNotMatch(markup, /優勝者記入欄/);
     return markup;
   } finally {
     await vite.close();
