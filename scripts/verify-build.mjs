@@ -35,6 +35,10 @@ const syntheticServerOnlyValues = [
   "beyrate-fixture-no-browser-cloudflare-token",
   "beyrate-fixture-no-browser-writer-password",
   "beyrate-fixture-no-browser-service-account",
+  "beyrate-fixture-no-browser-cloudflare-cli-token",
+  "beyrate-fixture-no-browser-writer-api-key",
+  "beyrate-fixture-no-browser-writer-uid",
+  "beyrate-fixture-no-browser-writer-email",
 ].map(value => Buffer.from(value, "utf8"));
 
 export async function verifyBuildOutputs({

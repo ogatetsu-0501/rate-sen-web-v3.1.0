@@ -16,8 +16,13 @@ function isPlayerAuthState(value: unknown): value is PlayerAuthState {
     && typeof value["is-login-enabled"] === "boolean";
 }
 
+function requestFailure(change?: PlayerAuthChange): Error {
+  return new Error(change ? "認証設定を確認できませんでした。" : "認証設定を取得できませんでした。");
+}
+
 async function requestOnce(url: string, token: string, change?: PlayerAuthChange, signal?: AbortSignal): Promise<unknown> {
-  const response = await fetchAuthenticatedJson(url, token, { method: change ? "POST" : "GET", body: change, signal });
+  const response = await fetchAuthenticatedJson(url, token, { method: change ? "POST" : "GET", body: change, signal })
+    .catch(() => { throw requestFailure(change); });
   if (!response.ok) {
     const error: unknown = await response.json().catch(() => null);
     const message = isRecord(error) && typeof error.error === "string" && error.error.length <= 200
@@ -39,7 +44,7 @@ export async function requestPlayerAuth(
     && Number.isSafeInteger(context.revision) && context.revision >= 1
     && (!change || change["player-id"] === playerId);
   if (!isPlayerAuthRequestValid) throw new Error("認証設定の取得条件が不正です。");
-  const token = await context.user.getIdToken();
+  const token = await context.user.getIdToken().catch(() => { throw requestFailure(change); });
   const base = validateConnection(context.baseUrl, token);
   const url = base + PATHS.playerPrefix + playerId + "/auth?revision=" + context.revision;
   const body = change

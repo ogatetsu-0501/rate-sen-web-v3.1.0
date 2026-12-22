@@ -1,9 +1,9 @@
 import { isPublishedParts } from "@shared/publishedPartsValidation";
-import { hasPublicTournamentAsset, hasTournamentDetailContainers, parseMonthlyTournamentData } from "@shared/publishedTournamentAssetValidation";
+import { hasPublicTournamentAsset } from "@shared/publishedTournamentAssetValidation";
 import { isPublishedNotices } from "@shared/publishedNoticesValidation";
 import { fetchPublishedDataResponse, fetchRequiredPublishedJson } from "@shared/publishedDataFetch";
 import type {
-  MonthlyTournamentData, MonthlyTournamentEntry, PublicStatisticsData, PublicTournamentAssetV2,
+  MonthlyTournamentEntry, PublicStatisticsData, PublicTournamentAssetV2,
   PublicTournamentIndexData, PublicTournamentIndexEntry,
 } from "@shared/types";
 import { withPublicReadDeadline } from "./publicReadDeadline";
@@ -21,7 +21,6 @@ let statisticsRetryRequest: { source: string | null; promise: Promise<PublicStat
 
 const CACHE_KEY = "rate-sen-static-public-data-v6";
 const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000;
-const monthlyCache = new Map<string, Promise<MonthlyTournamentData>>();
 const tournamentAssetCache = new Map<string, Promise<PublicTournamentAssetV2>>();
 
 export function emptyStatisticsData(): PublicStatisticsData {
@@ -170,22 +169,6 @@ export function isPublicDataCacheFresh(cache: PublicDataCache): boolean {
   return ageMs >= 0 && ageMs < cacheTtlMs();
 }
 
-/** 月別大会JSONは同じ画面内で重複取得せず、失敗したPromiseは再試行できるよう破棄します。 */
-export function loadMonthlyTournamentData(month: string): Promise<MonthlyTournamentData> {
-  const existing = monthlyCache.get(month);
-  if (existing) {
-    return existing;
-  }
-  const request = fetchJson(
-    `/data/tournaments/${encodeURIComponent(month)}.json`,
-  ).then(data => parseMonthlyTournamentData(data, month)).catch((error: unknown) => {
-    if (monthlyCache.get(month) === request) monthlyCache.delete(month);
-    throw error;
-  });
-  monthlyCache.set(month, request);
-  return request;
-}
-
 /**
  * Cloudflare版の大会JSONは個別にキャッシュします。
  * 一覧が指定するパスを検証し、別ドメインや不正なパスの取得を防止します。
@@ -232,7 +215,7 @@ async function latestRatingChanges(
 
 /**
  * ranking.jsonは持たず、rating-state.jsonを正本として画面用ランキングを組み立てます。
- * 前回比だけは最新大会の月別JSONから参照します。
+ * 前回比だけは最新大会の個別JSONから参照します。
  */
 export function refreshPublicData(): Promise<PublicDataBundle> {
   if (refreshRequest) return refreshRequest;
@@ -248,7 +231,6 @@ function evictPreviousDetails<T>(current: Map<string, T>, previous: Map<string, 
 
 async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
   const source = statisticsRetryRequest ? statisticsRetryRequest.source : readCacheSource();
-  const previousMonthly = new Map(monthlyCache);
   const previousAssets = new Map(tournamentAssetCache);
   const [players, ratingState, parts, tournaments, noticesData, statistics] = await Promise.all([
     loadPublicPlayers(),
@@ -260,7 +242,6 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
   ]);
   // 更新に失敗したら表示中の公開版を保つため、大会詳細も破棄しない。
   // 更新開始後に始めた新しい詳細取得は引き続き前回比と共有できる。
-  evictPreviousDetails(monthlyCache, previousMonthly);
   evictPreviousDetails(tournamentAssetCache, previousAssets);
   // 前回比は補助情報。大会詳細が一時的に取れなくても、確定レートと順位は表示します。
   const changes = await latestRatingChanges(tournaments).catch(() => null);
@@ -288,25 +269,8 @@ async function fetchAndCachePublicData(): Promise<PublicDataBundle> {
   return data;
 }
 
-/**
- * 大会履歴・ランキング共通の読込口です。
- * v2は大会ごとのJSONを取得し、v1は従来の月別JSONへフォールバックします。
- */
+/** 大会履歴・ランキング共通の個別大会JSON読込口です。 */
 export async function loadTournamentDetail(index: PublicTournamentIndexEntry): Promise<MonthlyTournamentEntry> {
-  if (index["asset-path"]) {
-    const asset = await loadTournamentAssetV2(index);
-    return asset["public-data"];
-  }
-
-  const request = loadMonthlyTournamentData(index.month);
-  const monthlyData = await request;
-  const tournament = monthlyData.tournaments[index["tournament-id"]];
-  if (!tournament || !hasTournamentDetailContainers(tournament, index["held-on"])) {
-    // 一覧と月別JSONの更新がずれた場合、次の操作で該当月だけ再取得する。
-    if (monthlyCache.get(index.month) === request) monthlyCache.delete(index.month);
-    throw new Error(tournament
-      ? "月別データの大会詳細が一覧と一致しません。"
-      : "大会詳細が月別データに見つかりませんでした。");
-  }
-  return tournament;
+  const asset = await loadTournamentAssetV2(index);
+  return asset["public-data"];
 }

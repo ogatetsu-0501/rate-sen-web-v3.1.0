@@ -6,7 +6,6 @@ import type { PointOutcomeProbabilities, MatchupPointDistribution, BattleAnalysi
 import {
   analyzeThreeBeyOrders,
   buildThreeBeyMatchups,
-  generateSevenMatchOrders,
   generateThreeBeyOrders,
   predictSevenMatchWinRate,
 } from "../threeBeyPrediction";
@@ -22,7 +21,7 @@ function makeNineMatchups(probabilities: PointOutcomeProbabilities | null): Matc
 
 describe("3ベイ4pt先取の出し順・勝率予測", () => {
   it("各3ベイを使い切る108通りを7試合ぶん生成する", () => {
-    const orders = generateSevenMatchOrders();
+    const orders = generateThreeBeyOrders(4);
     expect(orders).toHaveLength(108);
     expect(new Set(orders.map((order) => order.join(","))).size).toBe(108);
     for (const order of orders) {

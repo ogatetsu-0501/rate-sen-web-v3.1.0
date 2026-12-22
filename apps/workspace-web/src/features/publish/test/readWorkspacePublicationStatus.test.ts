@@ -28,9 +28,9 @@ it("現在のセッションのトークンが取れてから、その接続先�
   expect(mocks.loadStatus).toHaveBeenCalledExactlyOnceWith("https://fixture.invalid", "synthetic-token");
 });
 
-it("トークンの取得に失敗したら同じ理由を返し、状況の読取を開始しない", async () => {
+it("トークンの取得に失敗したら管理者ログインの固定案内を返し、状況の読取を開始しない", async () => {
   const failure = new Error("合成のセッション失効");
   mocks.readSession.mockReturnValue({ apiBaseUrl: "https://fixture.invalid", getIdToken: vi.fn().mockRejectedValue(failure) });
-  await expect(readWorkspacePublicationStatus("https://fixture.invalid", "synthetic-uid")).rejects.toBe(failure);
+  await expect(readWorkspacePublicationStatus("https://fixture.invalid", "synthetic-uid")).rejects.toThrow("公開状態を読み込むための管理者ログイン情報を確認できませんでした。");
   expect(mocks.loadStatus).not.toHaveBeenCalled();
 });

@@ -28,7 +28,7 @@
 | 名前 | 用途・管理先 |
 | --- | --- |
 | `CHROME_BIN` | ブラウザ・印刷の合成テストでChrome実行ファイルを指定する任意値。 |
-| `BEYRATE_PUBLICATION_BENCHMARK` | 専用CIでモックR2を使った公開処理負荷テストを有効化。Worker配備用の設定ではない。 |
+| `BEYRATE_PUBLICATION_BENCHMARK` | 旧R2負荷テストの手動再現用。現行CI・Worker配備には使用しない。 |
 
 ## 旧詳細対戦スクリプト・ワークフロー
 

@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { collectBootstrapAssets, verifyBootstrapDeployment, createBootstrapBucket } from "../migration/bootstrap-worker-assets.mjs";
+import { bootstrapErrorDiagnostic } from "../migration/bootstrap-worker-command.mjs";
 import { writeBootstrapBackup, assertBootstrapBackup } from "../bootstrap-worker-cli.mjs";
 import { buildAssetManifest } from "../../packages/shared/src/asset-manifest.mjs";
 
@@ -140,4 +141,14 @@ test("R2の任意パスや別バケットへのアクセスを許可しない", 
   await assert.rejects(() => bucket.get("../secret.json"), /キー/);
   await assert.rejects(() => bucket.get("data/private.json"), /キー/);
   assert.equal(mock.calls.length, 0);
+});
+
+test("退避CLIは欠落した公開JSONのパスを内部照合にだけ残す", async () => {
+  const mock = await setup();
+  mock.published.delete(tournamentPath);
+  await assert.rejects(() => collectBootstrapAssets(config, revision, mock.fetcher), error => {
+    assert.ok(error.message.includes(tournamentPath));
+    assert.equal(bootstrapErrorDiagnostic(error), "配信中のJSONを取得できません。");
+    return true;
+  });
 });

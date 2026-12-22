@@ -5,13 +5,17 @@ import { readJson, verifyInitialMigration } from "./verify-initial-migration.mjs
 import { assertMigrationSourceCurrent } from "./initial-migration-source.mjs";
 import { signInMigrationAdmin, readMigrationCredentials } from "./initial-migration-auth.mjs";
 
+const USAGE = "Usage: node initial-migration-cli.mjs <public-dir> <history-json> <key-json> <service-account-json> [--check-source | --stage <preview-url> <firebase-api-key>]";
+const PROJECT_MISMATCH = "対象Firestoreプロジェクトが一致しません。";
+const MISSING_HISTORY = "移行履歴JSONが見つかりません。history-json の指定を確認してください。";
+const MISSING_KEY = "移行用鍵JSONが見つかりません。key-json の指定を確認してください。";
 const PROJECT_ID = "beyrate-prod";
 const PLAYER_FIELDS = ["management-id", "created-at", "is-rating-participant", "is-active"];
 
 /** 以前の移行作業フォルダにインストール済みのfirebase-adminを使用します。 */
 async function loadCalculationPlayers(serviceAccountPath, historyPath) {
   const account = await readJson(serviceAccountPath);
-  if (account.project_id !== PROJECT_ID) throw new Error("対象Firestoreプロジェクトが一致しません。");
+  if (account.project_id !== PROJECT_ID) throw new Error(PROJECT_MISMATCH);
   const require = createRequire(join(dirname(resolve(historyPath)), "package.json"));
   const { initializeApp, cert, deleteApp } = require("firebase-admin/app");
   const { getFirestore } = require("firebase-admin/firestore");
@@ -33,7 +37,7 @@ export function parseMigrationArguments(args) {
   const isStage = args.length === 7 && mode === "--stage" && !!apiBaseUrl && !!apiKey;
   const hasPaths = [publicDir, historyPath, keyPath, serviceAccountPath].every(Boolean);
   if (!hasPaths || (!isVerify && !isCheckSource && !isStage)) {
-    throw new Error("Usage: node initial-migration-cli.mjs <public-dir> <history-json> <key-json> <service-account-json> [--check-source | --stage <preview-url> <firebase-api-key>]");
+    throw new Error(USAGE);
   }
   return { publicDir, historyPath, keyPath, serviceAccountPath, isCheckSource, isStage, apiBaseUrl, apiKey };
 }
@@ -49,9 +53,17 @@ export function readInitialMigrationInputs(options, reader = readJson) {
     }
   }
   return Promise.all([
-    readInput(options.historyPath, "移行履歴JSONが見つかりません。history-json の指定を確認してください。"),
-    readInput(options.keyPath, "移行用鍵JSONが見つかりません。key-json の指定を確認してください。"),
+    readInput(options.historyPath, MISSING_HISTORY),
+    readInput(options.keyPath, MISSING_KEY),
   ]);
+}
+
+const SAFE_DIAGNOSTICS = new Set([USAGE, PROJECT_MISMATCH, MISSING_HISTORY, MISSING_KEY]);
+
+export function initialMigrationDiagnostic(error) {
+  if (error instanceof Error && SAFE_DIAGNOSTICS.has(error.message)) return error.message;
+  if (error instanceof SyntaxError) return "入力JSONの形式を確認してください。";
+  return "入力ファイルと接続先を確認してください。保存結果が不明な場合は再送せず、候補の状態を照合してください。";
 }
 
 export async function runInitialMigrationCli() {

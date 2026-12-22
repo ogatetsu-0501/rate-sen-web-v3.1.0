@@ -34,12 +34,14 @@ export function defaultFinalsAdvanceCounts(
 
 /** 進出人数の設定全体がないときだけ既定値を使います。設定済みのリーグの0名はそのまま返します。 */
 export function finalsAdvanceCounts(tournament: TournamentRecord): FinalsAdvanceCounts {
-  return tournament["finals-advance-counts"]
-    ?? defaultFinalsAdvanceCounts(
+  return (
+    tournament["finals-advance-counts"] ??
+    defaultFinalsAdvanceCounts(
       tournament["preliminary-league-count"],
       tournament["finals-advance-mode"],
       tournament["participant-ids"].length,
-    );
+    )
+  );
 }
 
 /** 設定内で省略されたリーグは0名として比較し、全リーグが既定値と一致すれば従来の固定配置を使います。 */

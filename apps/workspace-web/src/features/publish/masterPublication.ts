@@ -1,4 +1,4 @@
-import { MAX_PART_ADDITIONS_PER_PUBLICATION } from "@shared/part-addition-limit.mjs";
+import { MAX_PART_ADDITIONS_PER_PUBLICATION, MAX_PUBLISHED_PART_NAME_LENGTH } from "@shared/part-addition-limit.mjs";
 import type { PartsData, PartCategory, PartEntry, PlayerRecord } from "@shared/types";
 import { canEditPlayer } from "@shared/access";
 import { playerDraftBaseKey } from "@workspace/features/workspace-drafts/draftModel";
@@ -29,6 +29,9 @@ export function collectPartAdditions(previous: PartsData, draft: PartsData): Pic
   const hasValidAdditions = !!additions.length && additions.length <= MAX_PART_ADDITIONS_PER_PUBLICATION
     && additions.every(part => oldCategories.has(part["type-id"]) && !!part.enabled && !!part.name.trim());
   if (!hasValidAdditions) throw new Error("公開可能な追加パーツを確認してください。");
+  if (additions.some(part => part.name.trim().length > MAX_PUBLISHED_PART_NAME_LENGTH)) {
+    throw new Error(`公開する新規パーツ名は${MAX_PUBLISHED_PART_NAME_LENGTH}文字以内にしてください。`);
+  }
   // 採番はサーバーの確定値を使用し、端末の仮IDを送信しません。
   return additions.map(part => ({ "type-id": part["type-id"], name: part.name.trim() }));
 }

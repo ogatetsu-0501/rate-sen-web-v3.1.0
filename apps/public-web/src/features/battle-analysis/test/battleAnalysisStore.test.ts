@@ -108,6 +108,17 @@ describe("Cloudflare版の静的対戦JSON", () => {
     expect(mocks.getDocs).not.toHaveBeenCalled();
   });
 
+  it("復号鍵の外部取得障害を固定案内にする", async () => {
+    vi.stubEnv("VITE_BATTLE_ANALYSIS_STATIC_BASE_URL", "https://static.example.com");
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ version: 1, batches: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.getDoc.mockRejectedValueOnce(new Error("synthetic reader detail"));
+    const { loadBattleAnalysisBatches } = await import("../battleAnalysisStore");
+    await expect(loadBattleAnalysisBatches()).rejects.toThrow("詳細対戦分析の復号鍵を取得できません。再読み込みしてください。");
+    expect(mocks.getDoc).toHaveBeenCalledTimes(1);
+    expect(mocks.addDoc).not.toHaveBeenCalled();
+  });
+
   it.each([
     [() => Promise.reject(new TypeError("synthetic transport detail")), "詳細対戦一覧のJSONを取得できません。"],
     [() => Promise.resolve(new Response(null, { status: 404 })), "詳細対戦一覧のJSONを取得できません。"],

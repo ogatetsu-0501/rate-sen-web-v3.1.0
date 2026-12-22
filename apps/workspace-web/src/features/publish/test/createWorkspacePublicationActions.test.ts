@@ -1,4 +1,6 @@
 import { expect, it, vi } from "vitest";
+import { deleteMatchingWorkspaceDraft, loadActiveWorkspaceDraft, transitionPublicationLock } from "@workspace/features/workspace-drafts/firestoreDrafts";
+import { recoverTournamentPublication } from "../recoverTournamentPublication";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import { createWorkspacePublicationActions } from "../createWorkspacePublicationActions";
 
@@ -79,4 +81,41 @@ it("セッション不足・復旧失敗を同じ表示で知らせ、待機状�
   expect(options.setError).toHaveBeenCalledWith("test recovery failure");
   expect(options.setIsBusy.mock.calls).toEqual([[true], [false]]);
   expect(options.publishWorkspaceTournament).not.toHaveBeenCalled();
+});
+
+vi.mock("@workspace/lib/firebase", () => ({ ensurePrivateDataKeyDocument: vi.fn() }));
+vi.mock("@workspace/features/workspace-drafts/firestoreDrafts", () => ({
+  deleteMatchingWorkspaceDraft: vi.fn(), loadActiveWorkspaceDraft: vi.fn(), transitionPublicationLock: vi.fn(),
+}));
+
+it("固定済み大会の照合POSTが通信失敗したとき、固定案内を出し下書きを変更しない", async () => {
+  const { actions, options } = setup({ recoverTournamentPublication });
+  const fixed = {
+    "draft-kind": "tournament-drafts" as const, "target-id": "fixture",
+    "is-publishing": true, "commit-started": true, "proposal-id": "fixture",
+    document: { version: 1 as const, "base-revision": 7, "draft-token": "fixture", payload: "{}", "saved-at": "" },
+  };
+  const baseline = structuredClone(fixed);
+  vi.mocked(loadActiveWorkspaceDraft).mockResolvedValue(fixed);
+  const fetcher = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({
+      status: "activation-uncertain", revision: 8, "published-revision": 7, "updated-at": "", "error-code": "",
+    }))
+    .mockRejectedValueOnce(new TypeError("合成の通信切断"));
+  vi.stubGlobal("fetch", fetcher);
+  try {
+    await actions.handleRecoverTournamentPublication();
+    expect(options.setError).toHaveBeenLastCalledWith("大会の公開復旧に失敗しました。");
+    expect(options.setIsBusy.mock.calls).toEqual([[true], [false]]);
+    expect(fetcher.mock.calls.map(([url, init]) => [String(url), init?.method])).toEqual([
+      ["https://preview.invalid/api/preview/static/status", "GET"],
+      ["https://preview.invalid/api/preview/static/reconcile", "POST"],
+    ]);
+    expect(fixed).toEqual(baseline);
+    expect(deleteMatchingWorkspaceDraft).not.toHaveBeenCalled();
+    expect(transitionPublicationLock).not.toHaveBeenCalled();
+    expect(options.refreshData).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

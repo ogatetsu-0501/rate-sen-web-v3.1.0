@@ -60,11 +60,12 @@ describe("並行稼働中の管理画面", () => {
     expect(loadParallelPreview).toHaveBeenCalledTimes(2);
   });
 
-  it("旧Firebase版と移行済みCloudflare版は従来の編集画面を起動する", () => {
+  it("接続設定がない間は404を返し、現行編集モードに切り替わった場合だけ編集画面を起動する", () => {
     vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", "");
     vi.stubEnv("VITE_STATIC_PLAYER_AUTH_ENABLED", "false");
     const { rerender } = render(<App />);
-    expect(screen.getByText("通常編集画面")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "404" })).toBeInTheDocument();
+    expect(screen.queryByText("通常編集画面")).not.toBeInTheDocument();
     vi.stubEnv("VITE_CLOUDFLARE_DATA_PREVIEW_API_BASE_URL", "https://example.workers.dev");
     vi.stubEnv("VITE_STATIC_PLAYER_AUTH_ENABLED", "true");
     rerender(<App />);

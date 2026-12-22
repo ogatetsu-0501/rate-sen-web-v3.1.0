@@ -1,3 +1,4 @@
+import { PrivateDataKeyNotReadyError } from "../privateDataKeyError";
 import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { PRIVATE_DATA_KEY_DOCUMENT_ID } from "@shared/constants";
 import type { AccountRecord, PlayerRecord, PrivateDataKeyDocument, WorkspaceRole } from "@shared/types";
@@ -57,7 +58,7 @@ export async function loadPrivateDataKeys(): Promise<PrivateDataKeyDocument> {
   const { database } = getFirebaseClients();
   const snapshot = await getDoc(doc(database, "private-config", PRIVATE_DATA_KEY_DOCUMENT_ID));
   if (!snapshot.exists()) {
-    throw new Error("非公開データ閲覧用の鍵がまだ準備されていません。");
+    throw new PrivateDataKeyNotReadyError();
   }
   return snapshot.data() as PrivateDataKeyDocument;
 }

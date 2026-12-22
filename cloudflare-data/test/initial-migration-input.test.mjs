@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readInitialMigrationInputs } from "../migration/initial-migration-command.mjs";
+import { initialMigrationDiagnostic, parseMigrationArguments, readInitialMigrationInputs } from "../migration/initial-migration-command.mjs";
 
 const options = { historyPath: "synthetic-first", keyPath: "synthetic-second" };
 
@@ -43,4 +43,21 @@ test("JSON構文エラーと未検出以外の読込例外は同一のまま返�
       return {};
     }), error => error === other);
   }
+});
+
+test("CLIの診断は入力断片とローカルパスを表示しない", async () => {
+  for (const error of [
+    new SyntaxError("synthetic-json-fragment"),
+    Object.assign(new Error("synthetic-private-path"), { code: "EIO" }),
+  ]) {
+    const caught = await readInitialMigrationInputs(options, async () => { throw error; }).catch(result => result);
+    const diagnostic = initialMigrationDiagnostic(caught);
+    assert.doesNotMatch(diagnostic, /synthetic-/);
+    assert.match(diagnostic, error instanceof SyntaxError ? /入力JSONの形式/ : /再送せず/);
+  }
+  assert.throws(() => parseMigrationArguments([]), error => initialMigrationDiagnostic(error) === error.message);
+  const missing = await readInitialMigrationInputs(options, async () => {
+    throw Object.assign(new Error("synthetic-private-path"), { code: "ENOENT" });
+  }).catch(result => result);
+  assert.match(initialMigrationDiagnostic(missing), /history-json/);
 });

@@ -1,3 +1,4 @@
+import { STATIC_RECONCILIATION_UNCONFIRMED } from "../../packages/shared/src/static-publication-messages.mjs";
 import { callPublicationCoordinator, CoordinatorError } from "./static-publication-coordinator.mjs";
 import { createStaticCatalogVersion, activatePreviewAssetVersion, readActivePreviewDeployment } from "../storage/static-assets-deployment.mjs";
 
@@ -50,7 +51,7 @@ export async function reconcileStaticPublication(namespace, config, operations =
   if (reservation?.phase !== "activation") throw new CoordinatorError("照合対象の配信処理がありません。");
   const active = await operations.active(config);
   if (active.versionId !== reservation.prepared.versionId) {
-    throw new CoordinatorError("配信結果が未確定です。別の公開は開始できません。", 503);
+    throw new CoordinatorError(STATIC_RECONCILIATION_UNCONFIRMED, 503);
   }
   return callPublicationCoordinator(namespace, "complete", {
     owner: reservation.owner, fence: reservation.fence, active,

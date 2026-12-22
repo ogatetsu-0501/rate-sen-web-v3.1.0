@@ -1,4 +1,5 @@
 import { isNonNegativePublicationRevision, isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
+import type { StaticAdminRatingHistoryResponse } from "@shared/types/static-admin-api";
 import type { RatingReplayHistory, RatingState } from "@shared/types";
 import type { TournamentBundle } from "@workspace/types/workspaceType";
 import type { CloudflarePreviewDeploymentStatus } from "@workspace/features/publish/types";
@@ -91,7 +92,7 @@ function isRatingHistory(value: unknown): value is RatingReplayHistory {
 }
 
 /** 計算に渡す前に、レート履歴の公開版と各行の必須項目を検証します。 */
-export function parseRatingHistory(value: unknown, revision: number): RatingReplayHistory {
+export function parseRatingHistory(value: unknown, revision: number): StaticAdminRatingHistoryResponse["history"] {
   if (!isRecord(value) || value.revision !== revision || !isRatingHistory(value.history)) {
     throw new Error("確定レート履歴が一致しません。");
   }

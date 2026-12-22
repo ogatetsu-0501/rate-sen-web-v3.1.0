@@ -9,7 +9,10 @@ import { loadLinkedPlayerIds, readStaticPersonalScope } from "../players/static-
 import { reconcileStaticUpdate } from "../publication/static-update.mjs";
 import { readRequestTextWithLimit, respond, authenticateUser } from "./worker-http.mjs";
 
-/** 詳細対戦投稿の受理結果から、HTTPステータスと公開応答本文を決めます。 */
+/** 詳細対戦投稿の受理結果から、HTTPステータスと公開応答本文を決めます。
+ * @param {{reused: boolean, revision?: number, value: import("../../packages/shared/src/types/battle-submission-api.ts").BattleSubmissionReceipt}} result
+ * @returns {import("../../packages/shared/src/types/battle-submission-api.ts").BattleSubmissionHttpOutcome}
+ */
 export function battleBatchHttpOutcome(result) {
   return { status: result.reused ? 200 : 201, body: result.value };
 }

@@ -41,6 +41,7 @@ function canReadTournament(admin, tournament) {
 }
 
 /** 既存管理者向けレート履歴APIと同じ閲覧範囲で、確定済み静的履歴を読みます。 */
+/** @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticAdminRatingHistoryResponse>} */
 export async function readStaticRatingHistory(assets, catalog, admin, keys) {
   if (!admin.uid || !["admin", "super-admin"].includes(admin.role)) throw new PublicationRequestError("レート履歴の閲覧権限がありません。", 403);
   const path = "/data/admin/rating-history.json";
@@ -53,6 +54,7 @@ export async function readStaticRatingHistory(assets, catalog, admin, keys) {
 }
 
 /** 管理用原本を取得可能な大会IDだけ返し、他大会の所有者情報は返しません。 */
+/** @returns {Promise<import("../../packages/shared/src/types/static-admin-api.ts").StaticEditableTournamentsResponse>} */
 export async function readEditableStaticTournamentIds(env, catalog, admin, keys) {
   if (!admin.uid || !["admin", "super-admin"].includes(admin.role)) throw new PublicationRequestError("大会の閲覧権限がありません。", 403);
   const state = await readMasterState(env, catalog, keys);
