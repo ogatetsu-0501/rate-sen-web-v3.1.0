@@ -39,3 +39,12 @@ test("入力を解析した後の想定外の運用失敗は固定の503応答�
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "認証Secret更新を確認できません。" });
 });
+
+for (const path of [OPERATION_PATHS.verify, OPERATION_PATHS.officialResyncReconcile, OPERATION_PATHS.codeUpdateReconcile]) {
+  test(`運用照合 ${path} は過大な本文を業務処理の前に拒否する`, async () => {
+    const oversized = await route(path, JSON.stringify({ token: "x".repeat(4096) }));
+    assert.equal(oversized.status, 413);
+    assert.deepEqual(await oversized.json(), { error: "運用照合の入力が大きすぎます。" });
+    assert.equal((await route(path, "{")).status, 400);
+  });
+}

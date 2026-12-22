@@ -1,4 +1,4 @@
-import { assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
+import { PublicWorkerError, assertGlobalPublisher, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { appendParts } from "./part-additions.mjs";
 import { readStaticJson, publishStaticUpdate } from "../publication/static-update.mjs";
 import { openAdminAsset, sealAdminAsset } from "../admin/static-admin-crypto.mjs";
@@ -21,9 +21,9 @@ const PROTECTED_PLAYER_FIELDS = ["management-id", "created-by-uid", "created-at"
 export function collectUsedPartIds(tournament) {
   const ids = new Set();
   for (const beys of Object.values(tournament["bey-entries"] ?? {})) {
-    if (!Array.isArray(beys)) throw new Error("ベイ登録の形式が不正です。");
+    if (!Array.isArray(beys)) throw new PublicWorkerError("ベイ登録の形式が不正です。");
     for (const bey of beys) {
-      if (!Array.isArray(bey?.parts) || !bey.parts.every(part => typeof part === "string")) throw new Error("ベイ登録の形式が不正です。");
+      if (!Array.isArray(bey?.parts) || !bey.parts.every(part => typeof part === "string")) throw new PublicWorkerError("ベイ登録の形式が不正です。");
       for (const part of bey.parts) if (part) ids.add(part);
     }
   }

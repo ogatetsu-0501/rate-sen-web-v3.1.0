@@ -1,3 +1,4 @@
+import { PublicWorkerError } from "../publication/publication-errors.mjs";
 import { collectTournamentStatisticsInput, STATISTICS_REGISTERED_BEY_COUNT } from "../../packages/shared/src/statistics-input.mjs";
 
 // 確定済みの原本IDと、再計算範囲・権限判定に必要な最小限の大会情報です。
@@ -100,7 +101,7 @@ export function readSnapshotCatalog(candidate, index) {
       if (matches) seen.add(id);
       return matches;
     });
-  if (!valid) throw new Error("確定済み大会の原本一覧が不正です。");
+  if (!valid) throw new PublicWorkerError("確定済み大会の原本一覧が不正です。");
   return catalog;
 }
 

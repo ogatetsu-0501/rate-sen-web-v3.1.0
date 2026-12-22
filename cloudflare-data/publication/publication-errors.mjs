@@ -1,3 +1,6 @@
+/** 固定された業務案内だけをHTTP本文へ出す。依存先の例外とは区別する。 */
+export class PublicWorkerError extends Error {}
+
 export class PublicationRequestError extends Error {
   constructor(message, status = 400) {
     super(message);

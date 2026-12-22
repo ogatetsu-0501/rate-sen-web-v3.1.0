@@ -1,3 +1,4 @@
+import { PublicWorkerError } from "../publication/publication-errors.mjs";
 import { validateSnapshot, validateTournamentSnapshot } from "../tournaments/validate.mjs";
 import { buildTournamentAsset as createTournamentAsset, buildTournamentIndexEntry, assembleTournamentAsset, buildPrivateData, buildStaticPrivateData } from "../../packages/shared/src/tournament-asset.mjs";
 
@@ -32,7 +33,7 @@ export async function acceptPreparedTournamentAsset(snapshot, keyDocument, text,
   validateTournamentSnapshot(snapshot);
   const isValidText = typeof text === "string" && !!text.length
     && new TextEncoder().encode(text).byteLength <= 25 * 1024 * 1024;
-  if (!isValidText) throw new Error("公開大会JSONの形式が不正です。");
+  if (!isValidText) throw new PublicWorkerError("公開大会JSONの形式が不正です。");
 
   const supplied = JSON.parse(text);
   const encrypted = supplied?.["private-data"];
@@ -40,12 +41,12 @@ export async function acceptPreparedTournamentAsset(snapshot, keyDocument, text,
   const encodedKey = keyDocument?.keys?.[keyId];
   const hasEnvelope = !!keyId && !!encodedKey && encrypted?.["key-id"] === keyId
     && typeof encrypted.iv === "string" && typeof encrypted.ciphertext === "string";
-  if (!hasEnvelope) throw new Error("公開大会JSONの暗号化形式が不正です。");
+  if (!hasEnvelope) throw new PublicWorkerError("公開大会JSONの暗号化形式が不正です。");
 
   // 暗号化領域に追加された平文フィールドも許可しません。
   const envelope = { "key-id": keyId, iv: encrypted.iv, ciphertext: encrypted.ciphertext };
   const expected = assembleTournamentAsset(snapshot, envelope);
-  if (!sameJson(supplied, expected.data)) throw new Error("公開大会JSONの公開項目が一致しません。");
+  if (!sameJson(supplied, expected.data)) throw new PublicWorkerError("公開大会JSONの公開項目が一致しません。");
 
   // AES-GCMで認証し、管理者権限情報や試合結果が確定対象原本と対応することを確認します。
   // 計算済みレートの数学的妥当性を検証する処理ではありません。
@@ -54,14 +55,14 @@ export async function acceptPreparedTournamentAsset(snapshot, keyDocument, text,
   const iv = decode(encrypted.iv);
   const ciphertext = decode(encrypted.ciphertext);
   if (rawKey.length !== 32 || iv.length !== 12 || ciphertext.length < 16) {
-    throw new Error("公開大会JSONの暗号化形式が不正です。");
+    throw new PublicWorkerError("公開大会JSONの暗号化形式が不正です。");
   }
   const key = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["decrypt"]);
   const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
   const decoded = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plaintext));
   const expectedPrivateData = staticFormat ? buildStaticPrivateData(snapshot) : buildPrivateData(snapshot);
   if (!sameJson(decoded, expectedPrivateData)) {
-    throw new Error("公開大会JSONの非公開項目が一致しません。");
+    throw new PublicWorkerError("公開大会JSONの非公開項目が一致しません。");
   }
 
   // 元の文字列を保持することで、ブラウザで計算済みのハッシュと一致させます。
@@ -80,12 +81,12 @@ export async function buildPreviewPublicCatalog(snapshots, keyDocument, masters,
     && Array.isArray(masters?.parts?.parts)
     && Array.isArray(masters?.notices?.notices);
   if (!hasMasters) {
-    throw new Error("公開選手・パーツ・お知らせのマスターが不足しています。");
+    throw new PublicWorkerError("公開選手・パーツ・お知らせのマスターが不足しています。");
   }
 
   const hasSnapshots = Array.isArray(snapshots) && !!snapshots.length;
   if (!hasSnapshots) {
-    throw new Error("公開対象の確定済み大会がありません。");
+    throw new PublicWorkerError("公開対象の確定済み大会がありません。");
   }
 
   // 公開リビジョンに含める大会を開催日・大会IDの順に確定します。
@@ -127,7 +128,7 @@ export async function buildPreviewPublicCatalog(snapshots, keyDocument, masters,
   const hasGeneratedAt = typeof publication?.["generated-at"] === "string"
     && Number.isFinite(Date.parse(publication["generated-at"]));
   if (!hasRevision || !hasGeneratedAt) {
-    throw new Error("全体の公開リビジョン・生成日時が不足しています。");
+    throw new PublicWorkerError("全体の公開リビジョン・生成日時が不足しています。");
   }
 
   // 既存のスキーマ検証を利用し、全体計算結果の構造も確認します。

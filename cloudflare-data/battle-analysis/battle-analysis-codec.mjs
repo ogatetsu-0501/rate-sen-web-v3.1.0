@@ -1,5 +1,5 @@
 import { MAX_SUBMISSION_EVENTS, MIN_SUBMISSION_EVENTS } from "../../packages/shared/src/battle-analysis-count.mjs";
-import { PublicationRequestError } from "../publication/publication-errors.mjs";
+import { PublicWorkerError, PublicationRequestError } from "../publication/publication-errors.mjs";
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -83,11 +83,11 @@ export async function encryptAnalysisBatch(batch, keys) {
 
 /** 旧一括暗号化アーカイブと投稿別暗号化JSONの復号処理を共通化します。 */
 export async function decryptAnalysisPayload(data, keys) {
-  if (!hasFields(data, ["key-id", "iv", "ciphertext"])) throw new Error("暗号化形式が不正です。");
+  if (!hasFields(data, ["key-id", "iv", "ciphertext"])) throw new PublicWorkerError("暗号化形式が不正です。");
   const key = await importKey(keys, data["key-id"]);
   const iv = decode(data.iv);
   const ciphertext = decode(data.ciphertext);
-  if (iv.length !== 12 || ciphertext.length < 16) throw new Error("暗号化形式が不正です。");
+  if (iv.length !== 12 || ciphertext.length < 16) throw new PublicWorkerError("暗号化形式が不正です。");
   const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
   return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plaintext));
 }

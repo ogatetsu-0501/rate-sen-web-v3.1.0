@@ -4,7 +4,7 @@ import { hasCanonicalSha256Hex } from "../../packages/shared/src/sha256-hex-form
 import { encodeAsset, isManifestEntry } from "../../packages/shared/src/asset-manifest.mjs";
 import { isAdminAssetPath, validateAdminEnvelope } from "../admin/static-admin-crypto.mjs";
 
-import { PublicationRequestError, legacyWorkerErrorStatus } from "../publication/publication-errors.mjs";
+import { PublicWorkerError, PublicationRequestError, legacyWorkerErrorStatus } from "../publication/publication-errors.mjs";
 
 class FixedCatalogReadError extends Error {}
 
@@ -78,7 +78,7 @@ export async function preserveStaticCatalog(assets, state) {
     async get(hash) {
       if (hash === original.entry.hash) return original.base64;
       const path = paths.get(hash);
-      if (!path) throw new Error("静的データのハッシュが不正です。");
+      if (!path) throw new PublicWorkerError("静的データのハッシュが不正です。");
       return (await readCatalogAsset(assets, catalog, path)).base64;
     },
   };
@@ -86,11 +86,11 @@ export async function preserveStaticCatalog(assets, state) {
 
 /** 必要なファイルだけ読み取り、確定済みハッシュとサイズを照合します。 */
 export async function readCatalogAsset(assets, catalog, path) {
-  if (!isDataPath(path) || !Object.hasOwn(catalog.manifest, path)) throw new Error("静的JSONの参照が不正です。");
+  if (!isDataPath(path) || !Object.hasOwn(catalog.manifest, path)) throw new PublicWorkerError("静的JSONの参照が不正です。");
   const text = await readAsset(assets, path);
   const { entry, base64 } = await encodeAsset(text);
   const expected = catalog.manifest[path];
-  if (entry.hash !== expected.hash || entry.size !== expected.size) throw new Error("確定済み静的JSONの内容が一致しません。");
+  if (entry.hash !== expected.hash || entry.size !== expected.size) throw new PublicWorkerError("確定済み静的JSONの内容が一致しません。");
   return { text, base64 };
 }
 
@@ -105,7 +105,7 @@ function isCatalogDelta(changes, removed) {
 export async function prepareStaticCatalog(assets, previous, revision, changes, removed = []) {
   const isRevisionValid = isPublishedRevisionNumber(revision) && (!previous || revision === previous.revision + 1);
   if (!isRevisionValid || !isCatalogDelta(changes, removed)) {
-    throw new Error("静的データ更新の入力が不正です。");
+    throw new PublicWorkerError("静的データ更新の入力が不正です。");
   }
   if (previous) validateCatalog(previous, previous.revision);
   const manifest = { ...previous?.manifest };
@@ -113,15 +113,15 @@ export async function prepareStaticCatalog(assets, previous, revision, changes, 
   const deleted = new Set(removed);
   for (const path of deleted) {
     if (!isDataPath(path) || path === HEALTH_PATH || !Object.hasOwn(manifest, path) || Object.hasOwn(changes, path)) {
-      throw new Error("静的データの削除対象が不正です。");
+      throw new PublicWorkerError("静的データの削除対象が不正です。");
     }
     delete manifest[path];
   }
   const entries = Object.entries(changes);
-  if (Object.hasOwn(changes, HEALTH_PATH)) throw new Error("ヘルスチェックを変更できません。");
+  if (Object.hasOwn(changes, HEALTH_PATH)) throw new PublicWorkerError("ヘルスチェックを変更できません。");
   if (!previous) entries.push([HEALTH_PATH, HEALTH_CONTENT]);
   for (const [path, text] of entries) {
-    if (!isDataPath(path) || typeof text !== "string") throw new Error("静的データのパスまたは形式が不正です。");
+    if (!isDataPath(path) || typeof text !== "string") throw new PublicWorkerError("静的データのパスまたは形式が不正です。");
     const value = JSON.parse(text);
     if (isAdminAssetPath(path)) validateAdminEnvelope(value);
     const { entry, base64 } = await encodeAsset(text);
@@ -144,7 +144,7 @@ export async function prepareStaticCatalog(assets, previous, revision, changes, 
     async get(hash) {
       if (byHash.has(hash)) return byHash.get(hash);
       const path = oldPaths.get(hash);
-      if (!path) throw new Error("静的データのハッシュが不正です。");
+      if (!path) throw new PublicWorkerError("静的データのハッシュが不正です。");
       const asset = await readCatalogAsset(assets, previous, path);
       return asset.base64;
     },

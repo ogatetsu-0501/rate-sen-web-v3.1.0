@@ -1,5 +1,5 @@
 import { verifyFirebaseIdToken, assertWorkspaceAdmin } from "../auth/auth.mjs";
-import { PublicationRequestError, PublicationConflictError, legacyWorkerErrorStatus } from "../publication/publication-errors.mjs";
+import { PublicWorkerError, PublicationRequestError, PublicationConflictError, legacyWorkerErrorStatus } from "../publication/publication-errors.mjs";
 import { CoordinatorError } from "../publication/static-publication-coordinator.mjs";
 
 /** 認証・CORS・エラー応答を旧移行入口と通常運用入口で共有します。 */
@@ -17,33 +17,40 @@ export function corsHeaders(request, env) {
   };
 }
 
-/** 本文をUTF-8バイトで照合し、ルートごとの上限とエラー文言を維持します。 */
+/** ストリームを順に復号し、既存のUTF-8上限を超えた時点で受信を中断します。 */
 export async function readRequestTextWithLimit(request, maxBytes, tooLargeMessage) {
-  const source = await request.text();
-  if (exceedsUtf8Limit(source, maxBytes)) {
-    throw new PublicationRequestError(tooLargeMessage, 413);
-  }
-  return source;
-}
-
-// request.text() の復号結果が基準。本文全体の再エンコード用配列は作らない。
-function exceedsUtf8Limit(source, maxBytes) {
-  // UTF-16 の各コード単位は UTF-8 で 1〜3 バイト相当。
-  if (source.length > maxBytes) return true;
-  if (source.length * 3 <= maxBytes) return false;
-
+  if (request.bodyUsed) throw new TypeError("Request body already used");
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
   const encoder = new TextEncoder();
+  const parts = [];
   let bytes = 0;
-  for (let start = 0; start < source.length;) {
-    let end = Math.min(start + 16 * 1024, source.length);
-    const last = source.charCodeAt(end - 1);
-    // サロゲートペアを別々に変換すると置換文字 2 個分になってしまう。
-    if (end < source.length && last >= 0xd800 && last <= 0xdbff) end -= 1;
-    bytes += encoder.encode(source.slice(start, end)).byteLength;
-    if (bytes > maxBytes) return true;
-    start = end;
+  function append(text) {
+    if (!text) return;
+    bytes += encoder.encode(text).byteLength;
+    if (bytes > maxBytes) throw new PublicationRequestError(tooLargeMessage, 413);
+    parts.push(text);
   }
-  return false;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      // 大きな受信チャンクも小分けで処理。分割UTF-8・BOM・不正バイトは
+      // request.text() と同じ TextDecoder の規則を保つ。
+      for (let start = 0; start < value.byteLength; start += 16 * 1024) {
+        append(decoder.decode(value.subarray(start, start + 16 * 1024), { stream: true }));
+      }
+    }
+    append(decoder.decode());
+    return parts.join("");
+  } catch (error) {
+    // キャンセル完了を待って応答が止まらないようにし、元のエラーを維持。
+    void reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 export function respond(request, env, value, status = 200) {
@@ -63,7 +70,7 @@ export async function authenticateUser(request, env) {
   const header = request.headers.get("authorization") ?? "";
   const matches = /^Bearer (\S+)$/.exec(header);
   if (!matches) {
-    throw new Error("Firebase IDトークンが必要です。");
+    throw new PublicWorkerError("Firebase IDトークンが必要です。");
   }
   const token = matches[1];
   const uid = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID);
@@ -76,9 +83,23 @@ export async function authenticate(request, env) {
   return { admin, token };
 }
 
+// Workerと画面で共用する既存の資産検証は依存方向を維持するため、
+// 共通モジュールの固定案内だけを許可する。任意の例外本文は許可しない。
+const SHARED_ASSET_MESSAGES = new Set([
+  "公開ファイルがありません。",
+  "公開ファイルのパスまたは形式が不正です。",
+  "公開ファイルが25MiBを超えています。",
+  "保存済みアセット情報が不正です。",
+  "アップロード対象のハッシュが不正です。",
+  "保存済みアセットの内容が一致しません。",
+  "暗号鍵が指定されていません。",
+  "暗号鍵はAES-256用の32バイトが必要です。",
+  "大会IDに使用できない文字が含まれています。",
+]);
+
 function workerErrorMessage(error, isSyntaxError) {
   if (isSyntaxError) return "JSONの形式が不正です。";
-  if (error instanceof Error) return error.message;
+  if (error instanceof PublicWorkerError || (error instanceof Error && SHARED_ASSET_MESSAGES.has(error.message))) return error.message;
   return "処理に失敗しました。";
 }
 

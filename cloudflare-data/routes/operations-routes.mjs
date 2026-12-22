@@ -9,12 +9,17 @@ import { publishStaticWriterSecrets } from "../operations/static-writer-secret-p
 import { inspectStaticAuthActivation } from "../operations/static-auth-activation.mjs";
 import { inspectR2Retirement, retireStaticR2 } from "../operations/static-r2-retirement.mjs";
 
+/** 照合の版番号・UUIDだけを受け取る運用APIの共通上限。 */
+async function readOperationMetadata(request) {
+  return JSON.parse(await readRequestTextWithLimit(request, 4096, "運用照合の入力が大きすぎます。"));
+}
+
 /** 管理者認証後の配備・移行照合・署名付き運用操作を担当します。 */
 export async function handleOperationsRoutes(request, env, url, admin) {
   // R2切離し後も全静的ファイルの照合APIは維持します。
   if (url.pathname === OP_PATHS.verify && request.method === "POST") {
     assertGlobalPublisher(admin);
-    const input = await request.json();
+    const input = await readOperationMetadata(request);
     const revision = input?.["expected-revision"];
     if (!Number.isSafeInteger(revision) || revision < 1 || revision >= Number.MAX_SAFE_INTEGER) throw new PublicationRequestError("基準公開リビジョンが不正です。");
     return respond(request, env, await verifyConfirmedStaticAssets(env, admin, revision));
@@ -23,11 +28,11 @@ export async function handleOperationsRoutes(request, env, url, admin) {
     return respond(request, env, await readOfficialResyncReceipt(env, admin, url.searchParams.get("token")));
   }
   if (url.pathname === OP_PATHS.officialResyncReconcile && request.method === "POST") {
-    const input = await request.json();
+    const input = await readOperationMetadata(request);
     return respond(request, env, await reconcileOfficialResync(env, admin, input?.token));
   }
   if (url.pathname === OP_PATHS.codeUpdateReconcile && request.method === "POST") {
-    const input = await request.json();
+    const input = await readOperationMetadata(request);
     return respond(request, env, await reconcileStaticCode(env, admin, input?.token));
   }
   if (url.pathname === OP_PATHS.codeUpdateReceipt && request.method === "GET") {

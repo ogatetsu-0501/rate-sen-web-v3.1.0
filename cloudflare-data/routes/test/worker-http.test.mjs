@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { battleBatchHttpOutcome } from "../public-routes.mjs";
 import { readRequestTextWithLimit, respond, respondWorkerError } from "../worker-http.mjs";
-import { PublicationConflictError, PublicationRequestError } from "../../publication/publication-errors.mjs";
+import { PublicWorkerError, PublicationConflictError, PublicationRequestError } from "../../publication/publication-errors.mjs";
 import { CoordinatorError } from "../../publication/static-publication-coordinator.mjs";
 
 const allowedOrigin = "https://workspace.example.test";
@@ -57,8 +57,11 @@ test("形式エラー・既知の入力エラー・その他のエラーで従�
   const request = new Request("https://local.example.test/api/synthetic", { headers: { origin: allowedOrigin } });
   const cases = [
     [new SyntaxError("合成の形式詳細"), 400, "JSONの形式が不正です。"],
-    [new Error("合成の入力が不足しています。"), 400, "合成の入力が不足しています。"],
-    [new Error("合成のお知らせ"), 401, "合成のお知らせ"],
+    [new PublicWorkerError("合成の入力が不足しています。"), 400, "合成の入力が不足しています。"],
+    [new PublicWorkerError("合成のお知らせ"), 401, "合成のお知らせ"],
+    [new Error("合成の秘密情報が不足しています。"), 400, "処理に失敗しました。"],
+    [new Error("synthetic dependency secret"), 401, "処理に失敗しました。"],
+    [new Error("公開ファイルが25MiBを超えています。"), 400, "公開ファイルが25MiBを超えています。"],
     ["合成の例外値", 401, "処理に失敗しました。"],
   ];
   for (const [error, status, message] of cases) {
@@ -145,4 +148,38 @@ test("配信カタログの依存失敗と要求JSONの入力不備を区別す�
   const response = respondWorkerError(request, {}, new PublicationRequestError("基準公開リビジョンが不正です。"));
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: "基準公開リビジョンが不正です。" });
+});
+
+test("UTF-8分割受信・BOM・不正バイトは従来のRequest.textと同じ結果になる", async () => {
+  const input = Uint8Array.from([239, 187, 191, 65, 240, 159, 143, 134, 255, 226, 130]);
+  const expected = await new Request("https://local.example.test", { method: "POST", body: input }).text();
+  const size = new TextEncoder().encode(expected).byteLength;
+  function request() {
+    let index = 0;
+    const body = new ReadableStream({
+      pull(controller) {
+        if (index === input.length) controller.close();
+        else controller.enqueue(input.subarray(index, ++index));
+      },
+    });
+    return new Request("https://local.example.test", { method: "POST", body, duplex: "half" });
+  }
+  assert.equal(await readRequestTextWithLimit(request(), size, "上限超過"), expected);
+  await assert.rejects(readRequestTextWithLimit(request(), size - 1, "上限超過"), { status: 413 });
+});
+
+test("上限超過で本文の残りを待たずストリームを中断する", async () => {
+  let consumed = 0;
+  let cancelled = false;
+  const body = new ReadableStream({
+    pull(controller) {
+      consumed++;
+      controller.enqueue(new Uint8Array(512).fill(65));
+    },
+    cancel() { cancelled = true; },
+  }, { highWaterMark: 0 });
+  const request = new Request("https://local.example.test", { method: "POST", body, duplex: "half" });
+  await assert.rejects(readRequestTextWithLimit(request, 1024, "上限超過"), { status: 413 });
+  assert.equal(consumed, 3);
+  assert.equal(cancelled, true);
 });

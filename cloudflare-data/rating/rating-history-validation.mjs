@@ -1,3 +1,4 @@
+import { PublicWorkerError } from "../publication/publication-errors.mjs";
 import { compareRatingEvents, ratingResetEventOrder, ratingTournamentEventOrder } from "../../packages/shared/src/rating-event-order.mjs";
 
 /** 計算の正しさは管理端末を信頼し、保存形式と欠落だけを確認します。 */
@@ -20,12 +21,12 @@ export function ratingHistoryEventKeys(snapshots, resets) {
     const valid = typeof id === "string" && !!id && !resetIds.has(id)
       && typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)
       && Number.isFinite(Date.parse(date)) && typeof created === "string" && Number.isFinite(Date.parse(created));
-    if (!valid) throw new Error("レートリセット履歴の形式を確認してください。");
+    if (!valid) throw new PublicWorkerError("レートリセット履歴の形式を確認してください。");
     resetIds.add(id);
     events.push(ratingResetEventOrder(id, date, created));
   }
   if (events.some(event => typeof event.created !== "string" || !Number.isFinite(Date.parse(event.created)))) {
-    throw new Error("大会登録日時を確認してください。");
+    throw new PublicWorkerError("大会登録日時を確認してください。");
   }
   events.sort(compareRatingEvents);
   return events.map(event => event.key);
@@ -34,12 +35,12 @@ export function ratingHistoryEventKeys(snapshots, resets) {
 /** 数値の計算は行わず、履歴の保存形式とイベントの対応だけを確認します。 */
 export function validateRatingHistory(history, snapshots) {
   const hasShape = history?.version === 1 && Array.isArray(history.checkpoints) && Array.isArray(history.resets);
-  if (!hasShape) throw new Error("確定済みレート履歴が不足しています。");
+  if (!hasShape) throw new PublicWorkerError("確定済みレート履歴が不足しています。");
   const keys = ratingHistoryEventKeys(snapshots, history.resets);
   const matches = history.checkpoints.length === keys.length
     && keys.every((key, index) => {
       const checkpoint = history.checkpoints[index];
       return checkpoint?.["event-key"] === key && validStates(checkpoint.players);
     });
-  if (!matches) throw new Error("大会と確定済みレート履歴が一致しません。");
+  if (!matches) throw new PublicWorkerError("大会と確定済みレート履歴が一致しません。");
 }

@@ -1,3 +1,4 @@
+import { PublicWorkerError } from "../publication/publication-errors.mjs";
 // このモジュールはプレビュー専用です。本番Worker名をリクエストから受け取りません。
 const SCRIPT_NAME = "beyrate-data-preview";
 const API_ROOT = "https://api.cloudflare.com/client/v4";
@@ -8,11 +9,11 @@ export { buildAssetManifest };
 async function requestCloudflare(fetcher, url, options, operation) {
   const response = await fetcher(url, options);
   if (!response.ok) {
-    throw new Error(operation + "に失敗しました (HTTP " + response.status + ")。");
+    throw new PublicWorkerError(operation + "に失敗しました (HTTP " + response.status + ")。");
   }
   const envelope = await response.json();
   if (!envelope.success || !envelope.result) {
-    throw new Error(operation + "の応答が不正です。");
+    throw new PublicWorkerError(operation + "の応答が不正です。");
   }
   return { status: response.status, result: envelope.result };
 }
@@ -36,7 +37,7 @@ export async function uploadPreparedPreviewAssets(config, prepared, fetcher = fe
   const apiToken = config?.apiToken;
   const hasAccount = typeof accountId === "string" && /^[a-f0-9]{32}$/i.test(accountId);
   if (!hasAccount || !apiToken) {
-    throw new Error("Cloudflareプレビュー用の認証設定が不足しています。");
+    throw new PublicWorkerError("Cloudflareプレビュー用の認証設定が不足しています。");
   }
 
   const { manifest } = prepared;
@@ -52,18 +53,18 @@ export async function uploadPreparedPreviewAssets(config, prepared, fetcher = fe
   const hasValidSession = typeof session.jwt === "string" && !!session.jwt
     && Array.isArray(session.buckets);
   if (!hasValidSession) {
-    throw new Error("アップロードセッションの形式が不正です。");
+    throw new PublicWorkerError("アップロードセッションの形式が不正です。");
   }
 
   // 送信対象がすべてmanifestにあることを最初に確認します。
   const requested = new Set();
   for (const bucket of session.buckets) {
     if (!Array.isArray(bucket) || !bucket.length) {
-      throw new Error("アップロード対象が不正です。");
+      throw new PublicWorkerError("アップロード対象が不正です。");
     }
     for (const hash of bucket) {
       if (!contents.has(hash) || requested.has(hash)) {
-        throw new Error("アップロード対象のハッシュが不正です。");
+        throw new PublicWorkerError("アップロード対象のハッシュが不正です。");
       }
       requested.add(hash);
     }
@@ -88,7 +89,7 @@ export async function uploadPreparedPreviewAssets(config, prepared, fetcher = fe
     }
   }
   if (!completionToken) {
-    throw new Error("静的ファイルのアップロード完了を確認できません。");
+    throw new PublicWorkerError("静的ファイルのアップロード完了を確認できません。");
   }
   return { completionToken, fileCount: Object.keys(manifest).length, uploadedCount: requested.size };
 }

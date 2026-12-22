@@ -3,7 +3,7 @@ import { publicPlayerName } from "../../packages/shared/src/public-player-name.m
 import { withAdminReadAssetErrorMessage } from "../admin/static-admin-asset-read.mjs";
 import { sealAdminAsset, openAdminAsset } from "../admin/static-admin-crypto.mjs";
 import { readCatalogAsset } from "../storage/static-data-catalog.mjs";
-import { PublicationRequestError } from "../publication/publication-errors.mjs";
+import { PublicWorkerError, PublicationRequestError } from "../publication/publication-errors.mjs";
 import { assertPlayerAuthGroups } from "../auth/player-auth-record.mjs";
 
 export const ADMIN_PLAYERS_PATH = "/data/admin/players.json";
@@ -53,13 +53,13 @@ export function decodePlayer(document) {
   const stringField = field => {
     const value = fields?.[field];
     if (value === undefined) return undefined;
-    if (typeof value.stringValue !== "string") throw new Error("選手の文字列項目が不正です。");
+    if (typeof value.stringValue !== "string") throw new PublicWorkerError("選手の文字列項目が不正です。");
     return value.stringValue;
   };
   const boolField = (field, fallback) => {
     const value = fields?.[field];
     if (value === undefined) return fallback;
-    if (typeof value.booleanValue !== "boolean") throw new Error("選手の設定項目が不正です。");
+    if (typeof value.booleanValue !== "boolean") throw new PublicWorkerError("選手の設定項目が不正です。");
     return value.booleanValue;
   };
   const active = boolField("is-active", true);
@@ -71,7 +71,7 @@ export function decodePlayer(document) {
   // 旧表示マスターの既定値を認証設定へ暗黙適用しません。
   // 現在の本人照会と初回設定は明示的な認証項目を使用するため、切替前に補正が必要です。
   if (hasLogin && (explicitLoginId === undefined || fields?.["is-login-enabled"] === undefined)) {
-    throw new Error("ログイン設定に旧形式または有効状態の欠損があります。移行前に認証原本を確認してください。");
+    throw new PublicWorkerError("ログイン設定に旧形式または有効状態の欠損があります。移行前に認証原本を確認してください。");
   }
   const player = {
     "management-id": stringField("management-id"),
@@ -86,7 +86,7 @@ export function decodePlayer(document) {
     "updated-at": stringField("updated-at"),
   };
   if (owner !== undefined) player["created-by-uid"] = owner;
-  if (!validPlayer(player) || documentId !== player["management-id"]) throw new Error("選手原本のIDまたは必須項目が不正です。");
+  if (!validPlayer(player) || documentId !== player["management-id"]) throw new PublicWorkerError("選手原本のIDまたは必須項目が不正です。");
   return player;
 }
 
@@ -108,16 +108,16 @@ export async function loadMigrationPlayers(admin, token, projectId, fetcher = fe
     });
     if (!response.ok) throw new PublicationRequestError("移行元の選手原本を取得できません。", 503);
     const page = await response.json();
-    if (!page || (page.documents !== undefined && !Array.isArray(page.documents))) throw new Error("選手一覧の応答が不正です。");
+    if (!page || (page.documents !== undefined && !Array.isArray(page.documents))) throw new PublicWorkerError("選手一覧の応答が不正です。");
     for (const document of page.documents ?? []) {
       const player = decodePlayer(document);
       const id = player["management-id"];
-      if (ids.has(id)) throw new Error("選手原本が重複しています。");
+      if (ids.has(id)) throw new PublicWorkerError("選手原本が重複しています。");
       ids.add(id);
       result.push(player);
     }
     cursor = page.nextPageToken ?? "";
-    if (typeof cursor !== "string" || cursors.has(cursor)) throw new Error("選手一覧の取得位置が不正です。");
+    if (typeof cursor !== "string" || cursors.has(cursor)) throw new PublicWorkerError("選手一覧の取得位置が不正です。");
     if (cursor) cursors.add(cursor);
   } while (cursor);
   // ページをまたぐ共有ログインの衝突も、全件取得後にまとめて検査します。
@@ -174,7 +174,7 @@ export function matchesStaticPlayerBase(existing, baseKey) {
 /** 公開名・計算属性を原本と照合し、匿名者の実名や認証属性を一般公開へ混ぜません。 */
 export function assertStaticPlayerMaster(publicData, calculationPlayers, players) {
   if (!Array.isArray(publicData?.players) || !Array.isArray(calculationPlayers) || !Array.isArray(players)
-    || !players.every(validPlayer)) throw new Error("移行用選手原本が不正です。");
+    || !players.every(validPlayer)) throw new PublicWorkerError("移行用選手原本が不正です。");
   const byId = new Map(players.map(player => [player["management-id"], player]));
   const attributes = new Map(calculationPlayers.map(player => [player["management-id"], player]));
   const published = new Set(publicData.players.map(player => player["player-id"]));
@@ -190,7 +190,7 @@ export function assertStaticPlayerMaster(publicData, calculationPlayers, players
         && calculation["created-at"] === player["created-at"]
         && calculation["is-rating-participant"] === player["is-rating-participant"];
     });
-  if (!valid) throw new Error("選手の公開名・計算属性・確定原本が一致しません。");
+  if (!valid) throw new PublicWorkerError("選手の公開名・計算属性・確定原本が一致しません。");
 }
 
 /** 表示原本だけをv2として暗号化し、認証属性は暗号文の中にも含めません。 */
@@ -202,7 +202,7 @@ export async function buildStaticPlayerMaster(publicData, calculationPlayers, pl
 
 /** 表示情報だけを取得した初回移行用。認証属性の値・欠損はここでは扱いません。 */
 export async function buildStaticDisplayPlayerMaster(publicData, calculationPlayers, players, adminKeys) {
-  if (!Array.isArray(players) || !players.every(validDisplayPlayer)) throw new Error("移行用選手表示原本が不正です。");
+  if (!Array.isArray(players) || !players.every(validDisplayPlayer)) throw new PublicWorkerError("移行用選手表示原本が不正です。");
   // 既存の照合処理には表示用の互換値を渡すだけで、保存されるv2原本には認証項目を含めません。
   return buildStaticPlayerMaster(publicData, calculationPlayers, players.map(withDisplayAuthDefaults), adminKeys);
 }
