@@ -1,5 +1,5 @@
 import { verifyFirebaseIdToken, assertWorkspaceAdmin } from "../auth/auth.mjs";
-import { PublicationRequestError, PublicationConflictError } from "../publication/publication-errors.mjs";
+import { PublicationRequestError, PublicationConflictError, legacyWorkerErrorStatus } from "../publication/publication-errors.mjs";
 import { CoordinatorError } from "../publication/static-publication-coordinator.mjs";
 
 /** 認証・CORS・エラー応答を旧移行入口と通常運用入口で共有します。 */
@@ -68,10 +68,7 @@ export function respondWorkerError(request, env, error) {
     return respond(request, env, { error: error.message }, error.status);
   }
   const isSyntaxError = error instanceof SyntaxError;
-  const isValidationError = error instanceof Error && (
-    /不足|確認|超え|存在/.test(error.message)
-  );
-  const status = isSyntaxError || isValidationError ? 400 : 401;
+  const status = legacyWorkerErrorStatus(error);
   return respond(request, env, {
     error: workerErrorMessage(error, isSyntaxError),
   }, status);

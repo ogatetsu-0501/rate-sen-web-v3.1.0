@@ -19,3 +19,9 @@ export class PublicationConflictError extends Error {
   }
 }
 
+
+/** 既存の一般例外のHTTP分類。利用者向け文言の置き換えとは分ける。 */
+export function legacyWorkerErrorStatus(error) {
+  return error instanceof SyntaxError || (error instanceof Error && /不足|確認|超え|存在/.test(error.message))
+    ? 400 : 401;
+}

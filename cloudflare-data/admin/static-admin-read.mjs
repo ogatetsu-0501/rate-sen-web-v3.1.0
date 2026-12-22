@@ -1,8 +1,8 @@
 import { readCatalogAsset, readStaticCatalog } from "../storage/static-data-catalog.mjs";
 import { openAdminAsset } from "./static-admin-crypto.mjs";
-import { callPublicationCoordinator } from "../publication/static-publication-coordinator.mjs";
+import { callPublicationCoordinator, CoordinatorError } from "../publication/static-publication-coordinator.mjs";
 import { validateTournamentSnapshot } from "../tournaments/validate.mjs";
-import { PublicationRequestError } from "../publication/publication-errors.mjs";
+import { PublicationConflictError, PublicationRequestError, legacyWorkerErrorStatus } from "../publication/publication-errors.mjs";
 import { validStates } from "../rating/rating-history-validation.mjs";
 import { readMasterState } from "../masters/static-master-publication.mjs";
 
@@ -17,12 +17,30 @@ export async function loadConfirmedStaticCatalog(env, revision) {
   return readStaticCatalog(env.STATIC_ASSETS, state);
 }
 
+/** 大会原本では配信元の呼び出し自体の一般例外だけを固定文にする。 */
+function tournamentReadAssets(assets) {
+  if (typeof assets?.fetch !== "function") return assets;
+  return {
+    async fetch(request) {
+      try {
+        return await assets.fetch(request);
+      } catch (error) {
+        if (!(error instanceof Error) || error instanceof SyntaxError
+          || error instanceof PublicationRequestError || error instanceof PublicationConflictError || error instanceof CoordinatorError) {
+          throw error;
+        }
+        throw new PublicationRequestError("確定大会原本を読み取れません。", legacyWorkerErrorStatus(error));
+      }
+    },
+  };
+}
+
 /** 管理専用原本は本人・共同管理者・スーパー管理者だけが取得できます。 */
 export async function readStaticAdminTournament(assets, catalog, admin, id, keys) {
   if (typeof id !== "string" || !ID.test(id)) throw new PublicationRequestError("大会IDが不正です。");
   const path = "/data/admin/tournaments/" + id + ".json";
   if (!Object.hasOwn(catalog.manifest, path)) throw new PublicationRequestError("大会原本がありません。", 404);
-  const { text } = await readCatalogAsset(assets, catalog, path);
+  const { text } = await readCatalogAsset(tournamentReadAssets(assets), catalog, path);
   const snapshot = await openAdminAsset(path, text, keys);
   validateTournamentSnapshot(snapshot);
   const tournament = snapshot.tournament;
