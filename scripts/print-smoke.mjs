@@ -142,7 +142,9 @@ async function buildThirtyTwoBracketMarkup() {
     assert.equal([...markup.matchAll(/data-slot-position="[0-9]+"/g)].length, 32);
     assert.equal([...markup.matchAll(/data-match-label=/g)].length, 31);
     assert.equal([...markup.matchAll(/data-score-label=/g)].length, 64);
-    assert.equal([...markup.matchAll(/data-score-side="inline"/g)].length, 32);
+    assert.equal([...markup.matchAll(/data-score-side="(?:above|below)"/g)].length, 64);
+    assert.equal([...markup.matchAll(/width="28" height="28"/g)].length, 64);
+    assert.doesNotMatch(markup, /data-score-side="inline"/);
     assert.equal([...markup.matchAll(/data-third-place-connector=/g)].length, 1);
     assert.equal([...markup.matchAll(/data-third-place-name=/g)].length, 2);
     assert.equal([...markup.matchAll(/aria-label="優勝"/g)].length, 1);
