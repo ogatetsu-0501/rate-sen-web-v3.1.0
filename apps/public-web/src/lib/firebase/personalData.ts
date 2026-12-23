@@ -1,4 +1,5 @@
-import { collection, doc, getDoc, getDocs, limit, query, where } from "firebase/firestore";
+import { PrivateDataKeyNotReadyError } from "../privateDataKeyError";
+import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { PRIVATE_DATA_KEY_DOCUMENT_ID } from "@shared/constants";
 import type { AccountRecord, PlayerRecord, PrivateDataKeyDocument, WorkspaceRole } from "@shared/types";
 import { resolveWorkspaceRole } from "@shared/access";
@@ -32,11 +33,6 @@ export async function loadPublicWorkspaceRole(
   return resolveWorkspaceRole(snapshot.data().role);
 }
 
-/** 既存の管理者判定にも同じ認可情報を利用します。 */
-export async function hasPublicControlAccess(firebaseUid: string): Promise<boolean> {
-  return !!(await loadPublicWorkspaceRole(firebaseUid));
-}
-
 /** 管理者専用。Firestore Rulesの管理権限判定を通過した場合だけ全選手を取得します。 */
 export async function loadAllPlayersForAdmin(): Promise<PlayerRecord[]> {
   const { database } = getFirebaseClients();
@@ -62,7 +58,7 @@ export async function loadPrivateDataKeys(): Promise<PrivateDataKeyDocument> {
   const { database } = getFirebaseClients();
   const snapshot = await getDoc(doc(database, "private-config", PRIVATE_DATA_KEY_DOCUMENT_ID));
   if (!snapshot.exists()) {
-    throw new Error("非公開データ閲覧用の鍵がまだ準備されていません。");
+    throw new PrivateDataKeyNotReadyError();
   }
   return snapshot.data() as PrivateDataKeyDocument;
 }

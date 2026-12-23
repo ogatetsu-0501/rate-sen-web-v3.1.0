@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   ALL_PAGE_KEYS,
@@ -10,29 +10,16 @@ import {
 import { HomeView } from "./features/home/HomeView";
 import { LegalView } from "./features/legal/LegalView";
 import { LeagueGuideView } from "./features/league-guide/LeagueGuideView";
-import { Navigation } from "./features/navigation/Navigation";
+import { Navigation, PUBLIC_NAVIGATION_ID } from "./features/navigation/Navigation";
 import { NewsView } from "./features/news/NewsView";
 import type { PageKey } from "./features/navigation/types";
 import { RankingView } from "./features/ranking/RankingView";
+import type { StatisticsViewerContext } from "./features/statistics/types";
 import { TournamentHistoryView } from "./features/tournament-history/TournamentHistoryView";
-import { observePublicUser } from "./lib/firebase";
-import {
-  isPublicDataCacheFresh,
-  readPublicDataCache,
-  emptyStatisticsData,
-  refreshPublicData,
-  type PublicDataBundle,
-} from "./lib/publicData";
-
-const EMPTY_PUBLIC_DATA: PublicDataBundle = {
-  players: { version: 1, "generated-at": "", players: [] },
-  ranking: [],
-  "rating-state": { version: 1, "last-tournament-id": "", "updated-at": "", players: {} },
-  parts: { version: 1, "updated-at": "", categories: [], parts: [] },
-  tournaments: { version: 1, "generated-at": "", tournaments: [] },
-  notices: { version: 1, "generated-at": "", notices: [] },
-  statistics: emptyStatisticsData(),
-};
+import { observePublicUser } from "./lib/firebase/auth";
+import { usePublicPageData } from "./app/usePublicPageData";
+import { PublicErrorNotice } from "./components/PublicErrorNotice";
+import { PublicLoadingPanel } from "./components/PublicLoadingPanel";
 
 const PersonalResultsView = lazy(async () => {
   const module = await import("./features/personal-results/PersonalResultsView");
@@ -60,46 +47,53 @@ function initialPage(): PageKey {
   return ALL_PAGE_KEYS.find((page) => page === hashValue) ?? "home";
 }
 
+function currentHistoryEntryKey(): string | undefined {
+  const navigation = "navigation" in window ? window.navigation : undefined;
+  if (!navigation || typeof navigation !== "object" || !("currentEntry" in navigation)) return undefined;
+  const entry = navigation.currentEntry;
+  if (!entry || typeof entry !== "object" || !("key" in entry)) return undefined;
+  return typeof entry.key === "string" && entry.key ? entry.key : undefined;
+}
+
 export default function App() {
-  const initialCache = readPublicDataCache();
   const [currentPage, setCurrentPage] = useState<PageKey>(initialPage);
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
-  const [publicData, setPublicData] = useState<PublicDataBundle>(initialCache?.data ?? EMPTY_PUBLIC_DATA);
-  const [isLoadingData, setIsLoadingData] = useState(!initialCache);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [dataError, setDataError] = useState("");
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const isLegalPage = currentPage === "terms" || currentPage === "privacy" || currentPage === "about" || currentPage === "contact";
+  // 未ログインの対戦分析・マイページは公開データを使いません。
+  const isGuestOnlyPage = !authUser && (currentPage === "battle-analysis" || currentPage === "personal-results");
+  const isGuestStatisticsPage = currentPage === "statistics" && !authUser;
+  const shouldLoadPublicData = currentPage !== "tools" && currentPage !== "league-guide" && !isLegalPage && !isGuestOnlyPage;
+  const publicDataScope = currentPage === "tools" || currentPage === "news" ? currentPage
+    : isGuestStatisticsPage ? "guest-statistics" : "bundle";
+  const { toolsRoster, publicData, hasPublicData, hasPageData, retryPage, isLoadingData, isRefreshing, dataError, updatePublicData, isRetryingStatistics, updateStatistics } =
+    usePublicPageData(shouldLoadPublicData, publicDataScope);
+  const usesPublishedData = currentPage === "ranking" || currentPage === "tournament-history"
+    || currentPage === "news" || currentPage === "statistics";
   const [firebaseError, setFirebaseError] = useState("");
   const [homeAnimationKey, setHomeAnimationKey] = useState(0);
   const previousPageRef = useRef<PageKey>(currentPage);
+  const newsMoreButtonRef = useRef<HTMLButtonElement>(null);
+  const newsReturnEntryKey = useRef<string | undefined>(undefined);
+  const shouldRestoreNewsFocus = useRef(false);
+  const navigationTriggerRef = useRef<HTMLButtonElement>(null);
+  const closeNavigation = useCallback(() => {
+    setIsNavigationOpen(false);
+    navigationTriggerRef.current?.focus();
+  }, []);
 
   const playerNames = useMemo(() => new Map(
     publicData.players.players.map((player) => [player["player-id"], player["public-name"]]),
   ), [publicData.players.players]);
-
-  async function updatePublicData(isManualRefresh: boolean): Promise<void> {
-    setDataError("");
-    if (isManualRefresh) {
-      setIsRefreshing(true);
-    }
-    try {
-      setPublicData(await refreshPublicData());
-    } catch (caughtError) {
-      setDataError(caughtError instanceof Error ? caughtError.message : "公開データを取得できませんでした。");
-    } finally {
-      setIsLoadingData(false);
-      setIsRefreshing(false);
-    }
-  }
-
-  useEffect(() => {
-    const cache = readPublicDataCache();
-    if (!cache || !isPublicDataCacheFresh(cache)) {
-      void updatePublicData(false);
-    } else {
-      setIsLoadingData(false);
-    }
-  }, []);
+  const { parts, ranking, tournaments } = publicData;
+  const statisticsViewer = useMemo<StatisticsViewerContext | null>(() => authUser ? {
+    user: authUser,
+    parts,
+    ranking,
+    tournaments: tournaments.tournaments,
+    revision: tournaments["publish-revision"],
+    playerNames,
+  } : null, [authUser, parts, ranking, tournaments, playerNames]);
 
   useEffect(() => {
     try {
@@ -110,7 +104,7 @@ export default function App() {
     }
   }, []);
 
-  function changePage(nextPage: PageKey) {
+  const changePage = useCallback((nextPage: PageKey) => {
     const previousPage = previousPageRef.current;
     const hasEnteredHome = previousPage !== "home" && nextPage === "home";
     if (hasEnteredHome) {
@@ -118,25 +112,46 @@ export default function App() {
     }
     previousPageRef.current = nextPage;
     setCurrentPage(nextPage);
-  }
+  }, []);
 
   useEffect(() => {
     // ブラウザの戻る・進むでも画面表示とURLを同期します。
     function handleHashChange() {
-      changePage(initialPage());
+      const nextPage = initialPage();
+      const precedingPage = previousPageRef.current;
+      if (nextPage === "home" && precedingPage === "news" && newsReturnEntryKey.current !== undefined
+        && currentHistoryEntryKey() === newsReturnEntryKey.current) {
+        shouldRestoreNewsFocus.current = true;
+      }
+      if (nextPage !== "news") newsReturnEntryKey.current = undefined;
+      changePage(nextPage);
       setIsNavigationOpen(false);
       window.scrollTo({ top: 0, behavior: "auto" });
     }
 
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
-  }, []);
+  }, [changePage]);
 
-  function handleNavigate(page: PageKey) {
+  const handleNavigate = useCallback((page: PageKey) => {
+    newsReturnEntryKey.current = undefined;
     changePage(page);
     window.location.hash = page === "home" ? "" : page;
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  }, [changePage]);
+
+  const handleOpenNewsFromHome = useCallback(() => {
+    const homeEntryKey = currentHistoryEntryKey();
+    handleNavigate("news");
+    newsReturnEntryKey.current = homeEntryKey;
+  }, [handleNavigate]);
+
+  useEffect(() => {
+    if (currentPage !== "home" || !shouldRestoreNewsFocus.current) return;
+    shouldRestoreNewsFocus.current = false;
+    const button = newsMoreButtonRef.current;
+    if (button && !button.disabled) button.focus({ preventScroll: true });
+  }, [currentPage]);
 
   function renderCurrentPage() {
     if (currentPage === "home") {
@@ -148,8 +163,9 @@ export default function App() {
           tournaments={publicData.tournaments.tournaments}
           statistics={publicData.statistics}
           playerNames={playerNames}
-          onOpenNews={() => handleNavigate("news")}
           onNavigate={handleNavigate}
+          onOpenNews={handleOpenNewsFromHome}
+          newsMoreButtonRef={newsMoreButtonRef}
         />
       );
     }
@@ -160,29 +176,46 @@ export default function App() {
       return <NewsView notices={publicData.notices.notices} />;
     }
     if (currentPage === "tournament-history") {
-      return <TournamentHistoryView tournaments={publicData.tournaments.tournaments} playerNames={playerNames} />;
+      return (
+        <TournamentHistoryView
+          tournaments={publicData.tournaments.tournaments}
+          catalogVersion={publicData.tournaments["publish-revision"] ?? publicData.tournaments["generated-at"]}
+          playerNames={playerNames}
+        />
+      );
     }
     if (currentPage === "statistics") {
+      const isStatisticsUnavailable = publicData.statisticsUnavailable === true;
+      const hasPreviousStatistics = !!publicData.statistics["generated-at"];
       return (
-        <Suspense fallback={<div className="data-panel loading-state" role="status">統計を準備しています…</div>}>
-          <StatisticsView
-            statistics={publicData.statistics}
-            viewer={authUser ? {
-              user: authUser,
-              parts: publicData.parts,
-              ranking: publicData.ranking,
-              tournaments: publicData.tournaments.tournaments,
-              playerNames,
-            } : null}
-          />
-        </Suspense>
+        <>
+          {isStatisticsUnavailable && (
+            <div className="data-panel">
+              <PublicErrorNotice
+                message={hasPreviousStatistics
+                  ? "公開統計を更新できませんでした。前回取得した統計を表示しています。"
+                  : "公開統計を読み込めませんでした。"}
+                retry={{
+                  disabled: isRefreshing || isRetryingStatistics,
+                  label: isRetryingStatistics ? "統計を読み込んでいます…" : "統計の読み込みを再試行",
+                  onClick: () => void updateStatistics(),
+                }}
+              />
+            </div>
+          )}
+          {(!isStatisticsUnavailable || hasPreviousStatistics) && <Suspense fallback={<PublicLoadingPanel message="統計を準備しています…" />}>
+            <StatisticsView
+              statistics={publicData.statistics}
+              viewer={statisticsViewer}
+            />
+          </Suspense>}
+        </>
       );
     }
     if (currentPage === "battle-analysis") {
       return (
-        <Suspense fallback={<div className="data-panel loading-state" role="status">対戦分析を準備しています…</div>}>
+        <Suspense fallback={<PublicLoadingPanel message="対戦分析を準備しています…" />}>
           <BattleAnalysisView
-            key={authUser?.uid ?? "guest"}
             user={authUser}
             parts={publicData.parts}
             onOpenLogin={() => handleNavigate("personal-results")}
@@ -192,22 +225,41 @@ export default function App() {
     }
     if (currentPage === "tools") {
       return (
-        <Suspense fallback={<div className="data-panel loading-state" role="status">ツールを準備しています…</div>}>
-          <ToolsView publicData={publicData} />
+        <Suspense fallback={<PublicLoadingPanel message="ツールを準備しています…" />}>
+          <ToolsView roster={toolsRoster} />
         </Suspense>
       );
     }
     if (currentPage === "personal-results") {
       return (
-        <Suspense fallback={<div className="data-panel loading-state" role="status">マイページを準備しています…</div>}>
+        <Suspense fallback={<PublicLoadingPanel message="マイページを準備しています…" />}>
           <PersonalResultsView firebaseError={firebaseError} publicData={publicData} user={authUser} />
         </Suspense>
       );
     }
-    if (currentPage === "terms" || currentPage === "privacy" || currentPage === "about" || currentPage === "contact") {
+    if (isLegalPage) {
       return <LegalView page={currentPage} />;
     }
     return <RankingView ranking={publicData.ranking} playerNames={playerNames} />;
+  }
+
+  function renderMainContent() {
+    if (usesPublishedData && !((currentPage === "news" || isGuestStatisticsPage) ? hasPageData : hasPublicData) && dataError) {
+      return (
+        <div className="data-panel">
+          <PublicErrorNotice message={dataError}
+            retry={{ label: "読み込みを再試行", onClick: () => void retryPage(true) }} />
+        </div>
+      );
+    }
+    return (
+      <>
+        {usesPublishedData && !!dataError && <PublicErrorNotice message={dataError} />}
+        {usesPublishedData && isLoadingData
+          ? <PublicLoadingPanel message="公開データを読み込んでいます…" />
+          : renderCurrentPage()}
+      </>
+    );
   }
 
   return (
@@ -232,7 +284,14 @@ export default function App() {
           </div>
 
           {!isNavigationOpen && (currentPage === "news" || currentPage === "ranking" || currentPage === "tournament-history" || currentPage === "statistics") && (
-            <button className="refresh-button" type="button" disabled={isRefreshing} onClick={() => void updatePublicData(true)}>
+            <button
+              className="refresh-button"
+              type="button"
+              aria-label={isRefreshing ? "公開データを更新中" : "公開データを更新"}
+              title="公開データを更新"
+              disabled={isRefreshing}
+              onClick={() => void updatePublicData(true)}
+            >
               <span aria-hidden="true">↻</span>
               <span className="refresh-button__label">{isRefreshing ? "SYNCING" : "SYNC"}</span>
             </button>
@@ -242,7 +301,9 @@ export default function App() {
             className={`menu-trigger${isNavigationOpen ? " menu-trigger--open" : ""}`}
             type="button"
             aria-label={isNavigationOpen ? "メニューを閉じる" : "メニューを開く"}
+            ref={navigationTriggerRef}
             aria-expanded={isNavigationOpen}
+            aria-controls={PUBLIC_NAVIGATION_ID}
             onClick={() => setIsNavigationOpen((isOpen) => !isOpen)}
           >
             <span className="menu-trigger__label">{isNavigationOpen ? "CLOSE" : "MENU"}</span>
@@ -257,30 +318,25 @@ export default function App() {
         currentPage={currentPage}
         isOpen={isNavigationOpen}
         isSignedIn={!!authUser}
-        onClose={() => setIsNavigationOpen(false)}
+        onClose={closeNavigation}
         onNavigate={handleNavigate}
       />
 
-      <main className="main-content">
-        {!!dataError && (currentPage === "ranking" || currentPage === "tournament-history" || currentPage === "news" || currentPage === "statistics") && (
-          <p className="global-error" role="alert">{dataError}</p>
-        )}
-        {isLoadingData && (currentPage === "ranking" || currentPage === "tournament-history" || currentPage === "statistics")
-          ? <div className="data-panel loading-state" role="status">公開データを読み込んでいます…</div>
-          : renderCurrentPage()}
+      <main className="main-content" inert={isNavigationOpen}>
+        {renderMainContent()}
       </main>
 
       {currentPage !== "home" && (
-        <footer className="site-footer">
+        <footer className="site-footer" inert={isNavigationOpen}>
           <div className="site-footer__brand">
             <strong>{APP_NAME}</strong>
             <span>RATING BATTLE</span>
           </div>
           <nav className="site-footer__links" aria-label="サイト情報">
-            <a href="#terms">利用規約</a>
-            <a href="#privacy">プライバシーポリシー</a>
-            <a href="#about">このサイトについて</a>
-            <a href="#contact">お問い合わせ</a>
+            <a href="#terms">{PAGE_LABELS.terms}</a>
+            <a href="#privacy">{PAGE_LABELS.privacy}</a>
+            <a href="#about">{PAGE_LABELS.about}</a>
+            <a href="#contact">{PAGE_LABELS.contact}</a>
           </nav>
           <p>© 2026 BEYRate</p>
         </footer>

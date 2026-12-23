@@ -4,8 +4,8 @@ import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signOut,
-  type User,
 } from "firebase/auth";
+import type { User } from "firebase/auth";
 import { deleteApp, initializeApp } from "firebase/app";
 import { doc, getDoc } from "firebase/firestore";
 import { userIdToEmail } from "@shared/identity";
@@ -38,11 +38,6 @@ export async function loadWorkspaceAccess(firebaseUid: string): Promise<Workspac
   }
   const role = resolveWorkspaceRole(snapshot.data().role);
   return role ? { uid: firebaseUid, role } : null;
-}
-
-/** 旧APIの呼び出し元も同じ権限判定を利用します。 */
-export async function hasWorkspaceAccess(firebaseUid: string): Promise<boolean> {
-  return !!(await loadWorkspaceAccess(firebaseUid));
 }
 
 export async function createOrRecoverAuthUser(loginId: string, password: string): Promise<string> {

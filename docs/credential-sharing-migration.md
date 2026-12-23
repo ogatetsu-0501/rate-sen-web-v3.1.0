@@ -1,5 +1,7 @@
 # Firebase Hosting → Cloudflare Pages のパスワード自動入力引き継ぎ
 
+> **ドメイン移行時の認証情報共有設定の記録です。** 現行の確認は読み取り・ローカル検証に限ります。旧Firebase Hostingを通常の更新や検証目的で再配備しないでください。DALや既存の転送設定を変更するには、対象と影響を別途確認し、承認を得ます。
+
 ## 対象と制約
 
 Firebase Authenticationのセッションは引き継ぎません。Googleパスワードマネージャーの保存済みID・パスワードを新ドメインでも候補表示するための **Digital Asset Links (DAL)** のみ設定します。
@@ -16,69 +18,23 @@ Firebase Authenticationのセッションは引き継ぎません。Googleパス
 - `apps/public-web/public/assetlinks.json` は一般・管理を含む4ドメインを宣言します。
 - `apps/workspace-web/public/assetlinks.json` も同じ4ドメインを宣言します。実際のパスワード共有は **4つの本番URLすべてに反映した後** に検証します。
 - Viteの`public`に置いた`assetlinks.json`は`dist/public/assetlinks.json`や`dist/workspace/assetlinks.json`へコピーされます。
-- Firebase Hostingは`/.well-known/assetlinks.json`を`/assetlinks.json`へ内部リライトします。Firebaseの自動生成で`[]`が返るのを避けるため`appAssociation: NONE`を指定し、`**/.*`の除外は維持します。
+- 移行時の `firebase.json` では、Firebase Hosting が `/.well-known/assetlinks.json`を`/assetlinks.json`へ内部リライトします。Firebaseの自動生成で`[]`が返るのを避けるため`appAssociation: NONE`を指定し、`**/.*`の除外は維持します。
 - Cloudflare Pagesは`_redirects`の **200 rewrite** によって同じURLで配信します。ブラウザに表示されるURLは`/.well-known/assetlinks.json`のままです。
-- Firebase Hosting本番へ直ちに適用せず、PRのテスト後にプレビューへ先行デプロイします。既存2サイト用の設定が動作中のため、今回は4ドメインへの拡張だけを行います。
+- 移行時には既存2サイトの設定を4ドメインに拡張するため、Firebase Hostingのプレビューチャンネルを使いました。これは移行時の手順であり、現行の更新経路ではありません。
 
-## Windows PowerShellでの確認
+## 現行の確認手順（読み取り・ローカルのみ）
 
-すでに同じリポジトリを別ブランチでclone済みなら、新しくフォルダを作らずに次を実行します。
+1. 対象のコミットを確認し、既存の編集中ファイルを上書きしない別のチェックアウトで `npm run build` と `node --test scripts/test/credential-sharing-hosting.test.mjs` を実行する。
+2. ビルド結果の `dist/public` と `dist/workspace` に、それぞれ `assetlinks.json` と `_redirects` があることを確認する。この確認はローカルの成果物が対象で、実際の配信を証明しない。
+3. 実際の配信を確認する場合は、既存の許可されたURLで `/.well-known/assetlinks.json` を読み取り、期待するステータス・JSON形式・宣言の対応を照合する。転送やHTMLが返る場合も、旧サイトを再配備して直そうとせず、観測結果だけを記録する。
 
-```powershell
-cd "$HOME\Downloads\beyrate-r2-migration"
-git status --short
-git fetch origin
-git switch --track origin/feat/credential-sharing-hosting-pages
-npm ci
-npm run build
-npm test
-node --test .\scripts\test\credential-sharing-hosting.test.mjs
-```
+## 旧公開手順を使わない
 
-※`git status`に未コミット変更があれば`git switch`前に作業を中断して状態を確認してください。
+リポジトリに残っている `firebase.json` の Hosting 項目は旧アプリ用で、現在の旧URL転送を再現する設定ではありません。これを使った再配備は、既存の転送を置き換えて配布済みQRを壊すおそれがあります。旧サイトの本番・プレビューとも、この文書から配備しません。
 
-ビルド後は配信用ファイルがあるかを調べます。
-
-```powershell
-Test-Path .\dist\public\assetlinks.json
-Test-Path .\dist\workspace\assetlinks.json
-Test-Path .\dist\public\_redirects
-Test-Path .\dist\workspace\_redirects
-```
-
-## Firebase Hostingのプレビュー
-
-まずFirebaseプロジェクトとターゲットを調べてください（本番への書き込みはありません）。
-
-```powershell
-npx firebase use
-npx firebase hosting:sites:list --project beyrate-prod
-```
-
-ローカルに適切な`.firebaserc`のターゲット設定があることを確認し、本番ではなく各サイトのプレビューチャンネルへデプロイします。
-
-```powershell
-npx firebase hosting:channel:deploy credential-sharing --only public-site --project beyrate-prod
-npx firebase hosting:channel:deploy credential-sharing --only workspace-site --project beyrate-prod
-```
-
-プレビューURLはCLI出力から取得します。URLが生成されたら、レスポンスがHTMLではなくJSONになっていることを確認します。
-
-```powershell
-Invoke-WebRequest -Uri "https://<preview-url>/.well-known/assetlinks.json" -UseBasicParsing
-```
-
-**注意:** Firebase CLIのプレビューデプロイでは、`--only`に`hosting:`を付けず、ターゲット名だけを渡します。これはFirebase公式の複数Hostingサイト向けコマンドです。プレビューでHTTP応答を確認した後、本番ドメインでも改めて検証します。
-
-## 本番へ反映する場合
-
-両方のプレビューで正常応答を確認してから実施します。Chromeのパスワード候補表示は双方の本番URLで配信した後で検証します。
-
-```powershell
-npx firebase deploy --only hosting:public-site,hosting:workspace-site --project beyrate-prod
-```
-
-Firebase Hostingの更新は自動ではありません。GitHubブランチを作成/Pagesへプレビュー展開する操作とは別です。後で旧URLをリダイレクトする場合も `/.well-known/assetlinks.json` へのアクセスを先に除外してください。
+- **維持するもの:** 配布済みQRの旧URLと転送、既存のDALの応答、Firebase Auth、Firestoreの下書きとルール。旧Hostingのアプリ配備停止とは別扱いです。
+- **撤去前に確認するもの:** Firebase Hosting上の現行リリースと転送、実際に配布したQRのパス・クエリ、旧公開に依存する運用手順の有無。ソースや公開トップの確認だけで全QRの動作を保証しません。
+- **現行の手順:** [旧経路の整理](LEGACY_CODE_RETIREMENT.md#配布済みqrの旧urlは維持する)と[本番の運用・復旧](PRODUCTION_BRANCH_HANDOFF.md)を参照してください。
 
 Google公式ドキュメント:
 - https://developers.google.com/identity/authentication/samples/example-multiple-websites

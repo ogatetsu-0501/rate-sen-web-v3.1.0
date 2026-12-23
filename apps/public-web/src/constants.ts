@@ -1,7 +1,7 @@
 import type { PageKey } from "@public/features/navigation/types";
-import { APP_NAME, PSEUDO_EMAIL_DOMAIN } from "@shared/constants";
+import { APP_NAME } from "@shared/constants";
 
-export { APP_NAME, PSEUDO_EMAIL_DOMAIN };
+export { APP_NAME };
 
 /** 公開サイト内で共通利用するブランド画像です。 */
 export const BRAND_LOGO_PATH = "/brand/beyrate-brand.png";
@@ -21,6 +21,8 @@ export const PAGE_LABELS: Record<PageKey, string> = {
   about: "このサイトについて",
   contact: "お問い合わせ",
 };
+
+export const EMPTY_RANKING_MESSAGE = "ランキングデータはまだありません。";
 
 export const PAGE_ENGLISH_LABELS: Record<PageKey, string> = {
   home: "TOP",

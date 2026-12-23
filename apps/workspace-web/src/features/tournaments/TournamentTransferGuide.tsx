@@ -1,9 +1,10 @@
+import { memo } from "react";
 import { PRELIMINARY_GROUPS } from "@shared/constants";
 import type { PlayerRecord, PreliminaryGroupName, TournamentRecord } from "@shared/types";
-import { tournamentFormatOf } from "@core/index";
+import { tournamentFormatOf } from "@core/bracket";
 import { hasCustomFinalsAdvanceCounts } from "@core/finalsSettings";
 import { buildTournamentBracketTemplate } from "@workspace/features/export/tournamentBracket";
-import { participantSlotLabel, preliminaryLeagueDisplayName } from "./preliminaryDisplay";
+import { participantSlotLabel, preliminaryLeagueDisplayName } from "@shared/preliminary";
 
 interface TournamentTransferGuideProps {
   tournament: TournamentRecord;
@@ -97,12 +98,41 @@ function finalsTransferSlots(tournament: TournamentRecord): FinalsTransferSlot[]
 }
 
 /** 紙へ転記するためのリーグ枠と決勝枠を管理者画面に表示します。 */
-export function TournamentTransferGuide({ tournament, players }: TournamentTransferGuideProps) {
-  const playersById = new Map(players.map((player) => [player["management-id"], player]));
+export const TournamentTransferGuide = memo(function TournamentTransferGuide({
+  tournament, players,
+}: TournamentTransferGuideProps) {
   const format = tournamentFormatOf(tournament);
   if (format === "tournament-only") {
-    return null;
+    const seedSlots = tournament["tournament-seed-slots"];
+    if (!seedSlots) return null;
+    const playersById = new Map(players.map((player) => [player["management-id"], player]));
+    const groups = [seedSlots.slice(0, seedSlots.length / 2), seedSlots.slice(seedSlots.length / 2)];
+    return (
+      <fieldset className="group-assignment-fieldset">
+        <legend>紙への転記ガイド</legend>
+        <p className="field-note">
+          {seedSlots.length === 32
+            ? "帳票出力の32人用紙へ、番号順に配置を転記してください。"
+            : "トーナメント表の左・右それぞれ上から順に配置を転記してください。"}
+          BYEは不戦勝の空き枠です。
+        </p>
+        <div className="group-assignment-grid">
+          {groups.map((group, groupIndex) => (
+            <article key={groupIndex} className="group-assignment-card">
+              <h4>{groupIndex === 0 ? "左" : "右"}の山（上から）</h4>
+              <ol>
+                {group.map((id, index) => {
+                  const position = groupIndex * seedSlots.length / 2 + index + 1;
+                  return <li key={position}><strong>{position}枠</strong><span> → {id === null ? "BYE" : playerLabel(playersById, id)}</span></li>;
+                })}
+              </ol>
+            </article>
+          ))}
+        </div>
+      </fieldset>
+    );
   }
+  const playersById = new Map(players.map((player) => [player["management-id"], player]));
   const hasFinals = format === "league-and-tournament";
   const isPreliminaryFinalized = !!tournament["preliminary-finalized-at"];
   const finalsSlots = hasFinals ? finalsTransferSlots(tournament) : [];
@@ -146,13 +176,10 @@ export function TournamentTransferGuide({ tournament, players }: TournamentTrans
             <ol>
               {finalsSlots.map((slot) => {
                 const playerId = qualifierPlayerId(tournament, slot.qualifier);
-                const resolvedName = slot.qualifier === "BYE"
-                  ? "BYE"
-                  : playerId
-                    ? playerLabel(playersById, playerId)
-                    : isPreliminaryFinalized
-                      ? "BYE"
-                      : "予選順位確定後";
+                let resolvedName = "予選順位確定後";
+                if (slot.qualifier === "BYE") resolvedName = "BYE";
+                else if (playerId) resolvedName = playerLabel(playersById, playerId);
+                else if (isPreliminaryFinalized) resolvedName = "BYE";
                 return (
                   <li key={`${slot.position}-${slot.qualifier}`}>
                     <strong>{slot.position}</strong>
@@ -166,4 +193,4 @@ export function TournamentTransferGuide({ tournament, players }: TournamentTrans
       )}
     </fieldset>
   );
-}
+});

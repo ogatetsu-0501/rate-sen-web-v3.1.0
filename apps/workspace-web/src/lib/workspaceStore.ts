@@ -1,5 +1,8 @@
 import type { WorkspaceData } from "@workspace/types/workspaceType";
 
+/** 端末ストレージが利用者向けに定義した固定の案内だけを区別します。 */
+export class WorkspaceStorageError extends Error {}
+
 const DATABASE_NAME = "rate-sen-workspace-v3.5";
 const DATABASE_VERSION = 1;
 const STORE_NAME = "workspace-state";
@@ -11,7 +14,7 @@ const LEGACY_KEY = "current";
  */
 function draftKey(accountUid: string): string {
   if (!accountUid) {
-    throw new Error("管理者アカウントを確認できません。");
+    throw new WorkspaceStorageError("管理者アカウントを確認できません。");
   }
   return `workspace:${accountUid}`;
 }
@@ -26,7 +29,7 @@ function openDatabase(): Promise<IDBDatabase> {
       }
     });
     request.addEventListener("success", () => resolve(request.result));
-    request.addEventListener("error", () => reject(request.error ?? new Error("端末内データベースを開けませんでした。")));
+    request.addEventListener("error", () => reject(request.error ?? new WorkspaceStorageError("端末内データベースを開けませんでした。")));
   });
 }
 
@@ -39,7 +42,15 @@ function normalizeStoredWorkspace(stored: Partial<WorkspaceData>): WorkspaceData
   if (hasInvalidCollections) {
     throw new Error("端末内の大会下書きが破損しています。保存値は変更していません。");
   }
+  const revision = stored["cloudflare-preview-revision"];
+  const isValidRevision = typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 0;
+  const history = stored["rating-replay-history"];
+  if (history && (history.version !== 1 || !Array.isArray(history.checkpoints) || !Array.isArray(history.resets))) {
+    throw new Error("保存済みレート計算履歴が破損しています。");
+  }
   return {
+    "rating-replay-history": history,
+    ...(isValidRevision ? { "cloudflare-preview-revision": revision } : {}),
     players: stored.players as WorkspaceData["players"],
     tournaments: stored.tournaments as WorkspaceData["tournaments"],
     notices: stored.notices ?? [],
@@ -124,8 +135,8 @@ export async function saveWorkspaceDraft(accountUid: string, data: WorkspaceData
       const transaction = database.transaction(STORE_NAME, "readwrite");
       transaction.objectStore(STORE_NAME).put(structuredClone(data), draftKey(accountUid));
       transaction.addEventListener("complete", () => resolve());
-      transaction.addEventListener("error", () => reject(transaction.error ?? new Error("端末内データを保存できませんでした。")));
-      transaction.addEventListener("abort", () => reject(transaction.error ?? new Error("端末内データの保存が中断されました。")));
+      transaction.addEventListener("error", () => reject(transaction.error ?? new WorkspaceStorageError("端末内データを保存できませんでした。")));
+      transaction.addEventListener("abort", () => reject(transaction.error ?? new WorkspaceStorageError("端末内データの保存が中断されました。")));
     });
   } finally {
     database.close();

@@ -1,0 +1,44 @@
+name: Validate Cloudflare Data Preview
+
+# CloudflareやFirebaseの資格情報は使用せず、合成データだけで検証します。
+on:
+  pull_request:
+    paths:
+      - "cloudflare-data/**"
+      - "scripts/build-worker.mjs"
+      - "scripts/reject-direct-deploy.mjs"
+      - "scripts/test/deployment-guard.test.mjs"
+      - "package.json"
+      - ".github/workflows/validate-cloudflare-data-preview.yml"
+
+concurrency:
+  # Only a newer verification of the same PR supersedes the earlier run.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  validate-data-preview:
+    runs-on: ubuntu-latest
+    steps:
+      # PRに含まれるコードだけを取得します。
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Workersと同じWeb Cryptoを持つNode 22を使用します。
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # 現行Static Assetsの大会追加と更新範囲も、全Workerテストで合成データのみを使って検証します。
+      - name: Test authenticated Worker and snapshot schema
+        run: npm run test:cloudflare
+
+      # 実際のWranglerでも配備せずバンドルを生成できることを検証します。
+      - name: Build Worker bundle without deployment
+        run: npm run build:worker -- "$RUNNER_TEMP/beyrate-worker-bundle"

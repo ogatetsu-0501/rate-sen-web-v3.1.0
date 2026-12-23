@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent, ReactNode } from "react";
 import type { User } from "firebase/auth";
 import type { WorkspaceAccess } from "@shared/types";
 import {
@@ -12,6 +13,10 @@ interface AuthGateProps {
   children: (user: User, access: WorkspaceAccess) => ReactNode;
 }
 
+type WorkspaceSession =
+  | { status: "waiting" | "signed-out" }
+  | { status: "ready"; user: User; access: WorkspaceAccess };
+
 function errorMessage(error: unknown): string {
   const errorCode = typeof error === "object" && error !== null && "code" in error
     ? String(error.code)
@@ -24,45 +29,43 @@ function errorMessage(error: unknown): string {
 
 /** 未認証時には用途を示さない最小限の認証画面だけを表示します。 */
 export function AuthGate({ children }: AuthGateProps) {
-  const [user, setUser] = useState<User | null>(null);
-  const [access, setAccess] = useState<WorkspaceAccess | null>(null);
-  const [isResolved, setIsResolved] = useState(false);
-  const [isCheckingAccess, setIsCheckingAccess] = useState(false);
+  const [session, setSession] = useState<WorkspaceSession>({ status: "waiting" });
   const [userId, setUserId] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSigningIn, setIsSigningIn] = useState(false);
 
   useEffect(() => {
-    return observeWorkspaceUser((nextUser) => {
+    let generation = 0;
+    const stop = observeWorkspaceUser((nextUser) => {
+      const ownGeneration = ++generation;
+      const isCurrent = () => ownGeneration === generation;
       if (!nextUser) {
-        setUser(null);
-        setAccess(null);
-        setIsResolved(true);
+        setSession({ status: "signed-out" });
         return;
       }
-      setIsCheckingAccess(true);
-      loadWorkspaceAccess(nextUser.uid)
-        .then(async (nextAccess) => {
-          if (!nextAccess) {
-            await signOutWorkspace();
-            setError("認証できませんでした。");
-            setUser(null);
-            return;
-          }
-          setAccess(nextAccess);
-          setUser(nextUser);
-        })
-        .catch(async () => {
-          await signOutWorkspace();
+      setSession({ status: "waiting" });
+
+      async function checkAccess(currentUser: User) {
+        try {
+          const nextAccess = await loadWorkspaceAccess(currentUser.uid);
+          if (!isCurrent()) return;
+          if (!nextAccess) throw new Error("管理画面の利用権限がありません。");
+          setSession({ status: "ready", user: currentUser, access: nextAccess });
+        } catch {
+          if (!isCurrent()) return;
           setError("認証できませんでした。");
-          setUser(null);
-        })
-        .finally(() => {
-          setIsCheckingAccess(false);
-          setIsResolved(true);
-        });
+          // サインアウトの結果にかかわらず、権限を確認できない画面は表示しません。
+          await signOutWorkspace().catch(() => {});
+          if (isCurrent()) setSession({ status: "signed-out" });
+        }
+      }
+      void checkAccess(nextUser);
     });
+    return () => {
+      generation += 1;
+      stop();
+    };
   }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -79,11 +82,11 @@ export function AuthGate({ children }: AuthGateProps) {
     }
   }
 
-  if (!isResolved || isCheckingAccess) {
+  if (session.status === "waiting") {
     return <main className="gate-shell"><p role="status">確認中…</p></main>;
   }
-  if (user && access) {
-    return <>{children(user, access)}</>;
+  if (session.status === "ready") {
+    return <>{children(session.user, session.access)}</>;
   }
 
   return (

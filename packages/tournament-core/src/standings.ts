@@ -4,9 +4,9 @@ import type {
   PreliminaryGroupName,
   TournamentRecord,
 } from "@shared/types";
-import { buildPreliminarySchedule } from "./league";
+import { buildPreliminarySchedule } from "./schedule";
 
-export interface GroupStanding {
+interface GroupStanding {
   "management-id": string;
   wins: number;
   losses: number;
@@ -28,12 +28,78 @@ function completedPreliminaryMatches(
   });
 }
 
-/** 勝数→得失点差→合計得点→じゃんけん順で予選順位を計算します。 */
-export function calculateGroupStandings(
+interface MiniStanding {
+  wins: number;
+  pointDifference: number;
+  pointsFor: number;
+}
+
+function partitionRanked<T>(values: T[], valueOf: (value: T) => number): T[][] {
+  const groups = new Map<number, T[]>();
+  for (const value of values) {
+    const key = valueOf(value);
+    const group = groups.get(key) ?? [];
+    group.push(value);
+    groups.set(key, group);
+  }
+  return [...groups.entries()].sort(([left], [right]) => right - left).map(([, group]) => group);
+}
+
+/** 同率者間の集計は、再判定する部分集合の中だけで毎回作り直す。 */
+function miniStandings(standings: GroupStanding[], matches: MatchRecord[]): Map<string, MiniStanding> {
+  const result = new Map<string, MiniStanding>(standings.map(standing => [
+    standing["management-id"], { wins: 0, pointDifference: 0, pointsFor: 0 },
+  ]));
+  for (const match of matches) {
+    const left = result.get(match["player-1-management-id"]);
+    const right = result.get(match["player-2-management-id"]);
+    if (!left || !right) continue;
+    const leftScore = match["player-1-score"] ?? 0;
+    const rightScore = match["player-2-score"] ?? 0;
+    left.pointsFor += leftScore;
+    right.pointsFor += rightScore;
+    left.pointDifference += leftScore - rightScore;
+    right.pointDifference += rightScore - leftScore;
+    if (leftScore > rightScore) left.wins += 1;
+    else right.wins += 1;
+  }
+  return result;
+}
+
+/** 全試合の3項目が同率の選手だけを、同率者間の3項目で再帰的に分ける。 */
+function resolveTiedGroup(
+  standings: GroupStanding[],
+  matches: MatchRecord[],
+  jankenPosition: ReadonlyMap<string, number>,
+  unresolved: string[][],
+): GroupStanding[] {
+  if (standings.length <= 1) return standings;
+  const mini = miniStandings(standings, matches);
+  for (const criterion of ["wins", "pointDifference", "pointsFor"] as const) {
+    const groups = partitionRanked(standings, standing => mini.get(standing["management-id"])![criterion]);
+    if (groups.length > 1) {
+      // 順位差が生まれたら次の判定項目へ進まず、分かれた各集合を勝利数から再判定する。
+      return groups.flatMap(group => resolveTiedGroup(group, matches, jankenPosition, unresolved));
+    }
+  }
+  // 3項目とも差がなければ再帰を打ち切る。じゃんけんはこの部分集合内でのみ適用する。
+  const sorted = [...standings].sort((left, right) => {
+    return (jankenPosition.get(left["management-id"]) ?? Number.MAX_SAFE_INTEGER)
+      - (jankenPosition.get(right["management-id"]) ?? Number.MAX_SAFE_INTEGER)
+      || left["management-id"].localeCompare(right["management-id"]);
+  });
+  if (sorted.some(standing => !jankenPosition.has(standing["management-id"]))) {
+    for (const standing of sorted) standing["needs-janken"] = true;
+    unresolved.push(sorted.map(standing => standing["management-id"]));
+  }
+  return sorted;
+}
+
+function resolveGroupStandings(
   tournament: TournamentRecord,
   matches: MatchRecord[],
   groupName: PreliminaryGroupName,
-): GroupStanding[] {
+): { standings: GroupStanding[]; unresolved: string[][] } {
   const standingsByPlayer = new Map<string, GroupStanding>();
   for (const playerId of tournament["preliminary-groups"][groupName] ?? []) {
     standingsByPlayer.set(playerId, {
@@ -48,7 +114,8 @@ export function calculateGroupStandings(
     });
   }
 
-  for (const match of completedPreliminaryMatches(matches, groupName)) {
+  const completedMatches = completedPreliminaryMatches(matches, groupName);
+  for (const match of completedMatches) {
     const player1Id = match["player-1-management-id"];
     const player2Id = match["player-2-management-id"];
     const player1Score = match["player-1-score"] ?? 0;
@@ -78,75 +145,56 @@ export function calculateGroupStandings(
     );
   }
 
-  const tiedGroups = new Map<string, GroupStanding[]>();
-  for (const standing of standingsByPlayer.values()) {
-    const tieKey = [
-      standing.wins,
-      standing["point-difference"],
-      standing["points-for"],
-    ].join(":");
-    const tiedStandings = tiedGroups.get(tieKey) ?? [];
-    tiedStandings.push(standing);
-    tiedGroups.set(tieKey, tiedStandings);
-  }
-
   const jankenOrder = tournament["group-janken-orders"][groupName] ?? [];
-  const jankenPosition = new Map(
-    jankenOrder.map((playerId, index) => [playerId, index]),
-  );
-  for (const tiedStandings of tiedGroups.values()) {
-    if (tiedStandings.length <= 1) {
-      continue;
-    }
-    for (const standing of tiedStandings) {
-      standing["needs-janken"] = !jankenPosition.has(standing["management-id"]);
-    }
-  }
-
-  const largePosition = standingsByPlayer.size + 1;
-  const sortedStandings = [...standingsByPlayer.values()].sort((left, right) => {
-    const winsDifference = right.wins - left.wins;
-    if (winsDifference) {
-      return winsDifference;
-    }
-    const pointDifference = right["point-difference"] - left["point-difference"];
-    if (pointDifference) {
-      return pointDifference;
-    }
-    const pointsForDifference = right["points-for"] - left["points-for"];
-    if (pointsForDifference) {
-      return pointsForDifference;
-    }
-    const jankenDifference = (
-      (jankenPosition.get(left["management-id"]) ?? largePosition)
-      - (jankenPosition.get(right["management-id"]) ?? largePosition)
-    );
-    if (jankenDifference) {
-      return jankenDifference;
-    }
-    return left["management-id"].localeCompare(right["management-id"]);
-  });
+  const jankenPosition = new Map(jankenOrder.map((playerId, index) => [playerId, index]));
+  const unresolved: string[][] = [];
+  const globalGroups = partitionRanked([...standingsByPlayer.values()], standing => standing.wins)
+    .flatMap(group => partitionRanked(group, standing => standing["point-difference"]))
+    .flatMap(group => partitionRanked(group, standing => standing["points-for"]));
+  const sortedStandings = globalGroups.flatMap(group => resolveTiedGroup(group, completedMatches, jankenPosition, unresolved));
   sortedStandings.forEach((standing, index) => {
     standing.rank = index + 1;
   });
-  return sortedStandings;
+  return { standings: sortedStandings, unresolved };
 }
 
-/** じゃんけん順の入力が必要なグループと選手を返します。 */
+/** 全試合の勝数・得失点差・得点、同率者間の3項目（分割ごとに再判定）、じゃんけんの順。 */
+export function calculateGroupStandings(
+  tournament: TournamentRecord,
+  matches: MatchRecord[],
+  groupName: PreliminaryGroupName,
+): GroupStanding[] {
+  return resolveGroupStandings(tournament, matches, groupName).standings;
+}
+
+/** じゃんけんが必要な同率集合を個別に返す。別集合を混ぜて順位を変更しない。 */
+export function unresolvedJankenTieGroups(
+  tournament: TournamentRecord,
+  matches: MatchRecord[],
+): Partial<Record<PreliminaryGroupName, string[][]>> {
+  const unresolved: Partial<Record<PreliminaryGroupName, string[][]>> = {};
+  for (const groupName of PRELIMINARY_GROUPS) {
+    const groups = resolveGroupStandings(tournament, matches, groupName).unresolved;
+    if (groups.length) unresolved[groupName] = groups;
+  }
+  return unresolved;
+}
+
+/** 既存の保存形式と互換の、リーグ別じゃんけん入力対象。 */
 export function unresolvedJankenGroups(
   tournament: TournamentRecord,
   matches: MatchRecord[],
 ): Partial<Record<PreliminaryGroupName, string[]>> {
-  const unresolved: Partial<Record<PreliminaryGroupName, string[]>> = {};
-  for (const groupName of PRELIMINARY_GROUPS) {
-    const playerIds = calculateGroupStandings(tournament, matches, groupName)
-      .filter((standing) => standing["needs-janken"])
-      .map((standing) => standing["management-id"]);
-    if (playerIds.length) {
-      unresolved[groupName] = playerIds;
-    }
+  const groups = unresolvedJankenTieGroups(tournament, matches);
+  return Object.fromEntries(Object.entries(groups).map(([groupName, ties]) => [groupName, ties.flat()]));
+}
+
+function countUnmatchedKeys(keys: ReadonlySet<string>, comparison: ReadonlySet<string>): number {
+  let count = 0;
+  for (const key of keys) {
+    if (!comparison.has(key)) count++;
   }
-  return unresolved;
+  return count;
 }
 
 /** 自動作成した全予選カードが1回ずつ入力済みか検証します。 */
@@ -178,11 +226,11 @@ export function validatePreliminaryResultsComplete(
   if (actualKeys.length !== actualKeySet.size) {
     throw new Error("同じ予選カードが複数登録されています。");
   }
-  const unexpectedCount = [...actualKeySet].filter((key) => !expectedKeys.has(key)).length;
+  const unexpectedCount = countUnmatchedKeys(actualKeySet, expectedKeys);
   if (unexpectedCount) {
     throw new Error(`予選の組み合わせに含まれない結果が${unexpectedCount}件あります。`);
   }
-  const missingCount = [...expectedKeys].filter((key) => !actualKeySet.has(key)).length;
+  const missingCount = countUnmatchedKeys(expectedKeys, actualKeySet);
   if (missingCount) {
     throw new Error(`未入力の予選結果が${missingCount}試合あります。`);
   }

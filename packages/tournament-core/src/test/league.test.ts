@@ -16,7 +16,6 @@ function ratingState(rating: number): RatingState {
     rating,
     deviation: 100,
     volatility: 0.06,
-    "absence-count": 0,
   };
 }
 

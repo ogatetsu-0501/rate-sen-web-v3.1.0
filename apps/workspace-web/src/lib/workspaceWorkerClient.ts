@@ -1,15 +1,21 @@
 import type {
-  PartsData,
   PlayerRecord,
-  PublicStatisticsData,
   RatingState,
-  StatisticsTopNSettings,
+  BuildBrowserStatisticsRequest,
+  BrowserStatisticsResult,
 } from "@shared/types";
+import type { PublicationAssetsInput, PublicationAssetsResult } from "@shared/publication-assets";
 import type { TournamentBundle, WorkspaceData } from "@workspace/types/workspaceType";
 import type {
   WorkspaceCalculationRequest,
   WorkspaceCalculationResponse,
 } from "@workspace/workers/workspaceCalculationTypes";
+
+const CALCULATION_ABORTED = "計算が中断されました。";
+
+function checkCalculationAbort(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new Error(CALCULATION_ABORTED);
+}
 
 /**
  * Workerを利用できない場合だけ、必要な計算コードを動的に読み込みます。
@@ -17,28 +23,16 @@ import type {
  */
 async function calculateWithoutWorker(
   request: WorkspaceCalculationRequest,
+  signal?: AbortSignal,
 ): Promise<WorkspaceCalculationResponse> {
-  if (request.type === "recalculate-workspace") {
-    const { recalculateWorkspaceData } = await import("./ratingWorkspace");
-    return { type: "workspace-recalculated", data: recalculateWorkspaceData(request.data) };
+  const { calculateWorkspaceRequest } = await import("@workspace/workers/workspaceCalculations");
+  // Workerなしの計算は実行中の同期処理を中断できない。開始前と返却前に確認する。
+  checkCalculationAbort(signal);
+  try {
+    return await calculateWorkspaceRequest(request);
+  } finally {
+    checkCalculationAbort(signal);
   }
-  if (request.type === "generate-statistics") {
-    const { buildPublicStatisticsData } = await import("@core/statistics");
-    return {
-      type: "statistics-generated",
-      data: buildPublicStatisticsData(
-        request.tournaments,
-        request.parts,
-        request.settings,
-        request["generated-at"],
-      ),
-    };
-  }
-  const { recalculateRatings } = await import("@core/rating");
-  return {
-    type: "rating-fallback-calculated",
-    "current-states": recalculateRatings(request.players, request.tournaments)["current-states"],
-  };
 }
 
 /**
@@ -51,10 +45,10 @@ function executeWorkspaceWorker(
   signal?: AbortSignal,
 ): Promise<WorkspaceCalculationResponse> {
   if (signal?.aborted) {
-    return Promise.reject(new Error("計算が中断されました。"));
+    return Promise.reject(new Error(CALCULATION_ABORTED));
   }
   if (typeof Worker === "undefined") {
-    return calculateWithoutWorker(request);
+    return calculateWithoutWorker(request, signal);
   }
 
   return new Promise((resolve, reject) => {
@@ -69,10 +63,16 @@ function executeWorkspaceWorker(
       return;
     }
 
-    const onAbort = () => finish(new Error("計算が中断されました。"));
+    let isFinished = false;
+    const onAbort = () => finish(new Error(CALCULATION_ABORTED));
 
     function finish(error?: Error, result?: WorkspaceCalculationResponse): void {
+      if (isFinished) return;
+      isFinished = true;
       signal?.removeEventListener("abort", onAbort);
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.onmessageerror = null;
       worker.terminate();
       if (error) {
         reject(error);
@@ -83,8 +83,21 @@ function executeWorkspaceWorker(
 
     worker.onmessage = (event: MessageEvent<WorkspaceCalculationResponse>) => {
       const response = event.data;
+      if (!response || typeof response !== "object" || typeof response.type !== "string") {
+        finish(new Error("Workerの計算結果を受信できませんでした。"));
+        return;
+      }
       if (response.type === "calculation-error") {
-        finish(new Error(response.message));
+        const message = typeof response.message === "string" && response.message.trim()
+          ? response.message
+          : "管理画面の計算を完了できませんでした。";
+        finish(new Error(message));
+        return;
+      }
+      const payload = response.type === "rating-fallback-calculated"
+        ? response["current-states"] : response.data;
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+        finish(new Error("Workerの計算結果を受信できませんでした。"));
         return;
       }
       finish(undefined, response);
@@ -96,7 +109,15 @@ function executeWorkspaceWorker(
       finish(new Error("Workerの計算結果を受信できませんでした。"));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
-    worker.postMessage(request);
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    try {
+      worker.postMessage(request);
+    } catch (error) {
+      finish(error instanceof Error ? error : new Error("計算Workerに入力を送信できませんでした。"));
+    }
   });
 }
 
@@ -104,31 +125,21 @@ function executeWorkspaceWorker(
 export async function recalculateWorkspaceInWorker(
   data: WorkspaceData,
 ): Promise<WorkspaceData> {
-  const result = await executeWorkspaceWorker({ type: "recalculate-workspace", data });
+  const snapshot = { ...data };
+  // レート計算に使わない通知や既存レートを端末の別スレッドにコピーしません。
+  const result = await executeWorkspaceWorker({
+    type: "recalculate-workspace",
+    data: {
+      players: snapshot.players,
+      tournaments: snapshot.tournaments,
+      "rating-replay-prefix": snapshot["rating-replay-prefix"],
+      "rating-replay-history": snapshot["rating-replay-history"],
+    },
+  });
   if (result.type !== "workspace-recalculated") {
     throw new Error("レート計算の応答形式が不正です。");
   }
-  return result.data;
-}
-
-/** パーツ統計をバックグラウンドスレッドで構築します。 */
-export async function generateStatisticsInWorker(
-  tournaments: TournamentBundle[],
-  parts: PartsData,
-  settings: StatisticsTopNSettings,
-  generatedAt: string,
-): Promise<PublicStatisticsData> {
-  const result = await executeWorkspaceWorker({
-    type: "generate-statistics",
-    tournaments,
-    parts,
-    settings,
-    "generated-at": generatedAt,
-  });
-  if (result.type !== "statistics-generated") {
-    throw new Error("統計計算の応答形式が不正です。");
-  }
-  return result.data;
+  return { ...snapshot, ...result.data };
 }
 
 /** 保存レートが未作成のときの読み込み専用計算も画面外へ移します。 */
@@ -146,4 +157,18 @@ export async function calculateRatingFallbackInWorker(
     throw new Error("レート計算の応答形式が不正です。");
   }
   return result["current-states"];
+}
+
+/** 公開JSONの暗号化とハッシュ生成を管理者ブラウザのWorkerで実行します。 */
+export async function buildPublicationAssetsInWorker(data: PublicationAssetsInput): Promise<PublicationAssetsResult> {
+  const result = await executeWorkspaceWorker({ type: "build-publication-assets", data });
+  if (result.type !== "publication-assets-built") throw new Error("公開ファイル生成の応答形式が不正です。");
+  return result.data;
+}
+
+/** 大会別入力の抽出・公開統計の生成を同じ端末Workerで行います。 */
+export async function buildBrowserStatisticsInWorker(data: BuildBrowserStatisticsRequest): Promise<BrowserStatisticsResult> {
+  const result = await executeWorkspaceWorker({ type: "build-browser-statistics", data });
+  if (result.type !== "browser-statistics-built") throw new Error("統計計算の応答形式が不正です。");
+  return result.data;
 }

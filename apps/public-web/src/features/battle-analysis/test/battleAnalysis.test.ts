@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { BattleAnalysisBatch, BattleEvent } from "../types";
 import type { PartsData } from "@shared/types";
+import type { BattleAnalysisBatch, BattleEvent } from "../types";
 import {
   calculateFirstToNWinRate,
   calculateFinishDistribution,
   swapAnalysisSides,
   compareBattleFeatures,
+  createBattleFeatureMatcher,
   getMatchingServerEvents,
   isValidAnalysisBatch,
   validateAnalysisBey,
@@ -87,6 +88,27 @@ describe("独立した詳細対戦分析", () => {
     expect(calculateFinishDistribution([]).every((row) => row.count === 0)).toBe(true);
   });
 
+  it("決まり手の表示順を維持し、無効記録を件数と割合から除外する", () => {
+    const malformed = { side: "left", finish: "invalid" } as unknown as BattleEvent;
+    const events: readonly BattleEvent[] = Object.freeze([
+      { side: "right", finish: "extreme" },
+      malformed,
+      { side: "left", finish: "spin" },
+      { side: "right", finish: "extreme" },
+      { side: "left", finish: "over" },
+    ] satisfies BattleEvent[]);
+    const rows = calculateFinishDistribution(events);
+
+    expect(rows.map(row => [row.side, row.finish])).toEqual([
+      ["left", "spin"], ["left", "over"], ["left", "burst"], ["left", "extreme"],
+      ["right", "spin"], ["right", "over"], ["right", "burst"], ["right", "extreme"],
+    ]);
+    expect(rows.map(row => row.count)).toEqual([1, 1, 0, 0, 0, 0, 0, 2]);
+    expect(rows.map(row => row["percent-of-all"])).toEqual([25, 25, 0, 0, 0, 0, 0, 50]);
+    expect(calculateFinishDistribution([malformed]).map(row => row["percent-of-all"]))
+      .toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+  });
+
   it("記録ゼロ・無効ポイント数では勝率を表示しない", () => {
     expect(calculateFirstToNWinRate([], 4)).toBeNull();
     expect(calculateFirstToNWinRate([{ side: "left", finish: "spin" }], 0)).toBeNull();
@@ -135,7 +157,8 @@ describe("独立した詳細対戦分析", () => {
 
   it("7つの比較区分を保持し、大会データは入力に取らない", () => {
     const entries: BattleEvent[] = [{ side: "left", finish: "spin" }];
-    const rows = compareBattleFeatures(entries, [batch(leftBey, rightBey, entries)], leftBey, rightBey, parts, 4);
+    const match = createBattleFeatureMatcher([batch(leftBey, rightBey, entries)], leftBey, rightBey, parts);
+    const rows = compareBattleFeatures(calculateFirstToNWinRate(entries, 4), match, 4);
     expect(rows.map((item) => item.type)).toEqual([
       "blade", "blade-bit", "blade-ratchet", "ratchet-bit", "ratchet", "bit", "blade-ratchet-bit",
     ]);
@@ -183,3 +206,11 @@ describe("独立した詳細対戦分析", () => {
   });
 
 });
+
+it.each([[49, false], [50, true], [500, true], [501, false]] as const)(
+  "詳細対戦の投稿対象は%s件の場合に%sとなる",
+  (count, valid) => {
+    const events = Array.from({ length: count }, (): BattleEvent => ({ side: "left", finish: "spin" }));
+    expect(isValidAnalysisBatch(batch(leftBey, rightBey, events))).toBe(valid);
+  },
+);

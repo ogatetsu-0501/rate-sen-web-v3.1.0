@@ -27,4 +27,33 @@ export type TournamentBracketSpec =
   | "two-league-balanced"
   | "three-league-standard"
   | "three-league-balanced"
+  | "thirty-two-player-manual"
   | "seeded";
+
+export interface TournamentBracketMatchTemplate {
+  "match-label": string;
+  slots: [string, string];
+}
+
+export interface TournamentBracketRoundTemplate {
+  "round-label": string;
+  matches: TournamentBracketMatchTemplate[];
+}
+
+export type TournamentBracketLayoutKind =
+  | "eight-player-manual"
+  | "three-league-standard"
+  | "thirty-two-player";
+
+export interface TournamentBracketTemplate {
+  rounds: TournamentBracketRoundTemplate[];
+  "third-place-slots": [string, string] | null;
+  "layout-kind"?: TournamentBracketLayoutKind;
+}
+
+export interface TournamentBracketSheetProps {
+  template: TournamentBracketTemplate;
+}
+
+/** 帳票の印刷対象。 */
+export type ExportPrintKind = "league" | "bracket" | "roster";

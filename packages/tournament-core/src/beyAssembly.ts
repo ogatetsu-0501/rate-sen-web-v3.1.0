@@ -17,39 +17,40 @@ export const COMPLETE_BEY_TYPE_SETS: readonly (readonly string[])[] = [
   [T.ratchetBlade, T.bit],
 ];
 
+function indexBeyParts(parts: readonly PartEntry[]): ReadonlyMap<string, PartEntry> {
+  return new Map(parts.map((part) => [part["part-id"], part]));
+}
+
+function fitsAssembly(
+  bey: BeyDefinition, byId: ReadonlyMap<string, PartEntry>, requireComplete: boolean,
+): boolean {
+  const selectedTypes = new Set<string>();
+  for (const id of bey.parts) {
+    const type = byId.get(id)?.["type-id"];
+    if (!type || selectedTypes.has(type)) return false;
+    selectedTypes.add(type);
+  }
+  return COMPLETE_BEY_TYPE_SETS.some((types) => {
+    if (requireComplete && types.length !== selectedTypes.size) return false;
+    for (const type of selectedTypes) {
+      if (!types.includes(type)) return false;
+    }
+    return true;
+  });
+}
+
 /** 一部だけ選択した状態でも、いずれかの完成構成へ到達できるか調べます。 */
 export function isCompatibleBeyAssembly(bey: BeyDefinition, parts: readonly PartEntry[]): boolean {
-  const partsById = new Map(parts.map((part) => [part["part-id"], part]));
-  const selected = bey.parts.map((id) => partsById.get(id));
-  const hasUnknownPart = selected.some((part) => !part);
-  if (hasUnknownPart) {
-    return false;
-  }
-
-  const typeIds = selected.map((part) => part?.["type-id"] ?? "");
-  const hasDuplicateType = new Set(typeIds).size !== typeIds.length;
-  if (hasDuplicateType) {
-    return false;
-  }
-
-  return COMPLETE_BEY_TYPE_SETS.some((types) => {
-    return typeIds.every((typeId) => types.includes(typeId));
-  });
+  return fitsAssembly(bey, indexBeyParts(parts), false);
 }
 
 /** ブレード・ラチェット・ビットの役割が重複なく完成したか確認します。 */
 export function isCompleteBeyAssembly(bey: BeyDefinition, parts: readonly PartEntry[]): boolean {
-  const isCompatible = isCompatibleBeyAssembly(bey, parts);
-  if (!isCompatible) {
-    return false;
-  }
+  return fitsAssembly(bey, indexBeyParts(parts), true);
+}
 
-  const partsById = new Map(parts.map((part) => [part["part-id"], part]));
-  const selectedTypes = new Set(bey.parts.map((id) => partsById.get(id)?.["type-id"]));
-  return COMPLETE_BEY_TYPE_SETS.some((types) => {
-    const isSameSize = types.length === selectedTypes.size;
-    return isSameSize && types.every((typeId) => selectedTypes.has(typeId));
-  });
+function canUsePart(bey: BeyDefinition, candidate: PartEntry): boolean {
+  return !!candidate.enabled && !bey.parts.includes(candidate["part-id"]);
 }
 
 /**
@@ -61,11 +62,17 @@ export function canAddPartToBey(
   candidate: PartEntry,
   parts: readonly PartEntry[],
 ): boolean {
-  if (!candidate.enabled || bey.parts.includes(candidate["part-id"])) {
-    return false;
-  }
-  return isCompatibleBeyAssembly(
-    { parts: [...bey.parts, candidate["part-id"]] },
-    parts,
-  );
+  return canUsePart(bey, candidate)
+    && fitsAssembly({ parts: [...bey.parts, candidate["part-id"]] }, indexBeyParts(parts), false);
+}
+
+/** 同じパーツ一覧で何度も判定する画面向け。パーツ一覧が変われば作り直します。 */
+export function createBeyAssemblyChecker(parts: readonly PartEntry[]) {
+  const byId = indexBeyParts(parts);
+  return {
+    partById: (partId: string) => byId.get(partId),
+    isComplete: (bey: BeyDefinition) => fitsAssembly(bey, byId, true),
+    canAdd: (bey: BeyDefinition, candidate: PartEntry) => canUsePart(bey, candidate)
+      && fitsAssembly({ parts: [...bey.parts, candidate["part-id"]] }, byId, false),
+  };
 }

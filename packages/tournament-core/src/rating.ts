@@ -1,6 +1,7 @@
 import { MAX_DEVIATION, RATING_SCALE } from "@shared/constants";
 import type {
   MatchRecord,
+  MatchRatingBasis,
   PlayerRecord,
   PlayerTournamentRating,
   PublicTournamentRating,
@@ -9,13 +10,11 @@ import type {
   TournamentRecord,
   TournamentRatingResult,
 } from "@shared/types";
-import {
-  createInitialRatingState,
-  type OpponentResult,
-  updateRating,
-} from "./glicko2";
+import { createInitialRatingState, updateRating } from "./glicko2";
+import type { OpponentResult } from "./glicko2";
+import { MILLISECONDS_PER_DAY } from "./ratingTimeUnits";
 
-/** 2027年4月以前は過去の公開レートを維持し、新シーズンだけ4月に切り替えます。 */
+/** 大会日が2027年3月31日までは従来のシーズン方式、同年4月1日以降は4月始まりのシーズン方式を適用します。 */
 const FIRST_APRIL_SEASON = "2027-04-01";
 const INACTIVITY_PERIOD_DAYS = 30;
 const MONTHLY_RD_MULTIPLIER = 0.8;
@@ -34,7 +33,7 @@ function ratingSeason(heldOn: string): string {
  * 最終参加からの経過日数で、月単位のRD不確実性を次の参加直前に反映します。
  * 大会数に依存しないため、遠方での大会開催に影響されません。
  */
-function applyInactivityDeviation(state: RatingState, elapsedDays: number): RatingState {
+export function applyInactivityDeviation(state: RatingState, elapsedDays: number): RatingState {
   const periods = Math.max(0, elapsedDays) / INACTIVITY_PERIOD_DAYS;
   const increase = RATING_SCALE * state.volatility * MONTHLY_RD_MULTIPLIER;
   const nextDeviation = Math.sqrt(state.deviation ** 2 + periods * increase ** 2);
@@ -46,7 +45,7 @@ export interface TournamentWithMatches {
   matches: MatchRecord[];
 }
 
-export interface TournamentRatingPeriodResult {
+interface TournamentRatingPeriodResult {
   "next-states": Record<string, RatingState>;
   "tournament-result": TournamentRatingResult;
   "public-ratings": PublicTournamentRating[];
@@ -118,11 +117,11 @@ export function calculateTournamentRatingPeriod(
   matches: MatchRecord[],
   previousStates: Record<string, RatingState>,
 ): TournamentRatingPeriodResult {
-  const playersById = new Map(players.map((player) => [player["management-id"], player]));
-  const participantIds = tournament["participant-ids"].filter((playerId) => playersById.has(playerId));
+  // 名簿にある選手だけを照会するため、未登録IDを先に除く必要はありません。
+  const participantIds = new Set(tournament["participant-ids"]);
   const eligiblePlayers = players.filter((player) => {
     return isPlayerRegisteredByTournament(player, tournament)
-      || participantIds.includes(player["management-id"]);
+      || participantIds.has(player["management-id"]);
   });
 
   const periodStates: Record<string, RatingState> = {};
@@ -138,15 +137,13 @@ export function calculateTournamentRatingPeriod(
   for (const player of eligiblePlayers) {
     const playerId = player["management-id"];
     const beforeState = periodStates[playerId];
-    const isParticipant = participantIds.includes(playerId);
+    const isParticipant = participantIds.has(playerId);
     const opponentResults = isParticipant
       ? buildResultsForPlayer(playerId, matches, periodStates)
       : [];
     const update = updateRating(beforeState, opponentResults);
-    const afterState: RatingState = {
-      ...update.state,
-      "absence-count": isParticipant ? 0 : beforeState["absence-count"] + 1,
-    };
+    // 欠席回数はレート・RD計算に使用しないため、新しい状態へ引き継ぎません。
+    const afterState = update.state;
     nextStates[playerId] = afterState;
 
     const ratingChange = afterState.rating - beforeState.rating;
@@ -163,6 +160,7 @@ export function calculateTournamentRatingPeriod(
         after: copyState(afterState),
         "rating-change": ratingChange,
         "match-rating-changes": update["rating-contributions"],
+        "contribution-deviation": update["contribution-deviation"],
       };
     }
   }
@@ -205,6 +203,7 @@ export function recalculateRatings(
   const lastParticipationByPlayer = new Map<string, string>();
   const tournamentResults: RatingCalculation["tournament-results"] = {};
   const snapshots: RatingCalculation["snapshots"] = {};
+  const publicRatingsByTournament: Record<string, PublicTournamentRating[]> = {};
 
   for (const { tournament, matches } of finalizedTournaments) {
     const nextSeason = ratingSeason(tournament["held-on"]);
@@ -235,7 +234,7 @@ export function recalculateRatings(
         const previousDate = lastParticipationByPlayer.get(playerId);
         const elapsedDays = previousDate
           ? (Date.parse(tournament["held-on"] + "T00:00:00Z")
-            - Date.parse(previousDate + "T00:00:00Z")) / 86400000
+            - Date.parse(previousDate + "T00:00:00Z")) / MILLISECONDS_PER_DAY
           : 0;
         participantStates[playerId] = applyInactivityDeviation(previous, elapsedDays);
       }
@@ -250,6 +249,7 @@ export function recalculateRatings(
       states = result["next-states"];
     }
     tournamentResults[tournament["tournament-id"]] = result["tournament-result"];
+    publicRatingsByTournament[tournament["tournament-id"]] = result["public-ratings"];
     snapshots[tournament["tournament-id"]] = Object.fromEntries(
       Object.entries(states).map(([playerId, state]) => [playerId, copyState(state)]),
     );
@@ -258,7 +258,42 @@ export function recalculateRatings(
   return {
     "current-states": states,
     "tournament-results": tournamentResults,
+    "public-ratings-by-tournament": publicRatingsByTournament,
     snapshots,
   };
 }
 
+
+/** 確定済み計算結果から復元用の数値だけを抽出します。旧データの不足値は推測しません。 */
+export function buildMatchRatingBasis(result: TournamentRatingResult): Record<string, MatchRatingBasis> {
+  return Object.fromEntries(Object.entries(result.players).map(([id, player]) => {
+    const deviation = player["contribution-deviation"];
+    const hasDeviation = typeof deviation === "number" && Number.isFinite(deviation) && deviation > 0;
+    if (!hasDeviation) throw new Error("試合別レート変動の復元用RDが不足しています。");
+    return [id, {
+      "rating-before": player.before.rating,
+      "deviation-before": player.before.deviation,
+      "rating-after": player.after.rating,
+      "contribution-deviation": deviation,
+    }];
+  }));
+}
+
+/** 大会別の計算結果から、試合ごとの変動を公開用の精度へ変換します。 */
+export function privateRatingChangesByMatch(
+  ratingResult: TournamentRatingResult | undefined,
+): Record<string, Record<string, number>> {
+  const byMatch: Record<string, Record<string, number>> = {};
+  if (!ratingResult) {
+    return byMatch;
+  }
+
+  for (const playerRating of Object.values(ratingResult.players)) {
+    for (const [matchId, change] of Object.entries(playerRating["match-rating-changes"] ?? {})) {
+      const matchChanges = byMatch[matchId] ?? {};
+      matchChanges[playerRating["management-id"]] = Math.round(change * 10) / 10;
+      byMatch[matchId] = matchChanges;
+    }
+  }
+  return byMatch;
+}

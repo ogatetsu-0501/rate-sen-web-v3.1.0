@@ -1,10 +1,8 @@
 import type { User } from "firebase/auth";
-import type { BeyDefinition } from "@shared/types";
-import type { DecryptedTournamentData } from "@public/lib/privateTournamentData";
-import type {
-  DerivedRankingEntry,
-  PublicDataBundle,
-} from "@public/lib/publicData";
+import type { AccountRecord } from "@shared/types";
+import type { DecryptedTournamentData, PersonalTournamentData } from "@public/lib/privateTournamentData";
+import type { PersonalScope, PersonalScopePlayer } from "@public/lib/personalScopeTypes";
+import type { PublicDataBundle } from "@public/lib/publicData";
 
 export interface PersonalResultsViewProps {
   firebaseError: string;
@@ -14,10 +12,7 @@ export interface PersonalResultsViewProps {
 
 export type LoadedTournamentData = DecryptedTournamentData;
 
-export interface LoadedPersonalData {
-  playerId: string;
-  tournaments: LoadedTournamentData[];
-}
+export type LoadedPersonalData = PersonalTournamentData;
 
 export interface PersonalMatchRow {
   tournamentId: string;
@@ -53,7 +48,7 @@ export interface PersonalMatchSummary extends PersonalRecordSummary {
 export interface PersonalStanding {
   rank: number;
   rating: number;
-  "rating-change": number;
+  "rating-change": PublicDataBundle["ranking"][number]["rating-change"];
 }
 
 export interface PersonalRatingHistoryRow {
@@ -77,4 +72,40 @@ export interface PersonalOverview {
   "tournament-count": number;
 }
 
-export type PersonalRankingEntry = DerivedRankingEntry;
+/** 初回設定で使用する認証項目。表示マスターには依存しません。 */
+export interface InitialPasswordPlayerLink {
+  id: string;
+  data: Record<string, unknown> | undefined;
+}
+
+export interface InitialPasswordLinkInput {
+  loginId: string;
+  uid: string;
+  players: InitialPasswordPlayerLink[];
+  account: Record<string, unknown> | undefined;
+  timestamp: string;
+}
+
+export interface InitialPasswordLinkPlan {
+  playerIdsToLink: string[];
+  accountToCreate?: AccountRecord;
+}
+
+export interface PersonalResultsDataState {
+  linkedPlayers: PersonalScopePlayer[];
+  selectedPlayerId: string;
+  setSelectedPlayerId: (playerId: string) => void;
+  personalData: LoadedPersonalData | null;
+  role: PersonalScope["role"];
+  isPublicationUpdating?: boolean;
+  isLoading: boolean;
+  loadError: string;
+}
+
+export interface PersonalMatchHistoryProps {
+  matches: readonly PersonalMatchRow[];
+  tournaments: readonly LoadedTournamentData[];
+  playerId: string;
+  playerNames: ReadonlyMap<string, string>;
+  partNames: ReadonlyMap<string, string>;
+}

@@ -1,0 +1,185 @@
+/* --------------------------------------------------------------------------
+   Ranking
+   1位も全面オレンジにはせず、ロゴ同様「黒地にオレンジの刃」を主役にします。
+   -------------------------------------------------------------------------- */
+.podium-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.podium-card {
+  position: relative;
+  min-height: 174px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+  overflow: hidden;
+  padding: 28px 26px;
+  color: var(--white);
+  background:
+    linear-gradient(125deg, rgb(255 255 255 / 3%), transparent 38%),
+    var(--panel-raised);
+  border: 1px solid var(--line-bright);
+  box-shadow: 0 18px 38px rgb(0 0 0 / 28%);
+  clip-path: polygon(18px 0, calc(100% - 34px) 0, 100% 30px, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px);
+  transition: transform 240ms var(--ease-out), border-color 240ms ease, background 240ms ease;
+}
+
+.podium-card:hover {
+  z-index: 2;
+  transform: translateY(-5px);
+  border-color: rgb(255 157 0 / 76%);
+  background:
+    linear-gradient(125deg, rgb(255 157 0 / 8%), transparent 42%),
+    var(--panel-raised);
+}
+
+.podium-card::before,
+.podium-card::after {
+  position: absolute;
+  content: "";
+  pointer-events: none;
+}
+
+.podium-card::before {
+  top: -1px;
+  right: -1px;
+  width: 42%;
+  height: 52%;
+  background: var(--orange);
+  opacity: 0.16;
+  clip-path: polygon(58% 0, 100% 0, 100% 100%, 88% 100%, 88% 35%, 0 35%);
+}
+
+.podium-card::after {
+  right: 18px;
+  bottom: -22px;
+  width: 108px;
+  height: 74px;
+  border-right: 9px solid rgb(255 157 0 / 18%);
+  border-bottom: 9px solid rgb(255 157 0 / 18%);
+  transform: skewX(-28deg);
+}
+
+.podium-card--1 {
+  min-height: 192px;
+  border-color: rgb(255 157 0 / 72%);
+  background:
+    linear-gradient(116deg, rgb(255 157 0 / 13%), transparent 41%),
+    #0d0d0d;
+}
+
+.podium-card--1::before {
+  width: 46%;
+  height: 100%;
+  opacity: 0.92;
+  clip-path: polygon(58% 0, 100% 0, 100% 100%, 18% 100%, 48% 58%, 24% 58%);
+}
+
+.podium-card--2::before {
+  background: var(--white-soft);
+  opacity: 0.08;
+}
+
+.podium-card--3::before {
+  background: #b87838;
+  opacity: 0.12;
+}
+
+.podium-rank {
+  position: relative;
+  z-index: 2;
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  color: var(--black);
+  background: var(--white);
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: 1.55rem;
+  font-weight: 900;
+  clip-path: polygon(13px 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%, 0 13px);
+}
+
+.podium-card--1 .podium-rank {
+  color: var(--black);
+  background: var(--orange);
+  box-shadow: 12px 0 0 rgb(255 157 0 / 13%);
+}
+
+.podium-name,
+.podium-rating {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+}
+
+.podium-name {
+  overflow: hidden;
+  color: inherit;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.podium-rating {
+  margin-top: 8px;
+  color: var(--orange);
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: 2.25rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+}
+
+.podium-card--1 .podium-rating {
+  color: var(--white);
+}
+
+.podium-card > .rating-change {
+  position: absolute;
+  right: 20px;
+  bottom: 16px;
+  z-index: 3;
+}
+
+.rating-change {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 3px 9px;
+  font-size: 0.76rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+
+.rating-change--up {
+  color: var(--positive);
+  background: rgb(139 230 163 / 10%);
+}
+
+.rating-change--down {
+  color: var(--negative);
+  background: rgb(255 119 104 / 10%);
+}
+
+.rating-change--neutral {
+  color: var(--gray);
+  background: rgb(255 255 255 / 5%);
+}
+
+.podium-card--1 .rating-change--up,
+.podium-card--1 .rating-change--down,
+.podium-card--1 .rating-change--neutral {
+  color: var(--black);
+  background: rgb(255 157 0 / 92%);
+}
+
+.ranking-table tbody tr:nth-child(-n + 3) .rank-number {
+  color: var(--black);
+  background: var(--orange);
+}
+

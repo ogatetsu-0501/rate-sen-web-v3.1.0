@@ -18,6 +18,8 @@ import type {
   TournamentRecord,
 } from "@shared/types";
 import { customFinalsSeedLabels, hasCustomFinalsAdvanceCounts } from "./finalsSettings";
+import { isRatingPriorityBracketSlots } from "@shared/tournament-seed-slots.mjs";
+import { standardTournamentSeedSlotOrder, tournamentBracketSize } from "./rating-priority-bracket";
 
 interface RoundResolution {
   winners: Array<string | null>;
@@ -233,7 +235,7 @@ function quarterfinalResolution(
   return threeLeagueQuarterfinals(tournament, matches);
 }
 
-/** 従来の「予選→8人決勝」の決勝進行をそのまま維持します。 */
+/** 進出人数が既定の大会では、必要な0回戦やBYEを含む従来の固定組み合わせで決勝を進めます。 */
 function resolvePreliminaryFinals(
   tournament: TournamentRecord,
   matches: MatchRecord[],
@@ -285,26 +287,6 @@ function resolvePreliminaryFinals(
   return { "next-match": null, placements: [...new Set(placements)] };
 }
 
-function nextPowerOfTwo(value: number): number {
-  let size = 2;
-  while (size < value) {
-    size *= 2;
-  }
-  return size;
-}
-
-/**
- * 1位と2位を反対側、1〜4位を別々の山へ置く標準的なシード順です。
- * 例: 8枠なら 1-8 / 4-5 / 2-7 / 3-6 になります。
- */
-function standardSeedSlotOrder(bracketSize: number): number[] {
-  let seedOrder = [1, 2];
-  for (let size = 4; size <= bracketSize; size *= 2) {
-    seedOrder = seedOrder.flatMap((seed) => [seed, size + 1 - seed]);
-  }
-  return seedOrder;
-}
-
 function pairValues(values: Array<string | null>): Array<[string | null, string | null]> {
   const pairs: Array<[string | null, string | null]> = [];
   for (let index = 0; index < values.length; index += 2) {
@@ -343,10 +325,13 @@ function resolveSeededTournament(
   seedIds: string[],
   matches: MatchRecord[],
   hasThirdPlaceMatch: boolean,
+  explicitSlots?: Array<string | null>,
 ): FinalsResolution {
-  const bracketSize = nextPowerOfTwo(seedIds.length);
-  const seedSlotOrder = standardSeedSlotOrder(bracketSize);
-  const initialSlots = seedSlotOrder.map((seedNumber) => {
+  const bracketSize = tournamentBracketSize(seedIds.length);
+  if (explicitSlots !== undefined && !isRatingPriorityBracketSlots(explicitSlots, seedIds)) {
+    throw new Error("保存されたトーナメントのシード配置が不正です。");
+  }
+  const initialSlots = explicitSlots ?? standardTournamentSeedSlotOrder(bracketSize).map((seedNumber) => {
     return seedIds[seedNumber - 1] ?? null;
   });
 
@@ -406,6 +391,7 @@ function resolveTournamentFinals(tournament: TournamentRecord, matches: MatchRec
       tournamentOnlySeedIds(tournament),
       matches,
       tournament["finals-third-place-match"] !== false,
+      tournament["tournament-seed-slots"],
     );
   }
   if (hasCustomFinalsAdvanceCounts(tournament)) {

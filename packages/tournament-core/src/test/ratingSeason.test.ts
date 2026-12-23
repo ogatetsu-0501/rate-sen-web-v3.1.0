@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MatchRecord, PlayerRecord, TournamentRecord } from "@shared/types";
 import { calculateTournamentRatingPeriod, recalculateRatings } from "../rating";
+import { replayRatings } from "../ratingReplay";
 
 /** 2選手だけの同条件の対戦を、日付を変えながら検証します。 */
 const players: PlayerRecord[] = ["0001", "0002"].map((id) => ({
@@ -72,14 +73,51 @@ describe("年度シーズンと30日基準のRD", () => {
       .toBeCloseTo(initial["tournament-result"].players["0001"].after.rating, 7);
   });
 
-  it("30日空いた場合だけRD増加を0.8倍で適用し、遠方の大会数には依存しない", () => {
+  it.each([
+    [29, "2027-04-30"],
+    [30, "2027-05-01"],
+    [31, "2027-05-02"],
+  ] as const)("休止%d日は通常計算・履歴再生のどちらでも30日単位でRDを補正する", (days, date) => {
     const first = bundle("first", "2027-04-01");
-    const second = bundle("second", "2027-05-01");
+    const second = bundle("second", date);
     const calculated = recalculateRatings(players, [first, second]);
+    const replayed = replayRatings(players, [first, second], { version: 1, checkpoints: [], resets: [] });
     const afterFirst = calculated["tournament-results"].first.players["0001"].after;
     const beforeSecond = calculated["tournament-results"].second.players["0001"].before;
-    const expected = Math.sqrt(afterFirst.deviation ** 2 + (173.7178 * afterFirst.volatility * 0.8) ** 2);
+    const expected = Math.sqrt(afterFirst.deviation ** 2 + (days / 30) * (173.7178 * afterFirst.volatility * 0.8) ** 2);
     expect(beforeSecond.deviation).toBeCloseTo(expected, 8);
     expect(beforeSecond.rating).toBeCloseTo(afterFirst.rating, 8);
+    expect(replayed["tournament-results"].second.players["0001"].before).toMatchObject(beforeSecond);
+  });
+});
+
+describe("レート計算の改修前回帰基準", () => {
+  it("同日の大会を登録日時順に処理し、入力配列順に依存しない", () => {
+    const first = bundle("z-first", "2027-04-02");
+    const second = bundle("a-second", "2027-04-02");
+    second.tournament["created-at"] = "2027-04-02T11:00:00Z";
+
+    const result = recalculateRatings(players, [second, first]);
+    const sorted = recalculateRatings(players, [first, second]);
+
+    expect(result).toEqual(sorted);
+    expect(result["tournament-results"]["a-second"].players["0001"].before)
+      .toEqual(result["tournament-results"]["z-first"].players["0001"].after);
+  });
+
+  it("新シーズンでは不参加選手を次の大会で更新しない", () => {
+    const thirdPlayer: PlayerRecord = {
+      ...players[0],
+      "management-id": "0003",
+      "player-name": "0003",
+    };
+    const first = bundle("first", "2027-04-01");
+    const second = bundle("second", "2027-05-01");
+    const result = recalculateRatings([...players, thirdPlayer], [first, second]);
+
+    // 欠席選手は大会別計算の対象外で、確定スナップショットの状態を保持する。
+    expect(result.snapshots.first["0003"]).toBeDefined();
+    expect(result.snapshots.second["0003"]).toEqual(result.snapshots.first["0003"]);
+    expect(result["tournament-results"].second.players).not.toHaveProperty("0003");
   });
 });

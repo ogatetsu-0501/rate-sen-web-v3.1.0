@@ -3,19 +3,20 @@ import {
   MAX_TOURNAMENT_ONLY_PARTICIPANTS,
   MIN_PARTICIPANTS,
 } from "@shared/constants";
-import type { MatchRecord, PlayerRecord, TournamentRecord } from "@shared/types";
+import type { MatchRecord, PlayerRecord, PreliminaryGroupName, TournamentRecord } from "@shared/types";
 import { finalsAdvanceCounts } from "./finalsSettings";
+import { isRatingPriorityBracketSlots } from "@shared/tournament-seed-slots.mjs";
 import {
   availablePreliminaryMatchCounts,
   leagueCapacitiesFor,
   preliminaryLeagueSizeKey,
 } from "./league";
 
+const MIN_FINALS_ADVANCERS = 2;
+const MAX_FINALS_ADVANCERS = 32;
+
 /** 選手マスター入力を検証します。 */
-export function validatePlayer(
-  player: PlayerRecord,
-  players: PlayerRecord[],
-): void {
+export function validatePlayer(player: PlayerRecord): void {
   if (!player["management-id"]) {
     throw new Error("識別IDを採番できませんでした。");
   }
@@ -85,7 +86,14 @@ export function validateTournament(tournament: TournamentRecord): void {
     if (hasInvalidSeeds) {
       throw new Error("トーナメントのシード配置を参加者全員分設定してください。");
     }
+    if (tournament["tournament-seed-slots"] !== undefined
+      && !isRatingPriorityBracketSlots(tournament["tournament-seed-slots"], tournament["participant-ids"])) {
+      throw new Error("トーナメントの試合枠が不正です。");
+    }
     return;
+  }
+  if (tournament["tournament-seed-slots"] !== undefined) {
+    throw new Error("レート優先配置はトーナメントのみの大会に設定してください。");
   }
 
   if (isLeagueOnly && tournament["preliminary-league-count"] !== 1) {
@@ -106,12 +114,12 @@ export function validateTournament(tournament: TournamentRecord): void {
       throw new Error(`${capacity}人リーグでは、指定した予選試合数を全員同数にできません。`);
     }
   }
-  // 決勝進出数はリーグ人数を超えず、全体で2〜32人に収まる必要があります。
+  // 決勝進出数はリーグ人数を超えず、合計が許容範囲に収まる必要があります。
   if (!isLeagueOnly) {
     const counts = finalsAdvanceCounts(tournament);
     let advancingCount = 0;
     for (let index = 0; index < capacities.length; index += 1) {
-      const group = ["A", "B", "C"][index] as "A" | "B" | "C";
+      const group = (["A", "B", "C"] satisfies PreliminaryGroupName[])[index];
       const count = counts[group] ?? 0;
       const isValidCount = Number.isInteger(count) && count >= 0 && count <= capacities[index];
       if (!isValidCount) {
@@ -119,9 +127,9 @@ export function validateTournament(tournament: TournamentRecord): void {
       }
       advancingCount += count;
     }
-    const hasInvalidTotal = advancingCount < 2 || advancingCount > 32;
+    const hasInvalidTotal = advancingCount < MIN_FINALS_ADVANCERS || advancingCount > MAX_FINALS_ADVANCERS;
     if (hasInvalidTotal) {
-      throw new Error("決勝進出人数の合計は2〜32名にしてください。");
+      throw new Error(`決勝進出人数の合計は${MIN_FINALS_ADVANCERS}〜${MAX_FINALS_ADVANCERS}名にしてください。`);
     }
   }
 
@@ -133,10 +141,10 @@ export function validateTournament(tournament: TournamentRecord): void {
 }
 
 /** 0001形式の次管理名を返します。 */
-export function nextManagementId(players: PlayerRecord[]): string {
+export function nextManagementId(players: PlayerRecord[], floor = 0): string {
   const largestId = players.reduce((largest, player) => {
     const numericId = Number.parseInt(player["management-id"], 10);
     return Number.isNaN(numericId) ? largest : Math.max(largest, numericId);
-  }, 0);
+  }, floor);
   return String(largestId + 1).padStart(4, "0");
 }

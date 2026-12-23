@@ -4,7 +4,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["tests/firestore-rules.test.ts"],
+    include: ["tests/{firestore-rules.test.ts,firestore-player-auth-rest.test.mjs}"],
     testTimeout: 20_000,
   },
 });
