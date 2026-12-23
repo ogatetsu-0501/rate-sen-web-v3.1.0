@@ -7,7 +7,7 @@ import { loadAdminKeyDocument } from "../admin/static-admin-crypto.mjs";
 import { loadConfirmedStaticCatalog, readStaticAdminTournament, readStaticRatingHistory, readEditableStaticTournamentIds } from "../admin/static-admin-read.mjs";
 import { CoordinatorError } from "../publication/static-publication-coordinator.mjs";
 import { publishStaticNotice } from "../notices/static-notice-publication.mjs";
-import { publishStaticParts, publishStaticPlayer } from "../masters/static-master-publication.mjs";
+import { publishStaticParts, publishStaticPlayer, deleteStaticPlayer } from "../masters/static-master-publication.mjs";
 import { loadStaticTournamentCalculation, commitStaticTournament } from "../tournaments/static-tournament-publication.mjs";
 import { assertStaticPlayerAuthEnabled, readStaticPlayerAuth, changeReservedStaticPlayerAuth } from "../auth/static-player-auth-api.mjs";
 import { loadStaticPublicationStatus, releaseStaticDraftReservation, reserveStaticDraft } from "../publication/static-publication-status.mjs";
@@ -90,13 +90,18 @@ export async function handleAdminRoutes(request, env, url, admin, token) {
   const staticParts = url.pathname === PATHS.parts;
   const staticPlayerAdd = url.pathname === PATHS.playerAdd;
   const staticPlayerDisplay = url.pathname === PATHS.playerDisplay;
-  if ((staticParts || staticPlayerAdd || staticPlayerDisplay) && request.method === "POST") {
+  const staticPlayerDelete = url.pathname === PATHS.playerDelete;
+  if ((staticParts || staticPlayerAdd || staticPlayerDisplay || staticPlayerDelete) && request.method === "POST") {
     if (staticParts) assertGlobalPublisher(admin);
     const input = staticParts ? await request.json() : await readPublicationMetadata(request);
     const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
     const keys = loadAdminKeyDocument(env, publicKeys);
     const result = staticParts
       ? await publishStaticParts(env, admin, input, keys)
+      : staticPlayerDelete
+        ? await deleteStaticPlayer(env, admin, input, keys,
+          id => loadStaticPlayerDraft(admin, token, env.FIREBASE_PROJECT_ID, id, input["draft-token"], input["expected-revision"], fetch, true),
+          (catalog, id) => readStaticPlayerAuth(env, catalog, admin, keys, id))
       : await publishStaticPlayer(env, admin, input, keys,
         id => loadStaticPlayerDraft(admin, token, env.FIREBASE_PROJECT_ID, id, input["draft-token"], input["expected-revision"]), staticPlayerAdd);
     /** @type {import("../../packages/shared/src/types/static-admin-api.ts").StaticPublicationConfirmedResponse} */

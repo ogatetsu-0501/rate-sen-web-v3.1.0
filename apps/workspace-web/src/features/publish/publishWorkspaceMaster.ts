@@ -1,4 +1,4 @@
-import { publicationFailureMessage } from "./publicationTransportFailure";
+import { publicationFailureMessage, PlayerDeletionRejected } from "./publicationTransportFailure";
 import { releaseUncommittedPublicationDraft, releasePublicationReservation } from "./publicationCleanup";
 import { loadPublishedPartsData } from "@workspace/features/parts/partsStore";
 import { draftTargetKey, parseMasterDraft } from "@workspace/features/workspace-drafts/draftModel";
@@ -52,6 +52,7 @@ export async function publishWorkspaceMaster({
   let hasCommitStarted = false;
   let reservationToken: string | undefined;
   let reservationAuthToken: string | undefined;
+  let rejectedDeletion: { lock: DraftCleanupInput; revision: number } | undefined;
   try {
     const active = await loadActiveWorkspaceDraft(uid);
     if (!active || active["draft-kind"] === "tournament-drafts") {
@@ -130,6 +131,10 @@ export async function publishWorkspaceMaster({
       }
       onStatus("一時保存したマスターをStatic Assetsへ確定しています…");
       input["expected-revision"] = expectedRevision;
+      if (input.kind === "player-delete") rejectedDeletion = {
+        lock: { uid, collection: kind, id, expected: fixed.document, allowPublishing: true },
+        revision: expectedRevision,
+      };
       const result = await publishStaticMaster(apiBaseUrl, token, input);
       nextRevision = result.revision;
       isPublished = result.status === "published" && result["published-revision"] === nextRevision;
@@ -145,6 +150,20 @@ export async function publishWorkspaceMaster({
       ? `公開リビジョン ${nextRevision} の配信が完了しました。別端末の下書きを保持しました。`
       : `公開リビジョン ${nextRevision} の配信が完了しました。`);
   } catch (caughtError) {
+    // 明確な削除拒否だけ、配信版が変わらず予約が解放された場合に固定削除下書きを破棄。
+    // 通信・配信結果不明時は既存の復旧処理を維持し、勝手に別の操作を開始しません。
+    if (caughtError instanceof PlayerDeletionRejected && rejectedDeletion && reservationAuthToken) {
+      await releasePublicationReservation(apiBaseUrl, reservationAuthToken, reservationToken);
+      try {
+        const state = await loadStaticPublicationStatus(apiBaseUrl, reservationAuthToken);
+        if (state.status === "published" && state.revision === rejectedDeletion.revision
+          && state["published-revision"] === state.revision && state["publication-reserved"] === false
+          && state["published-draft-receipt"]?.["draft-token"] !== rejectedDeletion.lock.expected["draft-token"]) {
+          const cleanup = await deleteMatchingWorkspaceDraft(rejectedDeletion.lock);
+          if (cleanup !== "changed") await refreshData();
+        }
+      } catch { /* 照合失敗時は固定下書きを維持 */ }
+    }
     // 確定開始前だけ解除し、通信結果が不明な確定済み下書きは保持します。
     await releaseUncommittedPublicationDraft({
       lock: publicationLock, hasCommitStarted, onActiveDraft, onStatus,

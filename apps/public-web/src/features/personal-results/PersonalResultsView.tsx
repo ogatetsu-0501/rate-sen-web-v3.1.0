@@ -244,7 +244,7 @@ export function PersonalResultsView({ firebaseError, publicData, user }: Persona
             <p className="personal-admin-view-note">
               <strong>管理者閲覧モード</strong>
               <span>{role === "admin"
-                ? "担当する公開大会の参加選手について、担当大会の戦績を閲覧できます。"
+                ? "本人と担当する公開大会の参加選手について、過去の全戦績を閲覧できます。"
                 : "全プレイヤーの個人戦績を閲覧できます。"}本人としてログインする機能ではありません。</span>
             </p>
           )}

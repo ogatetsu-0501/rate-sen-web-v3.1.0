@@ -8,3 +8,6 @@ export function markPublicationPostTransportFailure(error: unknown): void {
 export function publicationFailureMessage(error: unknown, fallback: string): string {
   return error instanceof Error && !postTransportFailures.has(error) ? error.message : fallback;
 }
+
+/** 確定切替前に選手削除の保護条件で拒否された場合のみ。通信失敗とは区別します。 */
+export class PlayerDeletionRejected extends Error {}

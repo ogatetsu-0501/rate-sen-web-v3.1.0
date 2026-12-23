@@ -11,7 +11,7 @@ const runnerPatterns = {
   unit: "**/test/**/*.test.{ts,tsx}",
   worker: "cloudflare-data/**/test/**/*.test.mjs",
   scripts: "scripts/test/**/*.test.mjs",
-  rules: "tests/firestore-rules.test.ts",
+  rules: "tests/{firestore-rules.test.ts,firestore-player-auth-rest.test.mjs}",
 };
 const ignored = ["**/node_modules", "**/dist", "**/coverage", "**/.wrangler", "**/.git"];
 
@@ -140,6 +140,7 @@ test("ランナーが拾わない名前や配置と対象外の領域を検出�
     ["scripts/subfolder/test/tool.test.mjs", false],
     ["scripts/test/tool.test.ts", false],
     ["tests/firestore-rules.test.ts", true],
+    ["tests/firestore-player-auth-rest.test.mjs", true],
     ["tests/another-rules.test.ts", false],
     ["misc/test/new.test.ts", false],
   ];

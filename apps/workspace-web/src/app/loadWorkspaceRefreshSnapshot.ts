@@ -63,6 +63,7 @@ export async function loadWorkspaceRefreshSnapshot(
         notices: initial.data.notices,
         "rating-state": initial.data["rating-state"],
         "cloudflare-preview-revision": initial.data["cloudflare-preview-revision"],
+        ...(initial.data["player-id-floor"] === undefined ? {} : { "player-id-floor": initial.data["player-id-floor"] }),
       };
     }
   }

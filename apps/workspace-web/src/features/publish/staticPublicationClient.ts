@@ -1,6 +1,6 @@
 import type { StaticEditableTournamentsResponse, StaticPublicationReleaseResponse, StaticPublicationReserveRequest, StaticPublicationReserveResponse } from "@shared/types/static-admin-api";
 import { STATIC_RECONCILIATION_UNCONFIRMED } from "@shared/static-publication-messages.mjs";
-import { markPublicationPostTransportFailure } from "./publicationTransportFailure";
+import { markPublicationPostTransportFailure, PlayerDeletionRejected } from "./publicationTransportFailure";
 import { isPublishedRevisionNumber } from "@shared/publicationRevision.mjs";
 import { fetchAuthenticatedJson } from "@shared/authenticatedJsonFetch";
 import { withReadDeadline } from "@shared/readDeadline";
@@ -15,6 +15,7 @@ import { PublicationReflectionPending } from "./publicationReflection";
 const MASTER_PATHS = {
   "player-add": PATHS.playerAdd,
   "player-display-update": PATHS.playerDisplay,
+  "player-delete": PATHS.playerDelete,
   "part-add": PATHS.parts,
   "notice-update": PATHS.notices,
 } as const;
@@ -61,6 +62,14 @@ async function requestOnce(url: string, token: string, body?: object, signal?: A
       if (isResponseRecord(reason) && typeof reason.error === "string" && TOURNAMENT_CALCULATION_HINTS.has(reason.error)) {
         throw new Error(reason.error);
       }
+    }
+    if (body && response.status === 409 && new URL(url).pathname === PATHS.playerDelete) {
+      const reason: unknown = await response.json().catch(() => null);
+      if (isResponseRecord(reason) && typeof reason.error === "string" && [
+        "過去大会への参加履歴がある選手は削除できません。",
+        "ログイン登録済みの選手は削除できません。",
+        "確定レート履歴がある選手は削除できません。",
+      ].includes(reason.error)) throw new PlayerDeletionRejected(reason.error);
     }
     // 確定結果が不明な間は、別の公開を案内しません。
     if (body && response.status === 503 && new URL(url).pathname === PATHS.reconcile

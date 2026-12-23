@@ -269,3 +269,12 @@ test("v2原本に認証属性や未知のフィールドが混入していれば
     await assert.rejects(() => loadStaticPlayerOriginals({ async fetch() { return new Response(text); } }, prepared.catalog, keys), /不正/);
   }
 });
+
+test("専用削除APIは固定されたnull下書きだけを取得する", async () => {
+  const value = lockedDraft();
+  value.fields.document.mapValue.fields.payload.stringValue = JSON.stringify({ kind: "player", "base-player-key": baseKey, player: null });
+  const read = async () => Response.json(value);
+  assert.deepEqual(await loadStaticPlayerDraft(owner, "token", "test", "0001", token, 8, read, true),
+    { player: null, token, "base-player-key": baseKey });
+  await assert.rejects(() => loadStaticPlayerDraft(owner, "token", "test", "0001", token, 8, async () => Response.json(lockedDraft()), true), { status: 400 });
+});

@@ -13,4 +13,7 @@ export interface StaticPersonalScopeResponse {
   role: PersonalScope["role"];
   players: PersonalScopePlayer[];
   "tournament-ids": string[];
+  /** 新版の通常管理者だけに返す認可根拠。旧Workerの応答には存在しません。 */
+  "own-player-ids"?: string[];
+  "managed-tournament-ids"?: string[];
 }

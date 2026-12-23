@@ -51,7 +51,10 @@ export function buildMasterPublicationRequest(draft: StoredMasterDraft, previous
     return { ...base, kind: "notice-update", "notice-id": document["record-id"],
       notice: notice ? { "published-on": notice["published-on"], title: notice.title, url: notice.url } : null };
   }
-  if (!value.player) throw new Error("選手削除は独立公開の対象外です。");
+  if (!value.player) {
+    if (!value["base-player-key"]) throw new Error("未公開選手の下書きは破棄してください。");
+    return { ...base, kind: "player-delete", "player-id": document["record-id"] };
+  }
   const kind = value["base-player-key"] ? "player-display-update" : "player-add";
   return { ...base, kind, "player-id": document["record-id"] };
 }

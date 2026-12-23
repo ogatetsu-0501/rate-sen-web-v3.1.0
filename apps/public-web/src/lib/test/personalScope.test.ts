@@ -28,6 +28,44 @@ describe("Static Assets個人データの取得", () => {
     expect(fetcher.mock.calls[0]?.[1]?.headers).toEqual({ authorization: "Bearer token" });
   });
 
+  describe("管理者本人と担当選手の全履歴", () => {
+    const self = { "management-id": "0003", "player-name": "本人" };
+    const outsider = { "management-id": "0002", "player-name": "対象外" };
+    const history = { ...tournaments[1], "tournament-id": "history", "participant-ids": ["0001", "0002"] };
+    const catalog = [...tournaments, history];
+    const response = { ...result, players: [self, player], "own-player-ids": ["0003"],
+      "managed-tournament-ids": ["own"], "tournament-ids": ["own", "history"] };
+
+    it("担当大会がなくても本人を選択できる", async () => {
+      vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+        ...response, players: [self], "managed-tournament-ids": [], "tournament-ids": [],
+      })));
+      await expect(loadStaticPersonalScope(base, user, catalog, 7)).resolves.toEqual({
+        role: "admin", visiblePlayers: [self], managedTournaments: [],
+      });
+    });
+
+    it("担当選手の過去大会を含めるが過去対戦相手に閲覧権限を波及させない", async () => {
+      vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json(response)));
+      await expect(loadStaticPersonalScope(base, user, catalog, 7)).resolves.toEqual({
+        role: "admin", visiblePlayers: [self, player], managedTournaments: [catalog[0], history],
+      });
+    });
+
+    it.each([
+      { ...response, players: [self, player, outsider], "tournament-ids": ["own", "other", "history"] },
+      { ...response, "tournament-ids": ["own"] },
+      { ...response, "tournament-ids": ["own", "other", "history"] },
+      { ...response, "own-player-ids": ["0004"] },
+      { ...response, "own-player-ids": undefined },
+      { ...response, "managed-tournament-ids": ["own", "own"] },
+      { ...response, role: null },
+    ])("不正な閲覧範囲を拒否する (%#)", async body => {
+      vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json(body)));
+      await expect(loadStaticPersonalScope(base, user, catalog, 7)).rejects.toThrow();
+    });
+  });
+
   it.each(["headers", "body"] as const)("個人データの%sが止まったら同じ30秒で打ち切り、次の手動取得で復旧する", async phase => {
     vi.useFakeTimers();
     const response = Response.json(result);

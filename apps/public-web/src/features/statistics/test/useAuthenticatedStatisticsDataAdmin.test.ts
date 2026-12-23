@@ -45,7 +45,7 @@ describe("useAuthenticatedStatisticsData player scope", () => {
   });
 
   it.each([
-    { role: "admin", message: "担当する公開大会の参加選手がまだ登録されていません。" },
+    { role: "admin", message: "本人に紐づく選手、または担当大会の参加選手がまだ登録されていません。" },
     { role: "super-admin", message: "管理対象のプレイヤーが登録されていません。" },
     { role: null, message: "このアカウントに表示できるブレーダーが登録されていません。" },
   ])("選手がいない場合はロール $role の案内を表示する", async ({ role, message }) => {
@@ -114,8 +114,8 @@ describe("useAuthenticatedStatisticsData player scope", () => {
     act(() => result.current.setSelectedPlayerId("002"));
     expect(result.current.selectedPlayerId).toBe("002");
   });
-  it("通常管理者は自分の公開大会の参加者だけを統計で選べる", async () => {
-    const players = [player("001", "A"), player("002", "B"), player("003", "C")];
+  it("通常管理者は本人と担当大会の参加者の過去統計だけを選べる", async () => {
+    const players = [player("001", "A"), player("002", "B"), player("003", "C"), player("004", "本人", "viewer-uid")];
     const index: PublicTournamentIndexEntry[] = [{
       "tournament-id": "own-tournament",
       "tournament-name": "自分の大会",
@@ -131,17 +131,35 @@ describe("useAuthenticatedStatisticsData player scope", () => {
       "created-by-uid": "someone-else",
       "held-on": "2026-11-11",
       month: "2026-11",
+      "participant-ids": ["001", "003"],
+      "top-four": [],
+    }, {
+      "tournament-id": "own-history",
+      "tournament-name": "本人の過去大会",
+      "held-on": "2026-10-01",
+      month: "2026-10",
+      "participant-ids": ["004", "003"],
+      "top-four": [],
+    }, {
+      "tournament-id": "outsider-only",
+      "tournament-name": "対象外",
+      "held-on": "2026-10-02",
+      month: "2026-10",
       "participant-ids": ["003"],
       "top-four": [],
     }];
+    mocks.loadPersonalAccount.mockResolvedValue({ enabled: true });
     mocks.loadPublicWorkspaceRole.mockResolvedValue("admin");
     mocks.loadAllPlayersForAdmin.mockResolvedValue(players);
 
     const { result } = renderHook(() => useAuthenticatedStatisticsData(user, index));
-    await waitFor(() => expect(result.current.linkedPlayers).toHaveLength(2));
-    expect(result.current.linkedPlayers.map((item) => item["management-id"])).toEqual(["001", "002"]);
-    expect(mocks.loadDecryptedTournamentData.mock.calls[0][0]).toEqual([index[0]]);
+    await waitFor(() => expect(result.current.linkedPlayers).toHaveLength(3));
+    expect(result.current.linkedPlayers.map((item) => item["management-id"])).toEqual(["004", "001", "002"]);
+    expect(mocks.loadDecryptedTournamentData.mock.calls[0][0]).toEqual([index[0], index[1], index[2]]);
     expect(result.current.role).toBe("admin");
+    expect(result.current.selectedPlayerId).toBe("004");
+    act(() => result.current.setSelectedPlayerId("003"));
+    expect(result.current.selectedPlayerId).toBe("004");
   });
 
   it.each(["success", "error"] as const)(

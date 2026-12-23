@@ -14,6 +14,7 @@ export function workspaceScreenInputs(workspace: WorkspaceWithParts) {
     data: {
       tournaments: workspace.data.tournaments,
       players: workspace.data.players,
+      ...(workspace.data["player-id-floor"] === undefined ? {} : { "player-id-floor": workspace.data["player-id-floor"] }),
       notices: workspace.data.notices,
     },
     partsData: workspace.partsData,

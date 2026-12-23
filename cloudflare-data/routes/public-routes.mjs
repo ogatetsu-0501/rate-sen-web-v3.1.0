@@ -5,7 +5,7 @@ import { loadAnalysisKeys } from "../battle-analysis/battle-analysis-codec.mjs";
 import { loadAdminKeyDocument } from "../admin/static-admin-crypto.mjs";
 import { loadConfirmedStaticCatalog } from "../admin/static-admin-read.mjs";
 import { publishStaticBattleBatch } from "../battle-analysis/static-battle-analysis.mjs";
-import { loadLinkedPlayerIds, readStaticPersonalScope } from "../players/static-personal-scope.mjs";
+import { loadAdminLinkedPlayerIds, loadLinkedPlayerIds, readStaticPersonalScope } from "../players/static-personal-scope.mjs";
 import { reconcileStaticUpdate } from "../publication/static-update.mjs";
 import { readRequestTextWithLimit, respond, authenticateUser } from "./worker-http.mjs";
 
@@ -52,7 +52,9 @@ export async function handlePublicRoutes(request, env, url) {
     const publicKeys = await loadAnalysisKeys(token, env.FIREBASE_PROJECT_ID);
     const keys = loadAdminKeyDocument(env, publicKeys);
     const result = await readStaticPersonalScope(env, catalog, actor, keys,
-      () => loadLinkedPlayerIds(token, env.FIREBASE_PROJECT_ID, uid));
+      () => actor.role === "admin"
+        ? loadAdminLinkedPlayerIds(token, env.FIREBASE_PROJECT_ID, uid)
+        : loadLinkedPlayerIds(token, env.FIREBASE_PROJECT_ID, uid));
     // 処理中に配信が切り替わった場合は古い認可結果を返しません。
     await loadConfirmedStaticCatalog(env, revision);
     return respond(request, env, result);

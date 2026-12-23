@@ -126,7 +126,7 @@ export async function loadMigrationPlayers(admin, token, projectId, fetcher = fe
 }
 
 /** 固定済み下書きだけを本人のFirebaseトークンで取得します。playersには書き込みません。 */
-export async function loadStaticPlayerDraft(admin, token, projectId, id, draftToken, revision, fetcher = fetch) {
+export async function loadStaticPlayerDraft(admin, token, projectId, id, draftToken, revision, fetcher = fetch, allowDelete = false) {
   const valid = typeof admin.uid === "string" && ID.test(admin.uid) && ["admin", "super-admin"].includes(admin.role)
     && typeof id === "string" && ID.test(id) && typeof draftToken === "string"
     && hasStandardUuid(draftToken)
@@ -153,7 +153,8 @@ export async function loadStaticPlayerDraft(admin, token, projectId, id, draftTo
   try { value = JSON.parse(payload); }
   catch { throw new PublicationRequestError("選手下書きの内容が不正です。"); }
   const validValue = value?.kind === "player" && typeof value["base-player-key"] === "string"
-    && Object.keys(value).length === 3 && validPlayer(value.player) && value.player["management-id"] === id;
+    && Object.keys(value).length === 3 && (allowDelete ? value.player === null
+      : validPlayer(value.player) && value.player["management-id"] === id);
   if (!validValue) throw new PublicationRequestError("選手下書きの内容が不正です。");
   return { player: value.player, token: draftToken, "base-player-key": value["base-player-key"] };
 }

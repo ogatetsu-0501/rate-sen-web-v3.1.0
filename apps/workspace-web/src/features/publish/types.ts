@@ -84,7 +84,7 @@ export type ScopedMasterPublicationRequest = {
   "expected-revision": number;
   "draft-token": string;
 } & (
-  | { kind: "player-add" | "player-display-update"; "player-id": string }
+  | { kind: "player-add" | "player-display-update" | "player-delete"; "player-id": string }
   | { kind: "part-add"; additions: Pick<import("@shared/types").PartEntry, "type-id" | "name">[] }
   | { kind: "notice-update"; "notice-id": string; notice: Pick<import("@shared/types").NoticeEntry, "published-on" | "title" | "url"> | null }
 );

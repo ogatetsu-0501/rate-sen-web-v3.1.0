@@ -91,7 +91,11 @@ export function useAuthenticatedStatisticsData(
   return {
     linkedPlayers: isReady ? current.linkedPlayers : NO_PLAYERS,
     selectedPlayerId: isReady ? selectedPlayerId : "",
-    setSelectedPlayerId,
+    setSelectedPlayerId: (playerId) => {
+      if (isReady && current.linkedPlayers.some(player => player["management-id"] === playerId)) {
+        setSelectedPlayerId(playerId);
+      }
+    },
     tournaments: isReady ? current.tournaments : NO_TOURNAMENTS,
     role: isReady ? current.role : null,
     isPublicationUpdating: !!recoveringRequest && recoveringRequest.user === user

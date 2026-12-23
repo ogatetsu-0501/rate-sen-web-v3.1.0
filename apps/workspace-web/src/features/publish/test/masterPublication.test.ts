@@ -66,6 +66,14 @@ describe("マスター公開の固定下書き", () => {
       "expected-revision": 3, "draft-token": document["draft-token"] });
   });
 
+  it("確定済み選手の削除下書きだけ専用公開要求に変換する", () => {
+    const stored: StoredMasterDraft = { document: { ...document, "record-id": "0007" },
+      value: { kind: "player", "base-player-key": "base", player: null } };
+    expect(buildMasterPublicationRequest(stored)).toEqual({ kind: "player-delete", "player-id": "0007",
+      "expected-revision": 3, "draft-token": document["draft-token"] });
+    expect(() => buildMasterPublicationRequest({ ...stored, value: { kind: "player", player: null, "base-player-key": "" } })).toThrow("未公開選手");
+  });
+
   it("一致する未配信候補を再利用し、他の下書きと混同しない", () => {
     expect(resolveMasterPublicationRevision(draft, state)).toEqual({ revision: 4, isPublished: false });
     expect(resolveMasterPublicationRevision(draft, { ...state, "draft-token": "other" })).toBeUndefined();

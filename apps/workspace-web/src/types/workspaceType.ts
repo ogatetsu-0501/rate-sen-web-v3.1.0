@@ -28,6 +28,8 @@ export interface WorkspaceData {
   "rating-replay-prefix"?: RatingReplayPrefixTournament[];
   /** 下書きが基準にしているCloudflare検証用公開リビジョンです。 */
   "cloudflare-preview-revision"?: number;
+  /** 削除済み数値IDを再採番しないための確定基準。 */
+  "player-id-floor"?: number;
 }
 
 /** 読込失敗と、正しく確認された初期状態を区別するための状態です。 */

@@ -113,7 +113,7 @@ it("個人統計の領域は読込・取得失敗・復旧で同じ見出しを�
 });
 
 it.each([
-  ["admin", "担当する公開大会の参加選手", "担当大会全体"],
+  ["admin", "担当する公開大会の参加選手", "閲覧対象選手の参加大会全体"],
   ["super-admin", "全プレイヤー", "全戦績"],
 ] as const)("個人向け統計で %s の対象選手と比較範囲を表示する", (role, players, comparisonRange) => {
   const user = { uid: "fixture-role" } as User;

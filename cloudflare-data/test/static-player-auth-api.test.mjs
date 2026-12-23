@@ -18,8 +18,8 @@ const encode = value => Object.fromEntries(Object.entries(value).map(([key, item
   [key, typeof item === "boolean" ? { booleanValue: item } : { stringValue: item }]));
 function metadataResponse(url, ids) {
   const path = new URL(url).pathname;
-  if (path.endsWith("/control-users/owner")) return Response.json({ name: root + "/control-users/owner", fields: encode({ enabled: true, role: "admin" }) });
-  if (path.endsWith("/system-config/player-auth-registry")) return Response.json({ name: root + "/system-config/player-auth-registry", fields: {
+  if (path.endsWith("/control-users/owner")) return Response.json({ name: root + "/control-users/owner", updateTime: date, fields: encode({ enabled: true, role: "admin" }) });
+  if (path.endsWith("/system-config/player-auth-registry")) return Response.json({ name: root + "/system-config/player-auth-registry", updateTime: date, fields: {
     "player-ids": { arrayValue: { values: ids.map(id => ({ stringValue: id })) } }, "last-added-id": { stringValue: "" },
   } });
 }
@@ -70,11 +70,11 @@ test("認証設定の確定はFirestoreだけを更新してリビジョンを�
     assert.equal(options.headers.authorization, "Bearer writer-token");
     const metadata = metadataResponse(url, []);
     if (metadata) return metadata;
-    if (path.endsWith(":beginTransaction")) return Response.json({ transaction: "tx" });
     if (path.endsWith(":runQuery")) return Response.json([{ readTime: date }]);
     if (path.endsWith(":commit")) {
       const writes = JSON.parse(options.body).writes;
-      assert.equal(writes.length, 2);
+      assert.equal(writes.length, 3);
+      assert.deepEqual(writes[2], {verify: root + "/control-users/owner", currentDocument: {updateTime:date}});
       assert.equal(writes[0].update.name, root + "/players/0001");
       return Response.json({});
     }
@@ -82,7 +82,7 @@ test("認証設定の確定はFirestoreだけを更新してリビジョンを�
   }, writer);
   assert.deepEqual(result, { revision: 7, "player-id": "0001", auth: {
     "login-id": "new-login", "firebase-uid": "", "is-login-enabled": true }, changed: true });
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 4);
   await assert.rejects(() => changeStaticPlayerAuth(env, catalog, admin, keys, "0002", input,
     () => assert.fail("対象不一致")), { status: 400 });
 });

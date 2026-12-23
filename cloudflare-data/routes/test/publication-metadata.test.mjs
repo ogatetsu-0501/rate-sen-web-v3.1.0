@@ -34,12 +34,13 @@ test("公開予約の解除は通常のUUIDと4 KiB境界で同じ処理を1回�
   assert.deepEqual(calls, Array(2).fill({ action: "release-reserved", input: { owner: admin.uid, token } }));
 });
 
-test("公開メタデータ4操作の通常JSONは234 B以内で、4 KiB超は共通の413を返す", async () => {
+test("公開メタデータ5操作の通常JSONは234 B以内で、4 KiB超は共通の413を返す", async () => {
   for (const [path, payload] of [
     [PATHS.reserve, { "expected-revision": revision, token }],
     [PATHS.release, { token }],
     [PATHS.playerAdd, player],
     [PATHS.playerDisplay, player],
+    [PATHS.playerDelete, player],
   ]) {
     const source = JSON.stringify(payload);
     assert.ok(new TextEncoder().encode(source).byteLength <= 234);

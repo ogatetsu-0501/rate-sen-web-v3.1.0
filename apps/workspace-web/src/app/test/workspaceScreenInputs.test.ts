@@ -26,5 +26,7 @@ describe("workspace screen boundary", () => {
     expect(screens.isBusy).toBe(true);
     expect(screens).not.toHaveProperty("handleRestoreTerminalDataFromCloud");
     expect(readPrivateData).not.toHaveBeenCalled();
+    const withFloor = workspaceScreenInputs({ data: { players, tournaments, notices, "player-id-floor": 42 }, partsData: {}, isBusy: true } as unknown as Parameters<typeof workspaceScreenInputs>[0]);
+    expect(withFloor.data["player-id-floor"]).toBe(42);
   });
 });

@@ -47,7 +47,7 @@ export async function applyWorkspaceDraftOnLoad({
     if ([original, value.player].some(player => !!player && !canEditPlayer(access, player))) throw new Error("選手の編集権限がありません。");
     const players = loadedData.players.filter(player => player["management-id"] !== id);
     if (value.player) players.push(draftPlayerRecord(value.player));
-    else if (original?.["firebase-uid"] || loadedData.tournaments.some(bundle => bundle.matches.some(match => Object.values(match).includes(id)))) throw new Error("使用済み選手は削除できません。");
+    else if (original?.["firebase-uid"] || loadedData.tournaments.some(bundle => bundle.tournament["participant-ids"].includes(id))) throw new Error("使用済み選手は削除できません。");
     players.sort((left, right) => left["management-id"].localeCompare(right["management-id"]));
     loadedData = await recalculateWorkspaceInWorker({ ...loadedData, players });
   } else if (value.kind === "parts") {
