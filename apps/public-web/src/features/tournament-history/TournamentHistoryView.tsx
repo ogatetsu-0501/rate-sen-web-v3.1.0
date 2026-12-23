@@ -55,8 +55,9 @@ function TournamentCard({
   return (
     <article className="tournament-card">
       <header className="tournament-card__header">
-        <div><p className="tournament-date">{formatHeldOn(tournament["held-on"])}</p><h2>{tournament["tournament-name"]}</h2></div>
+        <p className="tournament-date">{formatHeldOn(tournament["held-on"])}</p>
         <span className="tournament-mark" aria-hidden="true">RESULT</span>
+        <h2>{tournament["tournament-name"]}</h2>
       </header>
 
       <ol className="placement-list">

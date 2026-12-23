@@ -88,6 +88,20 @@ const rankingOutageFixtures = {
     "private-data": { "key-id": "fixture", iv: "", ciphertext: "" },
   },
 };
+const tournamentCardTitles = [
+  "CIファン主催BEYRate",
+  "CI S1イベント-BEYRate",
+  "CI長い大会名の折り返し確認" + "LONGTOURNAMENTNAME".repeat(4),
+];
+const tournamentCardFixtures = {
+  ...fixtures,
+  "/data/tournaments/index.json": {
+    version: 1, "generated-at": "", tournaments: tournamentCardTitles.map((name, index) => ({
+      ...rankingDetailIndex, "tournament-id": "fixture-card-" + index, "tournament-name": name,
+      "held-on": "2026-01-0" + (3 - index), "top-four": ["fixture-player"],
+    })),
+  },
+};
 const mime = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".json": "application/json",
@@ -95,13 +109,13 @@ const mime = {
 };
 const csp = "default-src 'self' data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:;";
 
-async function startSite(app, { rankingDetailOutage = false } = {}) {
+async function startSite(app, { rankingDetailOutage = false, tournamentCards = false } = {}) {
   const storageModule = app === "workspace"
     ? ts.transpileModule(await readFile("apps/workspace-web/src/lib/workspaceStore.ts", "utf8"), {
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
     }).outputText
     : null;
-  let documents = rankingDetailOutage ? rankingOutageFixtures : fixtures;
+  let documents = tournamentCards ? tournamentCardFixtures : rankingDetailOutage ? rankingOutageFixtures : fixtures;
   const root = resolve("dist", app);
   const jsonRequests = new Map();
   let isStatisticsFailurePending = false;
@@ -1379,8 +1393,47 @@ async function verifyGuestLeaguePadding({ evaluate, send }) {
   }
 }
 
+async function verifyTournamentCardLayout({ evaluate, send }) {
+  for (const width of [1251, 768, 390, 320]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width < 768 });
+    const cards = await evaluate(`[...document.querySelectorAll(".tournament-card__header")].map(header => {
+      const title = header.querySelector("h2");
+      const date = header.querySelector(".tournament-date").getBoundingClientRect();
+      const badge = header.querySelector(".tournament-mark").getBoundingClientRect();
+      const box = title.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(title);
+      const lines = [...range.getClientRects()];
+      const style = getComputedStyle(header);
+      const inner = header.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return {
+        name: title.textContent, availableWidth: inner, titleWidth: box.width,
+        titleBelowMeta: box.top >= Math.max(date.bottom, badge.bottom) - 1,
+        contained: lines.every(line => line.left >= box.left - 1 && line.right <= box.right + 1),
+        lineCount: new Set(lines.map(line => line.top)).size,
+      };
+    })`);
+    assert.equal(cards.length, tournamentCardTitles.length);
+    for (const card of cards) {
+      assert.ok(Math.abs(card.availableWidth - card.titleWidth) <= 1, `Title must use full card width at ${width}px: ${card.name}`);
+      assert.ok(card.titleBelowMeta && card.contained, `Title must not overlap meta or overflow at ${width}px: ${card.name}`);
+      if (card.name === tournamentCardTitles[2]) {
+        assert.ok(card.lineCount > 1, "Long titles must wrap instead of clipping.");
+      } else if (width === 1251 || width === 390) {
+        assert.equal(card.lineCount, 1, `Short titles should stay on one line at ${width}px: ${card.name}`);
+      }
+    }
+  }
+}
+
 const sites = [];
 try {
+  const tournamentCardSite = await startSite("public", { tournamentCards: true });
+  sites.push(tournamentCardSite.server);
+  await readBrowserDom(tournamentCardSite.origin + "/#tournament-history", tournamentCardTitles[0], {
+    verify: verifyTournamentCardLayout,
+  });
+  console.log("Tournament cards: full-width titles, four viewport sizes, short and long titles.");
   const publicSite = await startSite("public");
   sites.push(publicSite.server);
   await readBrowserDom(publicSite.origin + "/", noticeTitles[0], {
